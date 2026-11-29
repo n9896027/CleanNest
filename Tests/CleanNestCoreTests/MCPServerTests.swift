@@ -25,7 +25,9 @@ final class MCPServerTests: XCTestCase {
         )
         let tools = try XCTUnwrap(listed.objectValue?["result"]?.objectValue?["tools"]?.arrayValue)
         let names = tools.compactMap { $0.objectValue?["name"]?.stringValue }
-        XCTAssertEqual(names.count, 7)
+        XCTAssertEqual(names.count, 9)
+        XCTAssertTrue(names.contains("cleannest.local_models"))
+        XCTAssertTrue(names.contains("cleannest.system_data_summary"))
         XCTAssertFalse(names.contains { $0.contains("delete") || $0.contains("trash") || $0.contains("terminate") || $0.contains("write") })
         for tool in tools {
             XCTAssertEqual(
@@ -93,8 +95,53 @@ final class MCPServerTests: XCTestCase {
             evidenceURL: root.appendingPathComponent("evidence.json"),
             cleanupURL: root.appendingPathComponent("cleanup.json"),
             activityURL: root.appendingPathComponent("activity.json"),
+            localModelLedgerURL: root.appendingPathComponent("local-model-ledger.json"),
+            systemDataURL: root.appendingPathComponent("system-data-snapshot.json"),
             homeDirectory: root
         )
+    }
+
+    func testLocalModelsAndSystemDataMCPToolsRedactHomePathsAndGenerateClientSnippets() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let digest = String(repeating: "7", count: 64)
+        let blobs = root.appendingPathComponent(".ollama/models/blobs", isDirectory: true)
+        let manifests = root.appendingPathComponent(".ollama/models/manifests/registry.ollama.ai/library/qwen2.5", isDirectory: true)
+        try FileManager.default.createDirectory(at: blobs, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: manifests, withIntermediateDirectories: true)
+        try Data(repeating: 0x22, count: 8_192).write(to: blobs.appendingPathComponent("sha256-\(digest)"))
+        try Data(#"{"schemaVersion":2,"layers":[{"digest":"sha256:\#(digest)","size":8192}]}"#.utf8)
+            .write(to: manifests.appendingPathComponent("7b"))
+
+        let uvCache = root.appendingPathComponent(".cache/uv/wheels/pkg.whl")
+        try FileManager.default.createDirectory(at: uvCache.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x11, count: 16_384).write(to: uvCache)
+
+        let server = makeServer(root: root, metrics: root.appendingPathComponent("metrics.sqlite3"))
+        let modelsCall = try await response(
+            server,
+            #"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"cleannest.local_models","arguments":{"limit":5},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#
+        )
+        let structuredModels = try XCTUnwrap(modelsCall.objectValue?["result"]?.objectValue?["structuredContent"]?.objectValue)
+        let modelList = try XCTUnwrap(structuredModels["models"]?.arrayValue)
+        XCTAssertEqual(modelList.count, 1)
+        let displayLoc = try XCTUnwrap(modelList.first?.objectValue?["display_location"]?.stringValue)
+        XCTAssertTrue(displayLoc.hasPrefix("~/.ollama/models/"))
+        XCTAssertFalse(displayLoc.contains(root.path))
+
+        let sysCall = try await response(
+            server,
+            #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"cleannest.system_data_summary","arguments":{"limit":10},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#
+        )
+        let structuredSys = try XCTUnwrap(sysCall.objectValue?["result"]?.objectValue?["structuredContent"]?.objectValue)
+        let sysItems = try XCTUnwrap(structuredSys["items"]?.arrayValue)
+        XCTAssertTrue(sysItems.contains { $0.objectValue?["id"] == .string("uv") })
+
+        for target in MCPClientSnippetTarget.allCases {
+            let snippet = target.snippet(executablePath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP")
+            XCTAssertTrue(snippet.contains("CleanNestMCP"))
+        }
     }
 
     private func response(_ server: ReadOnlyMCPServer, _ request: String) async throws -> JSONValue {

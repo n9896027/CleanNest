@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var localAIAdvancedExpanded = false
     @State private var alertThresholdsExpanded = false
     @State private var nativeMonitorSample: NativeMonitorSample? = nil
+    @State private var selectedMCPSnippetTarget: MCPClientSnippetTarget = .claudeDesktopAndCursor
+    @State private var mcpCopyFeedback: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -1201,17 +1203,17 @@ struct SettingsView: View {
 
     private var mcpCard: some View {
         SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.violet) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("把 CleanNest 的本机证据交给你的 AI 客户端读取")
                             .font(.subheadline.weight(.semibold))
-                        Text("仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具。")
+                        Text("仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具，也不会主动改写外部客户端配置。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    StatusPill(text: "只读", symbol: "lock.shield", style: .success)
+                    StatusPill(text: "9 项只读工具", symbol: "lock.shield", style: .success)
                 }
 
                 HStack(spacing: 8) {
@@ -1221,13 +1223,51 @@ struct SettingsView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    Button("复制路径") { copyToPasteboard(mcpExecutablePath) }
-                    Button("复制配置") { copyToPasteboard(mcpConfiguration) }
+                    Button("复制路径") {
+                        copyToPasteboard(mcpExecutablePath)
+                        mcpCopyFeedback = CNL10n.string("已复制可执行文件路径")
+                    }
                 }
                 .padding(10)
                 .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
 
-                Text("可读取：最新状态、历史趋势、内存进程、磁盘证据、清理预览和活动记录。客户端权限仍由你自己的 MCP 配置控制。")
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("一键生成接入片段")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("目标客户端", selection: $selectedMCPSnippetTarget) {
+                            ForEach(MCPClientSnippetTarget.allCases) { target in
+                                Text(target.displayName).tag(target)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 260)
+                        Button("复制接入配置") {
+                            copyToPasteboard(mcpConfiguration)
+                            mcpCopyFeedback = CNL10n.format("已复制 %@ 配置", selectedMCPSnippetTarget.displayName)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+
+                    Text(mcpConfiguration)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+
+                    if let feedback = mcpCopyFeedback {
+                        Label(feedback, systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(CNTheme.success)
+                    }
+                }
+
+                Text("可读取：最新状态、历史趋势、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1241,9 +1281,7 @@ struct SettingsView: View {
     }
 
     private var mcpConfiguration: String {
-        """
-        {"mcpServers":{"cleannest":{"command":"\(mcpExecutablePath)"}}}
-        """
+        selectedMCPSnippetTarget.snippet(executablePath: mcpExecutablePath)
     }
 
     private func copyToPasteboard(_ value: String) {
@@ -1257,7 +1295,7 @@ struct SettingsView: View {
                 settingsRow(
                     symbol: "hammer",
                     title: "开发者模式",
-                    detail: "扫描 Xcode、Homebrew、npm 与 pip 的可再生成缓存。"
+                    detail: "扫描 Xcode、Homebrew、npm、pip、Playwright、Cargo 与 CocoaPods 的可再生成缓存。"
                 ) {
                     Toggle("", isOn: Binding(
                         get: { store.developerMode },

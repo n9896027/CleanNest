@@ -189,15 +189,31 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
         case schemaVersion, revision, issuedAt, providers, desktopProducts, relatedSoftware
     }
 
-    /// Schema 1 bundles predate dynamic desktop products and related software.
-    /// Their signed legacy workspace rules remain valid, while new built-in
-    /// entries are supplied locally. No missing field can grant file authority.
+    private static let legacyBaselineProviders: Set<AgentWorkspaceProvider> = [
+        .codex, .claude, .piAgent, .kimi, .workBuddy,
+        .hermes, .openClaw, .trae, .miniMaxHub, .xiaoyunque
+    ]
+
+    /// Schema 1 bundles predate dynamic desktop products, related software, and
+    /// 0.12.6+ IDE workspace providers. Their signed legacy workspace rules remain
+    /// valid, while new built-in entries are supplied locally. No missing field
+    /// can grant file authority.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try values.decode(Int.self, forKey: .schemaVersion)
         revision = try values.decode(String.self, forKey: .revision)
         issuedAt = try values.decode(Date.self, forKey: .issuedAt)
-        providers = try values.decode([AgentProviderRule].self, forKey: .providers)
+        let decodedProviders = try values.decode([AgentProviderRule].self, forKey: .providers)
+        let decodedSet = Set(decodedProviders.map(\.provider))
+        if Self.legacyBaselineProviders.isSubset(of: decodedSet),
+           decodedSet != Set(AgentWorkspaceProvider.allCases) {
+            let byProvider = Dictionary(uniqueKeysWithValues: decodedProviders.map { ($0.provider, $0) })
+            providers = AgentWorkspaceProvider.allCases.compactMap { provider in
+                byProvider[provider] ?? Self.builtIn.providers.first { $0.provider == provider }
+            }
+        } else {
+            providers = decodedProviders
+        }
         desktopProducts = try values.decodeIfPresent([AgentDesktopProductRule].self, forKey: .desktopProducts) ?? []
         relatedSoftware = try values.decodeIfPresent([AgentRelatedSoftwareRule].self, forKey: .relatedSoftware) ?? []
         try validate()
@@ -330,8 +346,8 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
             .init(kind: .runtime, contains: ["runtime", "plugin", "extension"])
         ]
         let catalog = try! AgentRuleCatalog(
-            revision: "builtin-2026.11.24.3",
-            issuedAt: Date(timeIntervalSince1970: 1_795_478_400),
+            revision: "builtin-2026.11.30.1",
+            issuedAt: Date(timeIntervalSince1970: 1_795_996_800),
             providers: [
                 .init(
                     provider: .codex,
@@ -481,9 +497,75 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     applicationNames: ["小云雀"],
                     processMarkers: ["xiaoyunque", "小云雀"],
                     artifactRules: shared
+                ),
+                .init(
+                    provider: .cursor,
+                    verification: .verifiedReadOnly,
+                    roots: [
+                        .init(base: .home, relativePath: ".cursor"),
+                        .init(base: .applicationSupport, relativePath: "Cursor"),
+                        .init(base: .caches, relativePath: "com.todesktop.230313mzl4w4u92", defaultKind: .caches),
+                        .init(base: .logs, relativePath: "Cursor", defaultKind: .logs)
+                    ],
+                    bundleIdentifiers: ["com.todesktop.230313mzl4w4u92"],
+                    applicationNames: ["Cursor"],
+                    processMarkers: ["cursor", "cursor helper"],
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["workspacestorage", "globalstorage", "history", "chats", "projects"], contains: ["workspace", "session", "conversation"]),
+                        .init(kind: .caches, exact: ["cacheddata", "code cache", "gpucache", "dawnwebgpucache", "dawngraphitecache", "cachedextensionvsixs"]),
+                        .init(kind: .runtime, exact: ["user", "extensions"])
+                    ] + shared
+                ),
+                .init(
+                    provider: .windsurf,
+                    verification: .verifiedReadOnly,
+                    roots: [
+                        .init(base: .home, relativePath: ".codeium/windsurf"),
+                        .init(base: .applicationSupport, relativePath: "Windsurf"),
+                        .init(base: .caches, relativePath: "com.exafunction.windsurf", defaultKind: .caches),
+                        .init(base: .logs, relativePath: "Windsurf", defaultKind: .logs)
+                    ],
+                    bundleIdentifiers: ["com.exafunction.windsurf"],
+                    applicationNames: ["Windsurf"],
+                    processMarkers: ["windsurf", "language_server_macos"],
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["cascade", "workspacestorage", "globalstorage"], contains: ["workspace", "session", "conversation"]),
+                        .init(kind: .caches, exact: ["cacheddata", "code cache", "gpucache", "cachedextensionvsixs"]),
+                        .init(kind: .runtime, exact: ["user", "extensions", "mcp_config.json"])
+                    ] + shared
+                ),
+                .init(
+                    provider: .t3Code,
+                    verification: .verifiedReadOnly,
+                    roots: [
+                        .init(base: .home, relativePath: ".t3"),
+                        .init(base: .home, relativePath: ".gemini"),
+                        .init(base: .home, relativePath: ".mirasim"),
+                        .init(base: .applicationSupport, relativePath: "com.t3tools.t3code"),
+                        .init(base: .caches, relativePath: "com.t3tools.t3code", defaultKind: .caches),
+                        .init(base: .logs, relativePath: "com.t3tools.t3code", defaultKind: .logs)
+                    ],
+                    bundleIdentifiers: ["com.t3tools.t3code"],
+                    applicationNames: ["T3 Stardust", "T3 Code", "Antigravity"],
+                    processMarkers: ["t3 stardust", "t3-code", "antigravity", "antigravity-acp"],
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["brain", "threads", "conversations", "userdata"], suffixes: [".jsonl"]),
+                        .init(kind: .credentials, exact: ["oauth_creds.json", "google_accounts.json"]),
+                        .init(kind: .memoryAndPlans, exact: ["skills", "rules", "plugins", "plans", "artifacts"]),
+                        .init(kind: .runtime, exact: ["providers", "mcp"])
+                    ] + shared
                 )
             ],
             desktopProducts: [
+                AgentDesktopProductRule(
+                    id: "amazon-quick", displayName: "Amazon Quick",
+                    bundleIdentifiers: ["com.amazon.QuickWork.mac"],
+                    allowedTeamIdentifiers: ["94KV3E626L"],
+                    applicationNames: ["Amazon Quick"], verification: .verifiedOfficialSample,
+                    privateData: agentDesktopData(
+                        "com.amazon.QuickWork.mac", applicationSupport: ["Amazon Quick"]
+                    )
+                ),
                 AgentDesktopProductRule(
                     id: "chatgpt", displayName: "ChatGPT",
                     bundleIdentifiers: ["com.openai.codex"],
@@ -611,6 +693,27 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     applicationNames: ["小云雀"], verification: .verifiedOfficialSample,
                     legacyProvider: .xiaoyunque,
                     privateData: agentDesktopData("com.bytedance.pippit.xiaoyunque", applicationSupport: ["小云雀"])
+                ),
+                AgentDesktopProductRule(
+                    id: "cursor", displayName: "Cursor",
+                    bundleIdentifiers: ["com.todesktop.230313mzl4w4u92"],
+                    allowedTeamIdentifiers: [],
+                    applicationNames: ["Cursor"], verification: .pendingOfficialSample,
+                    legacyProvider: .cursor
+                ),
+                AgentDesktopProductRule(
+                    id: "windsurf", displayName: "Windsurf",
+                    bundleIdentifiers: ["com.exafunction.windsurf"],
+                    allowedTeamIdentifiers: [],
+                    applicationNames: ["Windsurf"], verification: .pendingOfficialSample,
+                    legacyProvider: .windsurf
+                ),
+                AgentDesktopProductRule(
+                    id: "t3-stardust", displayName: "T3 Stardust",
+                    bundleIdentifiers: ["com.t3tools.t3code"],
+                    allowedTeamIdentifiers: [],
+                    applicationNames: ["T3 Stardust"], verification: .pendingOfficialSample,
+                    legacyProvider: .t3Code
                 )
             ],
             relatedSoftware: [

@@ -82,6 +82,8 @@ public actor ReadOnlyMCPServer {
     private let evidenceURL: URL
     private let cleanupURL: URL
     private let activityURL: URL
+    private let localModelLedgerURL: URL
+    private let systemDataURL: URL
     private let processInspector: ProcessMemoryInspector
     private let homeDirectory: URL
     private var negotiatedLegacyVersion: String?
@@ -91,6 +93,8 @@ public actor ReadOnlyMCPServer {
         evidenceURL: URL = CleanNestDataPaths.diskEvidenceSnapshot(),
         cleanupURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot(),
         activityURL: URL = CleanNestDataPaths.activityLog(),
+        localModelLedgerURL: URL = CleanNestDataPaths.localModelLedgerSnapshot(),
+        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         metrics = MetricsStore(databaseURL: metricsDatabaseURL, access: .readOnly)
@@ -98,6 +102,8 @@ public actor ReadOnlyMCPServer {
         self.evidenceURL = evidenceURL.standardizedFileURL
         self.cleanupURL = cleanupURL.standardizedFileURL
         self.activityURL = activityURL.standardizedFileURL
+        self.localModelLedgerURL = localModelLedgerURL.standardizedFileURL
+        self.systemDataURL = systemDataURL.standardizedFileURL
         processInspector = ProcessMemoryInspector()
         self.homeDirectory = homeDirectory.standardizedFileURL
     }
@@ -215,7 +221,9 @@ public actor ReadOnlyMCPServer {
                 "metrics_available": .bool(FileManager.default.fileExists(atPath: metricsURL.path)),
                 "disk_evidence_available": .bool(FileManager.default.fileExists(atPath: evidenceURL.path)),
                 "cleanup_preview_available": .bool(FileManager.default.fileExists(atPath: cleanupURL.path)),
-                "activity_available": .bool(FileManager.default.fileExists(atPath: activityURL.path))
+                "activity_available": .bool(FileManager.default.fileExists(atPath: activityURL.path)),
+                "local_model_ledger_available": .bool(FileManager.default.fileExists(atPath: localModelLedgerURL.path)),
+                "system_data_snapshot_available": .bool(FileManager.default.fileExists(atPath: systemDataURL.path))
             ])
 
         case "cleannest.latest_snapshot":
@@ -315,6 +323,80 @@ public actor ReadOnlyMCPServer {
                 })
             ])
 
+        case "cleannest.local_models":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 16, range: 1...32)
+            let home = homeDirectory
+            let persisted = try LocalModelLedgerPersistence.load(from: localModelLedgerURL)
+            let ledger: LocalModelStorageLedgerSnapshot
+            if let persisted {
+                ledger = persisted
+            } else {
+                ledger = await Task.detached(priority: .utility) {
+                    LocalModelStorageInspector().inspect(homeDirectory: home)
+                }.value
+            }
+            return .object([
+                "captured_at": .string(Self.iso8601(ledger.capturedAt)),
+                "source": .string(persisted == nil ? "live_bounded_scan" : "persisted_snapshot"),
+                "ollama_graph_complete": .bool(ledger.ollamaGraphIsComplete),
+                "total_physical_bytes": .number(Double(ledger.totalPhysicalBytes)),
+                "unlocked_exclusive_bytes": .number(Double(ledger.unlockedExclusiveBytes)),
+                "orphan_blob_bytes": .number(Double(ledger.orphanBlobBytes)),
+                "orphan_blob_count": .number(Double(ledger.orphanBlobs.count)),
+                "locked_entry_count": .number(Double(ledger.lockedEntryCount)),
+                "models": .array(ledger.entries.prefix(limit).map { entry in
+                    .object([
+                        "id": .string(redact(entry.id, maximumLength: 200)),
+                        "platform": .string(entry.source.rawValue),
+                        "format": .string(entry.format.rawValue),
+                        "display_name": .string(Self.sanitize(entry.displayName, maximumLength: 180)),
+                        "display_location": .string(redact(entry.displayLocation, maximumLength: 240)),
+                        "logical_bytes": .number(Double(entry.logicalBytes)),
+                        "exclusive_bytes": .number(Double(entry.exclusiveBytes)),
+                        "shared_bytes": .number(Double(entry.sharedBytes)),
+                        "quantization": entry.quantization.map { .string(Self.sanitize($0, maximumLength: 40)) } ?? .null,
+                        "locked": .bool(entry.isLocked),
+                        "lock_reasons": .array(entry.lockReasons.map { .string(redact($0.detail, maximumLength: 200)) })
+                    ])
+                })
+            ])
+
+        case "cleannest.system_data_summary":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 15, range: 1...25)
+            let home = homeDirectory
+            let persisted = try SystemDataReportPersistence.load(from: systemDataURL)
+            let report: SystemDataReport
+            if let persisted {
+                report = persisted
+            } else {
+                report = try await SystemDataScanner(maximumEntriesPerLocation: 25_000).scan(
+                    homeDirectory: home,
+                    protectedAccessConfirmed: false
+                )
+            }
+            let ranked = report.items
+                .filter { $0.status != .notFound }
+                .sorted { ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1) }
+            return .object([
+                "captured_at": .string(Self.iso8601(report.capturedAt)),
+                "source": .string(persisted == nil ? "live_unprotected_scan" : "persisted_snapshot"),
+                "measured_bytes": .number(Double(report.measuredBytes)),
+                "incomplete_count": .number(Double(report.incompleteCount)),
+                "items": .array(ranked.prefix(limit).map { item in
+                    .object([
+                        "id": .string(item.location.id),
+                        "name": .string(item.location.name),
+                        "owner": .string(item.location.owner),
+                        "relative_path": .string("~/" + item.location.relativePath),
+                        "disposition": .string(item.location.disposition.rawValue),
+                        "status": .string(item.status.rawValue),
+                        "allocated_bytes": item.allocatedBytes.map { .number(Double($0)) } ?? .null
+                    ])
+                })
+            ])
+
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
@@ -344,10 +426,23 @@ public actor ReadOnlyMCPServer {
     }
 
     private func redact(_ value: String, maximumLength: Int) -> String {
-        Self.sanitize(
-            value.replacingOccurrences(of: homeDirectory.path, with: "~"),
-            maximumLength: maximumLength
-        )
+        var text = value
+        let baseVariants = [
+            homeDirectory.path,
+            homeDirectory.resolvingSymlinksInPath().path
+        ]
+        var homeVariants = baseVariants
+        for item in baseVariants {
+            if item.hasPrefix("/private/") {
+                homeVariants.append(String(item.dropFirst("/private".count)))
+            } else if item.hasPrefix("/var/") || item == "/var" || item.hasPrefix("/tmp/") || item == "/tmp" {
+                homeVariants.append("/private" + item)
+            }
+        }
+        for variant in Set(homeVariants).sorted(by: { $0.count > $1.count }) where !variant.isEmpty {
+            text = text.replacingOccurrences(of: variant, with: "~")
+        }
+        return Self.sanitize(text, maximumLength: maximumLength)
     }
 
     private func discoverResult() -> JSONValue {
@@ -489,7 +584,7 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes local read-only Mac health, disk evidence, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
+    private static let instructions = "CleanNest exposes local read-only Mac health, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
 
     private static let toolNames: Set<String> = Set([
         "cleannest.server_status",
@@ -498,7 +593,9 @@ public actor ReadOnlyMCPServer {
         "cleannest.top_processes",
         "cleannest.disk_evidence",
         "cleannest.cleanup_preview",
-        "cleannest.activity_log"
+        "cleannest.activity_log",
+        "cleannest.local_models",
+        "cleannest.system_data_summary"
     ])
 
     private static let tools: [JSONValue] = [
@@ -546,6 +643,18 @@ public actor ReadOnlyMCPServer {
             title: "CleanNest activity log",
             description: "Returns bounded local audit records with the home-directory path redacted.",
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])]
+        ),
+        tool(
+            name: "cleannest.local_models",
+            title: "Local model storage ledger",
+            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models, including shared-layer and lock status.",
+            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
+        ),
+        tool(
+            name: "cleannest.system_data_summary",
+            title: "System data developer storage summary",
+            description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts.",
+            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])]
         )
     ]
 
@@ -584,5 +693,72 @@ private enum MCPDataError: LocalizedError {
         switch self {
         case .unavailable(let message), .invalidArgument(let message): return message
         }
+    }
+}
+
+public enum MCPClientSnippetTarget: String, CaseIterable, Identifiable, Sendable {
+    case claudeDesktopAndCursor
+    case claudeCodeCLI
+    case codexTOML
+    case antigravityAndT3
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .claudeDesktopAndCursor: return "Claude Desktop / Cursor / Windsurf"
+        case .claudeCodeCLI: return "Claude Code CLI"
+        case .codexTOML: return "Codex (config.toml)"
+        case .antigravityAndT3: return "Antigravity / T3 Code"
+        }
+    }
+
+    public func snippet(executablePath rawPath: String) -> String {
+        let escapedJSON = Self.escapeJSONString(rawPath)
+        let escapedShell = Self.escapeDoubleQuotedShell(rawPath)
+        switch self {
+        case .claudeDesktopAndCursor:
+            return """
+            {
+              "mcpServers": {
+                "cleannest": {
+                  "command": "\(escapedJSON)"
+                }
+              }
+            }
+            """
+        case .claudeCodeCLI:
+            return "claude mcp add --transport stdio cleannest -- \"\(escapedShell)\""
+        case .codexTOML:
+            return """
+            [mcp_servers.cleannest]
+            command = "\(escapedJSON)"
+            """
+        case .antigravityAndT3:
+            return """
+            {
+              "mcpServers": {
+                "cleannest": {
+                  "command": "\(escapedJSON)",
+                  "args": []
+                }
+              }
+            }
+            """
+        }
+    }
+
+    private static func escapeJSONString(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    private static func escapeDoubleQuotedShell(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "$", with: "\\$")
+            .replacingOccurrences(of: "`", with: "\\`")
     }
 }

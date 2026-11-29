@@ -30,6 +30,9 @@ struct AgentProviderIcon: View {
         case .trae: return "chevron.left.forwardslash.chevron.right"
         case .miniMaxHub: return "square.grid.2x2"
         case .xiaoyunque: return "bird.fill"
+        case .cursor: return "cursorarrow.rays"
+        case .windsurf: return "wind"
+        case .t3Code: return "sparkles.rectangle.stack"
         }
     }
 }

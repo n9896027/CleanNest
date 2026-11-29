@@ -116,6 +116,12 @@ final class AppStore: ObservableObject {
     @Published var externalLocalModelStopMessage: String?
     @Published var externalLocalModelStopMessageIsWarning = false
     @Published var externalLocalModelForceCandidateID: String?
+    @Published var localModelStorageLedger = LocalModelStorageLedgerSnapshot.empty
+    @Published var localModelStorageLedgerIsRefreshing = false
+    @Published var localModelStorageActionID: String?
+    @Published var localModelStorageMessage: String?
+    @Published var localModelStorageMessageIsWarning = false
+    let localModelStorageInspector = LocalModelStorageInspector()
 
     @Published var applications: [InstalledApplication] = []
     @Published var applicationSearch = ""

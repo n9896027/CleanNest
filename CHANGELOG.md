@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-11-30
+
+> AI 与现代开发者存储闭环版本：打通本地模型磁盘账本、现代工具链原生治理、主流 AI IDE 规则库与只读 MCP 2.0；App、扫描服务、登录项和 MCP 统一为 0.12.6（Build 56）。
+
+### Added
+
+- **全平台本地模型磁盘账本（`LocalModelStorageLedger`）**：在原有 MLX 目录发现之外，新增跨 Ollama（`~/.ollama/models/manifests` 与 `blobs` 引用图）、Hugging Face Hub（`~/.cache/huggingface/hub`）、LM Studio GGUF（`~/.lmstudio/models`）与本地 MLX 目录的只读 inode 去重账本；精确区分单模型独占空间、跨模型共享层与中断下载孤儿块，串联运行态与 `ModelConfigurationReferenceInspector` 配置引用双锁，并对闲置无锁 Ollama 模型提供执行前重验签的官方 `ollama rm` 受控移除通道。
+- **现代开发与 AI 工具链存储治理扩面**：`NativeDeveloperStorage` 新增 `uv`（`uv cache dir/size` 与离线 `uv cache prune`）、`pnpm`（共享仓库测量与 `pnpm store prune`，明确硬链接共享边界）、Xcode 不可用模拟器（`simctl list devices unavailable -j` 关机态核验与 `simctl delete unavailable`），并将 Git worktree 预演升级为支持包含多个子仓库的工作目录扫描；`CleanupScanner` 新增受账龄与 `lsof` 活跃预检保护的 Playwright 浏览器缓存、Cargo 下载缓存与 CocoaPods 缓存；「系统数据」清单支持一键直跳原生工具预演。
+- **主流 AI IDE 与本机样本规则扩充**：内置规则升级至 `builtin-2026.11.30.1`；新增 `Cursor`、`Windsurf` 与 `T3 Code · Antigravity`（`~/.t3`、`~/.gemini`、`~/.mirasim`）只读工作区适配；经本机真实样本 Developer ID 与密封核验新增 `Amazon Quick`（`com.amazon.QuickWork.mac`，Team ID `94KV3E626L`）至已验证客户端，并将缺少 Apple 分发信任或本机完整样本的 `T3 Stardust`（本机 adhoc）、`Cursor`、`Windsurf` 列入待核验独立客户端（零猜测 Team ID，变更权限仍硬编码限定于 Codex／Claude）。
+- **内置只读 MCP 2.0 与一键接入片段**：`CleanNestMCP` 新增 `cleannest.local_models` 与 `cleannest.system_data_summary` 两项脱敏只读工具（共 9 项）；「设置 → 高级」支持按 Claude Desktop / Cursor / Windsurf、Claude Code CLI、Codex（`config.toml`）及 Antigravity / T3 Code 一键复制接入配置，不主动改写外部配置文件。
+
+### Security
+
+- Ollama 清单解析如遇损坏 JSON、跨卷项、符号链接或扫描上限即触发失败关闭（`ollamaGraphIsComplete = false`），自动清空孤儿块判定并锁定移除按钮，杜绝误删共享底层 `blobs`。
+- `ollama rm` 标签入参执行严格字符白名单与前缀校验，阻断选项注入与路径穿越；执行前实时重跑运行态探测与清单 SHA-256 校验。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **332 项，0 失败，2 项按条件跳过**（新增本地模型磁盘账本、现代开发工具链治理、AI IDE 规则边界与 MCP 2.0 共 10 项测试）；`CleanNestSelfTest` 全部检查通过。
+- 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **2807** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
+- 工作区内 Release 构建通过，`CleanNest.app`、`CleanNestLoginItem.app`、`CleanNestScanner.xpc` 与 `CleanNestMCP` 实测均为 **0.12.6（Build 56）**，SPDX SBOM 与 `codesign --verify --deep --strict` 校验通过；尚未生成 Developer ID 签名与 Apple 公证的正式 Universal 2 PKG。详见 `docs/VERIFICATION-0.12.6.md`。
+
 ## [0.12.5] - 2026-11-30
 
 > 纯代码架构与运行期性能优化版本，不做功能、界面交互、文案或安全边界调整；App、扫描服务、登录项和 MCP 统一为 0.12.5（Build 55）。

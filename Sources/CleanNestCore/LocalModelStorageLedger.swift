@@ -1,0 +1,1391 @@
+import Darwin
+import Foundation
+
+public enum LocalModelStorageSource: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case ollama
+    case huggingFace
+    case lmStudio
+    case mlxDirectory
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .ollama: return "Ollama"
+        case .huggingFace: return "Hugging Face"
+        case .lmStudio: return "LM Studio"
+        case .mlxDirectory: return "MLX 本地目录"
+        }
+    }
+}
+
+public enum LocalModelStorageFormat: String, CaseIterable, Codable, Hashable, Sendable {
+    case ollamaManifest
+    case safetensors
+    case gguf
+
+    public var displayName: String {
+        switch self {
+        case .ollamaManifest: return "Ollama 清单与分层"
+        case .safetensors: return "Safetensors / MLX"
+        case .gguf: return "GGUF"
+        }
+    }
+}
+
+public enum LocalModelStorageLockKind: String, Codable, Hashable, Sendable {
+    case runningRuntime
+    case configuredInCleanNest
+    case configurationReference
+    case incompleteReferenceGraph
+}
+
+public struct LocalModelStorageLockReason: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public let kind: LocalModelStorageLockKind
+    public let detail: String
+
+    public var id: String { "\(kind.rawValue)|\(detail)" }
+
+    public init(kind: LocalModelStorageLockKind, detail: String) {
+        self.kind = kind
+        self.detail = detail
+    }
+}
+
+public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let source: LocalModelStorageSource
+    public let format: LocalModelStorageFormat
+    public let displayName: String
+    public let ollamaTag: String?
+    public let manifestDigest: String?
+    public let displayLocation: String
+    public let locationPath: String?
+    public let logicalBytes: Int64
+    public let exclusiveBytes: Int64
+    public let sharedBytes: Int64
+    public let sharedLayerCount: Int
+    public let quantization: String?
+    public let modifiedAt: Date?
+    public let lockReasons: [LocalModelStorageLockReason]
+    public let canRemoveWithOllamaCLI: Bool
+
+    public init(
+        id: String,
+        source: LocalModelStorageSource,
+        format: LocalModelStorageFormat,
+        displayName: String,
+        ollamaTag: String? = nil,
+        manifestDigest: String? = nil,
+        displayLocation: String,
+        locationPath: String? = nil,
+        logicalBytes: Int64,
+        exclusiveBytes: Int64,
+        sharedBytes: Int64 = 0,
+        sharedLayerCount: Int = 0,
+        quantization: String? = nil,
+        modifiedAt: Date? = nil,
+        lockReasons: [LocalModelStorageLockReason] = [],
+        canRemoveWithOllamaCLI: Bool = false
+    ) {
+        self.id = id
+        self.source = source
+        self.format = format
+        self.displayName = displayName
+        self.ollamaTag = ollamaTag
+        self.manifestDigest = manifestDigest
+        self.displayLocation = displayLocation
+        self.locationPath = locationPath
+        self.logicalBytes = max(0, logicalBytes)
+        self.exclusiveBytes = max(0, exclusiveBytes)
+        self.sharedBytes = max(0, sharedBytes)
+        self.sharedLayerCount = max(0, sharedLayerCount)
+        self.quantization = quantization
+        self.modifiedAt = modifiedAt
+        self.lockReasons = lockReasons
+        self.canRemoveWithOllamaCLI = canRemoveWithOllamaCLI
+    }
+
+    public var isLocked: Bool { !lockReasons.isEmpty }
+
+    public func redactedForPersistence() -> Self {
+        Self(
+            id: id,
+            source: source,
+            format: format,
+            displayName: displayName,
+            ollamaTag: ollamaTag,
+            manifestDigest: manifestDigest,
+            displayLocation: displayLocation,
+            locationPath: nil,
+            logicalBytes: logicalBytes,
+            exclusiveBytes: exclusiveBytes,
+            sharedBytes: sharedBytes,
+            sharedLayerCount: sharedLayerCount,
+            quantization: quantization,
+            modifiedAt: modifiedAt,
+            lockReasons: lockReasons,
+            canRemoveWithOllamaCLI: canRemoveWithOllamaCLI
+        )
+    }
+}
+
+public struct LocalModelOrphanBlob: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let fileName: String
+    public let displayLocation: String
+    public let allocatedBytes: Int64
+    public let modifiedAt: Date?
+    public let isPartialDownload: Bool
+
+    public init(
+        fileName: String,
+        displayLocation: String,
+        allocatedBytes: Int64,
+        modifiedAt: Date? = nil,
+        isPartialDownload: Bool
+    ) {
+        id = fileName
+        self.fileName = fileName
+        self.displayLocation = displayLocation
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.modifiedAt = modifiedAt
+        self.isPartialDownload = isPartialDownload
+    }
+}
+
+public struct LocalModelStorageIssue: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let displayLocation: String
+    public let message: String
+
+    public init(displayLocation: String, message: String) {
+        self.displayLocation = displayLocation
+        self.message = message
+        id = "\(displayLocation)|\(message)"
+    }
+}
+
+public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public let schemaVersion: Int
+    public let capturedAt: Date
+    public let entries: [LocalModelStorageEntry]
+    public let orphanBlobs: [LocalModelOrphanBlob]
+    public let issues: [LocalModelStorageIssue]
+    public let ollamaGraphIsComplete: Bool
+    public let totalPhysicalBytes: Int64
+
+    public init(
+        schemaVersion: Int = Self.currentSchemaVersion,
+        capturedAt: Date = Date(),
+        entries: [LocalModelStorageEntry],
+        orphanBlobs: [LocalModelOrphanBlob] = [],
+        issues: [LocalModelStorageIssue] = [],
+        ollamaGraphIsComplete: Bool = true,
+        totalPhysicalBytes: Int64
+    ) {
+        self.schemaVersion = schemaVersion
+        self.capturedAt = capturedAt
+        self.entries = entries
+        self.orphanBlobs = ollamaGraphIsComplete ? orphanBlobs : []
+        self.issues = issues
+        self.ollamaGraphIsComplete = ollamaGraphIsComplete
+        self.totalPhysicalBytes = max(0, totalPhysicalBytes)
+    }
+
+    public static let empty = LocalModelStorageLedgerSnapshot(
+        capturedAt: .distantPast,
+        entries: [],
+        orphanBlobs: [],
+        issues: [],
+        ollamaGraphIsComplete: true,
+        totalPhysicalBytes: 0
+    )
+
+    public var orphanBlobBytes: Int64 {
+        orphanBlobs.reduce(0) { $0 + $1.allocatedBytes }
+    }
+
+    public var unlockedExclusiveBytes: Int64 {
+        entries.filter { !$0.isLocked }.reduce(0) { $0 + $1.exclusiveBytes }
+    }
+
+    public var lockedEntryCount: Int {
+        entries.filter(\.isLocked).count
+    }
+
+    public func redactedForPersistence() -> Self {
+        Self(
+            schemaVersion: schemaVersion,
+            capturedAt: capturedAt,
+            entries: entries.map { $0.redactedForPersistence() },
+            orphanBlobs: orphanBlobs,
+            issues: issues,
+            ollamaGraphIsComplete: ollamaGraphIsComplete,
+            totalPhysicalBytes: totalPhysicalBytes
+        )
+    }
+}
+
+public enum LocalModelLedgerPersistence {
+    public static func save(_ snapshot: LocalModelStorageLedgerSnapshot, to url: URL) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(snapshot.redactedForPersistence())
+        try data.write(to: url, options: [.atomic])
+    }
+
+    public static func load(from url: URL) throws -> LocalModelStorageLedgerSnapshot? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        guard data.count <= 2 * 1_048_576 else {
+            throw CocoaError(.fileReadTooLarge)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let snapshot = try decoder.decode(LocalModelStorageLedgerSnapshot.self, from: data)
+        guard snapshot.schemaVersion == LocalModelStorageLedgerSnapshot.currentSchemaVersion else {
+            return nil
+        }
+        return snapshot
+    }
+}
+
+/// Read-only disk ledger across Ollama, Hugging Face Hub, LM Studio GGUF, and
+/// standalone MLX model directories. It deduplicates physical APFS inodes across
+/// all scanned roots and resolves Ollama manifest-to-blob sharing without mutating
+/// or touching any model file.
+public struct LocalModelStorageInspector: Sendable {
+    private struct FileIdentityKey: Hashable {
+        let deviceID: Int32
+        let inode: UInt64
+    }
+
+    private struct PhysicalFileRecord {
+        let identity: FileIdentityKey
+        let allocatedBytes: Int64
+        let logicalBytes: Int64
+        let modifiedAt: Date?
+    }
+
+    private struct ParsedOllamaManifest {
+        let manifestURL: URL
+        let tag: String
+        let manifestDigest: String
+        let manifestAllocatedBytes: Int64
+        let modifiedAt: Date?
+        let referencedBlobNames: [String]
+        let declaredLogicalBytes: Int64
+        let quantization: String?
+    }
+
+    public let maximumManifests: Int
+    public let maximumVisitedEntries: Int
+    public let maximumManifestBytes: Int
+
+    public init(
+        maximumManifests: Int = 512,
+        maximumVisitedEntries: Int = 25_000,
+        maximumManifestBytes: Int = 1_048_576
+    ) {
+        self.maximumManifests = max(1, min(maximumManifests, 2_048))
+        self.maximumVisitedEntries = max(64, min(maximumVisitedEntries, 100_000))
+        self.maximumManifestBytes = max(4_096, min(maximumManifestBytes, 8 * 1_048_576))
+    }
+
+    public static func isValidOllamaModelTag(_ rawTag: String) -> Bool {
+        let tag = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tag.isEmpty,
+              tag.count <= 200,
+              !tag.hasPrefix("-"),
+              !tag.hasPrefix("/"),
+              !tag.hasSuffix("/"),
+              !tag.contains(".."),
+              !tag.contains("//") else {
+            return false
+        }
+        guard let first = tag.unicodeScalars.first,
+              CharacterSet.alphanumerics.contains(first) else {
+            return false
+        }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:/-")
+        return tag.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    public func inspect(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        runtimeSnapshot: LocalModelRuntimeSnapshot = .empty,
+        configuredModelPath: String = "",
+        configuredServiceModelID: String = "",
+        additionalMLXPaths: [String] = [],
+        configurationRoots customConfigurationRoots: [URL]? = nil
+    ) -> LocalModelStorageLedgerSnapshot {
+        let home = homeDirectory.standardizedFileURL
+        guard let homeStat = Self.lstatInfo(at: home.path),
+              (homeStat.st_mode & S_IFMT) == S_IFDIR else {
+            return LocalModelStorageLedgerSnapshot(
+                entries: [],
+                orphanBlobs: [],
+                issues: [LocalModelStorageIssue(displayLocation: "~", message: "用户主目录不可读或不是安全目录。")],
+                ollamaGraphIsComplete: false,
+                totalPhysicalBytes: 0
+            )
+        }
+        let homeDevice = homeStat.st_dev
+
+        let configReports = loadConfigurationReports(
+            home: home,
+            customRoots: customConfigurationRoots
+        )
+
+        var globalPhysicalFiles: [FileIdentityKey: Int64] = [:]
+        var entries: [LocalModelStorageEntry] = []
+        var orphanBlobs: [LocalModelOrphanBlob] = []
+        var issues: [LocalModelStorageIssue] = []
+        var visitedEntries = 0
+
+        let ollamaOutcome = inspectOllama(
+            home: home,
+            homeDevice: homeDevice,
+            runtimeSnapshot: runtimeSnapshot,
+            configuredModelPath: configuredModelPath,
+            configuredServiceModelID: configuredServiceModelID,
+            configReports: configReports,
+            visitedEntries: &visitedEntries,
+            globalPhysicalFiles: &globalPhysicalFiles,
+            issues: &issues
+        )
+        entries.append(contentsOf: ollamaOutcome.entries)
+        orphanBlobs.append(contentsOf: ollamaOutcome.orphanBlobs)
+
+        let hfEntries = inspectHuggingFace(
+            home: home,
+            homeDevice: homeDevice,
+            runtimeSnapshot: runtimeSnapshot,
+            configuredModelPath: configuredModelPath,
+            configuredServiceModelID: configuredServiceModelID,
+            configReports: configReports,
+            visitedEntries: &visitedEntries,
+            globalPhysicalFiles: &globalPhysicalFiles,
+            issues: &issues
+        )
+        entries.append(contentsOf: hfEntries)
+
+        let lmStudioEntries = inspectLMStudio(
+            home: home,
+            homeDevice: homeDevice,
+            runtimeSnapshot: runtimeSnapshot,
+            configuredModelPath: configuredModelPath,
+            configuredServiceModelID: configuredServiceModelID,
+            configReports: configReports,
+            visitedEntries: &visitedEntries,
+            globalPhysicalFiles: &globalPhysicalFiles,
+            issues: &issues
+        )
+        entries.append(contentsOf: lmStudioEntries)
+
+        let mlxEntries = inspectStandaloneMLX(
+            home: home,
+            homeDevice: homeDevice,
+            additionalPaths: additionalMLXPaths,
+            runtimeSnapshot: runtimeSnapshot,
+            configuredModelPath: configuredModelPath,
+            configuredServiceModelID: configuredServiceModelID,
+            configReports: configReports,
+            visitedEntries: &visitedEntries,
+            globalPhysicalFiles: &globalPhysicalFiles,
+            issues: &issues
+        )
+        entries.append(contentsOf: mlxEntries)
+
+        let sortedEntries = entries.sorted { lhs, rhs in
+            if lhs.logicalBytes != rhs.logicalBytes {
+                return lhs.logicalBytes > rhs.logicalBytes
+            }
+            if lhs.exclusiveBytes != rhs.exclusiveBytes {
+                return lhs.exclusiveBytes > rhs.exclusiveBytes
+            }
+            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+        }
+
+        let totalPhysical = globalPhysicalFiles.values.reduce(0, +)
+        return LocalModelStorageLedgerSnapshot(
+            entries: sortedEntries,
+            orphanBlobs: orphanBlobs.sorted { $0.allocatedBytes > $1.allocatedBytes },
+            issues: issues,
+            ollamaGraphIsComplete: ollamaOutcome.isComplete,
+            totalPhysicalBytes: totalPhysical
+        )
+    }
+
+    private func loadConfigurationReports(
+        home: URL,
+        customRoots: [URL]?
+    ) -> [ModelConfigurationReferenceReport] {
+        let inspector = ModelConfigurationReferenceInspector(
+            maximumConfigurations: 24,
+            maximumBytesPerConfiguration: 512 * 1_024,
+            maximumVisitedEntries: 1_200
+        )
+        let roots = customRoots ?? [
+            home.appendingPathComponent(".omlx", isDirectory: true),
+            home.appendingPathComponent(".lmstudio", isDirectory: true),
+            home.appendingPathComponent(".codex", isDirectory: true),
+            home.appendingPathComponent(".claude", isDirectory: true)
+        ]
+        return roots.compactMap { root in
+            guard CleanupScanRootInspector.isSafeDirectory(root) else { return nil }
+            return inspector.inspect(root: root)
+        }
+    }
+
+    private enum SubdirectoryStatus {
+        case safe
+        case missing
+        case unsafe(String)
+    }
+
+    private func inspectOllama(
+        home: URL,
+        homeDevice: Int32,
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        configuredModelPath: String,
+        configuredServiceModelID: String,
+        configReports: [ModelConfigurationReferenceReport],
+        visitedEntries: inout Int,
+        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        issues: inout [LocalModelStorageIssue]
+    ) -> (entries: [LocalModelStorageEntry], orphanBlobs: [LocalModelOrphanBlob], isComplete: Bool) {
+        let modelsRoot = home.appendingPathComponent(".ollama/models", isDirectory: true)
+        switch verifySafeSubdirectory(relativePath: ".ollama/models", home: home, expectedDevice: homeDevice) {
+        case .missing:
+            return ([], [], true)
+        case .unsafe(let issueMessage):
+            issues.append(LocalModelStorageIssue(displayLocation: "~/.ollama/models", message: issueMessage))
+            return ([], [], false)
+        case .safe:
+            break
+        }
+
+        let manifestsRoot = modelsRoot.appendingPathComponent("manifests", isDirectory: true)
+        let blobsRoot = modelsRoot.appendingPathComponent("blobs", isDirectory: true)
+        var graphComplete = true
+
+        var blobsByName: [String: PhysicalFileRecord] = [:]
+        switch verifySafeSubdirectory(relativePath: ".ollama/models/blobs", home: home, expectedDevice: homeDevice) {
+        case .missing:
+            break
+        case .unsafe(let message):
+            issues.append(LocalModelStorageIssue(displayLocation: "~/.ollama/models/blobs", message: message))
+            graphComplete = false
+        case .safe:
+            if let children = try? FileManager.default.contentsOfDirectory(
+                at: blobsRoot,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) {
+                for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                    visitedEntries += 1
+                    if visitedEntries > maximumVisitedEntries {
+                        issues.append(LocalModelStorageIssue(
+                            displayLocation: "~/.ollama/models/blobs",
+                            message: "Ollama 权重块扫描达到条目上限；孤儿块识别已失败关闭。"
+                        ))
+                        graphComplete = false
+                        break
+                    }
+                    guard let record = Self.regularFileRecord(at: child, expectedDevice: homeDevice) else {
+                        issues.append(LocalModelStorageIssue(
+                            displayLocation: redact(child.path, home: home),
+                            message: "发现非常规文件、跨卷项或符号链接，未计入可清理孤儿块。"
+                        ))
+                        graphComplete = false
+                        continue
+                    }
+                    blobsByName[child.lastPathComponent] = record
+                    globalPhysicalFiles[record.identity] = record.allocatedBytes
+                }
+            } else {
+                issues.append(LocalModelStorageIssue(
+                    displayLocation: "~/.ollama/models/blobs",
+                    message: "无法枚举 Ollama blobs 目录。"
+                ))
+                graphComplete = false
+            }
+        }
+
+        var parsedManifests: [ParsedOllamaManifest] = []
+        switch verifySafeSubdirectory(relativePath: ".ollama/models/manifests", home: home, expectedDevice: homeDevice) {
+        case .missing:
+            break
+        case .unsafe(let message):
+            issues.append(LocalModelStorageIssue(displayLocation: "~/.ollama/models/manifests", message: message))
+            graphComplete = false
+        case .safe:
+            let manifestFiles = collectRegularFiles(
+                under: manifestsRoot,
+                home: home,
+                expectedDevice: homeDevice,
+                maximumDepth: 6,
+                visitedEntries: &visitedEntries,
+                isComplete: &graphComplete,
+                issues: &issues
+            )
+            for fileURL in manifestFiles {
+                if parsedManifests.count >= maximumManifests {
+                    issues.append(LocalModelStorageIssue(
+                        displayLocation: "~/.ollama/models/manifests",
+                        message: "Ollama 清单数量超过上限；引用图未完整建立。"
+                    ))
+                    graphComplete = false
+                    break
+                }
+                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else {
+                    graphComplete = false
+                    continue
+                }
+                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                guard record.logicalBytes <= Int64(maximumManifestBytes),
+                      let data = try? Data(contentsOf: fileURL, options: [.mappedIfSafe]) else {
+                    issues.append(LocalModelStorageIssue(
+                        displayLocation: redact(fileURL.path, home: home),
+                        message: "Ollama 清单无法读取或超过体积上限；已失败关闭。"
+                    ))
+                    graphComplete = false
+                    continue
+                }
+                guard let parsed = Self.parseOllamaManifest(
+                    data: data,
+                    manifestURL: fileURL,
+                    manifestsRoot: manifestsRoot,
+                    allocatedBytes: record.allocatedBytes,
+                    modifiedAt: record.modifiedAt
+                ) else {
+                    issues.append(LocalModelStorageIssue(
+                        displayLocation: redact(fileURL.path, home: home),
+                        message: "Ollama 清单 JSON 结构无效或标签不安全；已失败关闭。"
+                    ))
+                    graphComplete = false
+                    continue
+                }
+                parsedManifests.append(parsed)
+            }
+        }
+
+        var blobReferenceCounts: [String: Int] = [:]
+        for manifest in parsedManifests {
+            for blobName in Set(manifest.referencedBlobNames) {
+                blobReferenceCounts[blobName, default: 0] += 1
+            }
+        }
+
+        let entries: [LocalModelStorageEntry] = parsedManifests.map { manifest in
+            let uniqueBlobs = Array(Set(manifest.referencedBlobNames))
+            var exclusive: Int64 = manifest.manifestAllocatedBytes
+            var shared: Int64 = 0
+            var physicalPresent: Int64 = 0
+            var sharedCount = 0
+            for blobName in uniqueBlobs {
+                let bytes = blobsByName[blobName]?.allocatedBytes ?? 0
+                physicalPresent += bytes
+                if (blobReferenceCounts[blobName] ?? 0) > 1 {
+                    shared += bytes
+                    sharedCount += 1
+                } else {
+                    exclusive += bytes
+                }
+            }
+            let logical = max(physicalPresent, manifest.declaredLogicalBytes)
+            var locks = lockReasons(
+                source: .ollama,
+                displayName: manifest.tag,
+                ollamaTag: manifest.tag,
+                candidatePaths: [manifest.manifestURL.path],
+                aliases: Self.ollamaAliases(for: manifest.tag),
+                runtimeSnapshot: runtimeSnapshot,
+                configuredModelPath: configuredModelPath,
+                configuredServiceModelID: configuredServiceModelID,
+                configReports: configReports,
+                home: home
+            )
+            if !graphComplete {
+                locks.append(LocalModelStorageLockReason(
+                    kind: .incompleteReferenceGraph,
+                    detail: "Ollama 清单引用图不完整，已锁定移除操作"
+                ))
+            }
+            let validTag = Self.isValidOllamaModelTag(manifest.tag)
+            return LocalModelStorageEntry(
+                id: "ollama:\(manifest.tag)",
+                source: .ollama,
+                format: .ollamaManifest,
+                displayName: manifest.tag,
+                ollamaTag: validTag ? manifest.tag : nil,
+                manifestDigest: manifest.manifestDigest,
+                displayLocation: redact(manifest.manifestURL.path, home: home),
+                locationPath: manifest.manifestURL.path,
+                logicalBytes: logical,
+                exclusiveBytes: exclusive,
+                sharedBytes: shared,
+                sharedLayerCount: sharedCount,
+                quantization: manifest.quantization,
+                modifiedAt: manifest.modifiedAt,
+                lockReasons: locks,
+                canRemoveWithOllamaCLI: validTag && locks.isEmpty && graphComplete
+            )
+        }
+
+        let orphans: [LocalModelOrphanBlob]
+        if graphComplete {
+            orphans = blobsByName.compactMap { name, record in
+                guard blobReferenceCounts[name] == nil else { return nil }
+                let blobPath = blobsRoot.appendingPathComponent(name, isDirectory: false).path
+                return LocalModelOrphanBlob(
+                    fileName: name,
+                    displayLocation: redact(blobPath, home: home),
+                    allocatedBytes: record.allocatedBytes,
+                    modifiedAt: record.modifiedAt,
+                    isPartialDownload: name.localizedCaseInsensitiveContains("partial")
+                )
+            }
+        } else {
+            orphans = []
+        }
+
+        return (entries, orphans, graphComplete)
+    }
+
+    private func inspectHuggingFace(
+        home: URL,
+        homeDevice: Int32,
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        configuredModelPath: String,
+        configuredServiceModelID: String,
+        configReports: [ModelConfigurationReferenceReport],
+        visitedEntries: inout Int,
+        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        issues: inout [LocalModelStorageIssue]
+    ) -> [LocalModelStorageEntry] {
+        switch verifySafeSubdirectory(
+            relativePath: ".cache/huggingface/hub",
+            home: home,
+            expectedDevice: homeDevice
+        ) {
+        case .missing:
+            return []
+        case .unsafe(let message):
+            issues.append(LocalModelStorageIssue(displayLocation: "~/.cache/huggingface/hub", message: message))
+            return []
+        case .safe:
+            break
+        }
+        let hubRoot = home.appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: hubRoot,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+
+        var results: [LocalModelStorageEntry] = []
+        for repoURL in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let folderName = repoURL.lastPathComponent
+            guard folderName.hasPrefix("models--") else { continue }
+            guard let info = Self.lstatInfo(at: repoURL.path),
+                  (info.st_mode & S_IFMT) == S_IFDIR,
+                  info.st_dev == homeDevice else {
+                continue
+            }
+            var repoComplete = true
+            let files = collectRegularFiles(
+                under: repoURL,
+                home: home,
+                expectedDevice: homeDevice,
+                maximumDepth: 6,
+                visitedEntries: &visitedEntries,
+                isComplete: &repoComplete,
+                issues: &issues,
+                allowInternalSymlinks: true
+            )
+            var repoInodes: [FileIdentityKey: Int64] = [:]
+            var latestModified: Date?
+            var sawGGUF = false
+            for fileURL in files {
+                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
+                repoInodes[record.identity] = record.allocatedBytes
+                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                if fileURL.pathExtension.lowercased() == "gguf" { sawGGUF = true }
+                if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
+                    latestModified = mod
+                }
+            }
+            let repoBytes = repoInodes.values.reduce(0, +)
+            guard repoBytes > 0 else { continue }
+
+            let repoAlias = Self.huggingFaceAlias(fromFolderName: folderName)
+            let snapshotPaths = Self.huggingFaceSnapshotPaths(repoURL: repoURL)
+            let quantization = Self.detectQuantization(in: snapshotPaths.first.map { URL(fileURLWithPath: $0) } ?? repoURL)
+            let locks = lockReasons(
+                source: .huggingFace,
+                displayName: repoAlias,
+                ollamaTag: nil,
+                candidatePaths: [repoURL.path] + snapshotPaths,
+                aliases: [repoAlias, folderName] + snapshotPaths,
+                runtimeSnapshot: runtimeSnapshot,
+                configuredModelPath: configuredModelPath,
+                configuredServiceModelID: configuredServiceModelID,
+                configReports: configReports,
+                home: home
+            )
+            results.append(LocalModelStorageEntry(
+                id: "hf:\(folderName)",
+                source: .huggingFace,
+                format: sawGGUF ? .gguf : .safetensors,
+                displayName: repoAlias,
+                displayLocation: redact(repoURL.path, home: home),
+                locationPath: repoURL.path,
+                logicalBytes: repoBytes,
+                exclusiveBytes: repoBytes,
+                quantization: quantization,
+                modifiedAt: latestModified,
+                lockReasons: locks,
+                canRemoveWithOllamaCLI: false
+            ))
+        }
+        return results
+    }
+
+    private func inspectLMStudio(
+        home: URL,
+        homeDevice: Int32,
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        configuredModelPath: String,
+        configuredServiceModelID: String,
+        configReports: [ModelConfigurationReferenceReport],
+        visitedEntries: inout Int,
+        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        issues: inout [LocalModelStorageIssue]
+    ) -> [LocalModelStorageEntry] {
+        switch verifySafeSubdirectory(
+            relativePath: ".lmstudio/models",
+            home: home,
+            expectedDevice: homeDevice
+        ) {
+        case .missing:
+            return []
+        case .unsafe(let message):
+            issues.append(LocalModelStorageIssue(displayLocation: "~/.lmstudio/models", message: message))
+            return []
+        case .safe:
+            break
+        }
+        let lmRoot = home.appendingPathComponent(".lmstudio/models", isDirectory: true)
+        let canonicalLMRootPath = lmRoot.resolvingSymlinksInPath().path
+        var complete = true
+        let files = collectRegularFiles(
+            under: lmRoot,
+            home: home,
+            expectedDevice: homeDevice,
+            maximumDepth: 6,
+            visitedEntries: &visitedEntries,
+            isComplete: &complete,
+            issues: &issues
+        )
+        var groupedGGUF: [URL: [URL]] = [:]
+        for fileURL in files where fileURL.pathExtension.lowercased() == "gguf" {
+            groupedGGUF[fileURL.deletingLastPathComponent(), default: []].append(fileURL)
+        }
+
+        var results: [LocalModelStorageEntry] = []
+        for (modelDir, ggufFiles) in groupedGGUF.sorted(by: { $0.key.path < $1.key.path }) {
+            var dirInodes: [FileIdentityKey: Int64] = [:]
+            var latestModified: Date?
+            for fileURL in ggufFiles {
+                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
+                dirInodes[record.identity] = record.allocatedBytes
+                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
+                    latestModified = mod
+                }
+            }
+            let bytes = dirInodes.values.reduce(0, +)
+            guard bytes > 0 else { continue }
+            let canonicalModelDirPath = Self.comparablePath(modelDir.path)
+            let canonicalLMRoot = Self.comparablePath(canonicalLMRootPath)
+            let relative: String
+            if canonicalModelDirPath.hasPrefix(canonicalLMRoot + "/") {
+                relative = String(canonicalModelDirPath.dropFirst(canonicalLMRoot.count + 1))
+            } else {
+                relative = modelDir.path.replacingOccurrences(of: lmRoot.path + "/", with: "")
+            }
+            let primaryFile = ggufFiles.sorted { $0.lastPathComponent < $1.lastPathComponent }.first!
+            let quant = Self.ggufQuantizationHint(fileName: primaryFile.deletingPathExtension().lastPathComponent)
+            let aliases = [
+                relative,
+                modelDir.lastPathComponent,
+                primaryFile.deletingPathExtension().lastPathComponent,
+                modelDir.path,
+                primaryFile.path
+            ]
+            let locks = lockReasons(
+                source: .lmStudio,
+                displayName: relative,
+                ollamaTag: nil,
+                candidatePaths: [modelDir.path] + ggufFiles.map(\.path),
+                aliases: aliases,
+                runtimeSnapshot: runtimeSnapshot,
+                configuredModelPath: configuredModelPath,
+                configuredServiceModelID: configuredServiceModelID,
+                configReports: configReports,
+                home: home
+            )
+            results.append(LocalModelStorageEntry(
+                id: "lmstudio:\(relative)",
+                source: .lmStudio,
+                format: .gguf,
+                displayName: relative,
+                displayLocation: redact(modelDir.path, home: home),
+                locationPath: modelDir.path,
+                logicalBytes: bytes,
+                exclusiveBytes: bytes,
+                quantization: quant,
+                modifiedAt: latestModified,
+                lockReasons: locks,
+                canRemoveWithOllamaCLI: false
+            ))
+        }
+        return results
+    }
+
+    private func inspectStandaloneMLX(
+        home: URL,
+        homeDevice: Int32,
+        additionalPaths: [String],
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        configuredModelPath: String,
+        configuredServiceModelID: String,
+        configReports: [ModelConfigurationReferenceReport],
+        visitedEntries: inout Int,
+        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        issues: inout [LocalModelStorageIssue]
+    ) -> [LocalModelStorageEntry] {
+        let roots = [
+            home.appendingPathComponent("Models/MLX", isDirectory: true),
+            home.appendingPathComponent("mlx-models", isDirectory: true),
+            home.appendingPathComponent(".omlx/models", isDirectory: true)
+        ]
+        let hfHubPrefix = home.appendingPathComponent(".cache/huggingface/hub", isDirectory: true).path + "/"
+        let catalog = LocalModelCatalog()
+        let discovered = catalog.discover(
+            homeDirectory: home,
+            additionalPaths: additionalPaths,
+            roots: roots
+        )
+
+        var results: [LocalModelStorageEntry] = []
+        for descriptor in discovered {
+            if descriptor.canonicalPath.hasPrefix(hfHubPrefix) {
+                continue
+            }
+            let modelURL = URL(fileURLWithPath: descriptor.canonicalPath, isDirectory: true)
+            guard let info = Self.lstatInfo(at: modelURL.path),
+                  (info.st_mode & S_IFMT) == S_IFDIR,
+                  info.st_dev == homeDevice else {
+                continue
+            }
+            var complete = true
+            let files = collectRegularFiles(
+                under: modelURL,
+                home: home,
+                expectedDevice: homeDevice,
+                maximumDepth: 3,
+                visitedEntries: &visitedEntries,
+                isComplete: &complete,
+                issues: &issues
+            )
+            var dirInodes: [FileIdentityKey: Int64] = [:]
+            var latestModified: Date?
+            for fileURL in files {
+                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
+                dirInodes[record.identity] = record.allocatedBytes
+                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
+                    latestModified = mod
+                }
+            }
+            let physicalBytes = dirInodes.values.reduce(0, +)
+            let effectiveBytes = max(physicalBytes, descriptor.weightBytes)
+            guard effectiveBytes > 0 else { continue }
+            let locks = lockReasons(
+                source: .mlxDirectory,
+                displayName: descriptor.displayName,
+                ollamaTag: nil,
+                candidatePaths: [descriptor.path, descriptor.canonicalPath],
+                aliases: descriptor.serviceAliases,
+                runtimeSnapshot: runtimeSnapshot,
+                configuredModelPath: configuredModelPath,
+                configuredServiceModelID: configuredServiceModelID,
+                configReports: configReports,
+                home: home
+            )
+            results.append(LocalModelStorageEntry(
+                id: "mlx:\(descriptor.canonicalPath)",
+                source: .mlxDirectory,
+                format: .safetensors,
+                displayName: descriptor.displayName,
+                displayLocation: redact(descriptor.canonicalPath, home: home),
+                locationPath: descriptor.canonicalPath,
+                logicalBytes: effectiveBytes,
+                exclusiveBytes: physicalBytes > 0 ? physicalBytes : effectiveBytes,
+                quantization: descriptor.quantization,
+                modifiedAt: latestModified,
+                lockReasons: locks,
+                canRemoveWithOllamaCLI: false
+            ))
+        }
+        return results
+    }
+
+    private func lockReasons(
+        source: LocalModelStorageSource,
+        displayName: String,
+        ollamaTag: String?,
+        candidatePaths: [String],
+        aliases: [String],
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        configuredModelPath: String,
+        configuredServiceModelID: String,
+        configReports: [ModelConfigurationReferenceReport],
+        home: URL
+    ) -> [LocalModelStorageLockReason] {
+        var reasons: [LocalModelStorageLockReason] = []
+        let normalizedAliases = Set(aliases.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+        let normalizedPaths = Set(candidatePaths.flatMap {
+            let url = URL(fileURLWithPath: $0)
+            return [
+                url.standardizedFileURL.path,
+                url.resolvingSymlinksInPath().path,
+                Self.comparablePath(url.standardizedFileURL.path)
+            ]
+        })
+
+        for runtime in runtimeSnapshot.instances where runtime.phase != .stopped {
+            let activeIDs = ([runtime.defaultModelID].compactMap { $0 } + runtime.modelIDs)
+            let matchedRuntimeID = activeIDs.first { rawID in
+                let lowered = rawID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard !lowered.isEmpty else { return false }
+                if normalizedAliases.contains(lowered) { return true }
+                if let ollamaTag, Self.ollamaIdentifiersMatch(ollamaTag, rawID) { return true }
+                if (rawID as NSString).isAbsolutePath {
+                    let standardized = URL(fileURLWithPath: rawID).standardizedFileURL.path
+                    if normalizedPaths.contains(standardized) { return true }
+                }
+                return normalizedPaths.contains { lowered.contains(($0 as NSString).lastPathComponent.lowercased()) && ($0 as NSString).lastPathComponent.count >= 6 }
+            }
+            if let matchedRuntimeID {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .runningRuntime,
+                    detail: "\(runtime.platform.displayName) 正在使用（\(matchedRuntimeID)）"
+                ))
+            } else if source == .ollama, runtime.platform == .ollama, runtime.modelIDs.isEmpty, runtime.phase == .runningUnverified {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .runningRuntime,
+                    detail: "Ollama 进程运行中且当前载入模型尚未确认"
+                ))
+            }
+        }
+
+        let trimmedConfigPath = configuredModelPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedConfigPath.isEmpty {
+            let standardized = URL(fileURLWithPath: trimmedConfigPath).standardizedFileURL.path
+            if normalizedPaths.contains(standardized)
+                || normalizedPaths.contains(where: { standardized.hasPrefix($0 + "/") || $0.hasPrefix(standardized + "/") }) {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .configuredInCleanNest,
+                    detail: "已在 CleanNest 本机 AI 启动配置中选定"
+                ))
+            }
+        }
+
+        let trimmedServiceModel = configuredServiceModelID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedServiceModel.isEmpty {
+            let lowered = trimmedServiceModel.lowercased()
+            if normalizedAliases.contains(lowered)
+                || (ollamaTag != nil && Self.ollamaIdentifiersMatch(ollamaTag!, trimmedServiceModel)) {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .configuredInCleanNest,
+                    detail: "已在 CleanNest 本机 AI 模型短 ID 中配置"
+                ))
+            }
+        }
+
+        for report in configReports {
+            for reference in report.references {
+                if let resolvedURL = reference.resolvedURL {
+                    let resolvedCandidates = [
+                        resolvedURL.standardizedFileURL.path,
+                        resolvedURL.resolvingSymlinksInPath().path,
+                        Self.comparablePath(resolvedURL.standardizedFileURL.path)
+                    ]
+                    if resolvedCandidates.contains(where: { resolved in
+                        normalizedPaths.contains(where: { resolved == $0 || resolved.hasPrefix($0 + "/") || $0.hasPrefix(resolved + "/") })
+                    }) {
+                        reasons.append(LocalModelStorageLockReason(
+                            kind: .configurationReference,
+                            detail: "被配置引用（\(redact(reference.configurationURL.path, home: home))）"
+                        ))
+                        break
+                    }
+                }
+                let rawLowered = reference.rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !rawLowered.isEmpty,
+                   normalizedAliases.contains(rawLowered)
+                    || (ollamaTag != nil && Self.ollamaIdentifiersMatch(ollamaTag!, reference.rawValue)) {
+                    reasons.append(LocalModelStorageLockReason(
+                        kind: .configurationReference,
+                        detail: "被配置引用（\(redact(reference.configurationURL.path, home: home))）"
+                    ))
+                    break
+                }
+            }
+        }
+
+        return reasons.cnUniqued(on: \.id)
+    }
+
+    private func verifySafeSubdirectory(
+        relativePath: String,
+        home: URL,
+        expectedDevice: Int32
+    ) -> SubdirectoryStatus {
+        var current = home
+        for component in relativePath.split(separator: "/") {
+            current.appendPathComponent(String(component), isDirectory: true)
+            guard let info = Self.lstatInfo(at: current.path) else {
+                if errno == ENOENT || errno == ENOTDIR {
+                    return .missing
+                }
+                return .unsafe("目录元数据无法读取，已跳过。")
+            }
+            let mode = info.st_mode & S_IFMT
+            if mode == S_IFLNK {
+                return .unsafe("检测到符号链接目录，出于边界安全未跟随。")
+            }
+            if info.st_dev != expectedDevice {
+                return .unsafe("目录跨出主卷设备边界，已跳过。")
+            }
+            if mode != S_IFDIR {
+                return .unsafe("目标路径不是目录，已跳过。")
+            }
+        }
+        return .safe
+    }
+
+    private func collectRegularFiles(
+        under root: URL,
+        home: URL,
+        expectedDevice: Int32,
+        maximumDepth: Int,
+        visitedEntries: inout Int,
+        isComplete: inout Bool,
+        issues: inout [LocalModelStorageIssue],
+        allowInternalSymlinks: Bool = false
+    ) -> [URL] {
+        var files: [URL] = []
+        var queue: [(url: URL, depth: Int)] = [(root, 0)]
+        var cursor = 0
+
+        while cursor < queue.count {
+            let current = queue[cursor]
+            cursor += 1
+
+            guard let children = try? FileManager.default.contentsOfDirectory(
+                at: current.url,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else {
+                isComplete = false
+                issues.append(LocalModelStorageIssue(
+                    displayLocation: redact(current.url.path, home: home),
+                    message: "子目录无法枚举，账本标记为不完整。"
+                ))
+                continue
+            }
+
+            for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                visitedEntries += 1
+                if visitedEntries > maximumVisitedEntries {
+                    isComplete = false
+                    issues.append(LocalModelStorageIssue(
+                        displayLocation: redact(root.path, home: home),
+                        message: "模型目录扫描达到有界上限。"
+                    ))
+                    return files
+                }
+                guard let info = Self.lstatInfo(at: child.path) else {
+                    isComplete = false
+                    continue
+                }
+                if info.st_dev != expectedDevice {
+                    isComplete = false
+                    continue
+                }
+                let mode = info.st_mode & S_IFMT
+                if mode == S_IFLNK {
+                    if !allowInternalSymlinks {
+                        isComplete = false
+                        issues.append(LocalModelStorageIssue(
+                            displayLocation: redact(child.path, home: home),
+                            message: "跳过符号链接条目。"
+                        ))
+                    }
+                    continue
+                }
+                if mode == S_IFREG {
+                    files.append(child)
+                } else if mode == S_IFDIR, current.depth < maximumDepth {
+                    queue.append((child, current.depth + 1))
+                }
+            }
+        }
+        return files
+    }
+
+    private static func comparablePath(_ rawPath: String) -> String {
+        if rawPath.hasPrefix("/private/var/") || rawPath == "/private/var"
+            || rawPath.hasPrefix("/private/tmp/") || rawPath == "/private/tmp" {
+            return String(rawPath.dropFirst("/private".count))
+        }
+        return rawPath
+    }
+
+    private func redact(_ path: String, home: URL) -> String {
+        let baseCandidates = [
+            home.path,
+            home.standardizedFileURL.path,
+            home.resolvingSymlinksInPath().path
+        ]
+        var candidates = baseCandidates
+        for item in baseCandidates {
+            if item.hasPrefix("/private/") {
+                candidates.append(String(item.dropFirst("/private".count)))
+            } else if item.hasPrefix("/var/") || item == "/var" || item.hasPrefix("/tmp/") || item == "/tmp" {
+                candidates.append("/private" + item)
+            }
+        }
+        for candidateHome in Set(candidates).sorted(by: { $0.count > $1.count }) where !candidateHome.isEmpty {
+            if path == candidateHome { return "~" }
+            if path.hasPrefix(candidateHome + "/") {
+                return "~/" + path.dropFirst(candidateHome.count + 1)
+            }
+        }
+        return path
+    }
+
+    private static func lstatInfo(at path: String) -> stat? {
+        var info = stat()
+        guard path.withCString({ lstat($0, &info) }) == 0 else { return nil }
+        return info
+    }
+
+    private static func regularFileRecord(at url: URL, expectedDevice: Int32) -> PhysicalFileRecord? {
+        guard let info = lstatInfo(at: url.path),
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_dev == expectedDevice else {
+            return nil
+        }
+        let logicalBytes = max(0, Int64(info.st_size))
+        let blockAllocated = max(0, Int64(info.st_blocks) * 512)
+        let allocatedBytes = blockAllocated > 0 ? blockAllocated : logicalBytes
+        let modifiedSeconds = Double(info.st_mtimespec.tv_sec)
+            + (Double(info.st_mtimespec.tv_nsec) / 1_000_000_000)
+        return PhysicalFileRecord(
+            identity: FileIdentityKey(deviceID: info.st_dev, inode: info.st_ino),
+            allocatedBytes: allocatedBytes,
+            logicalBytes: logicalBytes,
+            modifiedAt: Date(timeIntervalSince1970: modifiedSeconds)
+        )
+    }
+
+    private static func parseOllamaManifest(
+        data: Data,
+        manifestURL: URL,
+        manifestsRoot: URL,
+        allocatedBytes: Int64,
+        modifiedAt: Date?
+    ) -> ParsedOllamaManifest? {
+        let canonicalManifestPath = Self.comparablePath(manifestURL.resolvingSymlinksInPath().path)
+        let canonicalRootPrefix = Self.comparablePath(manifestsRoot.resolvingSymlinksInPath().path) + "/"
+        let fallbackRootPrefix = manifestsRoot.path + "/"
+        let relative: String
+        if canonicalManifestPath.hasPrefix(canonicalRootPrefix) {
+            relative = String(canonicalManifestPath.dropFirst(canonicalRootPrefix.count))
+        } else if manifestURL.path.hasPrefix(fallbackRootPrefix) {
+            relative = String(manifestURL.path.dropFirst(fallbackRootPrefix.count))
+        } else {
+            return nil
+        }
+        let parts = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 3,
+              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            return nil
+        }
+        let host = parts[0]
+        let tagVersion = parts.last!
+        let middle = parts.dropFirst().dropLast()
+        let modelPath: String
+        if host == "registry.ollama.ai" {
+            if middle.count == 2, middle.first == "library" {
+                modelPath = middle.last!
+            } else {
+                modelPath = middle.joined(separator: "/")
+            }
+        } else {
+            modelPath = ([host] + middle).joined(separator: "/")
+        }
+        let tag = "\(modelPath):\(tagVersion)"
+        guard isValidOllamaModelTag(tag) else { return nil }
+
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let layers = object["layers"] as? [[String: Any]] else {
+            return nil
+        }
+
+        var blobNames: [String] = []
+        var declaredBytes: Int64 = 0
+
+        if let config = object["config"] as? [String: Any],
+           let configDigest = config["digest"] as? String {
+            guard let blobName = ollamaBlobFileName(fromDigest: configDigest) else { return nil }
+            blobNames.append(blobName)
+            if let size = (config["size"] as? NSNumber)?.int64Value, size > 0 {
+                declaredBytes += size
+            }
+        }
+
+        for layer in layers {
+            guard let digest = layer["digest"] as? String,
+                  let blobName = ollamaBlobFileName(fromDigest: digest) else {
+                return nil
+            }
+            blobNames.append(blobName)
+            if let size = (layer["size"] as? NSNumber)?.int64Value, size > 0 {
+                declaredBytes += size
+            }
+        }
+
+        guard !blobNames.isEmpty else { return nil }
+
+        return ParsedOllamaManifest(
+            manifestURL: manifestURL,
+            tag: tag,
+            manifestDigest: CleanNestHex.sha256(data),
+            manifestAllocatedBytes: allocatedBytes,
+            modifiedAt: modifiedAt,
+            referencedBlobNames: blobNames,
+            declaredLogicalBytes: declaredBytes,
+            quantization: ollamaQuantizationHint(tagVersion: tagVersion)
+        )
+    }
+
+    private static func ollamaBlobFileName(fromDigest rawDigest: String) -> String? {
+        let parts = rawDigest.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              parts[0] == "sha256",
+              parts[1].count == 64,
+              parts[1].allSatisfy(\.isHexDigit) else {
+            return nil
+        }
+        return "sha256-\(parts[1].lowercased())"
+    }
+
+    private static func ollamaAliases(for tag: String) -> [String] {
+        var aliases = [tag]
+        if tag.lowercased().hasSuffix(":latest") {
+            aliases.append(String(tag.dropLast(":latest".count)))
+        }
+        return aliases
+    }
+
+    private static func ollamaIdentifiersMatch(_ canonicalTag: String, _ candidate: String) -> Bool {
+        let lhs = canonicalTag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var rhs = candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lhs.isEmpty, !rhs.isEmpty else { return false }
+        if !rhs.contains(":") {
+            rhs += ":latest"
+        }
+        if rhs.hasPrefix("registry.ollama.ai/library/") {
+            rhs = String(rhs.dropFirst("registry.ollama.ai/library/".count))
+        } else if rhs.hasPrefix("library/") {
+            rhs = String(rhs.dropFirst("library/".count))
+        }
+        return lhs == rhs
+    }
+
+    private static func ollamaQuantizationHint(tagVersion: String) -> String? {
+        let tokens = tagVersion.uppercased().split(whereSeparator: { $0 == "-" || $0 == "." })
+        return tokens.first { token in
+            isQuantizationToken(token)
+        }.map(String.init)
+    }
+
+    private static func huggingFaceAlias(fromFolderName folderName: String) -> String {
+        let raw = String(folderName.dropFirst("models--".count))
+        let parts = raw.components(separatedBy: "--").filter { !$0.isEmpty }
+        return parts.count >= 2 ? parts.joined(separator: "/") : raw
+    }
+
+    private static func huggingFaceSnapshotPaths(repoURL: URL) -> [String] {
+        let snapshotsURL = repoURL.appendingPathComponent("snapshots", isDirectory: true)
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: snapshotsURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return children.map { $0.standardizedFileURL.path }.sorted()
+    }
+
+    private static func detectQuantization(in directory: URL) -> String? {
+        let configURL = directory.appendingPathComponent("config.json", isDirectory: false)
+        guard let size = try? configURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size > 0, size <= 2 * 1_048_576,
+              let data = try? Data(contentsOf: configURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let q = (json["quantization_config"] as? [String: Any]) ?? (json["quantization"] as? [String: Any])
+        if let bits = (q?["bits"] as? NSNumber)?.intValue {
+            return "\(bits)-bit"
+        }
+        if let method = q?["quant_method"] as? String, !method.isEmpty {
+            return method
+        }
+        return nil
+    }
+
+    private static func ggufQuantizationHint(fileName: String) -> String? {
+        let tokens = fileName.uppercased().split(whereSeparator: { $0 == "-" || $0 == "." })
+        return tokens.first { token in
+            isQuantizationToken(token)
+        }.map(String.init)
+    }
+
+    private static func isQuantizationToken(_ token: Substring) -> Bool {
+        if ["F16", "FP16", "BF16", "F32", "FP8"].contains(token) {
+            return true
+        }
+        if token.hasPrefix("Q"), let second = token.dropFirst().first, second.isNumber {
+            return true
+        }
+        if token.hasPrefix("IQ"), let third = token.dropFirst(2).first, third.isNumber {
+            return true
+        }
+        return false
+    }
+}

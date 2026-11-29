@@ -32,6 +32,7 @@
 | Tabbit | 1.0.29／10100029 | `com.tabbit-ai.Tabbit` | `2DE8QTFYGR` | 仅允许精确 `Caches/Tabbit`；可进入卸载预览 |
 | ZCode | 3.1.2／3.1.2.1788 | `dev.zcode.app` | `8A5X4JJ39T` | 可进入卸载预览 |
 | 小云雀 | 1.0.56／1.0.56 | `com.bytedance.pippit.xiaoyunque` | `JH23ZR9LF5` | 可进入卸载预览 |
+| Amazon Quick | 本机实测样本 | `com.amazon.QuickWork.mac` | `94KV3E626L` | Developer ID 完整签名已核验；可进入卸载预览 |
 
 另使用官方 Grok Bot 1.2.3 下载样本复核相同 Bundle ID／Team ID，避免只认可本机 0.30.0 副本。“通过识别”不等于完成品牌官方来源审计；本机样本的 Apple 分发签名和精确身份是本次可复现证据。
 
@@ -44,6 +45,9 @@
 | Hermes Studio | 0.6.44 | `com.hermeswebui.studio` | Signing ID 匹配；Team ID `74J93F4W83` | App 包内新增多个 `__pycache__`，完整密封资源校验失败 |
 | Pi Agent | 0.7.6 | `com.abcwyc.pi-agent` | adhoc；无 Team ID | 缺少 Apple 分发信任，且 `.next-desktop` 运行缓存写入 App 包导致密封资源失效 |
 | WorkBuddy | 5.3.8 | `com.workbuddy.workbuddy` | Signing ID 匹配；Team ID `FN2V63AD2J` | App 包内新增 `editor_sdk.log`，完整密封资源校验失败 |
+| T3 Stardust | 本机实测样本 | `com.t3tools.t3code` | adhoc；无 Team ID | 本机副本为 adhoc 签名，缺少 Apple 分发信任链，保持只读待核验 |
+| Cursor | 待本机官方样本 | `com.todesktop.230313mzl4w4u92` | 未预设 Team ID | 尚未在本机采集完整官方签名样本，不编造 Team ID |
+| Windsurf | 待本机官方样本 | `com.exafunction.windsurf` | 未预设 Team ID | 尚未在本机采集完整官方签名样本，不编造 Team ID |
 
 后续若要升级其中任何产品，必须取得新的完整样本，重新核验 Apple 信任链、精确身份、数据路径与隔离卸载夹具，再修改内置规则；不能添加“仍然卸载”或“信任此 App”按钮绕过。
 

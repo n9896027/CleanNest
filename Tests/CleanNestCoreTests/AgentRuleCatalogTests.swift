@@ -19,6 +19,37 @@ final class AgentRuleCatalogTests: XCTestCase {
         XCTAssertTrue(pi.roots.contains { $0.base == .home && $0.relativePath == ".pi/agent" })
         XCTAssertEqual(catalog.rule(for: .xiaoyunque)?.verification, .detectionOnly)
         XCTAssertEqual(catalog.rule(for: .xiaoyunque)?.roots, [])
+        XCTAssertEqual(catalog.rule(for: .cursor)?.verification, .verifiedReadOnly)
+        XCTAssertEqual(catalog.rule(for: .windsurf)?.verification, .verifiedReadOnly)
+        XCTAssertEqual(catalog.rule(for: .t3Code)?.verification, .verifiedReadOnly)
+    }
+
+    func testCursorAndT3CodeWorkspaceStorageRemainReadOnlyWhileClassified() async throws {
+        let home = try temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let cursorWorkspace = home.appendingPathComponent("Library/Application Support/Cursor/User/workspaceStorage/hash/state.vscdb")
+        let cursorCache = home.appendingPathComponent("Library/Application Support/Cursor/CachedData/v1/cache.bin")
+        let t3Brain = home.appendingPathComponent(".t3/userdata/providers/antigravity/brain/conv/transcript.jsonl")
+        let geminiAuth = home.appendingPathComponent(".gemini/oauth_creds.json")
+        for file in [cursorWorkspace, cursorCache, t3Brain, geminiAuth] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 0x33, count: 4_096).write(to: file)
+        }
+
+        let result = try await AgentWorkspaceScanner().scan(
+            homeDirectory: home,
+            openFiles: [],
+            catalog: .builtIn
+        )
+        let cursor = try XCTUnwrap(result.snapshot.agents.first { $0.provider == .cursor })
+        let t3 = try XCTUnwrap(result.snapshot.agents.first { $0.provider == .t3Code })
+        XCTAssertTrue(cursor.detected)
+        XCTAssertTrue(t3.detected)
+        XCTAssertEqual(cursor.previewBytes, 0)
+        XCTAssertEqual(t3.previewBytes, 0)
+        XCTAssertTrue(cursor.artifacts.flatMap(\.actionCandidates).isEmpty)
+        XCTAssertTrue(t3.artifacts.flatMap(\.actionCandidates).isEmpty)
+        XCTAssertNotNil(t3.artifacts.first { $0.kind == .credentials })
     }
 
     func testCatalogRejectsParentTraversalBeforeItCanReachScanner() throws {

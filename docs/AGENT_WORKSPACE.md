@@ -31,7 +31,10 @@ CleanNest 0.8.0 把多个编程 Agent 留在本机的会话、备份、生成资
 | OpenClaw | `~/.openclaw`、进程/守护标记 | 只读元数据 |
 | Trae | Trae CN / TRAE SOLO CN Application Support、Bundle ID | 只读元数据 |
 | MiniMax Hub | 已验证的应用 Bundle ID 与日志根 | 只读元数据 |
-| 小云雀 | 当前没有可复现的本机安装样本 | 仅显示适配器待验证；没有扫描路径 |
+| 小云雀 | 已核验桌面 Bundle ID；无工作区扫描根 | 仅显示适配器待验证；没有扫描路径 |
+| Cursor | `~/.cursor`、Cursor Application Support / Caches / Logs、`com.todesktop.230313mzl4w4u92` | 只读元数据 |
+| Windsurf | `~/.codeium/windsurf`、Windsurf Application Support / Caches / Logs、`com.exafunction.windsurf` | 只读元数据 |
+| T3 Code · Antigravity | `~/.t3`、`~/.gemini`、`~/.mirasim`、`com.t3tools.t3code` | 只读元数据 |
 
 “已验证”只表示本机元数据位置或运行身份可复现，不表示供应方授权 CleanNest 改写其私有格式。新增适配器没有执行令牌，外部规则也无法改变这一点。所有适配器共享同一套分类智能（安装包残留识别、陈旧标记、稀疏文件双口径），只读适配器同样受益于更准确的账本，但处置权限不随规则包扩张。
 

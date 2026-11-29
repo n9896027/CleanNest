@@ -289,10 +289,42 @@ extension AppStore {
                     tool: .gitWorktree,
                     state: .needsSelection,
                     executablePath: "/usr/bin/git",
-                    summary: "选择一个 Git 仓库后再预演",
+                    summary: "选择单个 Git 仓库或包含多个仓库的工作目录后再预演",
                     detail: "不会遍历整台 Mac 猜测仓库。",
                     supportsNativeCleanup: true,
                     cleanupRisk: "只清理 Git 判定失效的管理记录。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .uv,
+                    state: .ready,
+                    executablePath: "/Users/demo/.local/bin/uv",
+                    scopePath: "/Users/demo/.cache/uv",
+                    summary: "uv 报告缓存占用 3.42 GiB",
+                    detail: "uv cache prune 只移除悬空构建与归档对象。",
+                    preview: "~/.cache/uv · 3.42 GiB",
+                    supportsNativeCleanup: true,
+                    cleanupRisk: "只调用 uv cache prune，不传 --force。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .pnpm,
+                    state: .ready,
+                    executablePath: "/opt/homebrew/bin/pnpm",
+                    scopePath: "/Users/demo/Library/pnpm/store/v3",
+                    summary: "pnpm 共享仓库当前分配 6.18 GB",
+                    detail: "prune 只移除无项目引用的孤儿包。",
+                    preview: "~/Library/pnpm/store/v3",
+                    supportsNativeCleanup: true,
+                    cleanupRisk: "显示占用不等于全部可释放物理块。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .xcodeSimulator,
+                    state: .ready,
+                    executablePath: "/Applications/Xcode.app/Contents/Developer/usr/bin/simctl",
+                    summary: "发现 2 台已关机的不可用模拟器（数据目录约 4.2 GB）",
+                    detail: "可用模拟器不在清理范围内。",
+                    preview: "iPhone 14 Pro (iOS-16-4) · Shutdown · 2.3 GB",
+                    supportsNativeCleanup: true,
+                    cleanupRisk: "只清理 unavailable 旧设备。"
                 ),
                 NativeDeveloperStorageEntry(
                     tool: .docker,
@@ -334,6 +366,45 @@ extension AppStore {
                     cleanupRisk: "保持只读。"
                 )
             ]
+        )
+        localModelStorageLedger = LocalModelStorageLedgerSnapshot(
+            capturedAt: now,
+            entries: [
+                LocalModelStorageEntry(
+                    id: "mlx:demo-qwen",
+                    source: .mlxDirectory,
+                    format: .safetensors,
+                    displayName: "Qwen3.8-27B-Uncensored-8bit",
+                    displayLocation: "~/Models/MLX/Qwen3.8-27B-Uncensored-8bit",
+                    logicalBytes: 28_400_000_000,
+                    exclusiveBytes: 28_400_000_000,
+                    quantization: "8-bit",
+                    modifiedAt: now.addingTimeInterval(-86_400 * 5),
+                    lockReasons: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）")],
+                    canRemoveWithOllamaCLI: false
+                ),
+                LocalModelStorageEntry(
+                    id: "ollama:qwen2.5-coder:7b",
+                    source: .ollama,
+                    format: .ollamaManifest,
+                    displayName: "qwen2.5-coder:7b",
+                    ollamaTag: "qwen2.5-coder:7b",
+                    manifestDigest: String(repeating: "a", count: 64),
+                    displayLocation: "~/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5-coder/7b",
+                    logicalBytes: 4_720_000_000,
+                    exclusiveBytes: 120_000_000,
+                    sharedBytes: 4_600_000_000,
+                    sharedLayerCount: 1,
+                    quantization: "Q4",
+                    modifiedAt: now.addingTimeInterval(-86_400 * 18),
+                    lockReasons: [],
+                    canRemoveWithOllamaCLI: true
+                )
+            ],
+            orphanBlobs: [],
+            issues: [],
+            ollamaGraphIsComplete: true,
+            totalPhysicalBytes: 33_120_000_000
         )
     }
 
