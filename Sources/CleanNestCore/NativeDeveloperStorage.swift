@@ -2,8 +2,11 @@ import Foundation
 
 public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifiable, Sendable {
     case gitWorktree
-    case docker
+    case uv
+    case pnpm
+    case xcodeSimulator
     case huggingFace
+    case docker
     case npm
     case pip
 
@@ -12,8 +15,11 @@ public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifia
     public var displayName: String {
         switch self {
         case .gitWorktree: return "Git worktree"
-        case .docker: return "Docker"
+        case .uv: return "uv"
+        case .pnpm: return "pnpm"
+        case .xcodeSimulator: return "Xcode 模拟器"
         case .huggingFace: return "Hugging Face"
+        case .docker: return "Docker"
         case .npm: return "npm"
         case .pip: return "pip"
         }
@@ -41,6 +47,7 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
     public let state: NativeDeveloperStorageState
     public let executablePath: String?
     public let scopePath: String?
+    public let targetPaths: [String]
     public let summary: String
     public let detail: String
     public let preview: String?
@@ -54,6 +61,7 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
         state: NativeDeveloperStorageState,
         executablePath: String?,
         scopePath: String? = nil,
+        targetPaths: [String] = [],
         summary: String,
         detail: String,
         preview: String? = nil,
@@ -64,6 +72,7 @@ public struct NativeDeveloperStorageEntry: Identifiable, Codable, Equatable, Sen
         self.state = state
         self.executablePath = executablePath
         self.scopePath = scopePath
+        self.targetPaths = targetPaths
         self.summary = summary
         self.detail = detail
         self.preview = preview
@@ -82,21 +91,126 @@ public struct NativeDeveloperStorageSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+public struct UnavailableSimulatorPreview: Equatable, Sendable {
+    public let deviceCount: Int
+    public let shutdownCount: Int
+    public let estimatedDataBytes: Int64
+    public let previewLines: [String]
+
+    public var canSafelyDeleteUnavailable: Bool {
+        deviceCount > 0 && deviceCount == shutdownCount
+    }
+}
+
 /// Uses each tool's documented CLI instead of guessing private cache layouts.
 /// Inspection never invokes a mutating command.
 public struct NativeDeveloperStorageInspector: Sendable {
+    public static let uvOfflineEnvironment = [
+        "UV_OFFLINE": "1",
+        "UV_NO_PROGRESS": "1",
+        "DO_NOT_TRACK": "1"
+    ]
+
+    public static let pnpmSafeEnvironment = [
+        "CI": "1",
+        "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
+        "NO_UPDATE_NOTIFIER": "1"
+    ]
+
+    public static let huggingFaceOfflineEnvironment = [
+        "HF_HUB_OFFLINE": "1",
+        "HF_HUB_DISABLE_TELEMETRY": "1",
+        "DO_NOT_TRACK": "1"
+    ]
+
     public init() {}
 
     public func inspect(gitRepository: URL? = nil) async -> NativeDeveloperStorageSnapshot {
         async let git = inspectGit(repository: gitRepository)
-        async let docker = inspectDocker()
+        async let uv = inspectUV()
+        async let pnpm = inspectPNPM()
+        async let simulator = inspectXcodeSimulator()
         async let huggingFace = inspectHuggingFace()
+        async let docker = inspectDocker()
         async let npm = inspectNPM()
         async let pip = inspectPIP()
         return await NativeDeveloperStorageSnapshot(
             capturedAt: Date(),
-            entries: [git, docker, huggingFace, npm, pip]
+            entries: [git, uv, pnpm, simulator, huggingFace, docker, npm, pip]
         )
+    }
+
+    public static func parseUnavailableSimulators(jsonData: Data) -> UnavailableSimulatorPreview? {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+              let devicesByRuntime = root["devices"] as? [String: Any] else {
+            return nil
+        }
+        var total = 0
+        var shutdown = 0
+        var bytes: Int64 = 0
+        var lines: [String] = []
+
+        for runtimeKey in devicesByRuntime.keys.sorted() {
+            guard let list = devicesByRuntime[runtimeKey] as? [[String: Any]] else { continue }
+            let runtimeLabel = runtimeKey
+                .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.", with: "")
+            for item in list {
+                if let available = item["isAvailable"] as? Bool, available {
+                    continue
+                }
+                let name = (item["name"] as? String) ?? "Simulator"
+                let state = (item["state"] as? String) ?? "Unknown"
+                let size = (item["dataPathSize"] as? NSNumber)?.int64Value ?? 0
+                total += 1
+                if state.caseInsensitiveCompare("Shutdown") == .orderedSame {
+                    shutdown += 1
+                }
+                if size > 0 { bytes += size }
+                if lines.count < 16 {
+                    let sizeText = size > 0 ? " · \(CleanNestFormatting.bytes(size))" : ""
+                    lines.append("\(name) (\(runtimeLabel)) · \(state)\(sizeText)")
+                }
+            }
+        }
+        return UnavailableSimulatorPreview(
+            deviceCount: total,
+            shutdownCount: shutdown,
+            estimatedDataBytes: bytes,
+            previewLines: lines
+        )
+    }
+
+    public static func discoverGitRepositories(in scope: URL, maximumRepositories: Int = 48) -> [URL] {
+        let standardized = scope.standardizedFileURL
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir),
+              isDir.boolValue else {
+            return []
+        }
+        let gitMarker = standardized.appendingPathComponent(".git")
+        if FileManager.default.fileExists(atPath: gitMarker.path) {
+            return [standardized]
+        }
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: standardized,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        var repositories: [URL] = []
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            guard repositories.count < maximumRepositories else { break }
+            guard let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true,
+                  values.isDirectory == true else {
+                continue
+            }
+            if FileManager.default.fileExists(atPath: child.appendingPathComponent(".git").path) {
+                repositories.append(child.standardizedFileURL)
+            }
+        }
+        return repositories
     }
 
     private func inspectGit(repository: URL?) async -> NativeDeveloperStorageEntry {
@@ -111,71 +225,336 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 tool: .gitWorktree,
                 state: .needsSelection,
                 executablePath: executable.path,
-                summary: "选择一个 Git 仓库后再预演",
-                detail: "Git 的 worktree 管理信息属于具体仓库；CleanNest 不会遍历整台 Mac 猜测仓库。",
+                summary: "选择单个 Git 仓库或包含多个仓库的工作目录后再预演",
+                detail: "Git 的 worktree 管理信息属于具体仓库；可选择项目根目录批量预演多个子仓库的失效 worktree 记录。",
                 supportsNativeCleanup: true,
-                cleanupRisk: "只清理由 Git 判定为缺失且达到过期条件的 worktree 管理记录，不删除仍存在的工作树目录。"
+                cleanupRisk: "只清理由 Git 判定为缺失且达到过期条件的 worktree 管理记录，绝不删除仍存在或含未提交改动的工作树目录。"
             )
         }
         let scope = repository.standardizedFileURL
         let runner = CommandRunner()
+        var targetRepos = Self.discoverGitRepositories(in: scope)
+
+        if targetRepos.isEmpty {
+            do {
+                let rootResult = try await runner.run(
+                    executable: executable,
+                    arguments: ["-C", scope.path, "rev-parse", "--show-toplevel"],
+                    timeout: 6
+                )
+                guard rootResult.exitCode == 0 else {
+                    return unavailable(
+                        .gitWorktree,
+                        executable: executable,
+                        scope: scope,
+                        summary: "所选目录既不是 Git 仓库，也未发现直接子仓库",
+                        result: rootResult,
+                        risk: "不会在仓库身份未确认时运行 prune。"
+                    )
+                }
+                let rootPath = rootResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rootPath.isEmpty {
+                    targetRepos = [URL(fileURLWithPath: rootPath).standardizedFileURL]
+                }
+            } catch {
+                return unavailable(
+                    .gitWorktree,
+                    executable: executable,
+                    scope: scope,
+                    summary: "Git worktree 检查没有完成",
+                    error: error,
+                    risk: "检查失败时不会开放执行。"
+                )
+            }
+        }
+
+        var totalWorktrees = 0
+        var linkedAgentWorktrees = 0
+        var previewChunks: [String] = []
+        var prunableRepos: [String] = []
+
+        for repoURL in targetRepos {
+            do {
+                let list = try await runner.run(
+                    executable: executable,
+                    arguments: ["-C", repoURL.path, "worktree", "list", "--porcelain"],
+                    timeout: 8
+                )
+                let dryRun = try await runner.run(
+                    executable: executable,
+                    arguments: ["-C", repoURL.path, "worktree", "prune", "--dry-run", "--verbose"],
+                    timeout: 8
+                )
+                guard list.exitCode == 0, dryRun.exitCode == 0 else {
+                    return unavailable(
+                        .gitWorktree,
+                        executable: executable,
+                        scope: scope,
+                        summary: "Git worktree 预演在 \(repoURL.lastPathComponent) 上失败",
+                        result: dryRun.exitCode == 0 ? list : dryRun,
+                        risk: "任一目标仓库预演失败时停止整批开放。"
+                    )
+                }
+                let lines = list.standardOutput.components(separatedBy: .newlines)
+                let worktreePaths = lines.compactMap { line -> String? in
+                    guard line.hasPrefix("worktree ") else { return nil }
+                    return String(line.dropFirst("worktree ".count))
+                }
+                totalWorktrees += max(1, worktreePaths.count)
+                linkedAgentWorktrees += worktreePaths.dropFirst().filter {
+                    $0.contains("/.worktrees/") || $0.contains("/.claude/worktrees/") || $0.contains("/worktrees/")
+                }.count
+
+                let trimmedDryRun = dryRun.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedDryRun.isEmpty {
+                    prunableRepos.append(repoURL.path)
+                    previewChunks.append("[\(repoURL.lastPathComponent)] \(trimmedDryRun)")
+                }
+            } catch {
+                return unavailable(
+                    .gitWorktree,
+                    executable: executable,
+                    scope: scope,
+                    summary: "Git worktree 检查没有完成",
+                    error: error,
+                    risk: "检查失败时不会开放执行。"
+                )
+            }
+        }
+
+        let preview = Self.boundedText(previewChunks.joined(separator: "\n"))
+        let repoSummary = targetRepos.count == 1
+            ? "Git 报告 \(totalWorktrees) 个工作树"
+            : "已扫描 \(targetRepos.count) 个仓库 · 共 \(totalWorktrees) 个工作树（含 \(linkedAgentWorktrees) 个独立分支工作树）"
+        let detailText: String
+        if prunableRepos.isEmpty {
+            detailText = linkedAgentWorktrees > 0
+                ? "没有失效管理记录；仍存在的独立工作树受活跃与未提交状态保护，不会被自动删除。"
+                : "没有达到 prune 条件的失效管理记录。"
+        } else {
+            detailText = "已在 \(prunableRepos.count) 个仓库中生成失效 worktree 记录的删除预演。"
+        }
+
+        return NativeDeveloperStorageEntry(
+            tool: .gitWorktree,
+            state: .ready,
+            executablePath: executable.path,
+            scopePath: scope.path,
+            targetPaths: prunableRepos.isEmpty ? targetRepos.map(\.path) : prunableRepos,
+            summary: repoSummary,
+            detail: detailText,
+            preview: preview.isEmpty ? nil : preview,
+            supportsNativeCleanup: true,
+            cleanupRisk: "prune 只清理缺失工作树的 Git 管理信息，绝不删除磁盘上仍存在的工作树目录；便携盘工作树应先用 Git lock 保护。"
+        )
+    }
+
+    private func inspectUV() async -> NativeDeveloperStorageEntry {
+        guard let executable = Self.locateExecutable(
+            names: ["uv"],
+            additionalPaths: [
+                "/opt/homebrew/bin/uv",
+                "/usr/local/bin/uv",
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/uv").path,
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cargo/bin/uv").path
+            ]
+        ) else {
+            return missing(.uv)
+        }
+        let runner = CommandRunner()
         do {
-            let rootResult = try await runner.run(
+            let dirResult = try await runner.run(
                 executable: executable,
-                arguments: ["-C", scope.path, "rev-parse", "--show-toplevel"],
-                timeout: 6
-            )
-            guard rootResult.exitCode == 0 else {
-                return unavailable(
-                    .gitWorktree,
-                    executable: executable,
-                    scope: scope,
-                    summary: "所选目录不是可读取的 Git 工作树",
-                    result: rootResult,
-                    risk: "不会在仓库身份未确认时运行 prune。"
-                )
-            }
-            let list = try await runner.run(
-                executable: executable,
-                arguments: ["-C", scope.path, "worktree", "list", "--porcelain"],
+                arguments: ["cache", "dir", "--no-config", "--offline"],
+                environment: Self.uvOfflineEnvironment,
                 timeout: 8
             )
-            let dryRun = try await runner.run(
+            let sizeResult = try await runner.run(
                 executable: executable,
-                arguments: ["-C", scope.path, "worktree", "prune", "--dry-run", "--verbose"],
-                timeout: 8
+                arguments: ["cache", "size", "--no-config", "--offline"],
+                environment: Self.uvOfflineEnvironment,
+                timeout: 15
             )
-            guard list.exitCode == 0, dryRun.exitCode == 0 else {
+            guard dirResult.exitCode == 0, sizeResult.exitCode == 0 else {
                 return unavailable(
-                    .gitWorktree,
+                    .uv,
                     executable: executable,
-                    scope: scope,
-                    summary: "Git worktree 预演失败",
-                    result: dryRun.exitCode == 0 ? list : dryRun,
-                    risk: "预演失败时不会开放执行。"
+                    summary: "uv 缓存位置或体积读取失败",
+                    result: dirResult.exitCode == 0 ? sizeResult : dirResult,
+                    risk: "无法确认 uv 缓存状态时不开放 prune。"
                 )
             }
-            let worktreeCount = list.standardOutput.components(separatedBy: "\nworktree ").count
-            let preview = Self.boundedText(dryRun.standardOutput)
+            let cachePath = dirResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sizeText = sizeResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cacheExists = !cachePath.isEmpty && FileManager.default.fileExists(atPath: cachePath)
             return NativeDeveloperStorageEntry(
-                tool: .gitWorktree,
+                tool: .uv,
                 state: .ready,
                 executablePath: executable.path,
-                scopePath: scope.path,
-                summary: "Git 报告 \(max(1, worktreeCount)) 个工作树",
-                detail: preview.isEmpty ? "没有达到 prune 条件的失效管理记录。" : "Git 已列出可清理的失效管理记录。",
-                preview: preview.isEmpty ? nil : preview,
-                supportsNativeCleanup: true,
-                cleanupRisk: "prune 只删除缺失工作树的 Git 管理信息；便携磁盘上的工作树应先用 Git lock 保护。"
+                scopePath: cachePath.isEmpty ? nil : cachePath,
+                summary: sizeText.isEmpty ? "uv 缓存目录已读取" : "uv 报告缓存占用 \(sizeText)",
+                detail: cacheExists
+                    ? "uv cache prune 只移除不再被任何虚拟环境引用的悬空构建与归档对象，不传 --force。"
+                    : "默认缓存目录当前为空或尚未创建。",
+                preview: Self.boundedText([cachePath, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")),
+                supportsNativeCleanup: cacheExists,
+                cleanupRisk: "只调用 uv cache prune（绝不传 --force 跳过占用锁，也不调用整目录清空的 uv cache clean）；后续离线创建新环境时可能需要重新下载 wheel。"
             )
         } catch {
             return unavailable(
-                .gitWorktree,
+                .uv,
                 executable: executable,
-                scope: scope,
-                summary: "Git worktree 检查没有完成",
+                summary: "uv 缓存检查没有完成",
                 error: error,
-                risk: "检查失败时不会开放执行。"
+                risk: "检查失败时不执行 uv cache prune。"
+            )
+        }
+    }
+
+    private func inspectPNPM() async -> NativeDeveloperStorageEntry {
+        guard let executable = Self.locateExecutable(
+            names: ["pnpm"],
+            additionalPaths: [
+                "/opt/homebrew/bin/pnpm",
+                "/usr/local/bin/pnpm",
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/pnpm/pnpm").path
+            ]
+        ) else {
+            return missing(.pnpm)
+        }
+        let runner = CommandRunner()
+        do {
+            let pathResult = try await runner.run(
+                executable: executable,
+                arguments: ["store", "path", "--loglevel", "error"],
+                environment: Self.pnpmSafeEnvironment,
+                timeout: 10
+            )
+            guard pathResult.exitCode == 0 else {
+                return unavailable(
+                    .pnpm,
+                    executable: executable,
+                    summary: "pnpm store 路径读取失败",
+                    result: pathResult,
+                    risk: "无法确认 pnpm 共享仓库位置时不开放 prune。"
+                )
+            }
+            let storePath = pathResult.standardOutput
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .last { !$0.isEmpty } ?? ""
+            guard !storePath.isEmpty else {
+                return unavailable(
+                    .pnpm,
+                    executable: executable,
+                    summary: "pnpm 未返回有效的共享仓库路径",
+                    result: pathResult,
+                    risk: "路径为空时不执行 prune。"
+                )
+            }
+            var isDir: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: storePath, isDirectory: &isDir) && isDir.boolValue
+            let allocatedBytes = exists
+                ? FileTree.metrics(of: URL(fileURLWithPath: storePath, isDirectory: true), maximumEntries: 60_000, stayOnFileSystem: true).allocatedBytes
+                : 0
+            let summaryText = exists
+                ? "pnpm 共享仓库当前分配 \(CleanNestFormatting.bytes(allocatedBytes))"
+                : "pnpm 共享仓库目录尚未生成"
+            return NativeDeveloperStorageEntry(
+                tool: .pnpm,
+                state: .ready,
+                executablePath: executable.path,
+                scopePath: storePath,
+                summary: summaryText,
+                detail: "与现有项目 node_modules 硬链接共享的包会被保留；prune 只移除没有任何项目引用的孤儿包。",
+                preview: Self.boundedText(storePath),
+                supportsNativeCleanup: exists && allocatedBytes > 0,
+                cleanupRisk: "只调用 pnpm store prune（不传 --force）；因内容寻址与硬链接共享，显示占用不等于全部可释放物理块，实际释放以完成后 APFS 实测为准。"
+            )
+        } catch {
+            return unavailable(
+                .pnpm,
+                executable: executable,
+                summary: "pnpm 共享仓库检查没有完成",
+                error: error,
+                risk: "检查失败时不执行 pnpm store prune。"
+            )
+        }
+    }
+
+    private func inspectXcodeSimulator() async -> NativeDeveloperStorageEntry {
+        guard let executable = Self.locateExecutable(
+            names: ["simctl"],
+            additionalPaths: [
+                "/Applications/Xcode.app/Contents/Developer/usr/bin/simctl"
+            ]
+        ) else {
+            return missing(.xcodeSimulator)
+        }
+        let runner = CommandRunner()
+        do {
+            let listResult = try await runner.run(
+                executable: executable,
+                arguments: ["list", "devices", "unavailable", "-j"],
+                timeout: 12
+            )
+            guard listResult.exitCode == 0,
+                  let previewData = listResult.standardOutput.data(using: .utf8),
+                  let parsed = Self.parseUnavailableSimulators(jsonData: previewData) else {
+                return unavailable(
+                    .xcodeSimulator,
+                    executable: executable,
+                    summary: "Xcode 不可用模拟器列表读取失败",
+                    result: listResult,
+                    risk: "无法准确解析不可用设备清单时不开放删除。"
+                )
+            }
+
+            if parsed.deviceCount == 0 {
+                return NativeDeveloperStorageEntry(
+                    tool: .xcodeSimulator,
+                    state: .ready,
+                    executablePath: executable.path,
+                    summary: "没有发现旧版 Xcode 遗留的不可用模拟器",
+                    detail: "当前 SDK 支持的可用模拟器及其测试数据均保持只读，不会触碰。",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "只处理 Xcode 标记为 unavailable 的失效设备，不删除可用模拟器或系统级 Runtime。"
+                )
+            }
+
+            let sizeNote = parsed.estimatedDataBytes > 0
+                ? "（数据目录约 \(CleanNestFormatting.bytes(parsed.estimatedDataBytes))）"
+                : ""
+            if !parsed.canSafelyDeleteUnavailable {
+                return NativeDeveloperStorageEntry(
+                    tool: .xcodeSimulator,
+                    state: .unavailable,
+                    executablePath: executable.path,
+                    summary: "发现 \(parsed.deviceCount) 台不可用模拟器，但仍有设备未处于 Shutdown 状态",
+                    detail: "请先关闭模拟器进程后再重新检查；CleanNest 不在设备运行中执行删除。",
+                    preview: Self.boundedText(parsed.previewLines.joined(separator: "\n")),
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "有设备未完全关机时保持失败关闭。"
+                )
+            }
+
+            return NativeDeveloperStorageEntry(
+                tool: .xcodeSimulator,
+                state: .ready,
+                executablePath: executable.path,
+                summary: "发现 \(parsed.deviceCount) 台已关机的不可用模拟器\(sizeNote)",
+                detail: "全部被当前 Xcode SDK 标记为 unavailable；可用模拟器不在清理范围内。",
+                preview: Self.boundedText(parsed.previewLines.joined(separator: "\n")),
+                supportsNativeCleanup: true,
+                cleanupRisk: "调用 simctl delete unavailable 移除当前 Xcode 已不支持的旧模拟器及其中沙盒数据；不会进入废纸篓，可用模拟器不受影响。"
+            )
+        } catch {
+            return unavailable(
+                .xcodeSimulator,
+                executable: executable,
+                summary: "Xcode 模拟器检查没有完成",
+                error: error,
+                risk: "检查失败时不执行 simctl delete unavailable。"
             )
         }
     }
@@ -204,7 +583,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                     executable: executable,
                     summary: "Docker CLI 已安装，但 daemon 未返回磁盘账本",
                     result: result,
-                    risk: "Docker system prune 没有 dry-run；0.6.3 只显示 df，不开放一键执行。"
+                    risk: "Docker system prune 没有 dry-run；只显示 df，不开放一键执行。"
                 )
             }
             let preview = Self.boundedText(result.standardOutput)
@@ -319,7 +698,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 detail: "npm 没有内容级只读预演 API；verify 会同时垃圾回收，clean 会清空缓存。",
                 preview: cachePath.isEmpty ? nil : cachePath,
                 supportsNativeCleanup: false,
-                cleanupRisk: "0.6.3 改用上方备份优先通道处理确定的 npm 临时文件，不直接调用 cache clean --force。"
+                cleanupRisk: "改用清理空间页备份优先通道处理达到账龄条件的 npm 缓存，不直接调用 cache clean --force。"
             )
         } catch {
             return unavailable(
@@ -364,7 +743,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 detail: "来自 python -m pip cache info；只显示位置、数量和体积。",
                 preview: Self.boundedText(result.standardOutput),
                 supportsNativeCleanup: false,
-                cleanupRisk: "pip cache purge 会清空 wheel 与 HTTP 缓存且没有 dry-run；0.6.3 不开放一键清空。"
+                cleanupRisk: "pip cache purge 会清空 wheel 与 HTTP 缓存且没有 dry-run；不开放一键清空。"
             )
         } catch {
             return unavailable(
@@ -462,10 +841,4 @@ public struct NativeDeveloperStorageInspector: Sendable {
         let value = lines.joined(separator: "\n")
         return String(value.prefix(4_000))
     }
-
-    private static let huggingFaceOfflineEnvironment = [
-        "HF_HUB_OFFLINE": "1",
-        "HF_HUB_DISABLE_TELEMETRY": "1",
-        "DO_NOT_TRACK": "1"
-    ]
 }

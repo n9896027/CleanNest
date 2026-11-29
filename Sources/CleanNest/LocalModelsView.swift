@@ -4,6 +4,7 @@ import CleanNestCore
 struct LocalModelsView: View {
     @EnvironmentObject private var store: AppStore
     @State private var externalStopRequest: ExternalLocalModelStopRequest?
+    @State private var ollamaRemovalCandidate: LocalModelStorageEntry?
 
     private var phase: LocalModelRuntimePhase { store.localModelDiscoveryPhase }
     private var tint: Color { phase.tint }
@@ -74,6 +75,8 @@ struct LocalModelsView: View {
                     }
                 }
 
+                localModelStorageSection
+
                 CNDetailSection(
                     title: "测试与记录",
                     summary: localModelDetailSummary,
@@ -103,10 +106,18 @@ struct LocalModelsView: View {
             if store.localModelRuntimeSnapshot.capturedAt == .distantPast {
                 await store.refreshLocalModelRuntimes()
             }
+            if store.localModelStorageLedger.capturedAt == .distantPast {
+                await store.refreshLocalModelStorageLedger()
+            }
         }
         .sheet(item: $externalStopRequest) { request in
             ExternalLocalModelStopConfirmation(request: request)
                 .environmentObject(store)
+        }
+        .sheet(item: $ollamaRemovalCandidate) { candidate in
+            OllamaModelRemovalConfirmation(entry: candidate) {
+                Task { await store.removeOllamaModelFromLedger(candidate) }
+            }
         }
     }
 
@@ -1152,6 +1163,263 @@ struct LocalModelsView: View {
             parts.append(CNL10n.format("引擎报告 %@", String(describing: CleanNestFormatting.bytes(engine))))
         }
         return parts.nilIfEmpty ?? "平台未提供"
+    }
+
+    private var localModelStorageSection: some View {
+        let ledger = store.localModelStorageLedger
+        return SurfaceCard(
+            title: "本地模型磁盘账本",
+            symbol: "internaldrive",
+            prominence: .prominent,
+            tint: CNTheme.mint
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("跨 Ollama、Hugging Face、LM Studio 与 MLX 目录核对物理权重与共享分层。")
+                            .font(.subheadline.weight(.medium))
+                        Text("按磁盘 inode 去重统计，区分单模型独占空间与跨模型共享层；绝不直接裸删 blobs 底层块文件。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        Task { await store.refreshLocalModelStorageLedger() }
+                    } label: {
+                        if store.localModelStorageLedgerIsRefreshing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("刷新账本", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(store.localModelStorageLedgerIsRefreshing)
+                }
+
+                if let message = store.localModelStorageMessage {
+                    InlineBanner(
+                        title: store.localModelStorageMessageIsWarning ? "模型磁盘操作未完成" : "模型磁盘账本已更新",
+                        detail: message,
+                        kind: store.localModelStorageMessageIsWarning ? .warning : .success,
+                        actionTitle: "关闭提示",
+                        action: { store.clearLocalModelStorageMessage() }
+                    )
+                }
+
+                if !ledger.ollamaGraphIsComplete || !ledger.issues.isEmpty {
+                    InlineBanner(
+                        title: "部分目录或清单未完整解析",
+                        detail: ledger.issues.first?.message ?? CNL10n.string("已启用失败关闭保护：未完整解析时不会标记孤儿块或开放移除。"),
+                        kind: .warning
+                    )
+                }
+
+                if store.localModelStorageLedgerIsRefreshing && ledger.entries.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("正在核对本机 Ollama、Hugging Face、LM Studio 与 MLX 权重…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                } else if ledger.entries.isEmpty && ledger.orphanBlobs.isEmpty {
+                    Label("默认模型目录尚未发现本地权重文件。", systemImage: "tray")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
+                } else {
+                    HStack(spacing: 14) {
+                        benchmarkFact(
+                            "去重物理占用",
+                            value: CleanNestFormatting.bytes(ledger.totalPhysicalBytes),
+                            detail: CNL10n.format("%d 个模型条目", ledger.entries.count)
+                        )
+                        benchmarkFact(
+                            "闲置独占体积",
+                            value: CleanNestFormatting.bytes(ledger.unlockedExclusiveBytes),
+                            detail: CNL10n.format("%d 项运行或引用锁定", ledger.lockedEntryCount)
+                        )
+                        benchmarkFact(
+                            "未引用 Ollama 块",
+                            value: CleanNestFormatting.bytes(ledger.orphanBlobBytes),
+                            detail: ledger.ollamaGraphIsComplete
+                                ? CNL10n.format("%d 个孤儿或中断块", ledger.orphanBlobs.count)
+                                : CNL10n.string("引用图未完整·不统计")
+                        )
+                    }
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(ledger.entries.prefix(24).enumerated()), id: \.element.id) { index, entry in
+                            modelLedgerRow(entry)
+                            if index < min(ledger.entries.count, 24) - 1 {
+                                Divider().padding(.leading, 42)
+                            }
+                        }
+                    }
+
+                    if !ledger.orphanBlobs.isEmpty {
+                        InlineBanner(
+                            title: "发现未被引用的 Ollama 权重块或中断下载残留",
+                            detail: CNL10n.format(
+                                "共 %d 个文件（%@），常见于中断的拉取任务。为防误伤正在拉取的任务，CleanNest 只展示定位，不静默删除底层块。",
+                                ledger.orphanBlobs.count,
+                                CleanNestFormatting.bytes(ledger.orphanBlobBytes)
+                            ),
+                            kind: .info
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func modelLedgerRow(_ entry: LocalModelStorageEntry) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            CNIconTile(
+                symbol: entry.isLocked ? "lock.shield" : "cube.transparent",
+                tint: entry.isLocked ? CNTheme.warning : CNTheme.mint,
+                size: 32
+            )
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(entry.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .textSelection(.enabled)
+                    StatusPill(
+                        text: entry.source.displayName,
+                        symbol: "internaldrive",
+                        style: .neutral
+                    )
+                    if let quant = entry.quantization {
+                        StatusPill(text: quant, symbol: nil, style: .neutral)
+                    }
+                    StatusPill(
+                        text: entry.isLocked
+                            ? "已锁定保护"
+                            : (entry.canRemoveWithOllamaCLI ? "闲置·可移除" : "由所属工具管理"),
+                        symbol: entry.isLocked ? "lock.fill" : nil,
+                        style: entry.isLocked ? .warning : (entry.canRemoveWithOllamaCLI ? .success : .neutral)
+                    )
+                }
+
+                Text(modelLedgerSizeLine(entry))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if let reason = entry.lockReasons.first {
+                    Text(reason.detail)
+                        .font(.caption2)
+                        .foregroundStyle(CNTheme.warning)
+                } else {
+                    Text(entry.displayLocation)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            Spacer(minLength: 10)
+            HStack(spacing: 8) {
+                if let path = entry.locationPath, !store.demoMode {
+                    Button("Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    }
+                    .controlSize(.small)
+                }
+                if entry.source == .huggingFace {
+                    Button("原生预演") {
+                        store.selection = .agentWorkspace
+                    }
+                    .controlSize(.small)
+                } else if entry.canRemoveWithOllamaCLI {
+                    Button("移除…", role: .destructive) {
+                        ollamaRemovalCandidate = entry
+                    }
+                    .controlSize(.small)
+                    .disabled(store.localModelStorageActionID != nil)
+                }
+            }
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func modelLedgerSizeLine(_ entry: LocalModelStorageEntry) -> String {
+        if entry.sharedBytes > 0 {
+            return CNL10n.format(
+                "逻辑体积 %@ · 独占可释放 %@ · 与其他模型共享 %@（%d 层）",
+                CleanNestFormatting.bytes(entry.logicalBytes),
+                CleanNestFormatting.bytes(entry.exclusiveBytes),
+                CleanNestFormatting.bytes(entry.sharedBytes),
+                entry.sharedLayerCount
+            )
+        }
+        return CNL10n.format(
+            "独占体积 %@ · %@",
+            CleanNestFormatting.bytes(entry.exclusiveBytes),
+            CNL10n.string(entry.format.displayName)
+        )
+    }
+}
+
+private struct OllamaModelRemovalConfirmation: View {
+    @Environment(\.dismiss) private var dismiss
+    let entry: LocalModelStorageEntry
+    let onConfirm: () -> Void
+    @State private var acknowledged = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
+                CNIconTile(symbol: "trash.slash.circle", tint: CNTheme.warning, size: 44)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(CNL10n.format("通过 Ollama 移除 %@", entry.displayName))
+                        .font(.title2.weight(.semibold))
+                    Text(entry.displayLocation)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            InlineBanner(
+                title: "执行前会重新复核运行态与清单摘要",
+                detail: "只调用官方 ollama rm 命令解除当前标签引用，绝不直接删除共享 blobs 文件；若模型已被其他服务加载，操作会自动中止。",
+                kind: .info
+            )
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("预计空间变化说明")
+                    .font(.subheadline.weight(.semibold))
+                Text(CNL10n.format(
+                    "该模型独占层约 %@，与其他本地模型共享层约 %@。移除后共享层仍为其他模型保留，不会进废纸篓，后续需要时需重新 ollama pull。",
+                    CleanNestFormatting.bytes(entry.exclusiveBytes),
+                    CleanNestFormatting.bytes(entry.sharedBytes)
+                ))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .background(CNTheme.warning.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+
+            Toggle("我已知晓模型权重不会进入废纸篓且需要时须重新下载", isOn: $acknowledged)
+                .toggleStyle(.checkbox)
+
+            HStack {
+                Button("取消", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(role: .destructive) {
+                    onConfirm()
+                    dismiss()
+                } label: {
+                    Label("复核并执行 ollama rm", systemImage: "checkmark.shield")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!acknowledged)
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
     }
 }
 

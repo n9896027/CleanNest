@@ -89,4 +89,14 @@ public enum CleanNestDataPaths {
         applicationSupportDirectory(fileManager: fileManager)
             .appendingPathComponent("AgentRecovery", isDirectory: true)
     }
+
+    public static func localModelLedgerSnapshot(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("local-model-ledger.json", isDirectory: false)
+    }
+
+    public static func systemDataSnapshot(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("system-data-snapshot.json", isDirectory: false)
+    }
 }

@@ -283,6 +283,55 @@ public struct SystemDataScannerResponse: Codable, Equatable, Sendable {
     public init(requestID: String, report: SystemDataReport) { self.requestID = requestID; self.report = report }
 }
 
+public enum SystemDataReportPersistence {
+    public static func save(_ report: SystemDataReport, to url: URL) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let redactedItems = report.items.map { item in
+            SystemDataItem(
+                location: item.location,
+                url: URL(fileURLWithPath: "/RedactedHome/" + item.location.relativePath),
+                status: item.status,
+                allocatedBytes: item.allocatedBytes,
+                traversal: item.traversal,
+                latestModificationDate: item.latestModificationDate
+            )
+        }
+        let redactedVolume = report.volume.map { vol in
+            DiskVolumeSnapshot(
+                selectedRoot: URL(fileURLWithPath: "/"),
+                volumeRoot: URL(fileURLWithPath: "/"),
+                volumeName: vol.volumeName,
+                totalBytes: vol.totalBytes,
+                availableBytes: vol.availableBytes,
+                availableForImportantUsageBytes: vol.availableForImportantUsageBytes,
+                selectedRootIsVolumeRoot: vol.selectedRootIsVolumeRoot
+            )
+        }
+        let payload = SystemDataReport(
+            capturedAt: report.capturedAt,
+            items: redactedItems,
+            volume: redactedVolume
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(payload)
+        try data.write(to: url, options: [.atomic])
+    }
+
+    public static func load(from url: URL) throws -> SystemDataReport? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        guard data.count <= 2 * 1_048_576 else {
+            throw CocoaError(.fileReadTooLarge)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(SystemDataReport.self, from: data)
+    }
+}
+
 public struct SystemDataScanner: Sendable {
     public let maximumEntriesPerLocation: Int
     public init(maximumEntriesPerLocation: Int = 100_000) {

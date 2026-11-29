@@ -939,7 +939,7 @@ struct AgentWorkspaceView: View {
                 Button {
                     selectGitRepository()
                 } label: {
-                    Label("选择 Git 仓库", systemImage: "folder.badge.gearshape")
+                    Label("选择 Git 仓库或目录", systemImage: "folder.badge.gearshape")
                 }
                 .controlSize(.small)
                 Button {
@@ -971,7 +971,7 @@ struct AgentWorkspaceView: View {
             } else {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("正在读取 Git、Docker、Hugging Face、npm 与 pip 的原生账本…")
+                    Text("正在读取 Git、uv、pnpm、Xcode 模拟器、Hugging Face 与 Docker 等原生账本…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -987,7 +987,7 @@ struct AgentWorkspaceView: View {
             }
 
             Label(
-                "Git worktree prune 与 hf cache prune 只有在官方 dry-run 重新通过后才开放；Docker system prune、npm clean 与 pip purge 当前不会执行。",
+                "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Docker system prune、npm clean 与 pip purge 保持只读。",
                 systemImage: "shield.lefthalf.filled"
             )
             .font(.caption)
@@ -1697,6 +1697,9 @@ private struct NativeDeveloperStorageRow: View {
     private var symbol: String {
         switch entry.tool {
         case .gitWorktree: return "arrow.triangle.branch"
+        case .uv: return "bolt.horizontal.circle"
+        case .pnpm: return "shippingbox.and.arrow.backward"
+        case .xcodeSimulator: return "iphone.slash"
         case .docker: return "shippingbox"
         case .huggingFace: return "face.smiling"
         case .npm: return "cube"
@@ -2162,6 +2165,9 @@ private func providerTint(_ provider: AgentWorkspaceProvider) -> Color {
     case .trae: return Color(red: 0.42, green: 0.73, blue: 0.98)
     case .miniMaxHub: return Color(red: 0.94, green: 0.60, blue: 0.24)
     case .xiaoyunque: return Color.secondary
+    case .cursor: return Color(red: 0.34, green: 0.62, blue: 0.98)
+    case .windsurf: return CNTheme.mint
+    case .t3Code: return CNTheme.violet
     }
 }
 

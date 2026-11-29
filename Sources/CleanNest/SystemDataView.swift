@@ -39,6 +39,7 @@ import CleanNestCore
                 guard response.requestID == request.requestID else { throw ScannerServiceClientError.invalidResponse }
                 self.previousReport = self.report
                 self.report = response.report
+                try? SystemDataReportPersistence.save(response.report, to: CleanNestDataPaths.systemDataSnapshot())
             } catch is CancellationError {
                 self.message = "已取消；上一次完成的清单仍保留，没有处理任何文件。"
             } catch {
@@ -267,6 +268,11 @@ struct SystemDataView: View {
                 Button(item.id == "claude-vm" ? "去 Agent 工作区" : "去本地模型管理") {
                     state.cancel(); dismiss()
                     store.selection = item.id == "claude-vm" ? .agentWorkspace : .models
+                }.disabled(state.isScanning)
+            } else if ["uv", "pnpm-mac", "pnpm-local", "simulators", "docker"].contains(item.id) {
+                Button("去原生工具预演") {
+                    state.cancel(); dismiss()
+                    store.selection = .agentWorkspace
                 }.disabled(state.isScanning)
             }
         }.controlSize(.small)

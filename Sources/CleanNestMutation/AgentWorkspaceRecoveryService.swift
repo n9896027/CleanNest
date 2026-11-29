@@ -785,7 +785,7 @@ public struct AgentWorkspaceRecoveryService: Sendable {
                 homeDirectory.appendingPathComponent(".claude", isDirectory: true),
                 homeDirectory.appendingPathComponent("Library/Application Support/Claude", isDirectory: true)
             ]
-        case .piAgent, .kimi, .workBuddy, .hermes, .openClaw, .trae, .miniMaxHub, .xiaoyunque:
+        case .piAgent, .kimi, .workBuddy, .hermes, .openClaw, .trae, .miniMaxHub, .xiaoyunque, .cursor, .windsurf, .t3Code:
             return []
         }
     }

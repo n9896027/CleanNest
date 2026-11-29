@@ -143,6 +143,124 @@ extension AppStore {
         if selection == .agentWorkspace {
             await refreshAgentDependencyGraph()
         }
+        if selection == .models || localModelStorageLedger.capturedAt == .distantPast {
+            await refreshLocalModelStorageLedger()
+        }
+    }
+
+    func clearLocalModelStorageMessage() {
+        localModelStorageMessage = nil
+        localModelStorageMessageIsWarning = false
+    }
+
+    func refreshLocalModelStorageLedger() async {
+        guard !demoMode else { return }
+        guard !localModelStorageLedgerIsRefreshing else { return }
+        localModelStorageLedgerIsRefreshing = true
+        let inspector = localModelStorageInspector
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let runtimeSnapshot = localModelRuntimeSnapshot
+        let configuredPath = localAIModelPath
+        let configuredModelID = localAIServiceModelID
+        let recentPaths = settings.stringArray(forKey: "recentLocalAIModelPaths") ?? []
+        let snapshot = await Task.detached(priority: .utility) {
+            inspector.inspect(
+                homeDirectory: home,
+                runtimeSnapshot: runtimeSnapshot,
+                configuredModelPath: configuredPath,
+                configuredServiceModelID: configuredModelID,
+                additionalMLXPaths: [configuredPath] + recentPaths
+            )
+        }.value
+        localModelStorageLedger = snapshot
+        localModelStorageLedgerIsRefreshing = false
+        try? LocalModelLedgerPersistence.save(
+            snapshot,
+            to: CleanNestDataPaths.localModelLedgerSnapshot()
+        )
+    }
+
+    func removeOllamaModelFromLedger(_ requestedEntry: LocalModelStorageEntry) async {
+        guard !demoMode else {
+            localModelStorageMessage = CNL10n.string("演示模式不会移除任何模型。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard localModelStorageActionID == nil else { return }
+        guard requestedEntry.source == .ollama,
+              let tag = requestedEntry.ollamaTag,
+              LocalModelStorageInspector.isValidOllamaModelTag(tag) else {
+            localModelStorageMessage = CNL10n.string("模型标签未通过安全校验，没有执行移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        let candidatePaths = [
+            "/opt/homebrew/bin/ollama",
+            "/usr/local/bin/ollama",
+            "/Applications/Ollama.app/Contents/Resources/ollama"
+        ]
+        guard let ollamaPath = candidatePaths.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            localModelStorageMessage = CNL10n.string("本机未发现可执行文件 ollama，无法执行官方受控移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        localModelStorageActionID = requestedEntry.id
+        localModelStorageMessage = CNL10n.string("正在重新核对模型运行态、配置引用与清单摘要…")
+        localModelStorageMessageIsWarning = false
+        defer { localModelStorageActionID = nil }
+
+        await refreshLocalModelRuntimes(force: true)
+        await refreshLocalModelStorageLedger()
+
+        guard let liveEntry = localModelStorageLedger.entries.first(where: { $0.id == requestedEntry.id }),
+              liveEntry.manifestDigest == requestedEntry.manifestDigest,
+              liveEntry.canRemoveWithOllamaCLI,
+              !liveEntry.isLocked else {
+            localModelStorageMessage = CNL10n.string("模型状态、清单或锁定条件已发生变化；CleanNest 已中止移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        let before = diskFreeSpaceBytes()
+        do {
+            let result = try await commandRunner.run(
+                executable: URL(fileURLWithPath: ollamaPath),
+                arguments: ["rm", tag],
+                timeout: 60
+            )
+            guard result.exitCode == 0 else {
+                throw CommandRunnerError.nonZeroExit(result)
+            }
+            let after = diskFreeSpaceBytes()
+            let delta = max(0, after - before)
+            localModelStorageMessage = CNL10n.format(
+                "已通过 ollama rm 移除 %@；APFS 可用空间实测增加 %@。",
+                tag,
+                CleanNestFormatting.bytes(delta)
+            )
+            localModelStorageMessageIsWarning = false
+            addActivity(
+                title: "移除闲置本地模型",
+                detail: CNL10n.format("Ollama · %@ · APFS 实测增加 %@", tag, CleanNestFormatting.bytes(delta)),
+                outcome: .success,
+                affectedItems: 1,
+                bytes: delta,
+                category: .cleanup
+            )
+            await refreshLocalModelStorageLedger()
+            refreshDiskCapacity()
+        } catch {
+            let reason = error.localizedDescription
+            localModelStorageMessage = CNL10n.format("没有完成 %@ 的移除：%@", tag, reason)
+            localModelStorageMessageIsWarning = true
+            addActivity(
+                title: "移除闲置本地模型",
+                detail: CNL10n.format("Ollama · %@ · %@", tag, reason),
+                outcome: .failed,
+                category: .cleanup
+            )
+        }
     }
 
     func setLocalModelMenuBarEnabled(_ enabled: Bool) {

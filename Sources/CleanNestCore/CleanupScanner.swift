@@ -93,6 +93,36 @@ public struct CleanupScanner: Sendable {
                     maximumChildren: 100
                 ),
                 Rule(
+                    name: "Playwright 浏览器缓存",
+                    root: homeDirectory.appendingPathComponent("Library/Caches/ms-playwright", isDirectory: true),
+                    kind: .developer,
+                    minimumAgeDays: 14,
+                    allowedExtensions: nil,
+                    recommended: false,
+                    detail: "Playwright 下载的测试浏览器副本；活跃浏览器会被占用预检保护，后续需要时可重新下载",
+                    maximumChildren: 100
+                ),
+                Rule(
+                    name: "Cargo 下载缓存",
+                    root: homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
+                    kind: .packageManager,
+                    minimumAgeDays: 14,
+                    allowedExtensions: nil,
+                    recommended: false,
+                    detail: "Rust Cargo 下载的 crate 压缩包缓存，不含项目源码；后续构建需要时会重新下载",
+                    maximumChildren: 150
+                ),
+                Rule(
+                    name: "CocoaPods 缓存",
+                    root: homeDirectory.appendingPathComponent("Library/Caches/CocoaPods", isDirectory: true),
+                    kind: .packageManager,
+                    minimumAgeDays: 14,
+                    allowedExtensions: nil,
+                    recommended: false,
+                    detail: "CocoaPods 下载缓存，清理后首次安装依赖可能重新下载",
+                    maximumChildren: 150
+                ),
+                Rule(
                     name: "应用日志",
                     root: homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
                     kind: .logs,

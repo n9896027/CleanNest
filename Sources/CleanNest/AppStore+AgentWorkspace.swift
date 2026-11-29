@@ -432,9 +432,9 @@ extension AppStore {
     func runNativeDeveloperStorageCleanup(_ requestedTool: NativeDeveloperStorageTool) async {
         guard !demoMode,
               nativeDeveloperStorageActionTool == nil,
-              [.gitWorktree, .huggingFace].contains(requestedTool) else { return }
+              [.gitWorktree, .uv, .pnpm, .xcodeSimulator, .huggingFace].contains(requestedTool) else { return }
         nativeDeveloperStorageActionTool = requestedTool
-        nativeDeveloperStorageMessage = "正在重新生成原生 dry-run，执行范围不会沿用过期预览。"
+        nativeDeveloperStorageMessage = "正在重新生成原生预演与安全检查，执行范围不会沿用过期预览。"
         nativeDeveloperStorageMessageIsWarning = false
 
         let refreshed = await nativeDeveloperStorageInspector.inspect(gitRepository: nativeGitRepository)
@@ -449,45 +449,79 @@ extension AppStore {
             return
         }
 
-        let arguments: [String]
-        switch requestedTool {
-        case .gitWorktree:
-            guard let scope = entry.scopePath else {
-                nativeDeveloperStorageActionTool = nil
-                nativeDeveloperStorageMessage = "Git 仓库范围已经丢失，没有执行 prune。"
-                nativeDeveloperStorageMessageIsWarning = true
-                return
-            }
-            arguments = ["-C", scope, "worktree", "prune", "--verbose"]
-        case .huggingFace:
-            arguments = ["cache", "prune", "--yes"]
-        case .docker, .npm, .pip:
-            nativeDeveloperStorageActionTool = nil
-            return
-        }
-
+        let executableURL = URL(fileURLWithPath: executablePath)
         let before = diskFreeSpaceBytes()
         do {
-            let result = try await commandRunner.run(
-                executable: URL(fileURLWithPath: executablePath),
-                arguments: arguments,
-                environment: requestedTool == .huggingFace ? [
-                    "HF_HUB_OFFLINE": "1",
-                    "HF_HUB_DISABLE_TELEMETRY": "1",
-                    "DO_NOT_TRACK": "1"
-                ] : [:],
-                timeout: requestedTool == .huggingFace ? 120 : 20
-            )
-            guard result.exitCode == 0 else {
-                throw CommandRunnerError.nonZeroExit(result)
+            switch requestedTool {
+            case .gitWorktree:
+                let targets = entry.targetPaths.isEmpty ? [entry.scopePath].compactMap { $0 } : entry.targetPaths
+                guard !targets.isEmpty else {
+                    nativeDeveloperStorageActionTool = nil
+                    nativeDeveloperStorageMessage = "Git 仓库范围已经丢失，没有执行 prune。"
+                    nativeDeveloperStorageMessageIsWarning = true
+                    return
+                }
+                for repoPath in targets {
+                    let result = try await commandRunner.run(
+                        executable: executableURL,
+                        arguments: ["-C", repoPath, "worktree", "prune", "--verbose"],
+                        timeout: 20
+                    )
+                    guard result.exitCode == 0 else {
+                        throw CommandRunnerError.nonZeroExit(result)
+                    }
+                }
+            case .uv:
+                let result = try await commandRunner.run(
+                    executable: executableURL,
+                    arguments: ["cache", "prune", "--no-config", "--offline"],
+                    environment: NativeDeveloperStorageInspector.uvOfflineEnvironment,
+                    timeout: 90
+                )
+                guard result.exitCode == 0 else {
+                    throw CommandRunnerError.nonZeroExit(result)
+                }
+            case .pnpm:
+                let result = try await commandRunner.run(
+                    executable: executableURL,
+                    arguments: ["store", "prune"],
+                    environment: NativeDeveloperStorageInspector.pnpmSafeEnvironment,
+                    timeout: 120
+                )
+                guard result.exitCode == 0 else {
+                    throw CommandRunnerError.nonZeroExit(result)
+                }
+            case .xcodeSimulator:
+                let result = try await commandRunner.run(
+                    executable: executableURL,
+                    arguments: ["delete", "unavailable"],
+                    timeout: 120
+                )
+                guard result.exitCode == 0 else {
+                    throw CommandRunnerError.nonZeroExit(result)
+                }
+            case .huggingFace:
+                let result = try await commandRunner.run(
+                    executable: executableURL,
+                    arguments: ["cache", "prune", "--yes"],
+                    environment: NativeDeveloperStorageInspector.huggingFaceOfflineEnvironment,
+                    timeout: 120
+                )
+                guard result.exitCode == 0 else {
+                    throw CommandRunnerError.nonZeroExit(result)
+                }
+            case .docker, .npm, .pip:
+                nativeDeveloperStorageActionTool = nil
+                return
             }
+
             let after = diskFreeSpaceBytes()
             let delta = max(0, after - before)
             nativeDeveloperStorageMessage = CNL10n.format("%@ 原生清理已完成；APFS 可用空间实测增加 %@。", String(describing: requestedTool.displayName), String(describing: CleanNestFormatting.bytes(delta)))
             nativeDeveloperStorageMessageIsWarning = false
             addActivity(
                 title: CNL10n.format("%@ 原生清理", String(describing: requestedTool.displayName)),
-                detail: CNL10n.format("执行前重新通过官方 dry-run；APFS 前后实测增加 %@。", String(describing: CleanNestFormatting.bytes(delta))),
+                detail: CNL10n.format("执行前重新通过官方预演检查；APFS 前后实测增加 %@。", String(describing: CleanNestFormatting.bytes(delta))),
                 outcome: .success,
                 affectedItems: 1,
                 bytes: delta,

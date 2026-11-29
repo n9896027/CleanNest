@@ -12,6 +12,9 @@ public enum AgentWorkspaceProvider: String, CaseIterable, Codable, Hashable, Ide
     case trae
     case miniMaxHub
     case xiaoyunque
+    case cursor
+    case windsurf
+    case t3Code
 
     public var id: String { rawValue }
 
@@ -27,6 +30,9 @@ public enum AgentWorkspaceProvider: String, CaseIterable, Codable, Hashable, Ide
         case .trae: return "Trae"
         case .miniMaxHub: return "MiniMax Hub"
         case .xiaoyunque: return "小云雀"
+        case .cursor: return "Cursor"
+        case .windsurf: return "Windsurf"
+        case .t3Code: return "T3 Code · Antigravity"
         }
     }
 

@@ -39,6 +39,6 @@ public enum CleanNestFormatting {
 /// 单一版本来源：App、扫描服务、登录项与 MCP 的用户可见版本号。
 /// 发版时同步更新此处与三份 Resources/*Info.plist。
 public enum CleanNestVersion {
-    public static let current = "0.12.5"
-    public static let build = "55"
+    public static let current = "0.12.6"
+    public static let build = "56"
 }
