@@ -18,15 +18,119 @@ public enum CleanupActivityError: LocalizedError, Equatable, Sendable {
 /// A successful snapshot is evidence only about the current user's open-file
 /// table at that instant; an unavailable snapshot is never treated as empty.
 public enum CleanupActivityPreflight {
+    public struct Index: Sendable {
+        fileprivate struct Entry: Sendable {
+            let normalizedPath: String
+            let record: AgentWorkspaceOpenFile
+        }
+
+        fileprivate let succeeded: Bool
+        fileprivate let diagnostic: String
+        fileprivate let entries: [Entry]
+
+        public init(snapshot: AgentWorkspaceOpenFileProbe.Result) {
+            self.succeeded = snapshot.succeeded
+            self.diagnostic = snapshot.diagnostic
+            guard snapshot.succeeded, !snapshot.records.isEmpty else {
+                self.entries = []
+                return
+            }
+            var mapped: [Entry] = []
+            mapped.reserveCapacity(snapshot.records.count)
+            for record in snapshot.records {
+                mapped.append(Entry(
+                    normalizedPath: CleanNestPath.fastNormalized(record.path),
+                    record: record
+                ))
+            }
+            mapped.sort {
+                if $0.normalizedPath != $1.normalizedPath {
+                    return $0.normalizedPath < $1.normalizedPath
+                }
+                if $0.record.path != $1.record.path {
+                    return $0.record.path < $1.record.path
+                }
+                return $0.record.processID < $1.record.processID
+            }
+            self.entries = mapped
+        }
+
+        public func validate(target: URL) throws {
+            guard succeeded else {
+                throw CleanupActivityError.probeUnavailable(diagnostic: diagnostic)
+            }
+            guard !entries.isEmpty else { return }
+
+            let targetPath = CleanupActivityPreflight.normalizedPath(target)
+            var bestMatch: Entry?
+            let consider: (Entry) -> Void = { candidate in
+                guard let current = bestMatch else {
+                    bestMatch = candidate
+                    return
+                }
+                if candidate.record.path != current.record.path {
+                    if candidate.record.path < current.record.path {
+                        bestMatch = candidate
+                    }
+                } else if candidate.record.processID < current.record.processID {
+                    bestMatch = candidate
+                }
+            }
+
+            if targetPath == "/" {
+                for entry in entries where entry.normalizedPath.hasPrefix("/") {
+                    consider(entry)
+                }
+            } else {
+                let exactStart = lowerBound(for: targetPath)
+                var cursor = exactStart
+                while cursor < entries.count, entries[cursor].normalizedPath == targetPath {
+                    consider(entries[cursor])
+                    cursor += 1
+                }
+
+                let childPrefix = targetPath + "/"
+                let childUpperBound = targetPath + "0" // ASCII '/' (47) + 1 == '0' (48)
+                var childCursor = lowerBound(for: childPrefix)
+                while childCursor < entries.count, entries[childCursor].normalizedPath < childUpperBound {
+                    consider(entries[childCursor])
+                    childCursor += 1
+                }
+            }
+
+            guard let match = bestMatch else { return }
+            throw CleanupActivityError.activeFile(
+                path: match.normalizedPath,
+                processName: match.record.commandName,
+                processID: match.record.processID
+            )
+        }
+
+        private func lowerBound(for key: String) -> Int {
+            var low = 0
+            var high = entries.count
+            while low < high {
+                let mid = low + (high - low) / 2
+                if entries[mid].normalizedPath < key {
+                    low = mid + 1
+                } else {
+                    high = mid
+                }
+            }
+            return low
+        }
+    }
+
     public static func validate(
         targets: [URL],
         snapshot: AgentWorkspaceOpenFileProbe.Result
     ) throws {
-        guard snapshot.succeeded else {
-            throw CleanupActivityError.probeUnavailable(diagnostic: snapshot.diagnostic)
+        let index = Index(snapshot: snapshot)
+        guard index.succeeded else {
+            throw CleanupActivityError.probeUnavailable(diagnostic: index.diagnostic)
         }
         for target in targets {
-            try validate(target: target, snapshot: snapshot)
+            try index.validate(target: target)
         }
     }
 
@@ -38,20 +142,24 @@ public enum CleanupActivityPreflight {
             throw CleanupActivityError.probeUnavailable(diagnostic: snapshot.diagnostic)
         }
         let targetPath = normalizedPath(target)
-        let matches = snapshot.records
-            .filter { record in
-                let openPath = normalizedPath(URL(fileURLWithPath: record.path))
-                return openPath == targetPath || openPath.hasPrefix(targetPath + "/")
+        var bestMatch: (normalizedPath: String, record: AgentWorkspaceOpenFile)?
+        for record in snapshot.records {
+            let openPath = CleanNestPath.fastNormalized(record.path)
+            guard openPath == targetPath || openPath.hasPrefix(targetPath + "/") else { continue }
+            if let current = bestMatch {
+                if record.path < current.record.path
+                    || (record.path == current.record.path && record.processID < current.record.processID) {
+                    bestMatch = (openPath, record)
+                }
+            } else {
+                bestMatch = (openPath, record)
             }
-            .sorted {
-                if $0.path == $1.path { return $0.processID < $1.processID }
-                return $0.path < $1.path
-            }
-        guard let match = matches.first else { return }
+        }
+        guard let match = bestMatch else { return }
         throw CleanupActivityError.activeFile(
-            path: normalizedPath(URL(fileURLWithPath: match.path)),
-            processName: match.commandName,
-            processID: match.processID
+            path: match.normalizedPath,
+            processName: match.record.commandName,
+            processID: match.record.processID
         )
     }
 

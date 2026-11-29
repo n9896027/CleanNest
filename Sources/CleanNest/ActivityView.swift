@@ -119,10 +119,11 @@ struct ActivityView: View {
                             : "完成一次清理、卸载或维护后，这里会显示结果。"
                     )
                 } else {
-                    filterBar
+                    let filtered = filteredActivities
+                    filterBar(filteredCount: filtered.count)
 
                     SurfaceCard {
-                        if filteredActivities.isEmpty {
+                        if filtered.isEmpty {
                             EmptyPanel(
                                 symbol: "line.3.horizontal.decrease.circle",
                                 title: "没有符合条件的记录",
@@ -130,7 +131,7 @@ struct ActivityView: View {
                             )
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(filteredActivities.enumerated()), id: \.element.id) { index, entry in
+                                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, entry in
                                     Button { selectedEntry = entry } label: {
                                         ActivityRow(entry: entry)
                                     }
@@ -145,7 +146,7 @@ struct ActivityView: View {
                                         )
                                     )
                                     .accessibilityHint("打开这条记录的完整详情")
-                                    if index < filteredActivities.count - 1 { Divider().padding(.leading, 45) }
+                                    if index < filtered.count - 1 { Divider().padding(.leading, 45) }
                                 }
                             }
                         }
@@ -212,7 +213,7 @@ struct ActivityView: View {
         }
     }
 
-    private var filterBar: some View {
+    private func filterBar(filteredCount: Int) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.cyan) {
             VStack(alignment: .leading, spacing: 10) {
                 TextField("搜索标题或说明", text: $searchText)
@@ -230,7 +231,7 @@ struct ActivityView: View {
                     }
                 }
 
-                Text(CNL10n.format("显示 %d / %d 条；筛选只改变当前显示。", filteredActivities.count, store.activities.count))
+                Text(CNL10n.format("显示 %d / %d 条；筛选只改变当前显示。", filteredCount, store.activities.count))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -496,7 +497,7 @@ private struct ActivityDetailView: View {
         if let result = entry.cleanupResult {
             detailFact("候选体积", CleanNestFormatting.bytes(result.candidateBytes), symbol: "shippingbox")
             detailFact("移入废纸篓", CleanNestFormatting.bytes(result.trashedBytes), symbol: "trash")
-            detailFact("APFS 实测变化", apfsDeltaLabel(result.apfsFreeBytesDelta), symbol: "internaldrive")
+            detailFact("APFS 实测变化", CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta), symbol: "internaldrive")
         } else {
             detailFact("记录体积", CleanNestFormatting.bytes(entry.bytes), symbol: "internaldrive")
         }
@@ -522,15 +523,6 @@ private struct ActivityDetailView: View {
         case .applicationUninstall: return "App 卸载"
         case .other: return "维护与其他"
         }
-    }
-
-    private func apfsDeltaLabel(_ bytes: Int64) -> String {
-        if bytes > 0 { return "+" + CleanNestFormatting.bytes(bytes) }
-        if bytes < 0 {
-            let magnitude = bytes == Int64.min ? Int64.max : -bytes
-            return "−" + CleanNestFormatting.bytes(magnitude)
-        }
-        return "0 B"
     }
 }
 
@@ -564,7 +556,7 @@ private struct ActivityRow: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 if let result = entry.cleanupResult {
-                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), apfsDeltaLabel(result.apfsFreeBytesDelta)))
+                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta)))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
@@ -577,14 +569,5 @@ private struct ActivityRow: View {
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 12)
-    }
-
-    private func apfsDeltaLabel(_ bytes: Int64) -> String {
-        if bytes > 0 { return "+" + CleanNestFormatting.bytes(bytes) }
-        if bytes < 0 {
-            let magnitude = bytes == Int64.min ? Int64.max : -bytes
-            return "−" + CleanNestFormatting.bytes(magnitude)
-        }
-        return "0 B"
     }
 }

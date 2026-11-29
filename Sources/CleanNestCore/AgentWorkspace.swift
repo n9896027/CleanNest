@@ -756,12 +756,16 @@ public struct AgentWorkspaceScanner: Sendable {
         let roots = Dictionary(uniqueKeysWithValues: catalog.providers.map { rule in
             (rule.provider, rule.resolvedRoots(homeDirectory: normalizedHome))
         })
-        let openFiles = openFileProbe.records.filter { record in
-            roots.values.flatMap { $0 }.contains { root in
-                Self.path(record.path, isInside: root.url.path)
+        let normalizedRootBoundaries: [(exact: String, prefix: String)] = Array(
+            Set(roots.values.flatMap { $0 }.map { CleanNestPath.fastNormalized($0.url.path) })
+        ).map { ($0, $0 + "/") }
+        var openPathSet = Set<String>()
+        for record in openFileProbe.records {
+            let candidate = CleanNestPath.fastNormalized(record.path)
+            if normalizedRootBoundaries.contains(where: { candidate == $0.exact || candidate.hasPrefix($0.prefix) }) {
+                openPathSet.insert(candidate)
             }
         }
-        let openPathSet = Set(openFiles.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
 
         let agents = providers.map { provider in
             scanAgent(
@@ -1212,7 +1216,7 @@ public struct AgentWorkspaceScanner: Sendable {
                 + TimeInterval(fileStat.st_mtimespec.tv_nsec) / 1_000_000_000
         )
         let age = max(0, now.timeIntervalSince(modified))
-        let normalizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
+        let normalizedPath = CleanNestPath.fastNormalized(path)
         let isActive = openPaths.contains(normalizedPath)
         let effectiveKind: AgentArtifactKind
         if installerLeftoverSourceKinds.contains(kind),
@@ -1367,14 +1371,9 @@ public struct AgentWorkspaceScanner: Sendable {
     }
 
     private static func path(_ candidate: String, isInside root: String) -> Bool {
-        let value = URL(fileURLWithPath: candidate).standardizedFileURL.path
-        let normalizedRoot = URL(fileURLWithPath: root).standardizedFileURL.path
+        let value = CleanNestPath.fastNormalized(candidate)
+        let normalizedRoot = CleanNestPath.fastNormalized(root)
         return value == normalizedRoot || value.hasPrefix(normalizedRoot + "/")
-    }
-
-    private static func abbreviatedPath(_ path: String, home: String?) -> String {
-        guard let home, path.hasPrefix(home + "/") else { return path }
-        return "~" + path.dropFirst(home.count)
     }
 }
 

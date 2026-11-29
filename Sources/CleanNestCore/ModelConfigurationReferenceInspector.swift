@@ -157,14 +157,14 @@ public struct ModelConfigurationReferenceInspector: Sendable {
                 continue
             }
             if values.isSymbolicLink == true {
-                if ["json", "yaml", "yml", "toml"].contains(url.pathExtension.lowercased()) {
+                if Self.configExtensions.contains(url.pathExtension.lowercased()) {
                     issues.append(ModelConfigurationIssue(configurationURL: url, message: "符号链接配置不会被跟随或解析。"))
                     complete = false
                 }
                 continue
             }
             guard values.isRegularFile == true,
-                  ["json", "yaml", "yml", "toml"].contains(url.pathExtension.lowercased()) else { continue }
+                  Self.configExtensions.contains(url.pathExtension.lowercased()) else { continue }
             configurations.append(url)
         }
 
@@ -495,24 +495,30 @@ public struct ModelConfigurationReferenceInspector: Sendable {
         return output
     }
 
+    private static let configExtensions: Set<String> = ["json", "yaml", "yml", "toml"]
+
+    private static let pathKeySet: Set<String> = [
+        "path", "model", "modelpath", "weights", "weightspath", "tokenizer", "tokenizerpath",
+        "config", "configpath", "checkpoint", "checkpointpath", "adapter", "adapterpath",
+        "file", "filename", "directory", "root", "cachedir", "cachepath", "vocab", "vocabpath",
+        "gguf", "safetensors", "snapshot", "snapshotpath"
+    ]
+
+    private static let modelArtifactExtensions: Set<String> = [
+        "gguf", "safetensors", "bin", "pt", "pth", "onnx", "mlmodel", "mlpackage", "json"
+    ]
+
     private func isPathKey(_ key: String) -> Bool {
         let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
-        let keys = [
-            "path", "model", "modelpath", "weights", "weightspath", "tokenizer", "tokenizerpath",
-            "config", "configpath", "checkpoint", "checkpointpath", "adapter", "adapterpath",
-            "file", "filename", "directory", "root", "cachedir", "cachepath", "vocab", "vocabpath",
-            "gguf", "safetensors", "snapshot", "snapshotpath"
-        ]
-        return keys.contains(normalized) || normalized.hasSuffix("path") || normalized.hasSuffix("paths")
+        return Self.pathKeySet.contains(normalized) || normalized.hasSuffix("path") || normalized.hasSuffix("paths")
     }
 
     private func looksLikePath(_ value: String, key: String) -> Bool {
         guard !value.isEmpty, value.count <= 4_096 else { return false }
         let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
         if normalized != "model" && normalized != "config" && normalized != "file" && normalized != "filename" { return true }
-        let extensions = ["gguf", "safetensors", "bin", "pt", "pth", "onnx", "mlmodel", "mlpackage", "json"]
         return value.contains("/") || value.contains("\\") || value.hasPrefix(".") || value.hasPrefix("~")
-            || extensions.contains(URL(fileURLWithPath: value).pathExtension.lowercased())
+            || Self.modelArtifactExtensions.contains((value as NSString).pathExtension.lowercased())
     }
 
     private func canonicalPath(_ url: URL) -> String? {

@@ -183,41 +183,49 @@ public enum AgentDesktopProductDetector {
         var candidates: [AgentDesktopCandidate] = []
         var relatedSoftware: [AgentRelatedSoftwareInstallation] = []
         var seenPaths = Set<String>()
+        var applicationsByBundleID: [String: [InstalledApplication]] = [:]
+        for application in applications {
+            if let bundleID = application.bundleIdentifier, !bundleID.isEmpty {
+                applicationsByBundleID[bundleID, default: []].append(application)
+            }
+        }
         for rule in catalog.desktopProducts {
-            for application in applications where rule.bundleIdentifiers.contains(application.bundleIdentifier ?? "") {
-                let path = application.url.resolvingSymlinksInPath().standardizedFileURL.path
-                guard seenPaths.insert(path).inserted else { continue }
-                let evidence = signature(application.url)
-                let expectedIdentity = evidence.signingIdentifier == application.bundleIdentifier
-                let allowedSigner = evidence.teamIdentifier.map(rule.allowedTeamIdentifiers.contains) == true
-                if rule.verification == .verifiedOfficialSample,
-                   evidence.isValid, expectedIdentity, allowedSigner, let team = evidence.teamIdentifier {
-                    installations.append(AgentDesktopInstallation(
+            for bundleID in rule.bundleIdentifiers {
+                for application in applicationsByBundleID[bundleID] ?? [] {
+                    let path = application.url.resolvingSymlinksInPath().standardizedFileURL.path
+                    guard seenPaths.insert(path).inserted else { continue }
+                    let evidence = signature(application.url)
+                    let expectedIdentity = evidence.signingIdentifier == application.bundleIdentifier
+                    let allowedSigner = evidence.teamIdentifier.map(rule.allowedTeamIdentifiers.contains) == true
+                    if rule.verification == .verifiedOfficialSample,
+                       evidence.isValid, expectedIdentity, allowedSigner, let team = evidence.teamIdentifier {
+                        installations.append(AgentDesktopInstallation(
+                            rule: rule,
+                            application: application,
+                            teamIdentifier: team,
+                            ruleRevision: catalog.revision
+                        ))
+                        continue
+                    }
+                    let issue: AgentDesktopCandidateIssue
+                    if !evidence.isValid {
+                        issue = .invalidSignature
+                    } else if !expectedIdentity || !allowedSigner {
+                        issue = .unexpectedSigner
+                    } else {
+                        issue = .pendingOfficialSample
+                    }
+                    candidates.append(AgentDesktopCandidate(
                         rule: rule,
                         application: application,
-                        teamIdentifier: team,
-                        ruleRevision: catalog.revision
+                        issue: issue,
+                        signature: evidence
                     ))
-                    continue
                 }
-                let issue: AgentDesktopCandidateIssue
-                if !evidence.isValid {
-                    issue = .invalidSignature
-                } else if !expectedIdentity || !allowedSigner {
-                    issue = .unexpectedSigner
-                } else {
-                    issue = .pendingOfficialSample
-                }
-                candidates.append(AgentDesktopCandidate(
-                    rule: rule,
-                    application: application,
-                    issue: issue,
-                    signature: evidence
-                ))
             }
         }
         for rule in catalog.relatedSoftware {
-            for application in applications where application.bundleIdentifier == rule.bundleIdentifier {
+            for application in applicationsByBundleID[rule.bundleIdentifier] ?? [] {
                 let path = application.url.resolvingSymlinksInPath().standardizedFileURL.path
                 guard seenPaths.insert(path).inserted else { continue }
                 relatedSoftware.append(AgentRelatedSoftwareInstallation(
@@ -252,6 +260,16 @@ public enum AgentDesktopProductDetector {
         inventory(catalog: catalog, applications: applications, signature: signature).candidates
     }
 
+    private static let appleAnchoredRequirement: SecRequirement? = {
+        var requirement: SecRequirement?
+        let status = SecRequirementCreateWithString(
+            "anchor apple generic" as CFString,
+            SecCSFlags(rawValue: 0),
+            &requirement
+        )
+        return status == errSecSuccess ? requirement : nil
+    }()
+
     public static func inspectSignature(at url: URL) -> AgentDesktopSignatureEvidence {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else {
@@ -260,12 +278,7 @@ public enum AgentDesktopProductDetector {
         // A Team ID in an arbitrary self-signed certificate is not proof of an
         // official product. Require an Apple-anchored distribution chain first;
         // callers then compare the exact signing identifier and allowed team.
-        var requirement: SecRequirement?
-        guard SecRequirementCreateWithString(
-            "anchor apple generic" as CFString,
-            SecCSFlags(rawValue: 0),
-            &requirement
-        ) == errSecSuccess, let requirement else {
+        guard let requirement = appleAnchoredRequirement else {
             return AgentDesktopSignatureEvidence(isValid: false, signingIdentifier: nil, teamIdentifier: nil)
         }
         let validation = SecStaticCodeCheckValidity(

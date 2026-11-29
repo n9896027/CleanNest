@@ -98,8 +98,7 @@ private enum ApplicationMovePermissionProbeSystem {
     }
 
     private static func deviceID(at url: URL) -> UInt64? {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return (attributes?[.systemNumber] as? NSNumber)?.uint64Value
+        CleanNestPOSIX.deviceID(atPath: url.path)
     }
 }
 
@@ -598,9 +597,10 @@ public struct TrashService: Sendable {
             // only its matching target and never misattributes sibling paths.
             if !prepared.isEmpty {
                 let snapshot = await activityProbe()
+                let activityIndex = CleanupActivityPreflight.Index(snapshot: snapshot)
                 for item in prepared {
                     do {
-                        try CleanupActivityPreflight.validate(target: item.validated, snapshot: snapshot)
+                        try activityIndex.validate(target: item.validated)
                     } catch {
                         outcomes[item.index] = Self.cleanupFailureOutcome(source: item.source, error: error)
                     }

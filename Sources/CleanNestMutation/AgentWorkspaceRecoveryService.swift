@@ -435,9 +435,14 @@ public struct AgentWorkspaceRecoveryService: Sendable {
             withIntermediateDirectories: false,
             attributes: [.posixPermissions: NSNumber(value: 0o700)]
         )
+        guard let destinationDevice = Self.deviceID(at: pending) else {
+            try? fileManager.removeItem(at: pending)
+            try? Self.removePreparedOperation(prepared.operationDirectory, recoveryRoot: recoveryRoot)
+            throw AgentWorkspaceRecoveryError.crossVolumeRecovery
+        }
         for item in record.items {
             let sourceDevice = item.candidate.identity.deviceID
-            guard let destinationDevice = Self.deviceID(at: pending), sourceDevice == destinationDevice else {
+            guard sourceDevice == destinationDevice else {
                 try? fileManager.removeItem(at: pending)
                 try? Self.removePreparedOperation(prepared.operationDirectory, recoveryRoot: recoveryRoot)
                 throw AgentWorkspaceRecoveryError.crossVolumeRecovery
@@ -622,7 +627,6 @@ public struct AgentWorkspaceRecoveryService: Sendable {
             let itemIndex: Int
             let original: URL
             let source: URL
-            let expectedOriginalIdentity: AgentWorkspaceFileIdentity?
         }
         var restoredMoves: [RestoredMove] = []
         do {
@@ -659,8 +663,7 @@ public struct AgentWorkspaceRecoveryService: Sendable {
                 restoredMoves.append(RestoredMove(
                     itemIndex: index,
                     original: original,
-                    source: source,
-                    expectedOriginalIdentity: preservesIdentity ? item.candidate.identity : nil
+                    source: source
                 ))
             }
         } catch {
@@ -901,15 +904,7 @@ public struct AgentWorkspaceRecoveryService: Sendable {
     }
 
     private static func sha256(of url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while true {
-            let chunk = try handle.read(upToCount: 1_048_576) ?? Data()
-            guard !chunk.isEmpty else { break }
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        try FileContentHasher.sha256(of: url)
     }
 
     private static func writeRecord(
@@ -959,16 +954,15 @@ public struct AgentWorkspaceRecoveryService: Sendable {
     }
 
     private static func deviceID(at url: URL) -> UInt64? {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return (attributes?[.systemNumber] as? NSNumber)?.uint64Value
+        CleanNestPOSIX.deviceID(atPath: url.path)
     }
 
     private static func openPathSet(_ records: [AgentWorkspaceOpenFile]) -> Set<String> {
-        Set(records.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
+        Set(records.map { CleanNestPath.fastNormalized($0.path) })
     }
 
     private static func internalFileName(index: Int, original: String) -> String {
-        let ext = URL(fileURLWithPath: original).pathExtension
+        let ext = (original as NSString).pathExtension
             .lowercased()
             .filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let safeExtension = String(ext.prefix(12))
@@ -977,8 +971,8 @@ public struct AgentWorkspaceRecoveryService: Sendable {
     }
 
     private static func path(_ candidate: String, isStrictlyInside root: String) -> Bool {
-        let value = URL(fileURLWithPath: candidate).standardizedFileURL.path
-        let normalizedRoot = URL(fileURLWithPath: root).standardizedFileURL.path
+        let value = CleanNestPath.fastNormalized(candidate)
+        let normalizedRoot = CleanNestPath.fastNormalized(root)
         return value.hasPrefix(normalizedRoot + "/")
     }
 

@@ -114,8 +114,12 @@ public enum PowerSourceProbe {
         )
     }
 
+    private static let percentageExpression: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"\b(\d{1,3})%"#
+    )
+
     private static func firstBatteryPercentage(in value: String) -> Double? {
-        guard let expression = try? NSRegularExpression(pattern: #"\b(\d{1,3})%"#) else {
+        guard let expression = percentageExpression else {
             return nil
         }
         let range = NSRange(value.startIndex..<value.endIndex, in: value)

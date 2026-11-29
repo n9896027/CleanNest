@@ -110,7 +110,29 @@ struct SystemStatusView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
-        .onReceive(store.nativeMonitorSamplePublisher) { realtimeSample = $0 }
+        .onAppear {
+            realtimeSample = store.nativeMonitorSample
+        }
+        .onChange(of: selectedSection) {
+            realtimeSample = store.nativeMonitorSample
+        }
+        .onReceive(store.nativeMonitorSamplePublisher) { sample in
+            switch selectedSection {
+            case "实时监测":
+                realtimeSample = sample
+            case "趋势与告警":
+                if store.systemAlertEvents.contains(where: \.isActive) {
+                    realtimeSample = sample
+                }
+            case "内存进程":
+                break
+            default:
+                if realtimeSample?.diskUsedPercent != sample?.diskUsedPercent
+                    || realtimeSample?.diskFreeBytes != sample?.diskFreeBytes {
+                    realtimeSample = sample
+                }
+            }
+        }
         .alert(item: $pendingMemoryTermination) { pending in
             if pending.force {
                 return Alert(
@@ -338,7 +360,8 @@ struct SystemStatusView: View {
     }
 
     private var systemAlertTimelineCard: some View {
-        SurfaceCard(title: "告警时间线", symbol: "bell.and.waves.left.and.right", tint: CNTheme.warning) {
+        let hasActiveAlert = store.systemAlertEvents.contains(where: \.isActive)
+        return SurfaceCard(title: "告警时间线", symbol: "bell.and.waves.left.and.right", tint: CNTheme.warning) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
                     Text("只记录温度、电池、内存压力、磁盘余量和风扇相对负载的异常、峰值与恢复；CPU、GPU 和网络繁忙不会被当成故障。")
@@ -347,13 +370,13 @@ struct SystemStatusView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
                     StatusPill(
-                        text: store.systemAlertEvents.contains(where: \.isActive)
+                        text: hasActiveAlert
                             ? "有持续异常"
                             : "当前无异常",
-                        symbol: store.systemAlertEvents.contains(where: \.isActive)
+                        symbol: hasActiveAlert
                             ? "exclamationmark"
                             : "checkmark",
-                        style: store.systemAlertEvents.contains(where: \.isActive)
+                        style: hasActiveAlert
                             ? .warning
                             : .success
                     )

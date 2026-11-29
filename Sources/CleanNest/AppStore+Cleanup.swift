@@ -1,0 +1,368 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+import ServiceManagement
+import CleanNestCore
+import CleanNestMutation
+
+
+@MainActor
+extension AppStore {
+    func scanCleanup() async {
+        guard !demoMode else { return }
+        ensureEvolutionMemoryLoaded()
+        guard !isWorking, activeCleanupScanTask == nil else { return }
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performCleanupScan()
+        }
+        activeCleanupScanTask = task
+        cleanupScanIsActive = true
+        await task.value
+        activeCleanupScanTask = nil
+        cleanupScanIsActive = false
+        if case .scanning = phase { phase = .idle }
+    }
+
+    func cancelCleanupScan() {
+        activeCleanupScanTask?.cancel()
+        phase = .scanning("正在取消清理扫描…")
+        lastTechnicalDetail = "本次独立扫描已取消；上一次完整结果保持不变。"
+    }
+
+    func performCleanupScan() async {
+        invalidateCleanupAI()
+        phase = .scanning("正在启动独立扫描服务…")
+        let request = CleanupScannerRequest(
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
+            includeApplicationCaches: includeApplicationCaches,
+            includeMediaAndDuplicates: includeMediaAndDuplicates,
+            developerMode: developerMode
+        )
+        do {
+            let response = try await scannerServiceClient.scanCleanup(request) { [weak self] progress in
+                await self?.applyScannerProgress(progress)
+            }
+            try Task.checkCancellation()
+            guard response.requestID == request.requestID else {
+                throw ScannerServiceClientError.invalidResponse
+            }
+            cleanupCandidates = response.candidates
+            cleanupReviewItems = []
+            cleanupReviewRetryingID = nil
+            cleanupScanInsights = response.insights
+            cleanupScanSession = response.session
+            cleanupScanIncludedMediaAndDuplicates = includeMediaAndDuplicates
+            selectedCleanupIDs = Set(response.candidates.filter(\.isRecommended).map(\.id))
+            cleanupHasScanned = true
+            cleanupScanCompletedAt = response.session.completedAt
+            await refreshMountedInstallerVolumes(reportFailure: true)
+            persistCleanupPreview()
+            lastTechnicalDetail = CNL10n.format("独立扫描服务已完成 %@ 项结果，耗时 %@ 秒；高成本文件遍历未在 CleanNest 主进程内执行。", String(describing: response.candidates.count), String(describing: String(format: "%.2f", response.elapsedSeconds)))
+            phase = .idle
+        } catch is CancellationError {
+            phase = .idle
+            lastTechnicalDetail = "清理扫描已取消；上一次完整结果保持不变。"
+        } catch {
+            phase = .failed("清理扫描没有完成")
+            lastTechnicalDetail = error.localizedDescription
+        }
+    }
+
+    func toggleCleanup(_ candidate: CleanupCandidate) {
+        applyCleanupSelection(.invert, candidates: [candidate])
+    }
+
+    func selectAllCleanup() {
+        applyCleanupSelection(.selectAll, candidates: cleanupCandidates)
+    }
+
+    func setCleanupSelection(_ candidates: [CleanupCandidate], selected: Bool) {
+        applyCleanupSelection(selected ? .selectAll : .clear, candidates: candidates)
+    }
+
+    func invertCleanupSelection(_ candidates: [CleanupCandidate]) {
+        applyCleanupSelection(.invert, candidates: candidates)
+    }
+
+    func clearCleanupSelection() {
+        applyCleanupSelection(.clear, candidates: cleanupCandidates)
+    }
+
+    func applyCleanupSelection(
+        _ action: CleanupBatchSelectionAction,
+        candidates: [CleanupCandidate]
+    ) {
+        selectedCleanupIDs = CleanupSelectionPolicy.applying(
+            action,
+            candidateIDs: Set(candidates.map(\.id)),
+            to: selectedCleanupIDs
+        )
+    }
+
+    func refreshMountedInstallerVolumes(reportFailure: Bool = false) async {
+        guard !demoMode else {
+            mountedInstallerVolumes = []
+            return
+        }
+        do {
+            mountedInstallerVolumes = try await MountedInstallerProbe().discover(using: commandRunner)
+            mountedInstallerMessage = nil
+            mountedInstallerMessageIsWarning = false
+        } catch {
+            mountedInstallerVolumes = []
+            if reportFailure {
+                mountedInstallerMessage = CNL10n.format(
+                    "已完成文件扫描，但没有读到已挂载的安装介质：%@",
+                    error.localizedDescription
+                )
+                mountedInstallerMessageIsWarning = true
+                lastTechnicalDetail += CNL10n.format("\n挂载安装介质检测：%@", String(describing: error.localizedDescription))
+            }
+        }
+    }
+
+    func ejectMountedInstaller(_ candidate: MountedInstallerVolume) async {
+        guard !demoMode, ejectingMountedInstallerID == nil else { return }
+        ejectingMountedInstallerID = candidate.id
+        mountedInstallerMessage = nil
+        mountedInstallerMessageIsWarning = false
+        phase = .executing(CNL10n.format("正在安全推出 %@…", candidate.displayName))
+        defer { ejectingMountedInstallerID = nil }
+
+        do {
+            let liveVolumes = try await MountedInstallerProbe().discover(using: commandRunner)
+            guard let live = liveVolumes.first(where: {
+                MountedInstallerProbe.hasSameLiveIdentity(candidate, $0)
+            }) else {
+                mountedInstallerVolumes = liveVolumes
+                mountedInstallerMessage = CNL10n.string("挂载卷已经消失或身份发生变化，CleanNest 没有发送推出命令。")
+                mountedInstallerMessageIsWarning = true
+                phase = .failed(CNL10n.string("安装介质状态已变化"))
+                return
+            }
+            guard MountedInstallerProbe.isSafeEjectTarget(live) else {
+                mountedInstallerMessage = CNL10n.string("安全校验未通过：目标不是 /Volumes 下的当前用户磁盘映像。")
+                mountedInstallerMessageIsWarning = true
+                phase = .failed(CNL10n.string("没有推出安装介质"))
+                return
+            }
+
+            let result = try await commandRunner.run(
+                executable: MountedInstallerProbe.hdiutilURL,
+                arguments: ["detach", live.mountURL.path],
+                timeout: 20
+            )
+            guard result.exitCode == 0 else {
+                let detail = result.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
+                mountedInstallerVolumes = liveVolumes
+                mountedInstallerMessage = detail.isEmpty
+                    ? CNL10n.string("系统没有接受推出请求，可能仍有安装程序正在使用该卷。")
+                    : CNL10n.format("未能推出：%@", detail)
+                mountedInstallerMessageIsWarning = true
+                phase = .failed(CNL10n.string("未能推出安装介质"))
+                return
+            }
+
+            let remaining = try await MountedInstallerProbe().discover(using: commandRunner)
+            mountedInstallerVolumes = remaining
+            if remaining.contains(where: {
+                MountedInstallerProbe.hasSameLiveIdentity(candidate, $0)
+            }) {
+                mountedInstallerMessage = CNL10n.string("系统返回成功，但该挂载卷仍然存在；请重新扫描后再试。")
+                mountedInstallerMessageIsWarning = true
+                phase = .failed(CNL10n.string("安装介质仍然存在"))
+                return
+            }
+
+            mountedInstallerMessage = CNL10n.format(
+                "已安全推出“%@”；没有删除或移动任何文件。",
+                candidate.displayName
+            )
+            mountedInstallerMessageIsWarning = false
+            phase = .success(CNL10n.format("已安全推出 %@", candidate.displayName))
+        } catch is CancellationError {
+            phase = .idle
+        } catch {
+            mountedInstallerMessage = CNL10n.format(
+                "没有推出“%@”：%@",
+                candidate.displayName,
+                error.localizedDescription
+            )
+            mountedInstallerMessageIsWarning = true
+            phase = .failed(CNL10n.string("未能推出安装介质"))
+        }
+    }
+
+    func trashSelectedCleanup() async {
+        guard !demoMode else {
+            phase = .success("演示模式不会更改任何文件")
+            return
+        }
+        let currentIDs = Set(cleanupCandidates.map(\.id))
+        let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
+        let selected = cleanupCandidates.filter { effectiveIDs.contains($0.id) }
+        guard !selected.isEmpty else { return }
+        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let execution = beginCleanupExecution(
+            candidates: selected,
+            freeBytesBefore: freeBytesBefore
+        )
+
+        phase = .executing("正在把所选内容移到废纸篓…")
+        let outcomes = await trashService.trashCleanupCandidates(selected)
+        refreshDiskCapacity()
+        let completed = completeCleanupExecution(
+            execution,
+            outcomes: outcomes,
+            freeBytesAfter: diskFreeBytes
+        )
+        let succeededPaths = Set(completed.items.filter { $0.status == .movedToTrash }.map {
+            $0.sourceURL.standardizedFileURL.path
+        })
+        let failedItems = completed.items.filter {
+            $0.status == .failed || $0.status == .indeterminate || $0.status == .pending
+        }
+        let succeededCandidates = selected.filter {
+            succeededPaths.contains($0.url.standardizedFileURL.path)
+        }
+        let trashedBytes = completed.movedBytes
+
+        for candidate in succeededCandidates {
+            evolutionMemory.recordCleanup(candidate, decision: .cleaned)
+        }
+        if !succeededCandidates.isEmpty { saveEvolutionMemory() }
+
+        cleanupCandidates.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }
+        cleanupReviewItems = CleanupReviewItem.reconciling(
+            current: cleanupReviewItems,
+            candidates: cleanupCandidates,
+            outcomes: outcomes
+        )
+        cleanupScanInsights = cleanupScanInsights.updatingCandidateCounts(from: cleanupCandidates)
+        selectedCleanupIDs.subtract(selected.map(\.id))
+        invalidateCleanupAI()
+        let cleanupResult = CleanupActivityResult(
+            candidateBytes: completed.candidateBytes,
+            trashedBytes: trashedBytes,
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+        )
+        persistCleanupPreview()
+
+        if failedItems.isEmpty {
+            phase = .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
+            addActivity(
+                title: "清理空间",
+                detail: CNL10n.format("执行 %@ · 已移到废纸篓；最终 APFS 释放量待清空后复核", execution.id),
+                outcome: .success,
+                affectedItems: succeededPaths.count,
+                bytes: trashedBytes,
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
+            )
+        } else {
+            phase = .failed(CNL10n.format("已完成 %@ 项，%@ 项未成功", String(describing: succeededPaths.count), String(describing: failedItems.count)))
+            lastTechnicalDetail = failedItems.map {
+                CNL10n.format("%@: %@", $0.sourceURL.path, $0.errorDescription ?? "未知错误")
+            }.joined(separator: "\n")
+            addActivity(
+                title: "清理空间",
+                detail: CNL10n.format("执行 %@ · 部分项目未通过复核或结果不确定", execution.id),
+                outcome: .partial,
+                affectedItems: succeededPaths.count,
+                bytes: trashedBytes,
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
+            )
+        }
+    }
+
+    func retryCleanupReview(_ item: CleanupReviewItem) async {
+        guard !demoMode, item.action == .retry else { return }
+        guard !isWorking, cleanupReviewRetryingID == nil else { return }
+        guard let candidate = cleanupCandidates.first(where: {
+            $0.id == item.id && $0.url.standardizedFileURL == item.candidate.url.standardizedFileURL
+        }) else {
+            phase = .failed("候选已不在本次扫描中，请重新扫描")
+            return
+        }
+
+        cleanupReviewRetryingID = item.id
+        defer { cleanupReviewRetryingID = nil }
+        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let execution = beginCleanupExecution(
+            candidates: [candidate],
+            freeBytesBefore: freeBytesBefore
+        )
+        phase = .executing(CNL10n.format("正在重新复核“%@”…", candidate.name))
+        let outcomes = await trashService.trashCleanupCandidates([candidate])
+        refreshDiskCapacity()
+        let completed = completeCleanupExecution(
+            execution,
+            outcomes: outcomes,
+            freeBytesAfter: diskFreeBytes
+        )
+        let ledgerItem = completed.items[0]
+
+        cleanupReviewItems = CleanupReviewItem.reconciling(
+            current: cleanupReviewItems,
+            candidates: cleanupCandidates,
+            outcomes: outcomes
+        )
+        guard ledgerItem.status == .movedToTrash else {
+            phase = .failed(ledgerItem.errorDescription ?? "单项复核仍未通过，文件未移动")
+            lastTechnicalDetail = ledgerItem.technicalDescription
+                ?? CNL10n.format("%@: %@", candidate.url.path, ledgerItem.errorDescription ?? "未知错误")
+            addActivity(
+                title: "单项复核清理",
+                detail: CNL10n.format("执行 %@ · %@", execution.id, ledgerItem.errorDescription ?? "未知错误"),
+                outcome: .failed,
+                category: .cleanup,
+                executionID: execution.id
+            )
+            return
+        }
+
+        evolutionMemory.recordCleanup(candidate, decision: .cleaned)
+        saveEvolutionMemory()
+        cleanupCandidates.removeAll { $0.id == candidate.id }
+        cleanupScanInsights = cleanupScanInsights.updatingCandidateCounts(from: cleanupCandidates)
+        selectedCleanupIDs.remove(candidate.id)
+        invalidateCleanupAI()
+        let candidateBytes = max(0, candidate.allocatedBytes)
+        let cleanupResult = CleanupActivityResult(
+            candidateBytes: candidateBytes,
+            trashedBytes: candidateBytes,
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+        )
+        persistCleanupPreview()
+        phase = .success("复核通过，已把 1 项移到废纸篓")
+        lastTechnicalDetail = CNL10n.format("执行 %@；路径、身份、活跃和废纸篓结果均已复核。", execution.id)
+        addActivity(
+            title: "单项复核清理",
+            detail: CNL10n.format("执行 %@ · 已移到废纸篓，最终释放量待清空后复核", execution.id),
+            outcome: .success,
+            affectedItems: 1,
+            bytes: candidateBytes,
+            category: .cleanup,
+            cleanupResult: cleanupResult,
+            executionID: execution.id
+        )
+    }
+
+    func persistCleanupPreview() {
+        guard !demoMode else { return }
+        let snapshot = CleanupPreviewSnapshot.make(candidates: cleanupCandidates)
+        do {
+            try CleanupPreviewPersistence.save(
+                snapshot,
+                to: CleanNestDataPaths.cleanupPreviewSnapshot()
+            )
+        } catch {
+            lastTechnicalDetail = CNL10n.format("清理预览索引未能保存：%@", String(describing: error.localizedDescription))
+        }
+    }
+}

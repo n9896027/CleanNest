@@ -880,7 +880,8 @@ struct LocalModelsView: View {
     }
 
     private var stoppedConfiguration: some View {
-        SurfaceCard(
+        let readiness = store.localModelStartReadiness
+        return SurfaceCard(
             title: "启动配置",
             symbol: "play.square.stack",
             prominence: .prominent,
@@ -906,9 +907,9 @@ struct LocalModelsView: View {
                 }
 
                 InlineBanner(
-                    title: store.localModelStartReadiness.canStart ? "启动前检查通过" : "启动前仍有条件未满足",
-                    detail: store.localModelStartReadiness.detail,
-                    kind: store.localModelStartReadiness.canStart ? .info : .warning
+                    title: readiness.canStart ? "启动前检查通过" : "启动前仍有条件未满足",
+                    detail: readiness.detail,
+                    kind: readiness.canStart ? .info : .warning
                 )
 
                 HStack(spacing: 9) {

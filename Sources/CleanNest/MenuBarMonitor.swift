@@ -453,8 +453,16 @@ struct NativeMetricReadingView: View {
 
 @MainActor
 final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
+    private struct TextRenderKey: Equatable {
+        let presentationMode: MenuBarPresentationMode
+        let primaryText: String
+        let secondaryLabel: String
+        let healthLevel: NativeMetricHealthLevel
+    }
+
     private weak var store: AppStore?
     private var statusItems: [MenuBarMetric: NSStatusItem] = [:]
+    private var lastTextRenderKeys: [MenuBarMetric: TextRenderKey] = [:]
     private var cancellables = Set<AnyCancellable>()
     private let popover = NSPopover()
     private var lastMetricOrder: [MenuBarMetric] = []
@@ -475,6 +483,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.delegate = self
         popover.contentSize = NSSize(width: 390, height: 500)
 
+        store.$menuBarConfiguration
+            .receive(on: RunLoop.main)
+            .sink { [weak self] configuration in
+                self?.syncHotKey(configuration: configuration)
+            }
+            .store(in: &cancellables)
+
         Publishers.CombineLatest(
             store.$menuBarConfiguration,
             store.nativeMonitorSamplePublisher
@@ -493,6 +508,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] _ in
                 guard let store else { return }
+                self?.lastTextRenderKeys.removeAll(keepingCapacity: true)
                 self?.updateStatusItems(
                     configuration: store.menuBarConfiguration,
                     sample: store.nativeMonitorSample,
@@ -502,11 +518,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             .store(in: &cancellables)
     }
 
-    private func updateStatusItems(
-        configuration: MenuBarMonitorConfiguration,
-        sample: NativeMonitorSample?,
-        history: [NativeMonitorSample]
-    ) {
+    private func syncHotKey(configuration: MenuBarMonitorConfiguration) {
         let hotKeyStatus = hotKeyController?.setEnabled(
             configuration.isEnabled && configuration.globalHotKeyEnabled
         ) ?? OSStatus(eventNotHandledErr)
@@ -519,6 +531,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 CNL10n.format("⌘⌥M 注册失败（系统状态 %@），可能已被其他 App 占用。", String(describing: hotKeyStatus))
             )
         }
+    }
+
+    private func updateStatusItems(
+        configuration: MenuBarMonitorConfiguration,
+        sample: NativeMonitorSample?,
+        history: [NativeMonitorSample]
+    ) {
         guard configuration.isEnabled else {
             removeAllStatusItems()
             return
@@ -585,21 +604,19 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 for: metric,
                 thresholds: configuration.alertThresholds
             ).flatMap { $0.level == .normal ? nil : $0.reason }
-            button.target = self
-            button.action = #selector(statusItemPressed(_:))
-            button.sendAction(on: [.leftMouseUp])
-            button.toolTip = metric.displayName + " · " + sample.detailedValue(
+            let detailedValue = sample.detailedValue(
                 metric,
                 temperatureUnit: configuration.temperatureUnit
             )
+            button.target = self
+            button.action = #selector(statusItemPressed(_:))
+            button.sendAction(on: [.leftMouseUp])
+            button.toolTip = metric.displayName + " · " + detailedValue
                 + (healthSummary.map { "\n" + $0 } ?? "")
                 + (healthReason.map { "\n" + $0 } ?? "")
                 + "\n" + sample.sourceDescription(metric)
             button.setAccessibilityLabel(
-                metric.displayName + " " + sample.detailedValue(
-                    metric,
-                    temperatureUnit: configuration.temperatureUnit
-                )
+                metric.displayName + " " + detailedValue
                     + (healthSummary.map { "，" + $0 } ?? "")
                     + (healthReason.map { "，" + $0 } ?? "")
             )
@@ -608,36 +625,56 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             case .text:
                 switch configuration.presentationMode {
                 case .compact:
-                    let image = compactMetricImage(
-                        topValue: sample.compactTopValue(
-                            metric,
-                            temperatureUnit: configuration.temperatureUnit
-                        ),
-                        bottomLabel: metric.compactLabel,
+                    let topValue = sample.compactTopValue(
+                        metric,
+                        temperatureUnit: configuration.temperatureUnit
+                    )
+                    let renderKey = TextRenderKey(
+                        presentationMode: .compact,
+                        primaryText: topValue,
+                        secondaryLabel: metric.compactLabel,
                         healthLevel: healthLevel
                     )
-                    item.length = image.size.width + 4
-                    button.title = ""
-                    button.attributedTitle = NSAttributedString(string: "")
-                    button.imagePosition = .imageOnly
-                    button.image = image
+                    if lastTextRenderKeys[metric] != renderKey || button.image == nil {
+                        lastTextRenderKeys[metric] = renderKey
+                        let image = compactMetricImage(
+                            topValue: topValue,
+                            bottomLabel: metric.compactLabel,
+                            healthLevel: healthLevel
+                        )
+                        item.length = image.size.width + 4
+                        button.title = ""
+                        button.attributedTitle = NSAttributedString(string: "")
+                        button.imagePosition = .imageOnly
+                        button.image = image
+                    }
                 case .separate:
-                    item.length = NSStatusItem.variableLength
-                    button.image = nil
-                    button.imagePosition = .noImage
                     let title = sample.menuBarValue(
                         metric,
                         temperatureUnit: configuration.temperatureUnit
                     ) + (healthLevel.menuBarMarker.isEmpty ? "" : " " + healthLevel.menuBarMarker)
-                    button.attributedTitle = NSAttributedString(
-                        string: title,
-                        attributes: [
-                            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-                            .foregroundColor: healthLevel.highlightNSColor ?? NSColor.labelColor
-                        ]
+                    let renderKey = TextRenderKey(
+                        presentationMode: .separate,
+                        primaryText: title,
+                        secondaryLabel: "",
+                        healthLevel: healthLevel
                     )
+                    if lastTextRenderKeys[metric] != renderKey || button.image != nil {
+                        lastTextRenderKeys[metric] = renderKey
+                        item.length = NSStatusItem.variableLength
+                        button.image = nil
+                        button.imagePosition = .noImage
+                        button.attributedTitle = NSAttributedString(
+                            string: title,
+                            attributes: [
+                                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                                .foregroundColor: healthLevel.highlightNSColor ?? NSColor.labelColor
+                            ]
+                        )
+                    }
                 }
             case .graph:
+                lastTextRenderKeys.removeValue(forKey: metric)
                 item.length = configuration.presentationMode == .compact ? 44 : 42
                 button.title = ""
                 button.attributedTitle = NSAttributedString(string: "")
@@ -713,12 +750,14 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 
     private func removeStatusItem(_ metric: MenuBarMetric) {
+        lastTextRenderKeys.removeValue(forKey: metric)
         guard let item = statusItems.removeValue(forKey: metric) else { return }
         NSStatusBar.system.removeStatusItem(item)
     }
 
     private func removeAllStatusItems() {
         for metric in Array(statusItems.keys) { removeStatusItem(metric) }
+        lastTextRenderKeys.removeAll(keepingCapacity: true)
         popover.performClose(nil)
     }
 

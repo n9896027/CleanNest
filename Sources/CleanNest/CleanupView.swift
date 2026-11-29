@@ -21,25 +21,35 @@ struct CleanupView: View {
         }
     }
 
-    private var groupedCandidates: [(CleanupKind, [CleanupCandidate])] {
-        let originalOrder = Dictionary(
-            uniqueKeysWithValues: filteredCandidates.enumerated().map { ($0.element.id, $0.offset) }
-        )
-        return CleanupKind.allCases.compactMap { kind -> (CleanupKind, [CleanupCandidate])? in
-            let items = filteredCandidates.filter { $0.kind == kind }
-            guard !items.isEmpty else { return nil }
+    private func makeGroupedCandidates() -> [(CleanupKind, [CleanupCandidate])] {
+        let filtered = filteredCandidates
+        guard !filtered.isEmpty else { return [] }
+        let grouped = Dictionary(grouping: filtered, by: \.kind)
+        var originalOrder: [String: Int] = [:]
+        originalOrder.reserveCapacity(filtered.count)
+        for (index, item) in filtered.enumerated() where originalOrder[item.id] == nil {
+            originalOrder[item.id] = index
+        }
 
-            let sorted = items.sorted { lhs, rhs in
-                let leftLearningRank = store.cleanupLearningRank(for: lhs)
-                let rightLearningRank = store.cleanupLearningRank(for: rhs)
-                if leftLearningRank != rightLearningRank {
-                    return leftLearningRank < rightLearningRank
-                }
-                let leftPriority = store.aiAdvice(for: lhs)?.priority ?? 4
-                let rightPriority = store.aiAdvice(for: rhs)?.priority ?? 4
-                if leftPriority != rightPriority { return leftPriority < rightPriority }
-                return originalOrder[lhs.id, default: .max] < originalOrder[rhs.id, default: .max]
+        return CleanupKind.allCases.compactMap { kind -> (CleanupKind, [CleanupCandidate])? in
+            guard let items = grouped[kind], !items.isEmpty else { return nil }
+            let ranked = items.map { item in
+                (
+                    candidate: item,
+                    learningRank: store.cleanupLearningRank(for: item),
+                    aiPriority: store.aiAdvice(for: item)?.priority ?? 4,
+                    originalIndex: originalOrder[item.id, default: .max]
+                )
             }
+            let sorted = ranked.sorted { lhs, rhs in
+                if lhs.learningRank != rhs.learningRank {
+                    return lhs.learningRank < rhs.learningRank
+                }
+                if lhs.aiPriority != rhs.aiPriority {
+                    return lhs.aiPriority < rhs.aiPriority
+                }
+                return lhs.originalIndex < rhs.originalIndex
+            }.map(\.candidate)
             return (kind, sorted)
         }
     }
@@ -95,7 +105,8 @@ struct CleanupView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let groups = store.cleanupHasScanned && !store.cleanupCandidates.isEmpty ? makeGroupedCandidates() : []
+        return VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -200,7 +211,7 @@ struct CleanupView: View {
                             ) {
                                 Task { await store.scanCleanup() }
                             }
-                        } else if groupedCandidates.isEmpty {
+                        } else if groups.isEmpty {
                             EmptyPanel(
                                 symbol: "line.3.horizontal.decrease.circle",
                                 title: "没有符合筛选条件的项目",
@@ -211,7 +222,7 @@ struct CleanupView: View {
                             }
                         } else {
                             VStack(spacing: 12) {
-                                ForEach(groupedCandidates, id: \.0) { kind, items in
+                                ForEach(groups, id: \.0) { kind, items in
                                     CleanupGroup(
                                         kind: kind,
                                         candidates: items,
@@ -251,9 +262,10 @@ struct CleanupView: View {
             }
 
             if !store.cleanupCandidates.isEmpty {
+                let basket = store.cleanupBasketSummary
                 CleanupProcessingBasketBar(
-                    summary: store.cleanupBasketSummary,
-                    disabled: store.selectedCleanupCount == 0 || store.isWorking,
+                    summary: basket,
+                    disabled: basket.selectedCount == 0 || store.isWorking,
                     onClear: { store.clearCleanupSelection() },
                     onReview: { confirmingTrash = true }
                 )
@@ -1384,10 +1396,7 @@ private struct CleanupCandidateDetailView: View {
                             .monospacedMetric()
                     }
 
-                    Text(candidate.url.path.replacingOccurrences(
-                        of: FileManager.default.homeDirectoryForCurrentUser.path,
-                        with: "~"
-                    ))
+                    Text(CleanNestDisplayPath.abbreviatingCurrentHome(candidate.url.path))
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)

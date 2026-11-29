@@ -1,0 +1,558 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+import ServiceManagement
+import CleanNestCore
+import CleanNestMutation
+
+
+@MainActor
+extension AppStore {
+    func revealInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func openFullDiskAccessSettings() {
+        let now = Date()
+        guard !waitingForFullDiskAccessReturn,
+              now.timeIntervalSince(lastFullDiskAccessSettingsOpenAttempt) >= 1.5,
+              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else { return }
+
+        lastFullDiskAccessSettingsOpenAttempt = now
+        waitingForFullDiskAccessReturn = true
+        didResignAfterOpeningFullDiskAccessSettings = false
+        guard NSWorkspace.shared.open(url) else {
+            waitingForFullDiskAccessReturn = false
+            lastTechnicalDetail = "未能打开 macOS 的完全磁盘访问设置。请手动打开“系统设置 > 隐私与安全性 > 完全磁盘访问”。"
+            return
+        }
+        // Opening System Settings only starts a user-controlled flow. The
+        // access state changes solely after a later probe succeeds.
+    }
+
+    func presentUpdateChecker() {
+        showingUpdateChecker = true
+        // Reopening a sheet is not a new network request. Existing Release and
+        // verified-package state stays visible until the user explicitly checks.
+        guard case .idle = appUpdateState else { return }
+        Task { await checkForUpdates() }
+    }
+
+    func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        automaticallyChecksForUpdates = enabled
+        if !demoMode { settings.set(enabled, forKey: "automaticallyChecksForUpdates") }
+        guard enabled else {
+            automaticAppUpdateCheckTask?.cancel()
+            automaticAppUpdateCheckTask = nil
+            if appUpdateCheckIsAutomatic {
+                appUpdateCheckID = UUID()
+                appUpdateCheckIsAutomatic = false
+                appUpdateState = lastSuccessfulAppUpdateState ?? .idle
+            }
+            return
+        }
+        scheduleAutomaticAppUpdateCheck()
+    }
+
+    func checkForUpdates(automatic: Bool = false) async {
+        guard !appUpdateState.isChecking, !appUpdateDownloadState.isBusy else { return }
+        let now = Date()
+        if let nextAppUpdateAttemptAt, now < nextAppUpdateAttemptAt {
+            if !automatic {
+                appUpdateNotice = CNL10n.format(
+                    "请在 %@ 后再检查；等待期内不会重复请求 GitHub。",
+                    nextAppUpdateAttemptAt.formatted(date: .abbreviated, time: .shortened)
+                )
+            }
+            return
+        }
+        if !automatic {
+            automaticAppUpdateCheckTask?.cancel()
+            automaticAppUpdateCheckTask = nil
+        }
+        guard let currentVersion = AppMetadata.shortVersion, !currentVersion.isEmpty else {
+            appUpdateState = .failed(
+                currentVersion: CNL10n.string("开发构建"),
+                message: CNL10n.string("当前构建没有可比较的版本号。请使用打包后的 CleanNest.app 检查更新。")
+            )
+            return
+        }
+
+        let checkID = UUID()
+        appUpdateCheckID = checkID
+        appUpdateCheckIsAutomatic = automatic
+        appUpdateState = .checking(currentVersion: currentVersion)
+        appUpdateNotice = nil
+        lastAppUpdateCheckAt = now
+        if !demoMode { settings.set(now, forKey: "lastAppUpdateCheckAt") }
+
+        if demoMode {
+            appUpdateState = .updateAvailable(
+                currentVersion: currentVersion,
+                release: Self.demoUpdateRelease
+            )
+            return
+        }
+
+        do {
+            guard let release = try await appUpdateClient.latestRelease() else {
+                guard appUpdateCheckID == checkID else { return }
+                appUpdateState = .noPublishedRelease(currentVersion: currentVersion)
+                lastSuccessfulAppUpdateState = appUpdateState
+                markAppUpdateCheckSucceeded(at: Date())
+                return
+            }
+
+            let decision = try AppUpdatePolicy.decision(
+                localVersion: currentVersion,
+                release: release
+            )
+            guard appUpdateCheckID == checkID else { return }
+            switch decision {
+            case .updateAvailable:
+                appUpdateState = .updateAvailable(currentVersion: currentVersion, release: release)
+                reconcileVerifiedPackage(with: release)
+                if automatic,
+                   settings.string(forKey: "lastAutomaticUpdatePromptTag") != release.tagName {
+                    settings.set(release.tagName, forKey: "lastAutomaticUpdatePromptTag")
+                    showingUpdateChecker = true
+                }
+            case .upToDate:
+                appUpdateState = .upToDate(currentVersion: currentVersion, release: release)
+            case .localVersionAhead:
+                appUpdateState = .localVersionAhead(currentVersion: currentVersion, release: release)
+            }
+            lastSuccessfulAppUpdateState = appUpdateState
+            markAppUpdateCheckSucceeded(at: Date())
+        } catch {
+            guard appUpdateCheckID == checkID else { return }
+            let message = localizedAppUpdateError(error)
+            if case AppUpdateClientError.rateLimited(let retryAt) = error {
+                nextAppUpdateAttemptAt = retryAt ?? Date().addingTimeInterval(AppUpdateRateLimitPolicy.fallbackDelay)
+                settings.set(nextAppUpdateAttemptAt, forKey: "nextAppUpdateAttemptAt")
+            }
+            // A transient query failure never invalidates the last known Release
+            // or the separately persisted, verified download.
+            if let lastSuccessfulAppUpdateState {
+                appUpdateState = lastSuccessfulAppUpdateState
+                appUpdateNotice = message
+            } else {
+                appUpdateState = .failed(currentVersion: currentVersion, message: message)
+            }
+        }
+    }
+
+    func downloadAndPrepareUpdate() {
+        guard case .updateAvailable(_, let release) = appUpdateState,
+              let package = release.installerPackage,
+              !appUpdateDownloadState.isBusy else { return }
+
+        let downloadID = UUID()
+        appUpdateDownloadID = downloadID
+        if let verifiedAppUpdatePackage, verifiedAppUpdatePackage.matches(release: release) {
+            appUpdateDownloadState = .verifying(
+                packageURL: verifiedAppUpdatePackage.fileURL,
+                package: package
+            )
+            appUpdateDownloadTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await Task.detached(priority: .utility) {
+                        try verifiedAppUpdatePackage.revalidate()
+                    }.value
+                    guard self.appUpdateDownloadID == downloadID else { return }
+                    self.appUpdateDownloadState = .readyToInstall(
+                        packageURL: verifiedAppUpdatePackage.fileURL,
+                        package: package
+                    )
+                } catch {
+                    guard self.appUpdateDownloadID == downloadID else { return }
+                    self.invalidateAppUpdateDownload(removeFile: true)
+                    self.appUpdateDownloadState = .failed(
+                        message: localizedAppUpdateError(error),
+                        package: package
+                    )
+                }
+                self.appUpdateDownloadTask = nil
+            }
+            return
+        }
+
+        // Only confirmed metadata for a different asset invalidates the old
+        // package. Reopening a window or an offline query never reaches here.
+        invalidateAppUpdateDownload(removeFile: true)
+        appUpdateDownloadID = downloadID
+        appUpdateDownloadState = .downloading(package: package)
+        appUpdateDownloadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                if self.demoMode {
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard self.appUpdateDownloadID == downloadID else { return }
+                    let placeholderURL = URL(fileURLWithPath: "/tmp/CleanNest-demo-update.pkg")
+                    self.appUpdateDownloadState = .verifying(
+                        packageURL: placeholderURL,
+                        package: package
+                    )
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard self.appUpdateDownloadID == downloadID else { return }
+                    self.appUpdateDownloadState = .failed(
+                        message: CNL10n.string("演示模式只展示更新流程，不会下载安装包或打开安装器。"),
+                        package: package
+                    )
+                    self.appUpdateDownloadTask = nil
+                    return
+                }
+
+                let downloaded = try await self.appUpdateClient.downloadInstallerPackage(for: release)
+                guard self.appUpdateDownloadID == downloadID else { return }
+                self.appUpdateDownloadState = .verifying(
+                    packageURL: downloaded.packageURL,
+                    package: downloaded.package
+                )
+                let trust = try await self.appUpdateInstallerValidator.validate(packageAt: downloaded.packageURL)
+                let verified = try VerifiedAppUpdatePackage(
+                    releaseVersion: release.version.description,
+                    releaseBuild: downloaded.package.build ?? "",
+                    package: downloaded.package,
+                    fileURL: downloaded.packageURL,
+                    trust: trust
+                )
+                guard self.appUpdateDownloadID == downloadID else { return }
+                self.verifiedAppUpdatePackage = verified
+                self.persistVerifiedAppUpdatePackage()
+                self.appUpdateDownloadState = .readyToInstall(
+                    packageURL: downloaded.packageURL,
+                    package: downloaded.package
+                )
+                self.appUpdateDownloadTask = nil
+            } catch {
+                guard self.appUpdateDownloadID == downloadID else { return }
+                if let packageURL = self.appUpdateDownloadState.packageURL {
+                    try? FileManager.default.removeItem(at: packageURL)
+                }
+                self.verifiedAppUpdatePackage = nil
+                self.persistVerifiedAppUpdatePackage()
+                if error is CancellationError {
+                    self.appUpdateDownloadState = .idle
+                } else {
+                    self.appUpdateDownloadState = .failed(
+                        message: localizedAppUpdateError(error),
+                        package: package
+                    )
+                }
+                self.appUpdateDownloadTask = nil
+            }
+        }
+    }
+
+    func openDownloadedUpdateInstaller() {
+        guard !demoMode, !appUpdateInstallerOpenIsInFlight,
+              !appUpdateDownloadState.isBusy else { return }
+        let candidate: (url: URL, package: AppUpdatePackage)?
+        switch appUpdateDownloadState {
+        case .readyToInstall(let url, let package),
+             .installerOpened(let url, let package):
+            candidate = (url, package)
+        case .failed(_, let package, let url?):
+            candidate = (url, package)
+        default:
+            candidate = nil
+        }
+        guard let candidate,
+              let verified = verifiedAppUpdatePackage,
+              verified.fileURL == candidate.url,
+              verified.package.isSameAsset(as: candidate.package) else { return }
+
+        appUpdateInstallerOpenIsInFlight = true
+        appUpdateDownloadState = .verifying(packageURL: candidate.url, package: candidate.package)
+        let openID = UUID()
+        appUpdateDownloadID = openID
+        appUpdateDownloadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await Task.detached(priority: .utility) {
+                    try verified.revalidate()
+                }.value
+                let trust = try await self.appUpdateInstallerValidator.validate(packageAt: candidate.url)
+                let reverified = try VerifiedAppUpdatePackage(
+                    releaseVersion: verified.releaseVersion,
+                    releaseBuild: verified.releaseBuild,
+                    package: verified.package,
+                    fileURL: candidate.url,
+                    trust: trust
+                )
+                try Task.checkCancellation()
+                guard self.appUpdateDownloadID == openID else { return }
+                self.verifiedAppUpdatePackage = reverified
+                self.persistVerifiedAppUpdatePackage()
+                guard NSWorkspace.shared.open(candidate.url) else {
+                    self.appUpdateDownloadState = .failed(
+                        message: AppUpdateClientError.installerOpenFailed.localizedDescription,
+                        package: candidate.package,
+                        packageURL: candidate.url
+                    )
+                    self.appUpdateInstallerOpenIsInFlight = false
+                    self.appUpdateDownloadTask = nil
+                    return
+                }
+                self.appUpdateDownloadState = .installerOpened(
+                    packageURL: candidate.url,
+                    package: candidate.package
+                )
+            } catch {
+                guard self.appUpdateDownloadID == openID else { return }
+                let integrityFailure = error is AppUpdateCachedPackageError
+                    || error is AppUpdatePackageVerificationError
+                if integrityFailure {
+                    self.invalidateAppUpdateDownload(removeFile: true)
+                }
+                self.appUpdateDownloadState = .failed(
+                    message: localizedAppUpdateError(error),
+                    package: candidate.package,
+                    packageURL: integrityFailure ? nil : candidate.url
+                )
+            }
+            self.appUpdateInstallerOpenIsInFlight = false
+            self.appUpdateDownloadTask = nil
+        }
+    }
+
+    func openLatestCleanNestRelease() {
+        let url = appUpdateState.release?.pageURL ?? GitHubAppUpdateClient.releasesPageURL
+        guard NSWorkspace.shared.open(url) else {
+            appUpdateState = .failed(
+                currentVersion: AppMetadata.shortVersion ?? CNL10n.string("未知"),
+                message: CNL10n.string("未能在浏览器中打开 CleanNest 发布页。")
+            )
+            return
+        }
+    }
+
+    func scheduleAutomaticAppUpdateCheck() {
+        guard automaticallyChecksForUpdates, !demoMode,
+              automaticAppUpdateCheckTask == nil, !appUpdateState.isChecking,
+              AppUpdateAutomaticCheckPolicy.shouldCheck(
+                isEnabled: automaticallyChecksForUpdates,
+                lastAttemptAt: lastAppUpdateCheckAt,
+                lastSuccessfulAt: lastSuccessfulAppUpdateCheckAt,
+                nextAllowedAttemptAt: nextAppUpdateAttemptAt
+              ) else { return }
+
+        let startupDelay = hasScheduledInitialAppUpdateCheck ? 0 : 15
+        hasScheduledInitialAppUpdateCheck = true
+        automaticAppUpdateCheckTask = Task { [weak self] in
+            guard let self else { return }
+            if startupDelay > 0 {
+                do {
+                    try await Task.sleep(for: .seconds(startupDelay))
+                } catch {
+                    self.automaticAppUpdateCheckTask = nil
+                    return
+                }
+            }
+            guard !Task.isCancelled else {
+                self.automaticAppUpdateCheckTask = nil
+                return
+            }
+            self.automaticAppUpdateCheckTask = nil
+            await self.checkForUpdates(automatic: true)
+        }
+    }
+
+    func markAppUpdateCheckSucceeded(at date: Date) {
+        lastSuccessfulAppUpdateCheckAt = date
+        nextAppUpdateAttemptAt = nil
+        settings.set(date, forKey: "lastSuccessfulAppUpdateCheckAt")
+        settings.removeObject(forKey: "nextAppUpdateAttemptAt")
+    }
+
+    func reconcileVerifiedPackage(with release: GitHubReleaseInfo) {
+        guard let verified = verifiedAppUpdatePackage else { return }
+        guard verified.matches(release: release) else {
+            invalidateAppUpdateDownload(removeFile: true)
+            return
+        }
+        // Preserve an installer-open failure and its retry action. Otherwise a
+        // matching cached package can be shown immediately without downloading.
+        if appUpdateDownloadState.packageURL == nil {
+            appUpdateDownloadState = .readyToInstall(
+                packageURL: verified.fileURL,
+                package: verified.package
+            )
+        }
+    }
+
+    func restoreVerifiedAppUpdatePackage() async {
+        guard let data = settings.data(forKey: "verifiedAppUpdatePackage"),
+              let cached = try? JSONDecoder().decode(VerifiedAppUpdatePackage.self, from: data) else {
+            return
+        }
+        guard isExpectedUpdateCacheURL(cached.fileURL) else {
+            verifiedAppUpdatePackage = nil
+            persistVerifiedAppUpdatePackage()
+            return
+        }
+        do {
+            try await Task.detached(priority: .utility) {
+                try cached.revalidate()
+            }.value
+            verifiedAppUpdatePackage = cached
+            if let release = appUpdateState.release, cached.matches(release: release) {
+                appUpdateDownloadState = .readyToInstall(
+                    packageURL: cached.fileURL,
+                    package: cached.package
+                )
+            }
+        } catch {
+            if isExpectedUpdateCacheURL(cached.fileURL) {
+                try? FileManager.default.removeItem(at: cached.fileURL)
+            }
+            verifiedAppUpdatePackage = nil
+            persistVerifiedAppUpdatePackage()
+        }
+    }
+
+    func persistVerifiedAppUpdatePackage() {
+        guard let verifiedAppUpdatePackage else {
+            settings.removeObject(forKey: "verifiedAppUpdatePackage")
+            return
+        }
+        if let data = try? JSONEncoder().encode(verifiedAppUpdatePackage) {
+            settings.set(data, forKey: "verifiedAppUpdatePackage")
+        }
+    }
+
+    func isExpectedUpdateCacheURL(_ url: URL) -> Bool {
+        guard let cacheRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        let expected = cacheRoot
+            .appendingPathComponent("CleanNest/Updates", isDirectory: true)
+            .standardizedFileURL
+        return url.standardizedFileURL.deletingLastPathComponent() == expected
+    }
+
+    func invalidateAppUpdateDownload(removeFile: Bool) {
+        appUpdateDownloadID = UUID()
+        appUpdateDownloadTask?.cancel()
+        appUpdateDownloadTask = nil
+        appUpdateInstallerOpenIsInFlight = false
+        if removeFile {
+            let packageURL = verifiedAppUpdatePackage?.fileURL ?? appUpdateDownloadState.packageURL
+            if let packageURL, isExpectedUpdateCacheURL(packageURL) {
+                try? FileManager.default.removeItem(at: packageURL)
+            }
+            verifiedAppUpdatePackage = nil
+            persistVerifiedAppUpdatePackage()
+        }
+        appUpdateDownloadState = .idle
+    }
+
+    func openTrash() {
+        NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+    }
+
+    func showMainWindow(selection: SidebarItem) {
+        self.selection = selection
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        let window = NSApp.windows.first { window in
+            window.canBecomeMain && !(window is NSPanel)
+        } ?? NSApp.windows.first
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func showTechnicalDetail() {
+        showingTechnicalDetail = true
+    }
+
+    func showLocalAIDiagnostic() {
+        lastTechnicalDetail = localAIDiagnostic
+        showingTechnicalDetail = true
+    }
+
+    func clearLocalAIConfigurationError() {
+        if localAIConfigurationError != nil {
+            localAIConfigurationError = nil
+        }
+    }
+
+    func setDeveloperMode(_ enabled: Bool) {
+        developerMode = enabled
+        if !demoMode { settings.set(enabled, forKey: "developerMode") }
+    }
+
+    func resetPreferencesToSafeDefaults() async {
+        guard !demoMode else {
+            lastTechnicalDetail = "演示模式不会改写本机偏好设置。"
+            return
+        }
+        let keys = [
+            "developerMode",
+            "localAIEnabled",
+            "localAIEndpoint",
+            "localAIServiceModelID",
+            "localAIModelPath",
+            "localAIExecutablePath",
+            "recentLocalAIModelPaths",
+            "localModelMenuBarEnabled",
+            "metricsRetentionDays",
+            "menuBarMonitorConfiguration",
+            "automaticallyChecksForUpdates",
+            "lastAppUpdateCheckAt",
+            "lastAutomaticUpdatePromptTag"
+        ]
+        for key in keys { settings.removeObject(forKey: key) }
+
+        developerMode = true
+        includeApplicationCaches = false
+        includeMediaAndDuplicates = true
+        cleanupScanInsights = .empty
+        cleanupScanIncludedMediaAndDuplicates = false
+        metricsRetentionDays = 30
+        menuBarConfiguration = .defaults
+        persistMenuBarConfiguration()
+        startNativeMonitoring()
+        if loginItemService.status == .enabled || loginItemService.status == .requiresApproval {
+            try? await loginItemService.unregister()
+        }
+        refreshLaunchAtLoginStatus()
+        localAIRuntime.stopOwnedProcess()
+        localAIProcessOwned = false
+        localAIEnabled = false
+        localAIEndpoint = "http://127.0.0.1:8080/v1"
+        localAIServiceModelID = ""
+        localAIModelPath = ""
+        localAIExecutablePath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".mlx-env/bin/mlx_lm.server")
+            .path
+        localAIAvailableServiceModelIDs = []
+        localAIDefaultServiceModelID = nil
+        localAIServiceState = .disabled
+        localAIProbeLatencyMilliseconds = nil
+        localAIBenchmarkResult = nil
+        localAIBenchmarkPhase = .idle
+        localAIConfigurationError = nil
+        localModelMenuBarEnabled = true
+        stoppingExternalLocalModelRuntimeID = nil
+        externalLocalModelStopMessage = nil
+        externalLocalModelStopMessageIsWarning = false
+        externalLocalModelForceCandidateID = nil
+        settings.set(true, forKey: "localModelMenuBarEnabled")
+        appUpdateCheckID = UUID()
+        appUpdateState = .idle
+        lastAppUpdateCheckAt = nil
+        invalidateAppUpdateDownload(removeFile: true)
+        setAutomaticallyChecksForUpdates(true)
+        invalidateCleanupAI()
+        _ = invalidateDiskAI()
+        cleanupHasScanned = false
+        lastTechnicalDetail = "设置已恢复为安全默认值。本机活动、扫描结果、学习规则、历史指标和 macOS 授权均未清除。"
+    }
+
+    func dismissPhase() {
+        if !phase.isBusy { phase = .idle }
+    }
+}

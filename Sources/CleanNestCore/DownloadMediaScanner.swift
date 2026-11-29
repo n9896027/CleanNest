@@ -4,6 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum ScreenshotNameClassifier {
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
     private static let compactPrefixes = [
         "screenshot",
         "screencapture",
@@ -22,7 +23,7 @@ public enum ScreenshotNameClassifier {
         let stem = (filename as NSString).deletingPathExtension
         let folded = stem.folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
-            locale: Locale(identifier: "en_US_POSIX")
+            locale: posixLocale
         )
         var compact = ""
         for scalar in folded.unicodeScalars where CharacterSet.alphanumerics.contains(scalar) {
@@ -180,18 +181,47 @@ public struct CleanupScanInsights: Codable, Equatable, Sendable {
     }
 
     public func updatingCandidateCounts(from candidates: [CleanupCandidate]) -> CleanupScanInsights {
-        let personalCandidates = candidates.filter { $0.kind.isPersonalFile }
-        let duplicateCandidates = personalCandidates.filter { $0.duplicateEvidence != nil }
+        var installerCount = 0
+        var archiveCount = 0
+        var imageCount = 0
+        var videoCount = 0
+        var audioCount = 0
+        var duplicateGroupIDs = Set<String>()
+        var duplicateFileCount = 0
+        var duplicateBytes: Int64 = 0
+
+        for candidate in candidates where candidate.kind.isPersonalFile {
+            switch candidate.kind {
+            case .installer:
+                installerCount += 1
+            case .archive:
+                archiveCount += 1
+            case .image, .screenshot:
+                imageCount += 1
+            case .video:
+                videoCount += 1
+            case .audio:
+                audioCount += 1
+            default:
+                break
+            }
+            if let duplicate = candidate.duplicateEvidence {
+                duplicateFileCount += 1
+                duplicateBytes += candidate.allocatedBytes
+                duplicateGroupIDs.insert(duplicate.groupID)
+            }
+        }
+
         return CleanupScanInsights(
             examinedFileCount: examinedFileCount,
-            installerCount: personalCandidates.filter { $0.kind == .installer }.count,
-            archiveCount: personalCandidates.filter { $0.kind == .archive }.count,
-            imageCount: personalCandidates.filter { $0.kind == .image || $0.kind == .screenshot }.count,
-            videoCount: personalCandidates.filter { $0.kind == .video }.count,
-            audioCount: personalCandidates.filter { $0.kind == .audio }.count,
-            duplicateGroupCount: Set(duplicateCandidates.compactMap { $0.duplicateEvidence?.groupID }).count,
-            duplicateFileCount: duplicateCandidates.count,
-            duplicateBytes: duplicateCandidates.reduce(0) { $0 + $1.allocatedBytes },
+            installerCount: installerCount,
+            archiveCount: archiveCount,
+            imageCount: imageCount,
+            videoCount: videoCount,
+            audioCount: audioCount,
+            duplicateGroupCount: duplicateGroupIDs.count,
+            duplicateFileCount: duplicateFileCount,
+            duplicateBytes: duplicateBytes,
             skippedCloudItemCount: skippedCloudItemCount,
             skippedSymbolicLinkCount: skippedSymbolicLinkCount,
             skippedPackageCount: skippedPackageCount,
@@ -281,46 +311,48 @@ public enum ZIPCentralDirectoryInspector {
     }
 
     static func classifyCentralDirectoryBytes(_ data: Data) -> ZIPArchiveClassification {
-        let bytes = [UInt8](data)
-        var index = 0
-        var foundCentralEntry = false
+        data.withUnsafeBytes { rawBuffer in
+            let bytes = rawBuffer.bindMemory(to: UInt8.self)
+            var index = 0
+            var foundCentralEntry = false
 
-        while index + 46 <= bytes.count {
-            guard bytes[index] == 0x50,
-                  bytes[index + 1] == 0x4b,
-                  bytes[index + 2] == 0x01,
-                  bytes[index + 3] == 0x02 else {
-                index += 1
-                continue
+            while index + 46 <= bytes.count {
+                guard bytes[index] == 0x50,
+                      bytes[index + 1] == 0x4b,
+                      bytes[index + 2] == 0x01,
+                      bytes[index + 3] == 0x02 else {
+                    index += 1
+                    continue
+                }
+
+                let nameLength = Int(littleEndianUInt16(bytes, at: index + 28))
+                let extraLength = Int(littleEndianUInt16(bytes, at: index + 30))
+                let commentLength = Int(littleEndianUInt16(bytes, at: index + 32))
+                let entryLength = 46 + nameLength + extraLength + commentLength
+                guard nameLength > 0, index + entryLength <= bytes.count else {
+                    index += 4
+                    continue
+                }
+
+                foundCentralEntry = true
+                let nameStart = index + 46
+                let nameSlice = UnsafeBufferPointer(rebasing: bytes[nameStart..<(nameStart + nameLength)])
+                let name = String(decoding: nameSlice, as: UTF8.self).lowercased()
+                if name.hasSuffix(".dmg")
+                    || name.hasSuffix(".xip")
+                    || name.split(separator: "/").contains(where: {
+                        $0.hasSuffix(".app") || $0.hasSuffix(".pkg") || $0.hasSuffix(".mpkg")
+                    }) {
+                    return .installerLike
+                }
+                index += entryLength
             }
 
-            let nameLength = Int(littleEndianUInt16(bytes, at: index + 28))
-            let extraLength = Int(littleEndianUInt16(bytes, at: index + 30))
-            let commentLength = Int(littleEndianUInt16(bytes, at: index + 32))
-            let entryLength = 46 + nameLength + extraLength + commentLength
-            guard nameLength > 0, index + entryLength <= bytes.count else {
-                index += 4
-                continue
-            }
-
-            foundCentralEntry = true
-            let nameStart = index + 46
-            let name = String(decoding: bytes[nameStart..<(nameStart + nameLength)], as: UTF8.self)
-                .lowercased()
-            let components = name.split(separator: "/").map(String.init)
-            if components.contains(where: { $0.hasSuffix(".app") })
-                || components.contains(where: { $0.hasSuffix(".pkg") || $0.hasSuffix(".mpkg") })
-                || name.hasSuffix(".dmg")
-                || name.hasSuffix(".xip") {
-                return .installerLike
-            }
-            index += entryLength
+            return foundCentralEntry ? .generic : .unreadable
         }
-
-        return foundCentralEntry ? .generic : .unreadable
     }
 
-    private static func littleEndianUInt16(_ bytes: [UInt8], at index: Int) -> UInt16 {
+    private static func littleEndianUInt16(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> UInt16 {
         UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
     }
 }
@@ -378,7 +410,7 @@ public enum FileContentHasher {
             )
         }
 
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return CleanNestHex.sha256(hasher.finalize())
     }
 
     public static func sha256(of url: URL) throws -> String {
@@ -407,7 +439,7 @@ public enum FileContentHasher {
                 )
             )
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return CleanNestHex.sha256(hasher.finalize())
     }
 
     private static func openReadOnlyDescriptor(for url: URL) throws -> Int32 {
@@ -495,22 +527,21 @@ public enum CleanupEvidenceError: LocalizedError, Equatable {
 
 public extension CleanupFileIdentity {
     static func capture(at url: URL) throws -> CleanupFileIdentity {
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else {
+        var fileStat = stat()
+        guard url.path.withCString({ Darwin.lstat($0, &fileStat) }) == 0,
+              (fileStat.st_mode & S_IFMT) == S_IFREG,
+              fileStat.st_size >= 0 else {
             throw CleanupEvidenceError.notRegularFile
         }
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard attributes[.type] as? FileAttributeType == .typeRegular,
-              let deviceID = (attributes[.systemNumber] as? NSNumber)?.uint64Value,
-              let fileID = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
-              let logicalBytes = (attributes[.size] as? NSNumber)?.int64Value else {
-            throw CleanupEvidenceError.notRegularFile
-        }
+        let modifiedAt = Date(
+            timeIntervalSince1970: TimeInterval(fileStat.st_mtimespec.tv_sec)
+                + TimeInterval(fileStat.st_mtimespec.tv_nsec) / 1_000_000_000
+        )
         return CleanupFileIdentity(
-            deviceID: deviceID,
-            fileID: fileID,
-            logicalBytes: logicalBytes,
-            modifiedAt: attributes[.modificationDate] as? Date
+            deviceID: UInt64(bitPattern: Int64(fileStat.st_dev)),
+            fileID: UInt64(fileStat.st_ino),
+            logicalBytes: Int64(fileStat.st_size),
+            modifiedAt: modifiedAt
         )
     }
 }
@@ -636,15 +667,14 @@ public struct DownloadMediaScanner: Sendable {
             for record in collection.records
             where record.rootRole == .desktop || record.rootRole == .downloads {
                 if let candidate = Self.installerOrArchiveCandidate(for: record, now: now) {
-                    candidatesByPath[record.url.standardizedFileURL.path] = candidate
+                    candidatesByPath[record.path] = candidate
                 }
             }
 
             if includeMediaAndDuplicates {
-                for record in collection.records {
-                    if let candidate = Self.mediaCandidate(for: record, now: now, configuration: configuration),
-                       candidatesByPath[record.url.standardizedFileURL.path] == nil {
-                        candidatesByPath[record.url.standardizedFileURL.path] = candidate
+                for record in collection.records where candidatesByPath[record.path] == nil {
+                    if let candidate = Self.mediaCandidate(for: record, now: now, configuration: configuration) {
+                        candidatesByPath[record.path] = candidate
                     }
                 }
             }
@@ -657,7 +687,7 @@ public struct DownloadMediaScanner: Sendable {
                 )
                 reachedHashLimit = duplicateResult.reachedHashLimit
                 for candidate in duplicateResult.candidates {
-                    let path = candidate.url.standardizedFileURL.path
+                    let path = CleanNestPath.fastNormalized(candidate.url.path)
                     if let existing = candidatesByPath[path] {
                         candidatesByPath[path] = Self.mergingDuplicateEvidence(
                             candidate,
@@ -777,6 +807,7 @@ public struct DownloadMediaScanner: Sendable {
             }
 
             let rootDepth = root.pathComponents.count
+            let resourceKeySet = Set(resourceKeys)
             var exhausted = false
             while !exhausted, !reachedFileLimit, !Task.isCancelled {
                 autoreleasepool {
@@ -787,7 +818,7 @@ public struct DownloadMediaScanner: Sendable {
                             break
                         }
                         let depth = url.pathComponents.count - rootDepth
-                        guard let values = try? url.resourceValues(forKeys: Set(resourceKeys)) else {
+                        guard let values = try? url.resourceValues(forKeys: resourceKeySet) else {
                             skippedUnreadableItems += 1
                             recordIssue(url, .unreadable)
                             continue
@@ -929,11 +960,13 @@ public struct DownloadMediaScanner: Sendable {
         now: Date,
         configuration: DownloadMediaScanConfiguration
     ) -> CleanupCandidate? {
-        guard let kind = mediaKind(for: record.url) else { return nil }
+        let ext = (record.path as NSString).pathExtension.lowercased()
+        guard !ext.isEmpty, let kind = mediaKind(forExtension: ext) else { return nil }
+        let filename = (record.path as NSString).lastPathComponent
 
-        if kind == .image, ScreenshotNameClassifier.matches(record.url) {
+        if kind == .image, ScreenshotNameClassifier.matches(filename: filename) {
             return CleanupCandidate(
-                name: record.url.lastPathComponent,
+                name: filename,
                 url: record.url,
                 kind: .screenshot,
                 allocatedBytes: record.allocatedBytes,
@@ -969,7 +1002,7 @@ public struct DownloadMediaScanner: Sendable {
         guard record.logicalBytes >= threshold else { return nil }
 
         return CleanupCandidate(
-            name: record.url.lastPathComponent,
+            name: filename,
             url: record.url,
             kind: kind,
             allocatedBytes: record.allocatedBytes,
@@ -980,12 +1013,38 @@ public struct DownloadMediaScanner: Sendable {
         )
     }
 
-    private static func mediaKind(for url: URL) -> CleanupKind? {
-        guard let type = UTType(filenameExtension: url.pathExtension) else { return nil }
-        if type.conforms(to: .image) { return .image }
-        if type.conforms(to: .movie) { return .video }
-        if type.conforms(to: .audio) { return .audio }
-        return nil
+    private static let mediaKindCacheLock = NSLock()
+    private static var mediaKindByExtension: [String: CleanupKind?] = [:]
+
+    private static func mediaKind(forExtension ext: String) -> CleanupKind? {
+        mediaKindCacheLock.lock()
+        if let cached = mediaKindByExtension[ext] {
+            mediaKindCacheLock.unlock()
+            return cached
+        }
+        mediaKindCacheLock.unlock()
+
+        let resolved: CleanupKind?
+        if let type = UTType(filenameExtension: ext) {
+            if type.conforms(to: .image) {
+                resolved = .image
+            } else if type.conforms(to: .movie) {
+                resolved = .video
+            } else if type.conforms(to: .audio) {
+                resolved = .audio
+            } else {
+                resolved = nil
+            }
+        } else {
+            resolved = nil
+        }
+
+        mediaKindCacheLock.lock()
+        if mediaKindByExtension.count < 512 {
+            mediaKindByExtension[ext] = resolved
+        }
+        mediaKindCacheLock.unlock()
+        return resolved
     }
 
     private static func duplicateCandidates(

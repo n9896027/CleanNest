@@ -1,5 +1,6 @@
 import AppKit
 import CleanNestCore
+import Darwin
 import SwiftUI
 
 /// Uses the icon from the locally installed App bundle. CleanNest does not
@@ -98,13 +99,27 @@ private struct AgentLocalAppIcon: View {
 
 @MainActor
 private enum AgentAppIconResolver {
+    private struct FileSignature: Equatable {
+        let bundleDeviceID: Int32
+        let bundleInode: UInt64
+        let bundleMtimeSec: Int
+        let bundleMtimeNsec: Int
+        let infoInode: UInt64
+        let infoMtimeSec: Int
+        let infoMtimeNsec: Int
+    }
+
     private struct Cached {
-        let signature: String
+        let signature: FileSignature?
         let image: NSImage?
     }
 
     private static var cache: [String: Cached] = [:]
     private static var ruleRevision = AgentRuleCatalog.builtIn.revision
+    private static let applicationRoots = [
+        URL(fileURLWithPath: "/Applications", isDirectory: true),
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+    ]
 
     static func refreshRules(revision: String) {
         guard ruleRevision != revision else { return }
@@ -141,33 +156,30 @@ private enum AgentAppIconResolver {
     static func icon(for provider: AgentWorkspaceProvider, rule suppliedRule: AgentProviderRule?) -> NSImage? {
         guard let rule = suppliedRule ?? AgentRuleCatalog.builtIn.rule(for: provider) else { return nil }
         for identifier in rule.bundleIdentifiers {
-            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
-                let key = ([provider.rawValue, identifier, appURL.standardizedFileURL.path] + [ruleRevision])
-                    .joined(separator: "|")
+            if let appURL = ApplicationIconCache.applicationURL(forBundleIdentifier: identifier) {
+                let normalizedPath = CleanNestPath.fastNormalized(appURL.path)
+                let key = "\(provider.rawValue)|\(identifier)|\(normalizedPath)|\(ruleRevision)"
                 return cached(key: key, signature: fileSignature(at: appURL), appURL: appURL)
             }
         }
 
-        let applicationRoots = [
-            URL(fileURLWithPath: "/Applications", isDirectory: true),
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
-        ]
         for name in rule.applicationNames {
             for root in applicationRoots {
                 let appURL = root.appendingPathComponent(name).appendingPathExtension("app")
-                guard FileManager.default.fileExists(atPath: appURL.path) else { continue }
-                let key = ([provider.rawValue, name, appURL.standardizedFileURL.path, ruleRevision]).joined(separator: "|")
-                return cached(key: key, signature: fileSignature(at: appURL), appURL: appURL)
+                guard let signature = fileSignature(at: appURL) else { continue }
+                let normalizedPath = CleanNestPath.fastNormalized(appURL.path)
+                let key = "\(provider.rawValue)|\(name)|\(normalizedPath)|\(ruleRevision)"
+                return cached(key: key, signature: signature, appURL: appURL)
             }
         }
         return nil
     }
 
-    private static func cached(key: String, signature: String, appURL: URL) -> NSImage? {
+    private static func cached(key: String, signature: FileSignature?, appURL: URL) -> NSImage? {
         if let cached = cache[key], cached.signature == signature { return cached.image }
         cache.removeValue(forKey: key)
-        guard appURL.pathExtension.caseInsensitiveCompare("app") == .orderedSame,
-              FileManager.default.fileExists(atPath: appURL.path) else {
+        guard signature != nil,
+              appURL.pathExtension.caseInsensitiveCompare("app") == .orderedSame else {
             cache[key] = Cached(signature: signature, image: nil)
             return nil
         }
@@ -176,12 +188,23 @@ private enum AgentAppIconResolver {
         return image
     }
 
-    private static func fileSignature(at url: URL) -> String {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        let file = (attributes?[.systemFileNumber] as? NSNumber)?.stringValue ?? "missing"
-        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        let bundle = Bundle(url: url)
-        let build = bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        return [file, String(modified), build].joined(separator: ":")
+    private static func fileSignature(at url: URL) -> FileSignature? {
+        var bundleInfo = stat()
+        let bundlePath = url.path
+        guard bundlePath.withCString({ stat($0, &bundleInfo) }) == 0 else {
+            return nil
+        }
+        var plistInfo = stat()
+        let plistPath = bundlePath + "/Contents/Info.plist"
+        let hasPlist = plistPath.withCString { stat($0, &plistInfo) } == 0
+        return FileSignature(
+            bundleDeviceID: bundleInfo.st_dev,
+            bundleInode: UInt64(bundleInfo.st_ino),
+            bundleMtimeSec: bundleInfo.st_mtimespec.tv_sec,
+            bundleMtimeNsec: bundleInfo.st_mtimespec.tv_nsec,
+            infoInode: hasPlist ? UInt64(plistInfo.st_ino) : 0,
+            infoMtimeSec: hasPlist ? plistInfo.st_mtimespec.tv_sec : 0,
+            infoMtimeNsec: hasPlist ? plistInfo.st_mtimespec.tv_nsec : 0
+        )
     }
 }

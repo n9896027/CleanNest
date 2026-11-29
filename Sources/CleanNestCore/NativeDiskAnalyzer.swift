@@ -217,17 +217,19 @@ public struct NativeDiskAnalyzer: Sendable {
                     )
                 )
 
-                let partial = Self.makeReport(root: normalizedRoot, entries: entries)
-                progress?(
-                    DiskScanProgress(
-                        completed: index + 1,
-                        total: children.count,
-                        currentName: String(child.lastPathComponent.prefix(120)),
-                        partialReport: partial,
-                        cacheHitCount: cacheHitCount,
-                        scannedCount: scannedCount
+                if let progress {
+                    let partial = Self.makeReport(root: normalizedRoot, entries: entries)
+                    progress(
+                        DiskScanProgress(
+                            completed: index + 1,
+                            total: children.count,
+                            currentName: String(child.lastPathComponent.prefix(120)),
+                            partialReport: partial,
+                            cacheHitCount: cacheHitCount,
+                            scannedCount: scannedCount
+                        )
                     )
-                )
+                }
             }
 
             let report = Self.makeReport(root: normalizedRoot, entries: entries)
@@ -316,7 +318,7 @@ public struct NativeDiskAnalyzer: Sendable {
         }
 
         let digest = SHA256.hash(data: Data(parts.joined(separator: "\n").utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return CleanNestHex.sha256(digest)
     }
 
     private static func metadataLine(for url: URL, name: String) -> String {

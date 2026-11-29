@@ -4,7 +4,24 @@
 
 ## [Unreleased]
 
-> **0.12.4（Build 54）本机候选，尚未发布。** 本机独立 AI／Agent 客户端与相关软件按实际功能分层管理；App、扫描服务、登录项和 MCP 统一为 0.12.4（Build 54）。
+> **0.12.5（Build 55）本机候选，尚未发布。** 纯代码与运行期性能优化版本，不做功能、界面交互、文案或安全边界调整；App、扫描服务、登录项和 MCP 统一为 0.12.5（Build 55）。
+
+### Changed
+
+- **状态层模块化拆分**：将原 6570 行单文件 `AppStore.swift` 按职责拆分为 `AppStoreModels.swift`、精简核心 `AppStore.swift` 及 10 个领域扩展文件（生命周期、Agent 工作区、本地模型、系统监测、清理、应用卸载、磁盘分析、系统维护、设置与更新、习惯与活动、演示数据），保持公开状态与交互行为零变更。
+- **采样、IPC 与系统探测减负**：缓存 `mach_host_self()` 端口与系统页大小，消除高频采样下的 Mach send-right 累积；`ProcessMemoryInspector.topProcesses` 改为轻量内存排序后再解析前 N 个进程路径与 Bundle 信息；`NativeSystemMonitor` 复用 `SCDynamicStore`（物理网卡聚合模式下按需惰性读取）并缓存 `AppleSMC` `keyInfo` 与处理器温度键；菜单栏快捷键改为仅随配置变更同步，状态栏文本/双层图标增加签名去重以跳过无变化重绘。
+- **扫描、活跃文件复核与哈希热路径优化**：新增零分配 `CleanNestHex.sha256`、快速规范路径 `CleanNestPath.fastNormalized` 与线程局部 `ByteCountFormatter`；`CleanupActivityPreflight` 引入排序路径二分索引，将批量清理与复核从 $O(N \times M)$ 降至 $O((N + M)\log N)$；`ZIPCentralDirectoryInspector` 改为零拷贝 `withUnsafeBytes` 读取，`CleanupFileIdentity` 合并为单次 `lstat`，`TreemapLayout` 消除切片拷贝，扩展名分类表与正则/格式化器改为静态复用。
+- **SwiftUI 重绘抑制与 O(1) 视图索引**：`OverviewView` 用等值摘要隔离 2 秒采样全页刷新，`SettingsView` 与 `SystemViews` 按当前可见分栏门控实时样本流；`APFSDiagnosticsCard` 将最多 40 个文件的稀疏检查移出渲染计算属性；`DiskAnalyzeView`、`CleanupView`、`ActivityView` 合并重复过滤/分组遍历；`AppStore` 为 AI 建议、磁盘证据和内存进程分组建立 `didSet` 索引缓存，并复用基于 `stat` 校验的 `ApplicationIconCache`。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **322 项，0 失败，2 项按条件跳过，0 编译告警**（新增 4 项性能原语与活跃复核二分索引等价性回归测试）；`CleanNestSelfTest` 全部检查通过。
+- 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **2733** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
+- 工作区内 Release 构建通过，`CleanNest.app`、`CleanNestLoginItem.app`、`CleanNestScanner.xpc` 与 `CleanNestMCP` 实测均为 **0.12.5（Build 55）**，`codesign --verify --deep --strict` 校验通过；尚未生成 Developer ID 签名与 Apple 公证的正式 Universal 2 PKG。详见 `docs/VERIFICATION-0.12.5.md`。
+
+## [0.12.4] - 2026-11-29
+
+> 本机独立 AI／Agent 客户端与相关软件按实际功能分层管理；App、扫描服务、登录项和 MCP 统一为 0.12.4（Build 54）。
 
 ### Added
 

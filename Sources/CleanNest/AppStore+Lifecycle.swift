@@ -1,0 +1,359 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+import ServiceManagement
+import CleanNestCore
+import CleanNestMutation
+
+
+@MainActor
+extension AppStore {
+    func bootstrap() async {
+        if demoMode { return }
+        let workloads = AppLifecyclePolicy.bootstrapWorkloads(
+            menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
+            localModelMenuBarEnabled: localModelMenuBarEnabled
+        )
+        if workloads.contains(.nativeMenuBarMonitor) {
+            startNativeMonitoring()
+        }
+        if workloads.contains(.metricsStorage) {
+            await prepareMetricsStorage()
+        }
+        startMetricsSampling()
+        if workloads.contains(.localModelRuntimeDiscovery) {
+            startLocalModelRuntimeMonitoring()
+        }
+        scheduleAutomaticAppUpdateCheck()
+    }
+
+    func activatePage(_ page: SidebarItem) async {
+        if activeLifecyclePage != page {
+            deactivatePage(activeLifecyclePage)
+            activeLifecyclePage = page
+        }
+
+        let workloads = AppLifecyclePolicy.foregroundWorkloads(for: page.lifecycleSurface)
+        switch page.lifecycleSurface {
+        case .overview, .maintenance, .activity:
+            break
+        case .cleanup:
+            ensureEvolutionMemoryLoaded()
+            if workloads.contains(.fullDiskAccessProbe) {
+                await refreshFullDiskAccessProbe()
+            }
+        case .applications:
+            if workloads.contains(.fullDiskAccessProbe) {
+                await refreshFullDiskAccessProbe()
+            }
+        case .disk:
+            ensureDiskManualDecisionsLoaded()
+            if workloads.contains(.fullDiskAccessProbe) {
+                await refreshFullDiskAccessProbe()
+            }
+        case .systemStatus:
+            systemStatusReleaseTask?.cancel()
+            systemStatusReleaseTask = nil
+            if workloads.contains(.metricHistory) {
+                await refreshMetricHistory()
+            }
+            guard !Task.isCancelled else { return }
+            if workloads.contains(.processInspection) {
+                await refreshSystemStatus()
+            }
+        case .agentWorkspace:
+            agentWorkspaceReleaseTask?.cancel()
+            agentWorkspaceReleaseTask = nil
+            ensureAgentWorkspaceRecoveryRecordsLoaded()
+            if workloads.contains(.agentWorkspaceScan), agentWorkspaceSnapshot == nil {
+                await refreshAgentWorkspace()
+            }
+            guard !Task.isCancelled, selection == .agentWorkspace else { return }
+            if workloads.contains(.nativeDeveloperStorage), nativeDeveloperStorageSnapshot == nil {
+                await refreshNativeDeveloperStorage()
+            }
+            guard !Task.isCancelled, selection == .agentWorkspace else { return }
+            startAgentWorkspaceMonitoring()
+        case .localModels:
+            if workloads.contains(.localModelCatalog) {
+                await refreshLocalModelCatalog()
+            }
+            guard !Task.isCancelled else { return }
+            if workloads.contains(.localModelRuntimeDiscovery) {
+                await refreshLocalModelRuntimes(force: true)
+            }
+            guard !Task.isCancelled else { return }
+            if workloads.contains(.localAIProbe), localAIEnabled { await probeLocalAI() }
+        case .learning:
+            ensureEvolutionMemoryLoaded()
+        case .settings:
+            break
+        }
+    }
+
+    func activateSettingsSection(_ section: CleanNestSettingsSection) async {
+        guard selection == .settings else { return }
+        selectedSettingsSection = section
+        let workloads = AppLifecyclePolicy.foregroundWorkloads(forSettingsSection: section)
+        if workloads.contains(.fullDiskAccessProbe) {
+            await refreshFullDiskAccessProbe()
+        }
+        guard !Task.isCancelled, selection == .settings,
+              selectedSettingsSection == section else { return }
+        if workloads.contains(.localModelCatalog) {
+            await refreshLocalModelCatalog()
+        }
+        guard !Task.isCancelled, selection == .settings,
+              selectedSettingsSection == section else { return }
+        if workloads.contains(.localModelRuntimeDiscovery) {
+            await refreshLocalModelRuntimes(force: true)
+        }
+        guard !Task.isCancelled, selection == .settings,
+              selectedSettingsSection == section else { return }
+        if workloads.contains(.localAIProbe), localAIEnabled {
+            await probeLocalAI()
+        }
+    }
+
+    func openSettings(_ section: CleanNestSettingsSection) {
+        selectedSettingsSection = section
+        selection = .settings
+    }
+
+    func openActivityDetail(_ id: UUID) {
+        requestedActivityDetailID = id
+        selection = .activity
+    }
+
+    func deactivatePage(_ page: SidebarItem?) {
+        guard let page else { return }
+        guard AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: page.lifecycleSurface) else {
+            return
+        }
+        switch page.lifecycleSurface {
+        case .agentWorkspace:
+            activeAgentWorkspaceScanTask?.cancel()
+            agentWorkspaceMonitorTask?.cancel()
+            agentWorkspaceMonitorTask = nil
+            scheduleAgentWorkspaceRelease()
+        case .systemStatus:
+            scheduleSystemStatusRelease()
+        default:
+            break
+        }
+    }
+
+    func scheduleAgentWorkspaceRelease() {
+        agentWorkspaceReleaseTask?.cancel()
+        agentWorkspaceReleaseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(15))
+            } catch {
+                return
+            }
+            guard let self, self.selection != .agentWorkspace,
+                  !self.agentWorkspaceRecoveryPhase.isBusy else { return }
+            self.agentWorkspaceState.releaseHeavyDetails()
+            self.scheduleAgentWorkspaceAllocatorRelief()
+        }
+    }
+
+    func scheduleSystemStatusRelease() {
+        systemStatusReleaseTask?.cancel()
+        systemStatusReleaseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(15))
+            } catch {
+                return
+            }
+            guard let self, self.selection != .status else { return }
+            self.memoryProcesses.removeAll(keepingCapacity: false)
+            self.memoryAnalysis = nil
+            self.metricHistory.removeAll(keepingCapacity: false)
+            self.forceTerminationProcessID = nil
+            self.systemStatusReleaseTask = nil
+            self.scheduleAgentWorkspaceAllocatorRelief()
+        }
+    }
+
+    func systemWillSleep() {
+        systemDataState.cancel()
+        automaticAppUpdateCheckTask?.cancel()
+        automaticAppUpdateCheckTask = nil
+        if appUpdateCheckIsAutomatic {
+            appUpdateCheckID = UUID()
+            appUpdateCheckIsAutomatic = false
+            appUpdateState = .idle
+        }
+        if appUpdateDownloadState.isBusy { invalidateAppUpdateDownload(removeFile: true) }
+        if activeCleanupScanTask != nil { cancelCleanupScan() }
+        if activeDiskScanTask != nil { cancelDiskAnalysis() }
+        if activeAgentWorkspaceScanTask != nil {
+            agentWorkspaceScanID = UUID()
+            activeAgentWorkspaceScanTask?.cancel()
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspaceDetailScanningProvider = nil
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            agentWorkspaceDiagnostic = "Mac 即将休眠；Agent 扫描已取消，上一次完整结果保持不变。"
+        }
+        localModelRuntimeDiagnostic = "Mac 即将休眠；CleanNest 不停止模型服务，唤醒后会重新核对进程、端口、模型和守护关系。"
+    }
+
+    func systemDidWake() async {
+        let now = Date()
+        localModelLastWakeCheckAt = now
+        localModelRuntimeTransitions.insert(
+            LocalModelRuntimeTransition(
+                date: now,
+                kind: .wakeRecheck,
+                runtimeID: "system:wake",
+                title: "唤醒后重新核对模型服务",
+                detail: "正在重新读取进程、端口、客户端连接、平台 API 与自动拉起来源。"
+            ),
+            at: 0
+        )
+        localModelRuntimeTransitions = Array(localModelRuntimeTransitions.prefix(24))
+        await refreshLocalModelRuntimes(force: true)
+        if localAIEnabled { await probeLocalAI() }
+        scheduleAutomaticAppUpdateCheck()
+    }
+
+    func refreshFullDiskAccessProbe() async {
+        waitingForFullDiskAccessReturn = false
+        didResignAfterOpeningFullDiskAccessSettings = false
+        guard !demoMode else {
+            fullDiskAccessProbeResult = .accessible
+            fullDiskAccessProbeIsRunning = false
+            fullDiskAccessProbeCompletedAt = Date()
+            return
+        }
+
+        let requestID = UUID()
+        fullDiskAccessProbeID = requestID
+        fullDiskAccessProbeIsRunning = true
+        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        let result = await Task.detached(priority: .utility) {
+            Self.performFullDiskAccessProbe(homeDirectory: homeDirectory)
+        }.value
+        guard fullDiskAccessProbeID == requestID else { return }
+
+        fullDiskAccessProbeResult = result
+        fullDiskAccessProbeIsRunning = false
+        fullDiskAccessProbeCompletedAt = Date()
+        if result == .accessible {
+            diskPrivacyBlockMessage = nil
+        }
+        if let selectedApplication {
+            await loadLeftovers(for: selectedApplication)
+        }
+    }
+
+    func applicationDidResignActive() {
+        applicationIsActive = false
+        agentWorkspaceMonitorTask?.cancel()
+        agentWorkspaceMonitorTask = nil
+        guard waitingForFullDiskAccessReturn else { return }
+        didResignAfterOpeningFullDiskAccessSettings = true
+    }
+
+    func applicationDidBecomeActive() async {
+        applicationIsActive = true
+        scheduleAutomaticAppUpdateCheck()
+        if selection == .agentWorkspace, activeLifecyclePage == .agentWorkspace {
+            startAgentWorkspaceMonitoring()
+        }
+        if !demoMode,
+           Date().timeIntervalSince(localModelRuntimeSnapshot.capturedAt) >= 15 {
+            await refreshLocalModelRuntimes()
+        }
+        guard waitingForFullDiskAccessReturn,
+              didResignAfterOpeningFullDiskAccessSettings else { return }
+        waitingForFullDiskAccessReturn = false
+        didResignAfterOpeningFullDiskAccessSettings = false
+        await refreshFullDiskAccessProbe()
+    }
+
+    func diskTraversalMayRequireFullDiskAccess(_ root: URL) -> Bool {
+        DiskPrivacyPolicy.assessTraversal(
+            root: root,
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+        ).mayRequireFullDiskAccess
+    }
+
+    nonisolated static func performFullDiskAccessProbe(
+        homeDirectory: URL
+    ) -> FullDiskAccessProbeResult {
+        // Some Macs have no per-user TCC.db. Test the system location too,
+        // without reading database contents or inferring a permission switch.
+        let probeURLs = [
+            homeDirectory.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db"),
+            URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC/TCC.db")
+        ]
+        var errorCodes: [Int32] = []
+        for probeURL in probeURLs {
+            let result = probeURL.path.withCString { path -> (Int32, Int32) in
+                let descriptor = Darwin.open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+                return (descriptor, descriptor >= 0 ? 0 : errno)
+            }
+            errorCodes.append(result.1)
+            if result.0 >= 0 {
+                Darwin.close(result.0)
+                return .accessible
+            }
+        }
+        return FullDiskAccessProbeResult.classifyProbeResults(errorCodes)
+    }
+
+    func shutdownLocalAI() {
+        localAIRuntime.stopOwnedProcess()
+        localAIProcessOwned = false
+    }
+
+    func shutdownForTermination() {
+        systemDataState.cancel()
+        metricsSamplingTask?.cancel()
+        metricsSamplingTask = nil
+        nativeMonitorSamplingID = UUID()
+        nativeMonitorTask?.cancel()
+        nativeMonitorTask = nil
+        localModelDiscoveryID = UUID()
+        localModelRuntimeMonitorTask?.cancel()
+        localModelRuntimeMonitorTask = nil
+        localModelDiscoveryIsRunning = false
+        agentWorkspaceScanID = UUID()
+        activeAgentWorkspaceScanTask?.cancel()
+        activeAgentWorkspaceScanTask = nil
+        agentWorkspaceMonitorTask?.cancel()
+        agentWorkspaceMonitorTask = nil
+        agentWorkspaceReleaseTask?.cancel()
+        agentWorkspaceReleaseTask = nil
+        systemStatusReleaseTask?.cancel()
+        systemStatusReleaseTask = nil
+        systemAlertPersistenceTask?.cancel()
+        systemAlertPersistenceTask = nil
+        if !demoMode {
+            try? SystemAlertTimelinePersistence.save(
+                systemAlertTimeline,
+                to: CleanNestDataPaths.systemAlertTimeline()
+            )
+            saveMaintenanceHistory()
+        }
+        fullDiskAccessProbeID = UUID()
+        appUpdateCheckID = UUID()
+        appUpdateCheckIsAutomatic = false
+        automaticAppUpdateCheckTask?.cancel()
+        automaticAppUpdateCheckTask = nil
+        if appUpdateDownloadState.isBusy { invalidateAppUpdateDownload(removeFile: true) }
+        activeCleanupScanTask?.cancel()
+        activeCleanupScanTask = nil
+        cleanupScanIsActive = false
+        activeDiskScanTask?.cancel()
+        activeDiskScanTask = nil
+        invalidateCleanupAI()
+        _ = invalidateDiskAI()
+        pendingDiskAICancellationTask = nil
+        commandRunner.terminateAll()
+        shutdownLocalAI()
+    }
+}

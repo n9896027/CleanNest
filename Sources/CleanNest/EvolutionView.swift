@@ -242,6 +242,7 @@ struct EvolutionView: View {
         let clusters = store.evolutionMemory.ruleClusters()
         let visibleClusters = Array(clusters.prefix(visibleRuleLimit))
         let impact = store.cleanupLearningSortingImpact
+        let expiredCount = store.evolutionMemory.expiredRuleCount()
         return SurfaceCard(
             title: "待你确认的习惯",
             symbol: "checklist",
@@ -257,9 +258,9 @@ struct EvolutionView: View {
 
                 sortingImpactPanel(impact)
 
-                if store.evolutionMemory.expiredRuleCount() > 0 {
+                if expiredCount > 0 {
                     InlineBanner(
-                        title: CNL10n.format("有 %@ 条习惯的试用期到了", String(describing: store.evolutionMemory.expiredRuleCount())),
+                        title: CNL10n.format("有 %@ 条习惯的试用期到了", String(describing: expiredCount)),
                         detail: "它们已自动暂停，不再影响排序；可以一次清理这些过期记录。",
                         kind: .warning,
                         actionTitle: "清掉到期习惯"
@@ -406,12 +407,13 @@ struct EvolutionView: View {
     }
 
     private var cleanupMemory: some View {
-        SurfaceCard(title: "已启用的习惯", symbol: "arrow.up.arrow.down") {
-            if store.evolutionMemory.sortedCleanupSignals.isEmpty {
+        let topSignals = Array(store.evolutionMemory.sortedCleanupSignals.prefix(8))
+        return SurfaceCard(title: "已启用的习惯", symbol: "arrow.up.arrow.down") {
+            if topSignals.isEmpty {
                 compactEmpty(symbol: "cursorarrow.click.2", title: "还没有启用的习惯", detail: "在上方启用一条习惯后，它会显示在这里。")
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(store.evolutionMemory.sortedCleanupSignals.prefix(8).enumerated()), id: \.element.id) { index, signal in
+                    ForEach(Array(topSignals.enumerated()), id: \.element.id) { index, signal in
                         HStack(spacing: 10) {
                             Image(systemName: signal.effectivePreference == .preferKeep ? "hand.raised" : "sparkles")
                                 .foregroundStyle(signal.effectivePreference == .preferKeep ? CNTheme.warning : CNTheme.success)
@@ -428,7 +430,7 @@ struct EvolutionView: View {
                             )
                         }
                         .padding(.vertical, 9)
-                        if index < min(8, store.evolutionMemory.sortedCleanupSignals.count) - 1 {
+                        if index < topSignals.count - 1 {
                             Divider().padding(.leading, 36)
                         }
                     }
@@ -441,7 +443,7 @@ struct EvolutionView: View {
         let signals = store.evolutionMemory.sortedModelSignals
         let visibleSignals = Array(signals.prefix(visibleModelLimit))
         return SurfaceCard(title: "模型表现", symbol: "brain.head.profile") {
-            if store.evolutionMemory.sortedModelSignals.isEmpty {
+            if signals.isEmpty {
                 compactEmpty(symbol: "hand.thumbsup", title: "还没有模型评价", detail: "完成一次 AI 分析后，评价建议是否有帮助。")
             } else {
                 LazyVStack(spacing: 0) {
@@ -547,45 +549,5 @@ struct EvolutionView: View {
         case .ruleProposal: return CNTheme.violet
         case .ruleState: return CNTheme.cyan
         }
-    }
-}
-
-private struct LearningOrbitGraphic: View {
-    var compact = false
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(.ultraThinMaterial)
-                .overlay(Circle().stroke(CNTheme.accent.opacity(0.18), lineWidth: 0.8))
-                .frame(width: compact ? 112 : 158, height: compact ? 112 : 158)
-
-            Circle()
-                .stroke(CNTheme.accent.opacity(0.20), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
-                .frame(width: compact ? 82 : 122, height: compact ? 82 : 122)
-
-            Image(systemName: "sparkles.rectangle.stack.fill")
-                .font(.system(size: compact ? 27 : 37, weight: .medium))
-                .foregroundStyle(CNTheme.accent)
-                .shadow(color: CNTheme.accent.opacity(0.18), radius: 10)
-
-            orbitNode("hand.raised.fill", tint: CNTheme.warning)
-                .offset(x: compact ? -43 : -61, y: compact ? -32 : -45)
-            orbitNode("checkmark", tint: CNTheme.success)
-                .offset(x: compact ? 46 : 64, y: compact ? -12 : -17)
-            orbitNode("brain.head.profile", tint: CNTheme.accent)
-                .offset(x: compact ? -4 : -6, y: compact ? 52 : 73)
-        }
-        .frame(width: compact ? 142 : 205, height: compact ? 136 : 196)
-        .accessibilityHidden(true)
-    }
-
-    private func orbitNode(_ symbol: String, tint: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: compact ? 9 : 11, weight: .bold))
-            .foregroundStyle(tint)
-            .frame(width: compact ? 25 : 30, height: compact ? 25 : 30)
-            .background(.regularMaterial, in: Circle())
-            .overlay(Circle().stroke(tint.opacity(0.22), lineWidth: 0.7))
     }
 }

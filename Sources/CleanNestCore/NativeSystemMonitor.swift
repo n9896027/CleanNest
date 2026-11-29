@@ -825,11 +825,13 @@ public actor NativeSystemMonitor {
     private var previousNetworkCounters: NetworkCounters?
     private var previousDiskCounters: DiskCounters?
     private let smc: ReadOnlyAppleSMC?
+    private let dynamicStore: SCDynamicStore?
     private var workingTemperatureKeys: [String]?
     private var cachedFanCount: Int?
 
     public init() {
         smc = ReadOnlyAppleSMC()
+        dynamicStore = SCDynamicStoreCreate(nil, "CleanNestMonitor" as CFString, nil, nil)
     }
 
     public func sample(
@@ -910,7 +912,7 @@ public actor NativeSystemMonitor {
         )
         let result = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+                host_statistics(CleanNestMachHost.port, HOST_CPU_LOAD_INFO, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
@@ -934,13 +936,11 @@ public actor NativeSystemMonitor {
         )
         let result = withUnsafeMutablePointer(to: &statistics) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(CleanNestMachHost.port, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
 
-        var pageSize: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else { return nil }
         let total = ProcessInfo.processInfo.physicalMemory
         guard total > 0 else { return nil }
 
@@ -949,11 +949,11 @@ public actor NativeSystemMonitor {
         let pages = UInt64(statistics.active_count)
             + UInt64(statistics.wire_count)
             + UInt64(statistics.compressor_page_count)
-        let (rawUsed, overflowed) = pages.multipliedReportingOverflow(by: UInt64(pageSize))
+        let (rawUsed, overflowed) = pages.multipliedReportingOverflow(by: CleanNestMachHost.pageSize)
         let boundedUsed = min(total, overflowed ? total : rawUsed)
         let used = Int64(clamping: boundedUsed)
         let totalBytes = Int64(clamping: total)
-        let pressure = SystemMemoryProbe.sample().pressureLevel
+        let pressure = SystemMemoryProbe.pressureLevel()
         return (
             Double(boundedUsed) / Double(total) * 100,
             used,
@@ -1045,7 +1045,8 @@ public actor NativeSystemMonitor {
         guard let current = Self.networkCounters(
             at: sampledAt,
             mode: configuration.networkMode,
-            selectedInterface: configuration.selectedNetworkInterface
+            selectedInterface: configuration.selectedNetworkInterface,
+            preferredInterface: { [dynamicStore] in Self.primaryNetworkInterface(store: dynamicStore) }
         ) else {
             previousNetworkCounters = nil
             return (nil, nil, nil, Self.availableNetworkInterfaceNames())
@@ -1075,9 +1076,9 @@ public actor NativeSystemMonitor {
     private static func networkCounters(
         at sampledAt: Date,
         mode: MenuBarNetworkMode,
-        selectedInterface: String?
+        selectedInterface: String?,
+        preferredInterface: () -> String?
     ) -> NetworkCounters? {
-        let preferredInterface = primaryNetworkInterface()
         var addresses: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&addresses) == 0, let first = addresses else { return nil }
         defer { freeifaddrs(addresses) }
@@ -1104,8 +1105,8 @@ public actor NativeSystemMonitor {
         let selectedNames: [String]
         switch mode {
         case .automatic:
-            if let preferredInterface, countersByName[preferredInterface] != nil {
-                selectedNames = [preferredInterface]
+            if let preferred = preferredInterface(), countersByName[preferred] != nil {
+                selectedNames = [preferred]
             } else if let fallback = available.first(where: { $0.hasPrefix("en") }) {
                 selectedNames = [fallback]
             } else {
@@ -1115,8 +1116,8 @@ public actor NativeSystemMonitor {
             let physical = available.filter(isPhysicalNetworkInterface)
             if !physical.isEmpty {
                 selectedNames = physical
-            } else if let preferredInterface, countersByName[preferredInterface] != nil {
-                selectedNames = [preferredInterface]
+            } else if let preferred = preferredInterface(), countersByName[preferred] != nil {
+                selectedNames = [preferred]
             } else {
                 selectedNames = [available[0]]
             }
@@ -1168,8 +1169,8 @@ public actor NativeSystemMonitor {
         name.hasPrefix("en") || name.hasPrefix("pdp_ip")
     }
 
-    private static func primaryNetworkInterface() -> String? {
-        guard let store = SCDynamicStoreCreate(nil, "CleanNestMonitor" as CFString, nil, nil),
+    private static func primaryNetworkInterface(store existingStore: SCDynamicStore? = nil) -> String? {
+        guard let store = existingStore ?? SCDynamicStoreCreate(nil, "CleanNestMonitor" as CFString, nil, nil),
               let value = SCDynamicStoreCopyValue(
                 store,
                 "State:/Network/Global/IPv4" as CFString
@@ -1228,9 +1229,11 @@ public actor NativeSystemMonitor {
         min(100, max(0, value))
     }
 
+    private static let cachedProcessorTemperatureKeys: [String] = temperatureKeysForCurrentProcessor()
+
     private func temperatureSample() -> (value: Double?, source: String?) {
         guard let smc else { return (nil, nil) }
-        let keys = workingTemperatureKeys ?? Self.temperatureKeysForCurrentProcessor()
+        let keys = workingTemperatureKeys ?? Self.cachedProcessorTemperatureKeys
         var values: [(String, Double)] = []
         for key in keys {
             if let value = smc.value(for: key), (10...120).contains(value) {
@@ -1446,7 +1449,18 @@ private final class ReadOnlyAppleSMC {
         )
     }
 
+    private enum DataType {
+        static let ui8: UInt32 = 0x7569_3820   // "ui8 "
+        static let ui16: UInt32 = 0x7569_3136  // "ui16"
+        static let ui32: UInt32 = 0x7569_3332  // "ui32"
+        static let sp78: UInt32 = 0x7370_3738  // "sp78"
+        static let fpe2: UInt32 = 0x6670_6532  // "fpe2"
+        static let flt: UInt32 = 0x666c_7420   // "flt "
+        static let fnumKey: UInt32 = 0x464e_756d // "FNum"
+    }
+
     private var connection: io_connect_t = 0
+    private var keyInfoCache: [UInt32: KeyData.KeyInfo] = [:]
 
     init?() {
         let service = IOServiceGetMatchingService(
@@ -1466,45 +1480,65 @@ private final class ReadOnlyAppleSMC {
 
     func value(for key: String) -> Double? {
         guard key.utf8.count == 4 else { return nil }
+        let encodedKey = Self.fourCC(key)
+        let keyInfo: KeyData.KeyInfo
+        if let cached = keyInfoCache[encodedKey] {
+            keyInfo = cached
+        } else {
+            var infoInput = KeyData()
+            var infoOutput = KeyData()
+            infoInput.key = encodedKey
+            infoInput.data8 = Command.readKeyInfo.rawValue
+            guard call(input: &infoInput, output: &infoOutput) == KERN_SUCCESS else { return nil }
+            keyInfo = infoOutput.keyInfo
+            keyInfoCache[encodedKey] = keyInfo
+        }
+
+        let dataSize = Int(keyInfo.dataSize)
+        guard dataSize > 0, dataSize <= 32 else { return nil }
         var input = KeyData()
         var output = KeyData()
-        input.key = Self.fourCC(key)
-        input.data8 = Command.readKeyInfo.rawValue
-        guard call(input: &input, output: &output) == KERN_SUCCESS else { return nil }
-
-        let dataSize = Int(output.keyInfo.dataSize)
-        guard dataSize > 0, dataSize <= 32 else { return nil }
-        let dataType = Self.fourCCString(output.keyInfo.dataType)
-        input.keyInfo.dataSize = output.keyInfo.dataSize
+        input.key = encodedKey
+        input.keyInfo.dataSize = keyInfo.dataSize
         input.data8 = Command.readBytes.rawValue
         guard call(input: &input, output: &output) == KERN_SUCCESS else { return nil }
-        let bytes = withUnsafeBytes(of: output.bytes) { Array($0.prefix(dataSize)) }
-        guard bytes.contains(where: { $0 != 0 }) || key == "FNum" else { return nil }
 
-        switch dataType {
-        case "ui8 ":
-            return Double(bytes[0])
-        case "ui16" where bytes.count >= 2:
-            return Double(UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
-        case "ui32" where bytes.count >= 4:
-            let value = UInt32(bytes[0]) << 24
-                | UInt32(bytes[1]) << 16
-                | UInt32(bytes[2]) << 8
-                | UInt32(bytes[3])
-            return Double(value)
-        case "sp78" where bytes.count >= 2:
-            let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
-            return Double(raw) / 256
-        case "fpe2" where bytes.count >= 2:
-            return Double((Int(bytes[0]) << 6) + (Int(bytes[1]) >> 2))
-        case "flt " where bytes.count >= 4:
-            var value: Float = 0
-            withUnsafeMutableBytes(of: &value) { destination in
-                destination.copyBytes(from: bytes.prefix(4))
+        return withUnsafeBytes(of: output.bytes) { rawBuffer -> Double? in
+            let bytes = UnsafeRawBufferPointer(rebasing: rawBuffer.prefix(dataSize))
+            if encodedKey != DataType.fnumKey {
+                var hasNonZero = false
+                for index in 0..<dataSize where bytes[index] != 0 {
+                    hasNonZero = true
+                    break
+                }
+                guard hasNonZero else { return nil }
             }
-            return value.isFinite ? Double(value) : nil
-        default:
-            return nil
+
+            switch keyInfo.dataType {
+            case DataType.ui8:
+                return Double(bytes[0])
+            case DataType.ui16 where dataSize >= 2:
+                return Double(UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
+            case DataType.ui32 where dataSize >= 4:
+                let value = UInt32(bytes[0]) << 24
+                    | UInt32(bytes[1]) << 16
+                    | UInt32(bytes[2]) << 8
+                    | UInt32(bytes[3])
+                return Double(value)
+            case DataType.sp78 where dataSize >= 2:
+                let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
+                return Double(raw) / 256
+            case DataType.fpe2 where dataSize >= 2:
+                return Double((Int(bytes[0]) << 6) + (Int(bytes[1]) >> 2))
+            case DataType.flt where dataSize >= 4:
+                var value: Float = 0
+                withUnsafeMutableBytes(of: &value) { destination in
+                    destination.copyBytes(from: UnsafeRawBufferPointer(rebasing: bytes.prefix(4)))
+                }
+                return value.isFinite ? Double(value) : nil
+            default:
+                return nil
+            }
         }
     }
 
@@ -1523,14 +1557,5 @@ private final class ReadOnlyAppleSMC {
 
     private static func fourCC(_ value: String) -> UInt32 {
         value.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
-    }
-
-    private static func fourCCString(_ value: UInt32) -> String {
-        String(bytes: [
-            UInt8((value >> 24) & 0xff),
-            UInt8((value >> 16) & 0xff),
-            UInt8((value >> 8) & 0xff),
-            UInt8(value & 0xff)
-        ], encoding: .ascii) ?? ""
     }
 }

@@ -386,14 +386,30 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
             )
         }
 
+        var childrenCache: [String: [URL]] = [:]
+        func cachedDirectChildren(of directory: URL) -> [URL] {
+            let key = directory.standardizedFileURL.path
+            if let existing = childrenCache[key] {
+                return existing
+            }
+            let loaded = FileTree.directChildren(of: directory)
+            childrenCache[key] = loaded
+            return loaded
+        }
+
         nodes += exactRelatedNodes(
             identifier: identifier,
-            includeProtectedAppData: includeProtectedAppData
+            includeProtectedAppData: includeProtectedAppData,
+            childrenOf: cachedDirectChildren
         )
-        nodes += sharedContainerNodes(groups: signature.applicationGroups)
-        nodes += launchdNodes(identifier: identifier, applicationURL: application.url)
-        nodes += embeddedNodes(applicationURL: application.url)
-        nodes += unverifiedNameMatches(application: application, excluding: Set(nodes.map { $0.url.path }))
+        nodes += sharedContainerNodes(groups: signature.applicationGroups, childrenOf: cachedDirectChildren)
+        nodes += launchdNodes(identifier: identifier, applicationURL: application.url, childrenOf: cachedDirectChildren)
+        nodes += embeddedNodes(applicationURL: application.url, childrenOf: cachedDirectChildren)
+        nodes += unverifiedNameMatches(
+            application: application,
+            excluding: Set(nodes.map { $0.url.path }),
+            childrenOf: cachedDirectChildren
+        )
 
         let containerRoots = Set([
             homeDirectory.appendingPathComponent("Library/Containers", isDirectory: true).standardizedFileURL,
@@ -469,7 +485,8 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
 
     private func exactRelatedNodes(
         identifier: String,
-        includeProtectedAppData: Bool
+        includeProtectedAppData: Bool,
+        childrenOf: (URL) -> [URL]
     ) -> [ApplicationDependencyNode] {
         struct RootSpec {
             let relativePath: String
@@ -493,7 +510,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         var result: [ApplicationDependencyNode] = []
         for root in roots where includeProtectedAppData || !root.requiresProtectedAccess {
             let directory = homeDirectory.appendingPathComponent(root.relativePath, isDirectory: true)
-            for child in FileTree.directChildren(of: directory) {
+            for child in childrenOf(directory) {
                 let name = child.lastPathComponent
                 let isExact = exactMatch(name, identifier: identifier)
                 let isNamespaceMatch = !isExact && name.hasPrefix(identifier + ".")
@@ -520,11 +537,14 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         return result
     }
 
-    private func sharedContainerNodes(groups: [String]) -> [ApplicationDependencyNode] {
+    private func sharedContainerNodes(
+        groups: [String],
+        childrenOf: (URL) -> [URL]
+    ) -> [ApplicationDependencyNode] {
         guard !groups.isEmpty else { return [] }
         let root = homeDirectory.appendingPathComponent("Library/Group Containers", isDirectory: true)
         let groupSet = Set(groups)
-        return FileTree.directChildren(of: root).compactMap { child in
+        return childrenOf(root).compactMap { child in
             guard groupSet.contains(child.lastPathComponent) else { return nil }
             return makeNode(
                 at: child,
@@ -536,7 +556,11 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         }
     }
 
-    private func launchdNodes(identifier: String, applicationURL: URL) -> [ApplicationDependencyNode] {
+    private func launchdNodes(
+        identifier: String,
+        applicationURL: URL,
+        childrenOf: (URL) -> [URL]
+    ) -> [ApplicationDependencyNode] {
         let roots: [(URL, ApplicationDependencyKind, ApplicationDependencyOwnership)] = [
             (homeDirectory.appendingPathComponent("Library/LaunchAgents", isDirectory: true), .userLaunchAgent, .applicationOwned),
             (systemLibraryDirectory.appendingPathComponent("LaunchAgents", isDirectory: true), .systemLaunchAgent, .systemManaged),
@@ -544,7 +568,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         ]
         var result: [ApplicationDependencyNode] = []
         for (root, defaultKind, ownership) in roots {
-            for child in FileTree.directChildren(of: root).prefix(2_048) where child.pathExtension.lowercased() == "plist" {
+            for child in childrenOf(root).prefix(2_048) where child.pathExtension.lowercased() == "plist" {
                 guard let data = try? Data(contentsOf: child, options: [.mappedIfSafe]),
                       data.count <= 1_048_576,
                       let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
@@ -578,7 +602,10 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         return result
     }
 
-    private func embeddedNodes(applicationURL: URL) -> [ApplicationDependencyNode] {
+    private func embeddedNodes(
+        applicationURL: URL,
+        childrenOf: (URL) -> [URL]
+    ) -> [ApplicationDependencyNode] {
         let specs: [(String, Set<String>, ApplicationDependencyKind)] = [
             ("Contents/Library/LoginItems", ["app"], .loginItem),
             ("Contents/PlugIns", ["appex"], .appExtension),
@@ -587,7 +614,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         var result: [ApplicationDependencyNode] = []
         for (relativePath, extensions, kind) in specs {
             let root = applicationURL.appendingPathComponent(relativePath, isDirectory: true)
-            for child in FileTree.directChildren(of: root) where extensions.contains(child.pathExtension.lowercased()) {
+            for child in childrenOf(root) where extensions.contains(child.pathExtension.lowercased()) {
                 guard let node = makeNode(
                     at: child,
                     kind: kind,
@@ -603,7 +630,8 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
 
     private func unverifiedNameMatches(
         application: InstalledApplication,
-        excluding paths: Set<String>
+        excluding paths: Set<String>,
+        childrenOf: (URL) -> [URL]
     ) -> [ApplicationDependencyNode] {
         let needle = application.name
             .replacingOccurrences(of: " ", with: "")
@@ -617,7 +645,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         var result: [ApplicationDependencyNode] = []
         for relativePath in roots {
             let root = homeDirectory.appendingPathComponent(relativePath, isDirectory: true)
-            for child in FileTree.directChildren(of: root) {
+            for child in childrenOf(root) {
                 guard !paths.contains(child.standardizedFileURL.path) else { continue }
                 let normalized = child.lastPathComponent
                     .replacingOccurrences(of: " ", with: "")

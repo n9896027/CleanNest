@@ -1,12 +1,22 @@
 import Foundation
 
 public enum CleanNestFormatting {
+    private static let byteFormatterThreadKey = "com.zone.cleannest.byteCountFormatter"
+
     public static func bytes(_ value: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
+        let dictionary = Thread.current.threadDictionary
+        let formatter: ByteCountFormatter
+        if let cached = dictionary[byteFormatterThreadKey] as? ByteCountFormatter {
+            formatter = cached
+        } else {
+            let created = ByteCountFormatter()
+            created.countStyle = .file
+            created.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
+            created.includesUnit = true
+            created.isAdaptive = true
+            dictionary[byteFormatterThreadKey] = created
+            formatter = created
+        }
         return formatter.string(fromByteCount: max(0, value))
     }
 
@@ -29,6 +39,6 @@ public enum CleanNestFormatting {
 /// 单一版本来源：App、扫描服务、登录项与 MCP 的用户可见版本号。
 /// 发版时同步更新此处与三份 Resources/*Info.plist。
 public enum CleanNestVersion {
-    public static let current = "0.12.4"
-    public static let build = "54"
+    public static let current = "0.12.5"
+    public static let build = "55"
 }

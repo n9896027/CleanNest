@@ -1,0 +1,1014 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+import ServiceManagement
+import CleanNestCore
+import CleanNestMutation
+
+
+@MainActor
+extension AppStore {
+    func seedDemoAgentWorkspace(home: URL) {
+        let now = Date()
+        func candidate(
+            provider: AgentWorkspaceProvider,
+            kind: AgentArtifactKind,
+            relativePath: String,
+            bytes: Int64,
+            fileID: UInt64
+        ) -> AgentWorkspaceActionCandidate {
+            AgentWorkspaceActionCandidate(
+                id: "demo:\(provider.rawValue):\(kind.rawValue):\(fileID)",
+                provider: provider,
+                kind: kind,
+                path: home.appendingPathComponent(relativePath).path,
+                identity: AgentWorkspaceFileIdentity(
+                    deviceID: 1,
+                    fileID: fileID,
+                    ownerUserID: UInt32(getuid()),
+                    logicalBytes: bytes,
+                    allocatedBytes: bytes,
+                    modificationSeconds: Int64(now.addingTimeInterval(-7_200).timeIntervalSince1970),
+                    modificationNanoseconds: 0
+                ),
+                scannedAt: now
+            )
+        }
+        func artifact(
+            provider: AgentWorkspaceProvider,
+            kind: AgentArtifactKind,
+            path: String,
+            bytes: Int64,
+            files: Int,
+            active: Int = 0,
+            recent: Int = 0,
+            old: Int = 0,
+            preview: Int64 = 0,
+            largest: Int64,
+            disposition: AgentArtifactDisposition,
+            protections: [String] = [],
+            candidates: [AgentWorkspaceActionCandidate] = []
+        ) -> AgentWorkspaceArtifact {
+            AgentWorkspaceArtifact(
+                id: "\(provider.rawValue):\(kind.rawValue)",
+                provider: provider,
+                kind: kind,
+                sourcePaths: [home.appendingPathComponent(path).path],
+                allocatedBytes: bytes,
+                logicalBytes: bytes,
+                fileCount: files,
+                directoryCount: max(1, files / 8),
+                activeFileCount: active,
+                recentlyModifiedFileCount: recent,
+                oldFileCount: old,
+                previewBytes: preview,
+                largestFileBytes: largest,
+                largestFilePath: home.appendingPathComponent(path).appendingPathComponent("example.jsonl").path,
+                latestModificationDate: now.addingTimeInterval(recent > 0 ? -80 : -5 * 86_400),
+                disposition: disposition,
+                protectionReasons: protections,
+                isComplete: true,
+                diagnostic: nil,
+                actionCandidates: candidates
+            )
+        }
+
+        let codex = AgentWorkspaceAgentSnapshot(
+            provider: .codex,
+            detected: true,
+            artifacts: [
+                artifact(
+                    provider: .codex,
+                    kind: .logs,
+                    path: ".codex/logs",
+                    bytes: 184_000_000,
+                    files: 312,
+                    old: 210,
+                    preview: 172_000_000,
+                    largest: 72_000_000,
+                    disposition: .regenerable,
+                    candidates: [
+                        candidate(provider: .codex, kind: .logs, relativePath: ".codex/logs/agent-2026-07.log", bytes: 72_000_000, fileID: 11),
+                        candidate(provider: .codex, kind: .logs, relativePath: ".codex/logs/tool-output.log", bytes: 46_000_000, fileID: 12)
+                    ]
+                ),
+                artifact(
+                    provider: .codex,
+                    kind: .activeSessions,
+                    path: ".codex/sessions",
+                    bytes: 13_548_000_000,
+                    files: 903,
+                    active: 3,
+                    recent: 7,
+                    old: 368,
+                    preview: 2_362_000_000,
+                    largest: 655_000_000,
+                    disposition: .protected,
+                    protections: ["3 个会话文件正被 Codex 打开", "近 15 分钟仍有写入"]
+                ),
+                artifact(
+                    provider: .codex,
+                    kind: .backups,
+                    path: ".codex/backups",
+                    bytes: 1_746_000_000,
+                    files: 44,
+                    old: 18,
+                    preview: 740_000_000,
+                    largest: 210_000_000,
+                    disposition: .review
+                ),
+                artifact(
+                    provider: .codex,
+                    kind: .generatedMedia,
+                    path: ".codex/generated_images",
+                    bytes: 424_000_000,
+                    files: 86,
+                    old: 21,
+                    preview: 118_000_000,
+                    largest: 38_000_000,
+                    disposition: .review
+                ),
+                artifact(
+                    provider: .codex,
+                    kind: .stateAndIndexes,
+                    path: ".codex/state_5.sqlite",
+                    bytes: 162_000_000,
+                    files: 19,
+                    active: 4,
+                    recent: 4,
+                    largest: 92_000_000,
+                    disposition: .protected,
+                    protections: ["状态数据库正在使用", "直接删除会造成索引不一致"]
+                )
+            ]
+        )
+        let claude = AgentWorkspaceAgentSnapshot(
+            provider: .claude,
+            detected: true,
+            artifacts: [
+                artifact(
+                    provider: .claude,
+                    kind: .virtualMachines,
+                    path: "Library/Application Support/Claude/vm_bundles",
+                    bytes: 7_451_000_000,
+                    files: 2_190,
+                    largest: 1_180_000_000,
+                    disposition: .keep,
+                    protections: ["这是 Claude 的隔离运行环境，删除后可能需要重新下载"]
+                ),
+                artifact(
+                    provider: .claude,
+                    kind: .backups,
+                    path: "Library/Application Support/Claude/cache-backup-20260605_002356",
+                    bytes: 1_461_000_000,
+                    files: 6_840,
+                    old: 6_840,
+                    preview: 1_461_000_000,
+                    largest: 164_000_000,
+                    disposition: .review
+                ),
+                artifact(
+                    provider: .claude,
+                    kind: .caches,
+                    path: "Library/Application Support/Claude/Cache",
+                    bytes: 552_000_000,
+                    files: 4_620,
+                    old: 2_410,
+                    preview: 504_000_000,
+                    largest: 58_000_000,
+                    disposition: .regenerable,
+                    candidates: [
+                        candidate(provider: .claude, kind: .caches, relativePath: "Library/Application Support/Claude/Cache/data_0", bytes: 58_000_000, fileID: 21),
+                        candidate(provider: .claude, kind: .caches, relativePath: "Library/Application Support/Claude/Cache/data_1", bytes: 41_000_000, fileID: 22),
+                        candidate(provider: .claude, kind: .caches, relativePath: "Library/Application Support/Claude/Cache/data_2", bytes: 29_000_000, fileID: 23)
+                    ]
+                ),
+                artifact(
+                    provider: .claude,
+                    kind: .activeSessions,
+                    path: ".claude/projects",
+                    bytes: 318_000_000,
+                    files: 412,
+                    active: 1,
+                    recent: 3,
+                    old: 94,
+                    preview: 82_000_000,
+                    largest: 71_000_000,
+                    disposition: .protected,
+                    protections: ["1 个会话文件正被 Claude 打开"]
+                )
+            ]
+        )
+        agentWorkspaceSnapshot = AgentWorkspaceSnapshot(
+            capturedAt: now,
+            previousCapturedAt: now.addingTimeInterval(-3600),
+            agents: [codex, claude],
+            alerts: [
+                AgentWorkspaceAlert(
+                    id: "codex:large-file",
+                    level: .warning,
+                    provider: .codex,
+                    title: "Codex 出现超大单文件",
+                    detail: "会话与工具输出中最大文件约 655 MB；已确认当前活跃会话并锁定。"
+                ),
+                AgentWorkspaceAlert(
+                    id: "codex:active",
+                    level: .info,
+                    provider: .codex,
+                    title: "Codex 存在正在使用的文件",
+                    detail: "已确认 7 个文件被本机进程打开，相关项目不会进入回收执行。"
+                )
+            ],
+            openFileProbeSucceeded: true,
+            diagnostic: "演示模式：只展示合成的 Agent 元数据，不读取本机文件。"
+        )
+        agentWorkspacePhase = .ready
+        agentWorkspaceDiagnostic = agentWorkspaceSnapshot?.diagnostic ?? "演示 Agent 工作区已就绪"
+        let demoRecoveryID = UUID(uuidString: "77F8C956-52D0-41E0-A5EF-A41E5FB33D01")!
+        let demoRecoveryItems = Array(claude.artifacts.flatMap(\.actionCandidates).prefix(2)).enumerated().map {
+            AgentWorkspaceRecoveryItem(
+                candidate: $0.element,
+                archiveRelativePath: "staging/00000\($0.offset)",
+                pendingFileName: "00000\($0.offset)"
+            )
+        }
+        agentWorkspaceRecoveryRecords = [AgentWorkspaceRecoveryRecord(
+            id: demoRecoveryID,
+            createdAt: now.addingTimeInterval(-2_800),
+            completedAt: now.addingTimeInterval(-2_760),
+            status: .available,
+            items: demoRecoveryItems,
+            originalAllocatedBytes: 99_000_000,
+            originalLogicalBytes: 99_000_000,
+            archiveAllocatedBytes: 18_000_000,
+            removedOriginalBytes: 99_000_000,
+            apfsFreeBefore: 147_900_000_000,
+            apfsFreeAfter: 147_978_000_000,
+            diagnostic: "演示记录：备份已校验，可恢复。"
+        )]
+        var demoGraphNodes = AgentWorkspaceProvider.allCases.map { provider in
+            AgentDependencyNode(
+                id: "agent:\(provider.rawValue)",
+                provider: provider,
+                kind: .agent,
+                title: provider.displayName,
+                detail: provider == .xiaoyunque ? "仅检测·规则待验证" : "已验证只读适配",
+                state: provider == .codex ? .running
+                    : provider == .xiaoyunque ? .unverified
+                    : [.claude, .kimi, .workBuddy, .openClaw].contains(provider) ? .detected : .notDetected
+            )
+        }
+        demoGraphNodes += [
+            AgentDependencyNode(id: "process:4242", provider: .codex, kind: .process, title: "Codex · PID 4242", detail: "内存 286 MB", state: .running),
+            AgentDependencyNode(id: "data:codex", provider: .codex, kind: .data, title: "7 类本机数据", detail: "15.3 GB", state: .detected),
+            AgentDependencyNode(id: "data:claude", provider: .claude, kind: .data, title: "4 类本机数据", detail: "9.8 GB", state: .detected),
+            AgentDependencyNode(id: "app:kimi", provider: .kimi, kind: .application, title: "Kimi", detail: "com.moonshot.kimichat", state: .detected),
+            AgentDependencyNode(id: "app:workbuddy", provider: .workBuddy, kind: .application, title: "WorkBuddy", detail: "com.workbuddy.workbuddy", state: .detected),
+            AgentDependencyNode(id: "supervisor:openclaw", provider: .openClaw, kind: .supervisor, title: "ai.openclaw.gateway", detail: "用户 launchd 服务", state: .running),
+            AgentDependencyNode(id: "model:qwen", provider: nil, kind: .localModel, title: "Qwen3.8-27B-Uncensored-8bit", detail: "oMLX", state: .running)
+        ]
+        agentDependencyGraph = AgentDependencyGraphSnapshot(
+            capturedAt: now,
+            nodes: demoGraphNodes,
+            edges: [
+                AgentDependencyEdge(sourceID: "agent:codex", destinationID: "process:4242", relation: .runsAs, evidence: .exactProcess),
+                AgentDependencyEdge(sourceID: "agent:codex", destinationID: "data:codex", relation: .storesDataIn, evidence: .verifiedDataRoot),
+                AgentDependencyEdge(sourceID: "agent:claude", destinationID: "data:claude", relation: .storesDataIn, evidence: .verifiedDataRoot),
+                AgentDependencyEdge(sourceID: "agent:kimi", destinationID: "app:kimi", relation: .installedAs, evidence: .exactBundleIdentifier),
+                AgentDependencyEdge(sourceID: "agent:workBuddy", destinationID: "app:workbuddy", relation: .installedAs, evidence: .exactBundleIdentifier),
+                AgentDependencyEdge(sourceID: "agent:openClaw", destinationID: "supervisor:openclaw", relation: .keptAliveBy, evidence: .launchdLabel),
+                AgentDependencyEdge(sourceID: "process:4242", destinationID: "model:qwen", relation: .connectsToModel, evidence: .establishedTCPConnection)
+            ],
+            diagnostic: "演示模式：1 条 Agent 到本地模型关系由已建立 TCP 连接确认。"
+        )
+        nativeDeveloperStorageSnapshot = NativeDeveloperStorageSnapshot(
+            capturedAt: now,
+            entries: [
+                NativeDeveloperStorageEntry(
+                    tool: .gitWorktree,
+                    state: .needsSelection,
+                    executablePath: "/usr/bin/git",
+                    summary: "选择一个 Git 仓库后再预演",
+                    detail: "不会遍历整台 Mac 猜测仓库。",
+                    supportsNativeCleanup: true,
+                    cleanupRisk: "只清理 Git 判定失效的管理记录。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .docker,
+                    state: .ready,
+                    executablePath: "/usr/local/bin/docker",
+                    summary: "Docker 磁盘账本已读取",
+                    detail: "4.8 GB 可回收；官方没有 system prune dry-run，保持只读。",
+                    preview: "Images 12.4 GB · Reclaimable 3.1 GB\nBuild cache 2.2 GB · Reclaimable 1.7 GB",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "不会删除停止容器、网络或镜像。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .huggingFace,
+                    state: .ready,
+                    executablePath: "/Users/demo/.local/bin/hf",
+                    summary: "hf cache prune dry-run 已完成",
+                    detail: "2 个未引用修订，预计 1.26 GB。",
+                    preview: "Dry run: 2 revisions · 1.26 GB",
+                    supportsNativeCleanup: true,
+                    cleanupRisk: "移除后可能需要重新下载。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .npm,
+                    state: .ready,
+                    executablePath: "/opt/homebrew/bin/npm",
+                    scopePath: "/Users/demo/.npm",
+                    summary: "npm 已返回当前缓存位置",
+                    detail: "没有内容级只读预演，使用备份优先通道。",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "不调用 cache clean --force。"
+                ),
+                NativeDeveloperStorageEntry(
+                    tool: .pip,
+                    state: .ready,
+                    executablePath: "/opt/homebrew/bin/python3",
+                    summary: "pip 缓存账本已读取",
+                    detail: "734 MB · 128 个文件；purge 没有 dry-run。",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "保持只读。"
+                )
+            ]
+        )
+    }
+
+    func seedDemoData() {
+        let now = Date()
+        let demoHealthState = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_HEALTH"]
+        let demoShowsCriticalHealth = demoHealthState == "critical"
+        let demoShowsWarningHealth = demoHealthState == "warning"
+        let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+        diskRoot = Self.startupDiskRoot
+        fullDiskAccessProbeResult = .accessible
+        fullDiskAccessProbeCompletedAt = Date()
+        localAIEnabled = true
+        systemSnapshot = SystemSnapshot(
+            host: "MacBook Pro",
+            healthScore: 92,
+            cpuUsage: 24,
+            logicalCPUCount: 12,
+            memoryUsedBytes: 18_400_000_000,
+            memoryTotalBytes: 36_000_000_000,
+            memoryUsedPercent: 51,
+            memoryAvailableBytes: 17_600_000_000,
+            memoryCachedBytes: 8_100_000_000,
+            memoryCompressedBytes: 2_300_000_000,
+            memorySwapUsedBytes: 640_000_000,
+            memorySwapTotalBytes: 4_000_000_000,
+            memoryPressureLevel: .normal,
+            processCount: 612,
+            diskUsedPercent: 68,
+            diskFreeBytes: 148_000_000_000,
+            batteryLevel: 86,
+            batteryStatus: "正常 · 使用电池",
+            temperatureCelsius: 43,
+            temperatureSource: "CPU 温度",
+            uptime: "3 天 12 小时"
+        )
+        batteryProbeResult = BatteryProbeResult(
+            availability: .present,
+            level: 86,
+            status: "使用电池",
+            detail: "演示数据：系统电源接口检测到内置电池。"
+        )
+        memoryProcesses = [
+            MemoryProcessSnapshot(
+                pid: 4_201,
+                parentPID: 1,
+                name: "oMLX",
+                applicationName: "oMLX",
+                executablePath: "/Applications/oMLX.app/Contents/MacOS/oMLX",
+                physicalFootprintBytes: 7_420_000_000,
+                residentBytes: 7_180_000_000,
+                ownerUserID: UInt32(getuid()),
+                startSeconds: 1_774_000_001,
+                startMicroseconds: 120_000,
+                purpose: "本机模型服务，为 CleanNest 和其他客户端提供推理。",
+                terminationImpact: "退出后，正在进行的本机 AI 分析会中断，但不会删除模型文件。",
+                protectionReason: nil
+            ),
+            MemoryProcessSnapshot(
+                pid: 4_520,
+                parentPID: 1,
+                name: "Figma",
+                applicationName: "Figma",
+                executablePath: "/Applications/Figma.app/Contents/MacOS/Figma",
+                physicalFootprintBytes: 1_360_000_000,
+                residentBytes: 1_210_000_000,
+                ownerUserID: UInt32(getuid()),
+                startSeconds: 1_774_000_101,
+                startMicroseconds: 80_000,
+                purpose: "正在运行的 Figma 桌面应用。",
+                terminationImpact: "退出后应用会关闭，未保存的本地编辑可能丢失。",
+                protectionReason: nil
+            ),
+            MemoryProcessSnapshot(
+                pid: 188,
+                parentPID: 1,
+                name: "WindowServer",
+                applicationName: nil,
+                executablePath: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+                physicalFootprintBytes: 940_000_000,
+                residentBytes: 880_000_000,
+                ownerUserID: 0,
+                startSeconds: 1_773_990_000,
+                startMicroseconds: 0,
+                purpose: "macOS 窗口与显示服务。",
+                terminationImpact: "受系统保护，不提供结束操作。",
+                protectionReason: "系统进程"
+            )
+        ]
+        if let systemSnapshot {
+            memoryAnalysis = MemoryAnalyzer.analyze(snapshot: systemSnapshot, processes: memoryProcesses)
+        }
+        metricHistory = (0..<60).map { offset in
+            let wave = Double(offset % 12)
+            return MetricSample(
+                sampledAt: Date().addingTimeInterval(TimeInterval(offset - 59) * 60),
+                healthScore: 88 + offset % 5,
+                cpuUsage: 16 + wave * 2.1,
+                memoryUsedPercent: 48 + wave * 0.35,
+                memoryPressureLevel: .normal,
+                memoryUsedBytes: 18_400_000_000,
+                memoryAvailableBytes: 17_600_000_000,
+                memoryCompressedBytes: 2_300_000_000,
+                memorySwapUsedBytes: 640_000_000,
+                diskUsedPercent: 68,
+                diskFreeBytes: 148_000_000_000,
+                batteryLevel: 86,
+                temperatureCelsius: 43,
+                processCount: 612
+            )
+        }
+        metricsSamplingIsActive = true
+        metricsDiagnostic = "演示模式：每 60 秒本机采样；保留 30 天，不上传。"
+        nativeMonitorIsActive = true
+        nativeMonitorDiagnostic = "演示模式：合成菜单栏指标，不读取本机硬件。"
+        nativeMonitorHistory = (0..<40).map { offset in
+            let phase = Double(offset) / 5
+            return NativeMonitorSample(
+                sampledAt: Date().addingTimeInterval(TimeInterval(offset - 39) * 2),
+                cpuUsage: 28 + sin(phase) * 13,
+                memoryUsedPercent: 56 + cos(phase * 0.7) * 3,
+                memoryUsedBytes: 20_100_000_000,
+                memoryTotalBytes: 36_000_000_000,
+                memoryPressureLevel: .normal,
+                diskUsedPercent: 68,
+                diskFreeBytes: 148_000_000_000,
+                networkDownloadBytesPerSecond: max(0, 1_900_000 + sin(phase * 1.6) * 1_500_000),
+                networkUploadBytesPerSecond: max(0, 180_000 + cos(phase * 1.2) * 140_000),
+                networkInterfaceName: "en0",
+                gpuUsage: 22 + cos(phase) * 15,
+                gpuRendererUsage: 18,
+                gpuTilerUsage: 12,
+                temperatureCelsius: demoShowsCriticalHealth
+                    ? 97 + sin(phase * 0.5)
+                    : (demoShowsWarningHealth ? 87 + sin(phase * 0.5) : 58 + sin(phase * 0.5) * 4),
+                temperatureSource: "演示 CPU 核心",
+                batteryTemperatureCelsius: 31 + sin(phase * 0.2),
+                batteryTemperatureSource: "演示电池传感器",
+                fanRPM: demoShowsCriticalHealth
+                    ? 5_800 + sin(phase) * 80
+                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : 1_850 + sin(phase) * 220),
+                fanCount: 2,
+                fanLoadPercent: demoShowsCriticalHealth
+                    ? 96 + sin(phase)
+                    : (demoShowsWarningHealth ? 88 + sin(phase) : 31 + sin(phase) * 4),
+                thermalState: demoShowsCriticalHealth
+                    ? .critical
+                    : (demoShowsWarningHealth ? .fair : .nominal)
+            )
+        }
+        nativeMonitorSample = nativeMonitorHistory.last
+        systemAlertTimeline = SystemAlertTimeline()
+        for sample in nativeMonitorHistory {
+            systemAlertTimeline.record(
+                sample: sample,
+                thresholds: menuBarConfiguration.alertThresholds
+            )
+        }
+        systemAlertEvents = systemAlertTimeline.events
+        diskTotalBytes = 494_000_000_000
+        diskFreeBytes = 148_000_000_000
+        seedDemoAgentWorkspace(home: home)
+
+        let demoDuplicateModifiedAt = Date().addingTimeInterval(-3_900_000)
+        let demoRetainedModifiedAt = Date().addingTimeInterval(-4_200_000)
+        let demoRetainedURL = home.appendingPathComponent("Movies/访谈原片.mov")
+        let demoRetainedIdentity = CleanupFileIdentity(
+            deviceID: 1,
+            fileID: 8001,
+            logicalBytes: 2_640_000_000,
+            modifiedAt: demoRetainedModifiedAt
+        )
+        cleanupCandidates = [
+            CleanupCandidate(name: "DerivedData", url: home.appendingPathComponent("Library/Developer/Xcode/DerivedData/Demo"), kind: .developer, allocatedBytes: 4_820_000_000, modifiedAt: Date().addingTimeInterval(-1_900_000), isRecommended: true, detail: "Xcode 会在需要时重新生成"),
+            CleanupCandidate(name: "Homebrew 下载缓存", url: home.appendingPathComponent("Library/Caches/Homebrew/downloads"), kind: .packageManager, allocatedBytes: 2_360_000_000, modifiedAt: Date().addingTimeInterval(-1_200_000), isRecommended: true, detail: "安装包可重新下载"),
+            CleanupCandidate(name: "DesignTool.dmg", url: home.appendingPathComponent("Downloads/DesignTool.dmg"), kind: .installer, allocatedBytes: 1_430_000_000, modifiedAt: Date().addingTimeInterval(-2_800_000), isRecommended: false, detail: "下载的安装介质 · 个人文件，默认不勾选"),
+            CleanupCandidate(name: CleanupScanner.npmCacheDisplayName, url: home.appendingPathComponent(".npm/_cacache/content-v2"), kind: .packageManager, allocatedBytes: 890_000_000, modifiedAt: Date().addingTimeInterval(-3 * 86_400), isRecommended: false, detail: CleanupScanner.npmCacheDetail),
+            CleanupCandidate(name: "旧诊断日志", url: home.appendingPathComponent("Library/Logs/DiagnosticReports"), kind: .logs, allocatedBytes: 124_000_000, modifiedAt: Date().addingTimeInterval(-7_800_000), isRecommended: false, detail: "排查问题时可能有用"),
+            CleanupCandidate(name: "素材归档.zip", url: home.appendingPathComponent("Downloads/素材归档.zip"), kind: .archive, allocatedBytes: 760_000_000, modifiedAt: Date().addingTimeInterval(-1_600_000), isRecommended: false, detail: "普通 ZIP 资料归档；不能仅凭扩展名判断可删除"),
+            CleanupCandidate(name: "ScreenShot_2026-08-24_191515.png", url: home.appendingPathComponent("Desktop/ScreenShot_2026-08-24_191515.png"), kind: .screenshot, allocatedBytes: 12_600_000, modifiedAt: Date().addingTimeInterval(-259_200), isRecommended: false, detail: "截图文件 · 个人文件，默认不勾选"),
+            CleanupCandidate(name: "截屏2026-08-20 10.18.42.png", url: home.appendingPathComponent("Pictures/截屏2026-08-20 10.18.42.png"), kind: .screenshot, allocatedBytes: 8_400_000, modifiedAt: Date().addingTimeInterval(-604_800), isRecommended: false, detail: "截图文件 · 个人文件，默认不勾选"),
+            CleanupCandidate(name: "访谈原片.mov", url: demoRetainedURL, kind: .video, allocatedBytes: 2_640_000_000, modifiedAt: demoRetainedModifiedAt, isRecommended: false, detail: "较大的视频文件 · 来自影片 · 仅供手动复核", fileIdentity: demoRetainedIdentity),
+            CleanupCandidate(
+                name: "访谈原片 副本.mov",
+                url: home.appendingPathComponent("Downloads/访谈原片 副本.mov"),
+                kind: .duplicate,
+                allocatedBytes: 2_640_000_000,
+                modifiedAt: demoDuplicateModifiedAt,
+                isRecommended: false,
+                detail: "与“访谈原片.mov”字节完全相同；执行前会重新核验 SHA-256",
+                fileIdentity: CleanupFileIdentity(
+                    deviceID: 1,
+                    fileID: 8002,
+                    logicalBytes: 2_640_000_000,
+                    modifiedAt: demoDuplicateModifiedAt
+                ),
+                duplicateEvidence: DuplicateFileEvidence(
+                    groupID: "demo-video-group",
+                    contentSHA256: String(repeating: "a", count: 64),
+                    retainedURL: demoRetainedURL,
+                    retainedIdentity: demoRetainedIdentity,
+                    groupFileCount: 2
+                )
+            )
+        ]
+        cleanupScanInsights = CleanupScanInsights(
+            examinedFileCount: 1_284,
+            installerCount: 1,
+            archiveCount: 1,
+            imageCount: 2,
+            videoCount: 1,
+            duplicateGroupCount: 1,
+            duplicateFileCount: 1,
+            duplicateBytes: 2_640_000_000,
+            skippedCloudItemCount: 2,
+            skippedSymbolicLinkCount: 3,
+            skippedPackageCount: 7,
+            skippedDepthLimitCount: 4
+        )
+        cleanupScanIncludedMediaAndDuplicates = true
+        selectedCleanupIDs = Set(cleanupCandidates.filter(\.isRecommended).map(\.id))
+        cleanupHasScanned = true
+        let demoScanCompletedAt = Date().addingTimeInterval(-45)
+        cleanupScanCompletedAt = demoScanCompletedAt
+        cleanupScanSession = CleanupScanSession(
+            requestID: "demo-cleanup-session",
+            startedAt: demoScanCompletedAt.addingTimeInterval(-2.4),
+            completedAt: demoScanCompletedAt,
+            elapsedSeconds: 2.4,
+            roots: [
+                CleanupScanRootEvidence(name: "桌面", pathHint: "~/Desktop", status: .checked),
+                CleanupScanRootEvidence(name: "下载", pathHint: "~/Downloads", status: .checked),
+                CleanupScanRootEvidence(name: "图片", pathHint: "~/Pictures", status: .checked),
+                CleanupScanRootEvidence(name: "影片", pathHint: "~/Movies", status: .checked),
+                CleanupScanRootEvidence(name: "音乐", pathHint: "~/Music", status: .checked),
+                CleanupScanRootEvidence(name: "文稿", pathHint: "~/Documents", status: .checked),
+                CleanupScanRootEvidence(name: "Xcode DerivedData", pathHint: "~/Library/Developer/Xcode/DerivedData", status: .checked),
+                CleanupScanRootEvidence(name: "Homebrew 缓存", pathHint: "~/Library/Caches/Homebrew", status: .checked)
+            ],
+            insights: cleanupScanInsights,
+            candidates: cleanupCandidates
+        )
+        let demoModelID = "DemoCoder-14B-4bit"
+        let demoModelPath = "/Users/demo/Models/MLX/DemoCoder-14B-4bit"
+        localAIEndpoint = "http://127.0.0.1:8080/v1"
+        localAIModelPath = demoModelPath
+        localAIExecutablePath = home.appendingPathComponent(".mlx-env/bin/mlx_lm.server").path
+        localAIAvailableModels = [
+            LocalModelDescriptor(
+                path: demoModelPath,
+                canonicalPath: demoModelPath,
+                displayName: demoModelID,
+                architecture: "DemoForCausalLM",
+                modelType: "demo-coder",
+                quantization: "4-bit",
+                weightBytes: 14_600_000_000,
+                serviceAliases: [demoModelID]
+            )
+        ]
+        localAIModelCatalogDiagnostic = "演示模式：1 个合成模型，不读取本机模型目录。"
+        localAIServiceModelID = demoModelID
+        localAIAvailableServiceModelIDs = [demoModelID]
+        localAIDefaultServiceModelID = demoModelID
+        localAIServiceState = .ready(modelID: demoModelID)
+        localAIProbeLatencyMilliseconds = 18
+        localAIBenchmarkResult = LocalAIBenchmarkResult(
+            modelID: demoModelID,
+            firstTokenMilliseconds: 412,
+            totalMilliseconds: 680,
+            outputTokens: 2,
+            outputCharacters: 2
+        )
+        localAIBenchmarkPhase = .completed
+        localAIDiagnostic = "演示模式：本机模型已连接"
+        let demoSupervisor = LocalModelSupervisorSnapshot(
+            label: "com.cleannest.demo.omlx",
+            domain: "gui/\(getuid())",
+            kind: .userLaunchAgent,
+            sourcePath: "/Users/demo/Library/LaunchAgents/com.cleannest.demo.omlx.plist",
+            sourceDeviceID: 1,
+            sourceFileID: 9_001,
+            programName: "omlx",
+            keepAlive: true,
+            runAtLoad: true,
+            isLoaded: true,
+            isDisabled: false,
+            processID: 4_242,
+            isOwnedByCurrentUser: true,
+            platform: .omlx
+        )
+        let demoRuntime = LocalModelRuntimeInstance(
+            id: "omlx:4242:8080",
+            platform: .omlx,
+            phase: .runningHealthy,
+            modelIDs: [demoModelID, "DemoChat-3B-4bit"],
+            defaultModelID: demoModelID,
+            process: LocalModelProcessSnapshot(
+                pid: 4_242,
+                commandName: "omlx-demo-server",
+                executablePath: "/opt/homebrew/bin/omlx",
+                residentMemoryBytes: 15_400_000_000,
+                startedAt: now.addingTimeInterval(-4_200),
+                ownerUserID: UInt32(getuid())
+            ),
+            supervisor: demoSupervisor,
+            listeners: [LocalModelListener(host: "127.0.0.1", port: 8_080)],
+            exposure: .localOnly,
+            localNetworkAddresses: [],
+            evidence: [.process, .supervisor, .listener, .platformAPI, .userConfiguration],
+            diagnostic: "模型 API 已确认，并发现会自动拉起的用户守护。",
+            engineMemoryBytes: 14_600_000_000,
+            clients: [
+                LocalModelClientConnection(
+                    processID: 5_080,
+                    commandName: "Local Agent",
+                    endpoint: LocalModelListener(host: "127.0.0.1", port: 53_456)
+                )
+            ],
+            issues: [
+                LocalModelRuntimeIssue(
+                    kind: .automaticRestart,
+                    title: "关闭 PID 后可能自动重启",
+                    detail: "演示 LaunchAgent 使用 KeepAlive 和登录时启动。",
+                    isWarning: true
+                ),
+                LocalModelRuntimeIssue(
+                    kind: .activeClients,
+                    title: "有客户端正在连接",
+                    detail: "当前观察到本机 Agent 的已建立 TCP 连接；关闭服务会中断请求。",
+                    isWarning: true
+                )
+            ]
+        )
+        localModelRuntimeSnapshot = LocalModelRuntimeSnapshot(
+            capturedAt: now,
+            instances: [demoRuntime],
+            diagnostic: "演示模式：已确认 1 个本地模型服务。"
+        )
+        localModelDiscoveryPhase = .runningHealthy
+        localModelRuntimeDiagnostic = localModelRuntimeSnapshot.diagnostic
+        localModelRuntimeTransitions = [
+            LocalModelRuntimeTransition(
+                date: now.addingTimeInterval(-75),
+                kind: .processReplaced,
+                runtimeID: demoRuntime.id,
+                title: "模型服务出现新进程",
+                detail: "oMLX 由演示 LaunchAgent 重新拉起；当前 PID 4242。"
+            )
+        ]
+        cleanupAIAnalysis = CleanupAIAnalysis(
+            modelID: demoModelID,
+            summary: "主要空间来自可重新生成的开发与包管理器缓存；安装包和诊断日志仍建议逐项确认。",
+            advice: [
+                CleanupAIAdvice(candidateID: cleanupCandidates[0].id, verdict: .reclaimable, risk: .low, priority: 1, reason: "超过三周未修改，Xcode 会在下次构建时按需重建。"),
+                CleanupAIAdvice(candidateID: cleanupCandidates[1].id, verdict: .reclaimable, risk: .low, priority: 1, reason: "属于可重新下载的安装缓存，体积较大。"),
+                CleanupAIAdvice(candidateID: cleanupCandidates[2].id, verdict: .review, risk: .medium, priority: 2, reason: "删除前应确认不再需要离线重装这个版本。"),
+                CleanupAIAdvice(candidateID: cleanupCandidates[3].id, verdict: .review, risk: .medium, priority: 2, reason: "可重新生成，但下一次安装依赖会增加下载时间。"),
+                CleanupAIAdvice(candidateID: cleanupCandidates[4].id, verdict: .keep, risk: .high, priority: 3, reason: "近期若在排查崩溃问题，这些诊断日志可能仍有价值。")
+            ],
+            cautions: ["AI 只分析元数据；最终处理仍以你的勾选和安全规则为准。"],
+            requestedCount: cleanupCandidates.count
+        )
+        cleanupAIPhase = .completed
+        evolutionMemory.proposeCleanupPreference(
+            for: cleanupCandidates[0],
+            preference: .preferCleanup,
+            reason: "你明确提出以后优先复核这个项目。"
+        )
+        if let proposal = evolutionMemory.ruleProposal(for: cleanupCandidates[0]) {
+            evolutionMemory.enableRuleProposal(id: proposal.id)
+        }
+        evolutionMemory.proposeCleanupPreference(
+            for: cleanupCandidates[4],
+            preference: .preferKeep,
+            reason: "你明确提出以后优先保留这个项目。"
+        )
+        evolutionMemory.recordModelFeedback(
+            modelID: demoModelID,
+            displayName: demoModelID,
+            helpful: true,
+            scope: "磁盘解读"
+        )
+
+        applications = [
+            InstalledApplication(name: "Arc", bundleIdentifier: "company.thebrowser.Browser", version: "1.102", url: URL(fileURLWithPath: "/Applications/Arc.app"), allocatedBytes: 690_000_000, modifiedAt: Date().addingTimeInterval(-86_400)),
+            InstalledApplication(name: "Figma", bundleIdentifier: "com.figma.Desktop", version: "126.4", url: URL(fileURLWithPath: "/Applications/Figma.app"), allocatedBytes: 440_000_000, modifiedAt: Date().addingTimeInterval(-172_800)),
+            InstalledApplication(name: "Visual Studio Code", bundleIdentifier: "com.microsoft.VSCode", version: "1.109", url: URL(fileURLWithPath: "/Applications/Visual Studio Code.app"), allocatedBytes: 620_000_000, modifiedAt: Date().addingTimeInterval(-43_200)),
+            InstalledApplication(name: "Xcode", bundleIdentifier: "com.apple.dt.Xcode", version: "26.4", url: URL(fileURLWithPath: "/Applications/Xcode.app"), allocatedBytes: 11_800_000_000, modifiedAt: Date().addingTimeInterval(-604_800))
+        ]
+        selectedApplication = applications[1]
+        selectedApplicationLeftovers = [
+            CleanupCandidate(name: "com.figma.Desktop", url: home.appendingPathComponent("Library/Caches/com.figma.Desktop"), kind: .leftover, allocatedBytes: 310_000_000, modifiedAt: Date().addingTimeInterval(-172_800), isRecommended: true, detail: "按 Bundle ID 精确匹配"),
+            CleanupCandidate(name: "com.figma.Desktop.plist", url: home.appendingPathComponent("Library/Preferences/com.figma.Desktop.plist"), kind: .leftover, allocatedBytes: 42_000, modifiedAt: Date().addingTimeInterval(-172_800), isRecommended: true, detail: "偏好设置")
+        ]
+        let demoDependencyIdentity = ApplicationDependencyIdentity(
+            deviceID: 1,
+            fileID: 8_201,
+            ownerUserID: 501,
+            itemType: .directory,
+            modifiedAt: now.addingTimeInterval(-172_800)
+        )
+        let demoApplicationURL = applications[1].url
+        let demoDependencyNodes = [
+            ApplicationDependencyNode(
+                name: "Figma",
+                url: demoApplicationURL,
+                kind: .applicationBundle,
+                ownership: .applicationOwned,
+                action: .applicationBundle,
+                allocatedBytes: 440_000_000,
+                evidence: ["Bundle ID：com.figma.Desktop", "稳定路径：/Applications/Figma.app"],
+                identity: nil
+            ),
+            ApplicationDependencyNode(
+                name: "com.figma.Desktop",
+                url: home.appendingPathComponent("Library/Caches/com.figma.Desktop"),
+                kind: .relatedFile,
+                ownership: .applicationOwned,
+                action: .removeAfterApplication,
+                allocatedBytes: 310_000_000,
+                evidence: ["Bundle ID 精确匹配：com.figma.Desktop", "App 本体进入废纸篓后才处理"],
+                identity: demoDependencyIdentity
+            ),
+            ApplicationDependencyNode(
+                name: "com.figma.Desktop.plist",
+                url: home.appendingPathComponent("Library/Preferences/com.figma.Desktop.plist"),
+                kind: .relatedFile,
+                ownership: .applicationOwned,
+                action: .removeAfterApplication,
+                allocatedBytes: 42_000,
+                evidence: ["Bundle ID 精确匹配：com.figma.Desktop"],
+                identity: ApplicationDependencyIdentity(
+                    deviceID: 1,
+                    fileID: 8_202,
+                    ownerUserID: 501,
+                    itemType: .regularFile,
+                    modifiedAt: now.addingTimeInterval(-172_800)
+                )
+            ),
+            ApplicationDependencyNode(
+                name: "FigmaAgent.app",
+                url: demoApplicationURL.appendingPathComponent("Contents/Library/LoginItems/FigmaAgent.app"),
+                kind: .loginItem,
+                ownership: .applicationOwned,
+                action: .includedInApplication,
+                allocatedBytes: 12_000_000,
+                evidence: ["位于 App 包内；随 App 本体一起进入废纸篓"],
+                identity: nil
+            ),
+            ApplicationDependencyNode(
+                name: "com.figma.Desktop.agent.plist",
+                url: home.appendingPathComponent("Library/LaunchAgents/com.figma.Desktop.agent.plist"),
+                kind: .userDaemon,
+                ownership: .applicationOwned,
+                action: .readOnly,
+                allocatedBytes: 4_096,
+                evidence: ["launchd 标签与 Bundle ID 匹配", "KeepAlive 会在退出后尝试重启；配置保持只读"],
+                identity: nil
+            ),
+            ApplicationDependencyNode(
+                name: "group.com.figma.shared",
+                url: home.appendingPathComponent("Library/Group Containers/group.com.figma.shared"),
+                kind: .sharedContainer,
+                ownership: .sharedGroup,
+                action: .readOnly,
+                allocatedBytes: 84_000_000,
+                evidence: ["代码签名声明共享组：group.com.figma.shared", "可能被同一开发者的其他 App 使用"],
+                identity: nil
+            ),
+            ApplicationDependencyNode(
+                name: "com.figma.Desktop",
+                url: home.appendingPathComponent("Library/Containers/com.figma.Desktop"),
+                kind: .managedContainer,
+                ownership: .systemManaged,
+                action: .readOnly,
+                allocatedBytes: 46_000_000,
+                evidence: ["Bundle ID 精确匹配", "容器生命周期由 macOS 管理，CleanNest 只读"],
+                identity: nil
+            )
+        ]
+        selectedApplicationDependencyGraph = ApplicationDependencyGraph(
+            applicationID: applications[1].id,
+            capturedAt: now,
+            codeSignature: ApplicationCodeSignatureEvidence(
+                status: .valid,
+                signingIdentifier: "com.figma.Desktop",
+                teamIdentifier: "T8RA8NE3B7",
+                applicationGroups: ["group.com.figma.shared"],
+                diagnostic: "演示数据：macOS 代码签名校验通过。"
+            ),
+            registration: ApplicationRegistrationEvidence(
+                bundleIdentifier: "com.figma.Desktop",
+                registeredURLs: [demoApplicationURL],
+                scannedPathIsRegistered: true,
+                diagnostic: "演示数据：Launch Services 已登记当前扫描路径。"
+            ),
+            nodes: demoDependencyNodes,
+            diagnostic: "演示数据：确认 2 个可单独处理项目；其余依赖保持随本体或只读。"
+        )
+        selectedApplicationDependencyIDs = Set(
+            selectedApplicationDependencyGraph?.separatelyRemovableNodes.map(\.id) ?? []
+        )
+        applicationsHaveScanned = true
+
+        let completeTraversal = FileTreeTraversalEvidence(
+            rootWasReadable: true,
+            visitedEntryCount: 180_000,
+            regularFileCount: 154_000,
+            unreadableEntryCount: 0,
+            crossVolumeEntryCount: 0,
+            symbolicLinkCount: 120,
+            reachedEntryLimit: false,
+            entryLimit: 500_000
+        )
+        let limitedTraversal = FileTreeTraversalEvidence(
+            rootWasReadable: true,
+            visitedEntryCount: 500_000,
+            regularFileCount: 436_000,
+            unreadableEntryCount: 7,
+            crossVolumeEntryCount: 0,
+            symbolicLinkCount: 310,
+            reachedEntryLimit: true,
+            entryLimit: 500_000
+        )
+        diskReport = DiskReport(
+            root: Self.startupDiskRoot,
+            entries: [
+                DiskEntry(name: "Users", url: URL(fileURLWithPath: "/Users"), bytes: 247_800_000_000, isDirectory: true, traversal: limitedTraversal),
+                DiskEntry(name: "Applications", url: URL(fileURLWithPath: "/Applications"), bytes: 44_000_000_000, isDirectory: true, traversal: completeTraversal),
+                DiskEntry(name: "System", url: URL(fileURLWithPath: "/System"), bytes: 19_600_000_000, isDirectory: true, traversal: completeTraversal),
+                DiskEntry(name: "Library", url: URL(fileURLWithPath: "/Library"), bytes: 3_040_000_000, isDirectory: true, traversal: completeTraversal)
+            ],
+            largeFiles: [],
+            totalBytes: 314_440_000_000,
+            totalFiles: 898_000
+        )
+        diskHasScanned = true
+        diskScanCacheHitCount = 3
+        diskScanScannedCount = 2
+        diskScanElapsedSeconds = 0.42
+        diskScanCompletedAt = Date()
+        diskVolumeSnapshot = DiskVolumeSnapshot(
+            selectedRoot: Self.startupDiskRoot,
+            volumeRoot: Self.startupDiskRoot,
+            volumeName: "Macintosh HD",
+            totalBytes: 994_662_584_320,
+            availableBytes: 126_067_089_408,
+            availableForImportantUsageBytes: 153_501_903_568,
+            selectedRootIsVolumeRoot: true
+        )
+        diskScanCoverage = DiskScanCoverage.summarize(
+            entries: diskReport?.entries ?? [],
+            rootEnumerationErrorCount: 0,
+            hiddenTopLevelEntryCount: 5,
+            unboundedTraversal: false
+        )
+        if let diskReport {
+            diskEvidenceReport = DiskEvidenceReport(
+                rootHint: "/",
+                entries: diskReport.entries.map { entry in
+                    let policy = DiskAISafetyPolicy.policy(for: entry.url, homeDirectory: home)
+                    let purpose: String
+                    let provenance: String
+                    let regeneration: String
+                    switch entry.name {
+                    case "Downloads":
+                        purpose = "浏览器、聊天工具和其他 App 下载到本机的文件。"
+                        provenance = "来自用户主动下载或应用导出的内容。"
+                        regeneration = "其中可能有可重新下载的安装包，也可能有唯一文件，必须逐项确认。"
+                    case "Documents":
+                        purpose = "用户创建或保存的文档与项目文件。"
+                        provenance = "主要来自用户编辑、保存或同步。"
+                        regeneration = "通常不可自动重建，默认保留。"
+                    case "Movies", "Pictures":
+                        purpose = "用户的视频、照片、截图或创作素材。"
+                        provenance = "来自拍摄、导入、下载或创作。"
+                        regeneration = "通常不可自动重建，默认保留。"
+                    default:
+                        purpose = "应用设置、数据库、模型、缓存与系统支持数据的混合目录。"
+                        provenance = "由 macOS 和已安装应用共同产生。"
+                        regeneration = "不能整体清理；应继续下钻并按所属应用管理。"
+                    }
+                    return DiskEvidenceEntry(
+                        id: DiskEvidenceIndexer.fingerprint(for: entry.url),
+                        name: entry.name,
+                        relativeHint: "/\(entry.name)",
+                        allocatedBytes: entry.bytes,
+                        isDirectory: entry.isDirectory,
+                        observedFileCount: 0,
+                        observedBytes: 0,
+                        scanWasLimited: false,
+                        latestModificationDate: nil,
+                        ageDistribution: DiskEvidenceAgeDistribution(),
+                        typeDistribution: [],
+                        category: policy.category,
+                        cleanupBoundary: policy.boundary,
+                        minimumRisk: policy.minimumRisk,
+                        purpose: purpose,
+                        likelyOwner: nil,
+                        provenance: provenance,
+                        regeneration: regeneration,
+                        growthBytes: nil
+                    )
+                }
+            )
+        }
+        if let entries = diskReport?.entries {
+            diskAIAnalysis = DiskAIAnalysis(
+                modelID: demoModelID,
+                summary: "基于目录名称、层级和体积推断，主要空间来自个人文件与应用数据；这些顶层目录都不适合直接整体清理，应继续进入查看。",
+                advice: [
+                    DiskAIAdvice(entryID: entries[0].id, category: .userContent, confidence: .high, verdict: .keep, risk: .high, priority: 1, suggestion: .inspectFurther, explanation: "Users 包含多个用户主目录；应继续进入，不要把总量当成可清理空间。"),
+                    DiskAIAdvice(entryID: entries[1].id, category: .appSupportData, confidence: .high, verdict: .review, risk: .medium, priority: 2, suggestion: .inspectFurther, explanation: "Applications 主要是 App 本体；应通过应用卸载页管理，不应从磁盘浏览整体处理。"),
+                    DiskAIAdvice(entryID: entries[2].id, category: .systemData, confidence: .high, verdict: .keep, risk: .high, priority: 3, suggestion: .keep, explanation: "System 由 macOS 管理，保持只读。"),
+                    DiskAIAdvice(entryID: entries[3].id, category: .systemData, confidence: .medium, verdict: .keep, risk: .high, priority: 3, suggestion: .inspectFurther, explanation: "Library 混合系统与全局应用数据，应继续下钻确认来源。")
+                ],
+                cautions: ["演示结果只依据元数据，不代表读取过文件内容，也不会产生任何清理动作。"],
+                requestedCount: entries.count,
+                coveredBytes: entries.reduce(0) { $0 + $1.bytes },
+                deepSampledCount: 0
+            )
+            diskAIPhase = .completed
+        }
+        activities = [
+            ActivityEntry(
+                date: Date().addingTimeInterval(-7_200),
+                title: "清理空间",
+                detail: "14 项已移到废纸篓，可在清空前恢复。",
+                outcome: .success,
+                affectedItems: 14,
+                bytes: 3_820_000_000,
+                category: .cleanup,
+                cleanupResult: CleanupActivityResult(
+                    candidateBytes: 4_120_000_000,
+                    trashedBytes: 3_820_000_000,
+                    apfsFreeBytesDelta: 1_200_000
+                )
+            ),
+            ActivityEntry(date: Date().addingTimeInterval(-86_400), title: "卸载 Sample App", detail: "App 与精确匹配的相关文件已移到废纸篓。", outcome: .success, affectedItems: 3, bytes: 430_000_000, category: .applicationUninstall),
+            ActivityEntry(date: Date().addingTimeInterval(-172_800), title: "重建快速预览缓存", detail: "系统维护任务已完成。", outcome: .success, affectedItems: 1)
+        ]
+        maintenanceEvidence = Dictionary(
+            uniqueKeysWithValues: MaintenanceAction.allCases.map { action in
+                let evidence = action == .quickLook
+                    ? MaintenanceDiagnosticPolicy.assess(
+                        action: action,
+                        readOnlyProbeSucceeded: true,
+                        checkedAt: now.addingTimeInterval(-240)
+                    )
+                    : MaintenanceDiagnosticPolicy.assess(
+                        action: action,
+                        processIDs: [4101],
+                        readOnlyProbeSucceeded: true,
+                        checkedAt: now.addingTimeInterval(-240)
+                    )
+                return (action, evidence)
+            }
+        )
+        if let before = maintenanceEvidence[.finder] {
+            let after = MaintenanceDiagnosticPolicy.assess(
+                action: .finder,
+                processIDs: [4202],
+                readOnlyProbeSucceeded: true,
+                checkedAt: now.addingTimeInterval(-180)
+            )
+            maintenanceHistory = [
+                MaintenanceDiagnosticPolicy.verify(
+                    action: .finder,
+                    startedAt: now.addingTimeInterval(-183),
+                    before: before,
+                    after: after,
+                    commandSucceeded: true,
+                    finishedAt: now.addingTimeInterval(-180)
+                )
+            ]
+        }
+    }
+}

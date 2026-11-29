@@ -414,7 +414,8 @@ public struct AgentDependencyGraphBuilder: Sendable {
             (lhs.provider?.rawValue ?? "zz-model", lhs.kind.rawValue, lhs.title)
                 < (rhs.provider?.rawValue ?? "zz-model", rhs.kind.rawValue, rhs.title)
         }
-        edges = Array(Set(edges.map(\.id))).compactMap { id in edges.first { $0.id == id } }
+        var seenEdgeIDs = Set<String>()
+        edges = edges.filter { seenEdgeIDs.insert($0.id).inserted }
             .sorted { $0.id < $1.id }
         let detected = nodes.filter { $0.kind == .agent && $0.state != .notDetected && $0.state != .unverified }.count
         let linked = edges.filter { $0.relation == .connectsToModel }.count
