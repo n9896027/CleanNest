@@ -31,9 +31,13 @@ CleanNest は、従来のクリーナーに AI の説明文を重ねただけの
 > [!IMPORTANT]
 > CleanNest は現在、Developer ID 署名、Apple 公証、チケットのステープルを備えた Universal 2 PKG をローカルで構築できます。実際の公開ダウンロードは [Releases](https://github.com/n9896027/CleanNest/releases) を確認してください。CI の ad-hoc 成果物は検証専用であり、正式なインストーラではありません。
 
-## 開発中：0.12.4 のローカル desktop Agent 全点検
+## 0.12.5：コード分割と実行時パフォーマンス最適化
 
-**0.12.4（Build 54、ローカル候補、未リリース）** では、この Mac の 23 個の App を実際の機能で分類します。ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、Xiaoyunque の 12 個は独立した AI／Agent クライアントとしてローカルサンプルの署名識別に合格し、既存のアンインストールプレビューへ進めます。Hermes Studio、Pi Agent、WorkBuddy の 3 個は独立クライアントですが、署名の完全性または Apple を基点とする配布信頼が不足するため、理由を表示する読み取り専用項目です。
+**0.12.5（Build 55）** は、0.12.4 の機能、UI 操作、文言、セキュリティ境界を変更せずに、巨大な単一 `AppStore` をモデル、コア状態、10 個のドメイン拡張へ分割し、サンプリング時の Mach ポート蓄積、全プロセスパス解決、稼働中ファイル再確認の $O(N \times M)$ 走査、SwiftUI の不要な 2 秒ごとの再描画を解消しました。322 件のテスト、3 言語厳格監査、組み込み自己検査に合格しています。詳細は [0.12.5 検証記録](docs/VERIFICATION-0.12.5.md)を参照してください。
+
+### 0.12.4 の基盤：ローカル desktop Agent 全点検
+
+**0.12.4（Build 54）** では、この Mac の 23 個の App を実際の機能で分類します。ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、Xiaoyunque の 12 個は独立した AI／Agent クライアントとしてローカルサンプルの署名識別に合格し、既存のアンインストールプレビューへ進めます。Hermes Studio、Pi Agent、WorkBuddy の 3 個は独立クライアントですが、署名の完全性または Apple を基点とする配布信頼が不足するため、理由を表示する読み取り専用項目です。
 
 管理対象の各コピーには、正確な Bundle ID、Signing ID、許可された Team ID、`anchor apple generic` の要件をすべて課します。自己署名証明書の Team ID では公式クライアントを装えません。アンインストールプレビューでは Application Support、HTTPStorages、WebKit、環境設定、ウィンドウ状態、プロジェクト、認証情報を保持し、明示的に登録された再生成可能なキャッシュとログだけを処理対象にします。オンラインルールで削除パスを追加することはできません。
 
@@ -201,6 +205,6 @@ swift run CleanNestSelfTest
 CLEANNEST_DEMO=1 swift run CleanNest
 ```
 
-今回の開発候補は **0.12.4（Build 54、未リリース）** で、本機の desktop Agent 全点検、Apple を基点とする署名検証、読み取り専用候補の説明に重点を置いています。公開されている最新の正式版は 0.12.3 です。正式 PKG はチェックを通過したクリーンな `main` コミットから構築する必要があり、実際の公開ダウンロードは Releases を確認してください。完全な 3 言語の手動 UI 検収、Intel 実機、macOS 14、クリーンな Mac へのインストール、第三者クライアントの実際のアンインストールには個別の証拠が必要であり、CI ビルドや旧版の公証で代替できません。再現可能な不具合や機能提案は [Issues](https://github.com/n9896027/CleanNest/issues) へ、セキュリティ脆弱性は非公開で報告してください。
+現在のバージョンは **0.12.5（Build 55）** で、機能や操作を変えずに状態管理のモジュール分割およびサンプリング・スキャン・UI 再描画の最適化を行っています。正式 PKG はチェックを通過したクリーンな `main` コミットから構築する必要があり、実際の公開ダウンロードは Releases を確認してください。完全な 3 言語の手動 UI 検収、Intel 実機、macOS 14、クリーンな Mac へのインストール、第三者クライアントの実際のアンインストールには個別の証拠が必要であり、CI ビルドや旧版の公証で代替できません。再現可能な不具合や機能提案は [Issues](https://github.com/n9896027/CleanNest/issues) へ、セキュリティ脆弱性は非公開で報告してください。
 
 アプリ UI と詳細なメンテナ向け文書は現在、主に簡体字中国語です。この日本語 README はプロジェクトの範囲を正確に説明するものであり、UI の完全な日本語化を意味しません。

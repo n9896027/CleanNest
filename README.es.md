@@ -6,11 +6,15 @@ CleanNest reúne espacios de trabajo de Agentes, modelos locales, servicios, est
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **Español** · [한국어](README.ko.md)
 
-[Descargar la versión oficial](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación de 0.12.3](docs/VERIFICATION-0.12.3.md) · [Privacidad](PRIVACY.md) · [Seguridad](SECURITY.md)
+[Descargar la versión oficial](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación de 0.12.5](docs/VERIFICATION-0.12.5.md) · [Privacidad](PRIVACY.md) · [Seguridad](SECURITY.md)
 
-## En desarrollo: inventario local completo de Agentes en 0.12.4
+## 0.12.5: modularización de código y optimización en tiempo de ejecución
 
-**0.12.4 (Build 54), candidato local aún no publicado**, clasifica las 23 apps de este Mac según su función real. Doce clientes independientes de IA/Agentes superaron la identificación por firma con muestras locales y pueden abrir la vista previa de desinstalación existente: ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode y Xiaoyunque. Hermes Studio, Pi Agent y WorkBuddy son clientes independientes, pero permanecen en solo lectura con el motivo concreto de integridad de firma o confianza de distribución Apple insuficiente.
+**0.12.5 (Build 55)** mantiene intactos las funciones, la interfaz, los textos y los límites de seguridad de 0.12.4, divide el monolito `AppStore` en modelos, estado base y 10 extensiones de dominio, y optimiza el muestreo Mach/SMC, la verificación de archivos activos con índice binario y el redibujado de SwiftUI. Supera 322 pruebas, la auditoría trilingüe estricta y la autocomprobación integrada ([registro de verificación de 0.12.5](docs/VERIFICATION-0.12.5.md)).
+
+### Base de 0.12.4: inventario local completo de Agentes
+
+**0.12.4 (Build 54)** clasifica las 23 apps de este Mac según su función real. Doce clientes independientes de IA/Agentes superaron la identificación por firma con muestras locales y pueden abrir la vista previa de desinstalación existente: ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode y Xiaoyunque. Hermes Studio, Pi Agent y WorkBuddy son clientes independientes, pero permanecen en solo lectura con el motivo concreto de integridad de firma o confianza de distribución Apple insuficiente.
 
 Cada copia gestionable debe coincidir con el Bundle ID, Signing ID y Team ID permitidos y cumplir `anchor apple generic`. Un Team ID en un certificado autofirmado no basta para hacerse pasar por un cliente oficial. La vista previa conserva Application Support, HTTPStorages, WebKit, preferencias, estado de ventanas, proyectos y credenciales; solo admite cachés y registros regenerables expresamente registrados. Las reglas en línea no pueden añadir rutas de eliminación.
 
@@ -30,9 +34,9 @@ La interfaz se mantiene más clara desde 0.12.1: los candidatos aparecen antes q
 ## Descargar e instalar
 
 1. Abre la [última versión oficial](https://github.com/n9896027/CleanNest/releases/latest).
-2. Descarga `CleanNest-0.12.3-53.pkg` y comprueba su SHA-256 con el archivo `SHA256SUMS` de esa misma versión.
+2. Descarga `CleanNest-0.12.5-55.pkg` y comprueba su SHA-256 con el archivo `SHA256SUMS` de esa misma versión.
 3. Abre el PKG y confirma la instalación en macOS. Se instala en `/Applications`.
-4. Como alternativa, usa `CleanNest-0.12.3-53.zip`. Las reglas de reconocimiento se distribuyen por separado como `CleanNestAgentRules.zip` y no son necesarias para las reglas integradas.
+4. Como alternativa, usa `CleanNest-0.12.5-55.zip`. Las reglas de reconocimiento se distribuyen por separado como `CleanNestAgentRules.zip` y no son necesarias para las reglas integradas.
 
 **Requisitos:** macOS 14 Sonoma o posterior. El paquete Universal 2 contiene `arm64` y `x86_64` para Apple Silicon e Intel. No se necesitan Homebrew, Mole, Xcode, Terminal, una cuenta ni un motor de limpieza adicional para el uso normal.
 

@@ -4,7 +4,9 @@
 
 ## [Unreleased]
 
-> **0.12.5（Build 55）本机候选，尚未发布。** 纯代码与运行期性能优化版本，不做功能、界面交互、文案或安全边界调整；App、扫描服务、登录项和 MCP 统一为 0.12.5（Build 55）。
+## [0.12.5] - 2026-11-30
+
+> 纯代码架构与运行期性能优化版本，不做功能、界面交互、文案或安全边界调整；App、扫描服务、登录项和 MCP 统一为 0.12.5（Build 55）。
 
 ### Changed
 
@@ -19,7 +21,7 @@
 - 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **2733** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
 - 工作区内 Release 构建通过，`CleanNest.app`、`CleanNestLoginItem.app`、`CleanNestScanner.xpc` 与 `CleanNestMCP` 实测均为 **0.12.5（Build 55）**，`codesign --verify --deep --strict` 校验通过；尚未生成 Developer ID 签名与 Apple 公证的正式 Universal 2 PKG。详见 `docs/VERIFICATION-0.12.5.md`。
 
-## [0.12.4] - 2026-11-29
+## [0.12.4] - 2026-11-24
 
 > 本机独立 AI／Agent 客户端与相关软件按实际功能分层管理；App、扫描服务、登录项和 MCP 统一为 0.12.4（Build 54）。
 

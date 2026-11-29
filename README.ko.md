@@ -31,9 +31,13 @@ CleanNest는 기존 정리 도구에 AI 문구만 덧붙인 제품이 아닙니�
 > [!IMPORTANT]
 > CleanNest는 이제 Developer ID 서명, Apple 공증 및 티켓 스테이플링을 갖춘 Universal 2 PKG를 로컬에서 빌드할 수 있습니다. 실제 공개 다운로드는 [Releases](https://github.com/n9896027/CleanNest/releases)에서 확인하세요. CI ad-hoc 산출물은 검증 전용이며 공식 설치 파일이 아닙니다.
 
-## 개발 중: 0.12.4 로컬 데스크톱 Agent 전체 점검
+## 0.12.5: 코드 모듈화 및 런타임 성능 최적화
 
-**0.12.4(Build 54, 로컬 후보이며 아직 출시하지 않음)**는 이 Mac의 App 23개를 실제 기능에 따라 분류합니다. ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode, Xiaoyunque 등 12개는 독립 AI／Agent 클라이언트로서 로컬 샘플 서명 식별을 통과해 기존 제거 미리 보기로 진입할 수 있습니다. Hermes Studio, Pi Agent, WorkBuddy 3개는 독립 클라이언트이지만 서명 무결성 또는 Apple 기반 배포 신뢰가 부족하므로 이유를 표시하는 읽기 전용 항목입니다.
+**0.12.5(Build 55)**는 0.12.4의 기능, UI 동작, 문구 및 보안 신뢰 경계를 변경하지 않고 단일 `AppStore`를 모델, 핵심 상태, 10개 도메인 확장으로 분리했으며, 고빈도 샘플링의 Mach 포트 누적, 전체 프로세스 경로 조회, 활성 파일 재검증 $O(N \times M)$ 탐색 및 불필요한 2초 주기 SwiftUI 전체 재렌더링을 제거했습니다. 322개 테스트, 3개 언어 엄격 감사 및 자체 검사를 통과했습니다([0.12.5 검증 기록](docs/VERIFICATION-0.12.5.md)).
+
+### 0.12.4 기반: 로컬 데스크톱 Agent 전체 점검
+
+**0.12.4(Build 54)**는 이 Mac의 App 23개를 실제 기능에 따라 분류합니다. ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode, Xiaoyunque 등 12개는 독립 AI／Agent 클라이언트로서 로컬 샘플 서명 식별을 통과해 기존 제거 미리 보기로 진입할 수 있습니다. Hermes Studio, Pi Agent, WorkBuddy 3개는 독립 클라이언트이지만 서명 무결성 또는 Apple 기반 배포 신뢰가 부족하므로 이유를 표시하는 읽기 전용 항목입니다.
 
 관리 가능한 각 복사본은 정확한 Bundle ID, Signing ID, 허용된 Team ID와 `anchor apple generic` 요구 사항을 모두 충족해야 합니다. 자체 서명 인증서의 Team ID만으로 공식 클라이언트를 사칭할 수 없습니다. 제거 미리 보기는 Application Support, HTTPStorages, WebKit, 환경 설정, 창 상태, 프로젝트와 자격 증명을 보존하며, 명시적으로 등록된 재생성 가능한 캐시와 로그만 처리 대상으로 삼습니다. 온라인 규칙으로 삭제 경로를 추가할 수 없습니다.
 
@@ -197,6 +201,6 @@ swift run CleanNestSelfTest
 CLEANNEST_DEMO=1 swift run CleanNest
 ```
 
-현재 개발 후보는 **0.12.4(Build 54, 미출시)**이며, 로컬 데스크톱 Agent 전체 점검, Apple 기반 서명 검증과 읽기 전용 후보 설명에 중점을 둡니다. 최신 공식 버전은 0.12.3입니다. 공식 PKG는 검사를 통과한 클린 `main` 커밋에서 빌드해야 하며 실제 공개 다운로드는 Releases에서 확인하세요. 완전한 3개 언어 수동 UI 검수, Intel 실기, macOS 14, 클린 Mac 설치와 실제 서드파티 클라이언트 제거에는 각각의 증거가 필요하며 CI 빌드나 이전 버전 공증으로 대체할 수 없습니다. 재현 가능한 버그와 기능 제안은 [Issues](https://github.com/n9896027/CleanNest/issues)에 남기고, 보안 취약점은 비공개로 신고해 주세요.
+현재 버전은 **0.12.5(Build 55)**이며, 기능이나 동작 변경 없이 상태 계층 모듈 분리와 샘플링·스캔·뷰 재렌더링 최적화에 중점을 둡니다. 공식 PKG는 검사를 통과한 클린 `main` 커밋에서 빌드해야 하며 실제 공개 다운로드는 Releases에서 확인하세요. 완전한 3개 언어 수동 UI 검수, Intel 실기, macOS 14, 클린 Mac 설치와 실제 서드파티 클라이언트 제거에는 각각의 증거가 필요하며 CI 빌드나 이전 버전 공증으로 대체할 수 없습니다. 재현 가능한 버그와 기능 제안은 [Issues](https://github.com/n9896027/CleanNest/issues)에 남기고, 보안 취약점은 비공개로 신고해 주세요.
 
 앱 UI와 상세 유지 관리자 문서는 현재 주로 중국어 간체로 제공됩니다. 이 한국어 README는 프로젝트 범위를 정확히 설명하기 위한 것이며, 전체 UI 한국어 현지화가 완료되었다는 의미는 아닙니다.
