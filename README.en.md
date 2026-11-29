@@ -139,7 +139,7 @@ CleanNest is not a conventional cleaner with AI copy added on top. It is designe
 
 ## Download and run
 
-Open the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest), download `CleanNest-0.12.5-55.pkg`, verify its checksum against the accompanying `SHA256SUMS`, and confirm installation into `/Applications` in macOS Installer. The alternative App archive is `CleanNest-0.12.5-55.zip`. Built-in recognition rules work offline; `CleanNestAgentRules.zip` is only for later recognition updates. Neither Xcode nor Terminal is required for normal installation or use. If Build 52 stops at its older verification path, use this official PKG directly. Review the known limitations listed with the release.
+Open the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest), download `CleanNest-0.12.7-57.pkg`, verify its checksum against the accompanying `SHA256SUMS`, and confirm installation into `/Applications` in macOS Installer. The alternative App archive is `CleanNest-0.12.7-57.zip`. Built-in recognition rules work offline; `CleanNestAgentRules.zip` is only for later recognition updates. Neither Xcode nor Terminal is required for normal installation or use. If Build 52 stops at its older verification path, use this official PKG directly. Review the known limitations listed with the release.
 
 Requirements:
 

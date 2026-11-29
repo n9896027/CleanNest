@@ -34,9 +34,9 @@ La interfaz se mantiene más clara desde 0.12.1: los candidatos aparecen antes q
 ## Descargar e instalar
 
 1. Abre la [última versión oficial](https://github.com/n9896027/CleanNest/releases/latest).
-2. Descarga `CleanNest-0.12.5-55.pkg` y comprueba su SHA-256 con el archivo `SHA256SUMS` de esa misma versión.
+2. Descarga `CleanNest-0.12.7-57.pkg` y comprueba su SHA-256 con el archivo `SHA256SUMS` de esa misma versión.
 3. Abre el PKG y confirma la instalación en macOS. Se instala en `/Applications`.
-4. Como alternativa, usa `CleanNest-0.12.5-55.zip`. Las reglas de reconocimiento se distribuyen por separado como `CleanNestAgentRules.zip` y no son necesarias para las reglas integradas.
+4. Como alternativa, usa `CleanNest-0.12.7-57.zip`. Las reglas de reconocimiento se distribuyen por separado como `CleanNestAgentRules.zip` y no son necesarias para las reglas integradas.
 
 **Requisitos:** macOS 14 Sonoma o posterior. El paquete Universal 2 contiene `arm64` y `x86_64` para Apple Silicon e Intel. No se necesitan Homebrew, Mole, Xcode, Terminal, una cuenta ni un motor de limpieza adicional para el uso normal.
 

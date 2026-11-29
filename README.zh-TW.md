@@ -123,7 +123,7 @@ KimiCU 是 Kimi 附帶的自動化元件，CC Switch 是 API／提供商設定�
 
 ## 下載與執行
 
-開啟 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 `CleanNest-0.12.3-53.pkg`，依同頁 `SHA256SUMS` 核對摘要，再於 macOS 安裝器中確認安裝至 `/Applications`。備用 App ZIP 為 `CleanNest-0.12.3-53.zip`；內建識別規則離線可用，`CleanNestAgentRules.zip` 僅供後續識別更新。一般安裝與使用不需要 Xcode 或終端機。若 Build 52 的 App 內更新卡在舊版校驗，請直接使用正式 PKG。
+開啟 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 `CleanNest-0.12.7-57.pkg`，依同頁 `SHA256SUMS` 核對摘要，再於 macOS 安裝器中確認安裝至 `/Applications`。備用 App ZIP 為 `CleanNest-0.12.7-57.zip`；內建識別規則離線可用，`CleanNestAgentRules.zip` 僅供後續識別更新。一般安裝與使用不需要 Xcode 或終端機。若 Build 52 的 App 內更新卡在舊版校驗，請直接使用正式 PKG。
 
 系統需求：
 
