@@ -61,11 +61,15 @@ struct CleanNestApp: App {
                 Button("重新扫描") {
                     Task {
                         switch store.selection {
+                        case .overview: await store.refreshSystemStatus()
                         case .cleanup: await store.scanCleanup()
                         case .applications: await store.scanApplications()
                         case .analyze: await store.analyze()
                         case .status: await store.refreshSystemStatus()
                         case .agentWorkspace: await store.refreshAgentWorkspace()
+                        case .models:
+                            await store.refreshLocalModelRuntimes(force: true)
+                            await store.refreshLocalModelStorageLedger()
                         default: break
                         }
                     }

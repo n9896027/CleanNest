@@ -191,7 +191,55 @@ public enum LocalModelPlatformAdapterRegistry {
     }
 
     public static func classify(processText: String) -> LocalModelPlatform? {
-        adapters.first { $0.matches(processText: processText) }?.platform
+        let trimmed = processText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lowered = trimmed.lowercased()
+        if lowered.hasPrefix("lm studio") || lowered.contains("/lm studio.app/") {
+            return .lmStudio
+        }
+
+        let tokens = trimmed.split(whereSeparator: \.isWhitespace).map {
+            String($0).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        }
+        guard let firstToken = tokens.first, !firstToken.isEmpty else { return nil }
+        let execLower = URL(fileURLWithPath: firstToken).lastPathComponent.lowercased()
+
+        if firstToken.lowercased().contains("/ollama.app/") || execLower == "ollama" {
+            return .ollama
+        }
+        if execLower == "omlx" || execLower == "omlx-server" {
+            return .omlx
+        }
+        if execLower == "mlx-serve" {
+            return .mlxServe
+        }
+        if execLower == "mlx-lm-server" || execLower == "mlx_lm.server" {
+            return .mlxLM
+        }
+        if execLower == "lm-studio" || execLower == "lmstudio" {
+            return .lmStudio
+        }
+        if execLower == "llama-server" || execLower == "llama_server" || execLower == "llama.cpp" {
+            return .llamaCPP
+        }
+
+        let pythonLike = execLower == "python"
+            || execLower == "python3"
+            || execLower.hasPrefix("python3.")
+            || execLower == "uv"
+        if pythonLike {
+            let argTokens = tokens.dropFirst().map { $0.lowercased() }
+            if argTokens.contains(where: { $0 == "mlx_lm.server" || $0.hasSuffix("/mlx_lm/server.py") || $0 == "mlx-lm-server" }) {
+                return .mlxLM
+            }
+            if argTokens.contains(where: { $0 == "mlx-serve" || $0.hasSuffix("/mlx-serve") }) {
+                return .mlxServe
+            }
+            if argTokens.contains(where: { $0 == "omlx" || $0 == "omlx-server" || $0.hasSuffix("/omlx") }) {
+                return .omlx
+            }
+        }
+        return nil
     }
 }
 

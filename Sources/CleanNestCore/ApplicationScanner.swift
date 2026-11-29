@@ -18,8 +18,10 @@ public struct ApplicationScanner: Sendable {
             var applications: [InstalledApplication] = []
 
             for root in roots {
-                for url in FileTree.directChildren(of: root)
-                where url.pathExtension.lowercased() == "app" {
+                for url in FileTree.directChildren(of: root) {
+                    let isStandardApp = url.pathExtension.lowercased() == "app"
+                    let isBackupBundle = !isStandardApp && SafePathPolicy.isOrphanedApplicationBackupBundle(url)
+                    guard isStandardApp || isBackupBundle else { continue }
                     let resourceValues = try? url.resourceValues(forKeys: [
                         .contentModificationDateKey,
                         .isSymbolicLinkKey
@@ -30,11 +32,13 @@ public struct ApplicationScanner: Sendable {
                     let bundleName = bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String
                     let version = bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
                     let buildVersion = bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+                    let fallbackStem = Self.stemBeforeAppExtension(url.lastPathComponent)
+                    let resolvedName = displayName ?? bundleName ?? fallbackStem
 
                     applications.append(
                         InstalledApplication(
-                            name: displayName ?? bundleName ?? url.deletingPathExtension().lastPathComponent,
-                            bundleIdentifier: bundle?.bundleIdentifier,
+                            name: resolvedName,
+                            bundleIdentifier: isBackupBundle ? nil : bundle?.bundleIdentifier,
                             version: version,
                             buildVersion: buildVersion,
                             url: url,
@@ -88,5 +92,13 @@ public struct ApplicationScanner: Sendable {
               let identifier = application.bundleIdentifier,
               desktopProduct.bundleIdentifiers.contains(identifier) else { return graph }
         return graph.includingDesktopProduct(desktopProduct, homeDirectory: homeDirectory)
+    }
+
+    private static func stemBeforeAppExtension(_ lastComponent: String) -> String {
+        if let range = lastComponent.range(of: ".app", options: [.caseInsensitive]) {
+            let prefix = String(lastComponent[..<range.lowerBound])
+            if !prefix.isEmpty { return prefix }
+        }
+        return (lastComponent as NSString).deletingPathExtension
     }
 }

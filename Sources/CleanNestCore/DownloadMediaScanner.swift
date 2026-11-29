@@ -835,6 +835,9 @@ public struct DownloadMediaScanner: Sendable {
                                 skippedPackages += 1
                                 recordIssue(url, .packageBoundary)
                                 enumerator.skipDescendants()
+                            } else if (role == .documents || role == .desktop),
+                                      Self.isProjectOrWorkspaceDirectory(url, fileManager: fileManager) {
+                                enumerator.skipDescendants()
                             } else if depth >= configuration.maximumDepth {
                                 skippedDepthLimits += 1
                                 recordIssue(url, .depthLimit)
@@ -1140,6 +1143,33 @@ public struct DownloadMediaScanner: Sendable {
             fileIdentity: existing.fileIdentity,
             duplicateEvidence: duplicate.duplicateEvidence
         )
+    }
+
+    private static let projectDirectoryNames: Set<String> = [
+        "node_modules", ".worktrees", "worktrees", ".build", "deriveddata", "pods", "vendor"
+    ]
+
+    private static let projectMarkerEntries = [
+        ".git", "Package.swift", "package.json", "Cargo.toml", "pyproject.toml",
+        "go.mod", "pom.xml", "build.gradle", ".agents", ".codex", ".claude"
+    ]
+
+    static func isProjectOrWorkspaceDirectory(_ url: URL, fileManager: FileManager = .default) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        if projectDirectoryNames.contains(name) { return true }
+        for marker in projectMarkerEntries {
+            if fileManager.fileExists(atPath: url.appendingPathComponent(marker).path) {
+                return true
+            }
+        }
+        if name == "workspace" {
+            let parent = url.deletingLastPathComponent()
+            if fileManager.fileExists(atPath: parent.appendingPathComponent("tasks").path)
+                || fileManager.fileExists(atPath: parent.appendingPathComponent("sessions").path) {
+                return true
+            }
+        }
+        return false
     }
 
     private static func ageDescription(_ modifiedAt: Date?, now: Date) -> String {

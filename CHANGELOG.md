@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-11-30
+
+> 真机精度与零误报收口版本：基于本机全页面真实环境对账，消除目录截断、文稿工程素材误扫、本地模型假阳性与 Agent 黑盒归类盲区，补齐内核交换空间与进程计数历史采样；App、扫描服务、登录项和 MCP 统一为 0.12.7（Build 57）。
+
+### Fixed
+
+- **清理候选命名完整性与文稿工程隔离**：修复 `CleanupScanner` 对含点号目录（如 `com.apple.*`、`com.openai.codex`）误调 `deletingPathExtension()` 导致同名截断的问题，并正确剥离 `.tar.gz`／`.tar.xz`／`.tar.bz2`／`.app.zip` 复合归档后缀；`DownloadMediaScanner` 遍历「文稿」与「桌面」时自动跳过代码仓库与 Agent 任务工作区（含 `.git`、`Package.swift`、`package.json`、`Cargo.toml`、`pyproject.toml` 等标记）；`ScannerWorker` 自动剔除已由「Agent 工作区」纳管的专属缓存与日志根目录，消除双通道重复提示。
+- **系统数据内部符号链接测量口径与 Claude 虚拟机路径更新**：`FileTreeTraversalEvidence` 新增 `externalSymbolicLinkCount`，区分目录内相对软链别名与越界外部软链，避免目录内正常软链无故打断跨次涨跌对比；`SystemDataCatalog` `claude-vm` 同步支持新版 `claude-code-vm` 与旧版 `vm_bundles` 双路径测量。
+- **后台采样与历史趋势指标补齐**：`SystemMemoryProbe` 新增 `sysctlbyname("vm.swapusage")` 原生交换区读写，`AppStore` 60 秒后台采样默认纳入轻量 `proc_listallpids` 进程计数，消除 `metrics.sqlite3` 与只读 MCP 快照中 `memory_swap_used_bytes`、`process_count` 长期为空的问题（`healthScore` 继续保持不虚构合成评分）。
+- **本地模型假阳性消除与状态栏安静策略**：`LocalModelPlatformAdapterRegistry` 收紧进程识别为可执行程序名与 Python 模块入口（不再因普通 shell／grep／脚本参数含 `ollama` 触发 `runningUnverified`），合并同平台运行态与未启动守护项，消除无模型运行时菜单栏常亮 `!` 告警。
+- **原生开发工具账本与内存进程可读性优化**：`uv cache size` 原始字节输出自动格式化为人类可读单位；`hf` CLI 已安装但默认缓存目录未创建时归为 `0 KB` 就绪态而非预演失败；Docker 未启动时友好提示并展示本机虚拟磁盘占用；`ProcessMemoryInspector` 利用 `proc_pidpath` 补全被内核 31 字节截断的辅助进程名，并精确标注 Electron `Renderer`／`GPU`／`Plugin` 辅助职责；`APFSReadOnlyDiagnostics` 将废纸篓有界遍历上限提升至 15 万项并保留未完整时的已测得下界；全局 `⌘R` 补齐「总览」与「本地模型」刷新覆盖。
+
+### Added
+
+- **Agent 真实工作区规则深挖与 Google Antigravity 官方验签**：内置规则升级至 `builtin-2026.11.30.2`；经本机官方样本验签新增 `Antigravity`（`com.google.antigravity`，Team ID `EQHXZ8M8AV`）至已验证客户端；大幅细化 `Codex`（`skill-evaluations`、`visualizations`）、`Kimi`（`daimon-share`、`kimi-claw`、`remote-control`）、`WorkBuddy`（`binaries`、`traces`、`blobs`、`security`）、`Hermes`（`hermes-agent`、`migration`）、`Pi Agent`（`npm`）及 `T3 Code`（`tools`、`scratch`）分类规则，将本机 9 个活跃 Agent 的 `unknown` 未识别体积压降超过 99.7%。
+- **多副本应用共享数据保护与更新残留备份识别**：`ApplicationDependencyGraphBuilder` 检测到同一 Bundle ID 存在其他已安装副本（如双开应用）时，自动将共享 `~/Library/*` 目录降级为只读保护；`ApplicationScanner` 与 `SafePathPolicy` 支持识别 `/Applications` 下含完整 `Contents/Info.plist` 的 `.app.backup*`／`.app.old*` 孤儿备份包（隔离 `bundleIdentifier` 以零副作用清理备份本体），并在列表副标题区分同名包文件名；`ReadOnlyMCPServer` 为 `disk_evidence` 补充 `root_exists` 存活性标记，并为 `activity_log` 与「活动记录」页标记 `0.12.0` 前旧版外部引擎记录。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **342 项，0 失败，2 项按条件跳过**（新增 `RealMachinePrecision0127Tests` 10 项真机回归测试）；`CleanNestSelfTest` 全部检查通过。
+- 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **2809** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
+- 本机真实开发机环境二次对账通过：清理目录名截断 `83 → 0`、文稿工程误扫 `17 → 0`、Agent 双通道重叠 `3 → 0`、本地模型假阳性清零、9 个 Agent 未识别体积 `~8.25 GB → ~20 MB`。详见 `docs/VERIFICATION-0.12.7.md`。
+
 ## [0.12.6] - 2026-11-30
 
 > AI 与现代开发者存储闭环版本：打通本地模型磁盘账本、现代工具链原生治理、主流 AI IDE 规则库与只读 MCP 2.0；App、扫描服务、登录项和 MCP 统一为 0.12.6（Build 56）。

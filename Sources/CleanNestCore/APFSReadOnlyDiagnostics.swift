@@ -78,6 +78,8 @@ public struct APFSCommandEvidence: Codable, Equatable, Identifiable, Sendable {
 public struct APFSTrashSizeEvidence: Codable, Equatable, Sendable {
     public let logicalBytes: Int64?
     public let allocatedBytes: Int64?
+    public let observedLogicalBytes: Int64?
+    public let observedAllocatedBytes: Int64?
     public let visitedEntryCount: Int
     public let unreadableEntryCount: Int
     public let isComplete: Bool
@@ -85,12 +87,16 @@ public struct APFSTrashSizeEvidence: Codable, Equatable, Sendable {
     public init(
         logicalBytes: Int64?,
         allocatedBytes: Int64?,
+        observedLogicalBytes: Int64? = nil,
+        observedAllocatedBytes: Int64? = nil,
         visitedEntryCount: Int,
         unreadableEntryCount: Int,
         isComplete: Bool
     ) {
         self.logicalBytes = logicalBytes.map { max(0, $0) }
         self.allocatedBytes = allocatedBytes.map { max(0, $0) }
+        self.observedLogicalBytes = (observedLogicalBytes ?? logicalBytes).map { max(0, $0) }
+        self.observedAllocatedBytes = (observedAllocatedBytes ?? allocatedBytes).map { max(0, $0) }
         self.visitedEntryCount = max(0, visitedEntryCount)
         self.unreadableEntryCount = max(0, unreadableEntryCount)
         self.isComplete = isComplete
@@ -146,7 +152,7 @@ public struct APFSReadOnlyDiagnostics: Sendable {
     public init(
         trashDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".Trash", isDirectory: true),
-        maximumTrashEntries: Int = 50_000,
+        maximumTrashEntries: Int = 150_000,
         commandExecutor: APFSReadOnlyCommandExecutor? = nil
     ) {
         self.trashDirectory = trashDirectory.standardizedFileURL
@@ -308,6 +314,8 @@ public struct APFSReadOnlyDiagnostics: Sendable {
         return APFSTrashSizeEvidence(
             logicalBytes: complete ? logicalBytes : nil,
             allocatedBytes: complete ? allocatedBytes : nil,
+            observedLogicalBytes: visited > 0 ? logicalBytes : nil,
+            observedAllocatedBytes: visited > 0 ? allocatedBytes : nil,
             visitedEntryCount: visited,
             unreadableEntryCount: unreadable,
             isComplete: complete

@@ -336,17 +336,22 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
     public static let builtIn: AgentRuleCatalog = {
         let shared: [AgentArtifactNameRule] = [
             .init(kind: .credentials, exact: ["web data"], contains: ["credential", "token", "cookie", "keychain", "auth"]),
-            .init(kind: .logs, exact: ["logs", "log"], suffixes: [".log"]),
-            .init(kind: .temporaryFiles, exact: ["tmp", ".tmp", "temp"], contains: ["temporary"]),
-            .init(kind: .caches, exact: ["blob_storage", "gpucache", "service worker"], contains: ["cache"]),
-            .init(kind: .backups, contains: ["backup"]),
+            .init(kind: .logs, exact: ["logs", "log", "traces", "crashpad"], suffixes: [".log"]),
+            .init(kind: .temporaryFiles, exact: ["tmp", ".tmp", "temp", "scratch"], contains: ["temporary"]),
+            .init(kind: .caches, exact: ["blob_storage", "gpucache", "code cache", "dawnwebgpucache", "dawngraphitecache", "service worker"], contains: ["cache"]),
+            .init(kind: .backups, exact: ["checkpoints", "migration", "state-snapshots"], contains: ["backup"]),
             .init(kind: .archivedSessions, contains: ["archive"]),
-            .init(kind: .stateAndIndexes, contains: ["state", "index", "database", "sqlite", "storage", "queue"]),
-            .init(kind: .memoryAndPlans, exact: ["memory", "memories", "plans", "todos"]),
-            .init(kind: .runtime, contains: ["runtime", "plugin", "extension"])
+            .init(
+                kind: .stateAndIndexes,
+                exact: ["partitions", "webstorage", "indexeddb", "local storage", "session storage", "file system"],
+                contains: ["state", "index", "database", "sqlite", "storage", "queue"],
+                suffixes: [".sqlite", ".sqlite-wal", ".sqlite-shm", ".db", ".db-wal", ".db-shm"]
+            ),
+            .init(kind: .memoryAndPlans, exact: ["memory", "memories", "plans", "todos", "skills", "profiles"]),
+            .init(kind: .runtime, exact: ["bin", "tools", "binaries", "lsp"], contains: ["runtime", "plugin", "extension"])
         ]
         let catalog = try! AgentRuleCatalog(
-            revision: "builtin-2026.11.30.1",
+            revision: "builtin-2026.11.30.2",
             issuedAt: Date(timeIntervalSince1970: 1_795_996_800),
             providers: [
                 .init(
@@ -357,9 +362,9 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     applicationNames: ["Codex"],
                     processMarkers: ["codex"],
                     artifactRules: [
-                        .init(kind: .activeSessions, exact: ["sessions"]),
+                        .init(kind: .activeSessions, exact: ["sessions", "skill-evaluations"]),
                         .init(kind: .archivedSessions, exact: ["archived_sessions"]),
-                        .init(kind: .generatedMedia, exact: ["generated_images", "computer-use"]),
+                        .init(kind: .generatedMedia, exact: ["generated_images", "computer-use", "visualizations"]),
                         .init(kind: .memoryAndPlans, exact: ["memories", "plans"]),
                         .init(kind: .stateAndIndexes, exact: ["thread-writer-locks"])
                     ] + shared
@@ -396,9 +401,9 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     artifactRules: [
                         .init(kind: .activeSessions, exact: ["sessions"]),
                         .init(kind: .credentials, exact: ["auth.json"]),
-                        .init(kind: .runtime, exact: ["bin", "extensions", "skills"]),
-                        .init(kind: .memoryAndPlans, exact: ["agents.md"]),
-                        .init(kind: .stateAndIndexes, exact: ["models.json", "models-store.json", "settings.json", "pi-web-update-check.json", "ui-prefs.json"])
+                        .init(kind: .runtime, exact: ["bin", "extensions", "skills", "npm"]),
+                        .init(kind: .memoryAndPlans, exact: ["agents.md", "skills-optional"]),
+                        .init(kind: .stateAndIndexes, exact: ["models.json", "models-store.json", "settings.json", "pi-web-update-check.json", "ui-prefs.json", "last-version.json"])
                     ] + shared
                 ),
                 .init(
@@ -418,7 +423,11 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     bundleIdentifiers: ["com.moonshot.kimichat", "ai.kimi.cu"],
                     applicationNames: ["Kimi", "KimiCU"],
                     processMarkers: ["kimi", "kimi-cli", "kimi-cu"],
-                    artifactRules: [.init(kind: .activeSessions, contains: ["session", "conversation", "chat"])] + shared
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["daimon-share", "tasks"], contains: ["session", "conversation", "chat"]),
+                        .init(kind: .runtime, exact: ["kimi-claw", "kimi-agent", "remote-control"]),
+                        .init(kind: .generatedMedia, exact: ["slides-pptx-decks"])
+                    ] + shared
                 ),
                 .init(
                     provider: .workBuddy,
@@ -434,7 +443,11 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     applicationNames: ["WorkBuddy"],
                     processMarkers: ["workbuddy"],
                     supervisorMarkers: ["workbuddy"],
-                    artifactRules: [.init(kind: .activeSessions, contains: ["session", "conversation", "chat"])] + shared
+                    artifactRules: [
+                        .init(kind: .activeSessions, exact: ["blobs", "projects"], contains: ["session", "conversation", "chat"]),
+                        .init(kind: .runtime, exact: ["binaries", "app", "connectors-marketplace", "external-packages"]),
+                        .init(kind: .credentials, exact: ["security"])
+                    ] + shared
                 ),
                 .init(
                     provider: .hermes,
@@ -446,7 +459,10 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     bundleIdentifiers: ["com.hermeswebui.studio"],
                     applicationNames: ["Hermes Studio", "Hermes"],
                     processMarkers: ["hermes", "hermes-shell"],
-                    artifactRules: [.init(kind: .activeSessions, contains: ["session", "conversation", "chat"])] + shared
+                    artifactRules: [
+                        .init(kind: .activeSessions, contains: ["session", "conversation", "chat"]),
+                        .init(kind: .runtime, exact: ["hermes-agent", "bin", "lsp"])
+                    ] + shared
                 ),
                 .init(
                     provider: .openClaw,
@@ -545,14 +561,15 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                         .init(base: .caches, relativePath: "com.t3tools.t3code", defaultKind: .caches),
                         .init(base: .logs, relativePath: "com.t3tools.t3code", defaultKind: .logs)
                     ],
-                    bundleIdentifiers: ["com.t3tools.t3code"],
+                    bundleIdentifiers: ["com.t3tools.t3code", "com.google.antigravity"],
                     applicationNames: ["T3 Stardust", "T3 Code", "Antigravity"],
                     processMarkers: ["t3 stardust", "t3-code", "antigravity", "antigravity-acp"],
                     artifactRules: [
                         .init(kind: .activeSessions, exact: ["brain", "threads", "conversations", "userdata"], suffixes: [".jsonl"]),
                         .init(kind: .credentials, exact: ["oauth_creds.json", "google_accounts.json"]),
+                        .init(kind: .temporaryFiles, exact: ["scratch"]),
                         .init(kind: .memoryAndPlans, exact: ["skills", "rules", "plugins", "plans", "artifacts"]),
-                        .init(kind: .runtime, exact: ["providers", "mcp"])
+                        .init(kind: .runtime, exact: ["providers", "mcp", "tools"])
                     ] + shared
                 )
             ],
@@ -714,6 +731,14 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     allowedTeamIdentifiers: [],
                     applicationNames: ["T3 Stardust"], verification: .pendingOfficialSample,
                     legacyProvider: .t3Code
+                ),
+                AgentDesktopProductRule(
+                    id: "antigravity", displayName: "Antigravity",
+                    bundleIdentifiers: ["com.google.antigravity"],
+                    allowedTeamIdentifiers: ["EQHXZ8M8AV"],
+                    applicationNames: ["Antigravity"], verification: .verifiedOfficialSample,
+                    legacyProvider: .t3Code,
+                    privateData: agentDesktopData("com.google.antigravity", applicationSupport: ["Antigravity"])
                 )
             ],
             relatedSoftware: [

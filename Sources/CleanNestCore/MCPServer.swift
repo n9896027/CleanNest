@@ -284,7 +284,15 @@ public actor ReadOnlyMCPServer {
                 rootHint: report.rootHint,
                 entries: Array(report.entries.prefix(limit))
             )
-            return try Self.encodedJSONValue(trimmed)
+            let encoded = try Self.encodedJSONValue(trimmed)
+            if case .object(var dict) = encoded {
+                dict["root_exists"] = Self.diskEvidenceRootExists(
+                    rootHint: report.rootHint,
+                    homeDirectory: homeDirectory
+                ).map(JSONValue.bool) ?? .null
+                return .object(dict)
+            }
+            return encoded
 
         case "cleannest.cleanup_preview":
             try rejectUnknown(arguments, allowed: ["limit"])
@@ -312,13 +320,16 @@ public actor ReadOnlyMCPServer {
             let records = try JSONDecoder().decode([MCPActivityRecord].self, from: data)
             return .object([
                 "activities": .array(records.prefix(limit).map { record in
-                    .object([
+                    let isLegacyEngine = record.title.localizedCaseInsensitiveContains("mole")
+                        || record.detail.localizedCaseInsensitiveContains("mole")
+                    return .object([
                         "date": .string(Self.iso8601(record.date)),
                         "title": .string(redact(record.title, maximumLength: 240)),
                         "detail": .string(redact(record.detail, maximumLength: 800)),
                         "outcome": .string(Self.sanitize(record.outcome, maximumLength: 80)),
                         "affected_items": .number(Double(record.affectedItems)),
-                        "bytes": .number(Double(record.bytes))
+                        "bytes": .number(Double(record.bytes)),
+                        "legacy_engine": .bool(isLegacyEngine)
                     ])
                 })
             ])
@@ -563,6 +574,21 @@ public actor ReadOnlyMCPServer {
             iso8601Lock.unlock()
             throw error
         }
+    }
+
+    static func diskEvidenceRootExists(rootHint: String, homeDirectory: URL) -> Bool? {
+        let trimmed = rootHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "~" {
+            return FileManager.default.fileExists(atPath: homeDirectory.path)
+        }
+        if trimmed.hasPrefix("~/") {
+            let relative = String(trimmed.dropFirst(2))
+            return FileManager.default.fileExists(atPath: homeDirectory.appendingPathComponent(relative).path)
+        }
+        if trimmed.hasPrefix("/") {
+            return FileManager.default.fileExists(atPath: trimmed)
+        }
+        return nil
     }
 
     private static func pretty(_ value: JSONValue) -> String {

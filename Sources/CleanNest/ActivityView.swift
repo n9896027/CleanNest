@@ -544,6 +544,9 @@ private struct ActivityRow: View {
                         symbol: nil,
                         style: entry.outcome == .success ? .success : (entry.outcome == .partial ? .warning : .danger)
                     )
+                    if entry.isLegacyExternalEngineRecord {
+                        StatusPill(text: "旧版引擎记录", symbol: "clock", style: .neutral)
+                    }
                 }
                 Text(CNL10n.string(entry.detail))
                     .font(.caption)

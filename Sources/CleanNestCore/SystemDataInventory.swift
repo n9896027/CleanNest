@@ -18,6 +18,7 @@ public enum SystemDataDisposition: String, Codable, CaseIterable, Sendable {
 public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let relativePath: String
+    public let alternateRelativePaths: [String]
     public let name: String
     public let owner: String
     public let purpose: String
@@ -25,13 +26,19 @@ public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
     public let disposition: SystemDataDisposition
     public let requiresProtectedAccess: Bool
 
+    private enum CodingKeys: String, CodingKey {
+        case id, relativePath, alternateRelativePaths, name, owner, purpose, impact, disposition, requiresProtectedAccess
+    }
+
     public init(
-        id: String, relativePath: String, name: String, owner: String,
+        id: String, relativePath: String, alternateRelativePaths: [String] = [],
+        name: String, owner: String,
         purpose: String, impact: String, disposition: SystemDataDisposition,
         requiresProtectedAccess: Bool = false
     ) {
         self.id = id
         self.relativePath = relativePath
+        self.alternateRelativePaths = alternateRelativePaths
         self.name = name
         self.owner = owner
         self.purpose = purpose
@@ -40,8 +47,27 @@ public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
         self.requiresProtectedAccess = requiresProtectedAccess
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            relativePath: try container.decode(String.self, forKey: .relativePath),
+            alternateRelativePaths: try container.decodeIfPresent([String].self, forKey: .alternateRelativePaths) ?? [],
+            name: try container.decode(String.self, forKey: .name),
+            owner: try container.decode(String.self, forKey: .owner),
+            purpose: try container.decode(String.self, forKey: .purpose),
+            impact: try container.decode(String.self, forKey: .impact),
+            disposition: try container.decode(SystemDataDisposition.self, forKey: .disposition),
+            requiresProtectedAccess: try container.decode(Bool.self, forKey: .requiresProtectedAccess)
+        )
+    }
+
     public func url(in home: URL) -> URL {
         home.appendingPathComponent(relativePath).standardizedFileURL
+    }
+
+    public var allRelativePaths: [String] {
+        [relativePath] + alternateRelativePaths
     }
 }
 
@@ -145,7 +171,9 @@ public enum SystemDataCatalog {
               purpose: "Linux 虚拟机的磁盘和配置。",
               impact: "可能保存工作文件；先确认实例和备份，再由 Lima 管理。",
               disposition: .ownerManaged),
-        .init(id: "claude-vm", relativePath: "Library/Application Support/Claude/vm_bundles", name: "Claude 隔离运行环境", owner: "Claude",
+        .init(id: "claude-vm", relativePath: "Library/Application Support/Claude/claude-code-vm",
+              alternateRelativePaths: ["Library/Application Support/Claude/vm_bundles"],
+              name: "Claude 隔离运行环境", owner: "Claude",
               purpose: "用于隔离执行任务的虚拟机资源，不是聊天文字。",
               impact: "任务运行时必须保留。优先在 Agent 工作区查看活跃保护和恢复方式，移除后可能需要重新准备环境。",
               disposition: .ownerManaged, requiresProtectedAccess: true)
@@ -153,8 +181,8 @@ public enum SystemDataCatalog {
 
     public static func isValid(_ locations: [SystemDataLocation]) -> Bool {
         guard locations.count <= 64, Set(locations.map(\.id)).count == locations.count else { return false }
-        let paths = locations.map { $0.relativePath.lowercased() }
-        guard paths.allSatisfy({ path in
+        let paths = locations.flatMap(\.allRelativePaths).map { $0.lowercased() }
+        guard paths.count <= 128, paths.allSatisfy({ path in
             !path.isEmpty && !path.hasPrefix("/")
                 && !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
                 && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
@@ -359,19 +387,8 @@ public struct SystemDataScanner: Sendable {
                 // not permission to trigger a chain of per-container prompts.
                 if location.requiresProtectedAccess && !protectedAccessConfirmed {
                     items.append(SystemDataItem(location: location, url: url, status: .protectedLocation))
-                } else if let status = Self.preflight(location, home: home) {
-                    items.append(SystemDataItem(location: location, url: url, status: status))
                 } else {
-                    let metrics = FileTree.metrics(of: url, includeLatestModificationDate: true,
-                                                   maximumEntries: limit, stayOnFileSystem: true)
-                    try Task.checkCancellation()
-                    let evidence = metrics.traversal
-                    let complete = evidence.isCompleteWithinFileSystem
-                        && evidence.crossVolumeEntryCount == 0 && evidence.symbolicLinkCount == 0
-                    items.append(SystemDataItem(location: location, url: url,
-                        status: !evidence.rootWasReadable ? .unreadable : (complete ? .measured : .partial),
-                        allocatedBytes: evidence.rootWasReadable ? metrics.allocatedBytes : nil,
-                        traversal: evidence, latestModificationDate: metrics.latestModificationDate))
+                    items.append(try Self.measureLocation(location, home: home, limit: limit))
                 }
                 progress?(index + 1, locations.count, location.name)
             }
@@ -381,16 +398,105 @@ public struct SystemDataScanner: Sendable {
         return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
     }
 
+    private static func measureLocation(
+        _ location: SystemDataLocation,
+        home: URL,
+        limit: Int
+    ) throws -> SystemDataItem {
+        let primaryURL = location.url(in: home)
+        var measuredURL: URL?
+        var totalAllocated: Int64 = 0
+        var latestModified: Date?
+        var visited = 0
+        var regularFiles = 0
+        var unreadable = 0
+        var crossVolume = 0
+        var symlinks = 0
+        var externalSymlinks = 0
+        var reachedLimit = false
+        var rootReadable = true
+        var nonMissingFailure: SystemDataMeasurementStatus?
+
+        for relativePath in location.allRelativePaths {
+            try Task.checkCancellation()
+            let candidateURL = home.appendingPathComponent(relativePath).standardizedFileURL
+            if let status = preflight(relativePath: relativePath, home: home) {
+                if status != .notFound && nonMissingFailure == nil {
+                    nonMissingFailure = status
+                }
+                continue
+            }
+            if measuredURL == nil { measuredURL = candidateURL }
+            let metrics = FileTree.metrics(
+                of: candidateURL,
+                includeLatestModificationDate: true,
+                maximumEntries: limit,
+                stayOnFileSystem: true
+            )
+            try Task.checkCancellation()
+            let evidence = metrics.traversal
+            if !evidence.rootWasReadable {
+                rootReadable = false
+            } else {
+                totalAllocated += metrics.allocatedBytes
+            }
+            if let mod = metrics.latestModificationDate {
+                latestModified = latestModified.map { max($0, mod) } ?? mod
+            }
+            visited += evidence.visitedEntryCount
+            regularFiles += evidence.regularFileCount
+            unreadable += evidence.unreadableEntryCount
+            crossVolume += evidence.crossVolumeEntryCount
+            symlinks += evidence.symbolicLinkCount
+            externalSymlinks += evidence.externalSymbolicLinkCount
+            reachedLimit = reachedLimit || evidence.reachedEntryLimit
+        }
+
+        guard let activeURL = measuredURL else {
+            return SystemDataItem(
+                location: location,
+                url: primaryURL,
+                status: nonMissingFailure ?? .notFound
+            )
+        }
+        if let nonMissingFailure, !rootReadable {
+            return SystemDataItem(location: location, url: activeURL, status: nonMissingFailure)
+        }
+        let combined = FileTreeTraversalEvidence(
+            rootWasReadable: rootReadable,
+            visitedEntryCount: visited,
+            regularFileCount: regularFiles,
+            unreadableEntryCount: unreadable + (nonMissingFailure == nil ? 0 : 1),
+            crossVolumeEntryCount: crossVolume,
+            symbolicLinkCount: symlinks,
+            externalSymbolicLinkCount: externalSymlinks,
+            reachedEntryLimit: reachedLimit,
+            entryLimit: limit
+        )
+        let complete = combined.isCompleteWithinFileSystem
+            && combined.crossVolumeEntryCount == 0
+            && combined.externalSymbolicLinkCount == 0
+            && nonMissingFailure == nil
+        return SystemDataItem(
+            location: location,
+            url: primaryURL,
+            status: !combined.rootWasReadable ? .unreadable : (complete ? .measured : .partial),
+            allocatedBytes: combined.rootWasReadable ? totalAllocated : nil,
+            traversal: combined,
+            latestModificationDate: latestModified
+        )
+    }
+
     /// Check intermediate components as well as the final path. FileTree's
     /// physical walk skips links below that path; this closes the static alias
     /// escape above it. These are read-only observations, never delete permits.
-    private static func preflight(_ location: SystemDataLocation, home: URL) -> SystemDataMeasurementStatus? {
+    private static func preflight(relativePath: String, home: URL) -> SystemDataMeasurementStatus? {
         var info = stat()
         guard home.path.withCString({ lstat($0, &info) }) == 0 else { return .unreadable }
         guard info.st_mode & S_IFMT == S_IFDIR else { return .symbolicLink }
         let device = info.st_dev
         var current = home
-        for component in location.relativePath.split(separator: "/") {
+        for component in relativePath.split(separator: "/") {
             current.appendPathComponent(String(component))
             guard current.path.withCString({ lstat($0, &info) }) == 0 else {
                 return errno == ENOENT || errno == ENOTDIR ? .notFound : .unreadable

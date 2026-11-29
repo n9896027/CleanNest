@@ -385,18 +385,24 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 )
             }
             let cachePath = dirResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-            let sizeText = sizeResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawSizeText = sizeResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let formattedSizeText: String
+            if let byteCount = Int64(rawSizeText), byteCount >= 0 {
+                formattedSizeText = CleanNestFormatting.bytes(byteCount)
+            } else {
+                formattedSizeText = rawSizeText
+            }
             let cacheExists = !cachePath.isEmpty && FileManager.default.fileExists(atPath: cachePath)
             return NativeDeveloperStorageEntry(
                 tool: .uv,
                 state: .ready,
                 executablePath: executable.path,
                 scopePath: cachePath.isEmpty ? nil : cachePath,
-                summary: sizeText.isEmpty ? "uv 缓存目录已读取" : "uv 报告缓存占用 \(sizeText)",
+                summary: formattedSizeText.isEmpty ? "uv 缓存目录已读取" : "uv 报告缓存占用 \(formattedSizeText)",
                 detail: cacheExists
                     ? "uv cache prune 只移除不再被任何虚拟环境引用的悬空构建与归档对象，不传 --force。"
                     : "默认缓存目录当前为空或尚未创建。",
-                preview: Self.boundedText([cachePath, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")),
+                preview: Self.boundedText([cachePath, formattedSizeText].filter { !$0.isEmpty }.joined(separator: " · ")),
                 supportsNativeCleanup: cacheExists,
                 cleanupRisk: "只调用 uv cache prune（绝不传 --force 跳过占用锁，也不调用整目录清空的 uv cache clean）；后续离线创建新环境时可能需要重新下载 wheel。"
             )
@@ -578,6 +584,29 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 timeout: 10
             )
             guard result.exitCode == 0 else {
+                let errLower = result.standardError.lowercased()
+                let daemonOffline = errLower.contains("cannot connect to the docker daemon")
+                    || errLower.contains("failed to connect to the docker api")
+                    || errLower.contains("is the docker daemon running")
+                    || errLower.contains("connect: no such file or directory")
+                if daemonOffline {
+                    let vmRoot = FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Containers/com.docker.docker/Data/vms", isDirectory: true)
+                    let vmBytes = FileManager.default.fileExists(atPath: vmRoot.path)
+                        ? FileTree.metrics(of: vmRoot, maximumEntries: 1_000, stayOnFileSystem: true).allocatedBytes
+                        : 0
+                    let vmNote = vmBytes > 0 ? "（虚拟磁盘约 \(CleanNestFormatting.bytes(vmBytes))）" : ""
+                    return NativeDeveloperStorageEntry(
+                        tool: .docker,
+                        state: .unavailable,
+                        executablePath: executable.path,
+                        scopePath: vmBytes > 0 ? vmRoot.path : nil,
+                        summary: "Docker Desktop 当前未启动\(vmNote)",
+                        detail: "未连接到本机 Docker 守护进程；启动 Docker Desktop 后可读取镜像、容器与构建缓存明细。",
+                        supportsNativeCleanup: false,
+                        cleanupRisk: "Docker system prune 没有 dry-run；只显示 df，不开放一键执行。"
+                    )
+                }
                 return unavailable(
                     .docker,
                     executable: executable,
@@ -634,6 +663,26 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 timeout: 20
             )
             guard list.exitCode == 0, dryRun.exitCode == 0 else {
+                let combinedOutput = [list.standardError, list.standardOutput, dryRun.standardError, dryRun.standardOutput]
+                    .joined(separator: "\n")
+                    .lowercased()
+                let defaultHub = FileManager.default.homeDirectoryForCurrentUser
+                    .appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
+                if combinedOutput.contains("cache directory not found")
+                    || (!FileManager.default.fileExists(atPath: defaultHub.path)
+                        && ProcessInfo.processInfo.environment["HF_HUB_CACHE"] == nil
+                        && ProcessInfo.processInfo.environment["HF_HOME"] == nil) {
+                    return NativeDeveloperStorageEntry(
+                        tool: .huggingFace,
+                        state: .ready,
+                        executablePath: executable.path,
+                        scopePath: defaultHub.path,
+                        summary: "Hugging Face 默认缓存目录尚未创建（0 KB）",
+                        detail: "本机已安装 hf CLI，但默认模型缓存目录当前不存在，无需清理。",
+                        supportsNativeCleanup: false,
+                        cleanupRisk: "只使用 hf cache prune；被移除的未引用修订以后可能需要重新下载。"
+                    )
+                }
                 return unavailable(
                     .huggingFace,
                     executable: executable,

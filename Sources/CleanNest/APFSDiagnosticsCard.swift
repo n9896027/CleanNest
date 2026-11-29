@@ -100,12 +100,20 @@ struct APFSDiagnosticsCard: View {
         .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
     }
 
+    private func trashByteLabel(exact: Int64?, observed: Int64?) -> String {
+        if let exact { return CleanNestFormatting.bytes(exact) }
+        if let observed {
+            return CNL10n.format("至少 %@（未完整）", CleanNestFormatting.bytes(observed))
+        }
+        return CNL10n.string("未知")
+    }
+
     private func trashFacts(_ trash: APFSTrashSizeEvidence) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("当前用户废纸篓")
                 .font(.caption.weight(.semibold))
-            factRow(title: "逻辑大小", value: trash.logicalBytes.map(CleanNestFormatting.bytes) ?? "未知")
-            factRow(title: "分配块", value: trash.allocatedBytes.map(CleanNestFormatting.bytes) ?? "未知")
+            factRow(title: "逻辑大小", value: trashByteLabel(exact: trash.logicalBytes, observed: trash.observedLogicalBytes))
+            factRow(title: "分配块", value: trashByteLabel(exact: trash.allocatedBytes, observed: trash.observedAllocatedBytes))
             Text(CNL10n.format("只读遍历 %@ 项；不可读 %@ 项。清空前不会把占用记为已释放。", trash.visitedEntryCount.formatted(), trash.unreadableEntryCount.formatted()))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
