@@ -237,7 +237,7 @@ public struct CleanupScanner: Sendable {
                     }
                     let name = isNpmContentCache
                         ? Self.npmCacheDisplayName
-                        : child.deletingPathExtension().lastPathComponent
+                        : Self.candidateDisplayName(for: child, isDirectory: values.isDirectory == true)
                     candidates.append(
                         CleanupCandidate(
                             name: name,
@@ -280,5 +280,20 @@ public struct CleanupScanner: Sendable {
         } onCancel: {
             worker.cancel()
         }
+    }
+
+    private static let compoundArchiveSuffixes = [
+        ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".app.zip"
+    ]
+
+    public static func candidateDisplayName(for url: URL, isDirectory: Bool) -> String {
+        let raw = url.lastPathComponent
+        guard !isDirectory else { return raw }
+        let lowered = raw.lowercased()
+        for suffix in compoundArchiveSuffixes where lowered.hasSuffix(suffix) && raw.count > suffix.count {
+            return String(raw.dropLast(suffix.count))
+        }
+        let stripped = url.deletingPathExtension().lastPathComponent
+        return stripped.isEmpty ? raw : stripped
     }
 }

@@ -253,7 +253,9 @@ public struct SafePathPolicy: Sendable {
             homeDirectory.appendingPathComponent("Applications", isDirectory: true)
         ].map { $0.resolvingSymlinksInPath().standardizedFileURL }
 
-        guard resolved.pathExtension.lowercased() == "app",
+        let isStandardApp = resolved.pathExtension.lowercased() == "app"
+        let isBackupBundle = Self.isOrphanedApplicationBackupBundle(resolved)
+        guard isStandardApp || isBackupBundle,
               applicationRoots.contains(where: { resolved.deletingLastPathComponent().path == $0.path }) else {
             throw SafePathError.invalidApplication
         }
@@ -261,6 +263,22 @@ public struct SafePathPolicy: Sendable {
             throw SafePathError.currentApplication
         }
         _ = try ApplicationFileIdentity.capture(at: resolved)
+    }
+
+    public static func isOrphanedApplicationBackupBundle(
+        _ url: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        guard url.pathExtension.lowercased() != "app",
+              name.contains(".app.backup") || name.contains(".app.old") || name.contains(".app.bak") else {
+            return false
+        }
+        var isDir: ObjCBool = false
+        let plistPath = url.appendingPathComponent("Contents/Info.plist").path
+        return fileManager.fileExists(atPath: url.path, isDirectory: &isDir)
+            && isDir.boolValue
+            && fileManager.fileExists(atPath: plistPath)
     }
 
     public func applicationIdentity(for target: URL) throws -> ApplicationFileIdentity {

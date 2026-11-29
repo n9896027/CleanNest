@@ -376,9 +376,9 @@ extension AppStore {
         let processTask: Task<[MemoryProcessSnapshot], Never>? = includeProcesses
             ? Task.detached(priority: .utility) { inspector.topProcesses(limit: 40) }
             : nil
-        let processCountTask: Task<Int?, Never>? = includeProcesses
-            ? Task.detached(priority: .utility) { inspector.processCount() }
-            : nil
+        let processCountTask = Task.detached(priority: .utility) {
+            inspector.processCount()
+        }
         let batteryTask = Task.detached(priority: .utility) {
             PowerSourceProbe.sample()
         }
@@ -399,7 +399,7 @@ extension AppStore {
 
         let nativeMemory = await nativeMemoryTask.value
         let processes = await processTask?.value ?? []
-        let processCount = await processCountTask?.value ?? nil
+        let processCount = await processCountTask.value
         let battery = await batteryTask.value
         if batteryProbeResult != battery {
             batteryProbeResult = battery

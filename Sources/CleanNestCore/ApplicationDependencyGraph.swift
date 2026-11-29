@@ -397,9 +397,17 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
             return loaded
         }
 
+        let siblingCopies = otherInstalledCopies(
+            for: application,
+            identifier: identifier,
+            registration: registration,
+            childrenOf: cachedDirectChildren
+        )
+
         nodes += exactRelatedNodes(
             identifier: identifier,
             includeProtectedAppData: includeProtectedAppData,
+            siblingCopies: siblingCopies,
             childrenOf: cachedDirectChildren
         )
         nodes += sharedContainerNodes(groups: signature.applicationGroups, childrenOf: cachedDirectChildren)
@@ -483,9 +491,41 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
         )
     }
 
+    private func otherInstalledCopies(
+        for application: InstalledApplication,
+        identifier: String,
+        registration: ApplicationRegistrationEvidence,
+        childrenOf: (URL) -> [URL]
+    ) -> [URL] {
+        let selfPath = application.url.resolvingSymlinksInPath().standardizedFileURL.path
+        let appRoots = [
+            URL(fileURLWithPath: "/Applications", isDirectory: true),
+            homeDirectory.appendingPathComponent("Applications", isDirectory: true)
+        ]
+        var candidates: [URL] = registration.registeredURLs
+        for root in appRoots {
+            candidates += childrenOf(root).filter { $0.pathExtension.lowercased() == "app" }
+        }
+        var seen = Set<String>()
+        var siblings: [URL] = []
+        for candidate in candidates {
+            let resolved = candidate.resolvingSymlinksInPath().standardizedFileURL
+            guard resolved.path != selfPath,
+                  resolved.pathExtension.lowercased() == "app",
+                  seen.insert(resolved.path).inserted,
+                  FileManager.default.fileExists(atPath: resolved.path),
+                  Bundle(url: resolved)?.bundleIdentifier == identifier else {
+                continue
+            }
+            siblings.append(resolved)
+        }
+        return siblings
+    }
+
     private func exactRelatedNodes(
         identifier: String,
         includeProtectedAppData: Bool,
+        siblingCopies: [URL] = [],
         childrenOf: (URL) -> [URL]
     ) -> [ApplicationDependencyNode] {
         struct RootSpec {
@@ -515,21 +555,37 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                 let isExact = exactMatch(name, identifier: identifier)
                 let isNamespaceMatch = !isExact && name.hasPrefix(identifier + ".")
                 guard isExact || isNamespaceMatch else { continue }
-                let ownership: ApplicationDependencyOwnership = isNamespaceMatch && root.ownership == .applicationOwned
-                    ? .unverified
-                    : root.ownership
-                let action: ApplicationDependencyAction = isNamespaceMatch ? .readOnly : root.action
+                let hasSiblingCopy = isExact && !siblingCopies.isEmpty && root.action == .removeAfterApplication
+                let ownership: ApplicationDependencyOwnership
+                if hasSiblingCopy {
+                    ownership = .sharedGroup
+                } else if isNamespaceMatch && root.ownership == .applicationOwned {
+                    ownership = .unverified
+                } else {
+                    ownership = root.ownership
+                }
+                let action: ApplicationDependencyAction = (isNamespaceMatch || hasSiblingCopy) ? .readOnly : root.action
                 let kind: ApplicationDependencyKind = isNamespaceMatch && root.kind == .relatedFile
                     ? .unverifiedItem
                     : root.kind
+                let siblingNames = siblingCopies.prefix(2).map(\.lastPathComponent).joined(separator: "、")
+                let evidenceLines: [String]
+                if hasSiblingCopy {
+                    evidenceLines = [
+                        "检测到同 Bundle ID 的其他已安装副本（\(siblingNames)），共享目录保持只读保护",
+                        "位置：~/\(root.relativePath)"
+                    ]
+                } else if isExact {
+                    evidenceLines = ["Bundle ID 精确匹配：\(identifier)", "位置：~/\(root.relativePath)"]
+                } else {
+                    evidenceLines = ["只匹配 Bundle ID 命名空间：\(identifier).*", "可能属于辅助 App，无法证明时保持只读"]
+                }
                 guard let node = makeNode(
                     at: child,
                     kind: kind,
                     ownership: ownership,
                     action: action,
-                    evidence: isExact
-                        ? ["Bundle ID 精确匹配：\(identifier)", "位置：~/\(root.relativePath)"]
-                        : ["只匹配 Bundle ID 命名空间：\(identifier).*", "可能属于辅助 App，无法证明时保持只读"]
+                    evidence: evidenceLines
                 ) else { continue }
                 result.append(node)
             }

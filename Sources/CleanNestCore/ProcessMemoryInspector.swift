@@ -24,18 +24,30 @@ public enum MemoryPressureLevel: String, Codable, Equatable, Sendable {
 public struct SystemMemoryProbeSnapshot: Equatable, Sendable {
     public let compressedBytes: Int64?
     public let pressureLevel: MemoryPressureLevel
+    public let swapUsedBytes: Int64?
+    public let swapTotalBytes: Int64?
 
-    public init(compressedBytes: Int64?, pressureLevel: MemoryPressureLevel) {
+    public init(
+        compressedBytes: Int64?,
+        pressureLevel: MemoryPressureLevel,
+        swapUsedBytes: Int64? = nil,
+        swapTotalBytes: Int64? = nil
+    ) {
         self.compressedBytes = compressedBytes
         self.pressureLevel = pressureLevel
+        self.swapUsedBytes = swapUsedBytes
+        self.swapTotalBytes = swapTotalBytes
     }
 }
 
 public enum SystemMemoryProbe {
     public static func sample() -> SystemMemoryProbeSnapshot {
-        SystemMemoryProbeSnapshot(
+        let swap = swapUsage()
+        return SystemMemoryProbeSnapshot(
             compressedBytes: compressedMemoryBytes(),
-            pressureLevel: currentPressureLevel()
+            pressureLevel: currentPressureLevel(),
+            swapUsedBytes: swap?.usedBytes,
+            swapTotalBytes: swap?.totalBytes
         )
     }
 
@@ -78,6 +90,14 @@ public enum SystemMemoryProbe {
         case 4: return .critical
         default: return .unknown
         }
+    }
+
+    private static func swapUsage() -> (usedBytes: Int64, totalBytes: Int64)? {
+        var usage = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        let result = sysctlbyname("vm.swapusage", &usage, &size, nil, 0)
+        guard result == 0, size == MemoryLayout<xsw_usage>.size else { return nil }
+        return (clampedInt64(usage.xsu_used), clampedInt64(usage.xsu_total))
     }
 
     private static func clampedInt64(_ value: UInt64) -> Int64 {
@@ -377,6 +397,25 @@ public struct ProcessMemoryInspector: Sendable {
         }
     }
 
+    static func resolveProcessName(reportedName: String?, executablePath: String?) -> String? {
+        let execBasename: String?
+        if let path = executablePath, !path.isEmpty {
+            let last = URL(fileURLWithPath: path).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+            execBasename = last.isEmpty ? nil : last
+        } else {
+            execBasename = nil
+        }
+        if let name = reportedName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            if let execBasename,
+               execBasename.count > name.count,
+               execBasename.hasPrefix(name) {
+                return execBasename
+            }
+            return name
+        }
+        return execBasename
+    }
+
     private static func processName(pid: Int32, executablePath: String?) -> String {
         let name: String? = withUnsafeTemporaryAllocation(of: CChar.self, capacity: 1_024) { buffer in
             guard let baseAddress = buffer.baseAddress else { return nil }
@@ -386,9 +425,8 @@ public struct ProcessMemoryInspector: Sendable {
             let trimmed = String(cString: baseAddress).trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
-        if let name { return name }
-        if let path = executablePath, !path.isEmpty {
-            return URL(fileURLWithPath: path).lastPathComponent
+        if let resolved = resolveProcessName(reportedName: name, executablePath: executablePath) {
+            return resolved
         }
         return "进程 \(pid)"
     }
@@ -458,8 +496,18 @@ public struct ProcessMemoryInspector: Sendable {
 
         if let application {
             if application.isHelper {
+                let helperPurpose: String
+                if loweredName.contains("renderer)") {
+                    helperPurpose = "“\(application.name)”的界面渲染辅助进程（Renderer）。"
+                } else if loweredName.contains("(gpu)") {
+                    helperPurpose = "“\(application.name)”的图形与硬件加速辅助进程（GPU）。"
+                } else if loweredName.contains("(plugin)") || loweredName.contains("(utility)") || loweredName.contains("(network)") {
+                    helperPurpose = "“\(application.name)”的扩展或网络辅助进程。"
+                } else {
+                    helperPurpose = "“\(application.name)”的辅助进程；未读取命令行参数，无法确认更具体的职责。"
+                }
                 return (
-                    "“\(application.name)”的辅助进程；未读取命令行参数，无法确认更具体的职责。",
+                    helperPurpose,
                     protectionReason == nil
                         ? "结束后“\(application.name)”的相关功能可能中断，应用也可能自动重新启动它。"
                         : "受保护，不提供结束操作。"

@@ -510,8 +510,11 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         }
 
         let representedSupervisorIDs = Set(instances.compactMap { $0.supervisor?.id })
+        let activePlatforms = Set(instances.filter { $0.phase != .stopped }.map(\.platform))
         for supervisor in supervisorInventory.supervisors
-            where !representedSupervisorIDs.contains(supervisor.id) && supervisor.processID == nil {
+            where !representedSupervisorIDs.contains(supervisor.id)
+                && supervisor.processID == nil
+                && !activePlatforms.contains(supervisor.platform) {
             instances.append(
                 LocalModelRuntimeInstance(
                     id: "supervisor:\(supervisor.id)",
@@ -546,8 +549,10 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         let diagnostic: String
         if let healthy = instances.first(where: { $0.phase == .runningHealthy }) {
             diagnostic = "已确认 \(healthy.platform.displayName) 的进程、地址与模型 API。"
-        } else if !instances.isEmpty {
+        } else if instances.contains(where: { $0.phase == .runningUnverified || $0.phase == .failed }) {
             diagnostic = "发现模型相关运行迹象，但 API 或模型身份尚未完整确认。"
+        } else if !instances.isEmpty {
+            diagnostic = "当前没有发现正在运行的本地模型服务；已识别未启动的守护配置。"
         } else if !commandFailures.isEmpty || supervisorInventory.commandFailed {
             diagnostic = "没有发现可用模型服务；部分系统进程证据无法读取。"
         } else {
@@ -778,19 +783,13 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             let arguments = components.count > 9
                 ? components[9...].joined(separator: " ")
                 : ""
-            let classificationText = arguments.isEmpty ? command : (command + " " + arguments)
-            let platform = classifyPlatform(text: classificationText)
-            // `ps comm=` is limited to a short display width on macOS. For
-            // example, `/Users/zone/.mlx-serve/bin/mlx-serve` is reported as
-            // `/Users/zone/.mlx`, which is not a stable process identity and
-            // makes the later proc_pidpath check reject a perfectly valid
-            // stop request as PID reuse. Prefer the first absolute token from
-            // `args=` (the full executable path); retain the command field only
-            // when ps did not provide an absolute argv[0].
             let executable = Self.executablePathFromProcessArguments(
                 command: command,
                 arguments: arguments
             )
+            let primaryCommand = executable ?? command
+            let classificationText = arguments.isEmpty ? primaryCommand : arguments
+            let platform = classifyPlatform(text: classificationText) ?? classifyPlatform(text: primaryCommand)
             records[pid] = ProcessRecord(
                 snapshot: LocalModelProcessSnapshot(
                     pid: pid,

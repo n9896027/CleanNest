@@ -33,6 +33,7 @@
 | ZCode | 3.1.2／3.1.2.1788 | `dev.zcode.app` | `8A5X4JJ39T` | 可进入卸载预览 |
 | 小云雀 | 1.0.56／1.0.56 | `com.bytedance.pippit.xiaoyunque` | `JH23ZR9LF5` | 可进入卸载预览 |
 | Amazon Quick | 本机实测样本 | `com.amazon.QuickWork.mac` | `94KV3E626L` | Developer ID 完整签名已核验；可进入卸载预览 |
+| Antigravity | 本机实测样本 | `com.google.antigravity` | `EQHXZ8M8AV` | Google 官方完整签名已核验；可进入卸载预览 |
 
 另使用官方 Grok Bot 1.2.3 下载样本复核相同 Bundle ID／Team ID，避免只认可本机 0.30.0 副本。“通过识别”不等于完成品牌官方来源审计；本机样本的 Apple 分发签名和精确身份是本次可复现证据。
 

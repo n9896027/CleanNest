@@ -8,8 +8,21 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
     public let unreadableEntryCount: Int
     public let crossVolumeEntryCount: Int
     public let symbolicLinkCount: Int
+    public let externalSymbolicLinkCount: Int
     public let reachedEntryLimit: Bool
     public let entryLimit: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case rootWasReadable
+        case visitedEntryCount
+        case regularFileCount
+        case unreadableEntryCount
+        case crossVolumeEntryCount
+        case symbolicLinkCount
+        case externalSymbolicLinkCount
+        case reachedEntryLimit
+        case entryLimit
+    }
 
     public init(
         rootWasReadable: Bool,
@@ -18,6 +31,7 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
         unreadableEntryCount: Int,
         crossVolumeEntryCount: Int,
         symbolicLinkCount: Int,
+        externalSymbolicLinkCount: Int = 0,
         reachedEntryLimit: Bool,
         entryLimit: Int?
     ) {
@@ -27,8 +41,25 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
         self.unreadableEntryCount = max(0, unreadableEntryCount)
         self.crossVolumeEntryCount = max(0, crossVolumeEntryCount)
         self.symbolicLinkCount = max(0, symbolicLinkCount)
+        self.externalSymbolicLinkCount = max(0, min(max(0, symbolicLinkCount), externalSymbolicLinkCount))
         self.reachedEntryLimit = reachedEntryLimit
         self.entryLimit = entryLimit.map { max(1, $0) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let symbolicLinks = try container.decode(Int.self, forKey: .symbolicLinkCount)
+        self.init(
+            rootWasReadable: try container.decode(Bool.self, forKey: .rootWasReadable),
+            visitedEntryCount: try container.decode(Int.self, forKey: .visitedEntryCount),
+            regularFileCount: try container.decode(Int.self, forKey: .regularFileCount),
+            unreadableEntryCount: try container.decode(Int.self, forKey: .unreadableEntryCount),
+            crossVolumeEntryCount: try container.decode(Int.self, forKey: .crossVolumeEntryCount),
+            symbolicLinkCount: symbolicLinks,
+            externalSymbolicLinkCount: try container.decodeIfPresent(Int.self, forKey: .externalSymbolicLinkCount) ?? symbolicLinks,
+            reachedEntryLimit: try container.decode(Bool.self, forKey: .reachedEntryLimit),
+            entryLimit: try container.decodeIfPresent(Int.self, forKey: .entryLimit)
+        )
     }
 
     public var isCompleteWithinFileSystem: Bool {
@@ -126,6 +157,7 @@ public enum FileTree {
             )
         }
         guard (rootStat.st_mode & S_IFMT) == S_IFDIR else {
+            let isLink = (rootStat.st_mode & S_IFMT) == S_IFLNK
             return FileTreeMetrics(
                 allocatedBytes: 0,
                 latestModificationDate: nil,
@@ -135,7 +167,8 @@ public enum FileTree {
                     regularFileCount: 0,
                     unreadableEntryCount: 0,
                     crossVolumeEntryCount: 0,
-                    symbolicLinkCount: (rootStat.st_mode & S_IFMT) == S_IFLNK ? 1 : 0,
+                    symbolicLinkCount: isLink ? 1 : 0,
+                    externalSymbolicLinkCount: isLink ? 1 : 0,
                     reachedEntryLimit: false,
                     entryLimit: normalizedMaximumEntries
                 )
@@ -178,7 +211,9 @@ public enum FileTree {
         var unreadableEntries = 0
         var crossVolumeEntries = 0
         var symbolicLinks = 0
+        var externalSymbolicLinks = 0
         var reachedEntryLimit = false
+        let canonicalRootPath = canonicalDirectoryPath(rootPath) ?? rootPath
 
         // fts performs a physical POSIX walk and never constructs one NSURL +
         // resource-value cache per entry. That keeps a large cache tree from
@@ -198,6 +233,13 @@ public enum FileTree {
             }
             if info == FTS_SL || info == FTS_SLNONE {
                 symbolicLinks += 1
+                if symlinkEscapesRoot(
+                    entryPath: entry.pointee.fts_path,
+                    rootPath: rootPath,
+                    canonicalRootPath: canonicalRootPath
+                ) {
+                    externalSymbolicLinks += 1
+                }
                 continue
             }
             if stayOnFileSystem,
@@ -236,10 +278,57 @@ public enum FileTree {
                 unreadableEntryCount: unreadableEntries,
                 crossVolumeEntryCount: crossVolumeEntries,
                 symbolicLinkCount: symbolicLinks,
+                externalSymbolicLinkCount: externalSymbolicLinks,
                 reachedEntryLimit: reachedEntryLimit,
                 entryLimit: normalizedMaximumEntries
             )
         )
+    }
+
+    private static func canonicalDirectoryPath(_ path: String) -> String? {
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PATH_MAX)) { buffer in
+            guard let base = buffer.baseAddress else { return nil }
+            guard path.withCString({ Darwin.realpath($0, base) }) != nil else { return nil }
+            return String(cString: base)
+        }
+    }
+
+    private static func symlinkEscapesRoot(
+        entryPath: UnsafeMutablePointer<CChar>?,
+        rootPath: String,
+        canonicalRootPath: String
+    ) -> Bool {
+        guard let entryPath else { return true }
+        let target: String? = withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PATH_MAX) + 1) { buffer in
+            guard let base = buffer.baseAddress else { return nil }
+            let length = Darwin.readlink(entryPath, base, buffer.count - 1)
+            guard length > 0 else { return nil }
+            base[length] = 0
+            return String(cString: base)
+        }
+        guard let target else { return true }
+
+        let entryString = String(cString: entryPath)
+        let parentURL = URL(fileURLWithPath: entryString).deletingLastPathComponent()
+        let lexicalURL = target.hasPrefix("/")
+            ? URL(fileURLWithPath: target).standardizedFileURL
+            : URL(fileURLWithPath: target, relativeTo: parentURL).standardizedFileURL
+        let lexicalPath = lexicalURL.path
+        let lexicallyContained = lexicalPath == rootPath
+            || lexicalPath.hasPrefix(rootPath + "/")
+            || lexicalPath == canonicalRootPath
+            || lexicalPath.hasPrefix(canonicalRootPath + "/")
+        guard lexicallyContained else { return true }
+
+        return withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PATH_MAX)) { buffer in
+            guard let base = buffer.baseAddress else { return true }
+            if Darwin.realpath(entryPath, base) != nil {
+                let resolved = String(cString: base)
+                return !(resolved == canonicalRootPath || resolved.hasPrefix(canonicalRootPath + "/"))
+            }
+            let code = errno
+            return !(code == ENOENT || code == ELOOP)
+        }
     }
 
     private static func modificationDate(from fileStat: stat) -> Date {

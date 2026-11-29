@@ -128,6 +128,7 @@ struct ApplicationsView: View {
                     } label: {
                         ApplicationListRow(
                             application: application,
+                            disambiguateBundleName: shouldDisambiguate(application),
                             isSelected: store.selectedApplication?.id == application.id,
                             showsDisclosure: true
                         )
@@ -144,7 +145,10 @@ struct ApplicationsView: View {
                         Task { await store.chooseApplication(application) }
                     }
                 )) { application in
-                    ApplicationListRow(application: application)
+                    ApplicationListRow(
+                        application: application,
+                        disambiguateBundleName: shouldDisambiguate(application)
+                    )
                         .tag(application.id)
                 }
                 .listStyle(.inset)
@@ -347,12 +351,28 @@ struct ApplicationsView: View {
             $0 + (store.selectedApplicationDependencyIDs.contains($1.id) ? 1 : 0)
         }
     }
+
+    private func shouldDisambiguate(_ application: InstalledApplication) -> Bool {
+        if application.url.pathExtension.lowercased() != "app" { return true }
+        let matchingCount = store.applications.reduce(0) { count, item in
+            count + (item.name.caseInsensitiveCompare(application.name) == .orderedSame ? 1 : 0)
+        }
+        return matchingCount > 1
+    }
 }
 
 private struct ApplicationListRow: View {
     let application: InstalledApplication
+    var disambiguateBundleName = false
     var isSelected = false
     var showsDisclosure = false
+
+    private var subtitleText: String {
+        let versionPart = application.version.map { CNL10n.format("版本 %@", String(describing: $0)) }
+            ?? CNL10n.string("版本未知")
+        guard disambiguateBundleName else { return versionPart }
+        return "\(versionPart) · \(application.url.lastPathComponent)"
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -364,9 +384,11 @@ private struct ApplicationListRow: View {
                 Text(application.name)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                Text(application.version.map { CNL10n.format("版本 %@", String(describing: $0)) } ?? "版本未知")
+                Text(subtitleText)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
             Spacer(minLength: 5)
             Text(CleanNestFormatting.bytes(application.allocatedBytes))

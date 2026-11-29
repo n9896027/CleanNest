@@ -2807,7 +2807,9 @@
     "Xcode 模拟器" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Xcode Simulators"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"Xcode 模擬器"}}}},
     "Playwright 浏览器缓存" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Playwright Browser Cache"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"Playwright 瀏覽器快取"}}}},
     "Cargo 下载缓存" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Cargo Download Cache"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"Cargo 下載快取"}}}},
-    "CocoaPods 缓存" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"CocoaPods Cache"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"CocoaPods 快取"}}}}
+    "CocoaPods 缓存" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"CocoaPods Cache"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"CocoaPods 快取"}}}},
+    "至少 %@（未完整）" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"At least %@ (partial)"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"至少 %@（未完整）"}}}},
+    "旧版引擎记录" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Legacy Engine"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"舊版引擎記錄"}}}}
   },
   "version" : "1.0"
 }

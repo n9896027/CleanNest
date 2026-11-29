@@ -4,6 +4,7 @@ import XCTest
 final class AgentDesktopProductTests: XCTestCase {
     private let expectedVerifiedIdentities: [String: [String]] = [
         "amazon-quick": ["com.amazon.QuickWork.mac", "94KV3E626L"],
+        "antigravity": ["com.google.antigravity", "EQHXZ8M8AV"],
         "chatgpt": ["com.openai.codex", "2DC432GLL2"],
         "claude": ["com.anthropic.claudefordesktop", "Q6L2SF6YDW"],
         "doubao": ["com.bot.neotix.doubao", "96L78H6LMH"],
@@ -36,7 +37,7 @@ final class AgentDesktopProductTests: XCTestCase {
     func testBuiltInProductsMatchIndependentlyRecordedSampleIdentities() throws {
         let products = AgentRuleCatalog.builtIn.desktopProducts
         let verified = products.filter { $0.verification == .verifiedOfficialSample }
-        XCTAssertEqual(products.count, 19)
+        XCTAssertEqual(products.count, 20)
         XCTAssertEqual(Set(verified.map(\.id)), Set(expectedVerifiedIdentities.keys))
         XCTAssertEqual(
             Set(products.filter { $0.verification == .pendingOfficialSample }.map(\.id)),

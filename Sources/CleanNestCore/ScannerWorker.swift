@@ -52,9 +52,17 @@ public struct ScannerWorker: Sendable {
         )
         try Task.checkCancellation()
 
+        let agentCacheAndLogPaths = Self.agentManagedCacheAndLogPaths(homeDirectory: request.homeDirectory)
+        let deduplicatedStandard = standard.candidates.filter { candidate in
+            guard candidate.kind == .logs || candidate.kind == .appCache else { return true }
+            let standardized = candidate.url.standardizedFileURL.path
+            return !agentCacheAndLogPaths.contains { managed in
+                standardized == managed || standardized.hasPrefix(managed + "/")
+            }
+        }
         let visibleStandard = request.developerMode
-            ? standard.candidates
-            : standard.candidates.filter { $0.kind != .developer && $0.kind != .packageManager }
+            ? deduplicatedStandard
+            : deduplicatedStandard.filter { $0.kind != .developer && $0.kind != .packageManager }
         // 重叠规则可能对同一路径产出多个候选；路径去重本来就是这里的目的。
         var candidatesByPath = Dictionary(
             visibleStandard.map { ($0.url.standardizedFileURL.path, $0) },
@@ -237,5 +245,16 @@ public struct ScannerWorker: Sendable {
             result: result,
             elapsedSeconds: Double(endedAt - startedAt) / 1_000_000_000
         )
+    }
+
+    private static func agentManagedCacheAndLogPaths(homeDirectory: URL) -> Set<String> {
+        let catalog = AgentRuleCatalog.builtIn
+        var paths = Set<String>()
+        for provider in catalog.providers {
+            for root in provider.roots where root.base == .caches || root.base == .logs {
+                paths.insert(root.resolve(homeDirectory: homeDirectory).standardizedFileURL.path)
+            }
+        }
+        return paths
     }
 }

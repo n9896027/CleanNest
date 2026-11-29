@@ -91,6 +91,11 @@ public struct ActivityEntry: Identifiable, Codable, Hashable, Sendable {
         if title.hasPrefix("卸载 ") { return .applicationUninstall }
         return .other
     }
+
+    public var isLegacyExternalEngineRecord: Bool {
+        title.localizedCaseInsensitiveContains("mole")
+            || detail.localizedCaseInsensitiveContains("mole")
+    }
 }
 
 public struct ActivityLifetimeTotals: Codable, Equatable, Sendable {
