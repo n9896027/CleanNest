@@ -31,9 +31,13 @@ CleanNest 不是替傳統清理器加上一層 AI 文案。它為同時使用 Co
 > [!IMPORTANT]
 > CleanNest 現已能在本機建置具 Developer ID 簽署、Apple 公證與票據裝訂的 Universal 2 PKG。實際公開下載以 [Releases](https://github.com/n9896027/CleanNest/releases) 為準；CI 的 ad-hoc 產物仍只用於驗證，不是正式安裝檔。
 
-## 開發中：0.12.4 本機桌面 Agent 完整盤點
+## 0.12.5：程式碼架構拆分與執行期效能最佳化
 
-**0.12.4（Build 54，本機候選，尚未發佈）** 按實際功能盤點本機 23 個 App：ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、小雲雀共 12 個獨立 AI／Agent 用戶端通過樣本簽名識別，可進入既有解除安裝預覽；Hermes Studio、Pi Agent、WorkBuddy 3 個獨立用戶端因簽名完整性或 Apple 散佈信任不足，個別顯示原因且維持唯讀。
+**0.12.5（Build 55）** 在完全維持 0.12.4 功能、介面互動、文案及安全信任邊界不變的前提下，將單檔 `AppStore` 按職責拆分為模型、核心狀態及 10 個領域擴充檔，並消除高頻取樣 Mach 連接埠累積、全量程序路徑解析、活躍檔案複核 $O(N \times M)$ 掃描與 SwiftUI 2 秒無變化整頁重繪。322 項測試、三語嚴格審查與內建自檢通過，詳見 [0.12.5 驗證記錄](docs/VERIFICATION-0.12.5.md)。
+
+### 0.12.4 基礎：本機桌面 Agent 完整盤點
+
+**0.12.4（Build 54）** 按實際功能盤點本機 23 個 App：ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、小雲雀共 12 個獨立 AI／Agent 用戶端通過樣本簽名識別，可進入既有解除安裝預覽；Hermes Studio、Pi Agent、WorkBuddy 3 個獨立用戶端因簽名完整性或 Apple 散佈信任不足，個別顯示原因且維持唯讀。
 
 每個安裝副本必須同時符合精確 Bundle ID、Signing ID、允許的 Team ID 與 `anchor apple generic` 信任要求；自簽憑證中的 Team ID 不能冒充官方用戶端。解除安裝預覽保留 Application Support、HTTPStorages、WebKit、偏好設定、視窗狀態、專案與憑證，只處理精確登記的可重建快取及日誌；線上規則不能新增刪除路徑。
 
@@ -201,6 +205,6 @@ swift run CleanNestSelfTest
 CLEANNEST_DEMO=1 swift run CleanNest
 ```
 
-本次開發候選為 **0.12.4（Build 54，尚未發佈）**，重點是本機桌面 Agent 完整盤點、Apple 信任鏈簽名驗證及唯讀候選說明。最新正式版本仍是 0.12.3。正式 PKG 必須從通過檢查的乾淨 `main` 提交建置，實際公開下載仍以 Releases 為準。完整三語人工 UI、Intel 真機、macOS 14、乾淨 Mac 實裝及第三方用戶端真實解除安裝必須分別留下證據，不能以 CI 編譯或舊版本公證代替。歡迎透過 [Issues](https://github.com/n9896027/CleanNest/issues) 提交可重現問題或功能建議；安全漏洞請私密回報。
+目前版本為 **0.12.5（Build 55）**，重點是在零功能與互動變更下完成狀態層模組化拆分及取樣、掃描、視圖重繪效能最佳化。正式 PKG 必須從通過檢查的乾淨 `main` 提交建置，實際公開下載仍以 Releases 為準。完整三語人工 UI、Intel 真機、macOS 14、乾淨 Mac 實裝及第三方用戶端真實解除安裝必須分別留下證據，不能以 CI 編譯或舊版本公證代替。歡迎透過 [Issues](https://github.com/n9896027/CleanNest/issues) 提交可重現問題或功能建議；安全漏洞請私密回報。
 
 目前 App 介面與詳細維護文件仍以簡體中文為主。本繁體中文 README 用於正確說明專案範圍，不代表介面本地化已完成。

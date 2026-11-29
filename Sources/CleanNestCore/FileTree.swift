@@ -249,16 +249,40 @@ public enum FileTree {
         )
     }
 
+    private static let packageExtensionNames: Set<String> = [
+        "app", "bundle", "framework", "plugin", "kext", "pkg",
+        "xcodeproj", "xcworkspace", "playground", "photoslibrary",
+        "imovielibrary", "musiclibrary", "logicx", "garageband",
+        "prefpane", "mdimporter", "qlgenerator", "saver", "workflow"
+    ]
+
     private static func isPackagePath(_ path: UnsafeMutablePointer<CChar>?) -> Bool {
         guard let path else { return false }
-        let value = String(cString: path).lowercased()
-        let packageExtensions = [
-            ".app", ".bundle", ".framework", ".plugin", ".kext", ".pkg",
-            ".xcodeproj", ".xcworkspace", ".playground", ".photoslibrary",
-            ".imovielibrary", ".musiclibrary", ".logicx", ".garageband",
-            ".prefpane", ".mdimporter", ".qlgenerator", ".saver", ".workflow"
-        ]
-        return packageExtensions.contains { value.hasSuffix($0) }
+        let length = strlen(path)
+        guard length > 1 else { return false }
+        let bytes = UnsafeRawPointer(path).assumingMemoryBound(to: UInt8.self)
+        var end = length
+        while end > 0 && bytes[end - 1] == UInt8(ascii: "/") {
+            end -= 1
+        }
+        guard end > 1 else { return false }
+        var dotIndex: Int?
+        var index = end
+        while index > 0 {
+            index -= 1
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "/") { break }
+            if byte == UInt8(ascii: ".") {
+                dotIndex = index
+                break
+            }
+        }
+        guard let dotIndex, dotIndex + 1 < end else { return false }
+        let extLength = end - (dotIndex + 1)
+        guard extLength <= 20 else { return false }
+        let slice = UnsafeBufferPointer(start: bytes.advanced(by: dotIndex + 1), count: extLength)
+        let ext = String(decoding: slice, as: UTF8.self).lowercased()
+        return packageExtensionNames.contains(ext)
     }
 
     public static func directChildren(

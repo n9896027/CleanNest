@@ -1,0 +1,581 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+import ServiceManagement
+import CleanNestCore
+import CleanNestMutation
+
+
+@MainActor
+extension AppStore {
+    func refreshAgentWorkspace() async {
+        await refreshAgentDesktopProducts()
+        guard !demoMode, !agentWorkspacePhase.isScanning else { return }
+        let scanID = UUID()
+        agentWorkspaceScanID = scanID
+        agentWorkspacePhase = .scanning
+        agentWorkspaceDiagnostic = CNL10n.format("正在按 %@ 个有界适配器统计文件元数据和活跃写入…", String(describing: agentRuleCatalog.providers.count))
+        let previous = loadAgentWorkspaceObservation()
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let request = AgentWorkspaceScannerRequest(
+            requestID: scanID.uuidString,
+            homeDirectory: home,
+            previousObservation: previous,
+            ruleCatalog: agentRuleCatalog,
+            providers: nil,
+            detailProvider: nil
+        )
+        let client = agentWorkspaceScannerServiceClient
+        let scanTask = Task<AgentWorkspaceScannerResponse, Error> {
+            try await client.scanAgentWorkspace(request)
+        }
+        activeAgentWorkspaceScanTask = scanTask
+        do {
+            let response = try await withTaskCancellationHandler {
+                try await scanTask.value
+            } onCancel: {
+                scanTask.cancel()
+            }
+            let result = response.result
+            guard response.requestID == scanID.uuidString,
+                  agentWorkspaceScanID == scanID else { return }
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspaceSnapshot = result.snapshot
+            selectedAgentWorkspaceCandidateIDs.removeAll(keepingCapacity: false)
+            selectedAgentWorkspaceProvider = nil
+            agentWorkspaceDetailScanningProvider = nil
+            agentWorkspaceDiagnostic = CNL10n.format("%@ 耗时 %@ 秒。", String(describing: result.snapshot.diagnostic), String(describing: String(format: "%.1f", response.elapsedSeconds)))
+            agentWorkspacePhase = .ready
+            if result.snapshot.isComplete {
+                saveAgentWorkspaceObservation(result.observation)
+                saveAgentWorkspaceSummary(AgentWorkspaceSummary(snapshot: result.snapshot))
+            }
+            if selection == .agentWorkspace {
+                await refreshAgentDependencyGraph()
+            }
+            scheduleAgentWorkspaceAllocatorRelief()
+        } catch is CancellationError {
+            guard agentWorkspaceScanID == scanID else { return }
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            agentWorkspaceDiagnostic = agentWorkspaceSummary == nil
+                ? "Agent 工作区扫描已取消；没有发布不完整结果。"
+                : "Agent 工作区扫描已取消；上次聚合结果仍保留，文件级明细需要重新验证。"
+        } catch {
+            guard agentWorkspaceScanID == scanID else { return }
+            activeAgentWorkspaceScanTask = nil
+            let message = CNL10n.format("Agent 工作区扫描没有完成：%@", String(describing: error.localizedDescription))
+            agentWorkspacePhase = .failed(message)
+            agentWorkspaceDiagnostic = message
+        }
+    }
+
+    func refreshAgentDesktopProducts() async {
+        guard !demoMode, !agentDesktopInventoryIsRefreshing else { return }
+        let requestID = UUID()
+        agentDesktopInventoryID = requestID
+        agentWorkspaceState.desktopInventoryIsRefreshing = true
+        defer { agentWorkspaceState.desktopInventoryIsRefreshing = false }
+        let catalog = agentRuleCatalog
+        let inventory = await agentDesktopProductInventory.scan(catalog: catalog)
+        guard agentDesktopInventoryID == requestID, agentRuleCatalog.revision == catalog.revision else { return }
+        agentWorkspaceState.desktopInstallations = inventory.installations
+        agentWorkspaceState.desktopCandidates = inventory.candidates
+        agentWorkspaceState.relatedSoftware = inventory.relatedSoftware
+    }
+
+    func openAgentProductUninstall(_ installation: AgentDesktopInstallation) async {
+        guard !isWorking else { return }
+        await refreshAgentDesktopProducts()
+        guard let refreshed = agentDesktopInstallations.first(where: { $0.copyID == installation.copyID }) else {
+            phase = .failed("这个 Agent 的安装位置或签名已经变化，未打开卸载流程。")
+            return
+        }
+        let application = refreshed.application
+        if !applications.contains(where: { $0.id == application.id }) {
+            applications.append(application)
+            applications.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        }
+        applicationsHaveScanned = true
+        selection = .applications
+        await chooseApplication(application)
+    }
+
+    func openAgentWorkspaceDetail(_ provider: AgentWorkspaceProvider) async {
+        selectedAgentWorkspaceProvider = provider
+        await refreshAgentWorkspace(provider: provider)
+    }
+
+    func closeAgentWorkspaceDetail() {
+        // 详情扫描在途时直接返回概览会让完成回调的选择器守卫提前 return，
+        // 扫描态永久卡在 scanning。先取消在途扫描，让其走取消分支正常解锁。
+        if agentWorkspaceDetailScanningProvider != nil {
+            activeAgentWorkspaceScanTask?.cancel()
+        }
+        agentWorkspaceSnapshot = agentWorkspaceSnapshot?.withoutActionCandidates()
+        selectedAgentWorkspaceProvider = nil
+        agentWorkspaceDetailScanningProvider = nil
+        selectedAgentWorkspaceCandidateIDs.removeAll(keepingCapacity: false)
+    }
+
+    func refreshAgentWorkspace(provider: AgentWorkspaceProvider) async {
+        guard !demoMode, !agentWorkspacePhase.isScanning else { return }
+        let scanID = UUID()
+        agentWorkspaceScanID = scanID
+        agentWorkspacePhase = .scanning
+        agentWorkspaceDetailScanningProvider = provider
+        agentWorkspaceDiagnostic = CNL10n.format("正在重新验证 %@ 的类别、活跃文件和可恢复候选…", String(describing: provider.displayName))
+        let previous = loadAgentWorkspaceObservation()
+        let request = AgentWorkspaceScannerRequest(
+            requestID: scanID.uuidString,
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
+            previousObservation: previous,
+            ruleCatalog: agentRuleCatalog,
+            providers: [provider],
+            detailProvider: provider
+        )
+        let client = agentWorkspaceScannerServiceClient
+        let scanTask = Task<AgentWorkspaceScannerResponse, Error> {
+            try await client.scanAgentWorkspace(request)
+        }
+        activeAgentWorkspaceScanTask = scanTask
+        do {
+            let response = try await withTaskCancellationHandler {
+                try await scanTask.value
+            } onCancel: {
+                scanTask.cancel()
+            }
+            guard response.requestID == scanID.uuidString,
+                  agentWorkspaceScanID == scanID,
+                  selectedAgentWorkspaceProvider == provider else {
+                // 详情扫描完成时用户已返回概览：结果丢弃，但扫描态必须解锁，
+                // 否则 isScanning 守卫会永久拒绝后续刷新。
+                if agentWorkspaceScanID == scanID {
+                    activeAgentWorkspaceScanTask = nil
+                    agentWorkspaceDetailScanningProvider = nil
+                    agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+                }
+                return
+            }
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspaceDetailScanningProvider = nil
+            let detail = response.result.snapshot
+            if let summarySnapshot = agentWorkspaceSnapshot {
+                agentWorkspaceSnapshot = summarySnapshot.mergingDetail(detail, for: provider)
+            } else {
+                agentWorkspaceSnapshot = detail
+            }
+            selectedAgentWorkspaceCandidateIDs.formIntersection(Set(detail.actionCandidates.map(\.id)))
+            agentWorkspaceDiagnostic = CNL10n.format("%@ 耗时 %@ 秒。", String(describing: detail.diagnostic), String(describing: String(format: "%.1f", response.elapsedSeconds)))
+            agentWorkspacePhase = .ready
+            await refreshAgentDependencyGraph()
+            scheduleAgentWorkspaceAllocatorRelief()
+        } catch is CancellationError {
+            guard agentWorkspaceScanID == scanID else { return }
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspaceDetailScanningProvider = nil
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            agentWorkspaceDiagnostic = CNL10n.format("%@ 详情扫描已取消；没有发布不完整结果。", String(describing: provider.displayName))
+        } catch {
+            guard agentWorkspaceScanID == scanID else { return }
+            activeAgentWorkspaceScanTask = nil
+            agentWorkspaceDetailScanningProvider = nil
+            let message = CNL10n.format("%@ 详情扫描没有完成：%@", String(describing: provider.displayName), String(describing: error.localizedDescription))
+            agentWorkspacePhase = .failed(message)
+            agentWorkspaceDiagnostic = message
+        }
+    }
+
+    func refreshCurrentAgentWorkspaceSurface() async {
+        if let provider = selectedAgentWorkspaceProvider {
+            await refreshAgentWorkspace(provider: provider)
+        } else {
+            await refreshAgentWorkspace()
+        }
+    }
+
+    func scheduleAgentWorkspaceAllocatorRelief() {
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(1))
+            _ = malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
+    func refreshAgentDependencyGraph() async {
+        guard !demoMode, !agentDependencyGraphIsRefreshing else { return }
+        agentDependencyGraphIsRefreshing = true
+        let builder = agentDependencyGraphBuilder
+        let workspace = agentWorkspaceSnapshot
+        let catalog = agentRuleCatalog
+        let models = localModelRuntimeSnapshot
+        let graph = await builder.build(
+            workspace: workspace,
+            catalog: catalog,
+            localModels: models
+        )
+        agentDependencyGraph = graph
+        agentDependencyGraphIsRefreshing = false
+    }
+
+    func checkForAgentRuleUpdates() async {
+        guard !demoMode, !agentWorkspaceState.ruleCatalogUpdateIsRunning else { return }
+        agentWorkspaceState.ruleCatalogUpdateIsRunning = true
+        defer { agentWorkspaceState.ruleCatalogUpdateIsRunning = false }
+        do {
+            let client = AgentRuleCatalogUpdateClient(store: agentRuleCatalogStore)
+            if let catalog = try await client.checkForUpdate(current: agentRuleCatalog) {
+                agentRuleCatalog = catalog
+                agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
+                agentRuleCatalogDiagnostic = CNL10n.format("已验证并安装在线规则 %@；识别目录和图标已刷新。", String(describing: catalog.revision))
+                closeAgentWorkspaceDetail()
+                agentWorkspaceSnapshot = nil
+                selectedAgentWorkspaceCandidateIDs.removeAll()
+                await refreshAgentWorkspace()
+            } else {
+                agentRuleCatalogDiagnostic = "当前已是最新签名识别规则。"
+            }
+        } catch {
+            // A failed download or signature check never changes the last good
+            // catalog, uninstall scope or locally cached application icons.
+            agentRuleCatalogDiagnostic = CNL10n.format("在线规则未更新：%@。继续保留最近通过的规则。", String(describing: error.localizedDescription))
+        }
+    }
+
+    func importAgentRuleCatalog(from url: URL) async {
+        do {
+            let catalog = try agentRuleCatalogStore.install(from: url)
+            agentRuleCatalog = catalog
+            agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
+            agentRuleCatalogDiagnostic = CNL10n.format("规则 %@ 的代码签名、签名者和内容边界均已通过校验。", String(describing: catalog.revision))
+            closeAgentWorkspaceDetail()
+            agentWorkspaceSnapshot = nil
+            selectedAgentWorkspaceCandidateIDs.removeAll()
+            await refreshAgentWorkspace()
+        } catch {
+            agentRuleCatalogDiagnostic = CNL10n.format("规则没有导入：%@", String(describing: error.localizedDescription))
+        }
+    }
+
+    func resetAgentRuleCatalog() async {
+        do {
+            try agentRuleCatalogStore.reset()
+            agentRuleCatalog = .builtIn
+            agentRuleCatalogSource = .builtIn
+            agentRuleCatalogDiagnostic = "已恢复随 App 发布并经过测试的内置规则。"
+            closeAgentWorkspaceDetail()
+            agentWorkspaceSnapshot = nil
+            selectedAgentWorkspaceCandidateIDs.removeAll()
+            await refreshAgentWorkspace()
+        } catch {
+            agentRuleCatalogDiagnostic = CNL10n.format("未能恢复内置规则：%@", String(describing: error.localizedDescription))
+        }
+    }
+
+    func setAgentWorkspaceCandidate(_ id: String, selected: Bool) {
+        guard agentWorkspaceSnapshot?.actionCandidates.contains(where: { $0.id == id }) == true else {
+            selectedAgentWorkspaceCandidateIDs.remove(id)
+            return
+        }
+        if selected {
+            selectedAgentWorkspaceCandidateIDs.insert(id)
+        } else {
+            selectedAgentWorkspaceCandidateIDs.remove(id)
+        }
+    }
+
+    func setAgentWorkspaceCandidates(
+        _ candidates: [AgentWorkspaceActionCandidate],
+        selected: Bool
+    ) {
+        let ids = Set(candidates.map(\.id))
+        if selected {
+            selectedAgentWorkspaceCandidateIDs.formUnion(ids)
+        } else {
+            selectedAgentWorkspaceCandidateIDs.subtract(ids)
+        }
+    }
+
+    func createAgentWorkspaceRecovery() async {
+        guard !demoMode, !agentWorkspaceRecoveryPhase.isBusy else { return }
+        guard agentWorkspaceSnapshot?.isComplete == true else {
+            agentWorkspaceRecoveryMessage = "本次扫描或活跃文件确认不完整，不能执行安全处置。"
+            agentWorkspaceRecoveryMessageIsWarning = true
+            return
+        }
+        let candidates = selectedAgentWorkspaceCandidates
+        guard !candidates.isEmpty else {
+            agentWorkspaceRecoveryMessage = "请先选择至少一个满足静置门槛的可处置文件。"
+            agentWorkspaceRecoveryMessageIsWarning = true
+            return
+        }
+        agentWorkspaceRecoveryPhase = .creatingBackup
+        agentWorkspaceRecoveryMessage = "正在创建并校验本机压缩备份；完成前不会移动原文件。"
+        agentWorkspaceRecoveryMessageIsWarning = false
+        do {
+            let result = try await agentWorkspaceRecoveryService.createRecovery(candidates: candidates)
+            selectedAgentWorkspaceCandidateIDs.subtract(candidates.map(\.id))
+            loadAgentWorkspaceRecoveryRecords()
+            let delta = result.record.apfsDeltaBytes ?? 0
+            let deltaText: String
+            if delta > 0 {
+                deltaText = CNL10n.format("APFS 可用空间实测增加 %@。", String(describing: CleanNestFormatting.bytes(delta)))
+            } else if delta < 0 {
+                deltaText = CNL10n.format("APFS 可用空间实测减少 %@；压缩备份当前大于释放收益。", String(describing: CleanNestFormatting.bytes(-delta)))
+            } else {
+                deltaText = "APFS 可用空间实测没有可确认变化。"
+            }
+            agentWorkspaceRecoveryMessage = CNL10n.format("已处理 %@ 个文件，Agent 目录减少 %@；%@ 可随时从本页恢复。", String(describing: result.record.items.count), String(describing: CleanNestFormatting.bytes(result.record.originalAllocatedBytes)), String(describing: deltaText))
+            agentWorkspaceRecoveryMessageIsWarning = delta <= 0
+            addActivity(
+                title: "Agent 安全处置",
+                detail: CNL10n.format("压缩备份已校验并保存在本机恢复区；%@", String(describing: deltaText)),
+                outcome: result.record.pendingOriginalBytes == 0 ? .success : .partial,
+                affectedItems: result.record.items.count,
+                bytes: max(0, delta),
+                category: .cleanup
+            )
+            agentWorkspaceRecoveryPhase = .idle
+            await refreshCurrentAgentWorkspaceSurface()
+            refreshDiskCapacity()
+        } catch {
+            let message = error.localizedDescription
+            agentWorkspaceRecoveryPhase = .failed(message)
+            agentWorkspaceRecoveryMessage = message
+            agentWorkspaceRecoveryMessageIsWarning = true
+            addActivity(
+                title: "Agent 安全处置",
+                detail: CNL10n.format("没有完成：%@", String(describing: message)),
+                outcome: .failed,
+                affectedItems: candidates.count,
+                category: .cleanup
+            )
+        }
+    }
+
+    func restoreAgentWorkspaceRecovery(_ record: AgentWorkspaceRecoveryRecord) async {
+        guard !demoMode, !agentWorkspaceRecoveryPhase.isBusy, record.status != .restored else { return }
+        agentWorkspaceRecoveryPhase = .restoring(record.id)
+        agentWorkspaceRecoveryMessage = "正在核对原位置；如果 Agent 已新建同名文件，恢复会停止而不会覆盖。"
+        agentWorkspaceRecoveryMessageIsWarning = false
+        do {
+            let result = try await agentWorkspaceRecoveryService.restore(operationID: record.id)
+            loadAgentWorkspaceRecoveryRecords()
+            agentWorkspaceRecoveryMessage = CNL10n.format("已恢复 %@ 个文件；压缩备份仍保留在本机恢复区。", String(describing: result.record.items.count))
+            agentWorkspaceRecoveryMessageIsWarning = false
+            addActivity(
+                title: "恢复 Agent 文件",
+                detail: "已从校验过的本机备份恢复；未覆盖 Agent 后来生成的文件。",
+                outcome: .success,
+                affectedItems: result.record.items.count,
+                category: .other
+            )
+            agentWorkspaceRecoveryPhase = .idle
+            await refreshCurrentAgentWorkspaceSurface()
+            refreshDiskCapacity()
+        } catch {
+            let message = error.localizedDescription
+            agentWorkspaceRecoveryPhase = .failed(message)
+            agentWorkspaceRecoveryMessage = message
+            agentWorkspaceRecoveryMessageIsWarning = true
+            addActivity(
+                title: "恢复 Agent 文件",
+                detail: CNL10n.format("没有完成：%@", String(describing: message)),
+                outcome: .failed,
+                affectedItems: record.items.count,
+                category: .other
+            )
+        }
+    }
+
+    func openAgentWorkspaceRecoveryFolder() {
+        let url = CleanNestDataPaths.agentWorkspaceRecoveryDirectory()
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func loadAgentWorkspaceRecoveryRecords() {
+        guard !demoMode else {
+            agentWorkspaceRecoveryRecords = []
+            hasLoadedAgentWorkspaceRecoveryRecords = true
+            return
+        }
+        do {
+            agentWorkspaceRecoveryRecords = try agentWorkspaceRecoveryService.listRecords()
+        } catch {
+            agentWorkspaceRecoveryRecords = []
+            lastTechnicalDetail = CNL10n.format("Agent 恢复记录无法读取：%@", String(describing: error.localizedDescription))
+        }
+        hasLoadedAgentWorkspaceRecoveryRecords = true
+    }
+
+    func ensureAgentWorkspaceRecoveryRecordsLoaded() {
+        guard !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+        loadAgentWorkspaceRecoveryRecords()
+    }
+
+    func setNativeGitRepository(_ url: URL?) async {
+        nativeGitRepository = url?.standardizedFileURL
+        await refreshNativeDeveloperStorage()
+    }
+
+    func refreshNativeDeveloperStorage() async {
+        guard !demoMode, !nativeDeveloperStorageIsRefreshing else { return }
+        nativeDeveloperStorageIsRefreshing = true
+        let repository = nativeGitRepository
+        nativeDeveloperStorageSnapshot = await nativeDeveloperStorageInspector.inspect(
+            gitRepository: repository
+        )
+        nativeDeveloperStorageIsRefreshing = false
+    }
+
+    func runNativeDeveloperStorageCleanup(_ requestedTool: NativeDeveloperStorageTool) async {
+        guard !demoMode,
+              nativeDeveloperStorageActionTool == nil,
+              [.gitWorktree, .huggingFace].contains(requestedTool) else { return }
+        nativeDeveloperStorageActionTool = requestedTool
+        nativeDeveloperStorageMessage = "正在重新生成原生 dry-run，执行范围不会沿用过期预览。"
+        nativeDeveloperStorageMessageIsWarning = false
+
+        let refreshed = await nativeDeveloperStorageInspector.inspect(gitRepository: nativeGitRepository)
+        nativeDeveloperStorageSnapshot = refreshed
+        guard let entry = refreshed.entries.first(where: { $0.tool == requestedTool }),
+              entry.state == .ready,
+              entry.supportsNativeCleanup,
+              let executablePath = entry.executablePath else {
+            nativeDeveloperStorageActionTool = nil
+            nativeDeveloperStorageMessage = "原生预演已变化或不再可用，没有执行清理。"
+            nativeDeveloperStorageMessageIsWarning = true
+            return
+        }
+
+        let arguments: [String]
+        switch requestedTool {
+        case .gitWorktree:
+            guard let scope = entry.scopePath else {
+                nativeDeveloperStorageActionTool = nil
+                nativeDeveloperStorageMessage = "Git 仓库范围已经丢失，没有执行 prune。"
+                nativeDeveloperStorageMessageIsWarning = true
+                return
+            }
+            arguments = ["-C", scope, "worktree", "prune", "--verbose"]
+        case .huggingFace:
+            arguments = ["cache", "prune", "--yes"]
+        case .docker, .npm, .pip:
+            nativeDeveloperStorageActionTool = nil
+            return
+        }
+
+        let before = diskFreeSpaceBytes()
+        do {
+            let result = try await commandRunner.run(
+                executable: URL(fileURLWithPath: executablePath),
+                arguments: arguments,
+                environment: requestedTool == .huggingFace ? [
+                    "HF_HUB_OFFLINE": "1",
+                    "HF_HUB_DISABLE_TELEMETRY": "1",
+                    "DO_NOT_TRACK": "1"
+                ] : [:],
+                timeout: requestedTool == .huggingFace ? 120 : 20
+            )
+            guard result.exitCode == 0 else {
+                throw CommandRunnerError.nonZeroExit(result)
+            }
+            let after = diskFreeSpaceBytes()
+            let delta = max(0, after - before)
+            nativeDeveloperStorageMessage = CNL10n.format("%@ 原生清理已完成；APFS 可用空间实测增加 %@。", String(describing: requestedTool.displayName), String(describing: CleanNestFormatting.bytes(delta)))
+            nativeDeveloperStorageMessageIsWarning = false
+            addActivity(
+                title: CNL10n.format("%@ 原生清理", String(describing: requestedTool.displayName)),
+                detail: CNL10n.format("执行前重新通过官方 dry-run；APFS 前后实测增加 %@。", String(describing: CleanNestFormatting.bytes(delta))),
+                outcome: .success,
+                affectedItems: 1,
+                bytes: delta,
+                category: .cleanup
+            )
+            nativeDeveloperStorageSnapshot = await nativeDeveloperStorageInspector.inspect(
+                gitRepository: nativeGitRepository
+            )
+            refreshDiskCapacity()
+        } catch {
+            let message = error.localizedDescription
+            nativeDeveloperStorageMessage = CNL10n.format("%@ 没有完成：%@", String(describing: requestedTool.displayName), String(describing: message))
+            nativeDeveloperStorageMessageIsWarning = true
+            addActivity(
+                title: CNL10n.format("%@ 原生清理", String(describing: requestedTool.displayName)),
+                detail: CNL10n.format("没有完成：%@", String(describing: message)),
+                outcome: .failed,
+                category: .cleanup
+            )
+        }
+        nativeDeveloperStorageActionTool = nil
+    }
+
+    func startAgentWorkspaceMonitoring() {
+        guard !demoMode, applicationIsActive,
+              selection == .agentWorkspace,
+              activeLifecyclePage == .agentWorkspace else { return }
+        agentWorkspaceMonitorTask?.cancel()
+        agentWorkspaceMonitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(300))
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled,
+                      self.applicationIsActive,
+                      self.selection == .agentWorkspace,
+                      self.activeLifecyclePage == .agentWorkspace else { return }
+                await self.refreshCurrentAgentWorkspaceSurface()
+            }
+        }
+    }
+
+    func loadAgentWorkspaceObservation() -> AgentWorkspaceObservation? {
+        let url = CleanNestDataPaths.agentWorkspaceObservation()
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(AgentWorkspaceObservation.self, from: data)
+    }
+
+    func loadAgentWorkspaceSummary() {
+        do {
+            agentWorkspaceSummary = try AgentWorkspaceSummaryPersistence.load(
+                from: CleanNestDataPaths.agentWorkspaceSummary()
+            )
+        } catch {
+            agentWorkspaceSummary = nil
+            lastTechnicalDetail = CNL10n.format("Agent 聚合摘要无法读取；文件级扫描尚未运行：%@", String(describing: error.localizedDescription))
+        }
+    }
+
+    func saveAgentWorkspaceSummary(_ summary: AgentWorkspaceSummary) {
+        guard !demoMode else { return }
+        do {
+            try AgentWorkspaceSummaryPersistence.save(
+                summary,
+                to: CleanNestDataPaths.agentWorkspaceSummary()
+            )
+            agentWorkspaceSummary = summary
+        } catch {
+            lastTechnicalDetail = CNL10n.format("Agent 聚合摘要未能保存：%@", String(describing: error.localizedDescription))
+        }
+    }
+
+    func saveAgentWorkspaceObservation(_ observation: AgentWorkspaceObservation) {
+        guard !demoMode else { return }
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(observation)
+            let url = CleanNestDataPaths.agentWorkspaceObservation()
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: url, options: .atomic)
+        } catch {
+            lastTechnicalDetail = CNL10n.format("Agent 工作区基线未能保存：%@", String(describing: error.localizedDescription))
+        }
+    }
+}

@@ -175,10 +175,13 @@ struct ApplicationsView: View {
     @ViewBuilder
     private var applicationDetail: some View {
         if let application = store.selectedApplication {
+            let isRunning = store.applicationIsRunning(application)
+            let removalRequirement = store.applicationRemovalRequirement(for: application)
+            let needsAdminAuth = removalRequirement == .administratorAuthentication
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .center, spacing: 16) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: application.url.path))
+                        Image(nsImage: ApplicationIconCache.icon(forPath: application.url.path))
                             .resizable()
                             .interpolation(.high)
                             .frame(width: 68, height: 68)
@@ -186,7 +189,7 @@ struct ApplicationsView: View {
                             HStack(spacing: 8) {
                                 Text(application.name)
                                     .font(.system(size: 25, weight: .semibold, design: .rounded))
-                                if store.applicationIsRunning(application) {
+                                if isRunning {
                                     StatusPill(text: "正在运行", symbol: "play.fill", style: .warning)
                                 }
                             }
@@ -205,7 +208,7 @@ struct ApplicationsView: View {
                         }
                     }
 
-                    if store.applicationIsRunning(application) {
+                    if isRunning {
                         InlineBanner(
                             title: CNL10n.format("请先退出 %@", String(describing: application.name)),
                             detail: "CleanNest 不会静默强制结束正在运行的 App。",
@@ -216,13 +219,13 @@ struct ApplicationsView: View {
                         }
                     }
 
-                    if requiresAdministratorAuthentication {
+                    if needsAdminAuth {
                         InlineBanner(
                             title: "需要管理员认证",
                             detail: "此 App 不是当前账户所有。确认卸载后，macOS 会用原生窗口完成认证；CleanNest 不会看到、读取或保存你的密码。",
                             kind: .info
                         )
-                    } else if selectedRemovalRequirement == nil {
+                    } else if removalRequirement == nil {
                         InlineBanner(
                             title: "App 状态已经变化",
                             detail: "当前路径无法通过安全校验。请重新扫描；CleanNest 不会对未知目标尝试卸载。",
@@ -275,8 +278,8 @@ struct ApplicationsView: View {
                                     session: store.applicationUninstallSession?.applicationID == application.id
                                         ? store.applicationUninstallSession
                                         : nil,
-                                    applicationIsRunning: store.applicationIsRunning(application),
-                                    requiresAuthentication: requiresAdministratorAuthentication
+                                    applicationIsRunning: isRunning,
+                                    requiresAuthentication: needsAdminAuth
                                 )
                             }
                         }
@@ -300,14 +303,14 @@ struct ApplicationsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.format("预计处理 %d 项", 1 + (includeLeftovers ? selectedRelatedCount : 0)))
                             .font(.subheadline.weight(.semibold))
-                        Text(CNL10n.string(requiresAdministratorAuthentication ? "先由 macOS 完成管理员认证，再移到废纸篓" : "全部移到废纸篓"))
+                        Text(CNL10n.string(needsAdminAuth ? "先由 macOS 完成管理员认证，再移到废纸篓" : "全部移到废纸篓"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button(
                         CNL10n.format(
-                            requiresAdministratorAuthentication ? "认证并卸载 %@" : "卸载 %@",
+                            needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
                             application.name
                         ),
                         role: .destructive
@@ -317,9 +320,9 @@ struct ApplicationsView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(CNTheme.danger)
                     .disabled(
-                        store.applicationIsRunning(application)
+                        isRunning
                             || store.isWorking
-                            || selectedRemovalRequirement == nil
+                            || removalRequirement == nil
                             || store.selectedApplicationDependencyGraph?.applicationID != application.id
                     )
                 }
@@ -353,7 +356,7 @@ private struct ApplicationListRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: application.url.path))
+            Image(nsImage: ApplicationIconCache.icon(forPath: application.url.path))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 34, height: 34)
@@ -873,10 +876,7 @@ private struct ApplicationUninstallResultCard: View {
 }
 
 private func displayPath(_ path: String) -> String {
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    if path == home { return "~" }
-    if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-    return path
+    CleanNestDisplayPath.abbreviatingCurrentHome(path)
 }
 
 private extension String {

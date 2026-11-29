@@ -848,15 +848,15 @@ private struct DiskDecisionCenter: View {
     @State private var filter: DiskDecisionFilter = .all
     @State private var selectedID: String?
 
-    private var items: [DiskDecisionItem] {
+    private func makeItems() -> [DiskDecisionItem] {
         report.entries.compactMap { entry in
             guard let evidence = store.diskEvidence(for: entry) else { return nil }
             return DiskDecisionItem(entry: entry, evidence: evidence)
         }
     }
 
-    private var filteredItems: [DiskDecisionItem] {
-        items.filter { item in
+    private func filteredItems(from allItems: [DiskDecisionItem]) -> [DiskDecisionItem] {
+        allItems.filter { item in
             let manual = store.manualDiskDecision(for: item.evidence)
             switch filter {
             case .all:
@@ -877,15 +877,21 @@ private struct DiskDecisionCenter: View {
         }
     }
 
-    private var selectedItem: DiskDecisionItem? {
-        if let selectedID, let item = items.first(where: { $0.id == selectedID }) {
+    private func resolveSelectedItem(
+        in allItems: [DiskDecisionItem],
+        filtered: [DiskDecisionItem]
+    ) -> DiskDecisionItem? {
+        if let selectedID, let item = allItems.first(where: { $0.id == selectedID }) {
             return item
         }
-        return filteredItems.first ?? items.first
+        return filtered.first ?? allItems.first
     }
 
     var body: some View {
-        SurfaceCard(
+        let allItems = makeItems()
+        let visibleItems = filteredItems(from: allItems)
+        let currentSelectedItem = resolveSelectedItem(in: allItems, filtered: visibleItems)
+        return SurfaceCard(
             title: "清理决策中心",
             symbol: "scope",
             prominence: .prominent,
@@ -907,26 +913,27 @@ private struct DiskDecisionCenter: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 16) {
-                        decisionList
+                        decisionList(filtered: visibleItems, selected: currentSelectedItem)
                             .frame(width: 300)
-                        if let selectedItem {
-                            decisionDetail(selectedItem)
+                        if let currentSelectedItem {
+                            decisionDetail(currentSelectedItem)
                                 .frame(width: 540, alignment: .topLeading)
                         }
                     }
                     VStack(alignment: .leading, spacing: 14) {
-                        decisionList
-                        if let selectedItem { decisionDetail(selectedItem) }
+                        decisionList(filtered: visibleItems, selected: currentSelectedItem)
+                        if let currentSelectedItem { decisionDetail(currentSelectedItem) }
                     }
                 }
             }
         }
         .onAppear {
-            if selectedID == nil { selectedID = filteredItems.first?.id ?? items.first?.id }
+            if selectedID == nil { selectedID = visibleItems.first?.id ?? allItems.first?.id }
         }
         .onChange(of: filter) {
-            if let selectedID, filteredItems.contains(where: { $0.id == selectedID }) { return }
-            selectedID = filteredItems.first?.id
+            let refreshed = filteredItems(from: makeItems())
+            if let selectedID, refreshed.contains(where: { $0.id == selectedID }) { return }
+            selectedID = refreshed.first?.id
         }
     }
 
@@ -946,17 +953,20 @@ private struct DiskDecisionCenter: View {
         .pickerStyle(.segmented)
     }
 
-    private var decisionList: some View {
+    private func decisionList(
+        filtered: [DiskDecisionItem],
+        selected: DiskDecisionItem?
+    ) -> some View {
         LazyVStack(spacing: 0) {
-            if filteredItems.isEmpty {
+            if filtered.isEmpty {
                 Text("这个筛选下没有项目。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
-                    decisionRow(item)
-                    if index < filteredItems.count - 1 { Divider().padding(.leading, 40) }
+                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, item in
+                    decisionRow(item, isSelected: selected?.id == item.id)
+                    if index < filtered.count - 1 { Divider().padding(.leading, 40) }
                 }
             }
         }
@@ -967,10 +977,9 @@ private struct DiskDecisionCenter: View {
         )
     }
 
-    private func decisionRow(_ item: DiskDecisionItem) -> some View {
+    private func decisionRow(_ item: DiskDecisionItem, isSelected selected: Bool) -> some View {
         let decision = item.evidence.cleanupDecision
         let manual = store.manualDiskDecision(for: item.evidence)
-        let selected = selectedItem?.id == item.id
         return Button {
             selectedID = item.id
         } label: {
@@ -1472,21 +1481,19 @@ private struct DiskPerspectiveLedgerPanel: View {
     @Binding var perspective: DiskLedgerPerspective
     @State private var expandedRowID: String?
 
-    private var ledger: DiskPerspectiveLedger {
+    private func makeLedger() -> DiskPerspectiveLedger {
         DiskPerspectiveBuilder.make(
             report: report,
             evidenceReport: evidenceReport,
             perspective: perspective,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            homeDirectory: URL(fileURLWithPath: CleanNestDisplayPath.currentHomePath, isDirectory: true)
         )
     }
 
-    private var maximumBytes: Int64 {
-        max(ledger.rows.map(\.bytes).max() ?? 0, 1)
-    }
-
     var body: some View {
-        SurfaceCard {
+        let currentLedger = makeLedger()
+        let maxRowBytes = max(currentLedger.rows.map(\.bytes).max() ?? 0, 1)
+        return SurfaceCard {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 14) {
@@ -1508,27 +1515,27 @@ private struct DiskPerspectiveLedgerPanel: View {
                 HStack(spacing: 8) {
                     StatusPill(
                         text: perspective == .directory
-                            ? CNL10n.format("本次扫描 %@ 项", String(describing: ledger.rows.count))
-                            : CNL10n.format("本次扫描 %@ 组", String(describing: ledger.rows.count)),
+                            ? CNL10n.format("本次扫描 %@ 项", String(describing: currentLedger.rows.count))
+                            : CNL10n.format("本次扫描 %@ 组", String(describing: currentLedger.rows.count)),
                         symbol: "list.bullet.rectangle",
                         style: .neutral
                     )
                     StatusPill(
-                        text: CNL10n.format("已计入 %@", String(describing: CleanNestFormatting.bytes(ledger.accountedBytes))),
-                        symbol: ledger.accountedBytes == ledger.reportBytes ? "equal.circle" : "exclamationmark.triangle",
-                        style: ledger.accountedBytes == ledger.reportBytes ? .success : .warning
+                        text: CNL10n.format("已计入 %@", String(describing: CleanNestFormatting.bytes(currentLedger.accountedBytes))),
+                        symbol: currentLedger.accountedBytes == currentLedger.reportBytes ? "equal.circle" : "exclamationmark.triangle",
+                        style: currentLedger.accountedBytes == currentLedger.reportBytes ? .success : .warning
                     )
-                    if ledger.containsPartialCoverage {
+                    if currentLedger.containsPartialCoverage {
                         StatusPill(text: "含部分/未知结果", symbol: "exclamationmark.triangle", style: .warning)
                     }
                     Spacer(minLength: 0)
                 }
 
-                if perspective == .application, ledger.unresolvedBytes > 0 {
+                if perspective == .application, currentLedger.unresolvedBytes > 0 {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "questionmark.circle")
                             .foregroundStyle(CNTheme.warning)
-                        Text(CNL10n.format("有 %@ 无法从当前层级确认所属软件。展开“归属待确认”并继续进入目录后，CleanNest 才会按 App 路径重新归类。", CleanNestFormatting.bytes(ledger.unresolvedBytes)))
+                        Text(CNL10n.format("有 %@ 无法从当前层级确认所属软件。展开“归属待确认”并继续进入目录后，CleanNest 才会按 App 路径重新归类。", CleanNestFormatting.bytes(currentLedger.unresolvedBytes)))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1538,7 +1545,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                     .background(CNTheme.warning.opacity(0.075), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
-                if ledger.rows.isEmpty {
+                if currentLedger.rows.isEmpty {
                     Text("这个位置没有可显示的内容，或当前权限不足。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -1546,19 +1553,19 @@ private struct DiskPerspectiveLedgerPanel: View {
                 } else {
                     ledgerColumnHeader
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(ledger.rows.enumerated()), id: \.element.id) { index, row in
+                        ForEach(Array(currentLedger.rows.enumerated()), id: \.element.id) { index, row in
                             DiskLedgerListRow(
                                 row: row,
                                 perspective: perspective,
-                                maximumBytes: maximumBytes,
-                                totalBytes: ledger.accountedBytes,
+                                maximumBytes: maxRowBytes,
+                                totalBytes: currentLedger.accountedBytes,
                                 isExpanded: expandedRowID == row.id
                             ) {
                                 withAnimation(.easeInOut(duration: 0.18)) {
                                     expandedRowID = expandedRowID == row.id ? nil : row.id
                                 }
                             }
-                            if index < ledger.rows.count - 1 {
+                            if index < currentLedger.rows.count - 1 {
                                 Divider().padding(.leading, 48)
                             }
                         }
@@ -1659,22 +1666,19 @@ private struct DiskLedgerListRow: View {
         guard perspective == .application,
               let identifier = row.ownerIdentifier,
               identifier.contains(".") else { return nil }
-        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
-    }
-
-    private var displayTitle: String {
-        guard let url = resolvedApplicationURL else { return row.title }
-        return url.deletingPathExtension().lastPathComponent
+        return ApplicationIconCache.applicationURL(forBundleIdentifier: identifier)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let appURL = resolvedApplicationURL
+        let titleText = appURL?.deletingPathExtension().lastPathComponent ?? row.title
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                ledgerIcon
+                ledgerIcon(appURL: appURL)
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 7) {
-                        Text(displayTitle)
+                        Text(titleText)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                         if row.members.count > 1 {
@@ -1737,13 +1741,13 @@ private struct DiskLedgerListRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(CNL10n.format("%@，占用 %@，%@，%@", displayTitle, CleanNestFormatting.bytes(row.bytes), evidenceText, coverageText))
+        .accessibilityLabel(CNL10n.format("%@，占用 %@，%@，%@", titleText, CleanNestFormatting.bytes(row.bytes), evidenceText, coverageText))
     }
 
     @ViewBuilder
-    private var ledgerIcon: some View {
-        if let url = resolvedApplicationURL {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+    private func ledgerIcon(appURL: URL?) -> some View {
+        if let url = appURL {
+            Image(nsImage: ApplicationIconCache.icon(forPath: url.path))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 32, height: 32)
@@ -1921,303 +1925,6 @@ private struct DiskLedgerListRow: View {
         case .logsAndDiagnostics: return "doc.text.magnifyingglass"
         case .systemAndShared: return "gearshape.2.fill"
         case .unknown, nil: return "questionmark.folder.fill"
-        }
-    }
-}
-
-private struct DiskEntryRow: View {
-    @EnvironmentObject private var store: AppStore
-    let entry: DiskEntry
-    let maximumBytes: Int64
-
-    private var fraction: Double {
-        guard maximumBytes > 0 else { return 0 }
-        return max(0.015, Double(entry.bytes) / Double(maximumBytes))
-    }
-
-    private var aiAdvice: DiskAIAdvice? { store.diskAIAdvice(for: entry) }
-    private var childContext: DiskAIChildContext? { store.diskAIChildContext(for: entry) }
-    private var evidence: DiskEvidenceEntry? { store.diskEvidence(for: entry) }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: entry.isDirectory ? "folder.fill" : "doc.fill")
-                .foregroundStyle(entry.isDirectory ? CNTheme.accent : .secondary)
-                .frame(width: 28, height: 28)
-                .background((entry.isDirectory ? CNTheme.accent : Color.secondary).opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(entry.name)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                    Spacer()
-                    Text(CleanNestFormatting.bytes(entry.bytes))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedMetric()
-                }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.11))
-                        Capsule().fill(CNTheme.accent.opacity(0.72))
-                            .frame(width: proxy.size.width * fraction)
-                    }
-                }
-                .frame(height: 5)
-                Text(entry.url.path)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let traversal = entry.traversal,
-                   !traversal.isCompleteWithinFileSystem {
-                    HStack(spacing: 7) {
-                        StatusPill(
-                            text: traversal.reachedEntryLimit ? "容量为部分结果" : "存在不可读项目",
-                            symbol: "exclamationmark.triangle",
-                            style: .warning
-                        )
-                        Text(traversalDetail(traversal))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } else if entry.traversal == nil {
-                    StatusPill(text: "旧索引完整度未知", symbol: "questionmark.circle", style: .warning)
-                }
-                if let childContext, !childContext.entries.isEmpty {
-                    Text(childSummary(childContext))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let evidence {
-                    HStack(spacing: 7) {
-                        StatusPill(
-                            text: evidenceCategoryLabel(evidence.category),
-                            symbol: "checkmark.seal",
-                            style: .neutral
-                        )
-                        StatusPill(
-                            text: boundaryLabel(evidence.cleanupBoundary),
-                            symbol: evidence.cleanupBoundary == .reviewable ? "eye" : "lock.shield",
-                            style: boundaryStyle(evidence.cleanupBoundary)
-                        )
-                        if let growth = evidence.growthBytes, growth != 0 {
-                            Text(growth > 0
-                                ? CNL10n.format("较上次 +%@", String(describing: CleanNestFormatting.bytes(growth)))
-                                : CNL10n.format("较上次 −%@", String(describing: CleanNestFormatting.bytes(abs(growth)))))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(growth > 0 ? CNTheme.warning : CNTheme.success)
-                        }
-                    }
-                    Text(CNL10n.string(evidence.purpose))
-                        .font(.caption.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(CNL10n.format("来源：%@", CNL10n.string(evidence.provenance)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(CNL10n.format("可恢复性：%@", CNL10n.string(evidence.regeneration)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(evidenceSummary(evidence))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let aiAdvice {
-                    HStack(spacing: 7) {
-                        StatusPill(text: categoryLabel(aiAdvice.category), symbol: "sparkles", style: .neutral)
-                        StatusPill(
-                            text: verdictLabel(aiAdvice),
-                            symbol: verdictSymbol(aiAdvice),
-                            style: verdictStyle(aiAdvice)
-                        )
-                        Text(CNL10n.format("AI 优先 %@", aiAdvice.priority))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(aiAdvice.explanation)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(safeHandlingText(aiAdvice))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(safeHandlingColor(aiAdvice))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if entry.isDirectory {
-                Button {
-                    Task { await store.analyze(entry.url) }
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .buttonStyle(.borderless)
-                .disabled(store.diskAIPhase.isBusy || store.isWorking)
-                .help("进入并分析")
-            } else {
-                Button {
-                    store.revealInFinder(entry.url)
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                .buttonStyle(.borderless)
-                .help("在 Finder 中显示")
-            }
-        }
-        .padding(.vertical, 10)
-        .contextMenu {
-            Button("在 Finder 中显示") { store.revealInFinder(entry.url) }
-            if entry.isDirectory {
-                Button("分析此文件夹") { Task { await store.analyze(entry.url) } }
-                    .disabled(store.diskAIPhase.isBusy || store.isWorking)
-            }
-        }
-    }
-
-    private func traversalDetail(_ traversal: FileTreeTraversalEvidence) -> String {
-        var parts: [String] = []
-        if traversal.reachedEntryLimit, let limit = traversal.entryLimit {
-            parts.append(CNL10n.format("到达 %@ 项上限", String(describing: limit)))
-        }
-        if traversal.unreadableEntryCount > 0 {
-            parts.append(CNL10n.format("%@ 项不可读", String(describing: traversal.unreadableEntryCount)))
-        }
-        if traversal.crossVolumeEntryCount > 0 {
-            parts.append(CNL10n.format("%@ 个其他卷入口已跳过", String(describing: traversal.crossVolumeEntryCount)))
-        }
-        return parts.isEmpty ? "本次文件遍历没有形成完整证据" : parts.joined(separator: " · ")
-    }
-
-    private func evidenceCategoryLabel(_ category: DiskAIContentCategory) -> String {
-        switch category {
-        case .cache: return "下载/运行缓存"
-        case .logs: return "日志"
-        case .developerArtifacts: return "开发产物"
-        case .packageManagerData: return "包管理器数据"
-        case .appSandboxData: return "应用沙盒"
-        case .appSupportData: return "应用支持数据"
-        case .cloudDocuments: return "云端同步文件"
-        case .userContent: return "用户内容"
-        case .systemData: return "系统数据"
-        case .installerOrArchive: return "安装包/归档"
-        case .unknown: return "用途未知"
-        }
-    }
-
-    private func boundaryLabel(_ boundary: DiskAICleanupBoundary) -> String {
-        switch boundary {
-        case .reviewable: return "可逐项复核"
-        case .inspectOnly: return "只可继续查看"
-        case .protected: return "受保护"
-        }
-    }
-
-    private func boundaryStyle(_ boundary: DiskAICleanupBoundary) -> StatusPill.Style {
-        switch boundary {
-        case .reviewable: return .warning
-        case .inspectOnly: return .neutral
-        case .protected: return .danger
-        }
-    }
-
-    private func evidenceSummary(_ evidence: DiskEvidenceEntry) -> String {
-        let types = evidence.typeDistribution.prefix(3).map {
-            "\(fileKindLabel($0.kind)) \(CleanNestFormatting.bytes($0.allocatedBytes))"
-        }.joined(separator: " · ")
-        let observed = evidence.observedFileCount > 0
-            ? CNL10n.format("已抽样 %@ 个文件", String(describing: evidence.observedFileCount)) + (evidence.scanWasLimited ? "（达到安全上限）" : "")
-            : "未发现可统计文件"
-        return types.isEmpty ? observed : "\(observed) · \(types)"
-    }
-
-    private func fileKindLabel(_ kind: DiskEvidenceFileKind) -> String {
-        switch kind {
-        case .image: return "图片"
-        case .video: return "视频"
-        case .audio: return "音频"
-        case .document: return "文档"
-        case .archive: return "归档"
-        case .installer: return "安装包"
-        case .sourceCode: return "源码"
-        case .database: return "数据库"
-        case .log: return "日志"
-        case .other: return "其他"
-        }
-    }
-
-    private func childSummary(_ context: DiskAIChildContext) -> String {
-        let highlights = context.entries.prefix(3).map {
-            "\($0.name) \(CleanNestFormatting.bytes($0.bytes))"
-        }.joined(separator: "、")
-        let suffix = context.totalEntryCount > context.entries.count
-            ? CNL10n.format("等 %@ 项", String(describing: context.totalEntryCount))
-            : ""
-        return CNL10n.format("实际主要构成：%@%@", String(describing: highlights), String(describing: suffix))
-    }
-
-    private func categoryLabel(_ category: DiskAIContentCategory) -> String {
-        switch category {
-        case .cache: return "缓存"
-        case .logs: return "日志"
-        case .developerArtifacts: return "开发产物"
-        case .packageManagerData: return "包管理器数据"
-        case .appSandboxData: return "应用沙盒数据"
-        case .appSupportData: return "应用支持数据"
-        case .cloudDocuments: return "云端同步文件"
-        case .userContent: return "用户内容"
-        case .systemData: return "系统与应用数据"
-        case .installerOrArchive: return "安装包或归档"
-        case .unknown: return "用途待确认"
-        }
-    }
-
-    private func verdictLabel(_ advice: DiskAIAdvice) -> String {
-        switch advice.verdict {
-        case .likelyReclaimable: return "低风险候选"
-        case .review: return advice.risk == .high ? "高风险·先下钻" : "需要逐项确认"
-        case .keep: return "建议保留"
-        }
-    }
-
-    private func verdictSymbol(_ advice: DiskAIAdvice) -> String {
-        switch advice.verdict {
-        case .likelyReclaimable: return "checkmark.shield"
-        case .review: return "eye"
-        case .keep: return "lock.shield"
-        }
-    }
-
-    private func verdictStyle(_ advice: DiskAIAdvice) -> StatusPill.Style {
-        switch advice.verdict {
-        case .likelyReclaimable: return .success
-        case .review: return advice.risk == .high ? .danger : .warning
-        case .keep: return .danger
-        }
-    }
-
-    private func safeHandlingText(_ advice: DiskAIAdvice) -> String {
-        switch advice.suggestion {
-        case .inspectFurther:
-            return "本机安全规则：当前目录只供继续查看，不能作为整体清理目标。"
-        case .reviewForCleanup:
-            return "本机安全规则：仅作为低风险候选，仍需逐项复核后由你决定。"
-        case .cleanInOwnerApp:
-            return "本机安全规则：当前目录保持不动，只能在所属 App 的设置中管理。"
-        case .keep:
-            return "本机安全规则：建议保留，当前目录不会进入清理流程。"
-        }
-    }
-
-    private func safeHandlingColor(_ advice: DiskAIAdvice) -> Color {
-        switch advice.suggestion {
-        case .reviewForCleanup: return CNTheme.success
-        case .inspectFurther: return CNTheme.warning
-        case .cleanInOwnerApp, .keep: return CNTheme.danger
         }
     }
 }

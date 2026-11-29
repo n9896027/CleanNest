@@ -187,9 +187,10 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
         self.elapsedSeconds = max(0, elapsedSeconds)
         self.roots = roots
         self.examinedFileCount = max(0, insights.examinedFileCount)
+        let grouped = Dictionary(grouping: candidates, by: \.kind)
         self.categories = CleanupKind.allCases.compactMap { kind in
-            let matches = candidates.filter { $0.kind == kind }
-            return matches.isEmpty ? nil : CleanupScanCategoryEvidence(kind: kind, candidates: matches)
+            guard let matches = grouped[kind], !matches.isEmpty else { return nil }
+            return CleanupScanCategoryEvidence(kind: kind, candidates: matches)
         }
         self.skips = Self.makeSkips(insights)
         self.issues = issues

@@ -35,10 +35,13 @@ struct SettingsView: View {
             syncLocalAIDrafts()
             store.refreshLaunchAtLoginStatus()
             localAIAdvancedExpanded = !store.localAIIsReady
+            nativeMonitorSample = store.nativeMonitorSample
         }
         .task(id: store.selectedSettingsSection) {
             if store.selectedSettingsSection == .localAI {
                 syncLocalAIDrafts()
+            } else if store.selectedSettingsSection == .menuBar {
+                nativeMonitorSample = store.nativeMonitorSample
             }
             await store.activateSettingsSection(store.selectedSettingsSection)
         }
@@ -46,7 +49,10 @@ struct SettingsView: View {
         .onChange(of: localAIServiceModelIDDraft) { store.clearLocalAIConfigurationError() }
         .onChange(of: localAIModelPathDraft) { store.clearLocalAIConfigurationError() }
         .onChange(of: localAIExecutablePathDraft) { store.clearLocalAIConfigurationError() }
-        .onReceive(store.nativeMonitorSamplePublisher) { nativeMonitorSample = $0 }
+        .onReceive(store.nativeMonitorSamplePublisher) { sample in
+            guard store.selectedSettingsSection == .menuBar else { return }
+            nativeMonitorSample = sample
+        }
         .confirmationDialog(
             "清空所有本机历史指标？",
             isPresented: $showsClearMetricsConfirmation,
@@ -1463,44 +1469,6 @@ struct SettingsView: View {
     }
 }
 
-private struct SettingsSectionTab: View {
-    let section: CleanNestSettingsSection
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(section.title)
-                    .font(.caption.weight(.semibold))
-                Image(systemName: "checkmark")
-                    .font(.caption2.weight(.bold))
-                    .opacity(isSelected ? 1 : 0)
-            }
-            .foregroundStyle(isSelected ? section.tint : Color.secondary)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .background(tabBackground, in: Capsule())
-        .overlay(Capsule().stroke(tabBorder, lineWidth: 0.7))
-        .accessibilityLabel(section.title + "设置")
-        .accessibilityValue(isSelected ? "当前分栏" : "未选中")
-        .accessibilityHint("仅显示" + section.title + "设置")
-    }
-
-    private var tabBackground: Color {
-        isSelected ? section.tint.opacity(0.14) : Color.primary.opacity(0.045)
-    }
-
-    private var tabBorder: Color {
-        isSelected ? section.tint.opacity(0.30) : Color.white.opacity(0.07)
-    }
-}
-
 private extension CleanNestSettingsSection {
     var title: String {
         switch self {
@@ -1514,18 +1482,6 @@ private extension CleanNestSettingsSection {
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .general: return "内置原生引擎开箱即用；普通使用不需要终端。"
-        case .menuBar: return "控制常驻指标、排版、刷新频率、登录启动和快捷键。"
-        case .scanAndPrivacy: return "明确扫描范围、完全磁盘访问实测与不可关闭的安全保护。"
-        case .localAI: return "保存回环连接和模型短名；日常启停回到本地模型运行中心。"
-        case .historyAndStorage: return "分别管理指标、活动明细和不会随明细清空的累计成果。"
-        case .advanced: return "面向 AI 客户端的只读 MCP 与可审计集成边界。"
-        case .about: return "版本、更新、开源归属和恢复安全默认设置。"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .general: return "gearshape"
@@ -1535,18 +1491,6 @@ private extension CleanNestSettingsSection {
         case .historyAndStorage: return "externaldrive.badge.clock"
         case .advanced: return "slider.horizontal.3"
         case .about: return "info.circle"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .general: return CNTheme.cyan
-        case .menuBar: return CNTheme.accent
-        case .scanAndPrivacy: return CNTheme.success
-        case .localAI: return CNTheme.violet
-        case .historyAndStorage: return CNTheme.mint
-        case .advanced: return CNTheme.warning
-        case .about: return CNTheme.mint
         }
     }
 }

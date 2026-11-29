@@ -80,16 +80,18 @@ public struct LocalModelCatalog: Sendable {
         var models: [LocalModelDescriptor] = []
         var canonicalPaths = Set<String>()
 
-        func appendModel(at url: URL) {
+        func appendModel(_ model: LocalModelDescriptor) {
             guard models.count < maximumModels,
-                  let model = descriptor(at: url),
                   Self.isLikelyTextGenerationModel(model),
                   canonicalPaths.insert(model.canonicalPath).inserted else { return }
             models.append(model)
         }
 
         for path in additionalPaths where !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            appendModel(at: URL(fileURLWithPath: path, isDirectory: true))
+            if models.count < maximumModels,
+               let model = descriptor(at: URL(fileURLWithPath: path, isDirectory: true)) {
+                appendModel(model)
+            }
         }
 
         var queue: [(url: URL, depth: Int)] = roots.map { ($0.standardizedFileURL, 0) }
@@ -108,8 +110,8 @@ public struct LocalModelCatalog: Sendable {
             guard FileManager.default.fileExists(atPath: item.url.path, isDirectory: &isDirectory),
                   isDirectory.boolValue else { continue }
 
-            if descriptor(at: item.url) != nil {
-                appendModel(at: item.url)
+            if let model = descriptor(at: item.url) {
+                appendModel(model)
                 continue
             }
             guard item.depth < maximumDepth else { continue }
@@ -122,11 +124,23 @@ public struct LocalModelCatalog: Sendable {
 
             for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 guard queue.count < maximumVisitedDirectories else { break }
-                var childIsDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: child.path, isDirectory: &childIsDirectory),
-                      childIsDirectory.boolValue,
-                      queuedPaths.insert(child.standardizedFileURL.path).inserted else { continue }
-                queue.append((child.standardizedFileURL, item.depth + 1))
+                let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                let childIsDirectory: Bool
+                if values?.isSymbolicLink == true {
+                    var targetIsDir: ObjCBool = false
+                    childIsDirectory = FileManager.default.fileExists(atPath: child.path, isDirectory: &targetIsDir)
+                        && targetIsDir.boolValue
+                } else if let prefetched = values?.isDirectory {
+                    childIsDirectory = prefetched
+                } else {
+                    var fallbackIsDir: ObjCBool = false
+                    childIsDirectory = FileManager.default.fileExists(atPath: child.path, isDirectory: &fallbackIsDir)
+                        && fallbackIsDir.boolValue
+                }
+                guard childIsDirectory else { continue }
+                let standardizedChild = child.standardizedFileURL
+                guard queuedPaths.insert(standardizedChild.path).inserted else { continue }
+                queue.append((standardizedChild, item.depth + 1))
             }
         }
 

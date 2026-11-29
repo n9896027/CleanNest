@@ -5,10 +5,17 @@ import CleanNestCore
 
 @MainActor
 final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
+    private struct RenderSignature: Equatable {
+        let topValue: String
+        let phase: LocalModelRuntimePhase
+        let description: String
+    }
+
     private weak var store: AppStore?
     private var statusItem: NSStatusItem?
     private var cancellables = Set<AnyCancellable>()
     private let popover = NSPopover()
+    private var lastRenderSignature: RenderSignature?
 
     func connect(store: AppStore) {
         guard self.store !== store else { return }
@@ -51,6 +58,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         case .discovering: topValue = "…"
         case .unknown, .stopped: topValue = "—"
         }
+        let description = statusDescription(snapshot: snapshot, phase: phase)
+        let signature = RenderSignature(topValue: topValue, phase: phase, description: description)
+        guard signature != lastRenderSignature || button.image == nil else { return }
+        lastRenderSignature = signature
+
         let image = statusImage(topValue: topValue, phase: phase)
         item.length = image.size.width + 4
         button.title = ""
@@ -59,8 +71,8 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         button.target = self
         button.action = #selector(statusItemPressed(_:))
         button.sendAction(on: [.leftMouseUp])
-        button.toolTip = "本地模型 · " + statusDescription(snapshot: snapshot, phase: phase)
-        button.setAccessibilityLabel("本地模型，" + statusDescription(snapshot: snapshot, phase: phase))
+        button.toolTip = "本地模型 · " + description
+        button.setAccessibilityLabel("本地模型，" + description)
     }
 
     private func makeStatusItem() -> NSStatusItem {
@@ -71,6 +83,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func removeStatusItem() {
+        lastRenderSignature = nil
         guard let statusItem else { return }
         NSStatusBar.system.removeStatusItem(statusItem)
         self.statusItem = nil

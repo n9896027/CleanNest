@@ -50,7 +50,7 @@ public enum TreemapLayout {
         guard total.isFinite, total > 0 else { return [] }
 
         let boundsArea = Double(bounds.width * bounds.height)
-        var remaining = valid.map {
+        let weightedItems = valid.map {
             WeightedItem(
                 id: $0.id,
                 area: boundsArea * ($0.weight / total),
@@ -59,30 +59,55 @@ public enum TreemapLayout {
         }
         var available = bounds.standardized
         var row: [WeightedItem] = []
+        row.reserveCapacity(min(weightedItems.count, 32))
+        var rowSum: Double = 0
+        var rowSmallest: Double = .infinity
+        var rowLargest: Double = 0
         var placements: [TreemapPlacement] = []
+        placements.reserveCapacity(weightedItems.count)
 
-        while let next = remaining.first {
+        var cursor = 0
+        while cursor < weightedItems.count {
+            let next = weightedItems[cursor]
             let side = Double(min(available.width, available.height))
-            if row.isEmpty || worstAspectRatio(row + [next], side: side) <= worstAspectRatio(row, side: side) {
+            let currentWorst = row.isEmpty
+                ? .infinity
+                : worstAspectRatio(sum: rowSum, smallest: rowSmallest, largest: rowLargest, side: side)
+            let candidateWorst = worstAspectRatio(
+                sum: rowSum + next.area,
+                smallest: min(rowSmallest, next.area),
+                largest: max(rowLargest, next.area),
+                side: side
+            )
+            if row.isEmpty || candidateWorst <= currentWorst {
                 row.append(next)
-                remaining.removeFirst()
+                rowSum += next.area
+                rowSmallest = min(rowSmallest, next.area)
+                rowLargest = max(rowLargest, next.area)
+                cursor += 1
             } else {
-                layout(row: row, in: &available, into: &placements)
+                layout(row: row, rowArea: rowSum, in: &available, into: &placements)
                 row.removeAll(keepingCapacity: true)
+                rowSum = 0
+                rowSmallest = .infinity
+                rowLargest = 0
             }
         }
         if !row.isEmpty {
-            layout(row: row, in: &available, into: &placements)
+            layout(row: row, rowArea: rowSum, in: &available, into: &placements)
         }
         return placements
     }
 
-    private static func worstAspectRatio(_ row: [WeightedItem], side: Double) -> Double {
-        guard !row.isEmpty, side > 0 else { return .infinity }
-        let sum = row.reduce(0) { $0 + $1.area }
-        guard sum > 0,
-              let smallest = row.map(\.area).min(), smallest > 0,
-              let largest = row.map(\.area).max() else { return .infinity }
+    private static func worstAspectRatio(
+        sum: Double,
+        smallest: Double,
+        largest: Double,
+        side: Double
+    ) -> Double {
+        guard side > 0, sum > 0, smallest > 0, smallest.isFinite, largest > 0 else {
+            return .infinity
+        }
         let sideSquared = side * side
         let sumSquared = sum * sum
         return max(
@@ -93,11 +118,11 @@ public enum TreemapLayout {
 
     private static func layout(
         row: [WeightedItem],
+        rowArea: Double,
         in available: inout CGRect,
         into placements: inout [TreemapPlacement]
     ) {
         guard !row.isEmpty, available.width > 0, available.height > 0 else { return }
-        let rowArea = row.reduce(0) { $0 + $1.area }
 
         if available.width >= available.height {
             let stripWidth = min(Double(available.width), rowArea / Double(available.height))

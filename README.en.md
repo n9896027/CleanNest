@@ -18,9 +18,13 @@ CleanNest brings Agent workspaces, local model services, system alerts, and stor
 
 </div>
 
-## In development: complete local desktop Agent inventory in 0.12.4
+## 0.12.5: modularized state architecture and runtime optimization
 
-**Version 0.12.4 (Build 54, local candidate; not yet released)** classifies all 23 apps found on this Mac by actual function. Twelve standalone AI/Agent clients passed local-sample signature detection and can enter the existing uninstall preview: ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode, and Xiaoyunque. Hermes Studio, Pi Agent, and WorkBuddy are standalone clients but remain read-only with specific reasons because signature integrity or Apple-anchored distribution trust is insufficient.
+**Version 0.12.5 (Build 55)** preserves all features, UI interactions, copy, and security boundaries from 0.12.4 while splitting the 6,570-line `AppStore` into dedicated models, core state, and 10 domain extensions. It eliminates repeated Mach host port accumulation, full-table process path lookups, $O(N \times M)$ active-file preflight scans (now binary-indexed), and redundant 2-second SwiftUI full-page redraws. All 322 tests, the strict trilingual source audit, and the built-in self-test pass; see the [0.12.5 verification record](docs/VERIFICATION-0.12.5.md).
+
+### 0.12.4 foundation: complete local desktop Agent inventory
+
+**Version 0.12.4 (Build 54)** classifies all 23 apps found on this Mac by actual function. Twelve standalone AI/Agent clients passed local-sample signature detection and can enter the existing uninstall preview: ChatGPT, Claude, Doubao, Gemini, Grok Bot, Kimi, MiniMax Design, Muse, NewMax, Tabbit, ZCode, and Xiaoyunque. Hermes Studio, Pi Agent, and WorkBuddy are standalone clients but remain read-only with specific reasons because signature integrity or Apple-anchored distribution trust is insufficient.
 
 Every managed copy must match its exact Bundle ID, Signing ID, allowed Team ID, and an `anchor apple generic` requirement. A Team ID in a self-signed certificate cannot impersonate an official client. Uninstall previews retain Application Support, HTTPStorages, WebKit, preferences, window state, projects, and credentials; only explicitly registered regenerable cache and log paths are eligible. Online rules cannot add deletion paths.
 
@@ -135,7 +139,7 @@ CleanNest is not a conventional cleaner with AI copy added on top. It is designe
 
 ## Download and run
 
-Open the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest), download `CleanNest-0.12.3-53.pkg`, verify its checksum against the accompanying `SHA256SUMS`, and confirm installation into `/Applications` in macOS Installer. The alternative App archive is `CleanNest-0.12.3-53.zip`. Built-in recognition rules work offline; `CleanNestAgentRules.zip` is only for later recognition updates. Neither Xcode nor Terminal is required for normal installation or use. If Build 52 stops at its older verification path, use this official PKG directly. Review the known limitations listed with the release.
+Open the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest), download `CleanNest-0.12.5-55.pkg`, verify its checksum against the accompanying `SHA256SUMS`, and confirm installation into `/Applications` in macOS Installer. The alternative App archive is `CleanNest-0.12.5-55.zip`. Built-in recognition rules work offline; `CleanNestAgentRules.zip` is only for later recognition updates. Neither Xcode nor Terminal is required for normal installation or use. If Build 52 stops at its older verification path, use this official PKG directly. Review the known limitations listed with the release.
 
 Requirements:
 
@@ -219,6 +223,7 @@ Detailed maintainer documentation is currently written primarily in Simplified C
 | [0.8.3 verification report](docs/VERIFICATION-0.8.3.md) | The learning page becomes Cleanup Habits: bureaucratic terms removed, enable button and flow diagram rewritten in plain language |
 | [0.8.4 verification report](docs/VERIFICATION-0.8.4.md) | Overview restructure: single hero action card, compact secondary rows, visual status tiles; audit columns and defensive disclaimers removed |
 | [0.11.0 candidate verification](docs/VERIFICATION-0.11.0.md) | Historical automated evidence and manual UI, installation, upgrade, model-platform, and real 48-hour boundaries |
+| [0.12.5 verification record](docs/VERIFICATION-0.12.5.md) | `AppStore` modularization, sampling and scan hot-path optimization, SwiftUI redraw suppression, and release boundaries |
 | [0.12.3 verification record](docs/VERIFICATION-0.12.3.md) | Dynamic Agents, the official Grok sample, update verification without developer tools, caching, and release boundaries |
 | [0.12.0 verification record](docs/VERIFICATION-0.12.0.md) | Active-file checks, path review, execution ledger, recovery, APFS, sparse files, and release boundaries |
 | [0.7 migration and rollback](docs/MIGRATION-0.7.md) | Honest compatibility boundaries for settings, metrics, activity, indexes, learning rules, and Agent recovery records |
@@ -262,6 +267,6 @@ Preview the UI with synthetic data only:
 CLEANNEST_DEMO=1 swift run CleanNest
 ```
 
-This development candidate is **0.12.4 (Build 54, not yet released)**, focused on the complete local desktop Agent inventory, Apple-anchored signature verification, and explicit read-only candidates. The latest official version remains 0.12.3. An official PKG must be built from the same clean, checked `main` commit; use the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest) for public downloads. Complete manual trilingual UI acceptance, physical Intel hardware, macOS 14, clean-machine installation, and real third-party client uninstalls each require separate evidence and cannot be inferred from CI compilation or an older build’s notarization. Reproducible bug reports and feature proposals are welcome in [Issues](https://github.com/n9896027/CleanNest/issues); report security vulnerabilities privately.
+The current release is **0.12.5 (Build 55)**, focused on state-layer modularization and sampling, scanning, and SwiftUI redraw optimization with zero functional or UI behavior changes. An official PKG must be built from the same clean, checked `main` commit; use the [latest official Release](https://github.com/n9896027/CleanNest/releases/latest) for public downloads. Complete manual trilingual UI acceptance, physical Intel hardware, macOS 14, clean-machine installation, and real third-party client uninstalls each require separate evidence and cannot be inferred from CI compilation or an older build’s notarization. Reproducible bug reports and feature proposals are welcome in [Issues](https://github.com/n9896027/CleanNest/issues); report security vulnerabilities privately.
 
 The English, Simplified Chinese, and Traditional Chinese String Catalogs, format placeholders, and strict direct-UI source audit now pass. This is not a substitute for manual acceptance: narrow windows, long copy, keyboard navigation, and VoiceOver still require separate evidence. Japanese and Korean currently provide project overviews, not complete app UI resources.

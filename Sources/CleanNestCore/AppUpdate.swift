@@ -491,28 +491,20 @@ public enum AppUpdatePackageVerifier {
         guard package.byteCount > 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
         }
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+        var info = stat()
+        guard url.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size >= 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
         }
-
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let fileSize = try handle.seekToEnd()
+        let fileSize = UInt64(info.st_size)
         guard fileSize == UInt64(package.byteCount) else {
             throw AppUpdatePackageVerificationError.sizeMismatch(
                 expected: package.byteCount,
                 actual: fileSize > UInt64(Int64.max) ? Int64.max : Int64(fileSize)
             )
         }
-        try handle.seek(toOffset: 0)
-        var hasher = SHA256()
-        while true {
-            let data = try handle.read(upToCount: 1_048_576) ?? Data()
-            if data.isEmpty { break }
-            hasher.update(data: data)
-        }
-        let actualDigest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        let actualDigest = try FileContentHasher.sha256(of: url)
         guard actualDigest == package.sha256 else {
             throw AppUpdatePackageVerificationError.digestMismatch
         }

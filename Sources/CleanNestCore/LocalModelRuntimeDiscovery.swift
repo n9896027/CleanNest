@@ -312,7 +312,6 @@ public struct LocalModelListenerRecord: Equatable, Sendable {
 public struct LocalModelRuntimeDiscovery: Sendable {
     struct ProcessRecord: Sendable {
         let snapshot: LocalModelProcessSnapshot
-        let argumentsForClassification: String
         let platform: LocalModelPlatform?
     }
 
@@ -756,10 +755,17 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         LocalModelPlatformAdapterRegistry.classify(processText: rawText)
     }
 
-    static func parseProcessList(_ output: String) -> [Int32: ProcessRecord] {
+    private static let psDateFormatterLock = NSLock()
+    private static let psDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
+        return formatter
+    }()
+
+    static func parseProcessList(_ output: String) -> [Int32: ProcessRecord] {
+        psDateFormatterLock.lock()
+        defer { psDateFormatterLock.unlock() }
         var records: [Int32: ProcessRecord] = [:]
         for rawLine in output.split(whereSeparator: \.isNewline) {
             let components = rawLine.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
@@ -767,12 +773,12 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                   let pid = Int32(components[0]),
                   let ownerUserID = UInt32(components[1]),
                   let rssKiB = Int64(components[2]) else { continue }
-            let dateText = components[3...7].map(String.init).joined(separator: " ")
+            let dateText = components[3...7].joined(separator: " ")
             let command = sanitizedProcessLabel(String(components[8]))
             let arguments = components.count > 9
-                ? components[9...].map(String.init).joined(separator: " ")
+                ? components[9...].joined(separator: " ")
                 : ""
-            let classificationText = command + " " + arguments
+            let classificationText = arguments.isEmpty ? command : (command + " " + arguments)
             let platform = classifyPlatform(text: classificationText)
             // `ps comm=` is limited to a short display width on macOS. For
             // example, `/Users/zone/.mlx-serve/bin/mlx-serve` is reported as
@@ -791,10 +797,9 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     commandName: command,
                     executablePath: executable,
                     residentMemoryBytes: max(0, rssKiB) * 1_024,
-                    startedAt: formatter.date(from: dateText),
+                    startedAt: psDateFormatter.date(from: dateText),
                     ownerUserID: ownerUserID
                 ),
-                argumentsForClassification: classificationText,
                 platform: platform
             )
         }
@@ -963,10 +968,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
 
     private static func sanitizedProcessLabel(_ rawValue: String) -> String {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(value.prefix(128)).unicodeScalars
-            .filter { !CharacterSet.controlCharacters.contains($0) }
-            .map(String.init)
-            .joined()
+        return CleanNestText.stripControlCharacters(value.prefix(128))
     }
 
     private static func localIPv4Addresses() -> [String] {

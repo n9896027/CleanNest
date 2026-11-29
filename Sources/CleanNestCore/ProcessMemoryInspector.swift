@@ -39,6 +39,10 @@ public enum SystemMemoryProbe {
         )
     }
 
+    public static func pressureLevel() -> MemoryPressureLevel {
+        currentPressureLevel()
+    }
+
     private static func compressedMemoryBytes() -> Int64? {
         var statistics = vm_statistics64()
         var count = mach_msg_type_number_t(
@@ -46,15 +50,13 @@ public enum SystemMemoryProbe {
         )
         let result = withUnsafeMutablePointer(to: &statistics) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(CleanNestMachHost.port, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
 
-        var pageSize: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else { return nil }
         let (bytes, overflowed) = UInt64(statistics.compressor_page_count)
-            .multipliedReportingOverflow(by: UInt64(pageSize))
+            .multipliedReportingOverflow(by: CleanNestMachHost.pageSize)
         guard !overflowed else { return Int64.max }
         return clampedInt64(bytes)
     }
@@ -158,16 +160,19 @@ public struct ProcessMemoryInspector: Sendable {
 
     public func topProcesses(limit: Int = 12) -> [MemoryProcessSnapshot] {
         guard limit > 0 else { return [] }
-        return allProcessIDs()
-            .compactMap { process(pid: $0) }
-            .sorted {
-                if $0.physicalFootprintBytes == $1.physicalFootprintBytes {
-                    return $0.pid < $1.pid
-                }
-                return $0.physicalFootprintBytes > $1.physicalFootprintBytes
+        let ranked = allProcessIDs().compactMap { pid -> (pid: Int32, info: proc_bsdinfo, memory: (physicalFootprint: Int64, resident: Int64))? in
+            guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
+            return (pid, info, Self.memoryUsage(pid: pid))
+        }
+        .sorted {
+            if $0.memory.physicalFootprint == $1.memory.physicalFootprint {
+                return $0.pid < $1.pid
             }
-            .prefix(limit)
-            .map { $0 }
+            return $0.memory.physicalFootprint > $1.memory.physicalFootprint
+        }
+        return ranked.prefix(limit).map { entry in
+            makeSnapshot(pid: entry.pid, info: entry.info, memory: entry.memory)
+        }
     }
 
     public func processCount() -> Int? {
@@ -177,11 +182,17 @@ public struct ProcessMemoryInspector: Sendable {
 
     public func process(pid: Int32) -> MemoryProcessSnapshot? {
         guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
+        return makeSnapshot(pid: pid, info: info, memory: Self.memoryUsage(pid: pid))
+    }
 
+    private func makeSnapshot(
+        pid: Int32,
+        info: proc_bsdinfo,
+        memory: (physicalFootprint: Int64, resident: Int64)
+    ) -> MemoryProcessSnapshot {
         let path = Self.executablePath(pid: pid)
         let processName = Self.processName(pid: pid, executablePath: path)
         let application = Self.applicationInfo(executablePath: path)
-        let memory = Self.memoryUsage(pid: pid)
         let protection = protectionReason(
             pid: pid,
             info: info,
@@ -357,23 +368,25 @@ public struct ProcessMemoryInspector: Sendable {
     }
 
     private static func executablePath(pid: Int32) -> String? {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        let length = buffer.withUnsafeMutableBufferPointer {
-            proc_pidpath(pid, $0.baseAddress, UInt32($0.count))
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN) * 4) { buffer in
+            guard let baseAddress = buffer.baseAddress else { return nil }
+            let length = proc_pidpath(pid, baseAddress, UInt32(buffer.count))
+            guard length > 0 else { return nil }
+            baseAddress[min(Int(length), buffer.count - 1)] = 0
+            return String(cString: baseAddress)
         }
-        guard length > 0 else { return nil }
-        return String(cString: buffer)
     }
 
     private static func processName(pid: Int32, executablePath: String?) -> String {
-        var buffer = [CChar](repeating: 0, count: 1_024)
-        let length = buffer.withUnsafeMutableBufferPointer {
-            proc_name(pid, $0.baseAddress, UInt32($0.count))
+        let name: String? = withUnsafeTemporaryAllocation(of: CChar.self, capacity: 1_024) { buffer in
+            guard let baseAddress = buffer.baseAddress else { return nil }
+            let length = proc_name(pid, baseAddress, UInt32(buffer.count))
+            guard length > 0 else { return nil }
+            baseAddress[min(Int(length), buffer.count - 1)] = 0
+            let trimmed = String(cString: baseAddress).trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
         }
-        if length > 0 {
-            let name = String(cString: buffer).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !name.isEmpty { return name }
-        }
+        if let name { return name }
         if let path = executablePath, !path.isEmpty {
             return URL(fileURLWithPath: path).lastPathComponent
         }
@@ -481,25 +494,26 @@ public struct ProcessMemoryInspector: Sendable {
         )
     }
 
-    private static func isCriticalService(name: String, executablePath: String?) -> Bool {
-        let criticalNames: Set<String> = [
-            "kernel_task", "launchd", "loginwindow", "windowserver",
-            "runningboardd", "tccd", "cfprefsd", "distnoted",
-            "coreservicesd", "pboard", "sharedfilelistd", "usernoted",
-            "powerd", "securityd", "trustd", "coreaudiod", "bluetoothd",
-            "mds", "mds_stores", "finder", "dock", "systemuiserver",
-            "controlcenter", "notificationcenter"
-        ]
-        if criticalNames.contains(name.lowercased()) { return true }
+    private static let criticalNames: Set<String> = [
+        "kernel_task", "launchd", "loginwindow", "windowserver",
+        "runningboardd", "tccd", "cfprefsd", "distnoted",
+        "coreservicesd", "pboard", "sharedfilelistd", "usernoted",
+        "powerd", "securityd", "trustd", "coreaudiod", "bluetoothd",
+        "mds", "mds_stores", "finder", "dock", "systemuiserver",
+        "controlcenter", "notificationcenter"
+    ]
 
+    private static let protectedPathFragments = [
+        "/system/library/coreservices/finder.app/",
+        "/system/library/coreservices/dock.app/",
+        "/system/library/coreservices/systemuiserver.app/",
+        "/system/library/coreservices/controlcenter.app/",
+        "/system/library/coreservices/notificationcenter.app/"
+    ]
+
+    private static func isCriticalService(name: String, executablePath: String?) -> Bool {
+        if criticalNames.contains(name.lowercased()) { return true }
         guard let loweredPath = executablePath?.lowercased() else { return false }
-        let protectedPathFragments = [
-            "/system/library/coreservices/finder.app/",
-            "/system/library/coreservices/dock.app/",
-            "/system/library/coreservices/systemuiserver.app/",
-            "/system/library/coreservices/controlcenter.app/",
-            "/system/library/coreservices/notificationcenter.app/"
-        ]
         return protectedPathFragments.contains { loweredPath.contains($0) }
     }
 

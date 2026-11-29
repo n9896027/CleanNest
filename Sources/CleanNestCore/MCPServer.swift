@@ -408,10 +408,33 @@ public actor ReadOnlyMCPServer {
         error(id: id, code: -32002, message: "Server is not initialized or request metadata is missing")
     }
 
-    private func encode(_ value: JSONValue) -> Data? {
+    private static let iso8601Lock = NSLock()
+    private static let iso8601Formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private static let compactEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try? encoder.encode(value)
+        return encoder
+    }()
+    private static let prettyEncoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }()
+    private static let iso8601ValueEncoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }()
+    private static let sharedDecoder = JSONDecoder()
+
+    private func encode(_ value: JSONValue) -> Data? {
+        Self.iso8601Lock.lock()
+        defer { Self.iso8601Lock.unlock() }
+        return try? Self.compactEncoder.encode(value)
     }
 
     private static func metricObject(_ sample: MetricSample) -> JSONValue {
@@ -434,32 +457,36 @@ public actor ReadOnlyMCPServer {
     }
 
     private static func encodedJSONValue<T: Encodable>(_ value: T) throws -> JSONValue {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(value)
-        return try JSONDecoder().decode(JSONValue.self, from: data)
+        iso8601Lock.lock()
+        let data: Data
+        do {
+            data = try iso8601ValueEncoder.encode(value)
+            let decoded = try sharedDecoder.decode(JSONValue.self, from: data)
+            iso8601Lock.unlock()
+            return decoded
+        } catch {
+            iso8601Lock.unlock()
+            throw error
+        }
     }
 
     private static func pretty(_ value: JSONValue) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(value),
-              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        iso8601Lock.lock()
+        let data = try? prettyEncoder.encode(value)
+        iso8601Lock.unlock()
+        guard let data, let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
     }
 
     private static func sanitize(_ value: String, maximumLength: Int) -> String {
-        let clean = value.unicodeScalars.map { scalar -> String in
-            if scalar == "\n" { return "\n" }
-            return CharacterSet.controlCharacters.contains(scalar) ? " " : String(scalar)
-        }.joined()
+        let clean = CleanNestText.stripControlCharacters(value[...], keepingNewlines: true)
         return String(clean.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).prefix(maximumLength))
     }
 
     private static func iso8601(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        iso8601Lock.lock()
+        defer { iso8601Lock.unlock() }
+        return iso8601Formatter.string(from: date)
     }
 
     private static let instructions = "CleanNest exposes local read-only Mac health, disk evidence, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."

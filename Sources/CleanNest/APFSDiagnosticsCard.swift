@@ -4,8 +4,14 @@ import CleanNestCore
 struct APFSDiagnosticsCard: View {
     @EnvironmentObject private var store: AppStore
     let diskReport: DiskReport
+    @State private var cachedSparseFiles: [SparseFileSizeEvidence] = []
 
-    private var sparseFiles: [SparseFileSizeEvidence] {
+    private var sparseScanSignature: String {
+        let sampleIDs = diskReport.largeFiles.prefix(40).map(\.id).joined(separator: "|")
+        return "\(diskReport.root.path)::\(diskReport.totalBytes)::\(sampleIDs)"
+    }
+
+    private func computeSparseFiles() -> [SparseFileSizeEvidence] {
         diskReport.largeFiles.prefix(40).compactMap { entry in
             guard !entry.isDirectory,
                   let evidence = try? SparseFileSizeEvidence.capture(at: entry.url),
@@ -70,6 +76,9 @@ struct APFSDiagnosticsCard: View {
         .task(id: store.diskRoot.path) {
             await store.refreshAPFSDiagnostics()
         }
+        .task(id: sparseScanSignature) {
+            cachedSparseFiles = computeSparseFiles()
+        }
     }
 
     private func volumeFacts(_ report: APFSDiagnosticReport) -> some View {
@@ -109,12 +118,12 @@ struct APFSDiagnosticsCard: View {
         VStack(alignment: .leading, spacing: 7) {
             Text("当前大文件清单中的稀疏文件")
                 .font(.caption.weight(.semibold))
-            if sparseFiles.isEmpty {
+            if cachedSparseFiles.isEmpty {
                 Text("当前清单未发现稀疏文件；这不是对整个卷的结论。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(sparseFiles.prefix(4)) { file in
+                ForEach(cachedSparseFiles.prefix(4)) { file in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(file.url.lastPathComponent)
                             .font(.caption.weight(.medium))

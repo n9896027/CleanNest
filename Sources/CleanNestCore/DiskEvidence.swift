@@ -418,7 +418,7 @@ public struct DiskEvidenceIndexer: Sendable {
     public static func fingerprint(for url: URL) -> String {
         let normalized = url.standardizedFileURL.resolvingSymlinksInPath().path
         let digest = SHA256.hash(data: Data(normalized.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return CleanNestHex.sha256(digest)
     }
 
     private struct MutableAge {
@@ -680,18 +680,24 @@ public struct DiskEvidenceIndexer: Sendable {
         return nil
     }
 
+    private static let kindByExtension: [String: DiskEvidenceFileKind] = {
+        var map: [String: DiskEvidenceFileKind] = [:]
+        for ext in ["png", "jpg", "jpeg", "gif", "heic", "tif", "tiff", "webp", "svg"] { map[ext] = .image }
+        for ext in ["mov", "mp4", "m4v", "mkv", "avi", "webm"] { map[ext] = .video }
+        for ext in ["mp3", "m4a", "wav", "aac", "flac", "ogg"] { map[ext] = .audio }
+        for ext in ["pdf", "doc", "docx", "pages", "txt", "rtf", "md", "xls", "xlsx", "numbers", "ppt", "pptx", "key"] { map[ext] = .document }
+        for ext in ["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"] { map[ext] = .archive }
+        for ext in ["dmg", "pkg", "iso"] { map[ext] = .installer }
+        for ext in ["swift", "m", "mm", "h", "c", "cc", "cpp", "rs", "go", "py", "js", "ts", "tsx", "jsx", "java", "kt", "sh", "zsh", "json", "yaml", "yml", "toml"] { map[ext] = .sourceCode }
+        for ext in ["db", "sqlite", "sqlite3", "realm"] { map[ext] = .database }
+        for ext in ["log", "trace", "crash"] { map[ext] = .log }
+        return map
+    }()
+
     private static func fileKind(for url: URL) -> DiskEvidenceFileKind {
         let ext = url.pathExtension.lowercased()
-        if ["png", "jpg", "jpeg", "gif", "heic", "tif", "tiff", "webp", "svg"].contains(ext) { return .image }
-        if ["mov", "mp4", "m4v", "mkv", "avi", "webm"].contains(ext) { return .video }
-        if ["mp3", "m4a", "wav", "aac", "flac", "ogg"].contains(ext) { return .audio }
-        if ["pdf", "doc", "docx", "pages", "txt", "rtf", "md", "xls", "xlsx", "numbers", "ppt", "pptx", "key"].contains(ext) { return .document }
-        if ["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"].contains(ext) { return .archive }
-        if ["dmg", "pkg", "iso"].contains(ext) { return .installer }
-        if ["swift", "m", "mm", "h", "c", "cc", "cpp", "rs", "go", "py", "js", "ts", "tsx", "jsx", "java", "kt", "sh", "zsh", "json", "yaml", "yml", "toml"].contains(ext) { return .sourceCode }
-        if ["db", "sqlite", "sqlite3", "realm"].contains(ext) { return .database }
-        if ["log", "trace", "crash"].contains(ext) { return .log }
-        return .other
+        guard !ext.isEmpty else { return .other }
+        return kindByExtension[ext] ?? .other
     }
 
     private static func redactedHint(

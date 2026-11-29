@@ -2,8 +2,18 @@ import SwiftUI
 import CleanNestCore
 
 struct OverviewView: View {
+    private struct RealtimeMemoryDigest: Equatable {
+        var pressureLevel: MemoryPressureLevel?
+        var roundedUsedPercent: Int?
+
+        init(sample: NativeMonitorSample? = nil) {
+            pressureLevel = sample?.memoryPressureLevel
+            roundedUsedPercent = sample?.memoryUsedPercent.map { Int($0.rounded()) }
+        }
+    }
+
     @EnvironmentObject private var store: AppStore
-    @State private var nativeMonitorSample: NativeMonitorSample? = nil
+    @State private var realtimeMemory = RealtimeMemoryDigest()
 
     private enum FocusAction {
         case scanCleanup
@@ -60,7 +70,12 @@ struct OverviewView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
-        .onReceive(store.nativeMonitorSamplePublisher) { nativeMonitorSample = $0 }
+        .onReceive(store.nativeMonitorSamplePublisher) { sample in
+            let next = RealtimeMemoryDigest(sample: sample)
+            if next != realtimeMemory {
+                realtimeMemory = next
+            }
+        }
     }
 
     private var usedBytes: Int64 {
@@ -73,7 +88,7 @@ struct OverviewView: View {
     }
 
     private var focusState: FocusState {
-        if nativeMonitorSample?.memoryPressureLevel == .critical {
+        if realtimeMemory.pressureLevel == .critical {
             return FocusState(
                 title: "内存压力较高",
                 detail: "macOS 已报告严重内存压力。先查看占用进程，再决定是否退出。",
@@ -103,7 +118,7 @@ struct OverviewView: View {
             )
         }
 
-        if nativeMonitorSample?.memoryPressureLevel == .warning {
+        if realtimeMemory.pressureLevel == .warning {
             return FocusState(
                 title: "内存压力正在升高",
                 detail: "macOS 已报告内存压力警告。查看连续采样和占用进程，再决定是否退出。",
@@ -587,7 +602,7 @@ struct OverviewView: View {
     }
 
     private var memoryPressureLabel: String {
-        switch nativeMonitorSample?.memoryPressureLevel {
+        switch realtimeMemory.pressureLevel {
         case .normal: return CNL10n.string("正常")
         case .warning: return CNL10n.string("警告")
         case .critical: return CNL10n.string("严重")
@@ -597,14 +612,14 @@ struct OverviewView: View {
     }
 
     private var memoryUsageDetail: String {
-        guard let value = nativeMonitorSample?.memoryUsedPercent else {
+        guard let rounded = realtimeMemory.roundedUsedPercent else {
             return CNL10n.string("原生实时采样")
         }
-        return CNL10n.format("内存已用 %@", CleanNestFormatting.percent(value))
+        return CNL10n.format("内存已用 %@", "\(rounded)%")
     }
 
     private var memoryPressureTint: Color {
-        switch nativeMonitorSample?.memoryPressureLevel {
+        switch realtimeMemory.pressureLevel {
         case .normal: return CNTheme.success
         case .warning: return CNTheme.warning
         case .critical: return CNTheme.danger

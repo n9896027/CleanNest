@@ -231,12 +231,22 @@ public struct SystemDataReport: Codable, Equatable, Sendable {
 
     public func visibleItems(query: String, filter: SystemDataFilter, previous: SystemDataReport?) -> [SystemDataItem] {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousByID: [String: SystemDataItem] = previous.map { report in
+            var map: [String: SystemDataItem] = [:]
+            map.reserveCapacity(report.items.count)
+            for item in report.items where map[item.id] == nil {
+                map[item.id] = item
+            }
+            return map
+        } ?? [:]
         return items.filter { item in
-            let old = previous?.items.first { $0.id == item.id }
+            let old = previousByID[item.id]
             let visible = item.status != .notFound && (item.allocatedBytes != 0 || item.status != .measured
                 || item.change(from: old) != nil)
+            guard visible, filter.includes(item) else { return false }
+            guard !search.isEmpty else { return true }
             let text = [item.location.name, item.location.owner, item.location.relativePath, item.location.purpose].joined(separator: " ")
-            return visible && filter.includes(item) && (search.isEmpty || text.localizedStandardContains(search))
+            return text.localizedStandardContains(search)
         }.sorted {
             if $0.allocatedBytes == $1.allocatedBytes { return $0.location.name < $1.location.name }
             return ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1)

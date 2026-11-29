@@ -31,9 +31,13 @@ CleanNest 不是把传统清理器套上 AI 文案。它面向同时使用 Codex
 > [!IMPORTANT]
 > 本机已具备 Developer ID 签名、Apple 公证、票据装订的 Universal 2 PKG 构建能力。是否已有公开下载以 [Releases](https://github.com/n9896027/CleanNest/releases) 为准；CI 的 ad-hoc 产物仍只用于验证，不能冒充正式安装包。
 
-## 开发中：0.12.4 本机桌面 Agent 全量盘点
+## 0.12.5：代码架构拆分与运行期性能优化
 
-**0.12.4（Build 54，本机候选，尚未发布）** 按实际功能盘点本机 23 个 App：ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、小云雀共 12 个独立 AI／Agent 客户端通过样本签名识别，可进入既有卸载预览；Hermes Studio、Pi Agent、WorkBuddy 3 个独立客户端因签名完整性或 Apple 分发信任不足，单独显示原因且只读。
+**0.12.5（Build 55）** 在完全保持 0.12.4 功能、界面交互、多语言文案与安全信任边界不变的前提下，完成状态层模块化拆分（将 6570 行 `AppStore` 按职责拆分为模型、核心状态与 10 个领域扩展文件），并系统消除采样 Mach 端口累积、进程全量路径解析、活跃文件复核 $O(N \times M)$ 扫描与 SwiftUI 2 秒整页无变化重绘。全量 322 项测试、三语言严格审查与内置自检通过，详见 [0.12.5 验证记录](docs/VERIFICATION-0.12.5.md)。
+
+### 0.12.4 基础：本机桌面 Agent 全量盘点
+
+**0.12.4（Build 54）** 按实际功能盘点本机 23 个 App：ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、小云雀共 12 个独立 AI／Agent 客户端通过样本签名识别，可进入既有卸载预览；Hermes Studio、Pi Agent、WorkBuddy 3 个独立客户端因签名完整性或 Apple 分发信任不足，单独显示原因且只读。
 
 每个安装副本必须同时满足精确 Bundle ID、Signing ID、允许的 Team ID 和 `anchor apple generic` 信任要求，自签名证书中的 Team ID 不能冒充官方客户端。卸载预览保留 Application Support、HTTPStorages、WebKit、偏好、窗口状态、项目与凭据，只处理精确登记的可再生缓存和日志；在线规则不能新增删除路径。
 
@@ -135,7 +139,7 @@ KimiCU 是 Kimi 附带的自动化组件，CC Switch 是 API／提供商配置�
 
 ## 下载与运行
 
-打开 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下载 `CleanNest-0.12.3-53.pkg`，用同页的 `SHA256SUMS` 核对摘要，然后打开 macOS 安装器并确认安装到 `/Applications`。备用 App ZIP 为 `CleanNest-0.12.3-53.zip`；内置规则离线可用，`CleanNestAgentRules.zip` 只用于后续识别规则更新。普通安装和使用不需要 Xcode 或终端。若 Build 52 的应用内更新卡在旧版校验，直接使用这里的正式 PKG。请同时核对发布页的已知限制。
+打开 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下载 `CleanNest-0.12.5-55.pkg`，用同页的 `SHA256SUMS` 核对摘要，然后打开 macOS 安装器并确认安装到 `/Applications`。备用 App ZIP 为 `CleanNest-0.12.5-55.zip`；内置规则离线可用，`CleanNestAgentRules.zip` 只用于后续识别规则更新。普通安装和使用不需要 Xcode 或终端。若 Build 52 的应用内更新卡在旧版校验，直接使用这里的正式 PKG。请同时核对发布页的已知限制。
 
 系统要求：
 
@@ -217,6 +221,7 @@ CleanNest 可以连接本机 `mlx_lm.server`，为清理候选和磁盘目录补
 | [0.8.3 验证报告](docs/VERIFICATION-0.8.3.md) | 本机学习页更名清理习惯：全页去官僚术语，启用按钮与流程图说人话 |
 | [0.8.4 验证报告](docs/VERIFICATION-0.8.4.md) | 总览页重构：单一主行动卡 + 紧凑次要行 + 纯图形状态块，删除审计四列与防御性说明 |
 | [0.11.0 候选验收记录](docs/VERIFICATION-0.11.0.md) | 历史候选自动证据、人工界面、安装升级、模型平台与真实 48 小时边界 |
+| [0.12.5 验证记录](docs/VERIFICATION-0.12.5.md) | `AppStore` 模块拆分、采样与扫描热路径减负、SwiftUI 重绘抑制与发布边界 |
 | [0.12.3 验证记录](docs/VERIFICATION-0.12.3.md) | 动态 Agent、官方 Grok 样本、无开发工具更新校验、缓存与发布边界 |
 | [0.12.0 验证记录](docs/VERIFICATION-0.12.0.md) | 活跃检查、逐路径复核、执行账本、恢复、APFS、稀疏文件与发布边界 |
 | [0.7 数据迁移与回退](docs/MIGRATION-0.7.md) | 设置、指标、活动、索引、学习规则和 Agent 恢复记录的真实兼容边界 |
@@ -262,6 +267,6 @@ swift run CleanNestSelfTest
 CLEANNEST_DEMO=1 swift run CleanNest
 ```
 
-本次开发候选为 **0.12.4（Build 54，尚未发布）**，重点是本机桌面 Agent 全量盘点、Apple 信任链签名验证与只读候选说明。最新正式版本仍为 0.12.3。正式 PKG 必须从通过检查的干净 `main` 提交构建，公开下载以 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 为准。完整三语言人工 UI、Intel 真机、macOS 14、干净 Mac 实装和第三方客户端真实卸载必须分别留下证据，不能由 CI 编译或旧版本公证代替。欢迎通过 [Issues](https://github.com/n9896027/CleanNest/issues) 提交可复现的问题或功能建议；安全问题请使用私密漏洞报告渠道。
+当前版本为 **0.12.5（Build 55）**，重点是在零功能与交互变更下完成状态层模块化拆分及采样、扫描、视图重绘性能优化。正式 PKG 必须从通过检查的干净 `main` 提交构建，公开下载以 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 为准。完整三语言人工 UI、Intel 真机、macOS 14、干净 Mac 实装和第三方客户端真实卸载必须分别留下证据，不能由 CI 编译或旧版本公证代替。欢迎通过 [Issues](https://github.com/n9896027/CleanNest/issues) 提交可复现的问题或功能建议；安全问题请使用私密漏洞报告渠道。
 
 English、简体中文和繁體中文的 String Catalog、格式占位符及直接 UI 严格源码审计已通过；这不等同于人工界面验收，窄窗口、长文案、键盘和 VoiceOver 仍需逐项实测。日本語和한국어 README 仅用于说明项目范围，不声明完整 App UI。
