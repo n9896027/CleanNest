@@ -99,19 +99,29 @@ extension AppStore {
         )
         let result = await scanner.scan()
         orphanedLeftovers = result.items
+        standaloneOrphanedPreferences = result.standalonePreferenceItems
+        lastOrphanedCleanupExecutionID = nil
         // Strictly keep every item unchecked by default.
         selectedOrphanedLeftoverIDs = []
         orphanedLeftoversHaveScanned = true
 
         if result.items.isEmpty {
-            orphanedLeftoversMessage = CNL10n.format(
-                "已核查 %d 条记录，未发现同时满足反向 DNS、六重未安装验证且超过 30 天未修改的孤立残留。",
-                result.examinedEntryCount
-            )
+            if result.standalonePreferenceItems.isEmpty {
+                orphanedLeftoversMessage = CNL10n.format(
+                    "已核查 %d 条记录，未发现同时满足反向 DNS、未安装与嵌套组件核验且超过 30 天未修改的孤立残留。",
+                    result.examinedEntryCount
+                )
+            } else {
+                orphanedLeftoversMessage = CNL10n.format(
+                    "已核查 %d 条记录，未发现有非偏好目录佐证的孤立残留；另有 %d 项独立偏好设置已隔离在下方只读参考区。",
+                    result.examinedEntryCount,
+                    result.standalonePreferenceItems.count
+                )
+            }
             orphanedLeftoversMessageIsWarning = false
         } else {
             orphanedLeftoversMessage = CNL10n.format(
-                "已核查 %d 条记录，发现 %d 项可核验的孤立残留（默认全部不勾选）。",
+                "已核查 %d 条记录，发现 %d 项可核验的孤立残留（默认全部不勾选，请逐项核对）。",
                 result.examinedEntryCount,
                 result.items.count
             )
@@ -131,10 +141,6 @@ extension AppStore {
         selectedOrphanedLeftoverIDs.removeAll()
     }
 
-    func selectAllOrphanedLeftovers() {
-        selectedOrphanedLeftoverIDs = Set(orphanedLeftovers.map(\.id))
-    }
-
     func trashSelectedOrphanedLeftovers() async {
         guard !demoMode else {
             phase = .success("演示模式不会更改任何文件")
@@ -145,53 +151,78 @@ extension AppStore {
         guard !selected.isEmpty else { return }
 
         let candidates = selected.map(\.asCleanupCandidate)
+        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let execution = beginCleanupExecution(
+            candidates: candidates,
+            freeBytesBefore: freeBytesBefore
+        )
+
         phase = .executing("正在把所选孤立残留移到废纸篓…")
         let outcomes = await trashService.trashCleanupCandidates(candidates)
         refreshDiskCapacity()
+        let completed = completeCleanupExecution(
+            execution,
+            outcomes: outcomes,
+            freeBytesAfter: diskFreeBytes
+        )
 
-        let succeededPaths = Set(outcomes.filter(\.succeeded).map { $0.source.standardizedFileURL.path })
-        let failedOutcomes = outcomes.filter { !$0.succeeded }
-        let movedBytes = selected
-            .filter { succeededPaths.contains($0.url.standardizedFileURL.path) }
-            .reduce(Int64(0)) { $0 + $1.allocatedBytes }
+        let succeededPaths = Set(
+            completed.items
+                .filter { $0.status == .movedToTrash }
+                .map { $0.sourceURL.standardizedFileURL.path }
+        )
+        let failedItems = completed.items.filter {
+            $0.status == .failed || $0.status == .indeterminate || $0.status == .pending
+        }
+        let movedBytes = completed.movedBytes
+        let cleanupResult = CleanupActivityResult(
+            candidateBytes: completed.candidateBytes,
+            trashedBytes: movedBytes,
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+        )
 
         orphanedLeftovers.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }
         selectedOrphanedLeftoverIDs.subtract(selected.map(\.id))
+        lastOrphanedCleanupExecutionID = succeededPaths.isEmpty ? nil : execution.id
 
-        if failedOutcomes.isEmpty {
+        if failedItems.isEmpty {
             phase = .success(CNL10n.format("已把 %d 项孤立残留移到废纸篓", succeededPaths.count))
             orphanedLeftoversMessage = CNL10n.format(
-                "已将 %d 项孤立残留（%@）移入废纸篓；清空前可从废纸篓放回。",
+                "已将 %d 项孤立残留（%@）移入废纸篓并记入执行账本；清空前可一键恢复。",
                 succeededPaths.count,
                 CleanNestFormatting.bytes(movedBytes)
             )
             orphanedLeftoversMessageIsWarning = false
             addActivity(
                 title: "清理孤立应用残留",
-                detail: CNL10n.format("已将 %d 项孤立残留（%@）移入废纸篓。", succeededPaths.count, CleanNestFormatting.bytes(movedBytes)),
+                detail: CNL10n.format("已将 %d 项孤立残留（%@）移入废纸篓并记入执行账本。", succeededPaths.count, CleanNestFormatting.bytes(movedBytes)),
                 outcome: .success,
                 affectedItems: succeededPaths.count,
                 bytes: movedBytes,
-                category: .cleanup
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
             )
         } else {
-            phase = .failed(CNL10n.format("已完成 %d 项，%d 项未成功", succeededPaths.count, failedOutcomes.count))
+            phase = .failed(CNL10n.format("已完成 %d 项，%d 项未成功", succeededPaths.count, failedItems.count))
             orphanedLeftoversMessage = CNL10n.format(
-                "已将 %d 项移入废纸篓，另有 %d 项因身份变化、文件活跃或安全校验保持原位。",
+                "已将 %d 项移入废纸篓，另有 %d 项因身份变化、文件活跃或结果不确定保持原位。",
                 succeededPaths.count,
-                failedOutcomes.count
+                failedItems.count
             )
             orphanedLeftoversMessageIsWarning = true
-            lastTechnicalDetail = failedOutcomes
-                .map { CNL10n.format("%@: %@", $0.source.path, $0.errorDescription ?? CNL10n.string("未知错误")) }
+            lastTechnicalDetail = failedItems
+                .map { CNL10n.format("%@: %@", $0.sourceURL.path, $0.errorDescription ?? CNL10n.string("未知错误")) }
                 .joined(separator: "\n")
             addActivity(
                 title: "清理孤立应用残留",
-                detail: CNL10n.format("已将 %d 项移入废纸篓，%d 项未通过复核。", succeededPaths.count, failedOutcomes.count),
+                detail: CNL10n.format("已将 %d 项移入废纸篓，%d 项未通过复核。", succeededPaths.count, failedItems.count),
                 outcome: succeededPaths.isEmpty ? .failed : .partial,
                 affectedItems: succeededPaths.count,
                 bytes: movedBytes,
-                category: .cleanup
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
             )
         }
     }

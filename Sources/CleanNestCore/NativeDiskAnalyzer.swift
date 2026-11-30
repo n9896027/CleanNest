@@ -136,6 +136,7 @@ public struct NativeDiskAnalyzer: Sendable {
             )
             var entries: [DiskEntry] = []
             var nextCacheEntries: [DiskScanCacheEntry] = []
+            var discoveredLargeFiles: [DiskEntry] = []
             var cacheHitCount = 0
             var scannedCount = 0
             entries.reserveCapacity(children.count)
@@ -153,10 +154,12 @@ public struct NativeDiskAnalyzer: Sendable {
                 try Task.checkCancellation()
                 let values = try? child.resourceValues(forKeys: [
                     .isDirectoryKey,
-                    .isSymbolicLinkKey
+                    .isSymbolicLinkKey,
+                    .contentModificationDateKey
                 ])
                 let isDirectory = values?.isDirectory ?? false
                 let isSymbolicLink = values?.isSymbolicLink ?? false
+                let entryModifiedAt = values?.contentModificationDate
                 let entryID = DiskEvidenceIndexer.fingerprint(for: child)
                 let signature = Self.metadataSignature(
                     for: child,
@@ -176,23 +179,39 @@ public struct NativeDiskAnalyzer: Sendable {
 
                 let bytes: Int64
                 let sampledAt: Date
+                let effectiveModifiedAt: Date?
                 let traversal: FileTreeTraversalEvidence?
                 if mayReuse, let cached {
                     bytes = max(0, cached.allocatedBytes)
                     sampledAt = cached.sampledAt
+                    effectiveModifiedAt = cached.modifiedAt ?? entryModifiedAt
                     traversal = cached.traversal
                     cacheHitCount += 1
                 } else {
                     let metrics = FileTree.metrics(
                         of: child,
                         skipPackages: false,
+                        includeLatestModificationDate: false,
                         maximumEntries: traversalLimit,
-                        stayOnFileSystem: true
+                        stayOnFileSystem: true,
+                        largestFilesLimit: isDirectory ? 16 : 0
                     )
                     bytes = max(0, metrics.allocatedBytes)
                     sampledAt = now
+                    effectiveModifiedAt = entryModifiedAt
                     traversal = metrics.traversal
                     scannedCount += 1
+                    for large in metrics.largestFiles {
+                        discoveredLargeFiles.append(
+                            DiskEntry(
+                                name: large.url.lastPathComponent,
+                                url: large.url,
+                                bytes: large.allocatedBytes,
+                                isDirectory: false,
+                                modifiedAt: large.modifiedAt
+                            )
+                        )
+                    }
                 }
                 try Task.checkCancellation()
 
@@ -202,6 +221,7 @@ public struct NativeDiskAnalyzer: Sendable {
                         url: child,
                         bytes: bytes,
                         isDirectory: isDirectory,
+                        modifiedAt: effectiveModifiedAt,
                         traversal: traversal
                     )
                 )
@@ -213,12 +233,17 @@ public struct NativeDiskAnalyzer: Sendable {
                         allocatedBytes: bytes,
                         isDirectory: isDirectory,
                         sampledAt: sampledAt,
+                        modifiedAt: effectiveModifiedAt,
                         traversal: traversal
                     )
                 )
 
                 if let progress {
-                    let partial = Self.makeReport(root: normalizedRoot, entries: entries)
+                    let partial = Self.makeReport(
+                        root: normalizedRoot,
+                        entries: entries,
+                        nestedLargeFiles: discoveredLargeFiles
+                    )
                     progress(
                         DiskScanProgress(
                             completed: index + 1,
@@ -232,7 +257,11 @@ public struct NativeDiskAnalyzer: Sendable {
                 }
             }
 
-            let report = Self.makeReport(root: normalizedRoot, entries: entries)
+            let report = Self.makeReport(
+                root: normalizedRoot,
+                entries: entries,
+                nestedLargeFiles: discoveredLargeFiles
+            )
             let coverage = DiskScanCoverage.summarize(
                 entries: report.entries,
                 rootEnumerationErrorCount: childResult.readErrorCount,
@@ -266,15 +295,30 @@ public struct NativeDiskAnalyzer: Sendable {
         }
     }
 
-    private static func makeReport(root: URL, entries: [DiskEntry]) -> DiskReport {
+    private static func makeReport(
+        root: URL,
+        entries: [DiskEntry],
+        nestedLargeFiles: [DiskEntry] = []
+    ) -> DiskReport {
         let sorted = entries.sorted {
             if $0.bytes == $1.bytes { return $0.name < $1.name }
             return $0.bytes > $1.bytes
         }
+        var seenLargePaths = Set<String>()
+        var combinedLarge: [DiskEntry] = []
+        for candidate in (sorted.filter { !$0.isDirectory && $0.bytes > 0 } + nestedLargeFiles) {
+            if seenLargePaths.insert(candidate.id).inserted {
+                combinedLarge.append(candidate)
+            }
+        }
+        combinedLarge.sort {
+            if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
         return DiskReport(
             root: root,
             entries: sorted,
-            largeFiles: sorted.filter { !$0.isDirectory }.prefix(20).map { $0 },
+            largeFiles: Array(combinedLarge.prefix(60)),
             totalBytes: sorted.reduce(0) { $0 + $1.bytes },
             totalFiles: sorted.reduce(0) { partial, entry in
                 partial + (entry.traversal?.regularFileCount ?? (entry.isDirectory ? 0 : 1))

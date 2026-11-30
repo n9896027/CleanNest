@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import XCTest
 import CleanNestCore
 
@@ -35,5 +36,119 @@ final class TreemapLayoutTests: XCTestCase {
         let items = [TreemapItem(id: "a", weight: 1)]
         XCTAssertTrue(TreemapLayout.layout(items: items, in: .zero).isEmpty)
         XCTAssertTrue(TreemapLayout.layout(items: items, in: CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 10)).isEmpty)
+    }
+
+    func testTreemapStalenessBandClassification() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(TreemapStalenessBand.classify(modifiedAt: now.addingTimeInterval(-5 * 86_400), relativeTo: now), .activeRecent)
+        XCTAssertEqual(TreemapStalenessBand.classify(modifiedAt: now.addingTimeInterval(-45 * 86_400), relativeTo: now), .moderate)
+        XCTAssertEqual(TreemapStalenessBand.classify(modifiedAt: now.addingTimeInterval(-180 * 86_400), relativeTo: now), .stale)
+        XCTAssertEqual(TreemapStalenessBand.classify(modifiedAt: now.addingTimeInterval(-400 * 86_400), relativeTo: now), .dormant)
+        XCTAssertEqual(TreemapStalenessBand.classify(modifiedAt: nil, relativeTo: now), .unknown)
+
+        // Falls back to dominant ageDistribution bucket when latestModificationDate is nil
+        let evidence = DiskEvidenceEntry(
+            id: "e1",
+            name: "Archives",
+            relativeHint: "~/Archives",
+            allocatedBytes: 1_000,
+            isDirectory: true,
+            observedFileCount: 4,
+            observedBytes: 1_000,
+            scanWasLimited: false,
+            latestModificationDate: nil,
+            ageDistribution: DiskEvidenceAgeDistribution(recentBytes: 100, monthBytes: 50, quarterBytes: 200, olderBytes: 650),
+            typeDistribution: [],
+            category: .installerOrArchive,
+            cleanupBoundary: .reviewable,
+            minimumRisk: .medium,
+            purpose: "Archives",
+            likelyOwner: nil,
+            provenance: "local",
+            regeneration: "manual",
+            growthBytes: nil
+        )
+        XCTAssertEqual(
+            TreemapStalenessBand.classify(evidence: evidence, entryModifiedAt: now, relativeTo: now),
+            .dormant
+        )
+        XCTAssertEqual(
+            TreemapStalenessBand.classify(evidence: nil, entryModifiedAt: now.addingTimeInterval(-100 * 86_400), relativeTo: now),
+            .stale
+        )
+    }
+
+    func testDiskLargeFileFilteringAndSorting() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let files = [
+            DiskEntry(name: "Docker.raw", url: URL(fileURLWithPath: "/Users/test/Docker.raw"), bytes: 2_000_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-10 * 86_400)),
+            DiskEntry(name: "OldBackup.zip", url: URL(fileURLWithPath: "/Users/test/Downloads/OldBackup.zip"), bytes: 400_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-200 * 86_400)),
+            DiskEntry(name: "AncientVideo.mov", url: URL(fileURLWithPath: "/Users/test/Movies/AncientVideo.mov"), bytes: 80_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-420 * 86_400)),
+            DiskEntry(name: "UnknownDate.dmg", url: URL(fileURLWithPath: "/Users/test/Downloads/UnknownDate.dmg"), bytes: 1_500_000_000, isDirectory: false, modifiedAt: nil),
+            DiskEntry(name: "FolderNotAFile", url: URL(fileURLWithPath: "/Users/test/Folder"), bytes: 9_000_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-500 * 86_400))
+        ]
+
+        // Directories excluded; largest first
+        let all = DiskLargeFileFilter().apply(to: files, now: now)
+        XCTAssertEqual(all.map(\.name), ["Docker.raw", "UnknownDate.dmg", "OldBackup.zip", "AncientVideo.mov"])
+
+        // Size threshold >= 250 MB
+        let big = DiskLargeFileFilter(sizeFilter: .atLeast250MB).apply(to: files, now: now)
+        XCTAssertEqual(big.map(\.name), ["Docker.raw", "UnknownDate.dmg", "OldBackup.zip"])
+
+        // Age threshold >= 90 days honestly excludes nil modifiedAt
+        let old = DiskLargeFileFilter(ageFilter: .olderThan90Days).apply(to: files, now: now)
+        XCTAssertEqual(old.map(\.name), ["OldBackup.zip", "AncientVideo.mov"])
+
+        // Oldest-first sort places nil last
+        let oldestFirst = DiskLargeFileFilter(sortOrder: .oldestFirst).apply(to: files, now: now)
+        XCTAssertEqual(oldestFirst.map(\.name), ["AncientVideo.mov", "OldBackup.zip", "Docker.raw", "UnknownDate.dmg"])
+
+        // Search by path or filename
+        let downloadsOnly = DiskLargeFileFilter(searchText: "Downloads").apply(to: files, now: now)
+        XCTAssertEqual(downloadsOnly.map(\.name), ["UnknownDate.dmg", "OldBackup.zip"])
+    }
+
+    func testDiskVolumeSnapshotPurgeableDisclosureFormatting() {
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        let withPurgeable = DiskVolumeSnapshot(
+            selectedRoot: root,
+            volumeRoot: root,
+            volumeName: "Macintosh HD",
+            totalBytes: 1_000_000_000_000,
+            availableBytes: 120_000_000_000,
+            availableForImportantUsageBytes: 147_500_000_000,
+            selectedRootIsVolumeRoot: true
+        )
+        let disclosure = withPurgeable.purgeableDisclosure
+        XCTAssertNotNil(disclosure)
+        XCTAssertEqual(disclosure?.purgeableDeltaBytes, 27_500_000_000)
+        XCTAssertEqual(disclosure?.hasSignificantPurgeableDelta, true)
+        XCTAssertEqual(disclosure?.formattedDelta, CleanNestFormatting.bytes(27_500_000_000))
+        XCTAssertEqual(disclosure?.formattedImportantUsage, CleanNestFormatting.bytes(147_500_000_000))
+        XCTAssertEqual(disclosure?.disclaimer, "系统另估可回收，不保证立即释放")
+
+        let noImportant = DiskVolumeSnapshot(
+            selectedRoot: root,
+            volumeRoot: root,
+            volumeName: "Macintosh HD",
+            totalBytes: 1_000_000_000_000,
+            availableBytes: 120_000_000_000,
+            availableForImportantUsageBytes: nil,
+            selectedRootIsVolumeRoot: true
+        )
+        XCTAssertNil(noImportant.purgeableDisclosure)
+
+        let zeroDelta = DiskVolumeSnapshot(
+            selectedRoot: root,
+            volumeRoot: root,
+            volumeName: "Macintosh HD",
+            totalBytes: 1_000_000_000_000,
+            availableBytes: 120_000_000_000,
+            availableForImportantUsageBytes: 120_000_000_000,
+            selectedRootIsVolumeRoot: true
+        )
+        XCTAssertEqual(zeroDelta.purgeableDisclosure?.purgeableDeltaBytes, 0)
+        XCTAssertEqual(zeroDelta.purgeableDisclosure?.hasSignificantPurgeableDelta, false)
     }
 }

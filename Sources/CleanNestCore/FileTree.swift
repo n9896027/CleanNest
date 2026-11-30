@@ -80,10 +80,23 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
     }
 }
 
+public struct FileTreeLargeFile: Equatable, Hashable, Sendable {
+    public let url: URL
+    public let allocatedBytes: Int64
+    public let modifiedAt: Date
+
+    public init(url: URL, allocatedBytes: Int64, modifiedAt: Date) {
+        self.url = url.standardizedFileURL
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.modifiedAt = modifiedAt
+    }
+}
+
 public struct FileTreeMetrics: Sendable {
     public let allocatedBytes: Int64
     public let latestModificationDate: Date?
     public let traversal: FileTreeTraversalEvidence
+    public let largestFiles: [FileTreeLargeFile]
 
     public init(
         allocatedBytes: Int64,
@@ -97,11 +110,13 @@ public struct FileTreeMetrics: Sendable {
             symbolicLinkCount: 0,
             reachedEntryLimit: false,
             entryLimit: nil
-        )
+        ),
+        largestFiles: [FileTreeLargeFile] = []
     ) {
         self.allocatedBytes = allocatedBytes
         self.latestModificationDate = latestModificationDate
         self.traversal = traversal
+        self.largestFiles = largestFiles
     }
 }
 
@@ -125,9 +140,11 @@ public enum FileTree {
         skipPackages: Bool = false,
         includeLatestModificationDate: Bool = false,
         maximumEntries: Int? = 500_000,
-        stayOnFileSystem: Bool = false
+        stayOnFileSystem: Bool = false,
+        largestFilesLimit: Int = 0
     ) -> FileTreeMetrics {
         let normalizedMaximumEntries = maximumEntries.map { max(1, $0) }
+        let normalizedLargeLimit = max(0, min(largestFilesLimit, 128))
         let rootPath = root.standardizedFileURL.path
         var rootStat = stat()
         let rootStatus = rootPath.withCString { lstat($0, &rootStat) }
@@ -139,11 +156,14 @@ public enum FileTree {
             )
         }
         if (rootStat.st_mode & S_IFMT) == S_IFREG {
+            let fileBytes = max(0, Int64(rootStat.st_blocks) * 512)
+            let modified = modificationDate(from: rootStat)
+            let largest: [FileTreeLargeFile] = normalizedLargeLimit > 0 && fileBytes > 0
+                ? [FileTreeLargeFile(url: root, allocatedBytes: fileBytes, modifiedAt: modified)]
+                : []
             return FileTreeMetrics(
-                allocatedBytes: max(0, Int64(rootStat.st_blocks) * 512),
-                latestModificationDate: includeLatestModificationDate
-                    ? modificationDate(from: rootStat)
-                    : nil,
+                allocatedBytes: fileBytes,
+                latestModificationDate: includeLatestModificationDate ? modified : nil,
                 traversal: FileTreeTraversalEvidence(
                     rootWasReadable: true,
                     visitedEntryCount: 1,
@@ -153,7 +173,8 @@ public enum FileTree {
                     symbolicLinkCount: 0,
                     reachedEntryLimit: false,
                     entryLimit: normalizedMaximumEntries
-                )
+                ),
+                largestFiles: largest
             )
         }
         guard (rootStat.st_mode & S_IFMT) == S_IFDIR else {
@@ -213,6 +234,11 @@ public enum FileTree {
         var symbolicLinks = 0
         var externalSymbolicLinks = 0
         var reachedEntryLimit = false
+        var topLargeFiles: [(path: String, bytes: Int64, modifiedAt: Date)] = []
+        var minTopLargeBytes: Int64 = 0
+        if normalizedLargeLimit > 0 {
+            topLargeFiles.reserveCapacity(normalizedLargeLimit + 1)
+        }
         let canonicalRootPath = canonicalDirectoryPath(rootPath) ?? rootPath
 
         // fts performs a physical POSIX walk and never constructs one NSURL +
@@ -260,14 +286,49 @@ public enum FileTree {
                   let statPointer = entry.pointee.fts_statp else { continue }
             let fileStat = statPointer.pointee
             regularFiles += 1
-            total += max(0, Int64(fileStat.st_blocks) * 512)
+            let fileBytes = max(0, Int64(fileStat.st_blocks) * 512)
+            total += fileBytes
             if includeLatestModificationDate {
                 let modified = modificationDate(from: fileStat)
                 latestModificationDate = latestModificationDate.map {
                     max($0, modified)
                 } ?? modified
             }
+            if normalizedLargeLimit > 0,
+               fileBytes > 0,
+               (topLargeFiles.count < normalizedLargeLimit || fileBytes > minTopLargeBytes),
+               let rawPath = entry.pointee.fts_path {
+                let filePath = String(cString: rawPath)
+                let modified = modificationDate(from: fileStat)
+                topLargeFiles.append((filePath, fileBytes, modified))
+                if topLargeFiles.count > normalizedLargeLimit {
+                    topLargeFiles.sort {
+                        if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+                        return $0.path < $1.path
+                    }
+                    topLargeFiles.removeLast(topLargeFiles.count - normalizedLargeLimit)
+                    minTopLargeBytes = topLargeFiles.last?.bytes ?? 0
+                } else if topLargeFiles.count == normalizedLargeLimit {
+                    topLargeFiles.sort {
+                        if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+                        return $0.path < $1.path
+                    }
+                    minTopLargeBytes = topLargeFiles.last?.bytes ?? 0
+                }
+            }
         }
+        let largestFiles = topLargeFiles
+            .sorted {
+                if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+                return $0.path < $1.path
+            }
+            .map {
+                FileTreeLargeFile(
+                    url: URL(fileURLWithPath: $0.path, isDirectory: false),
+                    allocatedBytes: $0.bytes,
+                    modifiedAt: $0.modifiedAt
+                )
+            }
         return FileTreeMetrics(
             allocatedBytes: total,
             latestModificationDate: latestModificationDate,
@@ -281,7 +342,8 @@ public enum FileTree {
                 externalSymbolicLinkCount: externalSymbolicLinks,
                 reachedEntryLimit: reachedEntryLimit,
                 entryLimit: normalizedMaximumEntries
-            )
+            ),
+            largestFiles: largestFiles
         )
     }
 

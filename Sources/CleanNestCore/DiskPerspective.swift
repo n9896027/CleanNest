@@ -4,8 +4,116 @@ public enum DiskLedgerPerspective: String, CaseIterable, Codable, Identifiable, 
     case directory
     case application
     case function
+    case largeFiles
 
     public var id: String { rawValue }
+}
+
+public enum DiskLargeFileSizeFilter: String, CaseIterable, Codable, Identifiable, Sendable {
+    case all = "全部大小"
+    case atLeast50MB = "≥ 50 MB"
+    case atLeast250MB = "≥ 250 MB"
+    case atLeast1GB = "≥ 1 GB"
+
+    public var id: String { rawValue }
+
+    public var minimumBytes: Int64 {
+        switch self {
+        case .all: return 0
+        case .atLeast50MB: return 50_000_000
+        case .atLeast250MB: return 250_000_000
+        case .atLeast1GB: return 1_000_000_000
+        }
+    }
+}
+
+public enum DiskLargeFileAgeFilter: String, CaseIterable, Codable, Identifiable, Sendable {
+    case all = "全部时间"
+    case olderThan30Days = "≥ 30 天未改"
+    case olderThan90Days = "≥ 90 天未改"
+    case olderThan365Days = "≥ 1 年未改"
+
+    public var id: String { rawValue }
+
+    public var minimumAgeDays: Int? {
+        switch self {
+        case .all: return nil
+        case .olderThan30Days: return 30
+        case .olderThan90Days: return 90
+        case .olderThan365Days: return 365
+        }
+    }
+}
+
+public enum DiskLargeFileSortOrder: String, CaseIterable, Codable, Identifiable, Sendable {
+    case largestFirst = "体积最大"
+    case oldestFirst = "最久未改"
+
+    public var id: String { rawValue }
+}
+
+public struct DiskLargeFileFilter: Equatable, Sendable {
+    public var searchText: String
+    public var sizeFilter: DiskLargeFileSizeFilter
+    public var ageFilter: DiskLargeFileAgeFilter
+    public var sortOrder: DiskLargeFileSortOrder
+
+    public init(
+        searchText: String = "",
+        sizeFilter: DiskLargeFileSizeFilter = .all,
+        ageFilter: DiskLargeFileAgeFilter = .all,
+        sortOrder: DiskLargeFileSortOrder = .largestFirst
+    ) {
+        self.searchText = searchText
+        self.sizeFilter = sizeFilter
+        self.ageFilter = ageFilter
+        self.sortOrder = sortOrder
+    }
+
+    public func apply(
+        to files: [DiskEntry],
+        now: Date = Date()
+    ) -> [DiskEntry] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let minBytes = sizeFilter.minimumBytes
+        let minAgeSeconds = ageFilter.minimumAgeDays.map { Double($0) * 86_400 }
+
+        let filtered = files.filter { entry in
+            guard !entry.isDirectory else { return false }
+            guard entry.bytes >= minBytes else { return false }
+            if let minAgeSeconds {
+                guard let modifiedAt = entry.modifiedAt,
+                      now.timeIntervalSince(modifiedAt) >= minAgeSeconds else {
+                    return false
+                }
+            }
+            guard !query.isEmpty else { return true }
+            return entry.name.localizedCaseInsensitiveContains(query)
+                || entry.url.path.localizedCaseInsensitiveContains(query)
+        }
+
+        return filtered.sorted { lhs, rhs in
+            switch sortOrder {
+            case .largestFirst:
+                if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+            case .oldestFirst:
+                switch (lhs.modifiedAt, rhs.modifiedAt) {
+                case let (l?, r?):
+                    if l != r { return l < r }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+                if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+            }
+            let cmp = lhs.name.localizedStandardCompare(rhs.name)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.id < rhs.id
+        }
+    }
 }
 
 public enum DiskLedgerCoverage: String, Codable, Equatable, Sendable {
@@ -131,6 +239,20 @@ public enum DiskPerspectiveBuilder {
                 evidenceByID: evidenceByID,
                 homeDirectory: homeDirectory
             )
+        case .largeFiles:
+            rows = report.largeFiles
+                .filter { !$0.isDirectory }
+                .map { entry in
+                    DiskLedgerRow(
+                        id: "largeFile:\(entry.id)",
+                        title: entry.name,
+                        detail: entry.url.path,
+                        bytes: entry.bytes,
+                        members: [entry],
+                        classificationEvidence: .directPath,
+                        coverage: .complete
+                    )
+                }
         }
 
         let sorted = rows.sorted {

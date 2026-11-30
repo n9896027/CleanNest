@@ -102,6 +102,45 @@ public struct UnavailableSimulatorPreview: Equatable, Sendable {
     }
 }
 
+public struct HuggingFaceCacheRemovalPreview: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let entryID: String
+    public let repoID: String
+    public let targetArgument: String
+    public let executablePath: String
+    public let commandDisplay: String
+    public let rawOutput: String
+    public let summaryLines: [String]
+    public let reportedReclaimableText: String?
+    public let reportedRevisionsCount: Int?
+    public let hasDeletableItems: Bool
+
+    public init(
+        entryID: String,
+        repoID: String,
+        targetArgument: String,
+        executablePath: String,
+        commandDisplay: String,
+        rawOutput: String,
+        summaryLines: [String],
+        reportedReclaimableText: String?,
+        reportedRevisionsCount: Int?,
+        hasDeletableItems: Bool
+    ) {
+        self.id = entryID
+        self.entryID = entryID
+        self.repoID = repoID
+        self.targetArgument = targetArgument
+        self.executablePath = executablePath
+        self.commandDisplay = commandDisplay
+        self.rawOutput = rawOutput
+        self.summaryLines = summaryLines
+        self.reportedReclaimableText = reportedReclaimableText
+        self.reportedRevisionsCount = reportedRevisionsCount
+        self.hasDeletableItems = hasDeletableItems
+    }
+}
+
 /// Uses each tool's documented CLI instead of guessing private cache layouts.
 /// Inspection never invokes a mutating command.
 public struct NativeDeveloperStorageInspector: Sendable {
@@ -637,15 +676,106 @@ public struct NativeDeveloperStorageInspector: Sendable {
         }
     }
 
-    private func inspectHuggingFace() async -> NativeDeveloperStorageEntry {
-        guard let executable = Self.locateExecutable(
+    public static func locateHuggingFaceCLI() -> URL? {
+        locateExecutable(
             names: ["hf"],
             additionalPaths: [
                 "/opt/homebrew/bin/hf",
                 "/usr/local/bin/hf",
                 FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/hf").path
             ]
-        ) else {
+        )
+    }
+
+    /// Parses offline `hf cache rm model/<owner>/<repo> --dry-run` output into
+    /// a bounded, home-redacted confirmation payload. Returns `nil` if `repoID`
+    /// fails the strict `<owner>/<repo>` allowlist.
+    public static func parseHuggingFaceCacheRemovalDryRun(
+        entryID: String,
+        repoID: String,
+        executablePath: String,
+        stdout: String,
+        stderr: String,
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> HuggingFaceCacheRemovalPreview? {
+        guard let targetArgument = LocalModelStorageInspector.huggingFaceCacheTarget(forRepoID: repoID) else {
+            return nil
+        }
+        let combined = [stdout, stderr]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+        let redacted = combined
+            .replacingOccurrences(of: homeDirectoryPath, with: "~")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let allLines = redacted
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let boundedLines = Array(allLines.prefix(40))
+        let boundedRaw = String(boundedLines.joined(separator: "\n").prefix(4_000))
+        let lowered = boundedRaw.lowercased()
+
+        let emptySignals = [
+            "nothing to delete",
+            "no matching",
+            "not found in cache",
+            "0 revisions",
+            "no cached repositories"
+        ]
+        let hasDeletable = !boundedRaw.isEmpty && !emptySignals.contains(where: { lowered.contains($0) })
+
+        var reclaimableText: String?
+        if let sizeRegex = try? NSRegularExpression(
+            pattern: #"(?<![A-Za-z0-9._-])(\d+(?:\.\d+)?(?:\s*(?:[KMGT]i?B|[KMGT]B|bytes)|\s+B|\s*[KMGT])(?![A-Za-z0-9._-]))"#,
+            options: [.caseInsensitive]
+        ) {
+            let summaryLinesPriority = boundedLines.filter { line in
+                let l = line.lowercased()
+                return l.contains("free") || l.contains("reclaim") || l.contains("total") || l.contains("size")
+            }
+            let secondaryLines = boundedLines.filter { line in
+                let l = line.lowercased()
+                return l.contains("delete") || l.contains("dry run")
+            }
+            for candidateLine in (summaryLinesPriority + secondaryLines + boundedLines) {
+                let range = NSRange(candidateLine.startIndex..<candidateLine.endIndex, in: candidateLine)
+                if let match = sizeRegex.firstMatch(in: candidateLine, range: range),
+                   let swiftRange = Range(match.range(at: 1), in: candidateLine) {
+                    reclaimableText = String(candidateLine[swiftRange])
+                    break
+                }
+            }
+        }
+
+        var revisionsCount: Int?
+        if let revRegex = try? NSRegularExpression(
+            pattern: #"(\d+)\s+revision"#,
+            options: [.caseInsensitive]
+        ) {
+            let range = NSRange(boundedRaw.startIndex..<boundedRaw.endIndex, in: boundedRaw)
+            if let match = revRegex.firstMatch(in: boundedRaw, range: range),
+               let swiftRange = Range(match.range(at: 1), in: boundedRaw) {
+                revisionsCount = Int(boundedRaw[swiftRange])
+            }
+        }
+
+        return HuggingFaceCacheRemovalPreview(
+            entryID: entryID,
+            repoID: repoID,
+            targetArgument: targetArgument,
+            executablePath: executablePath,
+            commandDisplay: "HF_HUB_OFFLINE=1 hf cache rm \(targetArgument) --dry-run",
+            rawOutput: boundedRaw.isEmpty ? "(无输出)" : boundedRaw,
+            summaryLines: Array(boundedLines.prefix(12)),
+            reportedReclaimableText: reclaimableText,
+            reportedRevisionsCount: revisionsCount,
+            hasDeletableItems: hasDeletable
+        )
+    }
+
+    private func inspectHuggingFace() async -> NativeDeveloperStorageEntry {
+        guard let executable = Self.locateHuggingFaceCLI() else {
             return missing(.huggingFace)
         }
         let runner = CommandRunner()

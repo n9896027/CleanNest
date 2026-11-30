@@ -1,6 +1,65 @@
 import CoreGraphics
 import Foundation
 
+public enum TreemapColorMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case category = "按用途类别"
+    case stalenessAge = "按静置时长"
+
+    public var id: String { rawValue }
+}
+
+public enum TreemapStalenessBand: String, CaseIterable, Codable, Equatable, Sendable {
+    case activeRecent
+    case moderate
+    case stale
+    case dormant
+    case unknown
+
+    public var displayName: String {
+        switch self {
+        case .activeRecent: return "30 天内活跃"
+        case .moderate: return "30–90 天"
+        case .stale: return "90 天–1 年"
+        case .dormant: return "超过 1 年"
+        case .unknown: return "时间未知"
+        }
+    }
+
+    public static func classify(
+        modifiedAt: Date?,
+        relativeTo now: Date = Date()
+    ) -> TreemapStalenessBand {
+        guard let modifiedAt else { return .unknown }
+        let days = max(0, now.timeIntervalSince(modifiedAt) / 86_400)
+        if days < 30 { return .activeRecent }
+        if days < 90 { return .moderate }
+        if days < 365 { return .stale }
+        return .dormant
+    }
+
+    public static func classify(
+        evidence: DiskEvidenceEntry?,
+        entryModifiedAt: Date? = nil,
+        relativeTo now: Date = Date()
+    ) -> TreemapStalenessBand {
+        if let latest = evidence?.latestModificationDate {
+            return classify(modifiedAt: latest, relativeTo: now)
+        }
+        if let distribution = evidence?.ageDistribution {
+            let candidates: [(TreemapStalenessBand, Int64)] = [
+                (.activeRecent, distribution.recentBytes),
+                (.moderate, distribution.monthBytes),
+                (.stale, distribution.quarterBytes),
+                (.dormant, distribution.olderBytes)
+            ]
+            if let dominant = candidates.max(by: { $0.1 < $1.1 }), dominant.1 > 0 {
+                return dominant.0
+            }
+        }
+        return classify(modifiedAt: entryModifiedAt, relativeTo: now)
+    }
+}
+
 public struct TreemapItem: Identifiable, Equatable, Sendable {
     public let id: String
     public let weight: Double

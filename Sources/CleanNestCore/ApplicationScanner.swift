@@ -26,6 +26,11 @@ public enum OrphanedLeftoverLocation: String, CaseIterable, Codable, Hashable, S
     }
 }
 
+public enum OrphanedLeftoverConfidence: String, Codable, Hashable, Sendable {
+    case corroborated
+    case standalonePreference
+}
+
 public struct OrphanedLeftoverItem: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let bundleIdentifier: String
@@ -37,6 +42,7 @@ public struct OrphanedLeftoverItem: Identifiable, Codable, Hashable, Sendable {
     public let inactiveDays: Int
     public let fileIdentity: CleanupFileIdentity
     public let verificationSummary: [String]
+    public let confidence: OrphanedLeftoverConfidence
 
     public init(
         bundleIdentifier: String,
@@ -47,7 +53,8 @@ public struct OrphanedLeftoverItem: Identifiable, Codable, Hashable, Sendable {
         modifiedAt: Date,
         inactiveDays: Int,
         fileIdentity: CleanupFileIdentity,
-        verificationSummary: [String]
+        verificationSummary: [String],
+        confidence: OrphanedLeftoverConfidence = .corroborated
     ) {
         self.id = url.standardizedFileURL.path
         self.bundleIdentifier = bundleIdentifier
@@ -59,6 +66,7 @@ public struct OrphanedLeftoverItem: Identifiable, Codable, Hashable, Sendable {
         self.inactiveDays = max(0, inactiveDays)
         self.fileIdentity = fileIdentity
         self.verificationSummary = verificationSummary
+        self.confidence = confidence
     }
 
     public var asCleanupCandidate: CleanupCandidate {
@@ -78,24 +86,30 @@ public struct OrphanedLeftoverItem: Identifiable, Codable, Hashable, Sendable {
 
 public struct OrphanedLeftoverScanResult: Equatable, Sendable {
     public let items: [OrphanedLeftoverItem]
+    public let standalonePreferenceItems: [OrphanedLeftoverItem]
     public let examinedEntryCount: Int
     public let rejectedInstalledCount: Int
     public let rejectedAppleOrSystemCount: Int
+    public let rejectedEmbeddedSDKOrRuntimeCount: Int
     public let rejectedRecentCount: Int
     public let rejectedFormatOrSymlinkCount: Int
 
     public init(
         items: [OrphanedLeftoverItem],
+        standalonePreferenceItems: [OrphanedLeftoverItem] = [],
         examinedEntryCount: Int,
         rejectedInstalledCount: Int,
         rejectedAppleOrSystemCount: Int,
+        rejectedEmbeddedSDKOrRuntimeCount: Int = 0,
         rejectedRecentCount: Int,
         rejectedFormatOrSymlinkCount: Int
     ) {
         self.items = items
+        self.standalonePreferenceItems = standalonePreferenceItems
         self.examinedEntryCount = examinedEntryCount
         self.rejectedInstalledCount = rejectedInstalledCount
         self.rejectedAppleOrSystemCount = rejectedAppleOrSystemCount
+        self.rejectedEmbeddedSDKOrRuntimeCount = rejectedEmbeddedSDKOrRuntimeCount
         self.rejectedRecentCount = rejectedRecentCount
         self.rejectedFormatOrSymlinkCount = rejectedFormatOrSymlinkCount
     }
@@ -162,15 +176,10 @@ public struct OrphanedLeftoverEnvironment: Sendable {
             runningBundleIDsProbe: {
                 var result = additionalRunningBundleIdentifiers
                 let inspector = ProcessMemoryInspector()
-                for process in inspector.topProcesses(limit: 512) {
-                    guard let execPath = process.executablePath,
-                          let range = execPath.range(of: ".app/") else {
-                        continue
-                    }
-                    let appPath = String(execPath[..<range.lowerBound]) + ".app"
-                    if let bundleID = Bundle(path: appPath)?.bundleIdentifier, !bundleID.isEmpty {
-                        result.insert(bundleID)
-                    }
+                for execPath in inspector.runningExecutablePaths() {
+                    result.formUnion(
+                        OrphanedLeftoverScanner.extractBundleIdentifiers(fromExecutablePath: execPath)
+                    )
                 }
                 return result
             }
@@ -267,13 +276,120 @@ public struct OrphanedLeftoverScanner: Sendable {
         return true
     }
 
+    private static let embeddedSDKOrFrameworkPrefixes: [String] = [
+        "com.firebase",
+        "com.google.gmp",
+        "com.google.firebase",
+        "com.google.keystone",
+        "com.segment",
+        "com.github.electron",
+        "com.unisdk",
+        "org.sparkle-project",
+        "io.sentry",
+        "com.getsentry",
+        "com.bugsnag",
+        "com.mixpanel",
+        "com.amplitude",
+        "com.plausiblelabs",
+        "net.hockeyapp",
+        "com.microsoft.appcenter",
+        "org.chromium",
+        "com.squirrel",
+        "com.electron-builder",
+        "com.datadoghq",
+        "com.braze",
+        "com.appboy",
+        "com.adjust",
+        "com.appsflyer",
+        "com.branch",
+        "com.onesignal",
+        "io.fabric",
+        "com.crashlytics",
+        "org.mozilla.crashreporter",
+        "com.tencentsdk",
+        "com.tencent.bugly"
+    ]
+
+    private static let activeRuntimeCacheMappings: [(bundlePrefixes: [String], relativeDirectories: [String])] = [
+        (
+            bundlePrefixes: ["org.webkit.playwright", "com.microsoft.playwright"],
+            relativeDirectories: ["Library/Caches/ms-playwright", ".cache/ms-playwright", "Library/Caches/playwright"]
+        ),
+        (
+            bundlePrefixes: ["org.chromium.chromium", "com.google.chrome.for.testing"],
+            relativeDirectories: ["Library/Caches/ms-playwright", ".cache/ms-playwright", "Library/Caches/puppeteer", ".cache/puppeteer"]
+        ),
+        (
+            bundlePrefixes: ["io.cypress.cypress", "com.electron.cypress"],
+            relativeDirectories: ["Library/Caches/Cypress", ".cache/Cypress"]
+        ),
+        (
+            bundlePrefixes: ["org.python.python"],
+            relativeDirectories: [".pyenv", ".local/share/uv/python", "Library/Caches/uv"]
+        )
+    ]
+
+    public static func isExcludedEmbeddedSDKOrFrameworkBundleID(_ bundleID: String) -> Bool {
+        let lowered = bundleID.lowercased()
+        return embeddedSDKOrFrameworkPrefixes.contains { prefix in
+            lowered == prefix || lowered.hasPrefix(prefix + ".")
+        }
+    }
+
+    public static func isActiveRuntimeCacheBundleID(
+        _ bundleID: String,
+        homeDirectory: URL
+    ) -> Bool {
+        let lowered = bundleID.lowercased()
+        for mapping in activeRuntimeCacheMappings {
+            let matchesPrefix = mapping.bundlePrefixes.contains { prefix in
+                lowered == prefix || lowered.hasPrefix(prefix + ".")
+            }
+            guard matchesPrefix else { continue }
+            for relative in mapping.relativeDirectories {
+                let dir = homeDirectory.appendingPathComponent(relative, isDirectory: true)
+                var info = stat()
+                guard dir.path.withCString({ lstat($0, &info) }) == 0,
+                      (info.st_mode & S_IFMT) == S_IFDIR else {
+                    continue
+                }
+                if !FileTree.directChildren(of: dir, includingHidden: false).isEmpty {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Extracts every bundle identifier along an executable path, including
+    /// nested `.app`, `.appex`, and `.xpc` bundles (e.g., `Docker.app` and its
+    /// nested `Docker Desktop.app`).
+    public static func extractBundleIdentifiers(fromExecutablePath executablePath: String) -> Set<String> {
+        let standardized = URL(fileURLWithPath: executablePath).standardizedFileURL
+        let components = standardized.pathComponents
+        guard !components.isEmpty else { return [] }
+        let trackedExtensions: Set<String> = ["app", "appex", "xpc"]
+        var identifiers = Set<String>()
+        var current = URL(fileURLWithPath: "/", isDirectory: true)
+        for component in components {
+            if component == "/" { continue }
+            current.appendPathComponent(component, isDirectory: true)
+            let ext = current.pathExtension.lowercased()
+            if trackedExtensions.contains(ext),
+               let bundleID = ApplicationScanner.readBundleIdentifierFromInfoPlist(inBundleDirectory: current) {
+                identifiers.insert(bundleID)
+            }
+        }
+        return identifiers
+    }
+
     public func scan(now: Date = Date()) async -> OrphanedLeftoverScanResult {
         let homeDirectory = self.homeDirectory
         let minimumAgeDays = self.minimumAgeDays
         let environment = self.environment
 
         return await Task.detached(priority: .userInitiated) {
-            let installedBundleIDs = Self.collectInstalledBundleIdentifiers(roots: environment.applicationRoots)
+            let installedBundleIDs = ApplicationScanner.collectInstalledBundleIdentifiers(roots: environment.applicationRoots)
             let launchAgentLabels = Self.collectLaunchAgentLabels(roots: environment.launchAgentRoots)
             let runningBundleIDs = environment.runningBundleIDsProbe()
             let knownActiveOrInstalledLowered = Set(
@@ -283,10 +399,11 @@ public struct OrphanedLeftoverScanner: Sendable {
 
             let policy = SafePathPolicy(homeDirectory: homeDirectory)
             let ageThresholdSeconds = Double(minimumAgeDays) * 86_400
-            var items: [OrphanedLeftoverItem] = []
+            var rawItems: [OrphanedLeftoverItem] = []
             var examined = 0
             var rejectedInstalled = 0
             var rejectedApple = 0
+            var rejectedEmbeddedSDKOrRuntime = 0
             var rejectedRecent = 0
             var rejectedFormatOrSymlink = 0
 
@@ -342,6 +459,12 @@ public struct OrphanedLeftoverScanner: Sendable {
                         continue
                     }
 
+                    if Self.isExcludedEmbeddedSDKOrFrameworkBundleID(bundleID)
+                        || Self.isActiveRuntimeCacheBundleID(bundleID, homeDirectory: homeDirectory) {
+                        rejectedEmbeddedSDKOrRuntime += 1
+                        continue
+                    }
+
                     if Self.matchesAnyKnownIdentifier(bundleID, knownLowered: knownActiveOrInstalledLowered)
                         || Self.isRegisteredInLaunchServices(bundleID, lookup: environment.launchServicesLookup) {
                         rejectedInstalled += 1
@@ -385,10 +508,10 @@ public struct OrphanedLeftoverScanner: Sendable {
                     let inactiveDays = max(minimumAgeDays, Int(elapsed / 86_400))
                     let evidence = [
                         "精确反向 DNS：\(bundleID)",
-                        "LaunchServices、Applications、运行中进程与 LaunchAgents 均未匹配",
+                        "LaunchServices、已安装与嵌套组件、运行进程及 LaunchAgents 均未匹配",
                         "\(inactiveDays) 天未修改（≥ \(minimumAgeDays) 天）"
                     ]
-                    items.append(
+                    rawItems.append(
                         OrphanedLeftoverItem(
                             bundleIdentifier: bundleID,
                             location: location,
@@ -398,13 +521,64 @@ public struct OrphanedLeftoverScanner: Sendable {
                             modifiedAt: effectiveModifiedAt,
                             inactiveDays: inactiveDays,
                             fileIdentity: identity,
-                            verificationSummary: evidence
+                            verificationSummary: evidence,
+                            confidence: .corroborated
                         )
                     )
                 }
             }
 
-            let sorted = items.sorted {
+            // Require corroborating non-Preferences evidence for primary orphaned
+            // leftovers; strictly separate standalone Preference plists so 4 KB
+            // uncorroborated preference files never mix with actionable leftovers.
+            let corroboratedNonPrefBundleIDs = Set(
+                rawItems
+                    .filter { $0.location != .preferences }
+                    .map { $0.bundleIdentifier.lowercased() }
+            )
+
+            var primaryItems: [OrphanedLeftoverItem] = []
+            var standalonePreferences: [OrphanedLeftoverItem] = []
+
+            for item in rawItems {
+                if item.location == .preferences {
+                    if corroboratedNonPrefBundleIDs.contains(item.bundleIdentifier.lowercased()) {
+                        primaryItems.append(
+                            OrphanedLeftoverItem(
+                                bundleIdentifier: item.bundleIdentifier,
+                                location: item.location,
+                                name: item.name,
+                                url: item.url,
+                                allocatedBytes: item.allocatedBytes,
+                                modifiedAt: item.modifiedAt,
+                                inactiveDays: item.inactiveDays,
+                                fileIdentity: item.fileIdentity,
+                                verificationSummary: item.verificationSummary + ["存在同 Bundle ID 的非偏好残留佐证"],
+                                confidence: .corroborated
+                            )
+                        )
+                    } else {
+                        standalonePreferences.append(
+                            OrphanedLeftoverItem(
+                                bundleIdentifier: item.bundleIdentifier,
+                                location: item.location,
+                                name: item.name,
+                                url: item.url,
+                                allocatedBytes: item.allocatedBytes,
+                                modifiedAt: item.modifiedAt,
+                                inactiveDays: item.inactiveDays,
+                                fileIdentity: item.fileIdentity,
+                                verificationSummary: item.verificationSummary + ["仅见独立偏好文件，缺少缓存/状态目录佐证"],
+                                confidence: .standalonePreference
+                            )
+                        )
+                    }
+                } else {
+                    primaryItems.append(item)
+                }
+            }
+
+            let sortComparator: (OrphanedLeftoverItem, OrphanedLeftoverItem) -> Bool = {
                 if $0.allocatedBytes != $1.allocatedBytes {
                     return $0.allocatedBytes > $1.allocatedBytes
                 }
@@ -412,33 +586,16 @@ public struct OrphanedLeftoverScanner: Sendable {
             }
 
             return OrphanedLeftoverScanResult(
-                items: sorted,
+                items: primaryItems.sorted(by: sortComparator),
+                standalonePreferenceItems: standalonePreferences.sorted(by: sortComparator),
                 examinedEntryCount: examined,
                 rejectedInstalledCount: rejectedInstalled,
                 rejectedAppleOrSystemCount: rejectedApple,
+                rejectedEmbeddedSDKOrRuntimeCount: rejectedEmbeddedSDKOrRuntime,
                 rejectedRecentCount: rejectedRecent,
                 rejectedFormatOrSymlinkCount: rejectedFormatOrSymlink
             )
         }.value
-    }
-
-    private static func collectInstalledBundleIdentifiers(roots: [URL]) -> Set<String> {
-        var identifiers = Set<String>()
-        for root in roots {
-            for child in FileTree.directChildren(of: root) where child.pathExtension.lowercased() == "app" {
-                if let id = Bundle(url: child)?.bundleIdentifier, !id.isEmpty {
-                    identifiers.insert(id)
-                }
-                // Also inspect embedded LoginItems so helper bundle IDs are never flagged as orphans.
-                let loginItemsRoot = child.appendingPathComponent("Contents/Library/LoginItems", isDirectory: true)
-                for helper in FileTree.directChildren(of: loginItemsRoot) where helper.pathExtension.lowercased() == "app" {
-                    if let helperID = Bundle(url: helper)?.bundleIdentifier, !helperID.isEmpty {
-                        identifiers.insert(helperID)
-                    }
-                }
-            }
-        }
-        return identifiers
     }
 
     private static func collectLaunchAgentLabels(roots: [URL]) -> Set<String> {
@@ -491,9 +648,150 @@ public struct ApplicationScanner: Sendable {
     public let homeDirectory: URL
     private let dependencyGraphBuilder: ApplicationDependencyGraphBuilder
 
+    private static let nestedBundleExtensions: Set<String> = [
+        "app", "appex", "xpc", "framework", "bundle", "plugin",
+        "qlgenerator", "mdimporter", "prefpane"
+    ]
+
+    private static let skippedNestedDirectoryNames: Set<String> = [
+        "_CodeSignature", "Headers", "PrivateHeaders", "Modules",
+        "node_modules", ".git", "SDKs", "Documentation", "locales", "fonts"
+    ]
+
     public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.dependencyGraphBuilder = ApplicationDependencyGraphBuilder(homeDirectory: homeDirectory)
+    }
+
+    /// Recursively collects `CFBundleIdentifier` values from top-level `.app`
+    /// bundles under `roots` and all nested `.app`, `.appex`, `.xpc`,
+    /// `.framework`, and `.bundle` payloads inside them without following
+    /// symlinks.
+    public static func collectInstalledBundleIdentifiers(
+        roots: [URL],
+        maximumDepthPerApp: Int = 8,
+        maximumDirectoriesPerApp: Int = 5_000
+    ) -> Set<String> {
+        var identifiers = Set<String>()
+        var topLevelApps: [URL] = []
+
+        for root in roots {
+            for child in FileTree.directChildren(of: root) {
+                var info = stat()
+                guard child.path.withCString({ lstat($0, &info) }) == 0,
+                      (info.st_mode & S_IFMT) == S_IFDIR else {
+                    continue
+                }
+                let ext = child.pathExtension.lowercased()
+                if ext == "app" {
+                    topLevelApps.append(child)
+                } else if !nestedBundleExtensions.contains(ext) {
+                    // Also inspect 1-level vendor subfolders inside /Applications (e.g. /Applications/Utilities).
+                    for grandChild in FileTree.directChildren(of: child) where grandChild.pathExtension.lowercased() == "app" {
+                        var grandInfo = stat()
+                        guard grandChild.path.withCString({ lstat($0, &grandInfo) }) == 0,
+                              (grandInfo.st_mode & S_IFMT) == S_IFDIR else {
+                            continue
+                        }
+                        topLevelApps.append(grandChild)
+                    }
+                }
+            }
+        }
+
+        for appURL in topLevelApps {
+            collectNestedBundleIdentifiers(
+                inside: appURL,
+                maximumDepth: maximumDepthPerApp,
+                maximumDirectories: maximumDirectoriesPerApp,
+                into: &identifiers
+            )
+        }
+        return identifiers
+    }
+
+    public static func readBundleIdentifierFromInfoPlist(inBundleDirectory directory: URL) -> String? {
+        let candidates = [
+            directory.appendingPathComponent("Contents/Info.plist", isDirectory: false),
+            directory.appendingPathComponent("Resources/Info.plist", isDirectory: false),
+            directory.appendingPathComponent("Info.plist", isDirectory: false)
+        ]
+        for plistURL in candidates {
+            if let identifier = readBundleIdentifier(fromPlistAt: plistURL) {
+                return identifier
+            }
+        }
+        return nil
+    }
+
+    private static func readBundleIdentifier(fromPlistAt plistURL: URL) -> String? {
+        var info = stat()
+        guard plistURL.path.withCString({ lstat($0, &info) }) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size > 0,
+              info.st_size <= 1_048_576,
+              let data = try? Data(contentsOf: plistURL, options: [.mappedIfSafe]),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let raw = plist["CFBundleIdentifier"] as? String else {
+            return nil
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func collectNestedBundleIdentifiers(
+        inside appURL: URL,
+        maximumDepth: Int,
+        maximumDirectories: Int,
+        into identifiers: inout Set<String>
+    ) {
+        if let topID = readBundleIdentifierFromInfoPlist(inBundleDirectory: appURL) {
+            identifiers.insert(topID)
+        }
+
+        var queue: [(url: URL, depth: Int, parentName: String)] = [(appURL, 0, "")]
+        var cursor = 0
+        var visitedDirectories = 0
+
+        while cursor < queue.count, visitedDirectories < maximumDirectories {
+            let current = queue[cursor]
+            cursor += 1
+            guard current.depth < maximumDepth else { continue }
+
+            guard let children = try? FileManager.default.contentsOfDirectory(
+                at: current.url,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else {
+                continue
+            }
+
+            for child in children {
+                let name = child.lastPathComponent
+                if skippedNestedDirectoryNames.contains(name) || name.hasSuffix(".lproj") {
+                    continue
+                }
+                var info = stat()
+                guard child.path.withCString({ lstat($0, &info) }) == 0,
+                      (info.st_mode & S_IFMT) == S_IFDIR else {
+                    continue
+                }
+                visitedDirectories += 1
+                if visitedDirectories > maximumDirectories { break }
+
+                let ext = child.pathExtension.lowercased()
+                let isFrameworkVersionDir = current.parentName == "Versions" || current.url.lastPathComponent == "Versions"
+                if nestedBundleExtensions.contains(ext) || isFrameworkVersionDir {
+                    if let bundleID = readBundleIdentifierFromInfoPlist(inBundleDirectory: child) {
+                        identifiers.insert(bundleID)
+                    }
+                }
+
+                if current.depth + 1 < maximumDepth {
+                    queue.append((child, current.depth + 1, name))
+                }
+            }
+        }
     }
 
     public static func sort(

@@ -263,6 +263,254 @@ extension AppStore {
         }
     }
 
+    func previewHuggingFaceModelRemoval(_ requestedEntry: LocalModelStorageEntry) async {
+        guard !demoMode else {
+            localModelStorageMessage = CNL10n.string("演示模式不会执行 hf 缓存预演或移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard localModelStorageActionID == nil, !isPreviewingHuggingFaceRemoval else { return }
+        guard requestedEntry.source == .huggingFace,
+              let repoID = requestedEntry.huggingFaceRepoID,
+              let targetArgument = LocalModelStorageInspector.huggingFaceCacheTarget(forRepoID: repoID) else {
+            localModelStorageMessage = CNL10n.string("仓库标识未通过安全校验，没有运行预演。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard let hfExecutable = NativeDeveloperStorageInspector.locateHuggingFaceCLI() else {
+            localModelStorageMessage = CNL10n.string("本机未发现可执行文件 hf，无法执行离线缓存预演与移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        localModelStorageActionID = requestedEntry.id
+        isPreviewingHuggingFaceRemoval = true
+        localModelStorageMessage = CNL10n.string("正在离线重新核对运行态、配置引用并运行 hf cache rm --dry-run…")
+        localModelStorageMessageIsWarning = false
+        defer {
+            localModelStorageActionID = nil
+            isPreviewingHuggingFaceRemoval = false
+        }
+
+        await refreshLocalModelRuntimes(force: true)
+        await refreshLocalModelStorageLedger()
+
+        guard let liveEntry = localModelStorageLedger.entries.first(where: { $0.id == requestedEntry.id }),
+              liveEntry.huggingFaceRepoID == repoID,
+              liveEntry.canRemoveWithHuggingFaceCLI,
+              !liveEntry.isLocked else {
+            localModelStorageMessage = CNL10n.string("模型锁定状态或仓库路径已发生变化；CleanNest 已中止预演。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        do {
+            let result = try await commandRunner.run(
+                executable: hfExecutable,
+                arguments: ["cache", "rm", targetArgument, "--dry-run"],
+                environment: NativeDeveloperStorageInspector.huggingFaceOfflineEnvironment,
+                timeout: 30
+            )
+            guard result.exitCode == 0 else {
+                throw CommandRunnerError.nonZeroExit(result)
+            }
+            guard let preview = NativeDeveloperStorageInspector.parseHuggingFaceCacheRemovalDryRun(
+                entryID: liveEntry.id,
+                repoID: repoID,
+                executablePath: hfExecutable.path,
+                stdout: result.standardOutput,
+                stderr: result.standardError
+            ) else {
+                localModelStorageMessage = CNL10n.string("无法解析 hf 离线预演输出；未开放移除。")
+                localModelStorageMessageIsWarning = true
+                return
+            }
+            pendingHuggingFaceRemovalEntry = liveEntry
+            pendingHuggingFaceRemovalPreview = preview
+            localModelStorageMessage = nil
+            localModelStorageMessageIsWarning = false
+        } catch {
+            let reason = error.localizedDescription
+            localModelStorageMessage = CNL10n.format("没有完成 %@ 的离线预演：%@", repoID, reason)
+            localModelStorageMessageIsWarning = true
+        }
+    }
+
+    func dismissHuggingFaceModelRemovalPreview() {
+        pendingHuggingFaceRemovalPreview = nil
+        pendingHuggingFaceRemovalEntry = nil
+    }
+
+    func executeHuggingFaceModelRemoval(
+        _ requestedEntry: LocalModelStorageEntry,
+        preview: HuggingFaceCacheRemovalPreview
+    ) async {
+        guard !demoMode else {
+            localModelStorageMessage = CNL10n.string("演示模式不会移除任何模型。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard localModelStorageActionID == nil else { return }
+        guard requestedEntry.source == .huggingFace,
+              let repoID = requestedEntry.huggingFaceRepoID,
+              let targetArgument = LocalModelStorageInspector.huggingFaceCacheTarget(forRepoID: repoID),
+              targetArgument == preview.targetArgument else {
+            localModelStorageMessage = CNL10n.string("仓库标识或预演参数不匹配，没有执行移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard let hfExecutable = NativeDeveloperStorageInspector.locateHuggingFaceCLI() else {
+            localModelStorageMessage = CNL10n.string("本机未发现可执行文件 hf，无法执行官方受控移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        localModelStorageActionID = requestedEntry.id
+        localModelStorageMessage = CNL10n.string("正在离线复核模型锁定状态并执行 hf cache rm…")
+        localModelStorageMessageIsWarning = false
+        defer { localModelStorageActionID = nil }
+
+        await refreshLocalModelRuntimes(force: true)
+        await refreshLocalModelStorageLedger()
+
+        guard let liveEntry = localModelStorageLedger.entries.first(where: { $0.id == requestedEntry.id }),
+              liveEntry.huggingFaceRepoID == repoID,
+              liveEntry.canRemoveWithHuggingFaceCLI,
+              !liveEntry.isLocked else {
+            localModelStorageMessage = CNL10n.string("模型锁定状态或仓库路径已发生变化；CleanNest 已中止移除。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        let before = diskFreeSpaceBytes()
+        do {
+            let result = try await commandRunner.run(
+                executable: hfExecutable,
+                arguments: ["cache", "rm", targetArgument, "--yes"],
+                environment: NativeDeveloperStorageInspector.huggingFaceOfflineEnvironment,
+                timeout: 120
+            )
+            guard result.exitCode == 0 else {
+                throw CommandRunnerError.nonZeroExit(result)
+            }
+            let after = diskFreeSpaceBytes()
+            let delta = max(0, after - before)
+            localModelStorageMessage = CNL10n.format(
+                "已离线通过 hf cache rm 移除 %@；APFS 可用空间实测增加 %@。",
+                repoID,
+                CleanNestFormatting.bytes(delta)
+            )
+            localModelStorageMessageIsWarning = false
+            addActivity(
+                title: "移除闲置本地模型",
+                detail: CNL10n.format("Hugging Face · %@ · APFS 实测增加 %@", repoID, CleanNestFormatting.bytes(delta)),
+                outcome: .success,
+                affectedItems: 1,
+                bytes: delta,
+                category: .cleanup
+            )
+            await refreshLocalModelStorageLedger()
+            refreshDiskCapacity()
+        } catch {
+            let reason = error.localizedDescription
+            localModelStorageMessage = CNL10n.format("没有完成 %@ 的移除：%@", repoID, reason)
+            localModelStorageMessageIsWarning = true
+            addActivity(
+                title: "移除闲置本地模型",
+                detail: CNL10n.format("Hugging Face · %@ · %@", repoID, reason),
+                outcome: .failed,
+                category: .cleanup
+            )
+        }
+    }
+
+    func trashOllamaPartialBlob(_ requestedBlob: LocalModelOrphanBlob) async {
+        guard !demoMode else {
+            localModelStorageMessage = CNL10n.string("演示模式不会移动任何文件。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+        guard localModelStorageActionID == nil else { return }
+
+        localModelStorageActionID = "partial:\(requestedBlob.id)"
+        localModelStorageMessage = CNL10n.string("正在重新核对 Ollama 引用图、文件身份与活跃占用…")
+        localModelStorageMessageIsWarning = false
+        defer { localModelStorageActionID = nil }
+
+        await refreshLocalModelStorageLedger()
+
+        guard localModelStorageLedger.ollamaGraphIsComplete,
+              let liveBlob = localModelStorageLedger.orphanBlobs.first(where: { $0.id == requestedBlob.id }),
+              liveBlob.fileIdentity != nil,
+              liveBlob.fileIdentity == requestedBlob.fileIdentity,
+              LocalModelStorageInspector.evaluatePartialBlobEligibility(
+                  liveBlob,
+                  ollamaGraphIsComplete: true
+              ) == .eligibleForTrash,
+              let rawPath = liveBlob.filePath else {
+            localModelStorageMessage = CNL10n.string("中断块状态、引用图或静置时长已变化；CleanNest 已中止移动。")
+            localModelStorageMessageIsWarning = true
+            return
+        }
+
+        let candidate = CleanupCandidate(
+            id: liveBlob.id,
+            name: liveBlob.fileName,
+            url: URL(fileURLWithPath: rawPath, isDirectory: false),
+            kind: .appCache,
+            allocatedBytes: liveBlob.allocatedBytes,
+            modifiedAt: liveBlob.modifiedAt,
+            isRecommended: false,
+            detail: "Ollama 中断下载临时块（≥ 24 小时未修改）",
+            fileIdentity: liveBlob.fileIdentity
+        )
+        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let execution = beginCleanupExecution(
+            candidates: [candidate],
+            freeBytesBefore: freeBytesBefore
+        )
+
+        let outcome = await trashService.trashOllamaPartialBlob(liveBlob)
+        refreshDiskCapacity()
+        let completed = completeCleanupExecution(
+            execution,
+            outcomes: [outcome],
+            freeBytesAfter: diskFreeBytes
+        )
+        let movedOK = completed.items.first?.status == .movedToTrash
+
+        if movedOK {
+            localModelStorageMessage = CNL10n.format(
+                "已将中断下载块 %@（%@）移入废纸篓并记入恢复账本；清空前可一键放回。",
+                liveBlob.fileName,
+                CleanNestFormatting.bytes(liveBlob.allocatedBytes)
+            )
+            localModelStorageMessageIsWarning = false
+            addActivity(
+                title: "清理 Ollama 中断下载块",
+                detail: CNL10n.format("%@（%@）已移入废纸篓。", liveBlob.fileName, CleanNestFormatting.bytes(liveBlob.allocatedBytes)),
+                outcome: .success,
+                affectedItems: 1,
+                bytes: liveBlob.allocatedBytes,
+                category: .cleanup,
+                executionID: execution.id
+            )
+            await refreshLocalModelStorageLedger()
+        } else {
+            let reason = completed.items.first?.errorDescription ?? outcome.errorDescription ?? CNL10n.string("未通过执行前安全复核")
+            localModelStorageMessage = CNL10n.format("中断下载块 %@ 保持原位：%@", liveBlob.fileName, reason)
+            localModelStorageMessageIsWarning = true
+            lastTechnicalDetail = outcome.technicalDescription ?? reason
+            addActivity(
+                title: "清理 Ollama 中断下载块",
+                detail: CNL10n.format("%@ 未移动：%@", liveBlob.fileName, reason),
+                outcome: .failed,
+                category: .cleanup,
+                executionID: execution.id
+            )
+        }
+    }
+
     func setLocalModelMenuBarEnabled(_ enabled: Bool) {
         localModelMenuBarEnabled = enabled
         guard !demoMode else { return }

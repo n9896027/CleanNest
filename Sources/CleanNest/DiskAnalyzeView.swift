@@ -7,6 +7,8 @@ struct DiskAnalyzeView: View {
     @State private var ledgerPerspective: DiskLedgerPerspective
     @State private var showsSystemData = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SYSTEM_DATA"] == "1"
     @State private var taskSection: DiskTaskSection = .overview
+    @State private var treemapExpanded = true
+    @State private var treemapColorMode: TreemapColorMode = .category
     @State private var focusedPreviewEntry: DiskEntry?
     @State private var previewOwnerID = UUID()
 
@@ -109,6 +111,25 @@ struct DiskAnalyzeView: View {
 
                     switch taskSection {
                     case .overview:
+                        if !report.entries.isEmpty {
+                            DiskTreemapView(
+                                report: report,
+                                isExpanded: $treemapExpanded,
+                                colorMode: $treemapColorMode,
+                                onFocusPreview: { focusedPreviewEntry = $0 },
+                                onQuickLook: { entry in
+                                    focusedPreviewEntry = entry
+                                    let opened = QuickLookPreviewController.shared.togglePreview(
+                                        url: entry.url,
+                                        title: entry.name,
+                                        ownerID: previewOwnerID
+                                    )
+                                    if !opened {
+                                        store.revealInFinder(entry.url)
+                                    }
+                                }
+                            )
+                        }
                         DiskPerspectiveLedgerPanel(
                             report: report,
                             evidenceReport: store.diskEvidenceReport,
@@ -315,6 +336,7 @@ struct DiskAnalyzeView: View {
         )
 
         if let volume = store.diskVolumeSnapshot {
+            let purgeable = volume.purgeableDisclosure
             let used = MetricCard(
                 label: "APFS 实际已用",
                 value: CleanNestFormatting.bytes(volume.usedBytes),
@@ -322,17 +344,76 @@ struct DiskAnalyzeView: View {
                 symbol: "internaldrive.fill",
                 tint: CNTheme.violet
             )
+            let availableDetail: String = {
+                if let purgeable, purgeable.hasSignificantPurgeableDelta {
+                    return CNL10n.format("另估可回收 +%@", purgeable.formattedDelta)
+                }
+                return "由 macOS 卷总账直接读取"
+            }()
             let available = MetricCard(
                 label: "APFS 实际可用",
                 value: CleanNestFormatting.bytes(volume.availableBytes),
-                detail: "由 macOS 卷总账直接读取",
+                detail: availableDetail,
                 symbol: "internaldrive",
                 tint: CNTheme.success
             )
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { used; available; classified; status }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    used; available; classified; status
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { used; available; classified; status }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        used; available; classified; status
+                    }
+                }
+                if let purgeable, purgeable.hasSignificantPurgeableDelta {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(CNTheme.warning)
+                            Text(CNL10n.format(
+                                "APFS 实际可用 %@ · 另估可回收 +%@（重要用途估算合计 %@）",
+                                CleanNestFormatting.bytes(volume.availableBytes),
+                                purgeable.formattedDelta,
+                                purgeable.formattedImportantUsage
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            Spacer(minLength: 8)
+                            StatusPill(
+                                text: "系统另估可回收，不保证立即释放",
+                                symbol: "exclamationmark.shield",
+                                style: .warning
+                            )
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "info.circle")
+                                    .foregroundStyle(CNTheme.warning)
+                                Text(CNL10n.format(
+                                    "APFS 实际可用 %@ · 另估可回收 +%@（重要用途估算合计 %@）",
+                                    CleanNestFormatting.bytes(volume.availableBytes),
+                                    purgeable.formattedDelta,
+                                    purgeable.formattedImportantUsage
+                                ))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
+                            StatusPill(
+                                text: "系统另估可回收，不保证立即释放",
+                                symbol: "exclamationmark.shield",
+                                style: .warning
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(CNTheme.warning.opacity(0.065), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(CNTheme.warning.opacity(0.18), lineWidth: 0.7)
+                    )
+                    .accessibilityElement(children: .combine)
                 }
             }
         } else {
@@ -816,14 +897,6 @@ private struct DiskDetailsWorkspace: View {
                     symbol: "clock.arrow.2.circlepath"
                 ) {
                     DiskGrowthComparisonCard(report: report)
-                }
-
-                CNDetailSection(
-                    title: "空间结构图",
-                    summary: "用面积比较当前层级的相对占用",
-                    symbol: "rectangle.3.group"
-                ) {
-                    DiskTreemapView(report: report)
                 }
 
                 CNDetailSection(
@@ -1323,46 +1396,99 @@ private struct DiskDecisionCenter: View {
 private struct DiskTreemapView: View {
     @EnvironmentObject private var store: AppStore
     let report: DiskReport
+    @Binding var isExpanded: Bool
+    @Binding var colorMode: TreemapColorMode
+    let onFocusPreview: (DiskEntry?) -> Void
+    let onQuickLook: (DiskEntry) -> Void
 
     private var entriesByID: [String: DiskEntry] {
         Dictionary(report.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     var body: some View {
-        SurfaceCard(title: "空间地图", symbol: "square.grid.3x3.fill") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("面积代表占用大小；点击文件夹继续下钻，点击文件在 Finder 中确认。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+        SurfaceCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 14)
+                            CNIconTile(symbol: "square.grid.3x3.fill", tint: CNTheme.accent, size: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("空间地图")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                Text("面积代表占用大小；点击文件夹下钻浏览，全程只读")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string(isExpanded ? "收起空间地图" : "展开空间地图"))
+
+                    Spacer(minLength: 10)
+
+                    if isExpanded {
+                        Picker("空间地图配色模式", selection: $colorMode) {
+                            ForEach(TreemapColorMode.allCases) { mode in
+                                Text(CNL10n.string(mode.rawValue)).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .controlSize(.small)
+                        .frame(width: 210)
+                        .accessibilityLabel(CNL10n.string("空间地图配色模式"))
+                    }
+
                     StatusPill(text: "只读浏览", symbol: "lock.shield", style: .success)
                 }
 
-                GeometryReader { proxy in
-                    let placements = TreemapLayout.layout(
-                        items: report.entries.map {
-                            TreemapItem(id: $0.id, weight: Double(max(0, $0.bytes)))
-                        },
-                        in: CGRect(origin: .zero, size: proxy.size)
-                    )
-                    ZStack(alignment: .topLeading) {
-                        ForEach(placements) { placement in
-                            if let entry = entriesByID[placement.id] {
-                                treemapTile(entry, placement: placement)
+                if isExpanded {
+                    GeometryReader { proxy in
+                        let placements = TreemapLayout.layout(
+                            items: report.entries.map {
+                                TreemapItem(id: $0.id, weight: Double(max(0, $0.bytes)))
+                            },
+                            in: CGRect(origin: .zero, size: proxy.size)
+                        )
+                        ZStack(alignment: .topLeading) {
+                            ForEach(placements) { placement in
+                                if let entry = entriesByID[placement.id] {
+                                    treemapTile(entry, placement: placement)
+                                }
                             }
                         }
                     }
-                }
-                .frame(height: 330)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider, lineWidth: 0.7))
+                    .frame(height: 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider, lineWidth: 0.7))
 
-                HStack(spacing: 12) {
-                    legend("可再生成", color: CNTheme.success)
-                    legend("需逐项确认", color: CNTheme.warning)
-                    legend("用户内容", color: CNTheme.accent)
-                    legend("受保护/未知", color: CNTheme.danger)
+                    if colorMode == .category {
+                        HStack(spacing: 12) {
+                            legend("可再生成", color: CNTheme.success)
+                            legend("需逐项确认", color: CNTheme.warning)
+                            legend("用户内容", color: CNTheme.accent)
+                            legend("受保护/未知", color: CNTheme.danger)
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            legend("30 天内活跃", color: CNTheme.accent)
+                            legend("30–90 天", color: CNTheme.cyan)
+                            legend("90 天–1 年", color: CNTheme.warning)
+                            legend("超过 1 年", color: CNTheme.violet)
+                            legend("时间未知", color: Color.secondary)
+                        }
+                    }
                 }
             }
         }
@@ -1371,16 +1497,24 @@ private struct DiskTreemapView: View {
     private func treemapTile(_ entry: DiskEntry, placement: TreemapPlacement) -> some View {
         let rect = placement.rect.insetBy(dx: 1.5, dy: 1.5)
         let evidence = store.diskEvidence(for: entry)
+        let staleness = TreemapStalenessBand.classify(
+            evidence: evidence,
+            entryModifiedAt: entry.modifiedAt
+        )
+        let tileColor = tileTint(evidence: evidence, staleness: staleness)
+        let helpDetail = colorMode == .stalenessAge
+            ? "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes)) · \(CNL10n.string(staleness.displayName))"
+            : "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes))"
         return Button {
             if entry.isDirectory {
                 Task { await store.analyze(entry.url) }
             } else {
-                store.revealInFinder(entry.url)
+                onQuickLook(entry)
             }
         } label: {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: min(8, max(3, rect.width / 10)))
-                    .fill(color(for: evidence).opacity(0.78))
+                    .fill(tileColor.opacity(0.80))
                 if rect.width > 64, rect.height > 38 {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.name)
@@ -1388,7 +1522,7 @@ private struct DiskTreemapView: View {
                             .lineLimit(rect.height > 70 ? 2 : 1)
                         Text(CleanNestFormatting.bytes(entry.bytes))
                             .font(.caption2.monospacedDigit())
-                            .opacity(0.82)
+                            .opacity(0.84)
                     }
                     .foregroundStyle(.white)
                     .padding(7)
@@ -1398,10 +1532,18 @@ private struct DiskTreemapView: View {
         .buttonStyle(.plain)
         .frame(width: max(0, rect.width), height: max(0, rect.height))
         .position(x: rect.midX, y: rect.midY)
-        .help("\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes))")
-        .accessibilityLabel("\(entry.name)，\(CleanNestFormatting.bytes(entry.bytes))")
+        .onHover { hovering in
+            if hovering, !entry.isDirectory {
+                onFocusPreview(entry)
+            }
+        }
+        .help(helpDetail)
+        .accessibilityLabel(CNL10n.format("%@，%@", entry.name, CleanNestFormatting.bytes(entry.bytes)))
         .disabled(store.isWorking)
         .contextMenu {
+            if !entry.isDirectory {
+                Button("快速查看") { onQuickLook(entry) }
+            }
             Button("在 Finder 中显示") { store.revealInFinder(entry.url) }
             if entry.isDirectory {
                 Button("进入此文件夹") { Task { await store.analyze(entry.url) } }
@@ -1409,7 +1551,19 @@ private struct DiskTreemapView: View {
         }
     }
 
-    private func color(for evidence: DiskEvidenceEntry?) -> Color {
+    private func tileTint(
+        evidence: DiskEvidenceEntry?,
+        staleness: TreemapStalenessBand
+    ) -> Color {
+        switch colorMode {
+        case .category:
+            return categoryColor(for: evidence)
+        case .stalenessAge:
+            return stalenessColor(for: staleness)
+        }
+    }
+
+    private func categoryColor(for evidence: DiskEvidenceEntry?) -> Color {
         guard let evidence else { return CNTheme.danger }
         switch evidence.category {
         case .cache, .developerArtifacts, .packageManagerData:
@@ -1420,6 +1574,16 @@ private struct DiskTreemapView: View {
             return CNTheme.accent
         case .appSandboxData, .appSupportData, .systemData, .unknown:
             return CNTheme.danger
+        }
+    }
+
+    private func stalenessColor(for band: TreemapStalenessBand) -> Color {
+        switch band {
+        case .activeRecent: return CNTheme.accent
+        case .moderate: return CNTheme.cyan
+        case .stale: return CNTheme.warning
+        case .dormant: return CNTheme.violet
+        case .unknown: return Color.secondary
         }
     }
 
@@ -1554,6 +1718,10 @@ private struct DiskPerspectiveLedgerPanel: View {
     let onFocusPreview: (DiskEntry?) -> Void
     let onQuickLook: (DiskEntry) -> Void
     @State private var expandedRowID: String?
+    @State private var largeFileSearchText = ""
+    @State private var largeFileSizeFilter: DiskLargeFileSizeFilter = .all
+    @State private var largeFileAgeFilter: DiskLargeFileAgeFilter = .all
+    @State private var largeFileSortOrder: DiskLargeFileSortOrder = .largestFirst
 
     private func makeLedger() -> DiskPerspectiveLedger {
         DiskPerspectiveBuilder.make(
@@ -1564,9 +1732,19 @@ private struct DiskPerspectiveLedgerPanel: View {
         )
     }
 
+    private var filteredLargeFiles: [DiskEntry] {
+        DiskLargeFileFilter(
+            searchText: largeFileSearchText,
+            sizeFilter: largeFileSizeFilter,
+            ageFilter: largeFileAgeFilter,
+            sortOrder: largeFileSortOrder
+        ).apply(to: report.largeFiles)
+    }
+
     var body: some View {
         let currentLedger = makeLedger()
         let maxRowBytes = max(currentLedger.rows.map(\.bytes).max() ?? 0, 1)
+        let visibleLargeFiles = perspective == .largeFiles ? filteredLargeFiles : []
         return SurfaceCard {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
@@ -1581,69 +1759,110 @@ private struct DiskPerspectiveLedgerPanel: View {
                     }
                 }
 
-                Text(perspectiveDetail)
+                Text(CNL10n.string(perspectiveDetail))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 8) {
-                    StatusPill(
-                        text: perspective == .directory
-                            ? CNL10n.format("本次扫描 %@ 项", String(describing: currentLedger.rows.count))
-                            : CNL10n.format("本次扫描 %@ 组", String(describing: currentLedger.rows.count)),
-                        symbol: "list.bullet.rectangle",
-                        style: .neutral
-                    )
-                    StatusPill(
-                        text: CNL10n.format("已计入 %@", String(describing: CleanNestFormatting.bytes(currentLedger.accountedBytes))),
-                        symbol: currentLedger.accountedBytes == currentLedger.reportBytes ? "equal.circle" : "exclamationmark.triangle",
-                        style: currentLedger.accountedBytes == currentLedger.reportBytes ? .success : .warning
-                    )
-                    if currentLedger.containsPartialCoverage {
-                        StatusPill(text: "含部分/未知结果", symbol: "exclamationmark.triangle", style: .warning)
-                    }
-                    Spacer(minLength: 0)
-                }
+                if perspective == .largeFiles {
+                    largeFilesFilterBar(totalCount: report.largeFiles.count, matchedCount: visibleLargeFiles.count)
 
-                if perspective == .application, currentLedger.unresolvedBytes > 0 {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "questionmark.circle")
-                            .foregroundStyle(CNTheme.warning)
-                        Text(CNL10n.format("有 %@ 无法从当前层级确认所属软件。展开“归属待确认”并继续进入目录后，CleanNest 才会按 App 路径重新归类。", CleanNestFormatting.bytes(currentLedger.unresolvedBytes)))
-                            .font(.caption)
+                    if report.largeFiles.isEmpty {
+                        Text("当前扫描范围内尚未记录独立大文件；深入具体目录或执行深度刷新后可查看。")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 9)
-                    .background(CNTheme.warning.opacity(0.075), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                if currentLedger.rows.isEmpty {
-                    Text("这个位置没有可显示的内容，或当前权限不足。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                            .padding(.vertical, 18)
+                    } else if visibleLargeFiles.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "line.3.horizontal.decrease.circle")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                            Text("当前筛选条件下没有匹配的大文件或旧文件")
+                                .font(.subheadline.weight(.medium))
+                            Button("重置筛选") {
+                                largeFileSearchText = ""
+                                largeFileSizeFilter = .all
+                                largeFileAgeFilter = .all
+                                largeFileSortOrder = .largestFirst
+                            }
+                            .controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 18)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(visibleLargeFiles.enumerated()), id: \.element.id) { index, entry in
+                                DiskLargeFileRow(
+                                    entry: entry,
+                                    onFocusPreview: onFocusPreview,
+                                    onQuickLook: onQuickLook
+                                )
+                                if index < visibleLargeFiles.count - 1 {
+                                    Divider().padding(.leading, 48)
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    ledgerColumnHeader
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(currentLedger.rows.enumerated()), id: \.element.id) { index, row in
-                            DiskLedgerListRow(
-                                row: row,
-                                perspective: perspective,
-                                maximumBytes: maxRowBytes,
-                                totalBytes: currentLedger.accountedBytes,
-                                isExpanded: expandedRowID == row.id,
-                                onToggleExpanded: {
-                                    withAnimation(.easeInOut(duration: 0.18)) {
-                                        expandedRowID = expandedRowID == row.id ? nil : row.id
-                                    }
-                                },
-                                onFocusPreview: onFocusPreview,
-                                onQuickLook: onQuickLook
-                            )
-                            if index < currentLedger.rows.count - 1 {
-                                Divider().padding(.leading, 48)
+                    HStack(spacing: 8) {
+                        StatusPill(
+                            text: perspective == .directory
+                                ? CNL10n.format("本次扫描 %@ 项", String(describing: currentLedger.rows.count))
+                                : CNL10n.format("本次扫描 %@ 组", String(describing: currentLedger.rows.count)),
+                            symbol: "list.bullet.rectangle",
+                            style: .neutral
+                        )
+                        StatusPill(
+                            text: CNL10n.format("已计入 %@", String(describing: CleanNestFormatting.bytes(currentLedger.accountedBytes))),
+                            symbol: currentLedger.accountedBytes == currentLedger.reportBytes ? "equal.circle" : "exclamationmark.triangle",
+                            style: currentLedger.accountedBytes == currentLedger.reportBytes ? .success : .warning
+                        )
+                        if currentLedger.containsPartialCoverage {
+                            StatusPill(text: "含部分/未知结果", symbol: "exclamationmark.triangle", style: .warning)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    if perspective == .application, currentLedger.unresolvedBytes > 0 {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: "questionmark.circle")
+                                .foregroundStyle(CNTheme.warning)
+                            Text(CNL10n.format("有 %@ 无法从当前层级确认所属软件。展开“归属待确认”并继续进入目录后，CleanNest 才会按 App 路径重新归类。", CleanNestFormatting.bytes(currentLedger.unresolvedBytes)))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .background(CNTheme.warning.opacity(0.075), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+
+                    if currentLedger.rows.isEmpty {
+                        Text("这个位置没有可显示的内容，或当前权限不足。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 18)
+                    } else {
+                        ledgerColumnHeader
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(currentLedger.rows.enumerated()), id: \.element.id) { index, row in
+                                DiskLedgerListRow(
+                                    row: row,
+                                    perspective: perspective,
+                                    maximumBytes: maxRowBytes,
+                                    totalBytes: currentLedger.accountedBytes,
+                                    isExpanded: expandedRowID == row.id,
+                                    onToggleExpanded: {
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            expandedRowID = expandedRowID == row.id ? nil : row.id
+                                        }
+                                    },
+                                    onFocusPreview: onFocusPreview,
+                                    onQuickLook: onQuickLook
+                                )
+                                if index < currentLedger.rows.count - 1 {
+                                    Divider().padding(.leading, 48)
+                                }
                             }
                         }
                     }
@@ -1663,6 +1882,111 @@ private struct DiskPerspectiveLedgerPanel: View {
         .onChange(of: perspective) { _, _ in
             expandedRowID = nil
         }
+    }
+
+    private func largeFilesFilterBar(totalCount: Int, matchedCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    largeFileSearchField
+                    Picker("大文件排序", selection: $largeFileSortOrder) {
+                        ForEach(DiskLargeFileSortOrder.allCases) { order in
+                            Text(CNL10n.string(order.rawValue)).tag(order)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .frame(width: 180)
+                    .accessibilityLabel(CNL10n.string("大文件排序"))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    largeFileSearchField
+                    Picker("大文件排序", selection: $largeFileSortOrder) {
+                        ForEach(DiskLargeFileSortOrder.allCases) { order in
+                            Text(CNL10n.string(order.rawValue)).tag(order)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .accessibilityLabel(CNL10n.string("大文件排序"))
+                }
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    sizeFilterMenu
+                    ageFilterMenu
+                    Spacer(minLength: 6)
+                    Text(CNL10n.format("匹配 %d / %d 个文件（只读）", matchedCount, totalCount))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        sizeFilterMenu
+                        ageFilterMenu
+                    }
+                    Text(CNL10n.format("匹配 %d / %d 个文件（只读）", matchedCount, totalCount))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .background(CNTheme.surfaceSubtle.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(CNTheme.divider.opacity(0.6), lineWidth: 0.7)
+        )
+    }
+
+    private var largeFileSearchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("搜索大文件名或路径", text: $largeFileSearchText)
+                .textFieldStyle(.plain)
+                .font(.subheadline)
+            if !largeFileSearchText.isEmpty {
+                Button {
+                    largeFileSearchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CNTheme.divider, lineWidth: 0.7))
+    }
+
+    private var sizeFilterMenu: some View {
+        Picker("体积筛选", selection: $largeFileSizeFilter) {
+            ForEach(DiskLargeFileSizeFilter.allCases) { option in
+                Text(CNL10n.string(option.rawValue)).tag(option)
+            }
+        }
+        .controlSize(.small)
+        .frame(maxWidth: 180)
+        .accessibilityLabel(CNL10n.string("体积筛选"))
+    }
+
+    private var ageFilterMenu: some View {
+        Picker("修改时间筛选", selection: $largeFileAgeFilter) {
+            ForEach(DiskLargeFileAgeFilter.allCases) { option in
+                Text(CNL10n.string(option.rawValue)).tag(option)
+            }
+        }
+        .controlSize(.small)
+        .frame(maxWidth: 200)
+        .accessibilityLabel(CNL10n.string("修改时间筛选"))
     }
 
     private var titleBlock: some View {
@@ -1688,9 +2012,9 @@ private struct DiskPerspectiveLedgerPanel: View {
         }
         .labelsHidden()
         .pickerStyle(.segmented)
-        .frame(width: 292)
+        .frame(width: 400)
         .accessibilityLabel("磁盘占用视角")
-        .help("同一份扫描结果按目录、所属软件或功能用途重新排列")
+        .help("同一份扫描结果按目录、所属软件、功能用途或大文件与旧文件重新排列")
     }
 
     private var ledgerColumnHeader: some View {
@@ -1714,6 +2038,8 @@ private struct DiskPerspectiveLedgerPanel: View {
             return "软件视角只合并路径能确认归属的项目；无法确认的内容不会猜测 App 名称。展开分组可查看实际路径。"
         case .function:
             return "功能视角按本机规则区分个人内容、App 数据、本地模型、虚拟机、Agent/开发产物等；这是用途解释，不是清理许可。"
+        case .largeFiles:
+            return "汇总本次扫描范围内体积最大的文件，支持按大小与静置时长筛选；提供受安全策略保护的快速查看和 Finder 定位，保持只读不删除。"
         }
     }
 
@@ -1722,6 +2048,122 @@ private struct DiskPerspectiveLedgerPanel: View {
         case .directory: return CNL10n.string("目录")
         case .application: return CNL10n.string("软件")
         case .function: return CNL10n.string("功能类型")
+        case .largeFiles: return CNL10n.string("大文件与旧文件")
+        }
+    }
+}
+
+private struct DiskLargeFileRow: View {
+    @EnvironmentObject private var store: AppStore
+    let entry: DiskEntry
+    let onFocusPreview: (DiskEntry?) -> Void
+    let onQuickLook: (DiskEntry) -> Void
+    @State private var canQuickLook = false
+
+    private var stalenessBand: TreemapStalenessBand {
+        TreemapStalenessBand.classify(modifiedAt: entry.modifiedAt)
+    }
+
+    private var stalenessStyle: StatusPill.Style {
+        switch stalenessBand {
+        case .activeRecent, .moderate: return .neutral
+        case .stale, .dormant: return .warning
+        case .unknown: return .neutral
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if canQuickLook, FilePreviewSafetyPolicy.supportsRichThumbnail(for: entry.url) {
+                Button {
+                    onQuickLook(entry)
+                } label: {
+                    LazyFileThumbnailView(
+                        url: entry.url,
+                        fallbackSymbol: "doc.fill",
+                        tint: CNTheme.accent,
+                        size: 34,
+                        cornerRadius: 8
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.format("快速查看 %@", entry.name))
+                .help(CNL10n.string("快速查看（空格）"))
+            } else {
+                CNIconTile(symbol: "doc.fill", tint: CNTheme.accent, size: 34)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(entry.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if let modifiedAt = entry.modifiedAt {
+                        StatusPill(
+                            text: CNL10n.age(CleanNestFormatting.age(from: modifiedAt)),
+                            symbol: "clock",
+                            style: stalenessStyle
+                        )
+                    }
+                }
+                Text(CleanNestDisplayPath.abbreviatingCurrentHome(entry.url.deletingLastPathComponent().path))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(CleanNestFormatting.bytes(entry.bytes))
+                .font(.subheadline.weight(.semibold))
+                .monospacedMetric()
+                .frame(width: 92, alignment: .trailing)
+
+            Group {
+                if canQuickLook {
+                    Button {
+                        onQuickLook(entry)
+                    } label: {
+                        Image(systemName: "eye")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(CNL10n.format("快速查看 %@", entry.name))
+                    .help(CNL10n.string("快速查看（空格）"))
+                } else {
+                    Color.clear
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: 24, height: 22, alignment: .center)
+
+            Button {
+                store.revealInFinder(entry.url)
+            } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.borderless)
+            .frame(width: 24, height: 22, alignment: .center)
+            .accessibilityLabel(CNL10n.format("在 Finder 中查看 %@", entry.name))
+            .help("在 Finder 中显示")
+        }
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            if hovering, canQuickLook {
+                onFocusPreview(entry)
+            }
+        }
+        .task(id: entry.url) {
+            let url = entry.url
+            canQuickLook = await Task.detached(priority: .utility) {
+                FilePreviewSafetyPolicy.evaluate(url: url).allowedURL != nil
+            }.value
+        }
+        .contextMenu {
+            if canQuickLook {
+                Button("快速查看") { onQuickLook(entry) }
+            }
+            Button("在 Finder 中显示") { store.revealInFinder(entry.url) }
         }
     }
 }

@@ -1090,14 +1090,14 @@ struct SystemStatusView: View {
             }
             .controlSize(.small)
             .disabled(store.isWorking || store.terminatingMemoryProcessID != nil)
-            .accessibilityLabel(CNL10n.format("强制结束 %@（PID %d）", processDisplayName(process), Int(process.pid)))
+            .accessibilityLabel(CNL10n.format("强制结束 %@（PID %@）", processDisplayName(process), String(process.pid)))
         } else {
             Button("退出…") {
                 pendingMemoryTermination = PendingMemoryTermination(process: process, force: false)
             }
             .controlSize(.small)
             .disabled(store.isWorking || store.terminatingMemoryProcessID != nil)
-            .accessibilityLabel(CNL10n.format("退出 %@（PID %d）", processDisplayName(process), Int(process.pid)))
+            .accessibilityLabel(CNL10n.format("退出 %@（PID %@）", processDisplayName(process), String(process.pid)))
         }
     }
 

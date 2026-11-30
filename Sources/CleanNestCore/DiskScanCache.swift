@@ -7,6 +7,7 @@ public struct DiskScanCacheEntry: Codable, Equatable, Sendable {
     public let allocatedBytes: Int64
     public let isDirectory: Bool
     public let sampledAt: Date
+    public let modifiedAt: Date?
     public let traversal: FileTreeTraversalEvidence?
 
     public init(
@@ -16,6 +17,7 @@ public struct DiskScanCacheEntry: Codable, Equatable, Sendable {
         allocatedBytes: Int64,
         isDirectory: Bool,
         sampledAt: Date,
+        modifiedAt: Date? = nil,
         traversal: FileTreeTraversalEvidence? = nil
     ) {
         self.id = id
@@ -24,6 +26,7 @@ public struct DiskScanCacheEntry: Codable, Equatable, Sendable {
         self.allocatedBytes = allocatedBytes
         self.isDirectory = isDirectory
         self.sampledAt = sampledAt
+        self.modifiedAt = modifiedAt
         self.traversal = traversal
     }
 }

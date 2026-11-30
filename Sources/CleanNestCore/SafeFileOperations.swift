@@ -518,6 +518,65 @@ public struct SafePathPolicy: Sendable {
         }
     }
 
+    /// Surgical, fail-closed validation for a single inactive Ollama `-partial*`
+    /// download blob inside `~/.ollama/models/blobs`. Refuses symlinks, non-files,
+    /// completed blobs, cross-volume directories, and blobs modified within 24h.
+    public func resolvedOllamaPartialBlobTarget(
+        _ target: URL,
+        now: Date = Date()
+    ) throws -> URL {
+        let standardized = target.standardizedFileURL
+        guard LocalModelStorageInspector.isStrictOllamaPartialBlobFileName(standardized.lastPathComponent) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var homeInfo = stat()
+        guard homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0,
+              (homeInfo.st_mode & S_IFMT) == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var cursor = homeDirectory
+        for component in [".ollama", "models", "blobs"] {
+            cursor.appendPathComponent(component, isDirectory: true)
+            var dirInfo = stat()
+            guard cursor.path.withCString({ lstat($0, &dirInfo) }) == 0 else {
+                throw SafePathError.missing
+            }
+            let dirType = dirInfo.st_mode & S_IFMT
+            if dirType == S_IFLNK { throw SafePathError.symbolicLink }
+            guard dirType == S_IFDIR, dirInfo.st_dev == homeInfo.st_dev else {
+                throw SafePathError.outsideAllowedRoots
+            }
+        }
+
+        var fileInfo = stat()
+        guard standardized.path.withCString({ lstat($0, &fileInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        let fileType = fileInfo.st_mode & S_IFMT
+        if fileType == S_IFLNK { throw SafePathError.symbolicLink }
+        guard fileType == S_IFREG, fileInfo.st_dev == homeInfo.st_dev else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let canonicalBlobsRoot = cursor.resolvingSymlinksInPath().standardizedFileURL
+        let resolved = standardized.resolvingSymlinksInPath().standardizedFileURL
+        guard resolved.deletingLastPathComponent() == canonicalBlobsRoot,
+              resolved.lastPathComponent == standardized.lastPathComponent else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let modifiedAt = Date(
+            timeIntervalSince1970: TimeInterval(fileInfo.st_mtimespec.tv_sec)
+                + TimeInterval(fileInfo.st_mtimespec.tv_nsec) / 1_000_000_000
+        )
+        guard now.timeIntervalSince(modifiedAt) >= LocalModelStorageInspector.partialBlobMinimumInactiveSeconds else {
+            throw SafePathError.protectedPath
+        }
+        return resolved
+    }
+
     public func validateApplicationTarget(_ target: URL) throws {
         guard FileManager.default.fileExists(atPath: target.path) else { throw SafePathError.missing }
         if (try? target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
@@ -657,6 +716,64 @@ public struct TrashService: Sendable {
             return .administratorAuthentication
         }
         return .standard
+    }
+
+    /// Moves a single inactive (>=24h) Ollama orphan `-partial*` blob to Trash
+    /// after verifying path safety, `CleanupFileIdentity`, and `lsof` inactivity.
+    public func trashOllamaPartialBlob(
+        _ blob: LocalModelOrphanBlob,
+        now: Date = Date()
+    ) async -> TrashOutcome {
+        guard let rawPath = blob.filePath else {
+            return Self.cleanupFailureOutcome(
+                source: policy.homeDirectory.appendingPathComponent(".ollama/models/blobs/\(blob.fileName)"),
+                error: SafePathError.outsideAllowedRoots
+            )
+        }
+        let source = URL(fileURLWithPath: rawPath, isDirectory: false).standardizedFileURL
+        guard blob.isPartialDownload,
+              let expectedIdentity = blob.fileIdentity else {
+            return Self.cleanupFailureOutcome(source: source, error: CleanupEvidenceError.targetChanged)
+        }
+
+        let policy = self.policy
+        let activityProbe = self.cleanupActivityProbe
+        let recycler = self.cleanupRecycler
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                let validated = try policy.resolvedOllamaPartialBlobTarget(source, now: now)
+                guard try CleanupFileIdentity.capture(at: validated) == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+                let snapshot = await activityProbe()
+                try CleanupActivityPreflight.validate(target: validated, snapshot: snapshot)
+
+                // Re-verify immediately before moving to Trash to narrow TOCTOU.
+                let finalValidated = try policy.resolvedOllamaPartialBlobTarget(source, now: now)
+                guard finalValidated == validated,
+                      try CleanupFileIdentity.capture(at: finalValidated) == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+                let identityBefore = try CleanupExecutionIdentity.capture(at: finalValidated)
+                let resultingURL = try recycler(finalValidated)
+                guard let destination = resultingURL?.standardizedFileURL,
+                      !FileManager.default.fileExists(atPath: source.path),
+                      FileManager.default.fileExists(atPath: destination.path),
+                      destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+                        == policy.homeDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                            .resolvingSymlinksInPath().standardizedFileURL,
+                      try CleanupExecutionIdentity.capture(at: destination) == identityBefore else {
+                    throw WorkspaceRecycleError.missingResult
+                }
+                return TrashOutcome(
+                    source: source,
+                    trashedURL: destination,
+                    errorDescription: nil
+                )
+            } catch {
+                return Self.cleanupFailureOutcome(source: source, error: error)
+            }
+        }.value
     }
 
     public func trashCleanupTargets(_ targets: [URL]) async -> [TrashOutcome] {

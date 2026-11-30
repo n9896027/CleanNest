@@ -426,6 +426,20 @@ public struct ProcessMemoryInspector: Sendable {
         return processIDs.isEmpty ? nil : processIDs.count
     }
 
+    /// Returns executable paths for every currently visible process without an
+    /// arbitrary count cap (used by read-only active-bundle cross-checks).
+    public func runningExecutablePaths() -> [String] {
+        var paths: [String] = []
+        let processIDs = allProcessIDs()
+        paths.reserveCapacity(processIDs.count)
+        for pid in processIDs where pid > 0 {
+            if let path = Self.executablePath(pid: pid), !path.isEmpty {
+                paths.append(path)
+            }
+        }
+        return paths
+    }
+
     public func process(pid: Int32) -> MemoryProcessSnapshot? {
         guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
         let usage = Self.resourceUsage(pid: pid)

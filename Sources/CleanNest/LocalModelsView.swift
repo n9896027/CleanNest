@@ -5,6 +5,11 @@ struct LocalModelsView: View {
     @EnvironmentObject private var store: AppStore
     @State private var externalStopRequest: ExternalLocalModelStopRequest?
     @State private var ollamaRemovalCandidate: LocalModelStorageEntry?
+    @State private var partialBlobTrashCandidate: LocalModelOrphanBlob?
+    @State private var storageSearchText = ""
+    @State private var storageSourceFilter: LocalModelStorageSourceFilter = .all
+    @State private var storageSortOrder: LocalModelStorageSortOrder = .exclusiveBytes
+    @State private var storageVisibleLimit = 24
 
     private var phase: LocalModelRuntimePhase { store.localModelDiscoveryPhase }
     private var tint: Color { phase.tint }
@@ -118,6 +123,46 @@ struct LocalModelsView: View {
         .sheet(item: $ollamaRemovalCandidate) { candidate in
             OllamaModelRemovalConfirmation(entry: candidate) {
                 Task { await store.removeOllamaModelFromLedger(candidate) }
+            }
+        }
+        .sheet(item: $store.pendingHuggingFaceRemovalPreview) { preview in
+            if let entry = store.pendingHuggingFaceRemovalEntry {
+                HuggingFaceModelRemovalConfirmation(
+                    entry: entry,
+                    preview: preview,
+                    onCancel: {
+                        store.dismissHuggingFaceModelRemovalPreview()
+                    },
+                    onConfirm: {
+                        store.dismissHuggingFaceModelRemovalPreview()
+                        Task { await store.executeHuggingFaceModelRemoval(entry, preview: preview) }
+                    }
+                )
+            }
+        }
+        .alert(
+            CNL10n.string("将 Ollama 中断块移到废纸篓？"),
+            isPresented: Binding(
+                get: { partialBlobTrashCandidate != nil },
+                set: { if !$0 { partialBlobTrashCandidate = nil } }
+            )
+        ) {
+            Button("取消", role: .cancel) {
+                partialBlobTrashCandidate = nil
+            }
+            Button("移到废纸篓", role: .destructive) {
+                if let blob = partialBlobTrashCandidate {
+                    partialBlobTrashCandidate = nil
+                    Task { await store.trashOllamaPartialBlob(blob) }
+                }
+            }
+        } message: {
+            if let blob = partialBlobTrashCandidate {
+                Text(CNL10n.format(
+                    "%@（%@）已静置超过 24 小时。移动前会通过 lsof 与文件身份复核确认无进程占用；清空废纸篓前可随时放回原位置。",
+                    blob.fileName,
+                    CleanNestFormatting.bytes(blob.allocatedBytes)
+                ))
             }
         }
     }
@@ -1257,29 +1302,296 @@ struct LocalModelsView: View {
                         )
                     }
 
-                    VStack(spacing: 0) {
-                        ForEach(Array(ledger.entries.prefix(24).enumerated()), id: \.element.id) { index, entry in
-                            modelLedgerRow(entry)
-                            if index < min(ledger.entries.count, 24) - 1 {
-                                Divider().padding(.leading, 42)
+                    let query = LocalModelStorageQuery(
+                        searchText: storageSearchText,
+                        sourceFilter: storageSourceFilter,
+                        sortOrder: storageSortOrder
+                    )
+                    let filteredEntries = query.apply(to: ledger.entries)
+                    let visibleEntries = Array(filteredEntries.prefix(storageVisibleLimit))
+
+                    localModelStorageToolbar(allEntries: ledger.entries, filteredCount: filteredEntries.count)
+
+                    if filteredEntries.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "line.3.horizontal.decrease.circle")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                            Text("当前筛选条件下没有匹配的本地模型")
+                                .font(.subheadline.weight(.medium))
+                            Text("调整搜索关键词或切换来源筛选即可查看全部模型。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("重置筛选") {
+                                storageSearchText = ""
+                                storageSourceFilter = .all
+                                storageVisibleLimit = 24
                             }
+                            .controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
+                                modelLedgerRow(entry)
+                                if index < visibleEntries.count - 1 {
+                                    Divider().padding(.leading, 42)
+                                }
+                            }
+                        }
+
+                        if filteredEntries.count > 24 {
+                            HStack(spacing: 10) {
+                                Text(CNL10n.format("已显示 %d / %d 个模型", visibleEntries.count, filteredEntries.count))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                if visibleEntries.count < filteredEntries.count {
+                                    Button(CNL10n.format("再显示 %d 项", min(24, filteredEntries.count - visibleEntries.count))) {
+                                        storageVisibleLimit += 24
+                                    }
+                                    .controlSize(.small)
+                                    Button(CNL10n.format("显示全部（%d）", filteredEntries.count)) {
+                                        storageVisibleLimit = filteredEntries.count
+                                    }
+                                    .controlSize(.small)
+                                }
+                                if storageVisibleLimit > 24 {
+                                    Button("收起至前 24 项") {
+                                        storageVisibleLimit = 24
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                }
+                            }
+                            .padding(.top, 4)
                         }
                     }
 
-                    if !ledger.orphanBlobs.isEmpty {
-                        InlineBanner(
-                            title: "发现未被引用的 Ollama 权重块或中断下载残留",
-                            detail: CNL10n.format(
-                                "共 %d 个文件（%@），常见于中断的拉取任务。为防误伤正在拉取的任务，CleanNest 只展示定位，不静默删除底层块。",
-                                ledger.orphanBlobs.count,
-                                CleanNestFormatting.bytes(ledger.orphanBlobBytes)
-                            ),
-                            kind: .info
-                        )
+                    if ledger.ollamaGraphIsComplete && !ledger.orphanBlobs.isEmpty {
+                        ollamaOrphanBlobsSection(blobs: ledger.orphanBlobs, graphComplete: ledger.ollamaGraphIsComplete)
                     }
                 }
             }
         }
+        .onChange(of: storageSearchText) { _, _ in storageVisibleLimit = 24 }
+        .onChange(of: storageSourceFilter) { _, _ in storageVisibleLimit = 24 }
+        .onChange(of: storageSortOrder) { _, _ in storageVisibleLimit = 24 }
+    }
+
+    private func localModelStorageToolbar(
+        allEntries: [LocalModelStorageEntry],
+        filteredCount: Int
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    storageSearchField
+                    storageSortPicker
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    storageSearchField
+                    storageSortPicker
+                }
+            }
+
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(LocalModelStorageSourceFilter.allCases) { filter in
+                            let count: Int = {
+                                guard let src = filter.source else { return allEntries.count }
+                                return allEntries.reduce(0) { $0 + ($1.source == src ? 1 : 0) }
+                            }()
+                            let isSelected = storageSourceFilter == filter
+                            Button {
+                                storageSourceFilter = filter
+                            } label: {
+                                Text(count > 0
+                                    ? CNL10n.format("%@（%d）", CNL10n.string(filter.displayName), count)
+                                    : CNL10n.string(filter.displayName))
+                                    .font(.caption.weight(isSelected ? .semibold : .regular))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(
+                                        isSelected ? CNTheme.accent.opacity(0.16) : CNTheme.surfaceSubtle.opacity(0.65),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                }
+                Spacer(minLength: 6)
+                Text(CNL10n.format("匹配 %d 项", filteredCount))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(10)
+        .background(CNTheme.surfaceSubtle.opacity(0.45), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(CNTheme.divider.opacity(0.6), lineWidth: 0.7)
+        )
+    }
+
+    private var storageSearchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("搜索模型名、量化或路径", text: $storageSearchText)
+                .textFieldStyle(.plain)
+                .font(.subheadline)
+            if !storageSearchText.isEmpty {
+                Button {
+                    storageSearchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CNTheme.divider, lineWidth: 0.7))
+    }
+
+    private var storageSortPicker: some View {
+        HStack(spacing: 6) {
+            Text("排序")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Picker("模型排序", selection: $storageSortOrder) {
+                ForEach(LocalModelStorageSortOrder.allCases) { order in
+                    Text(CNL10n.string(order.rawValue)).tag(order)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .frame(width: 248)
+            .accessibilityLabel(CNL10n.string("模型排序"))
+        }
+    }
+
+    private func ollamaOrphanBlobsSection(
+        blobs: [LocalModelOrphanBlob],
+        graphComplete: Bool
+    ) -> some View {
+        let sortedBlobs = blobs.sorted { lhs, rhs in
+            if lhs.isPartialDownload != rhs.isPartialDownload {
+                return lhs.isPartialDownload && !rhs.isPartialDownload
+            }
+            return lhs.allocatedBytes > rhs.allocatedBytes
+        }
+        let partialCount = sortedBlobs.filter(\.isPartialDownload).count
+        return VStack(alignment: .leading, spacing: 10) {
+            InlineBanner(
+                title: "发现未被引用的 Ollama 权重块或中断下载残留",
+                detail: CNL10n.format(
+                    "共 %d 个文件（%@，其中 %d 个为 -partial* 中断下载块）。仅对静置 ≥ 24 小时且经 lsof 核验无进程占用的中断块开放废纸篓清理，其余整块保持只读。",
+                    blobs.count,
+                    CleanNestFormatting.bytes(blobs.reduce(0) { $0 + $1.allocatedBytes }),
+                    partialCount
+                ),
+                kind: .info
+            )
+
+            VStack(spacing: 0) {
+                ForEach(Array(sortedBlobs.enumerated()), id: \.element.id) { index, blob in
+                    ollamaOrphanBlobRow(blob, graphComplete: graphComplete)
+                    if index < sortedBlobs.count - 1 {
+                        Divider()
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(CNTheme.surfaceSubtle.opacity(0.45), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(CNTheme.divider.opacity(0.6), lineWidth: 0.7)
+            )
+        }
+    }
+
+    private func ollamaOrphanBlobRow(
+        _ blob: LocalModelOrphanBlob,
+        graphComplete: Bool
+    ) -> some View {
+        let status = LocalModelStorageInspector.evaluatePartialBlobEligibility(
+            blob,
+            ollamaGraphIsComplete: graphComplete
+        )
+        let isBusy = store.localModelStorageActionID == "partial:\(blob.id)"
+        return HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(blob.fileName)
+                        .font(.caption.monospaced().weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    switch status {
+                    case .eligibleForTrash:
+                        StatusPill(text: "中断块·可移至废纸篓", symbol: "checkmark.shield", style: .success)
+                    case .tooRecent(let remainingHours):
+                        StatusPill(text: CNL10n.format("不足 24 小时（余约 %d 小时）", remainingHours), symbol: "clock", style: .warning)
+                    case .notPartialDownload:
+                        StatusPill(text: "未引用整块·只读", symbol: "lock.fill", style: .neutral)
+                    case .graphIncomplete, .missingTimestamp, .missingIdentityOrPath:
+                        StatusPill(text: "保护中·只读", symbol: "lock.fill", style: .neutral)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Text(blob.displayLocation)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let modifiedAt = blob.modifiedAt {
+                        Text(CNL10n.format("修改于 %@", CNL10n.age(CleanNestFormatting.age(from: modifiedAt))))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            Text(CleanNestFormatting.bytes(blob.allocatedBytes))
+                .font(.caption.weight(.semibold))
+                .monospacedMetric()
+            if let path = blob.filePath, !store.demoMode {
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(.borderless)
+                .help("在 Finder 中查看")
+                .accessibilityLabel(CNL10n.format("在 Finder 中查看 %@", blob.fileName))
+            }
+            if status == .eligibleForTrash {
+                Button(role: .destructive) {
+                    partialBlobTrashCandidate = blob
+                } label: {
+                    if isBusy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("移到废纸篓…")
+                    }
+                }
+                .controlSize(.small)
+                .disabled(store.localModelStorageActionID != nil || store.demoMode)
+                .accessibilityLabel(CNL10n.format("将 %@ 移到废纸篓", blob.fileName))
+            }
+        }
+        .padding(.vertical, 9)
     }
 
     private func modelLedgerRow(_ entry: LocalModelStorageEntry) -> some View {
@@ -1305,9 +1617,9 @@ struct LocalModelsView: View {
                     StatusPill(
                         text: entry.isLocked
                             ? "已锁定保护"
-                            : (entry.canRemoveWithOllamaCLI ? "闲置·可移除" : "由所属工具管理"),
+                            : ((entry.canRemoveWithOllamaCLI || entry.canRemoveWithHuggingFaceCLI) ? "闲置·可移除" : "由所属工具管理"),
                         symbol: entry.isLocked ? "lock.fill" : nil,
-                        style: entry.isLocked ? .warning : (entry.canRemoveWithOllamaCLI ? .success : .neutral)
+                        style: entry.isLocked ? .warning : ((entry.canRemoveWithOllamaCLI || entry.canRemoveWithHuggingFaceCLI) ? .success : .neutral)
                     )
                 }
 
@@ -1335,7 +1647,20 @@ struct LocalModelsView: View {
                     }
                     .controlSize(.small)
                 }
-                if entry.source == .huggingFace {
+                if entry.canRemoveWithHuggingFaceCLI {
+                    Button {
+                        Task { await store.previewHuggingFaceModelRemoval(entry) }
+                    } label: {
+                        if store.localModelStorageActionID == entry.id && store.isPreviewingHuggingFaceRemoval {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("预演移除…")
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(store.localModelStorageActionID != nil || store.isPreviewingHuggingFaceRemoval)
+                    .accessibilityLabel(CNL10n.format("离线预演移除 %@", entry.displayName))
+                } else if entry.source == .huggingFace {
                     Button("原生预演") {
                         store.openAgentNativeTools()
                     }
@@ -1346,6 +1671,7 @@ struct LocalModelsView: View {
                     }
                     .controlSize(.small)
                     .disabled(store.localModelStorageActionID != nil)
+                    .accessibilityLabel(CNL10n.format("移除 %@", entry.displayName))
                 }
             }
         }
@@ -1429,6 +1755,92 @@ private struct OllamaModelRemovalConfirmation: View {
         }
         .padding(24)
         .frame(width: 560)
+    }
+}
+
+private struct HuggingFaceModelRemovalConfirmation: View {
+    @Environment(\.dismiss) private var dismiss
+    let entry: LocalModelStorageEntry
+    let preview: HuggingFaceCacheRemovalPreview
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @State private var acknowledged = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
+                CNIconTile(symbol: "trash.slash.circle", tint: CNTheme.warning, size: 44)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(CNL10n.format("通过 hf cache rm 移除 %@", entry.displayName))
+                        .font(.title2.weight(.semibold))
+                    Text(entry.displayLocation)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            InlineBanner(
+                title: "已按 HF_HUB_OFFLINE=1 完成离线预演",
+                detail: "执行前会再次复核运行态与配置引用锁定，只对当前单个仓库调用官方 hf cache rm，不联网且不直接删除其他缓存目录。",
+                kind: .info
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("hf cache rm --dry-run 实测输出")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if let reclaimable = preview.reportedReclaimableText {
+                        StatusPill(text: CNL10n.format("预演报告 %@", reclaimable), symbol: "internaldrive", style: .warning)
+                    }
+                }
+                Text(preview.commandDisplay)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+
+                ScrollView {
+                    Text(preview.rawOutput)
+                        .font(.caption.monospaced())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(10)
+                }
+                .frame(maxHeight: 160)
+                .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider, lineWidth: 0.7))
+            }
+
+            if !preview.hasDeletableItems {
+                InlineBanner(
+                    title: "离线预演未报告可删除项",
+                    detail: "当前缓存中没有匹配的可删除修订；不建议继续执行。",
+                    kind: .warning
+                )
+            }
+
+            Toggle("我已知晓该仓库缓存不会进入废纸篓且需要时须重新下载", isOn: $acknowledged)
+                .toggleStyle(.checkbox)
+
+            HStack {
+                Button("取消", role: .cancel) {
+                    onCancel()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(role: .destructive) {
+                    onConfirm()
+                    dismiss()
+                } label: {
+                    Label("复核并执行 hf cache rm", systemImage: "checkmark.shield")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!acknowledged || !preview.hasDeletableItems)
+            }
+        }
+        .padding(24)
+        .frame(width: 600)
     }
 }
 

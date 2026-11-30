@@ -82,11 +82,15 @@ final class OrphanedLeftoverScannerTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let oldDate = now.addingTimeInterval(-45 * 86_400)
 
-        // Valid orphaned leftovers in all 4 allowed roots
+        // Valid orphaned leftovers in all 4 allowed roots:
+        // - Caches, Saved Application State, HTTPStorages are corroborated non-Preferences evidence.
+        // - Preferences plist with matching non-Preferences bundle ID is corroborated and included in `items`.
+        // - Standalone Preferences plist without corroborating non-Preferences evidence is strictly separated.
         let oldCache = home.appendingPathComponent("Library/Caches/com.removed.widget", isDirectory: true)
+        let oldCorroboratedPref = home.appendingPathComponent("Library/Preferences/com.removed.widget.plist", isDirectory: false)
         let oldSavedState = home.appendingPathComponent("Library/Saved Application State/org.gone.editor.savedState", isDirectory: true)
         let oldHTTP = home.appendingPathComponent("Library/HTTPStorages/io.oldvendor.client", isDirectory: true)
-        let oldPref = home.appendingPathComponent("Library/Preferences/net.former.tool.plist", isDirectory: false)
+        let oldStandalonePref = home.appendingPathComponent("Library/Preferences/net.former.tool.plist", isDirectory: false)
 
         // Forbidden roots (Application Support and Group Containers) must NEVER be targeted
         let appSupport = home.appendingPathComponent("Library/Application Support/com.removed.widget", isDirectory: true)
@@ -99,9 +103,11 @@ final class OrphanedLeftoverScannerTests: XCTestCase {
             try setMtime(oldDate, on: payload)
             try setMtime(oldDate, on: dir)
         }
-        try FileManager.default.createDirectory(at: oldPref.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(repeating: 0x44, count: 4_096).write(to: oldPref)
-        try setMtime(oldDate, on: oldPref)
+        try FileManager.default.createDirectory(at: oldStandalonePref.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for pref in [oldCorroboratedPref, oldStandalonePref] {
+            try Data(repeating: 0x44, count: 4_096).write(to: pref)
+            try setMtime(oldDate, on: pref)
+        }
 
         let env = OrphanedLeftoverEnvironment(
             applicationRoots: [sandbox.appendingPathComponent("Apps", isDirectory: true)],
@@ -114,8 +120,20 @@ final class OrphanedLeftoverScannerTests: XCTestCase {
 
         XCTAssertEqual(
             Set(result.items.map(\.bundleIdentifier)),
-            ["com.removed.widget", "org.gone.editor", "io.oldvendor.client", "net.former.tool"]
+            ["com.removed.widget", "org.gone.editor", "io.oldvendor.client"]
         )
+        XCTAssertEqual(
+            result.items.filter { $0.bundleIdentifier == "com.removed.widget" }.count,
+            2,
+            "Corroborated Preferences plist sharing bundle ID with Caches must be retained alongside Caches"
+        )
+        XCTAssertEqual(
+            result.standalonePreferenceItems.map(\.bundleIdentifier),
+            ["net.former.tool"],
+            "Uncorroborated 4 KB standalone plist must be strictly separated from primary items"
+        )
+        XCTAssertEqual(result.standalonePreferenceItems.first?.confidence, .standalonePreference)
+        XCTAssertTrue(result.items.allSatisfy { $0.confidence == .corroborated })
         XCTAssertFalse(result.items.contains { $0.url.path.contains("Application Support") })
         XCTAssertFalse(result.items.contains { $0.url.path.contains("Group Containers") })
         XCTAssertTrue(result.items.allSatisfy { !$0.asCleanupCandidate.isRecommended })
@@ -214,6 +232,214 @@ final class OrphanedLeftoverScannerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.rejectedAppleOrSystemCount, 2)
         XCTAssertGreaterThanOrEqual(result.rejectedRecentCount, 2)
         XCTAssertGreaterThanOrEqual(result.rejectedFormatOrSymlinkCount, 4)
+    }
+
+    func testNestedAppBundlesAndExecutablePathsAreCollectedAndNeverFlagged() async throws {
+        let sandbox = try makeTempDir("CleanNest-NestedBundles")
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let appsDir = sandbox.appendingPathComponent("Applications", isDirectory: true)
+        let cachesDir = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        let prefsDir = home.appendingPathComponent("Library/Preferences", isDirectory: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let oldDate = now.addingTimeInterval(-90 * 86_400)
+
+        for dir in [appsDir, cachesDir, prefsDir] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        // Simulate /Applications/Docker.app with nested .app, .appex, .xpc, .framework, and .bundle
+        let dockerApp = appsDir.appendingPathComponent("Docker.app", isDirectory: true)
+        try makeAppBundle(at: dockerApp, bundleIdentifier: "com.docker.docker")
+        let nestedDesktop = dockerApp.appendingPathComponent("Contents/MacOS/Docker Desktop.app", isDirectory: true)
+        try makeAppBundle(at: nestedDesktop, bundleIdentifier: "com.electron.dockerdesktop")
+        let nestedExt = dockerApp.appendingPathComponent("Contents/PlugIns/DockerExt.appex", isDirectory: true)
+        try makeAppBundle(at: nestedExt, bundleIdentifier: "com.docker.ext")
+        let nestedXPC = dockerApp.appendingPathComponent("Contents/XPCServices/DockerHelper.xpc", isDirectory: true)
+        try makeAppBundle(at: nestedXPC, bundleIdentifier: "com.docker.xpc")
+        let nestedBundle = dockerApp.appendingPathComponent("Contents/Resources/Support.bundle", isDirectory: true)
+        try makeAppBundle(at: nestedBundle, bundleIdentifier: "com.docker.support.bundle")
+
+        let nestedFrameworkVersion = dockerApp.appendingPathComponent(
+            "Contents/Frameworks/HelperKit.framework/Versions/A/Resources",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: nestedFrameworkVersion, withIntermediateDirectories: true)
+        let fwPlist = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIdentifier": "com.docker.framework.helper"],
+            format: .xml,
+            options: 0
+        )
+        try fwPlist.write(to: nestedFrameworkVersion.appendingPathComponent("Info.plist"))
+
+        let collected = ApplicationScanner.collectInstalledBundleIdentifiers(roots: [appsDir])
+        XCTAssertTrue(collected.contains("com.docker.docker"))
+        XCTAssertTrue(collected.contains("com.electron.dockerdesktop"))
+        XCTAssertTrue(collected.contains("com.docker.ext"))
+        XCTAssertTrue(collected.contains("com.docker.xpc"))
+        XCTAssertTrue(collected.contains("com.docker.support.bundle"))
+        XCTAssertTrue(collected.contains("com.docker.framework.helper"))
+
+        // Verify running executable path extraction catches EVERY nested .app segment
+        let nestedExecPath = nestedDesktop.appendingPathComponent("Contents/MacOS/Docker Desktop").path
+        let extractedFromExec = OrphanedLeftoverScanner.extractBundleIdentifiers(fromExecutablePath: nestedExecPath)
+        XCTAssertEqual(extractedFromExec, ["com.docker.docker", "com.electron.dockerdesktop"])
+
+        // Create old leftover entries matching nested components — none may be flagged!
+        for nestedID in ["com.electron.dockerdesktop", "com.docker.ext", "com.docker.xpc", "com.docker.framework.helper", "com.docker.support.bundle"] {
+            let cacheEntry = cachesDir.appendingPathComponent(nestedID, isDirectory: true)
+            try FileManager.default.createDirectory(at: cacheEntry, withIntermediateDirectories: true)
+            let dataFile = cacheEntry.appendingPathComponent("state.bin")
+            try Data(repeating: 0x22, count: 4_096).write(to: dataFile)
+            try setMtime(oldDate, on: dataFile)
+            try setMtime(oldDate, on: cacheEntry)
+
+            let prefFile = prefsDir.appendingPathComponent("\(nestedID).plist")
+            try Data(repeating: 0x33, count: 4_096).write(to: prefFile)
+            try setMtime(oldDate, on: prefFile)
+        }
+
+        let env = OrphanedLeftoverEnvironment(
+            applicationRoots: [appsDir],
+            launchAgentRoots: [],
+            launchServicesLookup: { _ in [] },
+            runningBundleIDsProbe: { [] }
+        )
+        let result = await OrphanedLeftoverScanner(homeDirectory: home, minimumAgeDays: 30, environment: env).scan(now: now)
+        XCTAssertTrue(result.items.isEmpty)
+        XCTAssertTrue(result.standalonePreferenceItems.isEmpty)
+        XCTAssertGreaterThanOrEqual(result.rejectedInstalledCount, 10)
+    }
+
+    func testEmbeddedSDKDomainsAndActiveRuntimeCachesAreExcluded() async throws {
+        let sandbox = try makeTempDir("CleanNest-SDKAndRuntime")
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let cachesDir = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        let prefsDir = home.appendingPathComponent("Library/Preferences", isDirectory: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let oldDate = now.addingTimeInterval(-120 * 86_400)
+
+        for dir in [cachesDir, prefsDir] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let sdkDomains = [
+            "com.firebase.FIRInstallations",
+            "com.google.gmp.measurement.monitor",
+            "com.segment.storage.oai",
+            "com.github.Electron",
+            "com.unisdk.sdkversion",
+            "org.sparkle-project.Sparkle"
+        ]
+        for domain in sdkDomains {
+            let cacheDir = cachesDir.appendingPathComponent(domain, isDirectory: true)
+            try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+            let payload = cacheDir.appendingPathComponent("sdk.bin")
+            try Data(repeating: 0x11, count: 4_096).write(to: payload)
+            try setMtime(oldDate, on: payload)
+            try setMtime(oldDate, on: cacheDir)
+
+            let plist = prefsDir.appendingPathComponent("\(domain).plist")
+            try Data(repeating: 0x22, count: 4_096).write(to: plist)
+            try setMtime(oldDate, on: plist)
+        }
+
+        // Playwright cache + prefs while ~/Library/Caches/ms-playwright is populated
+        let pwCache = cachesDir.appendingPathComponent("org.webkit.Playwright", isDirectory: true)
+        try FileManager.default.createDirectory(at: pwCache, withIntermediateDirectories: true)
+        let pwFile = pwCache.appendingPathComponent("old.bin")
+        try Data(repeating: 0x33, count: 4_096).write(to: pwFile)
+        try setMtime(oldDate, on: pwFile)
+        try setMtime(oldDate, on: pwCache)
+
+        let pwPref = prefsDir.appendingPathComponent("org.webkit.Playwright.plist")
+        try Data(repeating: 0x44, count: 4_096).write(to: pwPref)
+        try setMtime(oldDate, on: pwPref)
+
+        let msPlaywright = cachesDir.appendingPathComponent("ms-playwright/chromium-1148", isDirectory: true)
+        try FileManager.default.createDirectory(at: msPlaywright, withIntermediateDirectories: true)
+        try Data(repeating: 0x55, count: 1_024).write(to: msPlaywright.appendingPathComponent("chrome"))
+
+        let env = OrphanedLeftoverEnvironment(
+            applicationRoots: [],
+            launchAgentRoots: [],
+            launchServicesLookup: { _ in [] },
+            runningBundleIDsProbe: { [] }
+        )
+        let scanner = OrphanedLeftoverScanner(homeDirectory: home, minimumAgeDays: 30, environment: env)
+        let result = await scanner.scan(now: now)
+
+        XCTAssertTrue(result.items.isEmpty)
+        XCTAssertTrue(result.standalonePreferenceItems.isEmpty)
+        XCTAssertGreaterThanOrEqual(result.rejectedEmbeddedSDKOrRuntimeCount, 14)
+
+        // Removing ms-playwright proves the cross-check is live rather than hardcoded
+        try FileManager.default.removeItem(at: cachesDir.appendingPathComponent("ms-playwright"))
+        let afterRemoval = await scanner.scan(now: now)
+        XCTAssertEqual(Set(afterRemoval.items.map(\.bundleIdentifier)), ["org.webkit.Playwright"])
+    }
+
+    func testOrphanedLeftoverMovesRecordInExecutionLedgerAndSupportRestore() async throws {
+        let sandbox = try makeTempDir("CleanNest-OrphanLedger")
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let trash = home.appendingPathComponent(".Trash", isDirectory: true)
+        let orphanCache = home.appendingPathComponent("Library/Caches/com.removed.ledgerapp", isDirectory: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let oldDate = now.addingTimeInterval(-60 * 86_400)
+
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: orphanCache, withIntermediateDirectories: true)
+        let payload = orphanCache.appendingPathComponent("cache.dat")
+        try Data(repeating: 0xAB, count: 8_192).write(to: payload)
+        try setMtime(oldDate, on: payload)
+        try setMtime(oldDate, on: orphanCache)
+
+        let env = OrphanedLeftoverEnvironment(
+            applicationRoots: [],
+            launchAgentRoots: [],
+            launchServicesLookup: { _ in [] },
+            runningBundleIDsProbe: { [] }
+        )
+        let scan = await OrphanedLeftoverScanner(homeDirectory: home, minimumAgeDays: 30, environment: env).scan(now: now)
+        let item = try XCTUnwrap(scan.items.first)
+        let candidate = item.asCleanupCandidate
+
+        let record = CleanupExecutionRecord(
+            candidates: [candidate],
+            freeBytesBefore: 100_000_000,
+            now: now
+        )
+        let service = TrashService(
+            policy: SafePathPolicy(homeDirectory: home),
+            applicationRecycler: { _ in nil },
+            dependencyRecycler: { _ in nil },
+            cleanupActivityProbe: {
+                AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "ok")
+            },
+            cleanupRecycler: { source in
+                let dest = trash.appendingPathComponent(source.lastPathComponent)
+                try FileManager.default.moveItem(at: source, to: dest)
+                return dest
+            }
+        )
+        let outcomes = await service.trashCleanupCandidates([candidate])
+        XCTAssertEqual(outcomes.count, 1)
+        XCTAssertTrue(outcomes[0].succeeded)
+
+        let completed = record.applying(
+            outcomes: outcomes,
+            trashDirectory: trash,
+            freeBytesAfter: 100_008_192,
+            now: now
+        )
+        let completedItem = try XCTUnwrap(completed.items.first)
+        XCTAssertEqual(completedItem.status, CleanupExecutionItemStatus.movedToTrash)
+        XCTAssertEqual(completed.liveRestorableItems().count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanCache.path))
+
+        let restoreService = CleanupRestoreService(homeDirectory: home, trashDirectory: trash)
+        let restored = restoreService.restore(completedItem, now: now)
+        XCTAssertEqual(restored.status, CleanupExecutionItemStatus.restored)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: payload.path))
     }
 
     private func makeTempDir(_ prefix: String) throws -> URL {

@@ -250,7 +250,7 @@ struct ApplicationsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     InlineBanner(
                         title: "严格证据门控范围",
-                        detail: "只检查 ~/Library 下的 Caches、Saved Application State、HTTPStorages、Preferences 中带精确反向 DNS 名称且 ≥ 30 天未修改的条目；自动排除 com.apple.*，交叉核验 LaunchServices、Applications、运行进程与 LaunchAgents，绝不触碰 Application Support 或 Group Containers。",
+                        detail: "只检查 ~/Library 下的 Caches、Saved Application State、HTTPStorages、Preferences 中带精确反向 DNS 名称且 ≥ 30 天未修改的条目；自动排除 com.apple.*、已知嵌入式 SDK 与活跃运行时缓存，递归比对所有嵌套组件与运行进程；独立 4 KB 偏好文件严格隔离为只读参考，绝不触碰 Application Support 或 Group Containers。",
                         kind: .info
                     )
 
@@ -258,7 +258,11 @@ struct ApplicationsView: View {
                         InlineBanner(
                             title: store.orphanedLeftoversMessageIsWarning ? "部分孤立残留未移动" : "孤立残留检查状态",
                             detail: message,
-                            kind: store.orphanedLeftoversMessageIsWarning ? .warning : .success
+                            kind: store.orphanedLeftoversMessageIsWarning ? .warning : .success,
+                            actionTitle: store.lastOrphanedCleanupExecutionID != nil ? "查看恢复账本" : nil,
+                            action: store.lastOrphanedCleanupExecutionID.map { recordID in
+                                { store.openCleanupExecutionLedger(recordID: recordID) }
+                            }
                         )
                     }
 
@@ -266,7 +270,7 @@ struct ApplicationsView: View {
                         SurfaceCard(title: "正在交叉验证孤立残留", symbol: "magnifyingglass") {
                             HStack(spacing: 12) {
                                 ProgressView().controlSize(.small)
-                                Text("正在比对 LaunchServices、已安装 App、运行中进程与 LaunchAgents；不会改动任何文件。")
+                                Text("正在比对 LaunchServices、已安装与嵌套组件、全部运行进程与 LaunchAgents；不会改动任何文件。")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
@@ -276,7 +280,7 @@ struct ApplicationsView: View {
                         EmptyPanel(
                             symbol: "app.badge",
                             title: "扫描 Finder 拖删后遗留的孤立残留",
-                            detail: "所有候选项默认不勾选，确认前不会移动任何文件，处理一律走废纸篓与身份复核。",
+                            detail: "所有候选项默认不勾选，确认前不会移动任何文件，处理一律走废纸篓、身份复核并记入恢复账本。",
                             actionTitle: "扫描孤立残留"
                         ) {
                             Task { await store.scanOrphanedLeftovers() }
@@ -285,7 +289,7 @@ struct ApplicationsView: View {
                         EmptyPanel(
                             symbol: "checkmark.seal",
                             title: "未发现孤立残留",
-                            detail: "在 4 个限定目录中没有发现满足反向 DNS、六重未安装交叉验证且超过 30 天未修改的项目。",
+                            detail: "在 4 个限定目录中没有发现同时具备非偏好目录佐证、未安装与嵌套组件交叉验证且超过 30 天未修改的项目。",
                             actionTitle: "重新扫描残留"
                         ) {
                             Task { await store.scanOrphanedLeftovers() }
@@ -294,15 +298,10 @@ struct ApplicationsView: View {
                         SurfaceCard(title: "可核验的孤立残留", symbol: "app.badge") {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    Text(CNL10n.format("共 %d 项（默认不勾选，请逐项核对）", store.orphanedLeftovers.count))
+                                    Text(CNL10n.format("共 %d 项（默认不勾选，不提供一键全选，请逐项核对）", store.orphanedLeftovers.count))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     Spacer()
-                                    Button("全选") {
-                                        store.selectAllOrphanedLeftovers()
-                                    }
-                                    .controlSize(.small)
-                                    .disabled(store.selectedOrphanedLeftoverIDs.count == store.orphanedLeftovers.count)
                                     Button("清空选择") {
                                         store.clearOrphanedLeftoverSelection()
                                     }
@@ -317,6 +316,31 @@ struct ApplicationsView: View {
                                         orphanedLeftoverRow(item)
                                         if index < store.orphanedLeftovers.count - 1 {
                                             Divider().padding(.leading, 34)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if store.orphanedLeftoversHaveScanned && !store.standaloneOrphanedPreferences.isEmpty {
+                        CNDetailSection(
+                            title: CNL10n.format("独立偏好设置（%d 项 · 仅只读参考）", store.standaloneOrphanedPreferences.count),
+                            summary: "缺少缓存或状态目录佐证，多为 4 KB 配置文件，已与清理列表隔离",
+                            symbol: "doc.text.magnifyingglass",
+                            initiallyExpanded: false
+                        ) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("这些独立 .plist 缺少配套缓存或窗口状态佐证，可能来自命令行工具、扩展或嵌套组件；为避免误重置配置，CleanNest 仅提供 Finder 定位，不提供批量勾选或清理。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Divider()
+                                VStack(spacing: 0) {
+                                    ForEach(Array(store.standaloneOrphanedPreferences.enumerated()), id: \.element.id) { index, item in
+                                        standalonePreferenceReferenceRow(item)
+                                        if index < store.standaloneOrphanedPreferences.count - 1 {
+                                            Divider()
                                         }
                                     }
                                 }
@@ -404,6 +428,37 @@ struct ApplicationsView: View {
         .padding(.vertical, 10)
     }
 
+    private func standalonePreferenceReferenceRow(_ item: OrphanedLeftoverItem) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(item.bundleIdentifier)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    StatusPill(text: CNL10n.format("%d 天未改", item.inactiveDays), symbol: "clock", style: .neutral)
+                }
+                Text(displayPath(item.url.path))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            Text(CleanNestFormatting.bytes(item.allocatedBytes))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Button {
+                store.revealInFinder(item.url)
+            } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.borderless)
+            .help("在 Finder 中查看")
+            .accessibilityLabel(CNL10n.format("在 Finder 中查看 %@", item.name))
+        }
+        .padding(.vertical, 8)
+    }
+
     private var selectedRemovalRequirement: ApplicationRemovalRequirement? {
         guard let application = store.selectedApplication else { return nil }
         return store.applicationRemovalRequirement(for: application)
@@ -488,21 +543,30 @@ struct ApplicationsView: View {
                 }
                 .listStyle(.inset)
             } else {
-                List(store.filteredApplications, selection: Binding(
-                    get: { store.selectedApplication?.id },
-                    set: { id in
-                        guard let id, let application = store.applications.first(where: { $0.id == id }) else { return }
-                        Task { await store.chooseApplication(application) }
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(store.filteredApplications) { application in
+                            let isSelected = store.selectedApplication?.id == application.id
+                            Button {
+                                guard !isSelected else { return }
+                                Task { await store.chooseApplication(application) }
+                            } label: {
+                                ApplicationListRow(
+                                    application: application,
+                                    sortOrder: store.applicationSortOrder,
+                                    disambiguateBundleName: shouldDisambiguate(application),
+                                    isSelected: isSelected
+                                )
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
                     }
-                )) { application in
-                    ApplicationListRow(
-                        application: application,
-                        sortOrder: store.applicationSortOrder,
-                        disambiguateBundleName: shouldDisambiguate(application)
-                    )
-                        .tag(application.id)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
-                .listStyle(.inset)
             }
         }
         .background(CNTheme.surfaceSubtle.opacity(0.35))

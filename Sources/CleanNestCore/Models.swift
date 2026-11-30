@@ -252,6 +252,7 @@ public struct DiskEntry: Codable, Identifiable, Hashable, Sendable {
     public let url: URL
     public let bytes: Int64
     public let isDirectory: Bool
+    public let modifiedAt: Date?
     public let traversal: FileTreeTraversalEvidence?
 
     public init(
@@ -259,6 +260,7 @@ public struct DiskEntry: Codable, Identifiable, Hashable, Sendable {
         url: URL,
         bytes: Int64,
         isDirectory: Bool,
+        modifiedAt: Date? = nil,
         traversal: FileTreeTraversalEvidence? = nil
     ) {
         self.id = url.standardizedFileURL.path
@@ -266,6 +268,7 @@ public struct DiskEntry: Codable, Identifiable, Hashable, Sendable {
         self.url = url
         self.bytes = bytes
         self.isDirectory = isDirectory
+        self.modifiedAt = modifiedAt
         self.traversal = traversal
     }
 }

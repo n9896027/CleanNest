@@ -141,6 +141,9 @@ final class AppStore: ObservableObject {
     @Published var localModelStorageActionID: String?
     @Published var localModelStorageMessage: String?
     @Published var localModelStorageMessageIsWarning = false
+    @Published var pendingHuggingFaceRemovalPreview: HuggingFaceCacheRemovalPreview?
+    @Published var pendingHuggingFaceRemovalEntry: LocalModelStorageEntry?
+    @Published var isPreviewingHuggingFaceRemoval = false
     let localModelStorageInspector = LocalModelStorageInspector()
 
     @Published var applications: [InstalledApplication] = []
@@ -156,11 +159,13 @@ final class AppStore: ObservableObject {
     @Published var applicationDropMessage: String?
     @Published var applicationDropMessageIsWarning = false
     @Published var orphanedLeftovers: [OrphanedLeftoverItem] = []
+    @Published var standaloneOrphanedPreferences: [OrphanedLeftoverItem] = []
     @Published var selectedOrphanedLeftoverIDs = Set<String>()
     @Published var orphanedLeftoversHaveScanned = false
     @Published var orphanedLeftoversIsScanning = false
     @Published var orphanedLeftoversMessage: String?
     @Published var orphanedLeftoversMessageIsWarning = false
+    @Published var lastOrphanedCleanupExecutionID: String?
 
     @Published var diskReport: DiskReport?
     let systemDataState = SystemDataPresentationState()

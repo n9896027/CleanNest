@@ -935,12 +935,17 @@ extension AppStore {
         diskReport = DiskReport(
             root: Self.startupDiskRoot,
             entries: [
-                DiskEntry(name: "Users", url: URL(fileURLWithPath: "/Users"), bytes: 247_800_000_000, isDirectory: true, traversal: limitedTraversal),
-                DiskEntry(name: "Applications", url: URL(fileURLWithPath: "/Applications"), bytes: 44_000_000_000, isDirectory: true, traversal: completeTraversal),
-                DiskEntry(name: "System", url: URL(fileURLWithPath: "/System"), bytes: 19_600_000_000, isDirectory: true, traversal: completeTraversal),
-                DiskEntry(name: "Library", url: URL(fileURLWithPath: "/Library"), bytes: 3_040_000_000, isDirectory: true, traversal: completeTraversal)
+                DiskEntry(name: "Users", url: URL(fileURLWithPath: "/Users"), bytes: 247_800_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 3), traversal: limitedTraversal),
+                DiskEntry(name: "Applications", url: URL(fileURLWithPath: "/Applications"), bytes: 44_000_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 45), traversal: completeTraversal),
+                DiskEntry(name: "System", url: URL(fileURLWithPath: "/System"), bytes: 19_600_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 140), traversal: completeTraversal),
+                DiskEntry(name: "Library", url: URL(fileURLWithPath: "/Library"), bytes: 3_040_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 410), traversal: completeTraversal)
             ],
-            largeFiles: [],
+            largeFiles: [
+                DiskEntry(name: "Docker.raw", url: home.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"), bytes: 31_600_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 12)),
+                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3.8-27B-Uncensored-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
+                DiskEntry(name: "Xcode_16_Beta.xip", url: home.appendingPathComponent("Downloads/Xcode_16_Beta.xip"), bytes: 8_420_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 145)),
+                DiskEntry(name: "Archive_2024_Media.zip", url: home.appendingPathComponent("Documents/Archive_2024_Media.zip"), bytes: 3_150_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 420))
+            ],
             totalBytes: 314_440_000_000,
             totalFiles: 898_000
         )

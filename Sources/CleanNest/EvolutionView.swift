@@ -394,16 +394,25 @@ struct EvolutionView: View {
 
     @ViewBuilder
     private func ruleClusterActions(_ cluster: CleanupRuleCluster) -> some View {
+        let clusterTitle = CNL10n.format(
+            "%@ · %@",
+            CNL10n.string(cluster.kind.displayName),
+            CNL10n.string(cluster.locationLevel.displayName)
+        )
         HStack(spacing: 8) {
             if cluster.pendingCount > 0 || cluster.pausedCount > 0 {
                 Button("启用") { store.enableCleanupRuleCluster(cluster) }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel(CNL10n.format("启用 %@ 习惯", clusterTitle))
                 Button("先试 7 天") { store.trialCleanupRuleCluster(cluster) }
+                .accessibilityLabel(CNL10n.format("先试 7 天 %@ 习惯", clusterTitle))
             }
             if cluster.enabledCount > 0 {
                 Button("暂停") { store.pauseCleanupRuleCluster(cluster) }
+                .accessibilityLabel(CNL10n.format("暂停 %@ 习惯", clusterTitle))
             }
             Button("撤销", role: .destructive) { store.removeCleanupRuleCluster(cluster) }
+                .accessibilityLabel(CNL10n.format("撤销 %@ 习惯", clusterTitle))
         }
         .controlSize(.small)
     }

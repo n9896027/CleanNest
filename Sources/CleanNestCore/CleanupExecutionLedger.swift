@@ -522,6 +522,31 @@ public struct CleanupRestoreService: Sendable {
             return
         }
 
+        // Strict Ollama interrupted `-partial*` blob restore branch: only allows
+        // restoring a verified `-partial*` file back into real `~/.ollama/models/blobs`.
+        if LocalModelStorageInspector.isStrictOllamaPartialBlobFileName(source.lastPathComponent) {
+            var homeInfo = stat()
+            var cursor = homeDirectory
+            var blobsChainSafe = homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0
+                && (homeInfo.st_mode & S_IFMT) == S_IFDIR
+            if blobsChainSafe {
+                for component in [".ollama", "models", "blobs"] {
+                    cursor.appendPathComponent(component, isDirectory: true)
+                    var dirInfo = stat()
+                    guard cursor.path.withCString({ lstat($0, &dirInfo) }) == 0,
+                          (dirInfo.st_mode & S_IFMT) == S_IFDIR,
+                          dirInfo.st_dev == homeInfo.st_dev else {
+                        blobsChainSafe = false
+                        break
+                    }
+                }
+            }
+            if blobsChainSafe,
+               resolvedParent == cursor.resolvingSymlinksInPath().standardizedFileURL {
+                return
+            }
+        }
+
         // Explicit opt-in workspace artifact restore branch: must match a
         // manifest-anchored build-artifact directory name inside an authorized
         // workspace root whose sibling manifest still exists on disk.

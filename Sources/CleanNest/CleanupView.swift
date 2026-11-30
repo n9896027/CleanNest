@@ -558,9 +558,11 @@ struct CleanupView: View {
     private var scanOptionToggles: some View {
         Toggle("检查媒体与重复文件", isOn: $store.includeMediaAndDuplicates)
             .toggleStyle(.switch)
+            .accessibilityLabel(CNL10n.string("检查媒体与重复文件"))
             .help("只读取本机媒体元数据；只对同尺寸文件计算 SHA-256，不上传文件或哈希。")
         Toggle("检查应用缓存", isOn: $store.includeApplicationCaches)
             .toggleStyle(.switch)
+            .accessibilityLabel(CNL10n.string("检查应用缓存"))
             .help("应用缓存不会自动勾选。")
     }
 
@@ -1571,14 +1573,20 @@ private struct CleanupRow: View {
                     .controlSize(.small)
             }
 
-            if canQuickLook {
-                Button(action: onQuickLook) {
-                    Image(systemName: "eye")
+            Group {
+                if canQuickLook {
+                    Button(action: onQuickLook) {
+                        Image(systemName: "eye")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
+                    .help(CNL10n.string("快速查看（空格）"))
+                } else {
+                    Color.clear
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
-                .help(CNL10n.string("快速查看（空格）"))
             }
+            .frame(width: 24, height: 22, alignment: .center)
 
             Button {
                 store.revealInFinder(candidate.url)
@@ -1586,6 +1594,7 @@ private struct CleanupRow: View {
                 Image(systemName: "folder")
             }
             .buttonStyle(.borderless)
+            .frame(width: 24, height: 22, alignment: .center)
             .accessibilityLabel(CNL10n.string("在 Finder 中显示"))
             .help("在 Finder 中显示")
 
