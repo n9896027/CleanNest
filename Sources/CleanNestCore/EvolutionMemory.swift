@@ -251,6 +251,7 @@ public struct EvolutionEvent: Identifiable, Codable, Equatable, Sendable {
 
 public struct EvolutionMemory: Codable, Equatable, Sendable {
     public static let schemaVersion = 3
+    public static let maxPendingProposalsPerCluster = 40
 
     public var schemaVersion: Int
     public var cleanupSignals: [String: CleanupLearningSignal]
@@ -330,6 +331,10 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
                 if $0.lastUpdatedAt == $1.lastUpdatedAt { return $0.id < $1.id }
                 return $0.lastUpdatedAt > $1.lastUpdatedAt
             }
+            var seenExampleNames: Set<String> = []
+            let uniqueExamples = sorted.compactMap { proposal -> String? in
+                seenExampleNames.insert(proposal.displayName).inserted ? proposal.displayName : nil
+            }
             return CleanupRuleCluster(
                 id: [
                     key.kind.rawValue,
@@ -344,7 +349,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
                 ageBand: key.age,
                 suggestedPreference: key.preference,
                 proposalIDs: sorted.map(\.id),
-                exampleNames: Array(sorted.prefix(3).map(\.displayName)),
+                exampleNames: Array(uniqueExamples.prefix(3)),
                 evidenceCount: sorted.reduce(0) { $0 + $1.evidenceCount },
                 pendingCount: sorted.filter { $0.state == .pending }.count,
                 enabledCount: sorted.filter { $0.state == .enabled && !$0.isExpired(at: now) }.count,
@@ -364,9 +369,12 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         }
     }
 
-    public func sortingImpact(on candidates: [CleanupCandidate]) -> CleanupRuleSortingImpact {
+    public func sortingImpact(
+        on candidates: [CleanupCandidate],
+        now: Date = Date()
+    ) -> CleanupRuleSortingImpact {
         let preferences = Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
-            cleanupPreference(for: candidate).map { (candidate.id, $0) }
+            cleanupPreference(for: candidate, now: now).map { (candidate.id, $0) }
         })
         var moved = 0
         for kind in CleanupKind.allCases {
@@ -429,8 +437,33 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         now: Date = Date()
     ) -> LearnedCleanupPreference? {
         let key = Self.cleanupKey(for: candidate)
-        if ruleProposals[key]?.isExpired(at: now) == true { return nil }
-        return cleanupSignals[key]?.effectivePreference
+        if let exactProposal = ruleProposals[key] {
+            if exactProposal.isExpired(at: now) || exactProposal.state == .paused {
+                return nil
+            }
+        }
+        if let exactPreference = cleanupSignals[key]?.effectivePreference {
+            return exactPreference
+        }
+        guard Self.supportsClusterPreferenceFallback(for: candidate.kind) else {
+            return nil
+        }
+        let targetLocation = Self.locationLevel(for: candidate)
+        let targetRisk = Self.defaultRiskLevel(for: candidate.kind)
+        let targetAge = Self.ageBand(for: candidate, now: now)
+        let matchingPreferences = Set(ruleProposals.values.compactMap { proposal -> LearnedCleanupPreference? in
+            guard proposal.state == .enabled,
+                  !proposal.isExpired(at: now),
+                  proposal.kind == candidate.kind,
+                  (proposal.locationLevel ?? Self.defaultLocationLevel(for: proposal.kind)) == targetLocation,
+                  (proposal.riskLevel ?? Self.defaultRiskLevel(for: proposal.kind)) == targetRisk,
+                  (proposal.ageBand ?? .unknown) == targetAge else {
+                return nil
+            }
+            return proposal.suggestedPreference
+        })
+        guard matchingPreferences.count == 1 else { return nil }
+        return matchingPreferences.first
     }
 
     public func ruleProposal(for candidate: CleanupCandidate) -> CleanupRuleProposal? {
@@ -584,6 +617,63 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         return expiredIDs.count
     }
 
+    @discardableResult
+    public mutating func pruneExcessPendingProposals(
+        maxPerCluster: Int = 20,
+        now: Date = Date()
+    ) -> Int {
+        let cap = max(1, maxPerCluster)
+        struct PendingClusterKey: Hashable {
+            let kind: CleanupKind
+            let location: CleanupRuleLocationLevel
+            let risk: CleanupRuleRiskLevel
+            let age: CleanupRuleAgeBand
+            let preference: LearnedCleanupPreference
+        }
+        var grouped: [PendingClusterKey: [CleanupRuleProposal]] = [:]
+        for proposal in ruleProposals.values where proposal.state == .pending {
+            let key = PendingClusterKey(
+                kind: proposal.kind,
+                location: proposal.locationLevel ?? Self.defaultLocationLevel(for: proposal.kind),
+                risk: proposal.riskLevel ?? Self.defaultRiskLevel(for: proposal.kind),
+                age: proposal.ageBand ?? .unknown,
+                preference: proposal.suggestedPreference
+            )
+            grouped[key, default: []].append(proposal)
+        }
+        var removedCount = 0
+        for proposals in grouped.values where proposals.count > cap {
+            let sorted = proposals.sorted {
+                if $0.lastUpdatedAt == $1.lastUpdatedAt { return $0.id < $1.id }
+                return $0.lastUpdatedAt > $1.lastUpdatedAt
+            }
+            let overflow = sorted.dropFirst(cap)
+            let foldedEvidence = overflow.reduce(0) { $0 + $1.evidenceCount }
+            if let anchorID = sorted.first?.id, var anchor = ruleProposals[anchorID] {
+                anchor.evidenceCount += foldedEvidence
+                anchor.lastUpdatedAt = max(anchor.lastUpdatedAt, now)
+                ruleProposals[anchorID] = anchor
+            }
+            for stale in overflow {
+                ruleProposals.removeValue(forKey: stale.id)
+                if let signal = cleanupSignals[stale.id], signal.explicitPreference == nil {
+                    cleanupSignals.removeValue(forKey: stale.id)
+                }
+                removedCount += 1
+            }
+        }
+        if removedCount > 0 {
+            updatedAt = now
+            appendEvent(EvolutionEvent(
+                date: now,
+                kind: .ruleState,
+                title: "已整理历史待确认习惯",
+                detail: "合并并清理 \(removedCount) 条重复的待确认记录，保留最新样本与次数统计"
+            ))
+        }
+        return removedCount
+    }
+
     public mutating func recordCleanup(
         _ candidate: CleanupCandidate,
         decision: CleanupLearningDecision,
@@ -705,6 +795,47 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         proposal.riskLevel = Self.defaultRiskLevel(for: candidate.kind)
         proposal.ageBand = Self.ageBand(for: candidate, now: now)
         ruleProposals[key] = proposal
+        trimPendingOverflow(
+            kind: proposal.kind,
+            location: proposal.locationLevel ?? Self.defaultLocationLevel(for: proposal.kind),
+            risk: proposal.riskLevel ?? Self.defaultRiskLevel(for: proposal.kind),
+            age: proposal.ageBand ?? .unknown,
+            preference: proposal.suggestedPreference
+        )
+    }
+
+    private mutating func trimPendingOverflow(
+        kind: CleanupKind,
+        location: CleanupRuleLocationLevel,
+        risk: CleanupRuleRiskLevel,
+        age: CleanupRuleAgeBand,
+        preference: LearnedCleanupPreference
+    ) {
+        let matching = ruleProposals.values.filter { proposal in
+            proposal.state == .pending
+                && proposal.kind == kind
+                && (proposal.locationLevel ?? Self.defaultLocationLevel(for: proposal.kind)) == location
+                && (proposal.riskLevel ?? Self.defaultRiskLevel(for: proposal.kind)) == risk
+                && (proposal.ageBand ?? .unknown) == age
+                && proposal.suggestedPreference == preference
+        }
+        guard matching.count > Self.maxPendingProposalsPerCluster else { return }
+        let sorted = matching.sorted {
+            if $0.lastUpdatedAt == $1.lastUpdatedAt { return $0.id < $1.id }
+            return $0.lastUpdatedAt > $1.lastUpdatedAt
+        }
+        let overflow = sorted.dropFirst(Self.maxPendingProposalsPerCluster)
+        let foldedEvidence = overflow.reduce(0) { $0 + $1.evidenceCount }
+        if let anchorID = sorted.first?.id, var anchor = ruleProposals[anchorID] {
+            anchor.evidenceCount += foldedEvidence
+            ruleProposals[anchorID] = anchor
+        }
+        for stale in overflow {
+            ruleProposals.removeValue(forKey: stale.id)
+            if let signal = cleanupSignals[stale.id], signal.explicitPreference == nil {
+                cleanupSignals.removeValue(forKey: stale.id)
+            }
+        }
     }
 
     private mutating func clearPreference(signalID: String, now: Date) {
@@ -784,6 +915,15 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
 
     public static func cleanupKey(for candidate: CleanupCandidate) -> String {
         "\(candidate.kind.rawValue)|\(normalized(candidate.name))|\(stableFingerprint(candidate.url.standardizedFileURL.path))"
+    }
+
+    private static func supportsClusterPreferenceFallback(for kind: CleanupKind) -> Bool {
+        switch kind {
+        case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate, .logs:
+            return true
+        case .developer, .packageManager, .appCache, .leftover:
+            return false
+        }
     }
 
     private static func locationLevel(for candidate: CleanupCandidate) -> CleanupRuleLocationLevel {

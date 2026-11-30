@@ -21,6 +21,28 @@ extension AppStore {
         phase = .idle
     }
 
+    func diagnoseAllMaintenance() async {
+        guard !isWorking else { return }
+        phase = .scanning("正在对全部维护项执行只读诊断…")
+        var anomalyCount = 0
+        for action in MaintenanceAction.allCases {
+            maintenanceStage = .diagnosing(action)
+            let evidence = demoMode
+                ? demoMaintenanceEvidence(action)
+                : await maintenanceEvidenceSnapshot(action)
+            maintenanceEvidence[action] = evidence
+            if evidence.state == .anomalyDetected {
+                anomalyCount += 1
+            }
+        }
+        if let first = MaintenanceAction.allCases.first, let evidence = maintenanceEvidence[first] {
+            maintenanceStage = .ready(evidence)
+        }
+        phase = anomalyCount > 0
+            ? .success(CNL10n.format("已完成全部诊断，发现 %d 项异常", anomalyCount))
+            : .success("已完成全部只读诊断，未发现明显异常")
+    }
+
     func runMaintenance(_ action: MaintenanceAction) async {
         guard !isWorking else { return }
         let startedAt = Date()

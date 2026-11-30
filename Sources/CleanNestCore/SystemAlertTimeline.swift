@@ -70,6 +70,10 @@ public struct SystemAlertTimeline: Codable, Equatable, Sendable {
         return changed
     }
 
+    public mutating func clear() {
+        events.removeAll(keepingCapacity: false)
+    }
+
     /// Returns true only when durable event state changed. Normal samples do
     /// not rewrite the history file every two seconds.
     @discardableResult

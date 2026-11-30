@@ -94,7 +94,7 @@ struct EvolutionView: View {
                 .disabled(store.isWorking)
 
                 Button("设置本机模型") {
-                    store.selection = .settings
+                    store.openSettings(.localAI)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -269,6 +269,17 @@ struct EvolutionView: View {
                     }
                 }
 
+                if store.evolutionMemory.pendingRuleCount > 40 {
+                    InlineBanner(
+                        title: CNL10n.format("有 %d 条历史待确认记录可折叠整理", store.evolutionMemory.pendingRuleCount),
+                        detail: "每个分组只保留最近 20 个代表样本，并保留累计选择次数，不影响已启用习惯。",
+                        kind: .info,
+                        actionTitle: "整理待确认记录"
+                    ) {
+                        store.pruneExcessPendingCleanupRules(maxPerCluster: 20)
+                    }
+                }
+
                 if clusters.isEmpty {
                     compactEmpty(
                         symbol: "doc.badge.plus",
@@ -338,7 +349,7 @@ struct EvolutionView: View {
         }
         .padding(.vertical, 11)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(CNL10n.format("%@，%@，%@，%@，共 %d 条习惯", cluster.kind.rawValue, cluster.locationLevel.displayName, cluster.riskLevel.displayName, cluster.ageBand.displayName, cluster.proposalCount))
+        .accessibilityLabel(CNL10n.format("%@，%@，%@，%@，共 %d 条习惯", CNL10n.string(cluster.kind.displayName), CNL10n.string(cluster.locationLevel.displayName), CNL10n.string(cluster.riskLevel.displayName), CNL10n.string(cluster.ageBand.displayName), cluster.proposalCount))
     }
 
     private func ruleClusterDescription(_ cluster: CleanupRuleCluster) -> some View {
@@ -350,7 +361,7 @@ struct EvolutionView: View {
             )
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
-                    Text(CNL10n.format("%@ · %@", cluster.kind.rawValue, cluster.locationLevel.displayName))
+                    Text(CNL10n.format("%@ · %@", CNL10n.string(cluster.kind.displayName), CNL10n.string(cluster.locationLevel.displayName)))
                         .font(.subheadline.weight(.semibold))
                     StatusPill(
                         text: cluster.riskLevel.displayName,
@@ -363,7 +374,7 @@ struct EvolutionView: View {
                         style: cluster.suggestedPreference == .preferKeep ? .warning : .success
                     )
                 }
-                Text(CNL10n.format("%@ · %d 个文件 · 你选择过 %d 次", cluster.ageBand.displayName, cluster.proposalCount, cluster.evidenceCount))
+                Text(CNL10n.format("%@ · %d 个文件 · 你选择过 %d 次", CNL10n.string(cluster.ageBand.displayName), cluster.proposalCount, cluster.evidenceCount))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -420,7 +431,7 @@ struct EvolutionView: View {
                                 .frame(width: 26)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(signal.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
-                                Text(signal.kind.rawValue).font(.caption2).foregroundStyle(.secondary)
+                                Text(CNL10n.string(signal.kind.displayName)).font(.caption2).foregroundStyle(.secondary)
                             }
                             Spacer()
                             StatusPill(

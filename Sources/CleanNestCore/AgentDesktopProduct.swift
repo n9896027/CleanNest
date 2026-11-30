@@ -315,13 +315,35 @@ public struct AgentDesktopProductInventory: Sendable {
                       let urls = raw as? [URL] else { continue }
                 for url in urls where url.pathExtension.lowercased() == "app" {
                     let normalized = url.resolvingSymlinksInPath().standardizedFileURL
-                    guard knownPaths.insert(normalized.path).inserted,
+                    guard Self.isStandardApplicationLocation(normalized, homeDirectory: homeDirectory),
+                          knownPaths.insert(normalized.path).inserted,
                           let application = Self.application(at: normalized) else { continue }
                     applications.append(application)
                 }
             }
             return AgentDesktopProductDetector.inventory(catalog: catalog, applications: applications)
         }.value
+    }
+
+    public static func isStandardApplicationLocation(
+        _ url: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let userApplications = homeDirectory
+            .appendingPathComponent("Applications", isDirectory: true)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+            .path
+        let allowedRoots = [
+            "/Applications",
+            "/System/Applications",
+            userApplications
+        ]
+        return allowedRoots.contains { root in
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            return path.hasPrefix(prefix)
+        }
     }
 
     private static func application(at url: URL) -> InstalledApplication? {

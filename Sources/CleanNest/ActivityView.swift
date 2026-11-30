@@ -176,6 +176,7 @@ struct ActivityView: View {
                     store.showTechnicalDetail()
                 }
             }
+            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
         .confirmationDialog(
@@ -216,9 +217,21 @@ struct ActivityView: View {
     private func filterBar(filteredCount: Int) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.cyan) {
             VStack(alignment: .leading, spacing: 10) {
-                TextField("搜索标题或说明", text: $searchText)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityHint("搜索只改变当前显示，不会删除或修改记录")
+                HStack(spacing: 6) {
+                    TextField("搜索标题或说明", text: $searchText)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityHint("搜索只改变当前显示，不会删除或修改记录")
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清除搜索")
+                    }
+                }
 
                 CNDetailSection(
                     title: "筛选记录",
@@ -440,6 +453,7 @@ private struct ActivityStatisticTile: View {
 }
 
 private struct ActivityDetailView: View {
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let entry: ActivityEntry
 
@@ -462,7 +476,7 @@ private struct ActivityDetailView: View {
                 )
             }
 
-            Text(CNL10n.string(entry.detail))
+            Text(CNL10n.string(entry.displayDetail))
                 .font(.body)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -481,6 +495,15 @@ private struct ActivityDetailView: View {
             )
 
             HStack {
+                if let executionID = entry.executionID,
+                   store.cleanupExecutionLedger.records.contains(where: { $0.id == executionID }) {
+                    Button {
+                        store.openCleanupExecutionLedger(recordID: executionID)
+                        dismiss()
+                    } label: {
+                        Label("在清理账本中查看", systemImage: "list.bullet.clipboard")
+                    }
+                }
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
@@ -548,7 +571,7 @@ private struct ActivityRow: View {
                         StatusPill(text: "旧版引擎记录", symbol: "clock", style: .neutral)
                     }
                 }
-                Text(CNL10n.string(entry.detail))
+                Text(CNL10n.string(entry.displayDetail))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {

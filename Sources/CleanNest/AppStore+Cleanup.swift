@@ -54,6 +54,7 @@ extension AppStore {
             cleanupScanInsights = response.insights
             cleanupScanSession = response.session
             cleanupScanIncludedMediaAndDuplicates = includeMediaAndDuplicates
+            cleanupScanIncludedApplicationCaches = includeApplicationCaches
             selectedCleanupIDs = Set(response.candidates.filter(\.isRecommended).map(\.id))
             cleanupHasScanned = true
             cleanupScanCompletedAt = response.session.completedAt
@@ -254,7 +255,11 @@ extension AppStore {
             phase = .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
             addActivity(
                 title: "清理空间",
-                detail: CNL10n.format("执行 %@ · 已移到废纸篓；最终 APFS 释放量待清空后复核", execution.id),
+                detail: CNL10n.format(
+                    "已将 %d 项（%@）移入废纸篓；可在清空前于清理页恢复。",
+                    succeededPaths.count,
+                    CleanNestFormatting.bytes(trashedBytes)
+                ),
                 outcome: .success,
                 affectedItems: succeededPaths.count,
                 bytes: trashedBytes,
@@ -269,7 +274,12 @@ extension AppStore {
             }.joined(separator: "\n")
             addActivity(
                 title: "清理空间",
-                detail: CNL10n.format("执行 %@ · 部分项目未通过复核或结果不确定", execution.id),
+                detail: CNL10n.format(
+                    "已将 %d 项（%@）移入废纸篓，另有 %d 项未通过复核或结果不确定。",
+                    succeededPaths.count,
+                    CleanNestFormatting.bytes(trashedBytes),
+                    failedItems.count
+                ),
                 outcome: .partial,
                 affectedItems: succeededPaths.count,
                 bytes: trashedBytes,
@@ -318,7 +328,7 @@ extension AppStore {
                 ?? CNL10n.format("%@: %@", candidate.url.path, ledgerItem.errorDescription ?? "未知错误")
             addActivity(
                 title: "单项复核清理",
-                detail: CNL10n.format("执行 %@ · %@", execution.id, ledgerItem.errorDescription ?? "未知错误"),
+                detail: CNL10n.format("“%@”未能移动：%@", candidate.name, ledgerItem.errorDescription ?? "未知错误"),
                 outcome: .failed,
                 category: .cleanup,
                 executionID: execution.id
@@ -343,7 +353,7 @@ extension AppStore {
         lastTechnicalDetail = CNL10n.format("执行 %@；路径、身份、活跃和废纸篓结果均已复核。", execution.id)
         addActivity(
             title: "单项复核清理",
-            detail: CNL10n.format("执行 %@ · 已移到废纸篓，最终释放量待清空后复核", execution.id),
+            detail: CNL10n.format("已将“%@”（%@）移入废纸篓，可在清空前恢复。", candidate.name, CleanNestFormatting.bytes(candidateBytes)),
             outcome: .success,
             affectedItems: 1,
             bytes: candidateBytes,

@@ -1,4 +1,50 @@
+import Darwin
 import Foundation
+
+public struct HostHardwareSummary: Equatable, Sendable {
+    public let chipModel: String
+    public let hardwareModel: String
+    public let osVersion: String
+    public let physicalMemoryBytes: Int64
+    public let logicalCPUCount: Int
+
+    public init(
+        chipModel: String,
+        hardwareModel: String,
+        osVersion: String,
+        physicalMemoryBytes: Int64,
+        logicalCPUCount: Int
+    ) {
+        self.chipModel = chipModel
+        self.hardwareModel = hardwareModel
+        self.osVersion = osVersion
+        self.physicalMemoryBytes = physicalMemoryBytes
+        self.logicalCPUCount = logicalCPUCount
+    }
+
+    public static let current: HostHardwareSummary = {
+        let chip = sysctlString("machdep.cpu.brand_string") ?? "Apple Silicon / Mac"
+        let model = sysctlString("hw.model") ?? "Mac"
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let osText = "macOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        return HostHardwareSummary(
+            chipModel: chip,
+            hardwareModel: model,
+            osVersion: osText,
+            physicalMemoryBytes: Int64(clamping: ProcessInfo.processInfo.physicalMemory),
+            logicalCPUCount: ProcessInfo.processInfo.processorCount
+        )
+    }()
+
+    private static func sysctlString(_ name: String) -> String? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return nil }
+        let value = String(cString: buffer).trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+}
 
 /// Maps native macOS probes to the system-status model without inventing values
 /// that the platform did not provide.

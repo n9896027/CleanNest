@@ -14,10 +14,15 @@ enum SnapshotCapture {
 
         let outputURL = URL(fileURLWithPath: requestedPath).standardizedFileURL
         store.selection = snapshotPage(environment["CLEANNEST_SNAPSHOT_PAGE"])
-        if store.selection == .agentWorkspace,
-           let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],
-           let provider = AgentWorkspaceProvider(rawValue: rawProvider) {
-            store.agentWorkspaceState.selectedProvider = provider
+        if store.selection == .agentWorkspace {
+            if let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],
+               let provider = AgentWorkspaceProvider(rawValue: rawProvider) {
+                store.agentWorkspaceState.selectedProvider = provider
+            }
+            if environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased() == "nativetools" {
+                store.agentWorkspaceState.selectedProvider = nil
+                store.agentWorkspaceState.showingNativeTools = true
+            }
         }
 
         let size = snapshotSize(environment: environment)

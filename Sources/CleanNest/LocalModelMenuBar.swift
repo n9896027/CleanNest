@@ -106,10 +106,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
 
     private func statusImage(topValue: String, phase: LocalModelRuntimePhase) -> NSImage {
         let size = NSSize(width: 39, height: 22)
+        let usesTemplate = phase == .stopped || phase == .unknown
         let image = NSImage(size: size, flipped: false) { rect in
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
-            let stateColor = phase.nsColor
+            let stateColor = usesTemplate ? NSColor.labelColor : phase.nsColor
             let labelColor = NSColor.labelColor
             let dot = NSBezierPath(ovalIn: NSRect(x: 4, y: 14, width: 5, height: 5))
             stateColor.setFill()
@@ -133,7 +134,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
             )
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = usesTemplate
         return image
     }
 
@@ -199,51 +200,60 @@ private struct LocalModelMenuBarPopover: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 15) {
-                    Text(runtime?.primaryModelID ?? "没有确认到正在运行的模型")
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
-                        .lineLimit(2)
-                        .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 14) {
+                    if let runtime {
+                        Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
+                            .font(.system(size: 19, weight: .semibold, design: .rounded))
+                            .lineLimit(2)
+                            .textSelection(.enabled)
 
-                    HStack(spacing: 8) {
-                        compactFact(
-                            title: "平台",
-                            value: runtime?.platform.shortName ?? "—",
-                            symbol: "server.rack"
-                        )
-                        compactFact(
-                            title: "地址",
-                            value: runtime?.primaryAddress ?? "—",
-                            symbol: "network"
-                        )
-                    }
+                        HStack(spacing: 8) {
+                            compactFact(
+                                title: "平台",
+                                value: runtime.platform.shortName,
+                                symbol: "server.rack"
+                            )
+                            compactFact(
+                                title: "地址",
+                                value: runtime.primaryAddress ?? "—",
+                                symbol: "network"
+                            )
+                        }
 
-                    HStack(spacing: 8) {
-                        compactFact(
-                            title: "进程",
-                            value: runtime?.process.map { "PID \($0.pid)" } ?? "未关联",
-                            symbol: "gearshape.2"
-                        )
-                        compactFact(
-                            title: runtime?.supervisor == nil ? "暴露" : "守护",
-                            value: runtime?.supervisor.map {
-                                $0.isDisabled ? "已停用" : ($0.keepAlive ? "KeepAlive" : "launchd")
-                            } ?? runtime?.exposure.displayName ?? "—",
-                            symbol: runtime?.supervisor == nil
-                                ? (runtime?.exposure == .localNetwork ? "exclamationmark.shield" : "lock.shield")
-                                : "arrow.triangle.2.circlepath"
-                        )
-                    }
+                        HStack(spacing: 8) {
+                            compactFact(
+                                title: "进程",
+                                value: runtime.process.map { "PID \($0.pid)" } ?? CNL10n.string("未关联"),
+                                symbol: "gearshape.2"
+                            )
+                            compactFact(
+                                title: runtime.supervisor == nil ? "暴露" : "守护",
+                                value: runtime.supervisor.map {
+                                    $0.isDisabled ? CNL10n.string("已停用") : ($0.keepAlive ? "KeepAlive" : "launchd")
+                                } ?? runtime.exposure.displayName,
+                                symbol: runtime.supervisor == nil
+                                    ? (runtime.exposure == .localNetwork ? "exclamationmark.shield" : "lock.shield")
+                                    : "arrow.triangle.2.circlepath"
+                            )
+                        }
 
-                    Text(runtime?.diagnostic ?? store.localModelRuntimeDiagnostic)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(CNL10n.string(runtime.diagnostic))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    if runtime?.exposure == .localNetwork {
-                        Label("该服务可能被局域网访问", systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(CNTheme.warning)
+                        if runtime.exposure == .localNetwork {
+                            Label("该服务可能被局域网访问", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CNTheme.warning)
+                        }
+                    } else {
+                        Text("未发现正在运行的本机模型服务")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        Text("仅在启动 oMLX、Ollama、LM Studio 或 MLX-LM 后显示端口、进程与客户端连接。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(16)
@@ -310,7 +320,7 @@ private struct LocalModelMenuBarPopover: View {
                 .padding(14)
             }
         }
-        .frame(width: 380, height: 430)
+        .frame(width: 380, height: runtime == nil ? 235 : 430)
     }
 
     private func compactFact(title: String, value: String, symbol: String) -> some View {

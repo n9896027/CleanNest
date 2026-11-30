@@ -3,12 +3,33 @@ import SwiftUI
 import CleanNestCore
 
 struct SystemStatusView: View {
+    private enum TrendChartMode: String, CaseIterable, Identifiable {
+        case resources = "资源占用"
+        case temperature = "CPU 温度"
+
+        var id: String { rawValue }
+    }
+
     @EnvironmentObject private var store: AppStore
     @State private var showsAllMemoryProcesses = false
     @State private var expandedMemoryGroupIDs = Set<String>()
     @State private var pendingMemoryTermination: PendingMemoryTermination?
     @State private var realtimeSample: NativeMonitorSample? = nil
-    @State private var selectedSection = "实时监测"
+    @State private var selectedSection: String
+    @State private var trendChartMode: TrendChartMode = .resources
+    @State private var alertMetricFilter: MenuBarMetric? = nil
+    @State private var showsAllAlertEvents = false
+    @State private var confirmingClearAlerts = false
+
+    init() {
+        let envSubtab = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased()
+        switch envSubtab {
+        case "memory": _selectedSection = State(initialValue: "内存进程")
+        case "alerts", "trends": _selectedSection = State(initialValue: "趋势与告警")
+        case "device", "hardware": _selectedSection = State(initialValue: "设备信息")
+        default: _selectedSection = State(initialValue: "实时监测")
+        }
+    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -45,8 +66,8 @@ struct SystemStatusView: View {
                 if selectedSection == "实时监测" {
                     nativeRealtimeCard
                 } else if selectedSection == "趋势与告警" {
-                    systemAlertTimelineCard
                     metricHistoryCard
+                    systemAlertTimelineCard
                 } else if let snapshot = store.systemSnapshot {
                   if selectedSection == "内存进程" {
                     memoryProcessesCard(snapshot)
@@ -54,15 +75,7 @@ struct SystemStatusView: View {
                         memoryAnalysisCard(snapshot)
                     }
                   } else {
-                    HStack(alignment: .top, spacing: 14) {
-                        healthCard(snapshot)
-                        VStack(spacing: 14) {
-                            statusSummaryRow(label: "设备", value: snapshot.host, symbol: "laptopcomputer")
-                            statusSummaryRow(label: "运行时间", value: snapshot.uptime ?? "—", symbol: "clock")
-                            statusSummaryRow(label: "采样时间", value: snapshot.sampledAt.formatted(date: .omitted, time: .standard), symbol: "dot.radiowaves.left.and.right")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
+                    deviceOverviewCard(snapshot)
 
                     LazyVGrid(columns: columns, spacing: 14) {
                         ResourceCard(
@@ -153,6 +166,20 @@ struct SystemStatusView: View {
                 },
                 secondaryButton: .cancel(Text("取消"))
             )
+        }
+        .confirmationDialog(
+            "清空告警历史记录？",
+            isPresented: $confirmingClearAlerts,
+            titleVisibility: .visible
+        ) {
+            Button("清空记录", role: .destructive) {
+                store.clearSystemAlerts()
+                showsAllAlertEvents = false
+                alertMetricFilter = nil
+            }
+            Button("取消", role: .cancel) { }
+        } message: {
+            Text("只清空本机保存的告警事件列表，不影响实时监测阈值或资源趋势数据。")
         }
     }
 
@@ -280,41 +307,54 @@ struct SystemStatusView: View {
     }
 
     private var metricHistoryCard: some View {
-        SurfaceCard {
+        let temperatureSamples = store.metricHistory.filter { $0.temperatureCelsius != nil }
+        return SurfaceCard {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label("资源趋势", systemImage: "chart.xyaxis.line")
-                            .font(.headline)
-                        Text(CNL10n.metricsDiagnostic(store.metricsDiagnostic))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        metricHistoryHeaderTitle
+                        Spacer()
+                        metricHistoryControls
                     }
-                    Spacer()
-                    StatusPill(
-                        text: store.metricsSamplingIsActive ? "持续采样" : "等待引擎",
-                        symbol: store.metricsSamplingIsActive ? "dot.radiowaves.left.and.right" : "pause",
-                        style: store.metricsSamplingIsActive ? .success : .neutral
-                    )
-                    Picker("时间范围", selection: $store.metricHistoryRange) {
-                        Text("1 小时").tag(MetricHistoryRange.hour)
-                        Text("24 小时").tag(MetricHistoryRange.day)
-                        Text("7 天").tag(MetricHistoryRange.week)
-                        Text("30 天").tag(MetricHistoryRange.month)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 290)
-                    .onChange(of: store.metricHistoryRange) {
-                        Task { await store.refreshMetricHistory() }
+                    VStack(alignment: .leading, spacing: 10) {
+                        metricHistoryHeaderTitle
+                        metricHistoryControls
                     }
                 }
 
                 if store.metricHistory.isEmpty {
                     InlineBanner(
                         title: "等待连续样本",
-                        detail: "CleanNest 每 60 秒在本机记录一次 CPU、内存与磁盘占用。首次启动后稍等片刻即可看到趋势。",
+                        detail: "CleanNest 每 60 秒在本机记录一次 CPU、内存、磁盘与温度样本。首次启动后稍等片刻即可看到趋势。",
                         kind: .info
                     )
+                } else if trendChartMode == .temperature {
+                    if temperatureSamples.isEmpty {
+                        InlineBanner(
+                            title: "当前时间范围没有温度样本",
+                            detail: "传感器未返回 CPU 温度或历史样本尚未采集到温度值。",
+                            kind: .info
+                        )
+                    } else {
+                        Chart(temperatureSamples) { sample in
+                            if let value = sample.temperatureCelsius {
+                                LineMark(
+                                    x: .value(CNL10n.string("时间"), sample.sampledAt),
+                                    y: .value(CNL10n.string("温度"), value),
+                                    series: .value(CNL10n.string("指标"), CNL10n.string("CPU 温度"))
+                                )
+                                .foregroundStyle(CNTheme.warning)
+                                .interpolationMethod(.catmullRom)
+                            }
+                        }
+                        .chartYScale(domain: 20...105)
+                        .chartYAxisLabel("°C")
+                        .frame(height: 220)
+                        .accessibilityLabel(CNL10n.string("CPU 温度历史趋势图"))
+                    }
+                    Text("数据仅保存在这台 Mac 的 CleanNest 数据目录中，不包含文件内容，也不会上传。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else {
                     Chart(store.metricHistory) { sample in
                         if let value = sample.cpuUsage {
@@ -359,16 +399,73 @@ struct SystemStatusView: View {
         }
     }
 
+    private var metricHistoryHeaderTitle: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Label("资源趋势", systemImage: "chart.xyaxis.line")
+                    .font(.headline)
+                StatusPill(
+                    text: store.metricsSamplingIsActive ? "持续采样" : "等待引擎",
+                    symbol: store.metricsSamplingIsActive ? "dot.radiowaves.left.and.right" : "pause",
+                    style: store.metricsSamplingIsActive ? .success : .neutral
+                )
+                .fixedSize()
+            }
+            Text(CNL10n.metricsDiagnostic(store.metricsDiagnostic))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var metricHistoryControls: some View {
+        HStack(spacing: 10) {
+            Picker("图表内容", selection: $trendChartMode) {
+                ForEach(TrendChartMode.allCases) { mode in
+                    Text(CNL10n.string(mode.rawValue)).tag(mode)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 164)
+            Picker("时间范围", selection: $store.metricHistoryRange) {
+                Text("1 小时").tag(MetricHistoryRange.hour)
+                Text("24 小时").tag(MetricHistoryRange.day)
+                Text("7 天").tag(MetricHistoryRange.week)
+                Text("30 天").tag(MetricHistoryRange.month)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 260)
+            .onChange(of: store.metricHistoryRange) {
+                Task { await store.refreshMetricHistory() }
+            }
+        }
+    }
+
+    private var filteredAlertEvents: [SystemAlertEvent] {
+        guard let filter = alertMetricFilter else { return store.systemAlertEvents }
+        return store.systemAlertEvents.filter { $0.metric == filter }
+    }
+
     private var systemAlertTimelineCard: some View {
         let hasActiveAlert = store.systemAlertEvents.contains(where: \.isActive)
+        let filtered = filteredAlertEvents
+        let visibleEvents = showsAllAlertEvents ? filtered : Array(filtered.prefix(8))
+        let trackedMetrics: [MenuBarMetric] = [.temperature, .memory, .disk, .fan, .battery]
         return SurfaceCard(title: "告警时间线", symbol: "bell.and.waves.left.and.right", tint: CNTheme.warning) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
-                    Text("只记录温度、电池、内存压力、磁盘余量和风扇相对负载的异常、峰值与恢复；CPU、GPU 和网络繁忙不会被当成故障。")
+                    Text("只记录温度、电池、内存压力、磁盘余量和风扇高负载的异常、峰值与恢复；CPU、GPU 和网络繁忙不会被当成故障。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
+                    if !store.systemAlertEvents.isEmpty {
+                        Button("清空记录…", role: .destructive) {
+                            confirmingClearAlerts = true
+                        }
+                        .controlSize(.small)
+                    }
                     StatusPill(
                         text: hasActiveAlert
                             ? "有持续异常"
@@ -382,20 +479,54 @@ struct SystemStatusView: View {
                     )
                 }
 
+                if !store.systemAlertEvents.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            alertFilterChip(title: CNL10n.format("全部（%d）", store.systemAlertEvents.count), metric: nil)
+                            ForEach(trackedMetrics, id: \.self) { metric in
+                                let count = store.systemAlertEvents.reduce(0) { $0 + ($1.metric == metric ? 1 : 0) }
+                                if count > 0 {
+                                    alertFilterChip(title: CNL10n.format("%@（%d）", metric.displayName, count), metric: metric)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if store.systemAlertEvents.isEmpty {
                     InlineBanner(
                         title: "还没有告警记录",
                         detail: "这是正常状态。达到你在设置中保存的阈值后，这里才会开始计时并说明变色原因。",
                         kind: .success
                     )
+                } else if visibleEvents.isEmpty {
+                    InlineBanner(
+                        title: "当前筛选下没有告警记录",
+                        detail: "切换回“全部”即可查看其他指标的历史记录。",
+                        kind: .info
+                    )
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(store.systemAlertEvents.prefix(8).enumerated()), id: \.element.id) { index, event in
+                        ForEach(Array(visibleEvents.enumerated()), id: \.element.id) { index, event in
                             systemAlertRow(event)
-                            if index < min(8, store.systemAlertEvents.count) - 1 {
+                            if index < visibleEvents.count - 1 {
                                 Divider().padding(.leading, 45)
                             }
                         }
+                    }
+                    if filtered.count > 8 {
+                        Button(showsAllAlertEvents
+                            ? "收起至最近 8 条"
+                            : CNL10n.format("显示全部 %d 条告警", filtered.count)) {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                showsAllAlertEvents.toggle()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(CNTheme.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 2)
                     }
                 }
 
@@ -409,6 +540,25 @@ struct SystemStatusView: View {
                 }
             }
         }
+    }
+
+    private func alertFilterChip(title: String, metric: MenuBarMetric?) -> some View {
+        let isSelected = alertMetricFilter == metric
+        return Button {
+            alertMetricFilter = metric
+            showsAllAlertEvents = false
+        } label: {
+            Text(title)
+                .font(.caption.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    isSelected ? CNTheme.accent.opacity(0.14) : CNTheme.surfaceSubtle.opacity(0.65),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private func systemAlertRow(_ event: SystemAlertEvent) -> some View {
@@ -606,11 +756,7 @@ struct SystemStatusView: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "app.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(CNTheme.accent)
-                        .frame(width: 34, height: 34)
-                        .background(CNTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    memoryGroupIcon(group)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(group.displayName)
                             .font(.subheadline.weight(.semibold))
@@ -622,7 +768,7 @@ struct SystemStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 12)
-                    Text(CleanNestFormatting.bytes(footprint))
+                    Text(CleanNestFormatting.memoryBytes(footprint))
                         .font(.subheadline.weight(.semibold))
                         .monospacedMetric()
                         .foregroundStyle(.primary)
@@ -633,7 +779,7 @@ struct SystemStatusView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(CNL10n.format("%@，%d 个进程，近似内存足迹 %@", group.displayName, group.processes.count, CleanNestFormatting.bytes(footprint)))
+            .accessibilityLabel(CNL10n.format("%@，%d 个进程，近似内存足迹 %@", group.displayName, group.processes.count, CleanNestFormatting.memoryBytes(footprint)))
             .accessibilityHint(isExpanded ? "收起进程" : "展开进程并逐个查看退出风险")
 
             if isExpanded {
@@ -746,12 +892,46 @@ struct SystemStatusView: View {
         }
     }
 
+    @ViewBuilder
+    private func memoryGroupIcon(_ group: MemoryApplicationGroup) -> some View {
+        if let appIcon = resolvedAppIcon(for: group) {
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else {
+            let isSystemLike = group.protectedProcessCount == group.processes.count
+                || group.displayName.hasPrefix("com.apple.")
+            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                .frame(width: 34, height: 34)
+                .background(
+                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+        }
+    }
+
+    private func resolvedAppIcon(for group: MemoryApplicationGroup) -> NSImage? {
+        for process in group.processes {
+            guard let execPath = process.executablePath,
+                  let range = execPath.range(of: ".app/") else { continue }
+            let bundlePath = String(execPath[..<range.lowerBound]) + ".app"
+            if FileManager.default.fileExists(atPath: bundlePath) {
+                return NSWorkspace.shared.icon(forFile: bundlePath)
+            }
+        }
+        return nil
+    }
+
     private func memoryMetric(_ title: String, bytes: Int64?, detail: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.string(title))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(bytes.map(CleanNestFormatting.bytes) ?? "—")
+            Text(bytes.map(CleanNestFormatting.memoryBytes) ?? "—")
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .monospacedMetric()
             Text(CNL10n.string(detail ?? (bytes == nil ? "未能读取" : "当前采样")))
@@ -765,7 +945,7 @@ struct SystemStatusView: View {
     }
 
     private func memoryTotalDetail(_ total: Int64?) -> String {
-        total.map { CNL10n.format("总计 %@", CleanNestFormatting.bytes($0)) } ?? "总量未能读取"
+        total.map { CNL10n.format("总计 %@", CleanNestFormatting.memoryBytes($0)) } ?? "总量未能读取"
     }
 
     private func processDisplayName(_ process: MemoryProcessSnapshot) -> String {
@@ -788,7 +968,7 @@ struct SystemStatusView: View {
         let bytes = process.physicalFootprintBytes > 0
             ? process.physicalFootprintBytes
             : process.residentBytes
-        return CleanNestFormatting.bytes(bytes)
+        return CleanNestFormatting.memoryBytes(bytes)
     }
 
     private func memoryTint(_ level: MemoryPressureLevel) -> Color {
@@ -818,68 +998,106 @@ struct SystemStatusView: View {
         }
     }
 
-    private func healthCard(_ snapshot: SystemSnapshot) -> some View {
-        SurfaceCard {
-            HStack(spacing: 20) {
-                ZStack {
-                    Circle()
-                        .stroke(Color.secondary.opacity(0.12), lineWidth: 9)
-                    Circle()
-                        .trim(from: 0, to: CGFloat(min(100, max(0, snapshot.healthScore ?? 0))) / 100)
-                        .stroke(CNTheme.success, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 0) {
-                        Text(snapshot.healthScore.map(String.init) ?? "—")
-                            .font(.system(size: 29, weight: .semibold, design: .rounded))
-                            .monospacedMetric()
-                        Text("参考")
-                            .font(.caption2)
+    private func deviceOverviewCard(_ snapshot: SystemSnapshot) -> some View {
+        let hardware = HostHardwareSummary.current
+        let thermal = realtimeSample?.thermalState ?? .nominal
+        return SurfaceCard(
+            title: "本机硬件与运行概况",
+            symbol: "laptopcomputer",
+            prominence: .prominent,
+            tint: CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 14) {
+                    CNIconTile(symbol: "desktopcomputer", tint: CNTheme.accent, size: 46)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(hardware.chipModel)
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        Text("\(snapshot.host) · \(hardware.hardwareModel) · \(hardware.osVersion)")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 10)
+                    StatusPill(
+                        text: thermalStatusLabel(thermal),
+                        symbol: thermal == .nominal ? "checkmark.shield" : "thermometer.high",
+                        style: thermal == .nominal ? .success : (thermal == .fair ? .warning : .danger)
+                    )
                 }
-                .frame(width: 104, height: 104)
 
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(CNL10n.string(healthSummary(snapshot.healthScore)))
-                        .font(.title3.weight(.semibold))
-                    Text("状态分数只是资源占用的即时参考，不等同于硬件健康诊断。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    StatusPill(text: "只读检查", symbol: "lock.shield", style: .success)
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 190), spacing: 10)],
+                    spacing: 10
+                ) {
+                    statusSummaryRow(
+                        label: "处理器与内存",
+                        value: CNL10n.format("%d 核 · %@", snapshot.logicalCPUCount ?? hardware.logicalCPUCount, CleanNestFormatting.memoryBytes(snapshot.memoryTotalBytes ?? hardware.physicalMemoryBytes)),
+                        symbol: "cpu"
+                    )
+                    statusSummaryRow(
+                        label: "运行时间",
+                        value: snapshot.uptime ?? "—",
+                        symbol: "clock"
+                    )
+                    statusSummaryRow(
+                        label: "散热与风扇",
+                        value: deviceFanSummary,
+                        symbol: "fan"
+                    )
+                    statusSummaryRow(
+                        label: "活跃进程与采样",
+                        value: snapshot.processCount.map {
+                            CNL10n.format("%d 进程 · %@", $0, snapshot.sampledAt.formatted(date: .omitted, time: .shortened))
+                        } ?? snapshot.sampledAt.formatted(date: .omitted, time: .standard),
+                        symbol: "dot.radiowaves.left.and.right"
+                    )
                 }
             }
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private var deviceFanSummary: String {
+        guard let sample = realtimeSample else { return CNL10n.string("等待实时采样") }
+        if sample.fanCount == 0 { return CNL10n.string("无风扇静音设计") }
+        guard let count = sample.fanCount, let rpm = sample.fanRPM else {
+            return CNL10n.string("硬件未返回风扇计数")
+        }
+        if rpm <= 0 {
+            return CNL10n.format("%d 个风扇 · 静音停转（0 RPM）", count)
+        }
+        return CNL10n.format("%d 个风扇 · %d RPM", count, Int(rpm.rounded()))
+    }
+
+    private func thermalStatusLabel(_ state: NativeThermalState) -> String {
+        switch state {
+        case .nominal: return CNL10n.string("热状态正常")
+        case .fair: return CNL10n.string("热状态需留意")
+        case .serious: return CNL10n.string("热状态严重")
+        case .critical: return CNL10n.string("热状态临界")
+        case .unknown: return CNL10n.string("只读检查")
+        }
     }
 
     private func statusSummaryRow(label: String, value: String, symbol: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .foregroundStyle(CNTheme.accent)
-                .frame(width: 26)
+                .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(CNL10n.string(label)).font(.caption).foregroundStyle(.secondary)
-                Text(value).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(value).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.tail)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(13)
-        .frame(maxWidth: .infinity)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider, lineWidth: 0.7))
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider.opacity(0.7), lineWidth: 0.6))
     }
 
     private func memoryDetail(_ snapshot: SystemSnapshot) -> String {
         guard let used = snapshot.memoryUsedBytes, let total = snapshot.memoryTotalBytes else { return "容量未知" }
-        return "\(CleanNestFormatting.bytes(used)) / \(CleanNestFormatting.bytes(total))"
-    }
-
-    private func healthSummary(_ score: Int?) -> String {
-        guard let score else { return "状态数据不完整" }
-        if score >= 80 { return "整体运行平稳" }
-        if score >= 60 { return "资源占用值得留意" }
-        return "当前负载较高"
+        return "\(CleanNestFormatting.memoryBytes(used)) / \(CleanNestFormatting.memoryBytes(total))"
     }
 }
 
@@ -1012,22 +1230,42 @@ struct MaintenanceView: View {
                     title: "系统维护",
                     subtitle: "选择遇到的问题，先诊断，再决定是否修复。"
                 ) {
-                    StatusPill(
-                        text: CNL10n.format("%d 项本机任务", MaintenanceAction.allCases.count),
-                        symbol: "checkmark.shield",
-                        style: .success
-                    )
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await store.diagnoseAllMaintenance() }
+                        } label: {
+                            Label("全部只读诊断", systemImage: "stethoscope")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(store.isWorking)
+                        StatusPill(
+                            text: CNL10n.format("%d 项本机任务", MaintenanceAction.allCases.count),
+                            symbol: "checkmark.shield",
+                            style: .success
+                        )
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                         ForEach(MaintenanceAction.allCases) { action in
+                            let evidence = store.maintenanceEvidence[action]
                             Button { selectedAction = action } label: {
                                 HStack(alignment: .top, spacing: 10) {
                                     Image(systemName: action.symbolName).foregroundStyle(CNTheme.accent).frame(width: 22)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(CNL10n.string(action.symptom)).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                                        Text(CNL10n.string(action.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                        HStack(spacing: 6) {
+                                            Text(CNL10n.string(action.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                            if let evidence {
+                                                Text("·")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.tertiary)
+                                                Text(CNL10n.maintenanceText(evidence.state.title))
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(evidenceColor(evidence.state))
+                                            }
+                                        }
                                     }
                                     Spacer(minLength: 4)
                                     if selectedAction == action { Image(systemName: "checkmark.circle.fill").foregroundStyle(CNTheme.accent) }
@@ -1053,6 +1291,7 @@ struct MaintenanceView: View {
                     scopePanel
                 }
             }
+            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
         .alert(item: $pendingAction) { action in

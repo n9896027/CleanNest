@@ -5,8 +5,18 @@ struct AgentDesktopInventorySection: View {
     let installations: [AgentDesktopInstallation]
     let isRefreshing: Bool
     let uninstall: (AgentDesktopInstallation) -> Void
+    @State private var showsAllInstallations = false
+
+    private var productCopyCounts: [String: Int] {
+        Dictionary(grouping: installations, by: \.productID).mapValues(\.count)
+    }
+
+    private var visibleInstallations: [AgentDesktopInstallation] {
+        showsAllInstallations ? installations : Array(installations.prefix(6))
+    }
 
     var body: some View {
+        let copyCounts = productCopyCounts
         SurfaceCard(prominence: .prominent, tint: CNTheme.accent) {
             ContentSectionHeader(
                 "本机 AI / Agent 客户端",
@@ -15,14 +25,15 @@ struct AgentDesktopInventorySection: View {
                 tint: CNTheme.accent
             ) {
                 StatusPill(
-                    text: isRefreshing ? "正在刷新" : "独立于工作区扫描",
+                    text: isRefreshing ? "正在刷新" : CNL10n.format("已核实 %d 款", installations.count),
                     symbol: isRefreshing ? "arrow.triangle.2.circlepath" : "checkmark.shield",
                     style: isRefreshing ? .neutral : .success
                 )
             }
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14)], spacing: 14) {
-                ForEach(installations) { installation in
+                ForEach(visibleInstallations) { installation in
+                    let hasMultipleCopies = (copyCounts[installation.productID] ?? 1) > 1
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
                             AgentDesktopProductIcon(installation: installation, size: 52)
@@ -44,7 +55,11 @@ struct AgentDesktopInventorySection: View {
                             .lineLimit(2)
                             .truncationMode(.middle)
                             .textSelection(.enabled)
-                        Text(CNL10n.format("签名团队 %@ · 此副本单独管理", installation.teamIdentifier))
+                        Text(
+                            hasMultipleCopies
+                                ? CNL10n.format("签名团队 %@ · 此副本单独管理", installation.teamIdentifier)
+                                : CNL10n.format("已验签 · 团队 %@", installation.teamIdentifier)
+                        )
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         HStack {
@@ -67,6 +82,21 @@ struct AgentDesktopInventorySection: View {
                     .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(CNTheme.divider, lineWidth: 0.7))
                 }
+            }
+            if installations.count > 6 {
+                Button(
+                    showsAllInstallations
+                        ? "收起客户端列表"
+                        : CNL10n.format("展开全部 %d 个客户端", installations.count)
+                ) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        showsAllInstallations.toggle()
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(CNTheme.accent)
+                .frame(maxWidth: .infinity)
             }
             Text("只卸载你选择的安装副本。云端账户、机器人、浏览器记录、共享容器及无法证明归属的内容不在操作范围内。")
                 .font(.caption)

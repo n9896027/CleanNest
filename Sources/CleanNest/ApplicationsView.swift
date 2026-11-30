@@ -80,6 +80,7 @@ struct ApplicationsView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .alert(CNL10n.format("卸载 %@？", store.selectedApplication?.name ?? CNL10n.string("这个 App")), isPresented: $confirmingUninstall) {
             Button("返回检查", role: .cancel) { }
             Button(CNL10n.string(requiresAdministratorAuthentication ? "认证并移到废纸篓" : "移到废纸篓"), role: .destructive) {
@@ -110,6 +111,16 @@ struct ApplicationsView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("搜索 App 或 Bundle ID", text: $store.applicationSearch)
                     .textFieldStyle(.plain)
+                if !store.applicationSearch.isEmpty {
+                    Button {
+                        store.applicationSearch = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除搜索")
+                }
             }
             .padding(.horizontal, 11)
             .frame(height: 34)
@@ -120,7 +131,26 @@ struct ApplicationsView: View {
 
             Divider()
 
-            if compact {
+            if store.filteredApplications.isEmpty,
+               !store.applicationSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text("没有匹配的 App")
+                        .font(.subheadline.weight(.semibold))
+                    Text("换个关键词，或清除搜索查看全部应用。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("清除搜索") {
+                        store.applicationSearch = ""
+                    }
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(20)
+            } else if compact {
                 List(store.filteredApplications) { application in
                     Button {
                         showingCompactDetail = true
@@ -247,7 +277,7 @@ struct ApplicationsView: View {
                             kind: .warning,
                             actionTitle: "前往设置页"
                         ) {
-                            store.selection = .settings
+                            store.openSettings(.scanAndPrivacy)
                         }
                     }
 

@@ -15,6 +15,7 @@ final class AgentWorkspacePresentationState: ObservableObject {
     @Published var diagnostic = "尚未扫描 Agent 占用"
     @Published var selectedCandidateIDs = Set<String>()
     @Published var selectedProvider: AgentWorkspaceProvider?
+    @Published var showingNativeTools = false
     @Published var detailScanningProvider: AgentWorkspaceProvider?
     @Published var recoveryRecords: [AgentWorkspaceRecoveryRecord] = []
     @Published var recoveryPhase: AgentWorkspaceRecoveryPhase = .idle

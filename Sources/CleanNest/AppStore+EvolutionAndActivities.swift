@@ -112,6 +112,14 @@ extension AppStore {
         saveEvolutionMemory()
     }
 
+    func pruneExcessPendingCleanupRules(maxPerCluster: Int = 20) {
+        ensureEvolutionMemoryLoaded()
+        let removed = evolutionMemory.pruneExcessPendingProposals(maxPerCluster: maxPerCluster)
+        if removed > 0 {
+            saveEvolutionMemory()
+        }
+    }
+
     func recordCleanupAIFeedback(helpful: Bool) {
         ensureEvolutionMemoryLoaded()
         guard cleanupAIFeedback == nil, let analysis = cleanupAIAnalysis else { return }

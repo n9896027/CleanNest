@@ -54,6 +54,13 @@ public enum CleanupExecutionItemStatus: String, Codable, Equatable, Sendable {
     case restoreFailed
 }
 
+public enum CleanupExecutionTrashPresence: Equatable, Sendable {
+    case inTrash
+    case emptiedFromTrash
+    case restored
+    case notMoved
+}
+
 public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let candidateID: String
@@ -140,6 +147,20 @@ public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    public func liveTrashPresence(fileManager: FileManager = .default) -> CleanupExecutionTrashPresence {
+        switch status {
+        case .restored:
+            return .restored
+        case .movedToTrash, .restoreFailed:
+            guard let trashURL, fileManager.fileExists(atPath: trashURL.path) else {
+                return .emptiedFromTrash
+            }
+            return .inTrash
+        case .pending, .failed, .indeterminate:
+            return .notMoved
+        }
+    }
+
     private static func isDirectChild(_ url: URL, of directory: URL) -> Bool {
         url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
             == directory.resolvingSymlinksInPath().standardizedFileURL
@@ -188,6 +209,29 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
     }
 
     public var isComplete: Bool { completedAt != nil && !items.contains { $0.status == .pending } }
+
+    public var shortID: String { String(id.prefix(8)) }
+
+    public func liveRestorableItems(fileManager: FileManager = .default) -> [CleanupExecutionItem] {
+        items.filter { $0.liveTrashPresence(fileManager: fileManager) == .inTrash }
+    }
+
+    public func liveEmptiedItemCount(fileManager: FileManager = .default) -> Int {
+        items.reduce(0) { partial, item in
+            partial + (item.liveTrashPresence(fileManager: fileManager) == .emptiedFromTrash ? 1 : 0)
+        }
+    }
+
+    public func liveRestoredItemCount() -> Int {
+        items.reduce(0) { $0 + ($1.status == .restored ? 1 : 0) }
+    }
+
+    public func liveAttentionItemCount(fileManager: FileManager = .default) -> Int {
+        items.reduce(0) { partial, item in
+            let presence = item.liveTrashPresence(fileManager: fileManager)
+            return partial + (presence == .notMoved ? 1 : 0)
+        }
+    }
 
     public func applying(
         outcomes: [TrashOutcome],
@@ -295,6 +339,25 @@ public struct CleanupExecutionLedgerSnapshot: Codable, Equatable, Sendable {
             return
         }
         records[index] = record
+    }
+
+    public mutating func remove(recordID: String) {
+        records.removeAll { $0.id == recordID }
+    }
+
+    @discardableResult
+    public mutating func pruneCompletedWithoutRestorableItems(
+        fileManager: FileManager = .default
+    ) -> Int {
+        let before = records.count
+        records.removeAll { record in
+            record.isComplete && record.liveRestorableItems(fileManager: fileManager).isEmpty
+        }
+        return before - records.count
+    }
+
+    public mutating func clearAll() {
+        records.removeAll(keepingCapacity: false)
     }
 }
 

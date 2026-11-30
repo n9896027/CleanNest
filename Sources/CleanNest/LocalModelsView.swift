@@ -201,26 +201,34 @@ struct LocalModelsView: View {
 
     private var signalSummary: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                Text(CNL10n.string(store.localModelRuntimeStatusTitle))
-                    .font(.system(size: 19, weight: .semibold, design: .rounded))
-                if let runtime = store.primaryLocalModelRuntime {
+            if let runtime = store.primaryLocalModelRuntime {
+                HStack(spacing: 8) {
+                    Text(CNL10n.string(store.localModelRuntimeStatusTitle))
+                        .font(.system(size: 19, weight: .semibold, design: .rounded))
                     StatusPill(
                         text: runtime.platform.shortName,
                         symbol: "server.rack",
                         style: runtime.phase == .runningHealthy ? .success : .warning
                     )
                 }
+                Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
+                    .font(.system(size: 27, weight: .semibold, design: .rounded))
+                    .tracking(-0.45)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                Text(CNL10n.string(store.localModelRuntimeDiagnostic))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(CNL10n.string(store.localModelRuntimeStatusTitle))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .tracking(-0.4)
+                Text(CNL10n.string("支持自动发现 oMLX、Ollama、LM Studio 与 MLX-LM；未运行服务时不会占用后台资源。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(store.primaryLocalModelRuntime?.primaryModelID ?? CNL10n.string("没有确认到正在运行的模型"))
-                .font(.system(size: 27, weight: .semibold, design: .rounded))
-                .tracking(-0.45)
-                .lineLimit(2)
-                .textSelection(.enabled)
-            Text(CNL10n.string(store.localModelRuntimeDiagnostic))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 660, alignment: .leading)
     }
@@ -327,7 +335,7 @@ struct LocalModelsView: View {
             }
         } else if store.localModelRuntimeSnapshot.healthyInstances.isEmpty {
             Button {
-                store.selection = .settings
+                store.openSettings(.localAI)
             } label: {
                 Label("完善启动配置", systemImage: "slider.horizontal.3")
             }
@@ -932,7 +940,7 @@ struct LocalModelsView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!store.configuredLocalModelCanStart)
 
-                    Button("更换模型或平台") { store.selection = .settings }
+                    Button("更换模型或平台") { store.openSettings(.localAI) }
                     Spacer()
                 }
             }
@@ -1328,7 +1336,7 @@ struct LocalModelsView: View {
                 }
                 if entry.source == .huggingFace {
                     Button("原生预演") {
-                        store.selection = .agentWorkspace
+                        store.openAgentNativeTools()
                     }
                     .controlSize(.small)
                 } else if entry.canRemoveWithOllamaCLI {

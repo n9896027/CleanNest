@@ -8,7 +8,39 @@ struct CleanupView: View {
     @State private var confirmingMountedInstallerEject = false
     @State private var mountedInstallerPendingEject: MountedInstallerVolume?
     @State private var showingScanDiagnostics = false
+    @State private var showingExecutionLedger = false
     @State private var detailCandidate: CleanupCandidate?
+
+    private var isFilteringCandidates: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var scanOptionsChangedSinceLastScan: Bool {
+        guard store.cleanupHasScanned else { return false }
+        return store.includeMediaAndDuplicates != store.cleanupScanIncludedMediaAndDuplicates
+            || store.includeApplicationCaches != store.cleanupScanIncludedApplicationCaches
+    }
+
+    private var activeRestorableItemCount: Int {
+        store.cleanupExecutionLedger.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+    }
+
+    private var hasActiveExecutionLedgerAttention: Bool {
+        activeRestorableItemCount > 0
+            || store.cleanupExecutionLedgerDiagnostic != nil
+            || store.cleanupExecutionLedger.records.contains { !$0.isComplete }
+    }
+
+    private var executionLedgerSummary: String {
+        let count = store.cleanupExecutionLedger.records.count
+        if activeRestorableItemCount > 0 {
+            return CNL10n.format("%d 项仍在废纸篓可恢复 · 共 %d 次记录", activeRestorableItemCount, count)
+        }
+        if store.cleanupExecutionLedgerDiagnostic != nil {
+            return CNL10n.string("账本需要复核")
+        }
+        return CNL10n.format("%d 次历史记录 · 废纸篓项目均已清空或已恢复", count)
+    }
 
     private var filteredCandidates: [CleanupCandidate] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -175,21 +207,34 @@ struct CleanupView: View {
                             CleanupReviewCard(items: store.cleanupReviewItems)
                         }
 
-                        if !store.cleanupExecutionLedger.records.isEmpty || store.cleanupExecutionLedgerDiagnostic != nil {
-                            CleanupExecutionLedgerCard(
-                                snapshot: store.cleanupExecutionLedger,
-                                diagnostic: store.cleanupExecutionLedgerDiagnostic
-                            )
+                        if hasActiveExecutionLedgerAttention {
+                            CNDetailSection(
+                                title: "最近清理与恢复",
+                                summary: executionLedgerSummary,
+                                symbol: "arrow.uturn.backward.circle",
+                                isExpanded: $showingExecutionLedger
+                            ) {
+                                CleanupExecutionLedgerCard(
+                                    snapshot: store.cleanupExecutionLedger,
+                                    diagnostic: store.cleanupExecutionLedgerDiagnostic,
+                                    initiallyExpandedRecordID: store.requestedCleanupLedgerRecordID
+                                )
+                            }
+                            .id("cleanup-execution-ledger")
                         }
 
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 14) {
-                                cleanupSearchField
-                                scanOptions
-                            }
-                            VStack(alignment: .leading, spacing: 10) {
-                                cleanupSearchField
-                                scanOptions
+                        VStack(alignment: .leading, spacing: 10) {
+                            cleanupSearchField
+                            scanOptions
+                            if scanOptionsChangedSinceLastScan {
+                                InlineBanner(
+                                    title: "扫描选项已更改",
+                                    detail: "当前列表仍是上次扫描结果；点击“重新扫描”以按新范围更新候选。",
+                                    kind: .info,
+                                    actionTitle: "重新扫描"
+                                ) {
+                                    Task { await store.scanCleanup() }
+                                }
                             }
                         }
 
@@ -226,6 +271,7 @@ struct CleanupView: View {
                                     CleanupGroup(
                                         kind: kind,
                                         candidates: items,
+                                        isFiltering: isFilteringCandidates,
                                         onShowCandidateDetails: { detailCandidate = $0 }
                                     )
                                 }
@@ -234,6 +280,23 @@ struct CleanupView: View {
 
                         if !store.cleanupCandidates.isEmpty {
                             LocalAIAdviceCard()
+                        }
+
+                        if !hasActiveExecutionLedgerAttention,
+                           !store.cleanupExecutionLedger.records.isEmpty {
+                            CNDetailSection(
+                                title: "历史清理账本与恢复",
+                                summary: executionLedgerSummary,
+                                symbol: "list.bullet.clipboard",
+                                isExpanded: $showingExecutionLedger
+                            ) {
+                                CleanupExecutionLedgerCard(
+                                    snapshot: store.cleanupExecutionLedger,
+                                    diagnostic: store.cleanupExecutionLedgerDiagnostic,
+                                    initiallyExpandedRecordID: store.requestedCleanupLedgerRecordID
+                                )
+                            }
+                            .id("cleanup-execution-ledger")
                         }
 
                         if let session = store.cleanupScanSession {
@@ -256,8 +319,36 @@ struct CleanupView: View {
                             .id("cleanup-scan-diagnostics")
                         }
                     }
+                    .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                     .padding(CNTheme.pagePadding)
                     .padding(.bottom, store.cleanupCandidates.isEmpty ? 0 : 112)
+                }
+                .onAppear {
+                    store.refreshCleanupExecutionLedgerPresence()
+                    if let requested = store.requestedCleanupLedgerRecordID {
+                        showingExecutionLedger = true
+                        withAnimation {
+                            proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
+                        }
+                        DispatchQueue.main.async {
+                            if store.requestedCleanupLedgerRecordID == requested {
+                                store.requestedCleanupLedgerRecordID = nil
+                            }
+                        }
+                    }
+                }
+                .onChange(of: store.requestedCleanupLedgerRecordID) { _, requested in
+                    guard let requested else { return }
+                    store.refreshCleanupExecutionLedgerPresence()
+                    showingExecutionLedger = true
+                    withAnimation {
+                        proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
+                    }
+                    DispatchQueue.main.async {
+                        if store.requestedCleanupLedgerRecordID == requested {
+                            store.requestedCleanupLedgerRecordID = nil
+                        }
+                    }
                 }
             }
 
@@ -308,6 +399,16 @@ struct CleanupView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索名称或路径", text: $searchText)
                 .textFieldStyle(.plain)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
         }
         .padding(.horizontal, 11)
         .frame(minWidth: 220, maxWidth: .infinity, minHeight: 34, maxHeight: 34)
@@ -321,17 +422,27 @@ struct CleanupView: View {
             summary: scanOptionsSummary,
             symbol: "slider.horizontal.3"
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("检查媒体与重复文件", isOn: $store.includeMediaAndDuplicates)
-                    .toggleStyle(.switch)
-                    .help("只读取本机媒体元数据；只对同尺寸文件计算 SHA-256，不上传文件或哈希。")
-                Toggle("检查应用缓存", isOn: $store.includeApplicationCaches)
-                    .toggleStyle(.switch)
-                    .help("应用缓存不会自动勾选。")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) {
+                    scanOptionToggles
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    scanOptionToggles
+                }
             }
             .disabled(store.cleanupScanIsActive)
         }
-        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private var scanOptionToggles: some View {
+        Toggle("检查媒体与重复文件", isOn: $store.includeMediaAndDuplicates)
+            .toggleStyle(.switch)
+            .help("只读取本机媒体元数据；只对同尺寸文件计算 SHA-256，不上传文件或哈希。")
+        Toggle("检查应用缓存", isOn: $store.includeApplicationCaches)
+            .toggleStyle(.switch)
+            .help("应用缓存不会自动勾选。")
     }
 
     private var scanOptionsSummary: String {
@@ -855,10 +966,15 @@ private struct CleanupGroup: View {
     @EnvironmentObject private var store: AppStore
     let kind: CleanupKind
     let candidates: [CleanupCandidate]
+    let isFiltering: Bool
     let onShowCandidateDetails: (CleanupCandidate) -> Void
     @State private var isExpanded: Bool
     @State private var pageIndex: Int
     @State private var confirmingGroupSelection = false
+
+    private var effectiveExpanded: Bool {
+        isFiltering || isExpanded
+    }
 
     private var total: Int64 { candidates.reduce(0) { $0 + $1.allocatedBytes } }
     private var selectedCount: Int {
@@ -903,10 +1019,12 @@ private struct CleanupGroup: View {
     init(
         kind: CleanupKind,
         candidates: [CleanupCandidate],
+        isFiltering: Bool = false,
         onShowCandidateDetails: @escaping (CleanupCandidate) -> Void
     ) {
         self.kind = kind
         self.candidates = candidates
+        self.isFiltering = isFiltering
         self.onShowCandidateDetails = onShowCandidateDetails
         _isExpanded = State(initialValue: candidates.count <= Self.autoExpandLimit)
         _pageIndex = State(initialValue: 0)
@@ -932,14 +1050,14 @@ private struct CleanupGroup: View {
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.tertiary)
-                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                                .rotationEffect(.degrees(effectiveExpanded ? 90 : 0))
                         }
                         .contentShape(Rectangle())
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(CNL10n.format("%@，%d 项，%@", CNL10n.string(kind.displayName), candidates.count, CleanNestFormatting.bytes(total)))
-                    .accessibilityHint(CNL10n.string(isExpanded ? "收起分组" : "展开查看全部项目"))
+                    .accessibilityHint(CNL10n.string(effectiveExpanded ? "收起分组" : "展开查看全部项目"))
 
                     if kind == .screenshot {
                         HStack(spacing: 6) {
@@ -986,6 +1104,7 @@ private struct CleanupGroup: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 9)
                 }
 
@@ -1009,7 +1128,7 @@ private struct CleanupGroup: View {
                     .accessibilityLabel(CNL10n.format("媒体时间与体积分组：%@", mediaClusterLabels.joined(separator: "，")))
                 }
 
-                if isExpanded {
+                if effectiveExpanded {
                     Divider()
                         .padding(.top, 10)
 
@@ -1223,11 +1342,9 @@ private struct CleanupRow: View {
                 Text("移到废纸篓")
                     .font(.caption2)
                     .foregroundStyle(CNTheme.success)
-                if candidate.logPresentation != nil {
-                    Button("查看详情", action: onShowDetails)
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
-                }
+                Button("查看详情", action: onShowDetails)
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
             }
 
             Button {
@@ -1251,10 +1368,8 @@ private struct CleanupRow: View {
         .contentShape(Rectangle())
         .onTapGesture { store.toggleCleanup(candidate) }
         .contextMenu {
-            if candidate.logPresentation != nil {
-                Button("查看详情", action: onShowDetails)
-                Divider()
-            }
+            Button("查看详情", action: onShowDetails)
+            Divider()
             Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
             Divider()
             Button(store.selectedCleanupIDs.contains(candidate.id) ? "取消选择" : "选择") {
@@ -1427,6 +1542,22 @@ private struct CleanupCandidateDetailView: View {
                             title: "项目说明",
                             text: candidate.detail,
                             symbol: "info.circle"
+                        )
+                        if let duplicate = candidate.duplicateEvidence {
+                            detailSection(
+                                title: "重复文件保留证明",
+                                text: CNL10n.format(
+                                    "已通过本机 SHA-256 核验与 %@ 字节完全一致（本组共 %d 份）。清理前将再次复核保留副本存在且未改动。",
+                                    CleanNestDisplayPath.abbreviatingCurrentHome(duplicate.retainedURL.path),
+                                    duplicate.groupFileCount
+                                ),
+                                symbol: "checkmark.shield"
+                            )
+                        }
+                        detailSection(
+                            title: "如何恢复？",
+                            text: "CleanNest 会将此项目移入当前用户废纸篓并记录精确身份；清空废纸篓前可随时在清理页一键放回原位置。",
+                            symbol: "arrow.uturn.backward.circle"
                         )
                     }
                 }
