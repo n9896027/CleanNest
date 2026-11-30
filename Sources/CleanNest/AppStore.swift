@@ -21,10 +21,20 @@ final class AppStore: ObservableObject {
     @Published var memoryAnalysis: MemoryAnalysis?
     @Published var memoryProcesses: [MemoryProcessSnapshot] = [] {
         didSet {
-            memoryApplicationGroups = MemoryApplicationGrouper.groups(memoryProcesses)
+            let memorySorted = MemoryApplicationGrouper.groups(memoryProcesses, sortedBy: .memory)
+            let cpuSorted = MemoryApplicationGrouper.groups(memoryProcesses, sortedBy: .cpu)
+            memoryApplicationGroups = memorySorted
+            topMemoryApplicationGroups = Array(memorySorted.prefix(5))
+            let withCPU = cpuSorted.filter { $0.cpuPercent != nil }
+            topCPUApplicationGroups = Array(withCPU.prefix(5))
         }
     }
     var memoryApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var topCPUApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var topMemoryApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var requestedSystemStatusSection: String?
+    @Published var requestedProcessSortMode: ProcessSortMode?
+    @Published var requestedHighlightedProcessGroupID: String?
     @Published var terminatingMemoryProcessID: String?
     @Published var forceTerminationProcessID: String?
     @Published var memoryProcessMessage: String?
@@ -61,10 +71,16 @@ final class AppStore: ObservableObject {
     @Published var selectedCleanupIDs = Set<String>()
     @Published var includeApplicationCaches = false
     @Published var includeMediaAndDuplicates = true
+    @Published var optedInWorkspaceRoots: [URL] = []
+    @Published var projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     @Published var cleanupScanInsights = CleanupScanInsights.empty
     @Published var cleanupScanSession: CleanupScanSession?
     @Published var cleanupScanIncludedMediaAndDuplicates = false
     @Published var cleanupScanIncludedApplicationCaches = false
+    @Published var cleanupScanWorkspaceRoots: [URL] = []
+    @Published var cleanupScanProjectArtifactInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+    @Published var workspaceRootFeedbackMessage: String?
+    @Published var workspaceRootFeedbackIsWarning = false
     @Published var developerMode = true
     @Published var cleanupHasScanned = false
     @Published var cleanupScanCompletedAt: Date?
@@ -125,10 +141,14 @@ final class AppStore: ObservableObject {
     @Published var localModelStorageActionID: String?
     @Published var localModelStorageMessage: String?
     @Published var localModelStorageMessageIsWarning = false
+    @Published var pendingHuggingFaceRemovalPreview: HuggingFaceCacheRemovalPreview?
+    @Published var pendingHuggingFaceRemovalEntry: LocalModelStorageEntry?
+    @Published var isPreviewingHuggingFaceRemoval = false
     let localModelStorageInspector = LocalModelStorageInspector()
 
     @Published var applications: [InstalledApplication] = []
     @Published var applicationSearch = ""
+    @Published var applicationSortOrder: ApplicationSortOrder = .name
     @Published var selectedApplication: InstalledApplication?
     @Published var selectedApplicationLeftovers: [CleanupCandidate] = []
     @Published var selectedApplicationDependencyIDs: Set<String> = []
@@ -136,6 +156,16 @@ final class AppStore: ObservableObject {
     @Published var applicationDependencyGraphIsLoading = false
     @Published var applicationUninstallSession: ApplicationUninstallSession?
     @Published var applicationsHaveScanned = false
+    @Published var applicationDropMessage: String?
+    @Published var applicationDropMessageIsWarning = false
+    @Published var orphanedLeftovers: [OrphanedLeftoverItem] = []
+    @Published var standaloneOrphanedPreferences: [OrphanedLeftoverItem] = []
+    @Published var selectedOrphanedLeftoverIDs = Set<String>()
+    @Published var orphanedLeftoversHaveScanned = false
+    @Published var orphanedLeftoversIsScanning = false
+    @Published var orphanedLeftoversMessage: String?
+    @Published var orphanedLeftoversMessageIsWarning = false
+    @Published var lastOrphanedCleanupExecutionID: String?
 
     @Published var diskReport: DiskReport?
     let systemDataState = SystemDataPresentationState()
@@ -189,6 +219,9 @@ final class AppStore: ObservableObject {
     @Published var maintenanceHistory: [MaintenanceRunRecord] = []
     @Published var maintenanceStage: MaintenanceCenterStage = .idle
     @Published var requestedActivityDetailID: UUID?
+    @Published var requestedLocalModelSearchQuery: String?
+    @Published var requestedShowSystemDataSheet = false
+    @Published var requestedSystemDataQuery: String?
     @Published var selectedSettingsSection: CleanNestSettingsSection = .general
     @Published var evolutionMemory = EvolutionMemory()
     let agentWorkspaceState = AgentWorkspacePresentationState()
@@ -323,6 +356,7 @@ final class AppStore: ObservableObject {
     let agentDependencyGraphBuilder = AgentDependencyGraphBuilder()
     let nativeDeveloperStorageInspector = NativeDeveloperStorageInspector()
     let processMemoryInspector = ProcessMemoryInspector()
+    let processAttributionSampler = ProcessAttributionSampler()
     let metricsStore = MetricsStore()
     /// Retention pruning runs a full indexed DELETE; once a day is enough.
     var lastMetricsPruneDate: Date?
@@ -353,6 +387,10 @@ final class AppStore: ObservableObject {
     var metricsSamplingTask: Task<Void, Never>?
     var nativeMonitorTask: Task<Void, Never>?
     var nativeMonitorSamplingID = UUID()
+    var isMenuBarPopoverVisible = false
+    var isSystemStatusProcessTabVisible = false
+    var liveProcessSamplingTask: Task<Void, Never>?
+    var liveProcessSamplingID = UUID()
     var activeCleanupScanTask: Task<Void, Never>?
     var activeDiskScanTask: Task<Void, Never>?
     var appUpdateCheckID = UUID()
@@ -373,6 +411,7 @@ final class AppStore: ObservableObject {
     var systemAlertTimeline = SystemAlertTimeline()
     var systemAlertPersistenceTask: Task<Void, Never>?
     var agentWorkspaceScanID = UUID()
+    var pendingAgentWorkspaceDetailProvider: AgentWorkspaceProvider?
     var applicationIsActive = true
     var activeLifecyclePage: SidebarItem?
     var hasLoadedEvolutionMemory = false
@@ -381,12 +420,23 @@ final class AppStore: ObservableObject {
 
     init() {
         demoMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1"
-        let ruleState = agentRuleCatalogStore.load()
-        agentRuleCatalog = ruleState.0
-        agentRuleCatalogSource = ruleState.1
-        agentRuleCatalogDiagnostic = ruleState.2
+        agentRuleCatalog = .builtIn
+        agentRuleCatalogSource = .builtIn
+        agentRuleCatalogDiagnostic = "正在使用随 App 发布并经过测试的内置规则。"
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")
+        }
+        if !demoMode {
+            let savedPaths = settings.stringArray(forKey: "optedInWorkspaceRoots") ?? []
+            optedInWorkspaceRoots = savedPaths
+                .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+                .filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
+            if settings.object(forKey: "projectArtifactMinimumInactiveDays") != nil {
+                let storedDays = settings.integer(forKey: "projectArtifactMinimumInactiveDays")
+                projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.supportedInactiveDayOptions.contains(storedDays)
+                    ? storedDays
+                    : ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+            }
         }
         if settings.object(forKey: "localAIEnabled") != nil {
             localAIEnabled = settings.bool(forKey: "localAIEnabled")
@@ -524,13 +574,60 @@ final class AppStore: ObservableObject {
         }
     }
 
+    var projectArtifactCandidates: [CleanupCandidate] {
+        cleanupCandidates.filter { $0.kind == .projectArtifact }
+    }
+
+    var selectedProjectArtifactCleanupCount: Int {
+        cleanupCandidates.reduce(0) {
+            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .projectArtifact ? 1 : 0)
+        }
+    }
+
+    var selectedXcodeArchiveCleanupCount: Int {
+        cleanupCandidates.reduce(0) {
+            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .xcodeArchive ? 1 : 0)
+        }
+    }
+
+    var selectedOrphanedLeftoverBytes: Int64 {
+        orphanedLeftovers
+            .filter { selectedOrphanedLeftoverIDs.contains($0.id) }
+            .reduce(0) { partial, item in
+                let bytes = max(0, item.allocatedBytes)
+                return partial > Int64.max - bytes ? Int64.max : partial + bytes
+            }
+    }
+
+    func makeCleanupTrashService() -> TrashService {
+        TrashService(
+            policy: SafePathPolicy(optedInWorkspaceRoots: optedInWorkspaceRoots),
+            applicationRecycler: WorkspaceApplicationRecycler.recycle
+        )
+    }
+
     var filteredApplications: [InstalledApplication] {
         let query = applicationSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return applications }
-        return applications.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+        let matching: [InstalledApplication]
+        if query.isEmpty {
+            matching = applications
+        } else {
+            matching = applications.filter {
+                $0.name.localizedCaseInsensitiveContains(query)
+                    || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+            }
         }
+        return ApplicationScanner.sort(matching, by: applicationSortOrder)
+    }
+
+    var commandPaletteEntityIndex: CommandPaletteEntityIndex {
+        CommandPaletteEntityIndex(
+            applications: applications,
+            localModelEntries: localModelStorageLedger.entries,
+            detectedAgents: agentWorkspaceSnapshot?.detectedAgents ?? [],
+            cachedAgentSummary: agentWorkspaceSnapshot == nil ? agentWorkspaceState.cachedSummary : nil,
+            systemDataItems: systemDataState.report?.items ?? []
+        )
     }
 
     var cleanupPotentialBytes: Int64 {
@@ -570,9 +667,9 @@ final class AppStore: ObservableObject {
         if let diskPrivacyBlockMessage { return diskPrivacyBlockMessage }
         guard currentDiskTraversalIsBlocked else { return nil }
         if fullDiskAccessProbeIsRunning {
-            return "正在由 CleanNest 自身做一次轻量访问测试；完成前不会启动任何外部引擎或递归扫描。"
+            return "正在由 CleanNest 自身做一次轻量访问测试；完成前不会启动递归扫描。"
         }
-        return "这个位置会遍历受 macOS 保护的应用数据。访问测试未通过前，CleanNest 不会启动任何外部引擎或递归扫描。"
+        return "这个位置会遍历受 macOS 保护的应用数据。访问测试未通过前，CleanNest 不会启动递归扫描。"
     }
 
     var diskPrivacyNoticeWasBlocked: Bool {

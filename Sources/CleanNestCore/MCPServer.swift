@@ -377,7 +377,7 @@ public actor ReadOnlyMCPServer {
             try rejectUnknown(arguments, allowed: ["limit"])
             let limit = try integer(arguments["limit"], default: 15, range: 1...25)
             let home = homeDirectory
-            let persisted = try SystemDataReportPersistence.load(from: systemDataURL)
+            let persisted = try SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: home)
             let report: SystemDataReport
             if let persisted {
                 report = persisted

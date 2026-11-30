@@ -436,11 +436,13 @@ public struct CleanupRestoreService: Sendable {
 
     public let homeDirectory: URL
     public let trashDirectory: URL
+    public let optedInWorkspaceRoots: [URL]
     private let mover: Mover
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         trashDirectory: URL? = nil,
+        optedInWorkspaceRoots: [URL] = [],
         mover: @escaping Mover = { source, destination in
             try FileManager.default.moveItem(at: source, to: destination)
         }
@@ -448,6 +450,7 @@ public struct CleanupRestoreService: Sendable {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.trashDirectory = (trashDirectory ?? homeDirectory.appendingPathComponent(".Trash", isDirectory: true))
             .standardizedFileURL
+        self.optedInWorkspaceRoots = optedInWorkspaceRoots.map(\.standardizedFileURL)
         self.mover = mover
     }
 
@@ -499,12 +502,11 @@ public struct CleanupRestoreService: Sendable {
     }
 
     private func validateRestoreSource(_ source: URL) throws {
-        let policy = SafePathPolicy(homeDirectory: homeDirectory)
-        let roots = policy.cleanupRoots + policy.personalFileRoots
-        let rootPaths = roots.map { $0.standardizedFileURL.path }
-        guard rootPaths.contains(where: { source.path.hasPrefix($0 + "/") }) else {
-            throw CleanupRestoreError.unsafeRestoreSource
-        }
+        let policy = SafePathPolicy(
+            homeDirectory: homeDirectory,
+            optedInWorkspaceRoots: optedInWorkspaceRoots
+        )
+        let standardRoots = policy.cleanupRoots + policy.personalFileRoots
         let parent = source.deletingLastPathComponent()
         var information = stat()
         guard parent.path.withCString({ lstat($0, &information) }) == 0,
@@ -512,8 +514,53 @@ public struct CleanupRestoreService: Sendable {
             throw CleanupRestoreError.unsafeRestoreSource
         }
         let resolvedParent = parent.resolvingSymlinksInPath().standardizedFileURL
-        let resolvedRoots = roots.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
-        guard resolvedRoots.contains(where: { resolvedParent.path.hasPrefix($0 + "/") || resolvedParent.path == $0 }) else {
+
+        let standardRootPaths = standardRoots.map { $0.standardizedFileURL.path }
+        let resolvedStandardRoots = standardRoots.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
+        if standardRootPaths.contains(where: { source.path.hasPrefix($0 + "/") }),
+           resolvedStandardRoots.contains(where: { resolvedParent.path.hasPrefix($0 + "/") || resolvedParent.path == $0 }) {
+            return
+        }
+
+        // Strict Ollama interrupted `-partial*` blob restore branch: only allows
+        // restoring a verified `-partial*` file back into real `~/.ollama/models/blobs`.
+        if LocalModelStorageInspector.isStrictOllamaPartialBlobFileName(source.lastPathComponent) {
+            var homeInfo = stat()
+            var cursor = homeDirectory
+            var blobsChainSafe = homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0
+                && (homeInfo.st_mode & S_IFMT) == S_IFDIR
+            if blobsChainSafe {
+                for component in [".ollama", "models", "blobs"] {
+                    cursor.appendPathComponent(component, isDirectory: true)
+                    var dirInfo = stat()
+                    guard cursor.path.withCString({ lstat($0, &dirInfo) }) == 0,
+                          (dirInfo.st_mode & S_IFMT) == S_IFDIR,
+                          dirInfo.st_dev == homeInfo.st_dev else {
+                        blobsChainSafe = false
+                        break
+                    }
+                }
+            }
+            if blobsChainSafe,
+               resolvedParent == cursor.resolvingSymlinksInPath().standardizedFileURL {
+                return
+            }
+        }
+
+        // Explicit opt-in workspace artifact restore branch: must match a
+        // manifest-anchored build-artifact directory name inside an authorized
+        // workspace root whose sibling manifest still exists on disk.
+        guard let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: source.lastPathComponent),
+              !policy.optedInWorkspaceRoots.isEmpty else {
+            throw CleanupRestoreError.unsafeRestoreSource
+        }
+        let resolvedWorkspaceRoots = policy.optedInWorkspaceRoots.map {
+            $0.resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        guard resolvedWorkspaceRoots.contains(where: {
+            resolvedParent.path == $0 || resolvedParent.path.hasPrefix($0 + "/")
+        }),
+              rule.matchingManifestOnDisk(in: resolvedParent) != nil else {
             throw CleanupRestoreError.unsafeRestoreSource
         }
     }

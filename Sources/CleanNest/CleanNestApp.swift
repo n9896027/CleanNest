@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import SwiftUI
 
 enum CleanNestLaunchContext {
@@ -166,4 +167,16 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        QuickLookPreviewController.shared.hasActiveItems
+    }
+
+    @objc override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        QuickLookPreviewController.shared.attach(to: panel)
+    }
+
+    @objc override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        QuickLookPreviewController.shared.detach(from: panel)
+    }
 }

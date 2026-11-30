@@ -38,7 +38,9 @@ extension AppStore {
             homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
             includeApplicationCaches: includeApplicationCaches,
             includeMediaAndDuplicates: includeMediaAndDuplicates,
-            developerMode: developerMode
+            developerMode: developerMode,
+            workspaceRoots: optedInWorkspaceRoots,
+            projectArtifactMinimumInactiveDays: projectArtifactMinimumInactiveDays
         )
         do {
             let response = try await scannerServiceClient.scanCleanup(request) { [weak self] progress in
@@ -55,6 +57,8 @@ extension AppStore {
             cleanupScanSession = response.session
             cleanupScanIncludedMediaAndDuplicates = includeMediaAndDuplicates
             cleanupScanIncludedApplicationCaches = includeApplicationCaches
+            cleanupScanWorkspaceRoots = optedInWorkspaceRoots
+            cleanupScanProjectArtifactInactiveDays = projectArtifactMinimumInactiveDays
             selectedCleanupIDs = Set(response.candidates.filter(\.isRecommended).map(\.id))
             cleanupHasScanned = true
             cleanupScanCompletedAt = response.session.completedAt
@@ -212,7 +216,7 @@ extension AppStore {
         )
 
         phase = .executing("正在把所选内容移到废纸篓…")
-        let outcomes = await trashService.trashCleanupCandidates(selected)
+        let outcomes = await makeCleanupTrashService().trashCleanupCandidates(selected)
         refreshDiskCapacity()
         let completed = completeCleanupExecution(
             execution,
@@ -308,7 +312,7 @@ extension AppStore {
             freeBytesBefore: freeBytesBefore
         )
         phase = .executing(CNL10n.format("正在重新复核“%@”…", candidate.name))
-        let outcomes = await trashService.trashCleanupCandidates([candidate])
+        let outcomes = await makeCleanupTrashService().trashCleanupCandidates([candidate])
         refreshDiskCapacity()
         let completed = completeCleanupExecution(
             execution,
@@ -361,6 +365,75 @@ extension AppStore {
             cleanupResult: cleanupResult,
             executionID: execution.id
         )
+    }
+
+    func chooseOptedInWorkspaceRoots() {
+        let panel = NSOpenPanel()
+        panel.title = CNL10n.string("选择要扫描构建产物的工作区目录")
+        panel.message = CNL10n.string("CleanNest 只会以只读方式遍历你明确选择的项目或 worktree 目录，仅匹配清单锚定的构建产物。")
+        panel.prompt = CNL10n.string("添加工作区")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = false
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        addOptedInWorkspaceRoots(panel.urls)
+    }
+
+    func addOptedInWorkspaceRoots(_ urls: [URL]) {
+        var addedCount = 0
+        var rejectedCount = 0
+        var updated = optedInWorkspaceRoots
+        var seen = Set(updated.map { $0.standardizedFileURL.path })
+
+        for rawURL in urls {
+            let candidate = rawURL.standardizedFileURL
+            guard SafePathPolicy.isAllowedWorkspaceRoot(candidate) else {
+                rejectedCount += 1
+                continue
+            }
+            if seen.insert(candidate.path).inserted {
+                updated.append(candidate)
+                addedCount += 1
+            }
+        }
+
+        optedInWorkspaceRoots = updated
+        persistOptedInWorkspaceSettings()
+
+        if rejectedCount > 0 && addedCount == 0 {
+            workspaceRootFeedbackMessage = CNL10n.string("不能将整个主目录、系统目录、Library 或符号链接添加为工作区；请选择具体的项目或代码文件夹。")
+            workspaceRootFeedbackIsWarning = true
+        } else if rejectedCount > 0 {
+            workspaceRootFeedbackMessage = CNL10n.format("已添加 %d 个工作区目录，并拒绝 %d 个受保护或符号链接路径。", addedCount, rejectedCount)
+            workspaceRootFeedbackIsWarning = true
+        } else if addedCount > 0 {
+            workspaceRootFeedbackMessage = CNL10n.format("已添加 %d 个工作区目录（只读扫描；不会改动源码或 .git）。", addedCount)
+            workspaceRootFeedbackIsWarning = false
+        }
+    }
+
+    func removeOptedInWorkspaceRoot(_ url: URL) {
+        let targetPath = url.standardizedFileURL.path
+        optedInWorkspaceRoots.removeAll { $0.standardizedFileURL.path == targetPath }
+        persistOptedInWorkspaceSettings()
+        workspaceRootFeedbackMessage = nil
+        workspaceRootFeedbackIsWarning = false
+    }
+
+    func setProjectArtifactMinimumInactiveDays(_ days: Int) {
+        let clamped = ProjectArtifactScanConfiguration.supportedInactiveDayOptions.contains(days)
+            ? days
+            : ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+        guard projectArtifactMinimumInactiveDays != clamped else { return }
+        projectArtifactMinimumInactiveDays = clamped
+        persistOptedInWorkspaceSettings()
+    }
+
+    func persistOptedInWorkspaceSettings() {
+        guard !demoMode else { return }
+        settings.set(optedInWorkspaceRoots.map(\.path), forKey: "optedInWorkspaceRoots")
+        settings.set(projectArtifactMinimumInactiveDays, forKey: "projectArtifactMinimumInactiveDays")
     }
 
     func persistCleanupPreview() {

@@ -35,6 +35,198 @@ extension AppStore {
         await loadLeftovers(for: application)
     }
 
+    /// Read-only `.app` drag-and-drop / file-picker preview. Opens the existing
+    /// dependency graph without initiating uninstall.
+    func previewDroppedApplication(at url: URL) async {
+        let standardized = url.standardizedFileURL
+        applicationDropMessage = nil
+        applicationDropMessageIsWarning = false
+
+        if let existing = applications.first(where: { $0.url.standardizedFileURL == standardized }) {
+            await chooseApplication(existing)
+            applicationDropMessage = CNL10n.format("已载入“%@”的只读依赖预览，未发起卸载。", existing.name)
+            applicationDropMessageIsWarning = false
+            return
+        }
+
+        guard let inspected = await applicationScanner.inspectApplication(at: standardized) else {
+            applicationDropMessage = CNL10n.string("只支持拖入有效的本地 .app 应用包进行只读依赖预览；未执行任何操作。")
+            applicationDropMessageIsWarning = true
+            return
+        }
+
+        await chooseApplication(inspected)
+        applicationDropMessage = CNL10n.format("已载入“%@”的只读依赖预览，未发起卸载。", inspected.name)
+        applicationDropMessageIsWarning = false
+    }
+
+    func chooseApplicationForReadOnlyPreview() {
+        let panel = NSOpenPanel()
+        panel.title = CNL10n.string("选择要只读预览依赖的 .app")
+        panel.prompt = CNL10n.string("预览依赖")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await previewDroppedApplication(at: url) }
+    }
+
+    func scanOrphanedLeftovers() async {
+        guard !demoMode else { return }
+        guard !orphanedLeftoversIsScanning, !isWorking else { return }
+        orphanedLeftoversIsScanning = true
+        orphanedLeftoversMessage = nil
+        orphanedLeftoversMessageIsWarning = false
+        phase = .scanning("正在交叉验证孤立应用残留…")
+        defer {
+            orphanedLeftoversIsScanning = false
+            if case .scanning = phase { phase = .idle }
+        }
+
+        let runningIDs = Set(
+            NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        )
+        let environment = OrphanedLeftoverEnvironment.live(
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
+            additionalRunningBundleIdentifiers: runningIDs
+        )
+        let scanner = OrphanedLeftoverScanner(
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
+            minimumAgeDays: OrphanedLeftoverScanner.minimumAgeDays,
+            environment: environment
+        )
+        let result = await scanner.scan()
+        orphanedLeftovers = result.items
+        standaloneOrphanedPreferences = result.standalonePreferenceItems
+        lastOrphanedCleanupExecutionID = nil
+        // Strictly keep every item unchecked by default.
+        selectedOrphanedLeftoverIDs = []
+        orphanedLeftoversHaveScanned = true
+
+        if result.items.isEmpty {
+            if result.standalonePreferenceItems.isEmpty {
+                orphanedLeftoversMessage = CNL10n.format(
+                    "已核查 %d 条记录，未发现同时满足反向 DNS、未安装与嵌套组件核验且超过 30 天未修改的孤立残留。",
+                    result.examinedEntryCount
+                )
+            } else {
+                orphanedLeftoversMessage = CNL10n.format(
+                    "已核查 %d 条记录，未发现有非偏好目录佐证的孤立残留；另有 %d 项独立偏好设置已隔离在下方只读参考区。",
+                    result.examinedEntryCount,
+                    result.standalonePreferenceItems.count
+                )
+            }
+            orphanedLeftoversMessageIsWarning = false
+        } else {
+            orphanedLeftoversMessage = CNL10n.format(
+                "已核查 %d 条记录，发现 %d 项可核验的孤立残留（默认全部不勾选，请逐项核对）。",
+                result.examinedEntryCount,
+                result.items.count
+            )
+            orphanedLeftoversMessageIsWarning = false
+        }
+    }
+
+    func toggleOrphanedLeftover(_ item: OrphanedLeftoverItem) {
+        if selectedOrphanedLeftoverIDs.contains(item.id) {
+            selectedOrphanedLeftoverIDs.remove(item.id)
+        } else {
+            selectedOrphanedLeftoverIDs.insert(item.id)
+        }
+    }
+
+    func clearOrphanedLeftoverSelection() {
+        selectedOrphanedLeftoverIDs.removeAll()
+    }
+
+    func trashSelectedOrphanedLeftovers() async {
+        guard !demoMode else {
+            phase = .success("演示模式不会更改任何文件")
+            return
+        }
+        guard !isWorking else { return }
+        let selected = orphanedLeftovers.filter { selectedOrphanedLeftoverIDs.contains($0.id) }
+        guard !selected.isEmpty else { return }
+
+        let candidates = selected.map(\.asCleanupCandidate)
+        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let execution = beginCleanupExecution(
+            candidates: candidates,
+            freeBytesBefore: freeBytesBefore
+        )
+
+        phase = .executing("正在把所选孤立残留移到废纸篓…")
+        let outcomes = await trashService.trashCleanupCandidates(candidates)
+        refreshDiskCapacity()
+        let completed = completeCleanupExecution(
+            execution,
+            outcomes: outcomes,
+            freeBytesAfter: diskFreeBytes
+        )
+
+        let succeededPaths = Set(
+            completed.items
+                .filter { $0.status == .movedToTrash }
+                .map { $0.sourceURL.standardizedFileURL.path }
+        )
+        let failedItems = completed.items.filter {
+            $0.status == .failed || $0.status == .indeterminate || $0.status == .pending
+        }
+        let movedBytes = completed.movedBytes
+        let cleanupResult = CleanupActivityResult(
+            candidateBytes: completed.candidateBytes,
+            trashedBytes: movedBytes,
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+        )
+
+        orphanedLeftovers.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }
+        selectedOrphanedLeftoverIDs.subtract(selected.map(\.id))
+        lastOrphanedCleanupExecutionID = succeededPaths.isEmpty ? nil : execution.id
+
+        if failedItems.isEmpty {
+            phase = .success(CNL10n.format("已把 %d 项孤立残留移到废纸篓", succeededPaths.count))
+            orphanedLeftoversMessage = CNL10n.format(
+                "已将 %d 项孤立残留（%@）移入废纸篓并记入执行账本；清空前可一键恢复。",
+                succeededPaths.count,
+                CleanNestFormatting.bytes(movedBytes)
+            )
+            orphanedLeftoversMessageIsWarning = false
+            addActivity(
+                title: "清理孤立应用残留",
+                detail: CNL10n.format("已将 %d 项孤立残留（%@）移入废纸篓并记入执行账本。", succeededPaths.count, CleanNestFormatting.bytes(movedBytes)),
+                outcome: .success,
+                affectedItems: succeededPaths.count,
+                bytes: movedBytes,
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
+            )
+        } else {
+            phase = .failed(CNL10n.format("已完成 %d 项，%d 项未成功", succeededPaths.count, failedItems.count))
+            orphanedLeftoversMessage = CNL10n.format(
+                "已将 %d 项移入废纸篓，另有 %d 项因身份变化、文件活跃或结果不确定保持原位。",
+                succeededPaths.count,
+                failedItems.count
+            )
+            orphanedLeftoversMessageIsWarning = true
+            lastTechnicalDetail = failedItems
+                .map { CNL10n.format("%@: %@", $0.sourceURL.path, $0.errorDescription ?? CNL10n.string("未知错误")) }
+                .joined(separator: "\n")
+            addActivity(
+                title: "清理孤立应用残留",
+                detail: CNL10n.format("已将 %d 项移入废纸篓，%d 项未通过复核。", succeededPaths.count, failedItems.count),
+                outcome: succeededPaths.isEmpty ? .failed : .partial,
+                affectedItems: succeededPaths.count,
+                bytes: movedBytes,
+                category: .cleanup,
+                cleanupResult: cleanupResult,
+                executionID: execution.id
+            )
+        }
+    }
+
     func loadLeftovers(for application: InstalledApplication) async {
         guard !demoMode else { return }
         let requestID = UUID()
@@ -112,7 +304,10 @@ extension AppStore {
 
         if let productID = dependencyGraph.productID {
             let product = agentRuleCatalog.desktopProducts.first { $0.id == productID }
-            let signature = AgentDesktopProductDetector.inspectSignature(at: application.url)
+            let applicationURL = application.url
+            let signature = await Task.detached(priority: .userInitiated) {
+                AgentDesktopProductDetector.inspectSignature(at: applicationURL)
+            }.value
             guard let product,
                   product.verification == .verifiedOfficialSample,
                   product.bundleIdentifiers.contains(application.bundleIdentifier ?? ""),

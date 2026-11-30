@@ -52,12 +52,130 @@ public struct LocalModelStorageLockReason: Codable, Equatable, Hashable, Identif
     }
 }
 
+public enum LocalModelStorageSortOrder: String, CaseIterable, Codable, Identifiable, Sendable {
+    case exclusiveBytes = "独占体积"
+    case logicalBytes = "逻辑体积"
+    case modifiedAt = "最近修改"
+
+    public var id: String { rawValue }
+}
+
+public enum LocalModelStorageSourceFilter: String, CaseIterable, Codable, Identifiable, Sendable {
+    case all
+    case ollama
+    case huggingFace
+    case lmStudio
+    case mlxDirectory
+
+    public var id: String { rawValue }
+
+    public var source: LocalModelStorageSource? {
+        switch self {
+        case .all: return nil
+        case .ollama: return .ollama
+        case .huggingFace: return .huggingFace
+        case .lmStudio: return .lmStudio
+        case .mlxDirectory: return .mlxDirectory
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .all: return "全部来源"
+        case .ollama: return "Ollama"
+        case .huggingFace: return "Hugging Face"
+        case .lmStudio: return "LM Studio"
+        case .mlxDirectory: return "MLX"
+        }
+    }
+}
+
+public struct LocalModelStorageQuery: Equatable, Sendable {
+    public var searchText: String
+    public var sourceFilter: LocalModelStorageSourceFilter
+    public var sortOrder: LocalModelStorageSortOrder
+
+    public init(
+        searchText: String = "",
+        sourceFilter: LocalModelStorageSourceFilter = .all,
+        sortOrder: LocalModelStorageSortOrder = .exclusiveBytes
+    ) {
+        self.searchText = searchText
+        self.sourceFilter = sourceFilter
+        self.sortOrder = sortOrder
+    }
+
+    public func apply(to entries: [LocalModelStorageEntry]) -> [LocalModelStorageEntry] {
+        let trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = entries.filter { entry in
+            if let requiredSource = sourceFilter.source, entry.source != requiredSource {
+                return false
+            }
+            guard !trimmedQuery.isEmpty else { return true }
+            if entry.displayName.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if entry.displayLocation.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if entry.source.displayName.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if entry.format.displayName.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if let quant = entry.quantization, quant.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if let tag = entry.ollamaTag, tag.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            if let repoID = entry.huggingFaceRepoID, repoID.localizedCaseInsensitiveContains(trimmedQuery) { return true }
+            return false
+        }
+
+        return filtered.sorted { lhs, rhs in
+            switch sortOrder {
+            case .exclusiveBytes:
+                if lhs.exclusiveBytes != rhs.exclusiveBytes {
+                    return lhs.exclusiveBytes > rhs.exclusiveBytes
+                }
+                if lhs.logicalBytes != rhs.logicalBytes {
+                    return lhs.logicalBytes > rhs.logicalBytes
+                }
+            case .logicalBytes:
+                if lhs.logicalBytes != rhs.logicalBytes {
+                    return lhs.logicalBytes > rhs.logicalBytes
+                }
+                if lhs.exclusiveBytes != rhs.exclusiveBytes {
+                    return lhs.exclusiveBytes > rhs.exclusiveBytes
+                }
+            case .modifiedAt:
+                switch (lhs.modifiedAt, rhs.modifiedAt) {
+                case let (l?, r?):
+                    if l != r { return l > r }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+                if lhs.exclusiveBytes != rhs.exclusiveBytes {
+                    return lhs.exclusiveBytes > rhs.exclusiveBytes
+                }
+            }
+            let cmp = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.id < rhs.id
+        }
+    }
+}
+
+public enum OllamaPartialBlobTriageStatus: Equatable, Sendable {
+    case eligibleForTrash
+    case graphIncomplete
+    case notPartialDownload
+    case missingTimestamp
+    case tooRecent(remainingHours: Int)
+    case missingIdentityOrPath
+}
+
 public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let source: LocalModelStorageSource
     public let format: LocalModelStorageFormat
     public let displayName: String
     public let ollamaTag: String?
+    public let huggingFaceRepoID: String?
     public let manifestDigest: String?
     public let displayLocation: String
     public let locationPath: String?
@@ -76,6 +194,7 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
         format: LocalModelStorageFormat,
         displayName: String,
         ollamaTag: String? = nil,
+        huggingFaceRepoID: String? = nil,
         manifestDigest: String? = nil,
         displayLocation: String,
         locationPath: String? = nil,
@@ -93,6 +212,7 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
         self.format = format
         self.displayName = displayName
         self.ollamaTag = ollamaTag
+        self.huggingFaceRepoID = huggingFaceRepoID
         self.manifestDigest = manifestDigest
         self.displayLocation = displayLocation
         self.locationPath = locationPath
@@ -108,6 +228,15 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
 
     public var isLocked: Bool { !lockReasons.isEmpty }
 
+    public var canRemoveWithHuggingFaceCLI: Bool {
+        guard source == .huggingFace,
+              !isLocked,
+              let repoID = huggingFaceRepoID else {
+            return false
+        }
+        return LocalModelStorageInspector.isValidHuggingFaceRepoID(repoID)
+    }
+
     public func redactedForPersistence() -> Self {
         Self(
             id: id,
@@ -115,6 +244,7 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
             format: format,
             displayName: displayName,
             ollamaTag: ollamaTag,
+            huggingFaceRepoID: huggingFaceRepoID,
             manifestDigest: manifestDigest,
             displayLocation: displayLocation,
             locationPath: nil,
@@ -134,23 +264,41 @@ public struct LocalModelOrphanBlob: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let fileName: String
     public let displayLocation: String
+    public let filePath: String?
     public let allocatedBytes: Int64
     public let modifiedAt: Date?
     public let isPartialDownload: Bool
+    public let fileIdentity: CleanupFileIdentity?
 
     public init(
         fileName: String,
         displayLocation: String,
+        filePath: String? = nil,
         allocatedBytes: Int64,
         modifiedAt: Date? = nil,
-        isPartialDownload: Bool
+        isPartialDownload: Bool,
+        fileIdentity: CleanupFileIdentity? = nil
     ) {
         id = fileName
         self.fileName = fileName
         self.displayLocation = displayLocation
+        self.filePath = filePath
         self.allocatedBytes = max(0, allocatedBytes)
         self.modifiedAt = modifiedAt
         self.isPartialDownload = isPartialDownload
+        self.fileIdentity = fileIdentity
+    }
+
+    public func redactedForPersistence() -> Self {
+        Self(
+            fileName: fileName,
+            displayLocation: displayLocation,
+            filePath: nil,
+            allocatedBytes: allocatedBytes,
+            modifiedAt: modifiedAt,
+            isPartialDownload: isPartialDownload,
+            fileIdentity: nil
+        )
     }
 }
 
@@ -221,7 +369,7 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
             schemaVersion: schemaVersion,
             capturedAt: capturedAt,
             entries: entries.map { $0.redactedForPersistence() },
-            orphanBlobs: orphanBlobs,
+            orphanBlobs: orphanBlobs.map { $0.redactedForPersistence() },
             issues: issues,
             ollamaGraphIsComplete: ollamaGraphIsComplete,
             totalPhysicalBytes: totalPhysicalBytes
@@ -298,6 +446,8 @@ public struct LocalModelStorageInspector: Sendable {
         self.maximumManifestBytes = max(4_096, min(maximumManifestBytes, 8 * 1_048_576))
     }
 
+    public static let partialBlobMinimumInactiveSeconds: TimeInterval = 24 * 60 * 60
+
     public static func isValidOllamaModelTag(_ rawTag: String) -> Bool {
         let tag = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tag.isEmpty,
@@ -315,6 +465,87 @@ public struct LocalModelStorageInspector: Sendable {
         }
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:/-")
         return tag.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    /// Strictly validates a Hugging Face `<owner>/<repo>` repository identifier
+    /// before passing `model/<owner>/<repo>` to `hf cache rm`.
+    public static func isValidHuggingFaceRepoID(_ rawID: String) -> Bool {
+        let repoID = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard repoID == rawID,
+              repoID.count >= 3,
+              repoID.count <= 200,
+              !repoID.contains(".."),
+              !repoID.contains("//") else {
+            return false
+        }
+        let parts = repoID.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        for part in parts {
+            guard !part.isEmpty,
+                  part.count <= 100,
+                  let first = part.unicodeScalars.first,
+                  first.isASCII && CharacterSet.alphanumerics.contains(first),
+                  !part.hasSuffix(".") else {
+                return false
+            }
+            guard part.unicodeScalars.allSatisfy({ $0.isASCII && allowed.contains($0) }) else {
+                return false
+            }
+        }
+        return true
+    }
+
+    public static func huggingFaceCacheTarget(forRepoID repoID: String) -> String? {
+        guard isValidHuggingFaceRepoID(repoID) else { return nil }
+        return "model/\(repoID)"
+    }
+
+    /// Strict filename validation for Ollama interrupted download partial blobs:
+    /// `sha256-<64 lowercase hex>-partial` with an optional bounded ASCII suffix
+    /// (e.g. `-0`). Rejects paths, traversal, and completed non-partial blobs.
+    public static func isStrictOllamaPartialBlobFileName(_ fileName: String) -> Bool {
+        guard fileName.hasPrefix("sha256-"),
+              !fileName.contains("/"),
+              !fileName.contains("..") else {
+            return false
+        }
+        let afterPrefix = fileName.dropFirst("sha256-".count)
+        guard afterPrefix.count >= 64 + "-partial".count else { return false }
+        let hexPart = afterPrefix.prefix(64)
+        guard hexPart.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else {
+            return false
+        }
+        let suffix = afterPrefix.dropFirst(64)
+        guard suffix.hasPrefix("-partial") else { return false }
+        let trailing = suffix.dropFirst("-partial".count)
+        if trailing.isEmpty { return true }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        return trailing.count <= 32 && trailing.unicodeScalars.allSatisfy { $0.isASCII && allowed.contains($0) }
+    }
+
+    public static func evaluatePartialBlobEligibility(
+        _ blob: LocalModelOrphanBlob,
+        ollamaGraphIsComplete: Bool,
+        now: Date = Date()
+    ) -> OllamaPartialBlobTriageStatus {
+        guard ollamaGraphIsComplete else { return .graphIncomplete }
+        guard blob.isPartialDownload,
+              isStrictOllamaPartialBlobFileName(blob.fileName) else {
+            return .notPartialDownload
+        }
+        guard blob.filePath != nil, blob.fileIdentity != nil else {
+            return .missingIdentityOrPath
+        }
+        guard let modifiedAt = blob.modifiedAt else {
+            return .missingTimestamp
+        }
+        let elapsed = now.timeIntervalSince(modifiedAt)
+        guard elapsed >= partialBlobMinimumInactiveSeconds else {
+            let remaining = max(1, Int(ceil((partialBlobMinimumInactiveSeconds - max(0, elapsed)) / 3_600)))
+            return .tooRecent(remainingHours: remaining)
+        }
+        return .eligibleForTrash
     }
 
     public func inspect(
@@ -644,13 +875,17 @@ public struct LocalModelStorageInspector: Sendable {
         if graphComplete {
             orphans = blobsByName.compactMap { name, record in
                 guard blobReferenceCounts[name] == nil else { return nil }
-                let blobPath = blobsRoot.appendingPathComponent(name, isDirectory: false).path
+                let blobURL = blobsRoot.appendingPathComponent(name, isDirectory: false)
+                let blobPath = blobURL.path
+                let identity = try? CleanupFileIdentity.capture(at: blobURL)
                 return LocalModelOrphanBlob(
                     fileName: name,
                     displayLocation: redact(blobPath, home: home),
+                    filePath: blobPath,
                     allocatedBytes: record.allocatedBytes,
                     modifiedAt: record.modifiedAt,
-                    isPartialDownload: name.localizedCaseInsensitiveContains("partial")
+                    isPartialDownload: Self.isStrictOllamaPartialBlobFileName(name),
+                    fileIdentity: identity
                 )
             }
         } else {
@@ -748,6 +983,7 @@ public struct LocalModelStorageInspector: Sendable {
                 source: .huggingFace,
                 format: sawGGUF ? .gguf : .safetensors,
                 displayName: repoAlias,
+                huggingFaceRepoID: Self.isValidHuggingFaceRepoID(repoAlias) ? repoAlias : nil,
                 displayLocation: redact(repoURL.path, home: home),
                 locationPath: repoURL.path,
                 logicalBytes: repoBytes,

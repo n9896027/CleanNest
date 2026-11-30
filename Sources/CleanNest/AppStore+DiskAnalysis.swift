@@ -127,7 +127,7 @@ extension AppStore {
         diskScanCoverage = nil
 
         guard !diskTraversalMayRequireFullDiskAccess(target) || fullDiskAccessProbePassed else {
-            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在扫描前停止：%@ 会遍历受 macOS 保护的应用数据。请到设置页由你手动打开系统设置；访问测试通过前不会启动任何外部引擎或递归扫描。", String(describing: target.path))
+            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在扫描前停止：%@ 会遍历受 macOS 保护的应用数据。请到设置页由你手动打开系统设置；访问测试通过前不会启动递归扫描。", String(describing: target.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
             if let previousReport { diskRoot = previousReport.root }
             diskHasScanned = previousHasScanned
@@ -268,6 +268,9 @@ extension AppStore {
         case .cleanupPersonalFiles:
             let nextPhase = OperationPhase.scanning("独立服务正在检查下载、媒体与重复文件…")
             if phase != nextPhase { phase = nextPhase }
+        case .cleanupWorkspaceArtifacts:
+            let nextPhase = OperationPhase.scanning("独立服务正在检查已授权工作区的项目构建产物…")
+            if phase != nextPhase { phase = nextPhase }
         case .diskContents:
             if diskEvidenceProgress != nil { diskEvidenceProgress = nil }
             let value = DiskScanProgress(
@@ -339,7 +342,7 @@ extension AppStore {
               !diskAIPhase.isBusy else { return }
 
         guard !diskTraversalMayRequireFullDiskAccess(report.root) || fullDiskAccessProbePassed else {
-            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在 AI 深度采样前停止：%@ 会遍历受 macOS 保护的应用数据。访问测试通过前不会启动任何外部引擎或读取这些条目。", String(describing: report.root.path))
+            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在 AI 深度采样前停止：%@ 会遍历受 macOS 保护的应用数据。访问测试通过前不会启动深度采样或读取这些条目。", String(describing: report.root.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
             diskAIPhase = .idle
             return

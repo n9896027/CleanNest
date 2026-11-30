@@ -10,12 +10,22 @@ import CleanNestMutation
 @MainActor
 extension AppStore {
     func refreshAgentWorkspace() async {
-        await refreshAgentDesktopProducts()
-        guard !demoMode, !agentWorkspacePhase.isScanning else { return }
+        guard !demoMode else { return }
+        guard !agentWorkspacePhase.isScanning else {
+            await refreshAgentDesktopProducts()
+            return
+        }
         let scanID = UUID()
         agentWorkspaceScanID = scanID
         agentWorkspacePhase = .scanning
+        agentWorkspaceDetailScanningProvider = nil
         agentWorkspaceDiagnostic = CNL10n.format("正在按 %@ 个有界适配器统计文件元数据和活跃写入…", String(describing: agentRuleCatalog.providers.count))
+        await refreshAgentDesktopProducts()
+        guard agentWorkspaceScanID == scanID else { return }
+        if Task.isCancelled {
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            return
+        }
         let previous = loadAgentWorkspaceObservation()
         let home = FileManager.default.homeDirectoryForCurrentUser
         let request = AgentWorkspaceScannerRequest(
@@ -43,13 +53,20 @@ extension AppStore {
             activeAgentWorkspaceScanTask = nil
             agentWorkspaceSnapshot = result.snapshot
             selectedAgentWorkspaceCandidateIDs.removeAll(keepingCapacity: false)
-            selectedAgentWorkspaceProvider = nil
+            let requestedProvider = selection == .agentWorkspace ? consumePendingAgentWorkspaceDetailProvider() : nil
+            if requestedProvider == nil {
+                selectedAgentWorkspaceProvider = nil
+            }
             agentWorkspaceDetailScanningProvider = nil
             agentWorkspaceDiagnostic = CNL10n.format("%@ 耗时 %@ 秒。", String(describing: result.snapshot.diagnostic), String(describing: String(format: "%.1f", response.elapsedSeconds)))
             agentWorkspacePhase = .ready
             if result.snapshot.isComplete {
                 saveAgentWorkspaceObservation(result.observation)
                 saveAgentWorkspaceSummary(AgentWorkspaceSummary(snapshot: result.snapshot))
+            }
+            if let requestedProvider {
+                await openAgentWorkspaceDetail(requestedProvider)
+                return
             }
             if selection == .agentWorkspace {
                 await refreshAgentDependencyGraph()
@@ -65,6 +82,7 @@ extension AppStore {
         } catch {
             guard agentWorkspaceScanID == scanID else { return }
             activeAgentWorkspaceScanTask = nil
+            pendingAgentWorkspaceDetailProvider = nil
             let message = CNL10n.format("Agent 工作区扫描没有完成：%@", String(describing: error.localizedDescription))
             agentWorkspacePhase = .failed(message)
             agentWorkspaceDiagnostic = message
@@ -102,12 +120,55 @@ extension AppStore {
         await chooseApplication(application)
     }
 
+    /// Navigates from global surfaces (such as ⌘K Command Palette) directly to a specific
+    /// Agent detail view, coordinating cleanly with `activatePage(.agentWorkspace)` and any
+    /// in-flight overview or detail scan so the requested provider is never silently dropped.
+    func navigateToAgentWorkspaceDetail(_ provider: AgentWorkspaceProvider) {
+        agentWorkspaceState.showingNativeTools = false
+        pendingAgentWorkspaceDetailProvider = provider
+        selectedAgentWorkspaceProvider = provider
+        if selection == .agentWorkspace {
+            Task { await openAgentWorkspaceDetail(provider) }
+        } else {
+            selection = .agentWorkspace
+        }
+    }
+
+    func consumePendingAgentWorkspaceDetailProvider() -> AgentWorkspaceProvider? {
+        guard let provider = pendingAgentWorkspaceDetailProvider else { return nil }
+        pendingAgentWorkspaceDetailProvider = nil
+        return provider
+    }
+
     func openAgentWorkspaceDetail(_ provider: AgentWorkspaceProvider) async {
         selectedAgentWorkspaceProvider = provider
+        if demoMode {
+            if pendingAgentWorkspaceDetailProvider == provider {
+                pendingAgentWorkspaceDetailProvider = nil
+            }
+            return
+        }
+        if agentWorkspacePhase.isScanning {
+            if agentWorkspaceDetailScanningProvider == provider {
+                if pendingAgentWorkspaceDetailProvider == provider {
+                    pendingAgentWorkspaceDetailProvider = nil
+                }
+                return
+            }
+            pendingAgentWorkspaceDetailProvider = provider
+            if agentWorkspaceDetailScanningProvider != nil {
+                activeAgentWorkspaceScanTask?.cancel()
+            }
+            return
+        }
+        if pendingAgentWorkspaceDetailProvider == provider {
+            pendingAgentWorkspaceDetailProvider = nil
+        }
         await refreshAgentWorkspace(provider: provider)
     }
 
     func closeAgentWorkspaceDetail() {
+        pendingAgentWorkspaceDetailProvider = nil
         // 详情扫描在途时直接返回概览会让完成回调的选择器守卫提前 return，
         // 扫描态永久卡在 scanning。先取消在途扫描，让其走取消分支正常解锁。
         if agentWorkspaceDetailScanningProvider != nil {
@@ -149,12 +210,16 @@ extension AppStore {
             guard response.requestID == scanID.uuidString,
                   agentWorkspaceScanID == scanID,
                   selectedAgentWorkspaceProvider == provider else {
-                // 详情扫描完成时用户已返回概览：结果丢弃，但扫描态必须解锁，
+                // 详情扫描完成时用户已返回概览或切换到其他 Agent：结果丢弃，但扫描态必须解锁，
                 // 否则 isScanning 守卫会永久拒绝后续刷新。
                 if agentWorkspaceScanID == scanID {
                     activeAgentWorkspaceScanTask = nil
                     agentWorkspaceDetailScanningProvider = nil
                     agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+                    if selection == .agentWorkspace,
+                       let pending = consumePendingAgentWorkspaceDetailProvider() {
+                        await openAgentWorkspaceDetail(pending)
+                    }
                 }
                 return
             }
@@ -169,6 +234,12 @@ extension AppStore {
             selectedAgentWorkspaceCandidateIDs.formIntersection(Set(detail.actionCandidates.map(\.id)))
             agentWorkspaceDiagnostic = CNL10n.format("%@ 耗时 %@ 秒。", String(describing: detail.diagnostic), String(describing: String(format: "%.1f", response.elapsedSeconds)))
             agentWorkspacePhase = .ready
+            if selection == .agentWorkspace,
+               let pending = consumePendingAgentWorkspaceDetailProvider(),
+               pending != provider {
+                await openAgentWorkspaceDetail(pending)
+                return
+            }
             await refreshAgentDependencyGraph()
             scheduleAgentWorkspaceAllocatorRelief()
         } catch is CancellationError {
@@ -177,10 +248,15 @@ extension AppStore {
             agentWorkspaceDetailScanningProvider = nil
             agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
             agentWorkspaceDiagnostic = CNL10n.format("%@ 详情扫描已取消；没有发布不完整结果。", String(describing: provider.displayName))
+            if selection == .agentWorkspace,
+               let pending = consumePendingAgentWorkspaceDetailProvider() {
+                await openAgentWorkspaceDetail(pending)
+            }
         } catch {
             guard agentWorkspaceScanID == scanID else { return }
             activeAgentWorkspaceScanTask = nil
             agentWorkspaceDetailScanningProvider = nil
+            pendingAgentWorkspaceDetailProvider = nil
             let message = CNL10n.format("%@ 详情扫描没有完成：%@", String(describing: provider.displayName), String(describing: error.localizedDescription))
             agentWorkspacePhase = .failed(message)
             agentWorkspaceDiagnostic = message
@@ -244,7 +320,10 @@ extension AppStore {
 
     func importAgentRuleCatalog(from url: URL) async {
         do {
-            let catalog = try agentRuleCatalogStore.install(from: url)
+            let catalogStore = agentRuleCatalogStore
+            let catalog = try await Task.detached(priority: .userInitiated) {
+                try catalogStore.install(from: url)
+            }.value
             agentRuleCatalog = catalog
             agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
             agentRuleCatalogDiagnostic = CNL10n.format("规则 %@ 的代码签名、签名者和内容边界均已通过校验。", String(describing: catalog.revision))
@@ -510,7 +589,7 @@ extension AppStore {
                 guard result.exitCode == 0 else {
                     throw CommandRunnerError.nonZeroExit(result)
                 }
-            case .docker, .npm, .pip:
+            case .xcodeSimRuntime, .docker, .npm, .pip:
                 nativeDeveloperStorageActionTool = nil
                 return
             }

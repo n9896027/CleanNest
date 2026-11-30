@@ -11,6 +11,13 @@ import CleanNestMutation
 extension AppStore {
     func bootstrap() async {
         if demoMode { return }
+        let ruleCatalogStore = agentRuleCatalogStore
+        let loadedRuleState = await Task.detached(priority: .utility) {
+            ruleCatalogStore.load()
+        }.value
+        agentRuleCatalog = loadedRuleState.0
+        agentRuleCatalogSource = loadedRuleState.1
+        agentRuleCatalogDiagnostic = loadedRuleState.2
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
             localModelMenuBarEnabled: localModelMenuBarEnabled
@@ -71,6 +78,10 @@ extension AppStore {
                 await refreshAgentWorkspace()
             }
             guard !Task.isCancelled, selection == .agentWorkspace else { return }
+            if let requestedProvider = consumePendingAgentWorkspaceDetailProvider() {
+                await openAgentWorkspaceDetail(requestedProvider)
+            }
+            guard !Task.isCancelled, selection == .agentWorkspace else { return }
             if workloads.contains(.nativeDeveloperStorage), nativeDeveloperStorageSnapshot == nil {
                 await refreshNativeDeveloperStorage()
             }
@@ -123,6 +134,7 @@ extension AppStore {
     }
 
     func openAgentNativeTools() {
+        pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceState.selectedProvider = nil
         agentWorkspaceState.showingNativeTools = true
         selection = .agentWorkspace
@@ -140,6 +152,7 @@ extension AppStore {
         }
         switch page.lifecycleSurface {
         case .agentWorkspace:
+            pendingAgentWorkspaceDetailProvider = nil
             activeAgentWorkspaceScanTask?.cancel()
             agentWorkspaceMonitorTask?.cancel()
             agentWorkspaceMonitorTask = nil
@@ -174,7 +187,7 @@ extension AppStore {
             } catch {
                 return
             }
-            guard let self, self.selection != .status else { return }
+            guard let self, self.selection != .status, !self.isMenuBarPopoverVisible else { return }
             self.memoryProcesses.removeAll(keepingCapacity: false)
             self.memoryAnalysis = nil
             self.metricHistory.removeAll(keepingCapacity: false)
@@ -185,6 +198,9 @@ extension AppStore {
     }
 
     func systemWillSleep() {
+        isMenuBarPopoverVisible = false
+        isSystemStatusProcessTabVisible = false
+        syncLiveProcessSampling()
         systemDataState.cancel()
         automaticAppUpdateCheckTask?.cancel()
         automaticAppUpdateCheckTask = nil
@@ -197,6 +213,7 @@ extension AppStore {
         if activeCleanupScanTask != nil { cancelCleanupScan() }
         if activeDiskScanTask != nil { cancelDiskAnalysis() }
         if activeAgentWorkspaceScanTask != nil {
+            pendingAgentWorkspaceDetailProvider = nil
             agentWorkspaceScanID = UUID()
             activeAgentWorkspaceScanTask?.cancel()
             activeAgentWorkspaceScanTask = nil
@@ -321,6 +338,13 @@ extension AppStore {
     }
 
     func shutdownForTermination() {
+        QuickLookPreviewController.shared.dismiss()
+        FileThumbnailCache.shared.invalidate()
+        isMenuBarPopoverVisible = false
+        isSystemStatusProcessTabVisible = false
+        liveProcessSamplingID = UUID()
+        liveProcessSamplingTask?.cancel()
+        liveProcessSamplingTask = nil
         systemDataState.cancel()
         metricsSamplingTask?.cancel()
         metricsSamplingTask = nil
@@ -331,6 +355,7 @@ extension AppStore {
         localModelRuntimeMonitorTask?.cancel()
         localModelRuntimeMonitorTask = nil
         localModelDiscoveryIsRunning = false
+        pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceScanID = UUID()
         activeAgentWorkspaceScanTask?.cancel()
         activeAgentWorkspaceScanTask = nil

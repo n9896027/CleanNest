@@ -327,6 +327,16 @@ extension AppStore {
                     cleanupRisk: "只清理 unavailable 旧设备。"
                 ),
                 NativeDeveloperStorageEntry(
+                    tool: .xcodeSimRuntime,
+                    state: .ready,
+                    executablePath: "/usr/bin/xcrun",
+                    summary: "已发现 2 个模拟器运行时（共 15.8 GB，其中 1 个可在 Xcode 移除 · 7.9 GB）",
+                    detail: "只读审计来自 xcrun simctl runtime list -j；系统级运行时镜像由 macOS Cryptex / Xcode 管理，请前往 Xcode → 设置 → Components（旧版为 Platforms）移除。",
+                    preview: "iOS 18.2 (22C150) · 7.9 GB · Ready · 可在 Xcode 移除\niOS 17.5 (21F79) · 7.9 GB · Ready · 可在 Xcode 移除",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "模拟器运行时镜像受系统级权限保护，CleanNest 绝不执行提权删除或触碰 /Library/Developer/CoreSimulator/Images，仅提供只读审计与 Xcode 设置指引。"
+                ),
+                NativeDeveloperStorageEntry(
                     tool: .docker,
                     state: .ready,
                     executablePath: "/usr/local/bin/docker",
@@ -456,6 +466,7 @@ extension AppStore {
                 executablePath: "/Applications/oMLX.app/Contents/MacOS/oMLX",
                 physicalFootprintBytes: 7_420_000_000,
                 residentBytes: 7_180_000_000,
+                cpuPercent: 46.8,
                 ownerUserID: UInt32(getuid()),
                 startSeconds: 1_774_000_001,
                 startMicroseconds: 120_000,
@@ -471,6 +482,7 @@ extension AppStore {
                 executablePath: "/Applications/Figma.app/Contents/MacOS/Figma",
                 physicalFootprintBytes: 1_360_000_000,
                 residentBytes: 1_210_000_000,
+                cpuPercent: 14.2,
                 ownerUserID: UInt32(getuid()),
                 startSeconds: 1_774_000_101,
                 startMicroseconds: 80_000,
@@ -486,6 +498,7 @@ extension AppStore {
                 executablePath: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
                 physicalFootprintBytes: 940_000_000,
                 residentBytes: 880_000_000,
+                cpuPercent: 8.4,
                 ownerUserID: 0,
                 startSeconds: 1_773_990_000,
                 startMicroseconds: 0,
@@ -932,12 +945,17 @@ extension AppStore {
         diskReport = DiskReport(
             root: Self.startupDiskRoot,
             entries: [
-                DiskEntry(name: "Users", url: URL(fileURLWithPath: "/Users"), bytes: 247_800_000_000, isDirectory: true, traversal: limitedTraversal),
-                DiskEntry(name: "Applications", url: URL(fileURLWithPath: "/Applications"), bytes: 44_000_000_000, isDirectory: true, traversal: completeTraversal),
-                DiskEntry(name: "System", url: URL(fileURLWithPath: "/System"), bytes: 19_600_000_000, isDirectory: true, traversal: completeTraversal),
-                DiskEntry(name: "Library", url: URL(fileURLWithPath: "/Library"), bytes: 3_040_000_000, isDirectory: true, traversal: completeTraversal)
+                DiskEntry(name: "Users", url: URL(fileURLWithPath: "/Users"), bytes: 247_800_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 3), traversal: limitedTraversal),
+                DiskEntry(name: "Applications", url: URL(fileURLWithPath: "/Applications"), bytes: 44_000_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 45), traversal: completeTraversal),
+                DiskEntry(name: "System", url: URL(fileURLWithPath: "/System"), bytes: 19_600_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 140), traversal: completeTraversal),
+                DiskEntry(name: "Library", url: URL(fileURLWithPath: "/Library"), bytes: 3_040_000_000, isDirectory: true, modifiedAt: now.addingTimeInterval(-86_400 * 410), traversal: completeTraversal)
             ],
-            largeFiles: [],
+            largeFiles: [
+                DiskEntry(name: "Docker.raw", url: home.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"), bytes: 31_600_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 12)),
+                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3.8-27B-Uncensored-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
+                DiskEntry(name: "Xcode_16_Beta.xip", url: home.appendingPathComponent("Downloads/Xcode_16_Beta.xip"), bytes: 8_420_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 145)),
+                DiskEntry(name: "Archive_2024_Media.zip", url: home.appendingPathComponent("Documents/Archive_2024_Media.zip"), bytes: 3_150_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 420))
+            ],
             totalBytes: 314_440_000_000,
             totalFiles: 898_000
         )

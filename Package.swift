@@ -32,6 +32,8 @@ let package = Package(
             dependencies: ["CleanNestCore", "CleanNestMutation"],
             linkerSettings: [
                 .linkedFramework("Carbon"),
+                .linkedFramework("Quartz"),
+                .linkedFramework("QuickLookThumbnailing"),
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("Security")
             ]

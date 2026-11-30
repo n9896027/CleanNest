@@ -75,9 +75,14 @@ struct AgentRuleCatalogUpdateClient: Sendable {
         guard bundleValues.isDirectory == true, bundleValues.isSymbolicLink != true else {
             throw UpdateError.invalidArchive
         }
-        let candidate = try store.inspect(source: bundle)
+        let catalogStore = store
+        let candidate = try await Task.detached(priority: .userInitiated) {
+            try catalogStore.inspect(source: bundle)
+        }.value
         guard candidate.issuedAt >= current.issuedAt else { throw UpdateError.olderThanCurrent }
         guard candidate.revision != current.revision || candidate != current else { return nil }
-        return try store.install(from: bundle)
+        return try await Task.detached(priority: .userInitiated) {
+            try catalogStore.install(from: bundle)
+        }.value
     }
 }

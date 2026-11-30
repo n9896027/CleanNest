@@ -139,10 +139,10 @@ struct ActivityView: View {
                                     .accessibilityLabel(
                                         CNL10n.format(
                                             "%@。%@。%@。%@",
-                                            entry.title,
-                                            entry.detail,
-                                            entry.outcome.rawValue,
-                                            entry.date.formatted(date: .abbreviated, time: .shortened)
+                                            CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(entry.title)),
+                                            CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(entry.displayDetail)),
+                                            CNL10n.string(entry.outcome.rawValue),
+                                            CleanNestFormatting.relativePastTime(from: entry.date)
                                         )
                                     )
                                     .accessibilityHint("打开这条记录的完整详情")
@@ -293,7 +293,11 @@ struct ActivityView: View {
         guard let id = store.requestedActivityDetailID,
               let entry = store.activities.first(where: { $0.id == id }) else { return }
         selectedEntry = entry
-        store.requestedActivityDetailID = nil
+        DispatchQueue.main.async {
+            if store.requestedActivityDetailID == id {
+                store.requestedActivityDetailID = nil
+            }
+        }
     }
 
     private func exportActivities() {

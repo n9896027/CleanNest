@@ -328,7 +328,9 @@ public enum CleanupAIRequestBuilder {
     private static func stableKind(_ kind: CleanupKind) -> String {
         switch kind {
         case .developer: return "developer_cache"
+        case .xcodeArchive: return "xcode_archive"
         case .packageManager: return "package_manager_cache"
+        case .projectArtifact: return "project_build_artifact"
         case .logs: return "old_logs"
         case .installer: return "installer"
         case .archive: return "download_archive"

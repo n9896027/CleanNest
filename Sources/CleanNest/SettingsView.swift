@@ -273,13 +273,13 @@ struct SettingsView: View {
                             style: .success
                         )
                     }
-                    Toggle("", isOn: Binding(
+                    Toggle("启用菜单栏实时监测", isOn: Binding(
                         get: { store.menuBarConfiguration.isEnabled },
                         set: { store.setMenuBarMonitoringEnabled($0) }
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .accessibilityLabel("启用菜单栏实时监测")
+                    .accessibilityLabel(CNL10n.string("启用菜单栏实时监测"))
                 }
 
                 Divider()
@@ -412,13 +412,13 @@ struct SettingsView: View {
                             if store.launchAtLoginRequiresApproval {
                                 Button("在系统设置中允许") { store.openLoginItemsSettings() }
                             }
-                            Toggle("", isOn: Binding(
+                            Toggle("登录后常驻菜单栏", isOn: Binding(
                                 get: { store.launchAtLoginEnabled },
                                 set: { store.setLaunchAtLoginEnabled($0) }
                             ))
                             .labelsHidden()
                             .toggleStyle(.switch)
-                            .accessibilityLabel("登录后常驻菜单栏")
+                            .accessibilityLabel(CNL10n.string("登录后常驻菜单栏"))
                         }
                     }
                     Divider().padding(.leading, 43)
@@ -427,13 +427,13 @@ struct SettingsView: View {
                         title: "全局快捷键",
                         detail: store.globalHotKeyDiagnostic
                     ) {
-                        Toggle("", isOn: Binding(
+                        Toggle("启用全局快捷键", isOn: Binding(
                             get: { store.menuBarConfiguration.globalHotKeyEnabled },
                             set: { store.setMenuBarGlobalHotKeyEnabled($0) }
                         ))
                         .labelsHidden()
                         .toggleStyle(.switch)
-                        .accessibilityLabel("启用全局快捷键")
+                        .accessibilityLabel(CNL10n.string("启用全局快捷键"))
                     }
                 }
 
@@ -663,24 +663,24 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(index == 0)
-                    .accessibilityLabel("向前移动" + metric.displayName)
+                    .accessibilityLabel(CNL10n.format("向前移动 %@", metric.displayName))
                     Button { store.moveMenuBarMetric(metric, by: 1) } label: {
                         Image(systemName: "chevron.down")
                     }
                     .buttonStyle(.plain)
                     .disabled(index >= store.menuBarConfiguration.metrics.count - 1)
-                    .accessibilityLabel("向后移动" + metric.displayName)
+                    .accessibilityLabel(CNL10n.format("向后移动 %@", metric.displayName))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                Toggle("", isOn: Binding(
+                Toggle(CNL10n.format("在菜单栏显示 %@", metric.displayName), isOn: Binding(
                     get: { preference.isEnabled },
                     set: { store.setMenuBarMetricEnabled($0, metric: metric) }
                 ))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .accessibilityLabel("在菜单栏显示" + metric.displayName)
+                .accessibilityLabel(CNL10n.format("在菜单栏显示 %@", metric.displayName))
             }
 
             Text(menuBarMetricAvailability(metric))
@@ -774,7 +774,7 @@ struct SettingsView: View {
             return "系统设置已由你手动打开；打开成功不等于已授权。确实离开并返回 CleanNest 后只会重新测试一次。"
         }
         if store.fullDiskAccessProbeIsRunning {
-            return "CleanNest 正在由自身做一次轻量访问测试，不会启动任何外部引擎或递归扫描。"
+            return "CleanNest 正在由自身做一次轻量访问测试，不会启动递归扫描。"
         }
         switch store.fullDiskAccessProbeResult {
         case .accessible:
@@ -847,7 +847,7 @@ struct SettingsView: View {
                             style: .success
                         )
                     }
-                    Toggle("", isOn: Binding(
+                    Toggle("启用本机 AI 分析", isOn: Binding(
                         get: { store.localAIEnabled },
                         set: { store.setLocalAIEnabled($0) }
                     ))
@@ -1330,12 +1330,13 @@ struct SettingsView: View {
                     title: "开发者模式",
                     detail: "扫描 Xcode、Homebrew、npm、pip、Playwright、Cargo 与 CocoaPods 的可再生成缓存。"
                 ) {
-                    Toggle("", isOn: Binding(
+                    Toggle("开发者模式", isOn: Binding(
                         get: { store.developerMode },
                         set: { store.setDeveloperMode($0) }
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .accessibilityLabel(CNL10n.string("开发者模式"))
                 }
                 Divider().padding(.leading, 43)
                 settingsRow(
@@ -1343,7 +1344,10 @@ struct SettingsView: View {
                     title: "应用缓存",
                     detail: "默认关闭；开启后只展示，不会自动勾选。"
                 ) {
-                    Toggle("", isOn: $store.includeApplicationCaches).labelsHidden().toggleStyle(.switch)
+                    Toggle("应用缓存", isOn: $store.includeApplicationCaches)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(CNL10n.string("应用缓存"))
                 }
                 Divider().padding(.leading, 43)
                 settingsRow(
@@ -1414,13 +1418,13 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Toggle("", isOn: Binding(
+                    Toggle("自动检查更新", isOn: Binding(
                         get: { store.automaticallyChecksForUpdates },
                         set: { store.setAutomaticallyChecksForUpdates($0) }
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .accessibilityLabel("自动检查更新")
+                    .accessibilityLabel(CNL10n.string("自动检查更新"))
                 }
 
                 Divider()

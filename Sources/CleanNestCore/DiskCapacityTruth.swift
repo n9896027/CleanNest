@@ -1,5 +1,33 @@
 import Foundation
 
+public struct DiskPurgeableCapacityDisclosure: Equatable, Sendable {
+    public let availableBytes: Int64
+    public let importantUsageBytes: Int64
+    public let purgeableDeltaBytes: Int64
+    public let formattedDelta: String
+    public let formattedImportantUsage: String
+    public let hasSignificantPurgeableDelta: Bool
+    public let disclaimer: String
+
+    public init(
+        availableBytes: Int64,
+        importantUsageBytes: Int64,
+        purgeableDeltaBytes: Int64,
+        formattedDelta: String,
+        formattedImportantUsage: String,
+        hasSignificantPurgeableDelta: Bool,
+        disclaimer: String
+    ) {
+        self.availableBytes = availableBytes
+        self.importantUsageBytes = importantUsageBytes
+        self.purgeableDeltaBytes = purgeableDeltaBytes
+        self.formattedDelta = formattedDelta
+        self.formattedImportantUsage = formattedImportantUsage
+        self.hasSignificantPurgeableDelta = hasSignificantPurgeableDelta
+        self.disclaimer = disclaimer
+    }
+}
+
 public struct DiskVolumeSnapshot: Codable, Equatable, Sendable {
     public let selectedRoot: URL
     public let volumeRoot: URL
@@ -36,6 +64,20 @@ public struct DiskVolumeSnapshot: Codable, Equatable, Sendable {
     public var reclaimableCapacityBytes: Int64? {
         guard let availableForImportantUsageBytes else { return nil }
         return max(0, availableForImportantUsageBytes - availableBytes)
+    }
+
+    public var purgeableDisclosure: DiskPurgeableCapacityDisclosure? {
+        guard let important = availableForImportantUsageBytes else { return nil }
+        let delta = max(0, important - availableBytes)
+        return DiskPurgeableCapacityDisclosure(
+            availableBytes: availableBytes,
+            importantUsageBytes: important,
+            purgeableDeltaBytes: delta,
+            formattedDelta: CleanNestFormatting.bytes(delta),
+            formattedImportantUsage: CleanNestFormatting.bytes(important),
+            hasSignificantPurgeableDelta: delta >= 1_000_000,
+            disclaimer: "系统另估可回收，不保证立即释放"
+        )
     }
 
     public static func capture(for selectedRoot: URL) -> DiskVolumeSnapshot? {

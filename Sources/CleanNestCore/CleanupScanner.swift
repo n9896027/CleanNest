@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct CleanupRuleScanResult: Sendable {
@@ -32,12 +33,216 @@ public struct CleanupScanner: Sendable {
         let recommended: Bool
         let detail: String
         let maximumChildren: Int
+        let checksNestedLatestModificationDate: Bool
+
+        init(
+            name: String,
+            root: URL,
+            kind: CleanupKind,
+            minimumAgeDays: Int,
+            allowedExtensions: Set<String>?,
+            recommended: Bool,
+            detail: String,
+            maximumChildren: Int,
+            checksNestedLatestModificationDate: Bool = false
+        ) {
+            self.name = name
+            self.root = root
+            self.kind = kind
+            self.minimumAgeDays = minimumAgeDays
+            self.allowedExtensions = allowedExtensions
+            self.recommended = recommended
+            self.detail = detail
+            self.maximumChildren = maximumChildren
+            self.checksNestedLatestModificationDate = checksNestedLatestModificationDate
+        }
     }
 
     public let homeDirectory: URL
 
     public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.homeDirectory = homeDirectory.standardizedFileURL
+    }
+
+    public var xcodeArchivesRoot: URL {
+        homeDirectory
+            .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
+            .standardizedFileURL
+    }
+
+    public func ruleRoots(includeApplicationCaches: Bool = true) -> [URL] {
+        Self.makeRules(
+            homeDirectory: homeDirectory,
+            includeApplicationCaches: includeApplicationCaches
+        ).map { $0.root.standardizedFileURL } + [xcodeArchivesRoot]
+    }
+
+    private static func makeRules(
+        homeDirectory: URL,
+        includeApplicationCaches: Bool
+    ) -> [Rule] {
+        var rules = [
+            Rule(
+                name: "Xcode DerivedData",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 7,
+                allowedExtensions: nil,
+                recommended: true,
+                detail: "Xcode 会在需要时重新生成",
+                maximumChildren: 250
+            ),
+            Rule(
+                name: "Xcode iOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/iOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "iOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Xcode watchOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/watchOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "watchOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Xcode tvOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/tvOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "tvOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Homebrew 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 7,
+                allowedExtensions: nil,
+                recommended: true,
+                detail: "Homebrew 下载缓存，可重新获取",
+                maximumChildren: 250
+            ),
+            Rule(
+                name: "SwiftPM 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/org.swift.swiftpm", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Swift Package Manager 下载与镜像缓存，不含项目源码；下次解析依赖时可重新下载",
+                maximumChildren: 150,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "npm 缓存",
+                root: homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: Self.npmCacheDetail,
+                maximumChildren: 100,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "Bun 缓存",
+                root: homeDirectory.appendingPathComponent(".bun/install/cache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Bun 包管理器全局安装缓存，不含项目源码；下次安装依赖时可重新下载",
+                maximumChildren: 250,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "Yarn 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/Yarn", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Yarn 包管理器下载缓存，不含项目源码；下次安装依赖时可重新下载",
+                maximumChildren: 250,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "pip 缓存",
+                root: homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "pip 下载缓存，清理后可能重新下载",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Playwright 浏览器缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/ms-playwright", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Playwright 下载的测试浏览器副本；活跃浏览器会被占用预检保护，后续需要时可重新下载",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Cargo 下载缓存",
+                root: homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Rust Cargo 下载的 crate 压缩包缓存，不含项目源码；后续构建需要时会重新下载",
+                maximumChildren: 150
+            ),
+            Rule(
+                name: "CocoaPods 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/CocoaPods", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "CocoaPods 下载缓存，清理后首次安装依赖可能重新下载",
+                maximumChildren: 150
+            ),
+            Rule(
+                name: "应用日志",
+                root: homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
+                kind: .logs,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "应用或服务日志 · 用于运行记录与故障排查",
+                maximumChildren: 250
+            )
+        ]
+
+        if includeApplicationCaches {
+            rules.append(
+                Rule(
+                    name: "应用缓存",
+                    root: homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true),
+                    kind: .appCache,
+                    minimumAgeDays: 30,
+                    allowedExtensions: nil,
+                    recommended: false,
+                    detail: "应用缓存；运行中的 App 可能立即重建",
+                    maximumChildren: 350
+                )
+            )
+        }
+        return rules
     }
 
     public func scan(includeApplicationCaches: Bool = false) async -> [CleanupCandidate] {
@@ -51,103 +256,10 @@ public struct CleanupScanner: Sendable {
         let worker = Task.detached(priority: .userInitiated) {
             let now = Date()
             let day: TimeInterval = 86_400
-            var rules = [
-                Rule(
-                    name: "Xcode DerivedData",
-                    root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true),
-                    kind: .developer,
-                    minimumAgeDays: 7,
-                    allowedExtensions: nil,
-                    recommended: true,
-                    detail: "Xcode 会在需要时重新生成",
-                    maximumChildren: 250
-                ),
-                Rule(
-                    name: "Homebrew 缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 7,
-                    allowedExtensions: nil,
-                    recommended: true,
-                    detail: "Homebrew 下载缓存，可重新获取",
-                    maximumChildren: 250
-                ),
-                Rule(
-                    name: "npm 缓存",
-                    root: homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: Self.npmCacheDetail,
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "pip 缓存",
-                    root: homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "pip 下载缓存，清理后可能重新下载",
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "Playwright 浏览器缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/ms-playwright", isDirectory: true),
-                    kind: .developer,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "Playwright 下载的测试浏览器副本；活跃浏览器会被占用预检保护，后续需要时可重新下载",
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "Cargo 下载缓存",
-                    root: homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "Rust Cargo 下载的 crate 压缩包缓存，不含项目源码；后续构建需要时会重新下载",
-                    maximumChildren: 150
-                ),
-                Rule(
-                    name: "CocoaPods 缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/CocoaPods", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "CocoaPods 下载缓存，清理后首次安装依赖可能重新下载",
-                    maximumChildren: 150
-                ),
-                Rule(
-                    name: "应用日志",
-                    root: homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
-                    kind: .logs,
-                    minimumAgeDays: 30,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "应用或服务日志 · 用于运行记录与故障排查",
-                    maximumChildren: 250
-                )
-            ]
-
-            if includeApplicationCaches {
-                rules.append(
-                    Rule(
-                        name: "应用缓存",
-                        root: homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true),
-                        kind: .appCache,
-                        minimumAgeDays: 30,
-                        allowedExtensions: nil,
-                        recommended: false,
-                        detail: "应用缓存；运行中的 App 可能立即重建",
-                        maximumChildren: 350
-                    )
-                )
-            }
+            let rules = Self.makeRules(
+                homeDirectory: homeDirectory,
+                includeApplicationCaches: includeApplicationCaches
+            )
 
             var candidates: [CleanupCandidate] = []
             let roots = rules.map {
@@ -221,15 +333,16 @@ public struct CleanupScanner: Sendable {
                     // 修改时间缺失时失败关闭：无法确认年龄的文件不进入候选。
                     guard let modified else { continue }
                     let isNpmContentCache = child.path.hasSuffix("/.npm/_cacache/content-v2")
+                    let inspectNestedMtime = isNpmContentCache || rule.checksNestedLatestModificationDate
                     let metrics = FileTree.metrics(
                         of: child,
-                        includeLatestModificationDate: isNpmContentCache
+                        includeLatestModificationDate: inspectNestedMtime
                     )
                     guard metrics.allocatedBytes > 0 else { continue }
                     // Age gate and displayed date must use the same clock:
-                    // npm's content-v2 directory mtime can be months old while
-                    // its files were written yesterday. Use the newest child.
-                    let effectiveModified = isNpmContentCache
+                    // nested cache directories can have an old parent mtime while
+                    // child files were written recently. Use the newest child.
+                    let effectiveModified = inspectNestedMtime
                         ? (metrics.latestModificationDate ?? modified)
                         : modified
                     guard now.timeIntervalSince(effectiveModified) >= Double(rule.minimumAgeDays) * day else {
@@ -252,6 +365,38 @@ public struct CleanupScanner: Sendable {
                 }
             }
 
+            // Structured manual-review scan for ~/Library/Developer/Xcode/Archives (.xcarchive).
+            let archivesRoot = homeDirectory
+                .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
+                .standardizedFileURL
+            let archivesEvidence = CleanupScanRootEvidence(
+                name: "Xcode 发布归档",
+                url: archivesRoot,
+                homeDirectory: homeDirectory
+            )
+            let allRoots = roots + [archivesEvidence]
+            switch archivesEvidence.status {
+            case .checked:
+                let archiveScan = Self.scanXcodeArchives(
+                    root: archivesRoot,
+                    recordIssue: recordIssue
+                )
+                candidates.append(contentsOf: archiveScan.candidates)
+                examinedItemCount += archiveScan.examinedCount
+                skippedSymbolicLinks += archiveScan.skippedSymbolicLinks
+                skippedPackages += archiveScan.skippedPackages
+                skippedUnreadableItems += archiveScan.skippedUnreadableItems
+                if archiveScan.reachedLimit { reachedFileLimit = true }
+            case .unsafe:
+                skippedUnsafeRoots += 1
+                recordIssue(archivesRoot, .unsafeRoot)
+            case .unreadable:
+                skippedUnreadableItems += 1
+                recordIssue(archivesRoot, .unreadable)
+            case .missing:
+                break
+            }
+
             var seenPaths = Set<String>()
             let uniqueCandidates = candidates.filter {
                 seenPaths.insert($0.url.standardizedFileURL.path).inserted
@@ -271,7 +416,7 @@ public struct CleanupScanner: Sendable {
                     skippedUnsafeRootCount: skippedUnsafeRoots,
                     reachedFileLimit: reachedFileLimit
                 ),
-                roots: roots,
+                roots: allRoots,
                 issues: issues
             )
         }
@@ -280,6 +425,197 @@ public struct CleanupScanner: Sendable {
         } onCancel: {
             worker.cancel()
         }
+    }
+
+    private struct XcodeArchiveScanOutput {
+        let candidates: [CleanupCandidate]
+        let examinedCount: Int
+        let skippedSymbolicLinks: Int
+        let skippedPackages: Int
+        let skippedUnreadableItems: Int
+        let reachedLimit: Bool
+    }
+
+    private static func scanXcodeArchives(
+        root: URL,
+        maximumArchives: Int = 200,
+        recordIssue: (URL, CleanupScanSkipReason) -> Void
+    ) -> XcodeArchiveScanOutput {
+        var candidates: [CleanupCandidate] = []
+        var examinedCount = 0
+        var skippedSymbolicLinks = 0
+        var skippedPackages = 0
+        var skippedUnreadableItems = 0
+        var reachedLimit = false
+
+        func inspectArchiveBundle(_ archiveURL: URL) {
+            guard !Task.isCancelled else { return }
+            guard candidates.count < maximumArchives else {
+                reachedLimit = true
+                recordIssue(root, .fileLimit)
+                return
+            }
+            var info = stat()
+            guard archiveURL.path.withCString({ lstat($0, &info) }) == 0 else {
+                skippedUnreadableItems += 1
+                recordIssue(archiveURL, .unreadable)
+                return
+            }
+            let fileType = info.st_mode & S_IFMT
+            if fileType == S_IFLNK {
+                skippedSymbolicLinks += 1
+                recordIssue(archiveURL, .symbolicLink)
+                return
+            }
+            guard fileType == S_IFDIR,
+                  archiveURL.pathExtension.lowercased() == "xcarchive" else {
+                return
+            }
+            let metrics = FileTree.metrics(
+                of: archiveURL,
+                skipPackages: false,
+                includeLatestModificationDate: false,
+                maximumEntries: 100_000,
+                stayOnFileSystem: true
+            )
+            guard metrics.allocatedBytes > 0,
+                  let identity = try? CleanupFileIdentity.captureDirectory(at: archiveURL) else {
+                return
+            }
+            let evidence = parseXcodeArchiveMetadata(at: archiveURL)
+            let versionPart = evidence.formattedVersion.map { "v\($0)" } ?? "版本未知"
+            let dsymPart = evidence.containsDSYMs
+                ? "含 dSYM 调试符号 · 删除将影响该版本崩溃符号化"
+                : "包含发布归档产物 · 删除前请确认崩溃符号化需求"
+            let displayName = evidence.formattedVersion.map { "\(evidence.appName) \($0)" } ?? evidence.appName
+            candidates.append(
+                CleanupCandidate(
+                    name: displayName,
+                    url: archiveURL.standardizedFileURL,
+                    kind: .xcodeArchive,
+                    allocatedBytes: metrics.allocatedBytes,
+                    modifiedAt: evidence.creationDate ?? identity.modifiedAt,
+                    isRecommended: false,
+                    detail: "\(versionPart) · \(dsymPart)",
+                    fileIdentity: identity,
+                    xcodeArchiveEvidence: evidence
+                )
+            )
+        }
+
+        let topChildren = FileTree.directChildren(of: root)
+        for child in topChildren.prefix(250) {
+            guard !Task.isCancelled else { break }
+            examinedCount += 1
+            var info = stat()
+            guard child.path.withCString({ lstat($0, &info) }) == 0 else {
+                skippedUnreadableItems += 1
+                recordIssue(child, .unreadable)
+                continue
+            }
+            let fileType = info.st_mode & S_IFMT
+            if fileType == S_IFLNK {
+                skippedSymbolicLinks += 1
+                recordIssue(child, .symbolicLink)
+                continue
+            }
+            guard fileType == S_IFDIR else { continue }
+            if child.pathExtension.lowercased() == "xcarchive" {
+                inspectArchiveBundle(child)
+                continue
+            }
+            if (try? child.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                skippedPackages += 1
+                recordIssue(child, .packageBoundary)
+                continue
+            }
+            // Typical Xcode layout: ~/Library/Developer/Xcode/Archives/YYYY-MM-DD/*.xcarchive
+            let nested = FileTree.directChildren(of: child)
+            for item in nested.prefix(100) {
+                guard !Task.isCancelled else { break }
+                examinedCount += 1
+                if item.pathExtension.lowercased() == "xcarchive" {
+                    inspectArchiveBundle(item)
+                } else {
+                    var nestedInfo = stat()
+                    if item.path.withCString({ lstat($0, &nestedInfo) }) == 0,
+                       (nestedInfo.st_mode & S_IFMT) == S_IFLNK {
+                        skippedSymbolicLinks += 1
+                        recordIssue(item, .symbolicLink)
+                    }
+                }
+            }
+        }
+        if topChildren.count > 250 {
+            reachedLimit = true
+            recordIssue(root, .fileLimit)
+        }
+
+        return XcodeArchiveScanOutput(
+            candidates: candidates,
+            examinedCount: examinedCount,
+            skippedSymbolicLinks: skippedSymbolicLinks,
+            skippedPackages: skippedPackages,
+            skippedUnreadableItems: skippedUnreadableItems,
+            reachedLimit: reachedLimit
+        )
+    }
+
+    /// Parses structured metadata from an Xcode `.xcarchive` bundle's `Info.plist`
+    /// and checks whether `dSYMs/` contains `.dSYM` bundles. Rejects symlinked plists.
+    public static func parseXcodeArchiveMetadata(at archiveURL: URL) -> XcodeArchiveEvidence {
+        let fallbackName = archiveURL.deletingPathExtension().lastPathComponent
+        let plistURL = archiveURL.appendingPathComponent("Info.plist", isDirectory: false)
+        var plistDict: [String: Any]?
+        var plistInfo = stat()
+        if plistURL.path.withCString({ lstat($0, &plistInfo) }) == 0,
+           (plistInfo.st_mode & S_IFMT) == S_IFREG,
+           plistInfo.st_size <= 2 * 1_024 * 1_024,
+           let data = try? Data(contentsOf: plistURL, options: [.mappedIfSafe]),
+           let parsed = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
+            plistDict = parsed
+        }
+
+        let appProps = plistDict?["ApplicationProperties"] as? [String: Any]
+        let nameFromPlist = (plistDict?["Name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let schemeName = (plistDict?["SchemeName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let appPathName: String? = (appProps?["ApplicationPath"] as? String).map {
+            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
+        }
+        let appName = [nameFromPlist, appPathName, schemeName, fallbackName]
+            .compactMap { $0 }
+            .first { !$0.isEmpty } ?? fallbackName
+
+        let shortVersion = (appProps?["CFBundleShortVersionString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let buildVersion = (appProps?["CFBundleVersion"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundleIdentifier = (appProps?["CFBundleIdentifier"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let creationDate = (plistDict?["CreationDate"] as? Date)
+            ?? (try? archiveURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+
+        let dsymsURL = archiveURL.appendingPathComponent("dSYMs", isDirectory: true)
+        var dsymsInfo = stat()
+        let containsDSYMs: Bool
+        if dsymsURL.path.withCString({ lstat($0, &dsymsInfo) }) == 0,
+           (dsymsInfo.st_mode & S_IFMT) == S_IFDIR {
+            containsDSYMs = FileTree.directChildren(of: dsymsURL).contains {
+                $0.pathExtension.lowercased() == "dsym"
+            }
+        } else {
+            containsDSYMs = false
+        }
+
+        return XcodeArchiveEvidence(
+            appName: appName,
+            bundleIdentifier: bundleIdentifier?.isEmpty == true ? nil : bundleIdentifier,
+            shortVersion: shortVersion?.isEmpty == true ? nil : shortVersion,
+            buildVersion: buildVersion?.isEmpty == true ? nil : buildVersion,
+            schemeName: schemeName?.isEmpty == true ? nil : schemeName,
+            creationDate: creationDate,
+            containsDSYMs: containsDSYMs
+        )
     }
 
     private static let compoundArchiveSuffixes = [
@@ -295,5 +631,480 @@ public struct CleanupScanner: Sendable {
         }
         let stripped = url.deletingPathExtension().lastPathComponent
         return stripped.isEmpty ? raw : stripped
+    }
+}
+
+public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
+    public static let defaultMinimumInactiveDays = 14
+    public static let supportedInactiveDayOptions = [7, 14, 30, 60, 90]
+
+    public let minimumInactiveDays: Int
+    public let maximumDepth: Int
+    public let maximumVisitedDirectories: Int
+    public let maximumSourceEntriesPerProject: Int
+    public let maximumArtifactEntries: Int
+
+    public init(
+        minimumInactiveDays: Int = Self.defaultMinimumInactiveDays,
+        maximumDepth: Int = 5,
+        maximumVisitedDirectories: Int = 4_000,
+        maximumSourceEntriesPerProject: Int = 500,
+        maximumArtifactEntries: Int = 250_000
+    ) {
+        self.minimumInactiveDays = max(0, min(minimumInactiveDays, 365))
+        self.maximumDepth = max(1, min(maximumDepth, 8))
+        self.maximumVisitedDirectories = max(10, min(maximumVisitedDirectories, 20_000))
+        self.maximumSourceEntriesPerProject = max(20, min(maximumSourceEntriesPerProject, 5_000))
+        self.maximumArtifactEntries = max(1_000, min(maximumArtifactEntries, 500_000))
+    }
+}
+
+/// Opt-in scanner for manifest-anchored stale project and agent-worktree build
+/// artifact directories. Never traverses Home unsolicited; only scans explicit
+/// user-authorized workspace roots with strict depth/entry bounds, read-only
+/// git status badging, symlink rejection, and active open-file filtering.
+public struct ProjectArtifactScanner: Sendable {
+    public typealias OpenFileProbe = @Sendable () async -> AgentWorkspaceOpenFileProbe.Result
+    public typealias GitStatusProbe = @Sendable (URL) async -> ProjectGitWorktreeStatus
+
+    private static let skippedTraversalDirectoryNames: Set<String> = [
+        ".git", ".hg", ".svn", ".Trash", ".Spotlight-V100",
+        ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100"
+    ]
+
+    public let homeDirectory: URL
+    public let workspaceRoots: [URL]
+    public let configuration: ProjectArtifactScanConfiguration
+    private let openFileProbe: OpenFileProbe
+    private let gitStatusProbe: GitStatusProbe
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        workspaceRoots: [URL],
+        configuration: ProjectArtifactScanConfiguration = ProjectArtifactScanConfiguration(),
+        openFileProbe: @escaping OpenFileProbe = { await AgentWorkspaceOpenFileProbe().capture() },
+        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) }
+    ) {
+        self.homeDirectory = homeDirectory.standardizedFileURL
+        self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
+        self.configuration = configuration
+        self.openFileProbe = openFileProbe
+        self.gitStatusProbe = gitStatusProbe
+    }
+
+    public func scanWithEvidence(now: Date = Date()) async -> CleanupRuleScanResult {
+        guard !workspaceRoots.isEmpty else {
+            return CleanupRuleScanResult(
+                candidates: [],
+                insights: .empty,
+                roots: [],
+                issues: []
+            )
+        }
+
+        let homeDirectory = self.homeDirectory
+        let requestedRoots = self.workspaceRoots
+        let configuration = self.configuration
+        let openFileProbe = self.openFileProbe
+        let gitStatusProbe = self.gitStatusProbe
+
+        let worker = Task.detached(priority: .userInitiated) {
+            var seenRootPaths = Set<String>()
+            let uniqueRoots = requestedRoots.filter {
+                seenRootPaths.insert($0.standardizedFileURL.path).inserted
+            }
+
+            var rootEvidences: [CleanupScanRootEvidence] = []
+            var validRoots: [URL] = []
+            var skippedUnsafeRoots = 0
+            var skippedSymbolicLinks = 0
+            var skippedPackages = 0
+            var skippedUnreadableItems = 0
+            var skippedDepthLimits = 0
+            var reachedFileLimit = false
+            var examinedDirectoryCount = 0
+            var issues: [CleanupScanIssue] = []
+
+            func recordIssue(_ url: URL, _ reason: CleanupScanSkipReason) {
+                guard issues.count < CleanupScanIssue.maximumPerScanner else { return }
+                issues.append(CleanupScanIssue(url: url, reason: reason))
+            }
+
+            for root in uniqueRoots {
+                let displayName = root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent
+                let pathHint = Self.redactedPath(root, homeDirectory: homeDirectory)
+                let rawStatus = CleanupScanRootInspector.status(of: root)
+                if rawStatus == .missing {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .missing))
+                    continue
+                }
+                if rawStatus == .unreadable {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .unreadable))
+                    skippedUnreadableItems += 1
+                    recordIssue(root, .unreadable)
+                    continue
+                }
+                guard rawStatus == .checked,
+                      SafePathPolicy.isAllowedWorkspaceRoot(root, homeDirectory: homeDirectory) else {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .unsafe))
+                    skippedUnsafeRoots += 1
+                    recordIssue(root, .unsafeRoot)
+                    continue
+                }
+                rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .checked))
+                validRoots.append(root)
+            }
+
+            guard !validRoots.isEmpty else {
+                return CleanupRuleScanResult(
+                    candidates: [],
+                    insights: CleanupScanInsights(
+                        examinedFileCount: examinedDirectoryCount,
+                        skippedSymbolicLinkCount: skippedSymbolicLinks,
+                        skippedPackageCount: skippedPackages,
+                        skippedUnreadableItemCount: skippedUnreadableItems,
+                        skippedDepthLimitCount: skippedDepthLimits,
+                        skippedUnsafeRootCount: skippedUnsafeRoots,
+                        reachedFileLimit: reachedFileLimit
+                    ),
+                    roots: rootEvidences,
+                    issues: issues
+                )
+            }
+
+            let openFileSnapshot = await openFileProbe()
+            let activityIndex = openFileSnapshot.succeeded
+                ? CleanupActivityPreflight.Index(snapshot: openFileSnapshot)
+                : nil
+
+            let day: TimeInterval = 86_400
+            let policy = SafePathPolicy(
+                homeDirectory: homeDirectory,
+                optedInWorkspaceRoots: validRoots
+            )
+            var candidates: [CleanupCandidate] = []
+            var gitStatusCache: [String: ProjectGitWorktreeStatus] = [:]
+            var visitedDirectoriesTotal = 0
+
+            rootLoop: for workspaceRoot in validRoots {
+                guard !Task.isCancelled else { break rootLoop }
+                var queue: [(url: URL, depth: Int)] = [(workspaceRoot, 0)]
+                var cursor = 0
+
+                while cursor < queue.count {
+                    guard !Task.isCancelled else { break rootLoop }
+                    if visitedDirectoriesTotal >= configuration.maximumVisitedDirectories {
+                        reachedFileLimit = true
+                        recordIssue(workspaceRoot, .fileLimit)
+                        break rootLoop
+                    }
+
+                    let current = queue[cursor]
+                    cursor += 1
+                    visitedDirectoriesTotal += 1
+                    examinedDirectoryCount += 1
+
+                    let childrenResult = FileTree.directChildrenResult(of: current.url, includingHidden: true)
+                    if childrenResult.readErrorCount > 0 {
+                        skippedUnreadableItems += childrenResult.readErrorCount
+                        recordIssue(current.url, .unreadable)
+                    }
+
+                    var regularFiles = Set<String>()
+                    var subdirectories: [(name: String, url: URL)] = []
+
+                    for child in childrenResult.children {
+                        var info = stat()
+                        guard child.path.withCString({ lstat($0, &info) }) == 0 else {
+                            skippedUnreadableItems += 1
+                            recordIssue(child, .unreadable)
+                            continue
+                        }
+                        let fileType = info.st_mode & S_IFMT
+                        if fileType == S_IFLNK {
+                            skippedSymbolicLinks += 1
+                            recordIssue(child, .symbolicLink)
+                            continue
+                        }
+                        if fileType == S_IFREG {
+                            regularFiles.insert(child.lastPathComponent)
+                            continue
+                        }
+                        guard fileType == S_IFDIR else { continue }
+                        if (try? child.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                            skippedPackages += 1
+                            recordIssue(child, .packageBoundary)
+                            continue
+                        }
+                        subdirectories.append((child.lastPathComponent, child))
+                    }
+
+                    let subdirByName = Dictionary(
+                        subdirectories.map { ($0.name, $0.url) },
+                        uniquingKeysWith: { first, _ in first }
+                    )
+
+                    var matchedRules: [(rule: ProjectArtifactManifestRule, artifactURL: URL, manifestFilename: String)] = []
+                    for rule in ProjectArtifactManifestRule.allRules {
+                        guard let artifactURL = subdirByName[rule.artifactDirectoryName],
+                              let manifestFilename = rule.manifestRequirement.matchingFilename(in: regularFiles) else {
+                            continue
+                        }
+                        matchedRules.append((rule, artifactURL, manifestFilename))
+                    }
+
+                    if !matchedRules.isEmpty {
+                        let newestSourceDate = Self.newestSourceModificationDate(
+                            in: current.url,
+                            maximumEntries: configuration.maximumSourceEntriesPerProject
+                        )
+                        if let newestSourceDate {
+                            let elapsed = now.timeIntervalSince(newestSourceDate)
+                            if elapsed >= Double(configuration.minimumInactiveDays) * day {
+                                let inactiveDays = max(0, Int(elapsed / day))
+                                let gitInfo = Self.locateGitRepository(
+                                    for: current.url,
+                                    boundedBy: workspaceRoot
+                                )
+                                let gitStatus: ProjectGitWorktreeStatus
+                                if let repoRoot = gitInfo.repoRoot {
+                                    if let cached = gitStatusCache[repoRoot.path] {
+                                        gitStatus = cached
+                                    } else {
+                                        let probed = await gitStatusProbe(repoRoot)
+                                        gitStatusCache[repoRoot.path] = probed
+                                        gitStatus = probed
+                                    }
+                                } else {
+                                    gitStatus = .notGitRepository
+                                }
+
+                                let projectName = current.url.lastPathComponent.isEmpty
+                                    ? current.url.path
+                                    : current.url.lastPathComponent
+
+                                for match in matchedRules {
+                                    guard !Task.isCancelled else { break rootLoop }
+                                    guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
+                                        continue
+                                    }
+                                    if let activityIndex {
+                                        let canonicalArtifact = match.artifactURL.resolvingSymlinksInPath().standardizedFileURL
+                                        if (try? activityIndex.validate(target: match.artifactURL)) == nil
+                                            || (try? activityIndex.validate(target: canonicalArtifact)) == nil {
+                                            continue
+                                        }
+                                    }
+                                    let metrics = FileTree.metrics(
+                                        of: match.artifactURL,
+                                        skipPackages: false,
+                                        includeLatestModificationDate: false,
+                                        maximumEntries: configuration.maximumArtifactEntries,
+                                        stayOnFileSystem: true
+                                    )
+                                    guard metrics.allocatedBytes > 0,
+                                          let identity = try? CleanupFileIdentity.captureDirectory(at: match.artifactURL) else {
+                                        continue
+                                    }
+                                    let evidence = ProjectArtifactEvidence(
+                                        workspaceRoot: workspaceRoot,
+                                        projectRoot: current.url,
+                                        projectName: projectName,
+                                        ecosystem: match.rule.ecosystem,
+                                        manifestFilename: match.manifestFilename,
+                                        artifactDirectoryName: match.rule.artifactDirectoryName,
+                                        newestSourceModifiedAt: newestSourceDate,
+                                        inactiveDays: inactiveDays,
+                                        gitStatus: gitStatus,
+                                        isGitWorktree: gitInfo.isWorktree
+                                    )
+                                    var detailParts = [
+                                        "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
+                                        "源码 \(inactiveDays) 天未变动"
+                                    ]
+                                    if gitInfo.isWorktree {
+                                        detailParts.append("Git Worktree")
+                                    }
+                                    if gitStatus == .dirty {
+                                        detailParts.append("Git 有未提交更改")
+                                    }
+                                    candidates.append(
+                                        CleanupCandidate(
+                                            name: "\(projectName) · \(match.rule.artifactDirectoryName)",
+                                            url: match.artifactURL,
+                                            kind: .projectArtifact,
+                                            allocatedBytes: metrics.allocatedBytes,
+                                            modifiedAt: newestSourceDate,
+                                            isRecommended: false,
+                                            detail: detailParts.joined(separator: " · "),
+                                            fileIdentity: identity,
+                                            projectArtifactEvidence: evidence
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Descend into non-artifact, non-VCS subdirectories within depth budget.
+                    let nextDepth = current.depth + 1
+                    for sub in subdirectories {
+                        if Self.skippedTraversalDirectoryNames.contains(sub.name)
+                            || ProjectArtifactManifestRule.artifactDirectoryNames.contains(sub.name) {
+                            continue
+                        }
+                        if nextDepth > configuration.maximumDepth {
+                            skippedDepthLimits += 1
+                            recordIssue(sub.url, .depthLimit)
+                            continue
+                        }
+                        queue.append((sub.url, nextDepth))
+                    }
+                }
+            }
+
+            var seenPaths = Set<String>()
+            let uniqueCandidates = candidates.filter {
+                seenPaths.insert($0.url.standardizedFileURL.path).inserted
+            }
+            let sorted = uniqueCandidates.sorted {
+                if $0.allocatedBytes != $1.allocatedBytes {
+                    return $0.allocatedBytes > $1.allocatedBytes
+                }
+                return $0.url.path < $1.url.path
+            }
+
+            return CleanupRuleScanResult(
+                candidates: sorted,
+                insights: CleanupScanInsights(
+                    examinedFileCount: examinedDirectoryCount,
+                    skippedSymbolicLinkCount: skippedSymbolicLinks,
+                    skippedPackageCount: skippedPackages,
+                    skippedUnreadableItemCount: skippedUnreadableItems,
+                    skippedDepthLimitCount: skippedDepthLimits,
+                    skippedUnsafeRootCount: skippedUnsafeRoots,
+                    reachedFileLimit: reachedFileLimit
+                ),
+                roots: rootEvidences,
+                issues: issues
+            )
+        }
+
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    /// Computes project staleness from the newest regular source/config file
+    /// inside `projectRoot`, skipping VCS internals, build-artifact directories,
+    /// symlinks, packages, and `.DS_Store`.
+    static func newestSourceModificationDate(
+        in projectRoot: URL,
+        maximumEntries: Int = 500,
+        maximumDepth: Int = 4
+    ) -> Date? {
+        var latest: Date?
+        var queue: [(url: URL, depth: Int)] = [(projectRoot, 0)]
+        var cursor = 0
+        var visited = 0
+
+        while cursor < queue.count && visited < maximumEntries {
+            let current = queue[cursor]
+            cursor += 1
+            let children = FileTree.directChildren(of: current.url, includingHidden: true)
+            for child in children {
+                if visited >= maximumEntries { break }
+                let name = child.lastPathComponent
+                if name == ".DS_Store" { continue }
+                var info = stat()
+                guard child.path.withCString({ lstat($0, &info) }) == 0 else { continue }
+                let fileType = info.st_mode & S_IFMT
+                if fileType == S_IFLNK { continue }
+                visited += 1
+                if fileType == S_IFREG {
+                    let modified = Date(
+                        timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
+                            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
+                    )
+                    latest = latest.map { max($0, modified) } ?? modified
+                } else if fileType == S_IFDIR {
+                    if Self.skippedTraversalDirectoryNames.contains(name)
+                        || ProjectArtifactManifestRule.artifactDirectoryNames.contains(name) {
+                        continue
+                    }
+                    if current.depth < maximumDepth {
+                        queue.append((child, current.depth + 1))
+                    }
+                }
+            }
+        }
+        return latest
+    }
+
+    static func locateGitRepository(
+        for projectRoot: URL,
+        boundedBy workspaceRoot: URL
+    ) -> (repoRoot: URL?, isWorktree: Bool) {
+        let canonicalBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        var current = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+
+        while true {
+            let gitEntry = current.appendingPathComponent(".git")
+            var info = stat()
+            if gitEntry.path.withCString({ lstat($0, &info) }) == 0 {
+                let fileType = info.st_mode & S_IFMT
+                if fileType == S_IFREG {
+                    return (current, true)
+                }
+                if fileType == S_IFDIR {
+                    return (current, false)
+                }
+            }
+            if current.path == canonicalBound || current.path == "/" {
+                break
+            }
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path || !parent.path.hasPrefix(canonicalBound) {
+                break
+            }
+            current = parent
+        }
+        return (nil, false)
+    }
+
+    public static func defaultReadOnlyGitStatusProbe(_ repoRoot: URL) async -> ProjectGitWorktreeStatus {
+        let gitURL = URL(fileURLWithPath: "/usr/bin/git")
+        guard FileManager.default.isExecutableFile(atPath: gitURL.path) else {
+            return .unavailable
+        }
+        do {
+            let result = try await CommandRunner().run(
+                executable: gitURL,
+                arguments: [
+                    "--no-optional-locks",
+                    "-C", repoRoot.path,
+                    "status", "--porcelain=v1", "--untracked-files=normal"
+                ],
+                timeout: 2.0
+            )
+            guard result.exitCode == 0 else { return .unavailable }
+            return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? .clean
+                : .dirty
+        } catch {
+            return .unavailable
+        }
+    }
+
+    private static func redactedPath(_ url: URL, homeDirectory: URL) -> String {
+        let path = url.standardizedFileURL.path
+        let home = homeDirectory.standardizedFileURL.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") {
+            return "~" + String(path.dropFirst(home.count))
+        }
+        return path
     }
 }

@@ -192,7 +192,7 @@ struct OverviewView: View {
             tasks.append(PriorityTask(
                 id: "activity:\(failed.id.uuidString)",
                 title: "查看最近未完成的操作",
-                detail: failed.title + "：" + failed.detail,
+                detail: failed.title + "：" + failed.displayDetail,
                 actionTitle: "查看记录详情",
                 action: .openActivity(failed.id),
                 symbol: "exclamationmark.bubble",
@@ -282,7 +282,14 @@ struct OverviewView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(task.tint.opacity(0.28), lineWidth: 0.9)
         )
-        .accessibilityLabel(CNL10n.format("%@。%@。下一步：%@", task.title, task.detail, task.actionTitle))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。%@。下一步：%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.title)),
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.detail)),
+                CNL10n.string(task.actionTitle)
+            )
+        )
         .accessibilityHint("打开对应栏目；不会直接执行清理或修改设置")
     }
 
@@ -332,7 +339,13 @@ struct OverviewView: View {
         }
         .buttonStyle(.plain)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .accessibilityLabel(CNL10n.format("%@。下一步：%@", task.title, task.actionTitle))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。下一步：%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.title)),
+                CNL10n.string(task.actionTitle)
+            )
+        )
         .accessibilityHint("打开对应栏目；不会直接执行清理或修改设置")
     }
 
@@ -411,6 +424,7 @@ struct OverviewView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
         .padding(13)
+        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 15, style: .continuous)
@@ -418,9 +432,15 @@ struct OverviewView: View {
         )
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(CNL10n.format("%@：%@。%@", title, value, detail))
-        .accessibilityHint("打开" + destination.displayName)
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@：%@。%@",
+                CNL10n.string(title),
+                CNL10n.string(value),
+                CNL10n.string(detail)
+            )
+        )
+        .accessibilityHint(CNL10n.format("打开 %@", destination.displayName))
     }
 
     private var commonTasks: some View {
@@ -569,13 +589,20 @@ struct OverviewView: View {
     @ViewBuilder
     private var recentActivity: some View {
         if let recent = store.activities.first {
+            let localizedDetail = CNL10n.string(recent.displayDetail)
+            let cleanedDetail = CleanNestFormatting.strippingTrailingSentencePunctuation(localizedDetail)
+            let relativeTime = CleanNestFormatting.relativePastTime(from: recent.date)
             Button { store.openActivityDetail(recent.id) } label: {
                 HStack(alignment: .top, spacing: 11) {
                     CNIconTile(symbol: recent.outcome.symbol, tint: Color.outcome(recent.outcome), size: 31)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(CNL10n.string(recent.title)).font(.subheadline.weight(.medium))
-                        Text(CNL10n.string(recent.detail)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        Text(recent.date, style: .relative).font(.caption2).foregroundStyle(.tertiary)
+                        Text(localizedDetail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        TimelineView(.periodic(from: .now, by: 60)) { context in
+                            Text(CleanNestFormatting.relativePastTime(from: recent.date, relativeTo: context.date))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -587,10 +614,10 @@ struct OverviewView: View {
             .accessibilityLabel(
                 CNL10n.format(
                     "%@。%@。%@。%@",
-                    recent.title,
-                    recent.detail,
-                    recent.outcome.rawValue,
-                    recent.date.formatted(date: .abbreviated, time: .shortened)
+                    CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(recent.title)),
+                    cleanedDetail,
+                    CNL10n.string(recent.outcome.rawValue),
+                    relativeTime
                 )
             )
             .accessibilityHint("打开这条活动记录的完整详情")
@@ -700,7 +727,13 @@ private struct OverviewActionTile: View {
         .offset(y: reduceMotion ? 0 : (isHovered ? -2 : 0))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isHovered)
         .onHover { isHovered = $0 }
-        .accessibilityLabel(CNL10n.format("%@。%@", title, detail))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(title)),
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(detail))
+            )
+        )
         .accessibilityHint("打开对应功能；不会直接执行删除")
     }
 }

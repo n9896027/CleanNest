@@ -39,6 +39,7 @@ struct RootView: View {
         .tint(CNTheme.accent)
         .navigationSplitViewStyle(.balanced)
         .background(CNWindowChromeConfigurator())
+        .background { sidebarKeyboardShortcuts }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button {
@@ -57,7 +58,7 @@ struct RootView: View {
                     Label("查找功能", systemImage: "magnifyingglass")
                 }
                 .keyboardShortcut("k", modifiers: .command)
-                .help("查找功能（⌘K）")
+                .help("命令面板与快速跳转（⌘K）")
             }
         }
         .onAppear { navigation.visit((store.selection ?? .overview).rawValue) }
@@ -73,6 +74,21 @@ struct RootView: View {
         .task(id: store.selection ?? .overview) {
             await store.activatePage(store.selection ?? .overview)
         }
+    }
+
+    private var sidebarKeyboardShortcuts: some View {
+        ZStack {
+            ForEach(Array(SidebarItem.keyboardShortcutOrder.enumerated()), id: \.element.id) { index, item in
+                let digit = Character(String(index + 1))
+                Button(item.displayName) {
+                    store.selection = item
+                }
+                .keyboardShortcut(KeyEquivalent(digit), modifiers: .command)
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0.001)
+        .accessibilityHidden(true)
     }
 }
 
@@ -217,6 +233,7 @@ private struct SidebarView: View {
         .onHover { hovering in
             hoveredItem = hovering ? item : (hoveredItem == item ? nil : hoveredItem)
         }
+        .help(item.shortcutNumber.map { CNL10n.format("%@（⌘%d）", item.displayName, $0) } ?? item.displayName)
         .accessibilityLabel(item.displayName)
         .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
     }

@@ -104,16 +104,22 @@ final class SystemStatusPolicyTests: XCTestCase {
         XCTAssertEqual(loaded.events.first?.endedAt, date)
     }
 
-    func testMemoryProcessesAreGroupedByOwningApplication() {
+    func testMemoryProcessesAreGroupedByOwningApplication() throws {
         let processes = [
-            process(pid: 10, name: "Browser", app: "Browser", footprint: 400),
-            process(pid: 11, name: "Browser Helper", app: "Browser", footprint: 200),
-            process(pid: 12, name: "worker", app: nil, footprint: 300)
+            process(pid: 10, name: "Browser", app: "Browser", footprint: 400, cpuPercent: 12.5),
+            process(pid: 11, name: "Browser Helper", app: "Browser", footprint: 200, cpuPercent: 17.5),
+            process(pid: 12, name: "worker", app: nil, footprint: 300, cpuPercent: 65.0)
         ]
-        let groups = MemoryApplicationGrouper.groups(processes)
-        XCTAssertEqual(groups.map(\.displayName), ["Browser", "worker"])
-        XCTAssertEqual(groups[0].processes.count, 2)
-        XCTAssertEqual(groups[0].physicalFootprintBytes, 600)
+        let byMemory = MemoryApplicationGrouper.groups(processes, sortedBy: .memory)
+        XCTAssertEqual(byMemory.map(\.displayName), ["Browser", "worker"])
+        XCTAssertEqual(byMemory[0].processes.count, 2)
+        XCTAssertEqual(byMemory[0].physicalFootprintBytes, 600)
+        XCTAssertEqual(try XCTUnwrap(byMemory[0].cpuPercent), 30.0, accuracy: 0.01)
+
+        let byCPU = MemoryApplicationGrouper.groups(processes, sortedBy: .cpu)
+        XCTAssertEqual(byCPU.map(\.displayName), ["worker", "Browser"])
+        XCTAssertEqual(try XCTUnwrap(byCPU[0].cpuPercent), 65.0, accuracy: 0.01)
+        XCTAssertEqual(byCPU[1].processes.map(\.pid), [11, 10])
     }
 
     func testAcceleratedFortyEightHourAlertSoakRemainsBounded() {
@@ -177,7 +183,8 @@ private func process(
     pid: Int32,
     name: String,
     app: String?,
-    footprint: Int64
+    footprint: Int64,
+    cpuPercent: Double? = nil
 ) -> MemoryProcessSnapshot {
     MemoryProcessSnapshot(
         pid: pid,
@@ -187,6 +194,7 @@ private func process(
         executablePath: nil,
         physicalFootprintBytes: footprint,
         residentBytes: footprint,
+        cpuPercent: cpuPercent,
         ownerUserID: 501,
         startSeconds: 1,
         startMicroseconds: 0,

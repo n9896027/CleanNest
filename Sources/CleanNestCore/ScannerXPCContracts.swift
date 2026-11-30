@@ -2,7 +2,7 @@ import Foundation
 
 public enum CleanNestScannerService {
     public static let bundleIdentifier = "com.zone.cleannest.scanner"
-    public static let protocolVersion = 9
+    public static let protocolVersion = 10
 }
 
 /// The XPC boundary intentionally transports only JSON `Data`. This keeps the
@@ -29,6 +29,7 @@ public enum ScannerProgressStage: String, Codable, Sendable {
     case preparing
     case cleanupCaches
     case cleanupPersonalFiles
+    case cleanupWorkspaceArtifacts
     case diskContents
     case diskEvidence
     case agentWorkspaceMetadata
@@ -113,19 +114,51 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
     public let includeApplicationCaches: Bool
     public let includeMediaAndDuplicates: Bool
     public let developerMode: Bool
+    public let workspaceRoots: [URL]
+    public let projectArtifactMinimumInactiveDays: Int
 
     public init(
         requestID: String = UUID().uuidString,
         homeDirectory: URL,
         includeApplicationCaches: Bool,
         includeMediaAndDuplicates: Bool,
-        developerMode: Bool
+        developerMode: Bool,
+        workspaceRoots: [URL] = [],
+        projectArtifactMinimumInactiveDays: Int = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     ) {
         self.requestID = requestID
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.includeApplicationCaches = includeApplicationCaches
         self.includeMediaAndDuplicates = includeMediaAndDuplicates
         self.developerMode = developerMode
+        self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
+        self.projectArtifactMinimumInactiveDays = max(0, min(projectArtifactMinimumInactiveDays, 365))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case requestID
+        case homeDirectory
+        case includeApplicationCaches
+        case includeMediaAndDuplicates
+        case developerMode
+        case workspaceRoots
+        case projectArtifactMinimumInactiveDays
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            requestID: try container.decode(String.self, forKey: .requestID),
+            homeDirectory: try container.decode(URL.self, forKey: .homeDirectory),
+            includeApplicationCaches: try container.decode(Bool.self, forKey: .includeApplicationCaches),
+            includeMediaAndDuplicates: try container.decode(Bool.self, forKey: .includeMediaAndDuplicates),
+            developerMode: try container.decode(Bool.self, forKey: .developerMode),
+            workspaceRoots: try container.decodeIfPresent([URL].self, forKey: .workspaceRoots) ?? [],
+            projectArtifactMinimumInactiveDays: try container.decodeIfPresent(
+                Int.self,
+                forKey: .projectArtifactMinimumInactiveDays
+            ) ?? ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+        )
     }
 }
 
