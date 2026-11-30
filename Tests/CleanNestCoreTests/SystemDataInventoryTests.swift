@@ -188,4 +188,114 @@ final class SystemDataInventoryTests: XCTestCase {
         XCTAssertEqual(result.report.items.first { $0.id == "npm" }?.status, .measured)
         XCTAssertEqual(result.report.items.first { $0.id == "docker" }?.status, .protectedLocation)
     }
+
+    func testPersistenceRedactsOnDiskAndRehydratesURLsToHomeDirectory() throws {
+        let scratchRoot = try home()
+        let savedHome = scratchRoot.appendingPathComponent("secret-owner-home", isDirectory: true)
+        let restoredHome = scratchRoot.appendingPathComponent("active-user-home", isDirectory: true)
+        let snapshotURL = scratchRoot.appendingPathComponent("persisted/system-data-snapshot.json")
+
+        let pnpmLocation = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "pnpm-mac" })
+        let npmLocation = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "npm" })
+
+        let originalReport = SystemDataReport(
+            capturedAt: Date(timeIntervalSince1970: 1_730_000_000),
+            items: [
+                SystemDataItem(
+                    location: pnpmLocation,
+                    url: pnpmLocation.url(in: savedHome),
+                    status: .measured,
+                    allocatedBytes: 4_200_000_000
+                ),
+                SystemDataItem(
+                    location: npmLocation,
+                    url: npmLocation.url(in: savedHome),
+                    status: .partial,
+                    allocatedBytes: 512_000_000
+                )
+            ],
+            volume: DiskVolumeSnapshot(
+                selectedRoot: savedHome,
+                volumeRoot: URL(fileURLWithPath: "/"),
+                volumeName: "Macintosh HD",
+                totalBytes: 1_000_000_000_000,
+                availableBytes: 250_000_000_000,
+                availableForImportantUsageBytes: 260_000_000_000,
+                selectedRootIsVolumeRoot: false
+            )
+        )
+
+        try SystemDataReportPersistence.save(originalReport, to: snapshotURL)
+
+        // On-disk JSON must stay redacted and must never leak the real home path.
+        let persistedData = try Data(contentsOf: snapshotURL)
+        let persistedText = try XCTUnwrap(String(data: persistedData, encoding: .utf8))
+        XCTAssertFalse(persistedText.contains("secret-owner-home"))
+        let rawDecoder = JSONDecoder()
+        rawDecoder.dateDecodingStrategy = .iso8601
+        let rawDecoded = try rawDecoder.decode(SystemDataReport.self, from: persistedData)
+        XCTAssertEqual(
+            rawDecoded.items.first { $0.id == "pnpm-mac" }?.url.path,
+            "/RedactedHome/Library/pnpm/store"
+        )
+        XCTAssertEqual(
+            rawDecoded.items.first { $0.id == "npm" }?.url.path,
+            "/RedactedHome/.npm/_cacache"
+        )
+
+        // Loading re-hydrates item URLs back to `item.location.url(in: restoredHome)`.
+        let loaded = try XCTUnwrap(
+            SystemDataReportPersistence.load(from: snapshotURL, homeDirectory: restoredHome)
+        )
+        XCTAssertEqual(loaded.items.count, 2)
+        let loadedPnpm = try XCTUnwrap(loaded.items.first { $0.id == "pnpm-mac" })
+        let loadedNpm = try XCTUnwrap(loaded.items.first { $0.id == "npm" })
+        XCTAssertEqual(loadedPnpm.url, pnpmLocation.url(in: restoredHome))
+        XCTAssertEqual(loadedNpm.url, npmLocation.url(in: restoredHome))
+        XCTAssertFalse(loadedPnpm.url.path.hasPrefix("/RedactedHome"))
+        XCTAssertEqual(loadedPnpm.allocatedBytes, 4_200_000_000)
+        XCTAssertEqual(loadedNpm.status, .partial)
+
+        // Re-hydrated URLs match live scan URLs so delta comparisons work across reloads.
+        let freshPnpm = SystemDataItem(
+            location: pnpmLocation,
+            url: pnpmLocation.url(in: restoredHome),
+            status: .measured,
+            allocatedBytes: 4_500_000_000
+        )
+        XCTAssertEqual(freshPnpm.change(from: loadedPnpm), 300_000_000)
+    }
+
+    func testPersistenceLoadRejectsTamperedTraversalRelativePath() throws {
+        let scratchRoot = try home()
+        let snapshotURL = scratchRoot.appendingPathComponent("tampered.json")
+        let tamperedLocation = SystemDataLocation(
+            id: "escape",
+            relativePath: "../../etc",
+            name: "Tampered",
+            owner: "Attacker",
+            purpose: "Escape test",
+            impact: "Should fail closed",
+            disposition: .review
+        )
+        let tamperedReport = SystemDataReport(
+            capturedAt: Date(timeIntervalSince1970: 1_730_000_000),
+            items: [
+                SystemDataItem(
+                    location: tamperedLocation,
+                    url: URL(fileURLWithPath: "/RedactedHome/../../etc"),
+                    status: .measured,
+                    allocatedBytes: 1024
+                )
+            ],
+            volume: nil
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(tamperedReport).write(to: snapshotURL, options: [.atomic])
+
+        XCTAssertThrowsError(
+            try SystemDataReportPersistence.load(from: snapshotURL, homeDirectory: scratchRoot)
+        )
+    }
 }

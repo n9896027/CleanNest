@@ -34,8 +34,9 @@ struct DiskAnalyzeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
                     title: "磁盘浏览",
                     subtitle: "从文件夹大小出发，找到空间真正去了哪里。"
@@ -144,6 +145,11 @@ struct DiskAnalyzeView: View {
                             perspective: $ledgerPerspective,
                             focusSearchRequestCount: focusSearchRequestCount,
                             keyboardNavigationEnabled: !showsSystemData && taskSection == .overview,
+                            onScrollToRow: { rowScrollID in
+                                withAnimation(.easeInOut(duration: 0.14)) {
+                                    scrollProxy.scrollTo(rowScrollID, anchor: .center)
+                                }
+                            },
                             onFocusPreview: { focusedPreviewEntry = $0 },
                             onQuickLook: { entry in
                                 focusedPreviewEntry = entry
@@ -201,6 +207,7 @@ struct DiskAnalyzeView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
+            }
         }
         .sheet(isPresented: $showsSystemData) {
             SystemDataView(state: store.systemDataState).environmentObject(store)
@@ -1835,7 +1842,7 @@ private final class DiskLedgerKeyMonitor: ObservableObject {
     var isEnabled = true
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
-    var onReturn: (() -> Void)?
+    var onReturn: (() -> Bool)?
     private var monitor: Any?
 
     func start() {
@@ -1854,8 +1861,7 @@ private final class DiskLedgerKeyMonitor: ObservableObject {
                 self.onMoveDown?()
                 return nil
             case 36, 76: // Return / Enter
-                self.onReturn?()
-                return nil
+                return (self.onReturn?() == true) ? nil : event
             default:
                 return event
             }
@@ -1883,6 +1889,7 @@ private struct DiskPerspectiveLedgerPanel: View {
     @Binding var perspective: DiskLedgerPerspective
     let focusSearchRequestCount: Int
     let keyboardNavigationEnabled: Bool
+    let onScrollToRow: (String) -> Void
     let onFocusPreview: (DiskEntry?) -> Void
     let onQuickLook: (DiskEntry) -> Void
     @StateObject private var keyMonitor = DiskLedgerKeyMonitor()
@@ -1896,10 +1903,27 @@ private struct DiskPerspectiveLedgerPanel: View {
     @State private var largeFileAgeFilter: DiskLargeFileAgeFilter = .all
     @State private var largeFileSortOrder: DiskLargeFileSortOrder = .largestFirst
 
-    private func makeLedger() -> DiskPerspectiveLedger {
+    private static func scrollTargetID(for rowID: String) -> String {
+        "disk-ledger-row:\(rowID)"
+    }
+
+    /// Always resolves the freshest live report so keyboard monitor callbacks never
+    /// operate on a stale partial-scan snapshot captured during `.onAppear`.
+    private var activeReport: DiskReport {
+        store.diskPartialReport ?? store.diskReport ?? report
+    }
+
+    private var activeEvidenceReport: DiskEvidenceReport? {
+        store.diskEvidenceReport
+    }
+
+    private func makeLedger(
+        using targetReport: DiskReport? = nil,
+        evidence: DiskEvidenceReport? = nil
+    ) -> DiskPerspectiveLedger {
         DiskPerspectiveBuilder.make(
-            report: report,
-            evidenceReport: evidenceReport,
+            report: targetReport ?? activeReport,
+            evidenceReport: evidence ?? activeEvidenceReport,
             perspective: perspective,
             homeDirectory: URL(fileURLWithPath: CleanNestDisplayPath.currentHomePath, isDirectory: true)
         )
@@ -1921,11 +1945,11 @@ private struct DiskPerspectiveLedgerPanel: View {
             sizeFilter: largeFileSizeFilter,
             ageFilter: largeFileAgeFilter,
             sortOrder: largeFileSortOrder
-        ).apply(to: report.largeFiles)
+        ).apply(to: activeReport.largeFiles)
     }
 
     var body: some View {
-        let currentLedger = makeLedger()
+        let currentLedger = makeLedger(using: report, evidence: evidenceReport)
         let visibleRows = filteredLedgerRows(from: currentLedger.rows)
         let maxRowBytes = max(visibleRows.map(\.bytes).max() ?? 0, 1)
         let visibleLargeFiles = perspective == .largeFiles ? filteredLargeFiles : []
@@ -1983,6 +2007,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                                     onFocusPreview: onFocusPreview,
                                     onQuickLook: onQuickLook
                                 )
+                                .id(Self.scrollTargetID(for: entry.id))
                                 if index < visibleLargeFiles.count - 1 {
                                     Divider().padding(.leading, 48)
                                 }
@@ -2062,6 +2087,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                                     onFocusPreview: onFocusPreview,
                                     onQuickLook: onQuickLook
                                 )
+                                .id(Self.scrollTargetID(for: row.id))
                                 if index < visibleRows.count - 1 {
                                     Divider().padding(.leading, 48)
                                 }
@@ -2088,15 +2114,39 @@ private struct DiskPerspectiveLedgerPanel: View {
         }
         .onChange(of: keyboardNavigationEnabled) { _, newValue in
             keyMonitor.isEnabled = newValue
+            configureKeyMonitor()
+        }
+        .onChange(of: report) { _, _ in
+            configureKeyMonitor()
+        }
+        .onChange(of: evidenceReport) { _, _ in
+            configureKeyMonitor()
         }
         .onChange(of: perspective) { _, _ in
             expandedRowID = nil
             selectedRowID = nil
+            configureKeyMonitor()
         }
         .onChange(of: report.root) { _, _ in
             expandedRowID = nil
             selectedRowID = nil
             ledgerSearchText = ""
+            configureKeyMonitor()
+        }
+        .onChange(of: ledgerSearchText) { _, _ in
+            configureKeyMonitor()
+        }
+        .onChange(of: largeFileSearchText) { _, _ in
+            configureKeyMonitor()
+        }
+        .onChange(of: largeFileSizeFilter) { _, _ in
+            configureKeyMonitor()
+        }
+        .onChange(of: largeFileAgeFilter) { _, _ in
+            configureKeyMonitor()
+        }
+        .onChange(of: largeFileSortOrder) { _, _ in
+            configureKeyMonitor()
         }
         .onChange(of: focusSearchRequestCount) { _, _ in
             if perspective == .largeFiles {
@@ -2119,48 +2169,43 @@ private struct DiskPerspectiveLedgerPanel: View {
     private func moveSelection(delta: Int) {
         if perspective == .largeFiles {
             let items = filteredLargeFiles
-            guard !items.isEmpty else { return }
-            let currentIndex = selectedRowID.flatMap { id in items.firstIndex(where: { $0.id == id }) }
-            let nextIndex: Int
-            if let currentIndex {
-                nextIndex = CommandPaletteSelection.move(current: currentIndex, delta: delta, count: items.count)
-            } else {
-                nextIndex = delta >= 0 ? 0 : items.count - 1
-            }
-            let target = items[nextIndex]
+            guard let targetID = CommandPaletteSelection.moveID(
+                currentID: selectedRowID,
+                delta: delta,
+                in: items.map(\.id)
+            ), let target = items.first(where: { $0.id == targetID }) else { return }
             selectedRowID = target.id
+            onScrollToRow(Self.scrollTargetID(for: target.id))
             onFocusPreview(target)
         } else {
             let rows = filteredLedgerRows(from: makeLedger().rows)
-            guard !rows.isEmpty else { return }
-            let currentIndex = selectedRowID.flatMap { id in rows.firstIndex(where: { $0.id == id }) }
-            let nextIndex: Int
-            if let currentIndex {
-                nextIndex = CommandPaletteSelection.move(current: currentIndex, delta: delta, count: rows.count)
-            } else {
-                nextIndex = delta >= 0 ? 0 : rows.count - 1
-            }
-            let target = rows[nextIndex]
+            guard let targetID = CommandPaletteSelection.moveID(
+                currentID: selectedRowID,
+                delta: delta,
+                in: rows.map(\.id)
+            ), let target = rows.first(where: { $0.id == targetID }) else { return }
             selectedRowID = target.id
+            onScrollToRow(Self.scrollTargetID(for: target.id))
             if perspective == .directory, let entry = target.members.first, !entry.isDirectory {
                 onFocusPreview(entry)
             }
         }
     }
 
-    private func activateSelectedRow() {
-        guard let selectedRowID else { return }
+    private func activateSelectedRow() -> Bool {
+        guard let selectedRowID else { return false }
         if perspective == .largeFiles {
-            if let entry = filteredLargeFiles.first(where: { $0.id == selectedRowID }) {
-                onQuickLook(entry)
+            guard let entry = filteredLargeFiles.first(where: { $0.id == selectedRowID }) else {
+                return false
             }
-            return
+            onQuickLook(entry)
+            return true
         }
         let rows = filteredLedgerRows(from: makeLedger().rows)
-        guard let row = rows.first(where: { $0.id == selectedRowID }) else { return }
+        guard let row = rows.first(where: { $0.id == selectedRowID }) else { return false }
         if perspective == .directory, let entry = row.members.first {
             if entry.isDirectory {
-                guard !store.diskAIPhase.isBusy && !store.isWorking else { return }
+                guard !store.diskAIPhase.isBusy && !store.isWorking else { return true }
                 Task { await store.analyze(entry.url) }
             } else {
                 onQuickLook(entry)
@@ -2170,6 +2215,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 expandedRowID = expandedRowID == row.id ? nil : row.id
             }
         }
+        return true
     }
 
     private var ledgerSearchField: some View {

@@ -1798,6 +1798,7 @@ private struct NativeDeveloperStorageConfirmation: View {
                     Text(entry.summary)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -1870,6 +1871,7 @@ private struct XcodeSimRuntimeHandoffSheet: View {
                     Text(entry.summary)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 

@@ -411,6 +411,7 @@ final class AppStore: ObservableObject {
     var systemAlertTimeline = SystemAlertTimeline()
     var systemAlertPersistenceTask: Task<Void, Never>?
     var agentWorkspaceScanID = UUID()
+    var pendingAgentWorkspaceDetailProvider: AgentWorkspaceProvider?
     var applicationIsActive = true
     var activeLifecyclePage: SidebarItem?
     var hasLoadedEvolutionMemory = false
@@ -624,6 +625,7 @@ final class AppStore: ObservableObject {
             applications: applications,
             localModelEntries: localModelStorageLedger.entries,
             detectedAgents: agentWorkspaceSnapshot?.detectedAgents ?? [],
+            cachedAgentSummary: agentWorkspaceSnapshot == nil ? agentWorkspaceState.cachedSummary : nil,
             systemDataItems: systemDataState.report?.items ?? []
         )
     }

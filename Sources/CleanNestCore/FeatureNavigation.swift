@@ -165,13 +165,42 @@ public struct CommandPaletteItem: Identifiable, Equatable, Sendable {
 
 /// Snapshot of already-loaded in-memory entities for zero-I/O ⌘K search.
 public struct CommandPaletteEntityIndex: Equatable, Sendable {
+    public struct AgentEntry: Equatable, Sendable {
+        public let provider: AgentWorkspaceProvider
+        public let allocatedBytes: Int64
+
+        public init(provider: AgentWorkspaceProvider, allocatedBytes: Int64) {
+            self.provider = provider
+            self.allocatedBytes = max(0, allocatedBytes)
+        }
+    }
+
     public let applications: [InstalledApplication]
     public let localModelEntries: [LocalModelStorageEntry]
     public let detectedAgents: [AgentWorkspaceAgentSnapshot]
+    public let cachedAgentSummary: AgentWorkspaceSummary?
     public let systemDataItems: [SystemDataItem]
 
+    /// Uses live detected agents when present; falls back to lightweight in-memory
+    /// `cachedAgentSummary` (zero disk I/O) after heavy workspace details are released.
+    public var effectiveAgentEntries: [AgentEntry] {
+        var seen = Set<AgentWorkspaceProvider>()
+        let liveDetected = detectedAgents.filter(\.detected)
+        if !liveDetected.isEmpty {
+            return liveDetected.compactMap { agent in
+                guard seen.insert(agent.provider).inserted else { return nil }
+                return AgentEntry(provider: agent.provider, allocatedBytes: agent.allocatedBytes)
+            }
+        }
+        guard let cachedAgentSummary else { return [] }
+        return cachedAgentSummary.providers.compactMap { summary in
+            guard seen.insert(summary.provider).inserted else { return nil }
+            return AgentEntry(provider: summary.provider, allocatedBytes: summary.allocatedBytes)
+        }
+    }
+
     public var loadedEntityCount: Int {
-        applications.count + localModelEntries.count + detectedAgents.filter(\.detected).count + systemDataItems.count
+        applications.count + localModelEntries.count + effectiveAgentEntries.count + systemDataItems.count
     }
 
     public var isEmpty: Bool { loadedEntityCount == 0 }
@@ -180,12 +209,51 @@ public struct CommandPaletteEntityIndex: Equatable, Sendable {
         applications: [InstalledApplication] = [],
         localModelEntries: [LocalModelStorageEntry] = [],
         detectedAgents: [AgentWorkspaceAgentSnapshot] = [],
+        cachedAgentSummary: AgentWorkspaceSummary? = nil,
         systemDataItems: [SystemDataItem] = []
     ) {
         self.applications = applications
         self.localModelEntries = localModelEntries
         self.detectedAgents = detectedAgents
+        self.cachedAgentSummary = cachedAgentSummary
         self.systemDataItems = systemDataItems
+    }
+}
+
+public enum CommandPaletteKeyAction: Equatable, Sendable {
+    case moveUp
+    case moveDown
+    case confirm
+}
+
+public enum CommandPaletteKeyPolicy {
+    public static let upArrowKeyCode: UInt16 = 126
+    public static let downArrowKeyCode: UInt16 = 125
+    public static let returnKeyCode: UInt16 = 36
+    public static let keypadEnterKeyCode: UInt16 = 76
+
+    /// Decides whether a keyDown event should drive ⌘K palette navigation.
+    /// Passes events through to AppKit/IME whenever the event is outside the active key window,
+    /// has modifier keys held, or the focused text field has active IME marked text (CJK composition).
+    public static func action(
+        keyCode: UInt16,
+        hasBlockingModifiers: Bool,
+        isKeyWindow: Bool,
+        hasMarkedText: Bool
+    ) -> CommandPaletteKeyAction? {
+        guard isKeyWindow, !hasBlockingModifiers, !hasMarkedText else {
+            return nil
+        }
+        switch keyCode {
+        case upArrowKeyCode:
+            return .moveUp
+        case downArrowKeyCode:
+            return .moveDown
+        case returnKeyCode, keypadEnterKeyCode:
+            return .confirm
+        default:
+            return nil
+        }
     }
 }
 
@@ -198,6 +266,18 @@ public enum CommandPaletteSelection {
     public static func move(current: Int, delta: Int, count: Int) -> Int {
         guard count > 0 else { return 0 }
         return max(0, min(count - 1, current + delta))
+    }
+
+    /// Moves selection within an ordered list of row IDs.
+    /// When `currentID` is `nil` or no longer present (e.g. after a fresh scan completes),
+    /// moving down picks the first row and moving up picks the last row.
+    public static func moveID(currentID: String?, delta: Int, in ids: [String]) -> String? {
+        guard !ids.isEmpty else { return nil }
+        if let currentID, let currentIndex = ids.firstIndex(of: currentID) {
+            let nextIndex = move(current: currentIndex, delta: delta, count: ids.count)
+            return ids[nextIndex]
+        }
+        return delta >= 0 ? ids.first : ids.last
     }
 }
 
@@ -284,7 +364,7 @@ public enum CommandPaletteSearch {
             )
         }
 
-        let agentItems: [CommandPaletteItem] = index.detectedAgents.filter(\.detected).map { agent in
+        let agentItems: [CommandPaletteItem] = index.effectiveAgentEntries.map { agent in
             CommandPaletteItem(
                 id: "agent:\(agent.provider.rawValue)",
                 kind: .detectedAgent,

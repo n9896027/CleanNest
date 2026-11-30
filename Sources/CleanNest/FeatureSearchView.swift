@@ -13,21 +13,36 @@ private final class CommandPaletteKeyMonitor: ObservableObject {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control])
-            guard relevantModifiers.isEmpty else { return event }
-            switch event.keyCode {
-            case 126: // Up Arrow
-                self.onMoveUp?()
-                return nil
-            case 125: // Down Arrow
-                self.onMoveDown?()
-                return nil
-            case 36, 76: // Return / Enter
-                self.onConfirm?()
-                return nil
-            default:
+            let keyWindow = NSApp.keyWindow
+            let isKeyWindow = keyWindow != nil && event.window === keyWindow
+            let hasBlockingModifiers = !event.modifierFlags
+                .intersection([.command, .option, .control, .shift])
+                .isEmpty
+            let hasMarkedText: Bool
+            if let textView = keyWindow?.firstResponder as? NSTextView {
+                hasMarkedText = textView.hasMarkedText()
+            } else if let inputClient = keyWindow?.firstResponder as? NSTextInputClient {
+                hasMarkedText = inputClient.hasMarkedText()
+            } else {
+                hasMarkedText = false
+            }
+            guard let action = CommandPaletteKeyPolicy.action(
+                keyCode: event.keyCode,
+                hasBlockingModifiers: hasBlockingModifiers,
+                isKeyWindow: isKeyWindow,
+                hasMarkedText: hasMarkedText
+            ) else {
                 return event
             }
+            switch action {
+            case .moveUp:
+                self.onMoveUp?()
+            case .moveDown:
+                self.onMoveDown?()
+            case .confirm:
+                self.onConfirm?()
+            }
+            return nil
         }
     }
 
@@ -88,6 +103,9 @@ struct FeatureSearchView: View {
                 .focused($searchFocused)
                 .accessibilityLabel("搜索功能与已载入对象")
                 .onSubmit {
+                    guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else {
+                        return
+                    }
                     openSelected(from: currentResults)
                 }
 
@@ -250,9 +268,7 @@ struct FeatureSearchView: View {
             store.requestedLocalModelSearchQuery = displayName
             store.selection = .models
         case .detectedAgent(let provider):
-            store.agentWorkspaceState.showingNativeTools = false
-            store.selection = .agentWorkspace
-            Task { await store.openAgentWorkspaceDetail(provider) }
+            store.navigateToAgentWorkspaceDetail(provider)
         case .systemDataCategory(_, let queryText):
             store.requestedSystemDataQuery = queryText
             store.requestedShowSystemDataSheet = true

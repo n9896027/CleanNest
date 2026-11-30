@@ -348,7 +348,13 @@ public enum SystemDataReportPersistence {
         try data.write(to: url, options: [.atomic])
     }
 
-    public static func load(from url: URL) throws -> SystemDataReport? {
+    public static func load(
+        from url: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) throws -> SystemDataReport? {
+        guard homeDirectory.isFileURL else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let data = try Data(contentsOf: url, options: [.mappedIfSafe])
         guard data.count <= 2 * 1_048_576 else {
@@ -356,7 +362,26 @@ public enum SystemDataReportPersistence {
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(SystemDataReport.self, from: data)
+        let decoded = try decoder.decode(SystemDataReport.self, from: data)
+        guard SystemDataCatalog.isValid(decoded.items.map(\.location)) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let safeHome = homeDirectory.standardizedFileURL
+        let hydratedItems = decoded.items.map { item in
+            SystemDataItem(
+                location: item.location,
+                url: item.location.url(in: safeHome),
+                status: item.status,
+                allocatedBytes: item.allocatedBytes,
+                traversal: item.traversal,
+                latestModificationDate: item.latestModificationDate
+            )
+        }
+        return SystemDataReport(
+            capturedAt: decoded.capturedAt,
+            items: hydratedItems,
+            volume: decoded.volume
+        )
     }
 }
 

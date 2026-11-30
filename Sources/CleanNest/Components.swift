@@ -388,13 +388,19 @@ struct InlineBanner: View {
                 .font(.system(size: 17))
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
-                Text(CNL10n.string(title)).font(.subheadline.weight(.semibold))
-                Text(CNL10n.string(detail)).font(.caption).foregroundStyle(.secondary)
+                Text(CNL10n.string(title))
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(CNL10n.string(detail))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle, let action {
                 Button(action: action) { Text(CNL10n.string(actionTitle)) }
                     .controlSize(.small)
+                    .fixedSize()
             }
         }
         .padding(13)

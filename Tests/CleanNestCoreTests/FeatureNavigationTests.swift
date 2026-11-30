@@ -230,4 +230,229 @@ final class FeatureNavigationTests: XCTestCase {
         XCTAssertEqual(CommandPaletteSelection.move(current: 1, delta: 1, count: 4), 2)
         XCTAssertEqual(CommandPaletteSelection.move(current: 3, delta: 1, count: 4), 3)
     }
+
+    func testCommandPaletteFallsBackToCachedAgentSummaryWhenSnapshotIsReleased() {
+        let cachedSummary = AgentWorkspaceSummary(
+            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            providers: [
+                .init(
+                    provider: .codex,
+                    allocatedBytes: 9_680_000_000,
+                    fileCount: 420,
+                    activeFileCount: 1,
+                    previewBytes: 120_000_000,
+                    isComplete: true
+                ),
+                .init(
+                    provider: .claude,
+                    allocatedBytes: 1_200_000_000,
+                    fileCount: 80,
+                    activeFileCount: 0,
+                    previewBytes: 0,
+                    isComplete: true
+                ),
+                // Duplicate provider entry must be deduplicated cleanly.
+                .init(
+                    provider: .codex,
+                    allocatedBytes: 100,
+                    fileCount: 1,
+                    activeFileCount: 0,
+                    previewBytes: 0,
+                    isComplete: true
+                )
+            ],
+            alertCount: 0,
+            isComplete: true
+        )
+
+        let releasedIndex = CommandPaletteEntityIndex(
+            detectedAgents: [],
+            cachedAgentSummary: cachedSummary
+        )
+        XCTAssertEqual(releasedIndex.loadedEntityCount, 2)
+        XCTAssertFalse(releasedIndex.isEmpty)
+
+        let codexResults = CommandPaletteSearch.search("Codex", index: releasedIndex)
+        let codexAgents = codexResults.filter { $0.kind == .detectedAgent }
+        XCTAssertEqual(codexAgents.count, 1)
+        XCTAssertEqual(codexAgents.first?.target, .detectedAgent(provider: .codex))
+        XCTAssertEqual(codexAgents.first?.sortBytes, 9_680_000_000)
+        XCTAssertEqual(codexAgents.first?.isReadOnlyNavigation, true)
+
+        // When a live snapshot is present, live detected agents take precedence over cachedSummary.
+        let liveClaude = AgentWorkspaceAgentSnapshot(
+            provider: .claude,
+            detected: true,
+            artifacts: [
+                AgentWorkspaceArtifact(
+                    id: "claude:sessions",
+                    provider: .claude,
+                    kind: .activeSessions,
+                    sourcePaths: [],
+                    allocatedBytes: 3_500_000_000,
+                    logicalBytes: 3_500_000_000,
+                    fileCount: 10,
+                    directoryCount: 1,
+                    activeFileCount: 0,
+                    recentlyModifiedFileCount: 0,
+                    oldFileCount: 0,
+                    previewBytes: 0,
+                    largestFileBytes: 1_000_000_000,
+                    largestFilePath: nil,
+                    latestModificationDate: nil,
+                    disposition: .protected,
+                    protectionReasons: [],
+                    isComplete: true,
+                    diagnostic: nil,
+                    actionCandidates: []
+                )
+            ]
+        )
+        let liveIndex = CommandPaletteEntityIndex(
+            detectedAgents: [liveClaude],
+            cachedAgentSummary: cachedSummary
+        )
+        XCTAssertEqual(liveIndex.loadedEntityCount, 1)
+        let liveCodexResults = CommandPaletteSearch.search("Codex", index: liveIndex)
+        XCTAssertFalse(liveCodexResults.contains { $0.kind == .detectedAgent })
+        let liveClaudeResults = CommandPaletteSearch.search("Claude", index: liveIndex)
+        XCTAssertEqual(
+            liveClaudeResults.first(where: { $0.kind == .detectedAgent })?.sortBytes,
+            3_500_000_000
+        )
+    }
+
+    func testCommandPaletteKeyPolicyRespectsKeyWindowModifiersAndCJKIMEComposition() {
+        // Normal navigation in the active key window with no IME marked text.
+        XCTAssertEqual(
+            CommandPaletteKeyPolicy.action(
+                keyCode: CommandPaletteKeyPolicy.upArrowKeyCode,
+                hasBlockingModifiers: false,
+                isKeyWindow: true,
+                hasMarkedText: false
+            ),
+            .moveUp
+        )
+        XCTAssertEqual(
+            CommandPaletteKeyPolicy.action(
+                keyCode: CommandPaletteKeyPolicy.downArrowKeyCode,
+                hasBlockingModifiers: false,
+                isKeyWindow: true,
+                hasMarkedText: false
+            ),
+            .moveDown
+        )
+        XCTAssertEqual(
+            CommandPaletteKeyPolicy.action(
+                keyCode: CommandPaletteKeyPolicy.returnKeyCode,
+                hasBlockingModifiers: false,
+                isKeyWindow: true,
+                hasMarkedText: false
+            ),
+            .confirm
+        )
+        XCTAssertEqual(
+            CommandPaletteKeyPolicy.action(
+                keyCode: CommandPaletteKeyPolicy.keypadEnterKeyCode,
+                hasBlockingModifiers: false,
+                isKeyWindow: true,
+                hasMarkedText: false
+            ),
+            .confirm
+        )
+
+        // While CJK IME composition is active (hasMarkedText == true), never hijack arrows or Return/Enter.
+        for keyCode in [
+            CommandPaletteKeyPolicy.upArrowKeyCode,
+            CommandPaletteKeyPolicy.downArrowKeyCode,
+            CommandPaletteKeyPolicy.returnKeyCode,
+            CommandPaletteKeyPolicy.keypadEnterKeyCode
+        ] {
+            XCTAssertNil(
+                CommandPaletteKeyPolicy.action(
+                    keyCode: keyCode,
+                    hasBlockingModifiers: false,
+                    isKeyWindow: true,
+                    hasMarkedText: true
+                ),
+                "Key code \(keyCode) must pass through during IME composition"
+            )
+            XCTAssertNil(
+                CommandPaletteKeyPolicy.action(
+                    keyCode: keyCode,
+                    hasBlockingModifiers: false,
+                    isKeyWindow: false,
+                    hasMarkedText: false
+                ),
+                "Key code \(keyCode) must pass through when event is not in NSApp.keyWindow"
+            )
+            XCTAssertNil(
+                CommandPaletteKeyPolicy.action(
+                    keyCode: keyCode,
+                    hasBlockingModifiers: true,
+                    isKeyWindow: true,
+                    hasMarkedText: false
+                ),
+                "Key code \(keyCode) must pass through when modifier keys are held"
+            )
+        }
+
+        // Unrelated typing keys always pass through.
+        XCTAssertNil(
+            CommandPaletteKeyPolicy.action(
+                keyCode: 0, // 'a'
+                hasBlockingModifiers: false,
+                isKeyWindow: true,
+                hasMarkedText: false
+            )
+        )
+    }
+
+    func testCommandPaletteSelectionMoveIDRecoversAfterFreshScanReplacesRows() {
+        let completedRows = [
+            "directory:/opt/homebrew/Cellar/omlx",
+            "directory:/opt/homebrew/Cellar/llvm",
+            "directory:/opt/homebrew/Cellar/go"
+        ]
+
+        // Empty list returns nil.
+        XCTAssertNil(CommandPaletteSelection.moveID(currentID: nil, delta: 1, in: []))
+
+        // First Down press after a fresh scan selects row 0 (largest folder, e.g. omlx).
+        XCTAssertEqual(
+            CommandPaletteSelection.moveID(currentID: nil, delta: 1, in: completedRows),
+            "directory:/opt/homebrew/Cellar/omlx"
+        )
+        // First Up press selects the last row.
+        XCTAssertEqual(
+            CommandPaletteSelection.moveID(currentID: nil, delta: -1, in: completedRows),
+            "directory:/opt/homebrew/Cellar/go"
+        )
+        // Stepping down and clamping.
+        XCTAssertEqual(
+            CommandPaletteSelection.moveID(
+                currentID: "directory:/opt/homebrew/Cellar/omlx",
+                delta: 1,
+                in: completedRows
+            ),
+            "directory:/opt/homebrew/Cellar/llvm"
+        )
+        XCTAssertEqual(
+            CommandPaletteSelection.moveID(
+                currentID: "directory:/opt/homebrew/Cellar/go",
+                delta: 1,
+                in: completedRows
+            ),
+            "directory:/opt/homebrew/Cellar/go"
+        )
+        // Stale ID no longer present in refreshed rows recovers cleanly to row 0 on Down.
+        XCTAssertEqual(
+            CommandPaletteSelection.moveID(
+                currentID: "directory:/opt/homebrew/var",
+                delta: 1,
+                in: completedRows
+            ),
+            "directory:/opt/homebrew/Cellar/omlx"
+        )
+    }
 }

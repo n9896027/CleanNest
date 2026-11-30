@@ -55,7 +55,10 @@ import CleanNestCore
 
     func loadPersistedIfNeeded(demoMode: Bool) {
         guard !demoMode, report == nil else { return }
-        if let saved = try? SystemDataReportPersistence.load(from: CleanNestDataPaths.systemDataSnapshot()) {
+        if let saved = try? SystemDataReportPersistence.load(
+            from: CleanNestDataPaths.systemDataSnapshot(),
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+        ) {
             report = saved
         }
     }

@@ -78,6 +78,10 @@ extension AppStore {
                 await refreshAgentWorkspace()
             }
             guard !Task.isCancelled, selection == .agentWorkspace else { return }
+            if let requestedProvider = consumePendingAgentWorkspaceDetailProvider() {
+                await openAgentWorkspaceDetail(requestedProvider)
+            }
+            guard !Task.isCancelled, selection == .agentWorkspace else { return }
             if workloads.contains(.nativeDeveloperStorage), nativeDeveloperStorageSnapshot == nil {
                 await refreshNativeDeveloperStorage()
             }
@@ -130,6 +134,7 @@ extension AppStore {
     }
 
     func openAgentNativeTools() {
+        pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceState.selectedProvider = nil
         agentWorkspaceState.showingNativeTools = true
         selection = .agentWorkspace
@@ -147,6 +152,7 @@ extension AppStore {
         }
         switch page.lifecycleSurface {
         case .agentWorkspace:
+            pendingAgentWorkspaceDetailProvider = nil
             activeAgentWorkspaceScanTask?.cancel()
             agentWorkspaceMonitorTask?.cancel()
             agentWorkspaceMonitorTask = nil
@@ -207,6 +213,7 @@ extension AppStore {
         if activeCleanupScanTask != nil { cancelCleanupScan() }
         if activeDiskScanTask != nil { cancelDiskAnalysis() }
         if activeAgentWorkspaceScanTask != nil {
+            pendingAgentWorkspaceDetailProvider = nil
             agentWorkspaceScanID = UUID()
             activeAgentWorkspaceScanTask?.cancel()
             activeAgentWorkspaceScanTask = nil
@@ -348,6 +355,7 @@ extension AppStore {
         localModelRuntimeMonitorTask?.cancel()
         localModelRuntimeMonitorTask = nil
         localModelDiscoveryIsRunning = false
+        pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceScanID = UUID()
         activeAgentWorkspaceScanTask?.cancel()
         activeAgentWorkspaceScanTask = nil
