@@ -244,7 +244,10 @@ extension AppStore {
 
     func importAgentRuleCatalog(from url: URL) async {
         do {
-            let catalog = try agentRuleCatalogStore.install(from: url)
+            let catalogStore = agentRuleCatalogStore
+            let catalog = try await Task.detached(priority: .userInitiated) {
+                try catalogStore.install(from: url)
+            }.value
             agentRuleCatalog = catalog
             agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
             agentRuleCatalogDiagnostic = CNL10n.format("规则 %@ 的代码签名、签名者和内容边界均已通过校验。", String(describing: catalog.revision))
@@ -510,7 +513,7 @@ extension AppStore {
                 guard result.exitCode == 0 else {
                     throw CommandRunnerError.nonZeroExit(result)
                 }
-            case .docker, .npm, .pip:
+            case .xcodeSimRuntime, .docker, .npm, .pip:
                 nativeDeveloperStorageActionTool = nil
                 return
             }

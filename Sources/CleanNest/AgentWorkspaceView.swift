@@ -9,6 +9,7 @@ struct AgentWorkspaceView: View {
     @State private var showingRecoveryConfirmation = false
     @State private var showingArchiveSuggestions = false
     @State private var nativeCleanupRequest: NativeDeveloperStorageEntry?
+    @State private var simRuntimeGuidanceEntry: NativeDeveloperStorageEntry?
     @State private var showingCandidateSelection = false
 
     private var showingNativeTools: Bool {
@@ -122,6 +123,9 @@ struct AgentWorkspaceView: View {
             NativeDeveloperStorageConfirmation(entry: entry) {
                 Task { await store.runNativeDeveloperStorageCleanup(entry.tool) }
             }
+        }
+        .sheet(item: $simRuntimeGuidanceEntry) { entry in
+            XcodeSimRuntimeHandoffSheet(entry: entry)
         }
     }
 
@@ -872,6 +876,8 @@ struct AgentWorkspaceView: View {
                             NativeDeveloperStorageRow(entry: entry) {
                                 if entry.tool == .gitWorktree, entry.state == .needsSelection {
                                     selectGitRepository()
+                                } else if entry.tool == .xcodeSimRuntime {
+                                    simRuntimeGuidanceEntry = entry
                                 } else if entry.supportsNativeCleanup, entry.state == .ready {
                                     nativeCleanupRequest = entry
                                 }
@@ -898,7 +904,7 @@ struct AgentWorkspaceView: View {
                 }
 
                 Label(
-                    "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Docker system prune、npm clean 与 pip purge 保持只读。",
+                    "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Xcode 模拟器运行时、Docker system prune、npm clean 与 pip purge 保持只读。",
                     systemImage: "shield.lefthalf.filled"
                 )
                 .font(.caption)
@@ -1714,6 +1720,7 @@ private struct NativeDeveloperStorageRow: View {
         case .uv: return "bolt.horizontal.circle"
         case .pnpm: return "shippingbox.and.arrow.backward"
         case .xcodeSimulator: return "iphone.slash"
+        case .xcodeSimRuntime: return "square.stack.3d.down.right"
         case .docker: return "shippingbox"
         case .huggingFace: return "face.smiling"
         case .npm: return "cube"
@@ -1755,6 +1762,10 @@ private struct NativeDeveloperStorageRow: View {
             if entry.tool == .gitWorktree, entry.state == .needsSelection {
                 Button("选择…", action: action)
                     .controlSize(.small)
+            } else if entry.tool == .xcodeSimRuntime {
+                Button("Xcode 管理指引…", action: action)
+                    .controlSize(.small)
+                    .help("只读审计，不执行提权删除；查看如何在 Xcode 设置中移除旧运行时")
             } else if entry.supportsNativeCleanup, entry.state == .ready {
                 Button("检查并执行…", action: action)
                     .controlSize(.small)
@@ -1833,6 +1844,110 @@ private struct NativeDeveloperStorageConfirmation: View {
         }
         .padding(24)
         .frame(width: 560)
+    }
+}
+
+private struct XcodeSimRuntimeHandoffSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let entry: NativeDeveloperStorageEntry
+    @State private var launchFeedback: String?
+
+    private var xcodeURL: URL? {
+        let candidate = URL(fileURLWithPath: "/Applications/Xcode.app", isDirectory: true)
+        if FileManager.default.fileExists(atPath: candidate.path) {
+            return candidate
+        }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
+                CNIconTile(symbol: "square.stack.3d.down.right", tint: CNTheme.cyan, size: 44)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("在 Xcode 设置中管理模拟器运行时")
+                        .font(.title2.weight(.semibold))
+                    Text(entry.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            InlineBanner(
+                title: "CleanNest 仅提供只读审计，不执行提权删除",
+                detail: "CoreSimulator 运行时镜像由 macOS Cryptex 与 MobileAsset 管理，需要通过 Xcode 原生流程安全卸载。CleanNest 绝不请求 root 权限或直接删除系统卷镜像。",
+                kind: .info
+            )
+
+            if let preview = entry.preview, !preview.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("已检测到的模拟器运行时（只读）")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        Text(preview)
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(10)
+                    }
+                    .frame(maxHeight: 150)
+                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("操作步骤")
+                    .font(.subheadline.weight(.semibold))
+                Text("1. 打开 Xcode，按 ⌘, 打开“设置（Settings）”。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text("2. 切换到 Components（旧版 Xcode 为 Platforms）标签页。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text("3. 选择不再使用的 iOS / watchOS / tvOS / visionOS 运行时并点删除按钮。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+
+            if let launchFeedback {
+                Text(launchFeedback)
+                    .font(.caption)
+                    .foregroundStyle(CNTheme.warning)
+            }
+
+            HStack {
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                if let url = xcodeURL {
+                    Button {
+                        NSWorkspace.shared.openApplication(
+                            at: url,
+                            configuration: NSWorkspace.OpenConfiguration()
+                        ) { _, error in
+                            if let error {
+                                DispatchQueue.main.async {
+                                    launchFeedback = CNL10n.format("未能打开 Xcode：%@", error.localizedDescription)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("打开 Xcode", systemImage: "arrow.up.forward.app")
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Text("未在 /Applications 找到 Xcode.app")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 580)
     }
 }
 

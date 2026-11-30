@@ -167,11 +167,34 @@ struct SystemDataView: View {
         .padding(24)
         .frame(minWidth: 700, idealWidth: 880, maxWidth: 1100, minHeight: 560, idealHeight: 740)
         .onDisappear { state.cancel() }
+        .onAppear {
+            consumeRequestedSystemDataQueryIfNeeded()
+        }
+        .onChange(of: store.requestedSystemDataQuery) { _, requested in
+            if requested != nil {
+                consumeRequestedSystemDataQueryIfNeeded()
+            }
+        }
         .task {
             if store.demoMode && state.report == nil {
                 state.scan(protectedAccess: false, demoMode: true)
             } else {
                 state.loadPersistedIfNeeded(demoMode: store.demoMode)
+            }
+            consumeRequestedSystemDataQueryIfNeeded()
+        }
+    }
+
+    private func consumeRequestedSystemDataQueryIfNeeded() {
+        guard let requested = store.requestedSystemDataQuery, !requested.isEmpty else { return }
+        query = requested
+        filter = .all
+        if let matched = state.report?.visibleItems(query: requested, filter: .all, previous: state.previousReport).first {
+            selectedID = matched.id
+        }
+        DispatchQueue.main.async {
+            if store.requestedSystemDataQuery == requested {
+                store.requestedSystemDataQuery = nil
             }
         }
     }

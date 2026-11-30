@@ -11,6 +11,13 @@ import CleanNestMutation
 extension AppStore {
     func bootstrap() async {
         if demoMode { return }
+        let ruleCatalogStore = agentRuleCatalogStore
+        let loadedRuleState = await Task.detached(priority: .utility) {
+            ruleCatalogStore.load()
+        }.value
+        agentRuleCatalog = loadedRuleState.0
+        agentRuleCatalogSource = loadedRuleState.1
+        agentRuleCatalogDiagnostic = loadedRuleState.2
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
             localModelMenuBarEnabled: localModelMenuBarEnabled

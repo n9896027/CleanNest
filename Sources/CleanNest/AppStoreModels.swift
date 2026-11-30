@@ -35,6 +35,22 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     static let spaceItems: [SidebarItem] = [.cleanup, .applications, .analyze]
     static let workshopItems: [SidebarItem] = [.status, .maintenance, .agentWorkspace, .models, .evolution]
+    /// Ordered top-to-bottom as shown in SidebarView for ⌘1–⌘9 navigation.
+    static let keyboardShortcutOrder: [SidebarItem] = [
+        .overview,
+        .cleanup,
+        .applications,
+        .analyze,
+        .agentWorkspace,
+        .models,
+        .evolution,
+        .status,
+        .maintenance
+    ]
+
+    var shortcutNumber: Int? {
+        Self.keyboardShortcutOrder.firstIndex(of: self).map { $0 + 1 }
+    }
 
     var lifecycleSurface: CleanNestSurface {
         switch self {

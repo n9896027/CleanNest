@@ -5,6 +5,7 @@ public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifia
     case uv
     case pnpm
     case xcodeSimulator
+    case xcodeSimRuntime
     case huggingFace
     case docker
     case npm
@@ -18,6 +19,7 @@ public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifia
         case .uv: return "uv"
         case .pnpm: return "pnpm"
         case .xcodeSimulator: return "Xcode 模拟器"
+        case .xcodeSimRuntime: return "Xcode 模拟器运行时"
         case .huggingFace: return "Hugging Face"
         case .docker: return "Docker"
         case .npm: return "npm"
@@ -102,6 +104,65 @@ public struct UnavailableSimulatorPreview: Equatable, Sendable {
     }
 }
 
+public struct SimulatorRuntimeRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let runtimeIdentifier: String
+    public let platformName: String
+    public let version: String
+    public let build: String
+    public let sizeBytes: Int64
+    public let state: String
+    public let deletable: Bool
+    public let kind: String?
+    public let lastUsedAt: Date?
+
+    public init(
+        id: String,
+        runtimeIdentifier: String,
+        platformName: String,
+        version: String,
+        build: String,
+        sizeBytes: Int64,
+        state: String,
+        deletable: Bool,
+        kind: String? = nil,
+        lastUsedAt: Date? = nil
+    ) {
+        self.id = id
+        self.runtimeIdentifier = runtimeIdentifier
+        self.platformName = platformName
+        self.version = version
+        self.build = build
+        self.sizeBytes = sizeBytes
+        self.state = state
+        self.deletable = deletable
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+    }
+}
+
+public struct SimulatorRuntimeAudit: Equatable, Sendable {
+    public let runtimes: [SimulatorRuntimeRecord]
+    public let totalBytes: Int64
+    public let deletableBytes: Int64
+    public let deletableCount: Int
+    public let previewLines: [String]
+
+    public init(
+        runtimes: [SimulatorRuntimeRecord],
+        totalBytes: Int64,
+        deletableBytes: Int64,
+        deletableCount: Int,
+        previewLines: [String]
+    ) {
+        self.runtimes = runtimes
+        self.totalBytes = totalBytes
+        self.deletableBytes = deletableBytes
+        self.deletableCount = deletableCount
+        self.previewLines = previewLines
+    }
+}
+
 public struct HuggingFaceCacheRemovalPreview: Equatable, Identifiable, Sendable {
     public let id: String
     public let entryID: String
@@ -169,14 +230,111 @@ public struct NativeDeveloperStorageInspector: Sendable {
         async let uv = inspectUV()
         async let pnpm = inspectPNPM()
         async let simulator = inspectXcodeSimulator()
+        async let simRuntime = inspectXcodeSimRuntimes()
         async let huggingFace = inspectHuggingFace()
         async let docker = inspectDocker()
         async let npm = inspectNPM()
         async let pip = inspectPIP()
         return await NativeDeveloperStorageSnapshot(
             capturedAt: Date(),
-            entries: [git, uv, pnpm, simulator, huggingFace, docker, npm, pip]
+            entries: [git, uv, pnpm, simulator, simRuntime, huggingFace, docker, npm, pip]
         )
+    }
+
+    /// Parses offline JSON output from `xcrun simctl runtime list -j`.
+    /// Strictly read-only audit; never authorizes privileged or root deletion.
+    public static func parseSimulatorRuntimes(jsonData: Data) -> SimulatorRuntimeAudit? {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] else {
+            return nil
+        }
+        let isoWithFractional = ISO8601DateFormatter()
+        isoWithFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoPlain = ISO8601DateFormatter()
+        isoPlain.formatOptions = [.withInternetDateTime]
+
+        var records: [SimulatorRuntimeRecord] = []
+        for (key, rawValue) in root {
+            guard let item = rawValue as? [String: Any] else { continue }
+            let id = (item["identifier"] as? String) ?? key
+            let runtimeIdentifier = (item["runtimeIdentifier"] as? String) ?? id
+            let platformID = (item["platformIdentifier"] as? String) ?? ""
+            let platformName = Self.displayPlatformName(
+                platformIdentifier: platformID,
+                runtimeIdentifier: runtimeIdentifier
+            )
+            let version = (item["version"] as? String) ?? ""
+            let build = (item["build"] as? String) ?? ""
+            let sizeBytes = max(0, (item["sizeBytes"] as? NSNumber)?.int64Value ?? 0)
+            let state = (item["state"] as? String) ?? "Unknown"
+            let deletable = (item["deletable"] as? Bool) ?? false
+            let kind = item["kind"] as? String
+            let lastUsedAt: Date? = (item["lastUsedAt"] as? String).flatMap { raw in
+                isoWithFractional.date(from: raw) ?? isoPlain.date(from: raw)
+            }
+            records.append(
+                SimulatorRuntimeRecord(
+                    id: id,
+                    runtimeIdentifier: runtimeIdentifier,
+                    platformName: platformName,
+                    version: version,
+                    build: build,
+                    sizeBytes: sizeBytes,
+                    state: state,
+                    deletable: deletable,
+                    kind: kind,
+                    lastUsedAt: lastUsedAt
+                )
+            )
+        }
+
+        records.sort { lhs, rhs in
+            if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes > rhs.sizeBytes }
+            if lhs.platformName != rhs.platformName { return lhs.platformName < rhs.platformName }
+            if lhs.version != rhs.version { return lhs.version > rhs.version }
+            return lhs.id < rhs.id
+        }
+
+        let totalBytes = records.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let deletableRecords = records.filter(\.deletable)
+        let deletableBytes = deletableRecords.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let previewLines = records.prefix(16).map { record in
+            let versionSegment = record.version.isEmpty ? record.runtimeIdentifier : "\(record.platformName) \(record.version)"
+            let buildSegment = record.build.isEmpty ? "" : " (\(record.build))"
+            let sizeSegment = record.sizeBytes > 0 ? " · \(CleanNestFormatting.bytes(record.sizeBytes))" : ""
+            let manageHint = record.deletable ? " · 可在 Xcode 移除" : " · 系统/随 Xcode 绑定"
+            return "\(versionSegment)\(buildSegment)\(sizeSegment) · \(record.state)\(manageHint)"
+        }
+
+        return SimulatorRuntimeAudit(
+            runtimes: records,
+            totalBytes: totalBytes,
+            deletableBytes: deletableBytes,
+            deletableCount: deletableRecords.count,
+            previewLines: previewLines
+        )
+    }
+
+    private static func displayPlatformName(
+        platformIdentifier: String,
+        runtimeIdentifier: String
+    ) -> String {
+        let lowerPlatform = platformIdentifier.lowercased()
+        let lowerRuntime = runtimeIdentifier.lowercased()
+        if lowerPlatform.contains("iphonesimulator") || lowerRuntime.contains("ios-") {
+            return "iOS"
+        }
+        if lowerPlatform.contains("watchsimulator") || lowerRuntime.contains("watchos-") {
+            return "watchOS"
+        }
+        if lowerPlatform.contains("appletvsimulator") || lowerRuntime.contains("tvos-") {
+            return "tvOS"
+        }
+        if lowerPlatform.contains("xrsimulator") || lowerRuntime.contains("xros-") || lowerRuntime.contains("visionos-") {
+            return "visionOS"
+        }
+        let stripped = runtimeIdentifier
+            .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.", with: "")
+        return stripped.isEmpty ? "Simulator" : stripped
     }
 
     public static func parseUnavailableSimulators(jsonData: Data) -> UnavailableSimulatorPreview? {
@@ -600,6 +758,96 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 summary: "Xcode 模拟器检查没有完成",
                 error: error,
                 risk: "检查失败时不执行 simctl delete unavailable。"
+            )
+        }
+    }
+
+    func inspectXcodeSimRuntimes() async -> NativeDeveloperStorageEntry {
+        let xcrunURL = Self.locateExecutable(names: ["xcrun"], additionalPaths: ["/usr/bin/xcrun"])
+        let directSimctl = Self.locateExecutable(
+            names: ["simctl"],
+            additionalPaths: ["/Applications/Xcode.app/Contents/Developer/usr/bin/simctl"]
+        )
+        guard let executable = xcrunURL ?? directSimctl else {
+            return missing(.xcodeSimRuntime)
+        }
+
+        let runner = CommandRunner()
+        let xcodeDeveloperDir = "/Applications/Xcode.app/Contents/Developer"
+        let hasXcodeApp = FileManager.default.fileExists(atPath: xcodeDeveloperDir)
+
+        do {
+            var result: CommandResult
+            if let xcrunURL {
+                var env: [String: String] = [:]
+                if hasXcodeApp {
+                    env["DEVELOPER_DIR"] = xcodeDeveloperDir
+                }
+                result = try await runner.run(
+                    executable: xcrunURL,
+                    arguments: ["simctl", "runtime", "list", "-j"],
+                    environment: env,
+                    timeout: 15
+                )
+                if result.exitCode != 0, let directSimctl {
+                    result = try await runner.run(
+                        executable: directSimctl,
+                        arguments: ["runtime", "list", "-j"],
+                        timeout: 15
+                    )
+                }
+            } else {
+                result = try await runner.run(
+                    executable: executable,
+                    arguments: ["runtime", "list", "-j"],
+                    timeout: 15
+                )
+            }
+
+            guard result.exitCode == 0,
+                  let data = result.standardOutput.data(using: .utf8),
+                  let audit = Self.parseSimulatorRuntimes(jsonData: data) else {
+                return unavailable(
+                    .xcodeSimRuntime,
+                    executable: executable,
+                    summary: "CoreSimulator 运行时清单读取失败",
+                    result: result,
+                    risk: "系统级 Simulator Runtime 仅支持只读审计；请通过 Xcode → 设置 → Components 管理。"
+                )
+            }
+
+            if audit.runtimes.isEmpty {
+                return NativeDeveloperStorageEntry(
+                    tool: .xcodeSimRuntime,
+                    state: .ready,
+                    executablePath: executable.path,
+                    summary: "未检测到额外的 CoreSimulator 运行时镜像",
+                    detail: "只读审计来自 xcrun simctl runtime list -j；如需下载或移除运行时，请打开 Xcode → 设置 → Components。",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "模拟器运行时镜像受系统 Cryptex / MobileAsset 管理，CleanNest 保持只读审计，绝不执行提权或 root 删除。"
+                )
+            }
+
+            let summary = audit.deletableCount > 0
+                ? "已发现 \(audit.runtimes.count) 个模拟器运行时（共 \(CleanNestFormatting.bytes(audit.totalBytes))，其中 \(audit.deletableCount) 个可在 Xcode 移除 · \(CleanNestFormatting.bytes(audit.deletableBytes))）"
+                : "已发现 \(audit.runtimes.count) 个模拟器运行时（共 \(CleanNestFormatting.bytes(audit.totalBytes))）"
+            return NativeDeveloperStorageEntry(
+                tool: .xcodeSimRuntime,
+                state: .ready,
+                executablePath: executable.path,
+                summary: summary,
+                detail: "只读审计来自 xcrun simctl runtime list -j；系统级运行时镜像由 macOS Cryptex / Xcode 管理，请前往 Xcode → 设置 → Components（旧版为 Platforms）移除。",
+                preview: Self.boundedText(audit.previewLines.joined(separator: "\n")),
+                supportsNativeCleanup: false,
+                cleanupRisk: "模拟器运行时镜像受系统级权限保护，CleanNest 绝不执行提权删除或触碰 /Library/Developer/CoreSimulator/Images，仅提供只读审计与 Xcode 设置指引。"
+            )
+        } catch {
+            return unavailable(
+                .xcodeSimRuntime,
+                executable: executable,
+                summary: "CoreSimulator 运行时审计没有完成",
+                error: error,
+                risk: "系统级 Simulator Runtime 仅支持只读审计，请通过 Xcode → 设置 → Components 管理。"
             )
         }
     }

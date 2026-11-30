@@ -219,6 +219,9 @@ final class AppStore: ObservableObject {
     @Published var maintenanceHistory: [MaintenanceRunRecord] = []
     @Published var maintenanceStage: MaintenanceCenterStage = .idle
     @Published var requestedActivityDetailID: UUID?
+    @Published var requestedLocalModelSearchQuery: String?
+    @Published var requestedShowSystemDataSheet = false
+    @Published var requestedSystemDataQuery: String?
     @Published var selectedSettingsSection: CleanNestSettingsSection = .general
     @Published var evolutionMemory = EvolutionMemory()
     let agentWorkspaceState = AgentWorkspacePresentationState()
@@ -416,10 +419,9 @@ final class AppStore: ObservableObject {
 
     init() {
         demoMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1"
-        let ruleState = agentRuleCatalogStore.load()
-        agentRuleCatalog = ruleState.0
-        agentRuleCatalogSource = ruleState.1
-        agentRuleCatalogDiagnostic = ruleState.2
+        agentRuleCatalog = .builtIn
+        agentRuleCatalogSource = .builtIn
+        agentRuleCatalogDiagnostic = "正在使用随 App 发布并经过测试的内置规则。"
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")
         }
@@ -581,6 +583,12 @@ final class AppStore: ObservableObject {
         }
     }
 
+    var selectedXcodeArchiveCleanupCount: Int {
+        cleanupCandidates.reduce(0) {
+            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .xcodeArchive ? 1 : 0)
+        }
+    }
+
     var selectedOrphanedLeftoverBytes: Int64 {
         orphanedLeftovers
             .filter { selectedOrphanedLeftoverIDs.contains($0.id) }
@@ -609,6 +617,15 @@ final class AppStore: ObservableObject {
             }
         }
         return ApplicationScanner.sort(matching, by: applicationSortOrder)
+    }
+
+    var commandPaletteEntityIndex: CommandPaletteEntityIndex {
+        CommandPaletteEntityIndex(
+            applications: applications,
+            localModelEntries: localModelStorageLedger.entries,
+            detectedAgents: agentWorkspaceSnapshot?.detectedAgents ?? [],
+            systemDataItems: systemDataState.report?.items ?? []
+        )
     }
 
     var cleanupPotentialBytes: Int64 {

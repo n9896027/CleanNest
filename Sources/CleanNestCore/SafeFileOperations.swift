@@ -279,8 +279,14 @@ public struct SafePathPolicy: Sendable {
     public var cleanupRoots: [URL] {
         [
             homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Caches/org.swift.swiftpm", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Caches/Yarn", isDirectory: true),
             homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
             homeDirectory.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Developer/Xcode/iOS DeviceSupport", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Developer/Xcode/watchOS DeviceSupport", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Developer/Xcode/tvOS DeviceSupport", isDirectory: true),
+            homeDirectory.appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true),
             homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true),
             homeDirectory.appendingPathComponent("Library/Containers", isDirectory: true),
             homeDirectory.appendingPathComponent("Library/Group Containers", isDirectory: true),
@@ -291,7 +297,8 @@ public struct SafePathPolicy: Sendable {
             homeDirectory.appendingPathComponent("Downloads", isDirectory: true),
             homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
             homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
-            homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true)
+            homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
+            homeDirectory.appendingPathComponent(".bun/install/cache", isDirectory: true)
         ].map(\.standardizedFileURL)
     }
 
@@ -327,6 +334,42 @@ public struct SafePathPolicy: Sendable {
                   resolved.lastPathComponent == evidence.artifactDirectoryName else {
                 throw SafePathError.outsideAllowedRoots
             }
+            _ = try CleanupFileIdentity.captureDirectory(at: resolved)
+            return
+        }
+
+        if candidate.kind == .xcodeArchive {
+            guard candidate.fileIdentity != nil else {
+                throw CleanupEvidenceError.targetChanged
+            }
+            guard candidate.xcodeArchiveEvidence != nil else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            let standardized = candidate.url.standardizedFileURL
+            guard standardized.pathExtension.lowercased() == "xcarchive" else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            var targetInfo = stat()
+            guard standardized.path.withCString({ lstat($0, &targetInfo) }) == 0 else {
+                throw SafePathError.missing
+            }
+            let targetType = targetInfo.st_mode & S_IFMT
+            if targetType == S_IFLNK {
+                throw SafePathError.symbolicLink
+            }
+            guard targetType == S_IFDIR else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            let resolved = try validatedExistingTarget(standardized)
+            let archivesRoot = homeDirectory
+                .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
+                .resolvingSymlinksInPath()
+                .standardizedFileURL
+            guard resolved.path.hasPrefix(archivesRoot.path + "/"),
+                  resolved.pathExtension.lowercased() == "xcarchive" else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            try ensureNoInternalSymlinks(from: archivesRoot, to: resolved)
             _ = try CleanupFileIdentity.captureDirectory(at: resolved)
             return
         }

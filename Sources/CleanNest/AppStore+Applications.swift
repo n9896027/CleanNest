@@ -304,7 +304,10 @@ extension AppStore {
 
         if let productID = dependencyGraph.productID {
             let product = agentRuleCatalog.desktopProducts.first { $0.id == productID }
-            let signature = AgentDesktopProductDetector.inspectSignature(at: application.url)
+            let applicationURL = application.url
+            let signature = await Task.detached(priority: .userInitiated) {
+                AgentDesktopProductDetector.inspectSignature(at: applicationURL)
+            }.value
             guard let product,
                   product.verification == .verifiedOfficialSample,
                   product.bundleIdentifiers.contains(application.bundleIdentifier ?? ""),

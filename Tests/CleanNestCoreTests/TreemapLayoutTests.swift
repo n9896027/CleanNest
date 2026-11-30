@@ -151,4 +151,117 @@ final class TreemapLayoutTests: XCTestCase {
         XCTAssertEqual(zeroDelta.purgeableDisclosure?.purgeableDeltaBytes, 0)
         XCTAssertEqual(zeroDelta.purgeableDisclosure?.hasSignificantPurgeableDelta, false)
     }
+
+    func testRenderableLayoutPreventsNullInsetRectsOnSkewedHomebrewDistribution() {
+        // Mirrors QA-R3-01: /opt/homebrew (10.48 GB, 39 entries) in a 985x260 treemap container.
+        // 5 dominant directories plus 34 tiny entries that previously yielded width/height < 3pt
+        // and CGRect.null after insetBy(dx: 1.5, dy: 1.5).
+        let bounds = CGRect(x: 0, y: 0, width: 985, height: 260)
+        var items: [TreemapItem] = [
+            TreemapItem(id: "Cellar", weight: 7_200_000_000),
+            TreemapItem(id: "lib", weight: 1_500_000_000),
+            TreemapItem(id: "Library", weight: 900_000_000),
+            TreemapItem(id: ".git", weight: 520_000_000),
+            TreemapItem(id: "var", weight: 320_000_000)
+        ]
+        for index in 0..<34 {
+            // Mix of 4 KB to 1.6 MB entries
+            let weight = Double(4_096 + index * 48_000)
+            items.append(TreemapItem(id: "tiny-\(index)", weight: weight))
+        }
+
+        let renderable = TreemapLayout.renderableLayout(
+            items: items,
+            in: bounds,
+            minimumTileExtent: TreemapRenderableLayout.defaultMinimumTileExtent,
+            inset: TreemapRenderableLayout.defaultInset
+        )
+
+        XCTAssertGreaterThanOrEqual(renderable.visiblePlacements.count, 5)
+        XCTAssertGreaterThan(renderable.hiddenCount, 0)
+        XCTAssertGreaterThan(renderable.hiddenWeight, 0)
+
+        for placement in renderable.visiblePlacements {
+            XCTAssertTrue(
+                TreemapLayout.isRenderable(
+                    rect: placement.rect,
+                    minimumExtent: TreemapRenderableLayout.defaultMinimumTileExtent,
+                    inset: TreemapRenderableLayout.defaultInset
+                ),
+                "Placement \(placement.id) must meet minimum renderable threshold: \(placement.rect)"
+            )
+            let insetRect = placement.rect.insetBy(
+                dx: TreemapRenderableLayout.defaultInset,
+                dy: TreemapRenderableLayout.defaultInset
+            )
+            XCTAssertFalse(insetRect.isNull, "Inset rect must never be CGRect.null for \(placement.id)")
+            XCTAssertTrue(insetRect.origin.x.isFinite && insetRect.origin.y.isFinite)
+            XCTAssertGreaterThan(insetRect.width, 0)
+            XCTAssertGreaterThan(insetRect.height, 0)
+            XCTAssertTrue(bounds.contains(placement.rect))
+        }
+
+        if let aggregate = renderable.aggregatedPlacement {
+            let insetRect = aggregate.rect.insetBy(
+                dx: TreemapRenderableLayout.defaultInset,
+                dy: TreemapRenderableLayout.defaultInset
+            )
+            XCTAssertFalse(insetRect.isNull)
+            XCTAssertTrue(insetRect.origin.x.isFinite && insetRect.origin.y.isFinite)
+            XCTAssertGreaterThan(insetRect.width, 0)
+            XCTAssertGreaterThan(insetRect.height, 0)
+            XCTAssertTrue(bounds.contains(aggregate.rect))
+            XCTAssertLessThan(aggregate.rect.width, bounds.width)
+        }
+    }
+
+    func testRenderableLayoutAggregatesSubThresholdItemsIntoOneBoundedTileWhenLargeEnough() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 985, height: 260)
+        // Area = 256,100 pt^2. 500 small items of weight 1.2 out of 10,000 get ~30.7 pt^2 each,
+        // so min(width, height) <= sqrt(30.7) = 5.54 pt < 6 pt for EVERY small item individually,
+        // while their combined 6% share (~15,366 pt^2) forms one bounded aggregate tile well above 6pt.
+        var items: [TreemapItem] = [
+            TreemapItem(id: "dominant-a", weight: 6000),
+            TreemapItem(id: "dominant-b", weight: 3400)
+        ]
+        for index in 0..<500 {
+            items.append(TreemapItem(id: "small-\(index)", weight: 1.2))
+        }
+
+        let renderable = TreemapLayout.renderableLayout(items: items, in: bounds)
+        XCTAssertEqual(renderable.visiblePlacements.map(\.id), ["dominant-a", "dominant-b"])
+        XCTAssertEqual(renderable.hiddenCount, 500)
+        XCTAssertEqual(renderable.hiddenWeight, 600.0, accuracy: 0.001)
+
+        let aggregate = try XCTUnwrap(renderable.aggregatedPlacement)
+        XCTAssertEqual(aggregate.id, TreemapRenderableLayout.defaultAggregateID)
+        XCTAssertGreaterThanOrEqual(aggregate.rect.width, TreemapRenderableLayout.defaultMinimumTileExtent)
+        XCTAssertGreaterThanOrEqual(aggregate.rect.height, TreemapRenderableLayout.defaultMinimumTileExtent)
+        XCTAssertTrue(bounds.contains(aggregate.rect))
+        let insetRect = aggregate.rect.insetBy(
+            dx: TreemapRenderableLayout.defaultInset,
+            dy: TreemapRenderableLayout.defaultInset
+        )
+        XCTAssertFalse(insetRect.isNull)
+        XCTAssertGreaterThan(insetRect.width, 0)
+        XCTAssertGreaterThan(insetRect.height, 0)
+
+        // All rendered tiles (visible + aggregate) must be non-overlapping.
+        let allTiles = renderable.visiblePlacements + [aggregate]
+        for left in allTiles.indices {
+            for right in allTiles.indices where right > left {
+                let overlap = allTiles[left].rect.intersection(allTiles[right].rect)
+                XCTAssertTrue(overlap.isNull || overlap.width <= 0.01 || overlap.height <= 0.01)
+            }
+        }
+    }
+
+    func testIsRenderableRejectsNullInfiniteZeroAndSubThresholdRects() {
+        XCTAssertFalse(TreemapLayout.isRenderable(rect: .null))
+        XCTAssertFalse(TreemapLayout.isRenderable(rect: .zero))
+        XCTAssertFalse(TreemapLayout.isRenderable(rect: CGRect(x: 0, y: 0, width: 2.5, height: 100)))
+        XCTAssertFalse(TreemapLayout.isRenderable(rect: CGRect(x: 0, y: 0, width: 100, height: 5.9)))
+        XCTAssertFalse(TreemapLayout.isRenderable(rect: CGRect(x: CGFloat.infinity, y: 0, width: 50, height: 50)))
+        XCTAssertTrue(TreemapLayout.isRenderable(rect: CGRect(x: 0, y: 0, width: 6.0, height: 6.0)))
+    }
 }

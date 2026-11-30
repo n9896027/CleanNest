@@ -11,6 +11,14 @@ struct DiskAnalyzeView: View {
     @State private var treemapColorMode: TreemapColorMode = .category
     @State private var focusedPreviewEntry: DiskEntry?
     @State private var previewOwnerID = UUID()
+    @State private var focusSearchRequestCount = 0
+
+    private var parentFolderURL: URL? {
+        let current = store.diskRoot.standardizedFileURL
+        guard current.path != "/" else { return nil }
+        let parent = current.deletingLastPathComponent().standardizedFileURL
+        return parent.path == current.path ? nil : parent
+    }
 
     private enum DiskTaskSection: String, CaseIterable, Identifiable {
         case overview = "先看空间"
@@ -134,6 +142,8 @@ struct DiskAnalyzeView: View {
                             report: report,
                             evidenceReport: store.diskEvidenceReport,
                             perspective: $ledgerPerspective,
+                            focusSearchRequestCount: focusSearchRequestCount,
+                            keyboardNavigationEnabled: !showsSystemData && taskSection == .overview,
                             onFocusPreview: { focusedPreviewEntry = $0 },
                             onQuickLook: { entry in
                                 focusedPreviewEntry = entry
@@ -195,6 +205,15 @@ struct DiskAnalyzeView: View {
         .sheet(isPresented: $showsSystemData) {
             SystemDataView(state: store.systemDataState).environmentObject(store)
         }
+        .background { diskKeyboardShortcuts }
+        .onAppear {
+            consumeRequestedSystemDataSheetIfNeeded()
+        }
+        .onChange(of: store.requestedShowSystemDataSheet) { _, requested in
+            if requested {
+                consumeRequestedSystemDataSheetIfNeeded()
+            }
+        }
         .quickLookSpaceHandler(
             url: focusedPreviewEntry?.url,
             title: focusedPreviewEntry?.name,
@@ -203,6 +222,37 @@ struct DiskAnalyzeView: View {
         .onDisappear {
             QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
         }
+    }
+
+    private func consumeRequestedSystemDataSheetIfNeeded() {
+        guard store.requestedShowSystemDataSheet else { return }
+        showsSystemData = true
+        DispatchQueue.main.async {
+            if store.requestedShowSystemDataSheet {
+                store.requestedShowSystemDataSheet = false
+            }
+        }
+    }
+
+    private var diskKeyboardShortcuts: some View {
+        ZStack {
+            Button("深度刷新") {
+                Task { await store.analyze(deepRefresh: true) }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(store.isWorking)
+
+            Button("聚焦搜索") {
+                if taskSection != .overview {
+                    taskSection = .overview
+                }
+                focusSearchRequestCount += 1
+            }
+            .keyboardShortcut("f", modifiers: .command)
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0.001)
+        .accessibilityHidden(true)
     }
 
     private var taskSwitcher: some View {
@@ -232,7 +282,6 @@ struct DiskAnalyzeView: View {
         }
         .labelsHidden()
         .pickerStyle(.segmented)
-        .accessibilityLabel("当前任务")
         .accessibilityHint("切换不会重新扫描或处理任何文件")
     }
 
@@ -440,6 +489,17 @@ struct DiskAnalyzeView: View {
                     .disabled(index == breadcrumbs.count - 1 || store.isWorking)
                 }
                 Spacer()
+                Button {
+                    if let parent = parentFolderURL {
+                        Task { await store.analyze(parent) }
+                    }
+                } label: {
+                    Label("上一级", systemImage: "arrow.up")
+                }
+                .controlSize(.small)
+                .disabled(parentFolderURL == nil || store.isWorking)
+                .keyboardShortcut(.upArrow, modifiers: .command)
+                .help("返回上级文件夹（⌘↑）")
                 Button {
                     store.revealInFinder(store.diskRoot)
                 } label: {
@@ -1447,7 +1507,6 @@ private struct DiskTreemapView: View {
                         .pickerStyle(.segmented)
                         .controlSize(.small)
                         .frame(width: 210)
-                        .accessibilityLabel(CNL10n.string("空间地图配色模式"))
                     }
 
                     StatusPill(text: "只读浏览", symbol: "lock.shield", style: .success)
@@ -1455,17 +1514,27 @@ private struct DiskTreemapView: View {
 
                 if isExpanded {
                     GeometryReader { proxy in
-                        let placements = TreemapLayout.layout(
+                        let renderable = TreemapLayout.renderableLayout(
                             items: report.entries.map {
                                 TreemapItem(id: $0.id, weight: Double(max(0, $0.bytes)))
                             },
-                            in: CGRect(origin: .zero, size: proxy.size)
+                            in: CGRect(origin: .zero, size: proxy.size),
+                            minimumTileExtent: TreemapRenderableLayout.defaultMinimumTileExtent,
+                            inset: TreemapRenderableLayout.defaultInset
                         )
                         ZStack(alignment: .topLeading) {
-                            ForEach(placements) { placement in
+                            ForEach(renderable.visiblePlacements) { placement in
                                 if let entry = entriesByID[placement.id] {
                                     treemapTile(entry, placement: placement)
                                 }
+                            }
+                            if let aggregated = renderable.aggregatedPlacement,
+                               renderable.hiddenCount > 0 {
+                                aggregatedTreemapTile(
+                                    placement: aggregated,
+                                    hiddenCount: renderable.hiddenCount,
+                                    hiddenBytes: Int64(renderable.hiddenWeight.rounded())
+                                )
                             }
                         }
                     }
@@ -1494,33 +1563,99 @@ private struct DiskTreemapView: View {
         }
     }
 
+    @ViewBuilder
     private func treemapTile(_ entry: DiskEntry, placement: TreemapPlacement) -> some View {
-        let rect = placement.rect.insetBy(dx: 1.5, dy: 1.5)
-        let evidence = store.diskEvidence(for: entry)
-        let staleness = TreemapStalenessBand.classify(
-            evidence: evidence,
-            entryModifiedAt: entry.modifiedAt
+        let rect = placement.rect.insetBy(
+            dx: TreemapRenderableLayout.defaultInset,
+            dy: TreemapRenderableLayout.defaultInset
         )
-        let tileColor = tileTint(evidence: evidence, staleness: staleness)
-        let helpDetail = colorMode == .stalenessAge
-            ? "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes)) · \(CNL10n.string(staleness.displayName))"
-            : "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes))"
-        return Button {
-            if entry.isDirectory {
-                Task { await store.analyze(entry.url) }
-            } else {
-                onQuickLook(entry)
+        if !rect.isNull,
+           rect.origin.x.isFinite,
+           rect.origin.y.isFinite,
+           rect.width > 0,
+           rect.height > 0 {
+            let evidence = store.diskEvidence(for: entry)
+            let staleness = TreemapStalenessBand.classify(
+                evidence: evidence,
+                entryModifiedAt: entry.modifiedAt
+            )
+            let tileColor = tileTint(evidence: evidence, staleness: staleness)
+            let helpDetail = colorMode == .stalenessAge
+                ? "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes)) · \(CNL10n.string(staleness.displayName))"
+                : "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes))"
+            Button {
+                if entry.isDirectory {
+                    Task { await store.analyze(entry.url) }
+                } else {
+                    onQuickLook(entry)
+                }
+            } label: {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: min(8, max(3, rect.width / 10)))
+                        .fill(tileColor.opacity(0.80))
+                    if rect.width > 64, rect.height > 38 {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.name)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(rect.height > 70 ? 2 : 1)
+                            Text(CleanNestFormatting.bytes(entry.bytes))
+                                .font(.caption2.monospacedDigit())
+                                .opacity(0.84)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(7)
+                    }
+                }
             }
-        } label: {
+            .buttonStyle(.plain)
+            .frame(width: rect.width, height: rect.height)
+            .position(x: rect.midX, y: rect.midY)
+            .onHover { hovering in
+                if hovering, !entry.isDirectory {
+                    onFocusPreview(entry)
+                }
+            }
+            .help(helpDetail)
+            .accessibilityLabel(CNL10n.format("%@，%@", entry.name, CleanNestFormatting.bytes(entry.bytes)))
+            .disabled(store.isWorking)
+            .contextMenu {
+                if !entry.isDirectory {
+                    Button("快速查看") { onQuickLook(entry) }
+                }
+                Button("在 Finder 中显示") { store.revealInFinder(entry.url) }
+                if entry.isDirectory {
+                    Button("进入此文件夹") { Task { await store.analyze(entry.url) } }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func aggregatedTreemapTile(
+        placement: TreemapPlacement,
+        hiddenCount: Int,
+        hiddenBytes: Int64
+    ) -> some View {
+        let rect = placement.rect.insetBy(
+            dx: TreemapRenderableLayout.defaultInset,
+            dy: TreemapRenderableLayout.defaultInset
+        )
+        if !rect.isNull,
+           rect.origin.x.isFinite,
+           rect.origin.y.isFinite,
+           rect.width > 0,
+           rect.height > 0 {
+            let label = CNL10n.format("其他 %d 项", hiddenCount)
+            let sizeText = CleanNestFormatting.bytes(hiddenBytes)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: min(8, max(3, rect.width / 10)))
-                    .fill(tileColor.opacity(0.80))
+                    .fill(Color.secondary.opacity(0.55))
                 if rect.width > 64, rect.height > 38 {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name)
+                        Text(label)
                             .font(.caption.weight(.semibold))
-                            .lineLimit(rect.height > 70 ? 2 : 1)
-                        Text(CleanNestFormatting.bytes(entry.bytes))
+                            .lineLimit(1)
+                        Text(sizeText)
                             .font(.caption2.monospacedDigit())
                             .opacity(0.84)
                     }
@@ -1528,26 +1663,11 @@ private struct DiskTreemapView: View {
                     .padding(7)
                 }
             }
-        }
-        .buttonStyle(.plain)
-        .frame(width: max(0, rect.width), height: max(0, rect.height))
-        .position(x: rect.midX, y: rect.midY)
-        .onHover { hovering in
-            if hovering, !entry.isDirectory {
-                onFocusPreview(entry)
-            }
-        }
-        .help(helpDetail)
-        .accessibilityLabel(CNL10n.format("%@，%@", entry.name, CleanNestFormatting.bytes(entry.bytes)))
-        .disabled(store.isWorking)
-        .contextMenu {
-            if !entry.isDirectory {
-                Button("快速查看") { onQuickLook(entry) }
-            }
-            Button("在 Finder 中显示") { store.revealInFinder(entry.url) }
-            if entry.isDirectory {
-                Button("进入此文件夹") { Task { await store.analyze(entry.url) } }
-            }
+            .frame(width: rect.width, height: rect.height)
+            .position(x: rect.midX, y: rect.midY)
+            .help(CNL10n.format("%@ · %@（请在下方清单中查看明细）", label, sizeText))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(CNL10n.format("%@，%@", label, sizeText))
         }
     }
 
@@ -1710,14 +1830,67 @@ private struct DiskAIInsightCard: View {
     }
 }
 
+@MainActor
+private final class DiskLedgerKeyMonitor: ObservableObject {
+    var isEnabled = true
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
+    var onReturn: (() -> Void)?
+    private var monitor: Any?
+
+    func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isEnabled else { return event }
+            let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard relevantModifiers.isEmpty else { return event }
+            guard let keyWindow = NSApp.keyWindow, event.window === keyWindow else { return event }
+            if keyWindow.firstResponder is NSTextView { return event }
+            switch event.keyCode {
+            case 126: // Up Arrow
+                self.onMoveUp?()
+                return nil
+            case 125: // Down Arrow
+                self.onMoveDown?()
+                return nil
+            case 36, 76: // Return / Enter
+                self.onReturn?()
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    func stop() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+    }
+
+    deinit {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+    }
+}
+
 private struct DiskPerspectiveLedgerPanel: View {
     @EnvironmentObject private var store: AppStore
     let report: DiskReport
     let evidenceReport: DiskEvidenceReport?
     @Binding var perspective: DiskLedgerPerspective
+    let focusSearchRequestCount: Int
+    let keyboardNavigationEnabled: Bool
     let onFocusPreview: (DiskEntry?) -> Void
     let onQuickLook: (DiskEntry) -> Void
+    @StateObject private var keyMonitor = DiskLedgerKeyMonitor()
+    @FocusState private var ledgerSearchFocused: Bool
+    @FocusState private var largeFileSearchFocused: Bool
     @State private var expandedRowID: String?
+    @State private var selectedRowID: String?
+    @State private var ledgerSearchText = ""
     @State private var largeFileSearchText = ""
     @State private var largeFileSizeFilter: DiskLargeFileSizeFilter = .all
     @State private var largeFileAgeFilter: DiskLargeFileAgeFilter = .all
@@ -1732,6 +1905,16 @@ private struct DiskPerspectiveLedgerPanel: View {
         )
     }
 
+    private func filteredLedgerRows(from rows: [DiskLedgerRow]) -> [DiskLedgerRow] {
+        let query = ledgerSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return rows }
+        return rows.filter { row in
+            row.title.localizedCaseInsensitiveContains(query)
+                || row.detail.localizedCaseInsensitiveContains(query)
+                || row.members.contains { $0.name.localizedCaseInsensitiveContains(query) || $0.url.path.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
     private var filteredLargeFiles: [DiskEntry] {
         DiskLargeFileFilter(
             searchText: largeFileSearchText,
@@ -1743,7 +1926,8 @@ private struct DiskPerspectiveLedgerPanel: View {
 
     var body: some View {
         let currentLedger = makeLedger()
-        let maxRowBytes = max(currentLedger.rows.map(\.bytes).max() ?? 0, 1)
+        let visibleRows = filteredLedgerRows(from: currentLedger.rows)
+        let maxRowBytes = max(visibleRows.map(\.bytes).max() ?? 0, 1)
         let visibleLargeFiles = perspective == .largeFiles ? filteredLargeFiles : []
         return SurfaceCard {
             VStack(alignment: .leading, spacing: 14) {
@@ -1794,6 +1978,8 @@ private struct DiskPerspectiveLedgerPanel: View {
                             ForEach(Array(visibleLargeFiles.enumerated()), id: \.element.id) { index, entry in
                                 DiskLargeFileRow(
                                     entry: entry,
+                                    isKeyboardSelected: selectedRowID == entry.id,
+                                    onSelectRow: { selectedRowID = entry.id },
                                     onFocusPreview: onFocusPreview,
                                     onQuickLook: onQuickLook
                                 )
@@ -1805,10 +1991,11 @@ private struct DiskPerspectiveLedgerPanel: View {
                     }
                 } else {
                     HStack(spacing: 8) {
+                        ledgerSearchField
                         StatusPill(
                             text: perspective == .directory
-                                ? CNL10n.format("本次扫描 %@ 项", String(describing: currentLedger.rows.count))
-                                : CNL10n.format("本次扫描 %@ 组", String(describing: currentLedger.rows.count)),
+                                ? CNL10n.format("本次扫描 %@ 项", String(describing: visibleRows.count))
+                                : CNL10n.format("本次扫描 %@ 组", String(describing: visibleRows.count)),
                             symbol: "list.bullet.rectangle",
                             style: .neutral
                         )
@@ -1820,7 +2007,6 @@ private struct DiskPerspectiveLedgerPanel: View {
                         if currentLedger.containsPartialCoverage {
                             StatusPill(text: "含部分/未知结果", symbol: "exclamationmark.triangle", style: .warning)
                         }
-                        Spacer(minLength: 0)
                     }
 
                     if perspective == .application, currentLedger.unresolvedBytes > 0 {
@@ -1842,16 +2028,32 @@ private struct DiskPerspectiveLedgerPanel: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 18)
+                    } else if visibleRows.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "line.3.horizontal.decrease.circle")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                            Text("没有符合筛选条件的目录或项目")
+                                .font(.subheadline.weight(.medium))
+                            Button("清除搜索") {
+                                ledgerSearchText = ""
+                            }
+                            .controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
                     } else {
                         ledgerColumnHeader
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(currentLedger.rows.enumerated()), id: \.element.id) { index, row in
+                            ForEach(Array(visibleRows.enumerated()), id: \.element.id) { index, row in
                                 DiskLedgerListRow(
                                     row: row,
                                     perspective: perspective,
                                     maximumBytes: maxRowBytes,
                                     totalBytes: currentLedger.accountedBytes,
                                     isExpanded: expandedRowID == row.id,
+                                    isKeyboardSelected: selectedRowID == row.id,
+                                    onSelectRow: { selectedRowID = row.id },
                                     onToggleExpanded: {
                                         withAnimation(.easeInOut(duration: 0.18)) {
                                             expandedRowID = expandedRowID == row.id ? nil : row.id
@@ -1860,7 +2062,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                                     onFocusPreview: onFocusPreview,
                                     onQuickLook: onQuickLook
                                 )
-                                if index < currentLedger.rows.count - 1 {
+                                if index < visibleRows.count - 1 {
                                     Divider().padding(.leading, 48)
                                 }
                             }
@@ -1871,7 +2073,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "lock.shield")
                         .foregroundStyle(CNTheme.success)
-                    Text("这里改变的只是看法，不是删除权限。占用大不等于可清理；所有视角继续遵守原来的只读、复核和保护边界。")
+                    Text("这里改变的只是看法，不是删除权限。占用大不等于可清理；↑↓ 与回车只用于只读浏览，所有视角继续遵守原来的保护边界。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1879,9 +2081,121 @@ private struct DiskPerspectiveLedgerPanel: View {
                 .padding(.top, 2)
             }
         }
+        .onAppear {
+            configureKeyMonitor()
+            keyMonitor.isEnabled = keyboardNavigationEnabled
+            keyMonitor.start()
+        }
+        .onChange(of: keyboardNavigationEnabled) { _, newValue in
+            keyMonitor.isEnabled = newValue
+        }
         .onChange(of: perspective) { _, _ in
             expandedRowID = nil
+            selectedRowID = nil
         }
+        .onChange(of: report.root) { _, _ in
+            expandedRowID = nil
+            selectedRowID = nil
+            ledgerSearchText = ""
+        }
+        .onChange(of: focusSearchRequestCount) { _, _ in
+            if perspective == .largeFiles {
+                largeFileSearchFocused = true
+            } else {
+                ledgerSearchFocused = true
+            }
+        }
+        .onDisappear {
+            keyMonitor.stop()
+        }
+    }
+
+    private func configureKeyMonitor() {
+        keyMonitor.onMoveUp = { moveSelection(delta: -1) }
+        keyMonitor.onMoveDown = { moveSelection(delta: 1) }
+        keyMonitor.onReturn = { activateSelectedRow() }
+    }
+
+    private func moveSelection(delta: Int) {
+        if perspective == .largeFiles {
+            let items = filteredLargeFiles
+            guard !items.isEmpty else { return }
+            let currentIndex = selectedRowID.flatMap { id in items.firstIndex(where: { $0.id == id }) }
+            let nextIndex: Int
+            if let currentIndex {
+                nextIndex = CommandPaletteSelection.move(current: currentIndex, delta: delta, count: items.count)
+            } else {
+                nextIndex = delta >= 0 ? 0 : items.count - 1
+            }
+            let target = items[nextIndex]
+            selectedRowID = target.id
+            onFocusPreview(target)
+        } else {
+            let rows = filteredLedgerRows(from: makeLedger().rows)
+            guard !rows.isEmpty else { return }
+            let currentIndex = selectedRowID.flatMap { id in rows.firstIndex(where: { $0.id == id }) }
+            let nextIndex: Int
+            if let currentIndex {
+                nextIndex = CommandPaletteSelection.move(current: currentIndex, delta: delta, count: rows.count)
+            } else {
+                nextIndex = delta >= 0 ? 0 : rows.count - 1
+            }
+            let target = rows[nextIndex]
+            selectedRowID = target.id
+            if perspective == .directory, let entry = target.members.first, !entry.isDirectory {
+                onFocusPreview(entry)
+            }
+        }
+    }
+
+    private func activateSelectedRow() {
+        guard let selectedRowID else { return }
+        if perspective == .largeFiles {
+            if let entry = filteredLargeFiles.first(where: { $0.id == selectedRowID }) {
+                onQuickLook(entry)
+            }
+            return
+        }
+        let rows = filteredLedgerRows(from: makeLedger().rows)
+        guard let row = rows.first(where: { $0.id == selectedRowID }) else { return }
+        if perspective == .directory, let entry = row.members.first {
+            if entry.isDirectory {
+                guard !store.diskAIPhase.isBusy && !store.isWorking else { return }
+                Task { await store.analyze(entry.url) }
+            } else {
+                onQuickLook(entry)
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                expandedRowID = expandedRowID == row.id ? nil : row.id
+            }
+        }
+    }
+
+    private var ledgerSearchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("筛选当前层级（⌘F）", text: $ledgerSearchText)
+                .textFieldStyle(.plain)
+                .font(.caption)
+                .focused($ledgerSearchFocused)
+            if !ledgerSearchText.isEmpty {
+                Button {
+                    ledgerSearchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(minWidth: 160, maxWidth: 240, minHeight: 26, maxHeight: 26)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(CNTheme.divider, lineWidth: 0.7))
     }
 
     private func largeFilesFilterBar(totalCount: Int, matchedCount: Int) -> some View {
@@ -1898,7 +2212,6 @@ private struct DiskPerspectiveLedgerPanel: View {
                     .pickerStyle(.segmented)
                     .controlSize(.small)
                     .frame(width: 180)
-                    .accessibilityLabel(CNL10n.string("大文件排序"))
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     largeFileSearchField
@@ -1910,7 +2223,6 @@ private struct DiskPerspectiveLedgerPanel: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .controlSize(.small)
-                    .accessibilityLabel(CNL10n.string("大文件排序"))
                 }
             }
 
@@ -1950,6 +2262,7 @@ private struct DiskPerspectiveLedgerPanel: View {
             TextField("搜索大文件名或路径", text: $largeFileSearchText)
                 .textFieldStyle(.plain)
                 .font(.subheadline)
+                .focused($largeFileSearchFocused)
             if !largeFileSearchText.isEmpty {
                 Button {
                     largeFileSearchText = ""
@@ -1975,7 +2288,6 @@ private struct DiskPerspectiveLedgerPanel: View {
         }
         .controlSize(.small)
         .frame(maxWidth: 180)
-        .accessibilityLabel(CNL10n.string("体积筛选"))
     }
 
     private var ageFilterMenu: some View {
@@ -1986,7 +2298,6 @@ private struct DiskPerspectiveLedgerPanel: View {
         }
         .controlSize(.small)
         .frame(maxWidth: 200)
-        .accessibilityLabel(CNL10n.string("修改时间筛选"))
     }
 
     private var titleBlock: some View {
@@ -2005,15 +2316,14 @@ private struct DiskPerspectiveLedgerPanel: View {
     }
 
     private var perspectivePicker: some View {
-        Picker("占用视角", selection: $perspective) {
+        Picker("磁盘占用视角", selection: $perspective) {
             ForEach(DiskLedgerPerspective.allCases) { item in
                 Text(perspectiveLabel(item)).tag(item)
             }
         }
         .labelsHidden()
         .pickerStyle(.segmented)
-        .frame(width: 400)
-        .accessibilityLabel("磁盘占用视角")
+        .frame(width: 448)
         .help("同一份扫描结果按目录、所属软件、功能用途或大文件与旧文件重新排列")
     }
 
@@ -2056,6 +2366,8 @@ private struct DiskPerspectiveLedgerPanel: View {
 private struct DiskLargeFileRow: View {
     @EnvironmentObject private var store: AppStore
     let entry: DiskEntry
+    var isKeyboardSelected: Bool = false
+    var onSelectRow: () -> Void = {}
     let onFocusPreview: (DiskEntry?) -> Void
     let onQuickLook: (DiskEntry) -> Void
     @State private var canQuickLook = false
@@ -2147,7 +2459,15 @@ private struct DiskLargeFileRow: View {
             .help("在 Finder 中显示")
         }
         .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .background(
+            isKeyboardSelected ? CNTheme.accent.opacity(0.09) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
         .contentShape(Rectangle())
+        .onTapGesture {
+            onSelectRow()
+        }
         .onHover { hovering in
             if hovering, canQuickLook {
                 onFocusPreview(entry)
@@ -2175,6 +2495,8 @@ private struct DiskLedgerListRow: View {
     let maximumBytes: Int64
     let totalBytes: Int64
     let isExpanded: Bool
+    var isKeyboardSelected: Bool = false
+    var onSelectRow: () -> Void = {}
     let onToggleExpanded: () -> Void
     let onFocusPreview: (DiskEntry?) -> Void
     let onQuickLook: (DiskEntry) -> Void
@@ -2253,7 +2575,15 @@ private struct DiskLedgerListRow: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .padding(.horizontal, 6)
+        .background(
+            isKeyboardSelected ? CNTheme.accent.opacity(0.09) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
         .contentShape(Rectangle())
+        .onTapGesture {
+            onSelectRow()
+        }
         .onHover { hovering in
             guard hovering,
                   perspective == .directory,

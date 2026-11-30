@@ -746,7 +746,7 @@ public extension CleanupFileIdentity {
 
 public enum CleanupEvidenceValidator {
     public static func validate(_ candidate: CleanupCandidate) throws {
-        if candidate.kind.isWorkspaceProjectArtifact {
+        if candidate.kind.isWorkspaceProjectArtifact || candidate.kind == .xcodeArchive {
             guard let expectedIdentity = candidate.fileIdentity else {
                 throw CleanupEvidenceError.targetChanged
             }

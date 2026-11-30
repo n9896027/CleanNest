@@ -3,6 +3,7 @@ import CleanNestCore
 
 struct LocalModelsView: View {
     @EnvironmentObject private var store: AppStore
+    @FocusState private var storageSearchFocused: Bool
     @State private var externalStopRequest: ExternalLocalModelStopRequest?
     @State private var ollamaRemovalCandidate: LocalModelStorageEntry?
     @State private var partialBlobTrashCandidate: LocalModelOrphanBlob?
@@ -15,6 +16,7 @@ struct LocalModelsView: View {
     private var tint: Color { phase.tint }
 
     var body: some View {
+        ScrollViewReader { scrollProxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeader(
@@ -82,6 +84,7 @@ struct LocalModelsView: View {
                 }
 
                 localModelStorageSection
+                    .id("local-model-storage-section")
 
                 CNDetailSection(
                     title: "测试与记录",
@@ -107,6 +110,29 @@ struct LocalModelsView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
+        }
+        .background {
+            Button("聚焦搜索") {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    scrollProxy.scrollTo("local-model-storage-section", anchor: .top)
+                }
+                DispatchQueue.main.async {
+                    storageSearchFocused = true
+                }
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0.001)
+            .accessibilityHidden(true)
+        }
+        .onAppear {
+            consumeRequestedSearchQueryIfNeeded(scrollProxy: scrollProxy)
+        }
+        .onChange(of: store.requestedLocalModelSearchQuery) { _, requested in
+            if requested != nil {
+                consumeRequestedSearchQueryIfNeeded(scrollProxy: scrollProxy)
+            }
+        }
         }
         .task {
             if store.localModelRuntimeSnapshot.capturedAt == .distantPast {
@@ -1302,71 +1328,78 @@ struct LocalModelsView: View {
                         )
                     }
 
-                    let query = LocalModelStorageQuery(
-                        searchText: storageSearchText,
-                        sourceFilter: storageSourceFilter,
-                        sortOrder: storageSortOrder
-                    )
-                    let filteredEntries = query.apply(to: ledger.entries)
-                    let visibleEntries = Array(filteredEntries.prefix(storageVisibleLimit))
+                    if !ledger.entries.isEmpty {
+                        let query = LocalModelStorageQuery(
+                            searchText: storageSearchText,
+                            sourceFilter: storageSourceFilter,
+                            sortOrder: storageSortOrder
+                        )
+                        let filteredEntries = query.apply(to: ledger.entries)
+                        let visibleEntries = Array(filteredEntries.prefix(storageVisibleLimit))
 
-                    localModelStorageToolbar(allEntries: ledger.entries, filteredCount: filteredEntries.count)
+                        localModelStorageToolbar(allEntries: ledger.entries, filteredCount: filteredEntries.count)
 
-                    if filteredEntries.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "line.3.horizontal.decrease.circle")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                            Text("当前筛选条件下没有匹配的本地模型")
-                                .font(.subheadline.weight(.medium))
-                            Text("调整搜索关键词或切换来源筛选即可查看全部模型。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button("重置筛选") {
-                                storageSearchText = ""
-                                storageSourceFilter = .all
-                                storageVisibleLimit = 24
-                            }
-                            .controlSize(.small)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                    } else {
-                        VStack(spacing: 0) {
-                            ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
-                                modelLedgerRow(entry)
-                                if index < visibleEntries.count - 1 {
-                                    Divider().padding(.leading, 42)
-                                }
-                            }
-                        }
-
-                        if filteredEntries.count > 24 {
-                            HStack(spacing: 10) {
-                                Text(CNL10n.format("已显示 %d / %d 个模型", visibleEntries.count, filteredEntries.count))
+                        if filteredEntries.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "line.3.horizontal.decrease.circle")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
+                                Text("当前筛选条件下没有匹配的本地模型")
+                                    .font(.subheadline.weight(.medium))
+                                Text("调整搜索关键词或切换来源筛选即可查看全部模型。")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Spacer()
-                                if visibleEntries.count < filteredEntries.count {
-                                    Button(CNL10n.format("再显示 %d 项", min(24, filteredEntries.count - visibleEntries.count))) {
-                                        storageVisibleLimit += 24
-                                    }
-                                    .controlSize(.small)
-                                    Button(CNL10n.format("显示全部（%d）", filteredEntries.count)) {
-                                        storageVisibleLimit = filteredEntries.count
-                                    }
-                                    .controlSize(.small)
+                                Button("重置筛选") {
+                                    storageSearchText = ""
+                                    storageSourceFilter = .all
+                                    storageVisibleLimit = 24
                                 }
-                                if storageVisibleLimit > 24 {
-                                    Button("收起至前 24 项") {
-                                        storageVisibleLimit = 24
+                                .controlSize(.small)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 18)
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
+                                    modelLedgerRow(entry)
+                                    if index < visibleEntries.count - 1 {
+                                        Divider().padding(.leading, 42)
                                     }
-                                    .buttonStyle(.borderless)
-                                    .controlSize(.small)
                                 }
                             }
-                            .padding(.top, 4)
+
+                            if filteredEntries.count > 24 {
+                                HStack(spacing: 10) {
+                                    Text(CNL10n.format("已显示 %d / %d 个模型", visibleEntries.count, filteredEntries.count))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    if visibleEntries.count < filteredEntries.count {
+                                        Button(CNL10n.format("再显示 %d 项", min(24, filteredEntries.count - visibleEntries.count))) {
+                                            storageVisibleLimit += 24
+                                        }
+                                        .controlSize(.small)
+                                        Button(CNL10n.format("显示全部（%d）", filteredEntries.count)) {
+                                            storageVisibleLimit = filteredEntries.count
+                                        }
+                                        .controlSize(.small)
+                                    }
+                                    if storageVisibleLimit > 24 {
+                                        Button("收起至前 24 项") {
+                                            storageVisibleLimit = 24
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
                         }
+                    } else if !ledger.orphanBlobs.isEmpty {
+                        Label("默认模型目录暂无完整注册的模型条目，仅检测到下方未引用或中断下载块。", systemImage: "tray")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 2)
                     }
 
                     if ledger.ollamaGraphIsComplete && !ledger.orphanBlobs.isEmpty {
@@ -1378,6 +1411,21 @@ struct LocalModelsView: View {
         .onChange(of: storageSearchText) { _, _ in storageVisibleLimit = 24 }
         .onChange(of: storageSourceFilter) { _, _ in storageVisibleLimit = 24 }
         .onChange(of: storageSortOrder) { _, _ in storageVisibleLimit = 24 }
+    }
+
+    private func consumeRequestedSearchQueryIfNeeded(scrollProxy: ScrollViewProxy) {
+        guard let requested = store.requestedLocalModelSearchQuery, !requested.isEmpty else { return }
+        storageSearchText = requested
+        storageSourceFilter = .all
+        storageVisibleLimit = 24
+        withAnimation(.easeInOut(duration: 0.18)) {
+            scrollProxy.scrollTo("local-model-storage-section", anchor: .top)
+        }
+        DispatchQueue.main.async {
+            if store.requestedLocalModelSearchQuery == requested {
+                store.requestedLocalModelSearchQuery = nil
+            }
+        }
     }
 
     private func localModelStorageToolbar(
@@ -1447,6 +1495,7 @@ struct LocalModelsView: View {
             TextField("搜索模型名、量化或路径", text: $storageSearchText)
                 .textFieldStyle(.plain)
                 .font(.subheadline)
+                .focused($storageSearchFocused)
             if !storageSearchText.isEmpty {
                 Button {
                     storageSearchText = ""
@@ -1478,7 +1527,6 @@ struct LocalModelsView: View {
             .pickerStyle(.segmented)
             .controlSize(.small)
             .frame(width: 248)
-            .accessibilityLabel(CNL10n.string("模型排序"))
         }
     }
 

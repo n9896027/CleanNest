@@ -327,6 +327,16 @@ extension AppStore {
                     cleanupRisk: "只清理 unavailable 旧设备。"
                 ),
                 NativeDeveloperStorageEntry(
+                    tool: .xcodeSimRuntime,
+                    state: .ready,
+                    executablePath: "/usr/bin/xcrun",
+                    summary: "已发现 2 个模拟器运行时（共 15.8 GB，其中 1 个可在 Xcode 移除 · 7.9 GB）",
+                    detail: "只读审计来自 xcrun simctl runtime list -j；系统级运行时镜像由 macOS Cryptex / Xcode 管理，请前往 Xcode → 设置 → Components（旧版为 Platforms）移除。",
+                    preview: "iOS 18.2 (22C150) · 7.9 GB · Ready · 可在 Xcode 移除\niOS 17.5 (21F79) · 7.9 GB · Ready · 可在 Xcode 移除",
+                    supportsNativeCleanup: false,
+                    cleanupRisk: "模拟器运行时镜像受系统级权限保护，CleanNest 绝不执行提权删除或触碰 /Library/Developer/CoreSimulator/Images，仅提供只读审计与 Xcode 设置指引。"
+                ),
+                NativeDeveloperStorageEntry(
                     tool: .docker,
                     state: .ready,
                     executablePath: "/usr/local/bin/docker",

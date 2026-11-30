@@ -395,9 +395,10 @@ struct EvolutionView: View {
     @ViewBuilder
     private func ruleClusterActions(_ cluster: CleanupRuleCluster) -> some View {
         let clusterTitle = CNL10n.format(
-            "%@ · %@",
+            "%@ · %@ · %@",
             CNL10n.string(cluster.kind.displayName),
-            CNL10n.string(cluster.locationLevel.displayName)
+            CNL10n.string(cluster.locationLevel.displayName),
+            CNL10n.string(cluster.ageBand.displayName)
         )
         HStack(spacing: 8) {
             if cluster.pendingCount > 0 || cluster.pausedCount > 0 {

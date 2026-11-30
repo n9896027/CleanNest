@@ -33,6 +33,29 @@ public struct CleanupScanner: Sendable {
         let recommended: Bool
         let detail: String
         let maximumChildren: Int
+        let checksNestedLatestModificationDate: Bool
+
+        init(
+            name: String,
+            root: URL,
+            kind: CleanupKind,
+            minimumAgeDays: Int,
+            allowedExtensions: Set<String>?,
+            recommended: Bool,
+            detail: String,
+            maximumChildren: Int,
+            checksNestedLatestModificationDate: Bool = false
+        ) {
+            self.name = name
+            self.root = root
+            self.kind = kind
+            self.minimumAgeDays = minimumAgeDays
+            self.allowedExtensions = allowedExtensions
+            self.recommended = recommended
+            self.detail = detail
+            self.maximumChildren = maximumChildren
+            self.checksNestedLatestModificationDate = checksNestedLatestModificationDate
+        }
     }
 
     public let homeDirectory: URL
@@ -41,11 +64,17 @@ public struct CleanupScanner: Sendable {
         self.homeDirectory = homeDirectory.standardizedFileURL
     }
 
+    public var xcodeArchivesRoot: URL {
+        homeDirectory
+            .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
+            .standardizedFileURL
+    }
+
     public func ruleRoots(includeApplicationCaches: Bool = true) -> [URL] {
         Self.makeRules(
             homeDirectory: homeDirectory,
             includeApplicationCaches: includeApplicationCaches
-        ).map { $0.root.standardizedFileURL }
+        ).map { $0.root.standardizedFileURL } + [xcodeArchivesRoot]
     }
 
     private static func makeRules(
@@ -64,6 +93,36 @@ public struct CleanupScanner: Sendable {
                 maximumChildren: 250
             ),
             Rule(
+                name: "Xcode iOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/iOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "iOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Xcode watchOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/watchOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "watchOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Xcode tvOS DeviceSupport",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/tvOS DeviceSupport", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "tvOS 真机调试符号支持文件；移除后再次连接相同系统版本设备时 Xcode 会重新准备",
+                maximumChildren: 100
+            ),
+            Rule(
                 name: "Homebrew 缓存",
                 root: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
                 kind: .packageManager,
@@ -74,6 +133,17 @@ public struct CleanupScanner: Sendable {
                 maximumChildren: 250
             ),
             Rule(
+                name: "SwiftPM 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/org.swift.swiftpm", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Swift Package Manager 下载与镜像缓存，不含项目源码；下次解析依赖时可重新下载",
+                maximumChildren: 150,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
                 name: "npm 缓存",
                 root: homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
                 kind: .packageManager,
@@ -81,7 +151,30 @@ public struct CleanupScanner: Sendable {
                 allowedExtensions: nil,
                 recommended: false,
                 detail: Self.npmCacheDetail,
-                maximumChildren: 100
+                maximumChildren: 100,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "Bun 缓存",
+                root: homeDirectory.appendingPathComponent(".bun/install/cache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Bun 包管理器全局安装缓存，不含项目源码；下次安装依赖时可重新下载",
+                maximumChildren: 250,
+                checksNestedLatestModificationDate: true
+            ),
+            Rule(
+                name: "Yarn 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/Yarn", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Yarn 包管理器下载缓存，不含项目源码；下次安装依赖时可重新下载",
+                maximumChildren: 250,
+                checksNestedLatestModificationDate: true
             ),
             Rule(
                 name: "pip 缓存",
@@ -240,15 +333,16 @@ public struct CleanupScanner: Sendable {
                     // 修改时间缺失时失败关闭：无法确认年龄的文件不进入候选。
                     guard let modified else { continue }
                     let isNpmContentCache = child.path.hasSuffix("/.npm/_cacache/content-v2")
+                    let inspectNestedMtime = isNpmContentCache || rule.checksNestedLatestModificationDate
                     let metrics = FileTree.metrics(
                         of: child,
-                        includeLatestModificationDate: isNpmContentCache
+                        includeLatestModificationDate: inspectNestedMtime
                     )
                     guard metrics.allocatedBytes > 0 else { continue }
                     // Age gate and displayed date must use the same clock:
-                    // npm's content-v2 directory mtime can be months old while
-                    // its files were written yesterday. Use the newest child.
-                    let effectiveModified = isNpmContentCache
+                    // nested cache directories can have an old parent mtime while
+                    // child files were written recently. Use the newest child.
+                    let effectiveModified = inspectNestedMtime
                         ? (metrics.latestModificationDate ?? modified)
                         : modified
                     guard now.timeIntervalSince(effectiveModified) >= Double(rule.minimumAgeDays) * day else {
@@ -271,6 +365,38 @@ public struct CleanupScanner: Sendable {
                 }
             }
 
+            // Structured manual-review scan for ~/Library/Developer/Xcode/Archives (.xcarchive).
+            let archivesRoot = homeDirectory
+                .appendingPathComponent("Library/Developer/Xcode/Archives", isDirectory: true)
+                .standardizedFileURL
+            let archivesEvidence = CleanupScanRootEvidence(
+                name: "Xcode 发布归档",
+                url: archivesRoot,
+                homeDirectory: homeDirectory
+            )
+            let allRoots = roots + [archivesEvidence]
+            switch archivesEvidence.status {
+            case .checked:
+                let archiveScan = Self.scanXcodeArchives(
+                    root: archivesRoot,
+                    recordIssue: recordIssue
+                )
+                candidates.append(contentsOf: archiveScan.candidates)
+                examinedItemCount += archiveScan.examinedCount
+                skippedSymbolicLinks += archiveScan.skippedSymbolicLinks
+                skippedPackages += archiveScan.skippedPackages
+                skippedUnreadableItems += archiveScan.skippedUnreadableItems
+                if archiveScan.reachedLimit { reachedFileLimit = true }
+            case .unsafe:
+                skippedUnsafeRoots += 1
+                recordIssue(archivesRoot, .unsafeRoot)
+            case .unreadable:
+                skippedUnreadableItems += 1
+                recordIssue(archivesRoot, .unreadable)
+            case .missing:
+                break
+            }
+
             var seenPaths = Set<String>()
             let uniqueCandidates = candidates.filter {
                 seenPaths.insert($0.url.standardizedFileURL.path).inserted
@@ -290,7 +416,7 @@ public struct CleanupScanner: Sendable {
                     skippedUnsafeRootCount: skippedUnsafeRoots,
                     reachedFileLimit: reachedFileLimit
                 ),
-                roots: roots,
+                roots: allRoots,
                 issues: issues
             )
         }
@@ -299,6 +425,197 @@ public struct CleanupScanner: Sendable {
         } onCancel: {
             worker.cancel()
         }
+    }
+
+    private struct XcodeArchiveScanOutput {
+        let candidates: [CleanupCandidate]
+        let examinedCount: Int
+        let skippedSymbolicLinks: Int
+        let skippedPackages: Int
+        let skippedUnreadableItems: Int
+        let reachedLimit: Bool
+    }
+
+    private static func scanXcodeArchives(
+        root: URL,
+        maximumArchives: Int = 200,
+        recordIssue: (URL, CleanupScanSkipReason) -> Void
+    ) -> XcodeArchiveScanOutput {
+        var candidates: [CleanupCandidate] = []
+        var examinedCount = 0
+        var skippedSymbolicLinks = 0
+        var skippedPackages = 0
+        var skippedUnreadableItems = 0
+        var reachedLimit = false
+
+        func inspectArchiveBundle(_ archiveURL: URL) {
+            guard !Task.isCancelled else { return }
+            guard candidates.count < maximumArchives else {
+                reachedLimit = true
+                recordIssue(root, .fileLimit)
+                return
+            }
+            var info = stat()
+            guard archiveURL.path.withCString({ lstat($0, &info) }) == 0 else {
+                skippedUnreadableItems += 1
+                recordIssue(archiveURL, .unreadable)
+                return
+            }
+            let fileType = info.st_mode & S_IFMT
+            if fileType == S_IFLNK {
+                skippedSymbolicLinks += 1
+                recordIssue(archiveURL, .symbolicLink)
+                return
+            }
+            guard fileType == S_IFDIR,
+                  archiveURL.pathExtension.lowercased() == "xcarchive" else {
+                return
+            }
+            let metrics = FileTree.metrics(
+                of: archiveURL,
+                skipPackages: false,
+                includeLatestModificationDate: false,
+                maximumEntries: 100_000,
+                stayOnFileSystem: true
+            )
+            guard metrics.allocatedBytes > 0,
+                  let identity = try? CleanupFileIdentity.captureDirectory(at: archiveURL) else {
+                return
+            }
+            let evidence = parseXcodeArchiveMetadata(at: archiveURL)
+            let versionPart = evidence.formattedVersion.map { "v\($0)" } ?? "版本未知"
+            let dsymPart = evidence.containsDSYMs
+                ? "含 dSYM 调试符号 · 删除将影响该版本崩溃符号化"
+                : "包含发布归档产物 · 删除前请确认崩溃符号化需求"
+            let displayName = evidence.formattedVersion.map { "\(evidence.appName) \($0)" } ?? evidence.appName
+            candidates.append(
+                CleanupCandidate(
+                    name: displayName,
+                    url: archiveURL.standardizedFileURL,
+                    kind: .xcodeArchive,
+                    allocatedBytes: metrics.allocatedBytes,
+                    modifiedAt: evidence.creationDate ?? identity.modifiedAt,
+                    isRecommended: false,
+                    detail: "\(versionPart) · \(dsymPart)",
+                    fileIdentity: identity,
+                    xcodeArchiveEvidence: evidence
+                )
+            )
+        }
+
+        let topChildren = FileTree.directChildren(of: root)
+        for child in topChildren.prefix(250) {
+            guard !Task.isCancelled else { break }
+            examinedCount += 1
+            var info = stat()
+            guard child.path.withCString({ lstat($0, &info) }) == 0 else {
+                skippedUnreadableItems += 1
+                recordIssue(child, .unreadable)
+                continue
+            }
+            let fileType = info.st_mode & S_IFMT
+            if fileType == S_IFLNK {
+                skippedSymbolicLinks += 1
+                recordIssue(child, .symbolicLink)
+                continue
+            }
+            guard fileType == S_IFDIR else { continue }
+            if child.pathExtension.lowercased() == "xcarchive" {
+                inspectArchiveBundle(child)
+                continue
+            }
+            if (try? child.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                skippedPackages += 1
+                recordIssue(child, .packageBoundary)
+                continue
+            }
+            // Typical Xcode layout: ~/Library/Developer/Xcode/Archives/YYYY-MM-DD/*.xcarchive
+            let nested = FileTree.directChildren(of: child)
+            for item in nested.prefix(100) {
+                guard !Task.isCancelled else { break }
+                examinedCount += 1
+                if item.pathExtension.lowercased() == "xcarchive" {
+                    inspectArchiveBundle(item)
+                } else {
+                    var nestedInfo = stat()
+                    if item.path.withCString({ lstat($0, &nestedInfo) }) == 0,
+                       (nestedInfo.st_mode & S_IFMT) == S_IFLNK {
+                        skippedSymbolicLinks += 1
+                        recordIssue(item, .symbolicLink)
+                    }
+                }
+            }
+        }
+        if topChildren.count > 250 {
+            reachedLimit = true
+            recordIssue(root, .fileLimit)
+        }
+
+        return XcodeArchiveScanOutput(
+            candidates: candidates,
+            examinedCount: examinedCount,
+            skippedSymbolicLinks: skippedSymbolicLinks,
+            skippedPackages: skippedPackages,
+            skippedUnreadableItems: skippedUnreadableItems,
+            reachedLimit: reachedLimit
+        )
+    }
+
+    /// Parses structured metadata from an Xcode `.xcarchive` bundle's `Info.plist`
+    /// and checks whether `dSYMs/` contains `.dSYM` bundles. Rejects symlinked plists.
+    public static func parseXcodeArchiveMetadata(at archiveURL: URL) -> XcodeArchiveEvidence {
+        let fallbackName = archiveURL.deletingPathExtension().lastPathComponent
+        let plistURL = archiveURL.appendingPathComponent("Info.plist", isDirectory: false)
+        var plistDict: [String: Any]?
+        var plistInfo = stat()
+        if plistURL.path.withCString({ lstat($0, &plistInfo) }) == 0,
+           (plistInfo.st_mode & S_IFMT) == S_IFREG,
+           plistInfo.st_size <= 2 * 1_024 * 1_024,
+           let data = try? Data(contentsOf: plistURL, options: [.mappedIfSafe]),
+           let parsed = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
+            plistDict = parsed
+        }
+
+        let appProps = plistDict?["ApplicationProperties"] as? [String: Any]
+        let nameFromPlist = (plistDict?["Name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let schemeName = (plistDict?["SchemeName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let appPathName: String? = (appProps?["ApplicationPath"] as? String).map {
+            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
+        }
+        let appName = [nameFromPlist, appPathName, schemeName, fallbackName]
+            .compactMap { $0 }
+            .first { !$0.isEmpty } ?? fallbackName
+
+        let shortVersion = (appProps?["CFBundleShortVersionString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let buildVersion = (appProps?["CFBundleVersion"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundleIdentifier = (appProps?["CFBundleIdentifier"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let creationDate = (plistDict?["CreationDate"] as? Date)
+            ?? (try? archiveURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+
+        let dsymsURL = archiveURL.appendingPathComponent("dSYMs", isDirectory: true)
+        var dsymsInfo = stat()
+        let containsDSYMs: Bool
+        if dsymsURL.path.withCString({ lstat($0, &dsymsInfo) }) == 0,
+           (dsymsInfo.st_mode & S_IFMT) == S_IFDIR {
+            containsDSYMs = FileTree.directChildren(of: dsymsURL).contains {
+                $0.pathExtension.lowercased() == "dsym"
+            }
+        } else {
+            containsDSYMs = false
+        }
+
+        return XcodeArchiveEvidence(
+            appName: appName,
+            bundleIdentifier: bundleIdentifier?.isEmpty == true ? nil : bundleIdentifier,
+            shortVersion: shortVersion?.isEmpty == true ? nil : shortVersion,
+            buildVersion: buildVersion?.isEmpty == true ? nil : buildVersion,
+            schemeName: schemeName?.isEmpty == true ? nil : schemeName,
+            creationDate: creationDate,
+            containsDSYMs: containsDSYMs
+        )
     }
 
     private static let compoundArchiveSuffixes = [

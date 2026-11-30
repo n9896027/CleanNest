@@ -84,3 +84,278 @@ public struct PageNavigationHistory: Equatable, Sendable {
         return current
     }
 }
+
+/// Strictly read-only categories searchable in the ⌘K command palette.
+public enum CommandPaletteEntityKind: String, CaseIterable, Codable, Equatable, Sendable {
+    case featurePage
+    case installedApplication
+    case localModelEntry
+    case detectedAgent
+    case systemDataCategory
+
+    public var displayName: String {
+        switch self {
+        case .featurePage: return "功能页面"
+        case .installedApplication: return "已安装 App"
+        case .localModelEntry: return "本地模型"
+        case .detectedAgent: return "Agent 工作区"
+        case .systemDataCategory: return "系统数据"
+        }
+    }
+
+    var tieBreakOrder: Int {
+        switch self {
+        case .featurePage: return 0
+        case .installedApplication: return 1
+        case .localModelEntry: return 2
+        case .detectedAgent: return 3
+        case .systemDataCategory: return 4
+        }
+    }
+}
+
+/// Read-only navigation destination. None of these cases execute deletion,
+/// uninstall, cleanup, or service start/stop actions.
+public enum CommandPaletteTarget: Equatable, Sendable {
+    case featurePage(page: String, settingsSection: CleanNestSettingsSection?)
+    case installedApplication(applicationID: String)
+    case localModelEntry(entryID: String, displayName: String)
+    case detectedAgent(provider: AgentWorkspaceProvider)
+    case systemDataCategory(locationID: String, queryText: String)
+
+    /// Invariant: command palette targets are strictly read-only navigation.
+    public var isReadOnlyNavigation: Bool { true }
+}
+
+public struct CommandPaletteItem: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let kind: CommandPaletteEntityKind
+    public let title: String
+    public let subtitle: String
+    public let trailingBadge: String?
+    public let symbol: String
+    public let keywords: String
+    public let sortBytes: Int64
+    public let target: CommandPaletteTarget
+
+    public var isReadOnlyNavigation: Bool { target.isReadOnlyNavigation }
+
+    public init(
+        id: String,
+        kind: CommandPaletteEntityKind,
+        title: String,
+        subtitle: String,
+        trailingBadge: String? = nil,
+        symbol: String,
+        keywords: String,
+        sortBytes: Int64 = 0,
+        target: CommandPaletteTarget
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+        self.trailingBadge = trailingBadge
+        self.symbol = symbol
+        self.keywords = keywords
+        self.sortBytes = sortBytes
+        self.target = target
+    }
+}
+
+/// Snapshot of already-loaded in-memory entities for zero-I/O ⌘K search.
+public struct CommandPaletteEntityIndex: Equatable, Sendable {
+    public let applications: [InstalledApplication]
+    public let localModelEntries: [LocalModelStorageEntry]
+    public let detectedAgents: [AgentWorkspaceAgentSnapshot]
+    public let systemDataItems: [SystemDataItem]
+
+    public var loadedEntityCount: Int {
+        applications.count + localModelEntries.count + detectedAgents.filter(\.detected).count + systemDataItems.count
+    }
+
+    public var isEmpty: Bool { loadedEntityCount == 0 }
+
+    public init(
+        applications: [InstalledApplication] = [],
+        localModelEntries: [LocalModelStorageEntry] = [],
+        detectedAgents: [AgentWorkspaceAgentSnapshot] = [],
+        systemDataItems: [SystemDataItem] = []
+    ) {
+        self.applications = applications
+        self.localModelEntries = localModelEntries
+        self.detectedAgents = detectedAgents
+        self.systemDataItems = systemDataItems
+    }
+}
+
+public enum CommandPaletteSelection {
+    public static func clamped(_ index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return max(0, min(count - 1, index))
+    }
+
+    public static func move(current: Int, delta: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return max(0, min(count - 1, current + delta))
+    }
+}
+
+public enum CommandPaletteSearch {
+    public static func search(
+        _ query: String,
+        index: CommandPaletteEntityIndex = CommandPaletteEntityIndex(),
+        maxEntityResultsPerKind: Int = 8
+    ) -> [CommandPaletteItem] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let featureItems = FeatureDirectory.destinations.map { destination in
+            CommandPaletteItem(
+                id: "feature:\(destination.id)",
+                kind: .featurePage,
+                title: destination.title,
+                subtitle: destination.detail,
+                trailingBadge: nil,
+                symbol: destination.symbol,
+                keywords: destination.keywords,
+                sortBytes: 0,
+                target: .featurePage(page: destination.page, settingsSection: destination.settingsSection)
+            )
+        }
+        guard !terms.isEmpty else {
+            return featureItems
+        }
+
+        let phrase = terms.joined(separator: " ")
+
+        func relevance(_ item: CommandPaletteItem) -> Int {
+            if item.title.localizedCaseInsensitiveCompare(phrase) == .orderedSame { return 0 }
+            if item.title.range(of: phrase, options: [.caseInsensitive, .anchored, .diacriticInsensitive]) != nil {
+                return 1
+            }
+            if item.title.localizedStandardContains(phrase) { return 2 }
+            if terms.allSatisfy({ item.title.localizedStandardContains($0) }) { return 3 }
+            if item.subtitle.localizedStandardContains(phrase) { return 4 }
+            return 5
+        }
+
+        func matches(_ item: CommandPaletteItem) -> Bool {
+            let haystack = [item.title, item.subtitle, item.keywords].joined(separator: " ")
+            return terms.allSatisfy { haystack.localizedStandardContains($0) }
+        }
+
+        let appItems: [CommandPaletteItem] = index.applications.map { app in
+            let bundleSubtitle = app.bundleIdentifier ?? app.url.lastPathComponent
+            return CommandPaletteItem(
+                id: "app:\(app.id)",
+                kind: .installedApplication,
+                title: app.name,
+                subtitle: bundleSubtitle,
+                trailingBadge: CleanNestFormatting.bytes(app.allocatedBytes),
+                symbol: "app.dashed",
+                keywords: [app.name, bundleSubtitle, app.url.path, "app application 应用 卸载"].joined(separator: " "),
+                sortBytes: app.allocatedBytes,
+                target: .installedApplication(applicationID: app.id)
+            )
+        }
+
+        let modelItems: [CommandPaletteItem] = index.localModelEntries.map { entry in
+            let quantPart = entry.quantization.map { " · \($0)" } ?? ""
+            let subtitle = "\(entry.source.displayName)\(quantPart)"
+            let displayBytes = entry.exclusiveBytes > 0 ? entry.exclusiveBytes : entry.logicalBytes
+            return CommandPaletteItem(
+                id: "model:\(entry.id)",
+                kind: .localModelEntry,
+                title: entry.displayName,
+                subtitle: subtitle,
+                trailingBadge: CleanNestFormatting.bytes(displayBytes),
+                symbol: "cube.transparent",
+                keywords: [
+                    entry.displayName,
+                    entry.source.displayName,
+                    entry.format.displayName,
+                    entry.quantization ?? "",
+                    entry.ollamaTag ?? "",
+                    entry.huggingFaceRepoID ?? "",
+                    entry.displayLocation,
+                    "model weight llm 本地模型"
+                ].joined(separator: " "),
+                sortBytes: displayBytes,
+                target: .localModelEntry(entryID: entry.id, displayName: entry.displayName)
+            )
+        }
+
+        let agentItems: [CommandPaletteItem] = index.detectedAgents.filter(\.detected).map { agent in
+            CommandPaletteItem(
+                id: "agent:\(agent.provider.rawValue)",
+                kind: .detectedAgent,
+                title: agent.provider.displayName,
+                subtitle: "Agent 工作区",
+                trailingBadge: CleanNestFormatting.bytes(agent.allocatedBytes),
+                symbol: "folder.badge.gearshape",
+                keywords: [
+                    agent.provider.displayName,
+                    agent.provider.rawValue,
+                    "agent workspace 编程助手"
+                ].joined(separator: " "),
+                sortBytes: agent.allocatedBytes,
+                target: .detectedAgent(provider: agent.provider)
+            )
+        }
+
+        let systemDataItems: [CommandPaletteItem] = index.systemDataItems.map { item in
+            let badge = item.allocatedBytes.map(CleanNestFormatting.bytes) ?? item.status.label
+            return CommandPaletteItem(
+                id: "sysdata:\(item.id)",
+                kind: .systemDataCategory,
+                title: item.location.name,
+                subtitle: "\(item.location.owner) · \(item.location.relativePath)",
+                trailingBadge: badge,
+                symbol: "internaldrive",
+                keywords: [
+                    item.location.name,
+                    item.location.owner,
+                    item.location.relativePath,
+                    item.location.purpose,
+                    "system data 系统数据"
+                ].joined(separator: " "),
+                sortBytes: item.allocatedBytes ?? 0,
+                target: .systemDataCategory(locationID: item.id, queryText: item.location.name)
+            )
+        }
+
+        func ranked(_ source: [CommandPaletteItem], limit: Int?) -> [(item: CommandPaletteItem, score: Int, offset: Int)] {
+            let filtered = source.enumerated()
+                .filter { matches($0.element) }
+                .map { (item: $0.element, score: relevance($0.element), offset: $0.offset) }
+                .sorted { lhs, rhs in
+                    if lhs.score != rhs.score { return lhs.score < rhs.score }
+                    if lhs.item.sortBytes != rhs.item.sortBytes { return lhs.item.sortBytes > rhs.item.sortBytes }
+                    if lhs.item.title != rhs.item.title {
+                        return lhs.item.title.localizedCaseInsensitiveCompare(rhs.item.title) == .orderedAscending
+                    }
+                    return lhs.offset < rhs.offset
+                }
+            if let limit {
+                return Array(filtered.prefix(limit))
+            }
+            return filtered
+        }
+
+        let combined = ranked(featureItems, limit: nil)
+            + ranked(appItems, limit: maxEntityResultsPerKind)
+            + ranked(modelItems, limit: maxEntityResultsPerKind)
+            + ranked(agentItems, limit: maxEntityResultsPerKind)
+            + ranked(systemDataItems, limit: maxEntityResultsPerKind)
+
+        return combined.sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score < rhs.score }
+            if lhs.item.kind.tieBreakOrder != rhs.item.kind.tieBreakOrder {
+                return lhs.item.kind.tieBreakOrder < rhs.item.kind.tieBreakOrder
+            }
+            if lhs.item.sortBytes != rhs.item.sortBytes {
+                return lhs.item.sortBytes > rhs.item.sortBytes
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.item)
+    }
+}

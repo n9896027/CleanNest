@@ -6,6 +6,7 @@ public extension CleanupKind {
     var displayName: String {
         switch self {
         case .logs: return "应用日志"
+        case .xcodeArchive: return "Xcode 发布归档"
         default: return rawValue
         }
     }

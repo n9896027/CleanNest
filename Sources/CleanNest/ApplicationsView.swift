@@ -12,12 +12,29 @@ struct ApplicationsView: View {
     }
 
     @EnvironmentObject private var store: AppStore
+    @FocusState private var searchFieldFocused: Bool
     @State private var selectedTab: ApplicationsTabSection = .installed
+    @State private var searchText = ""
+    @State private var sortOrder: ApplicationSortOrder = .name
     @State private var includeLeftovers = true
     @State private var confirmingUninstall = false
     @State private var confirmingOrphanedTrash = false
     @State private var showingCompactDetail = false
     @State private var isDropTargeted = false
+
+    private var displayedApplications: [InstalledApplication] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching: [InstalledApplication]
+        if query.isEmpty {
+            matching = store.applications
+        } else {
+            matching = store.applications.filter {
+                $0.name.localizedCaseInsensitiveContains(query)
+                    || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+            }
+        }
+        return ApplicationScanner.sort(matching, by: sortOrder)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,6 +83,53 @@ struct ApplicationsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            Button("聚焦搜索") {
+                if selectedTab != .installed {
+                    selectedTab = .installed
+                }
+                showingCompactDetail = false
+                DispatchQueue.main.async {
+                    searchFieldFocused = true
+                }
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0.001)
+            .accessibilityHidden(true)
+        }
+        .onAppear {
+            if searchText != store.applicationSearch {
+                searchText = store.applicationSearch
+            }
+            if sortOrder != store.applicationSortOrder {
+                sortOrder = store.applicationSortOrder
+            }
+        }
+        .onChange(of: searchText) { _, newValue in
+            DispatchQueue.main.async {
+                if store.applicationSearch != newValue {
+                    store.applicationSearch = newValue
+                }
+            }
+        }
+        .onChange(of: sortOrder) { _, newValue in
+            DispatchQueue.main.async {
+                if store.applicationSortOrder != newValue {
+                    store.applicationSortOrder = newValue
+                }
+            }
+        }
+        .onChange(of: store.applicationSearch) { _, newValue in
+            if searchText != newValue {
+                searchText = newValue
+            }
+        }
+        .onChange(of: store.applicationSortOrder) { _, newValue in
+            if sortOrder != newValue {
+                sortOrder = newValue
+            }
+        }
         .alert(CNL10n.format("卸载 %@？", store.selectedApplication?.name ?? CNL10n.string("这个 App")), isPresented: $confirmingUninstall) {
             Button("返回检查", role: .cancel) { }
             Button(CNL10n.string(requiresAdministratorAuthentication ? "认证并移到废纸篓" : "移到废纸篓"), role: .destructive) {
@@ -176,7 +240,13 @@ struct ApplicationsView: View {
                             applicationDetail
                                 .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .onAppear { showingCompactDetail = false }
+                        .onAppear {
+                            if showingCompactDetail {
+                                DispatchQueue.main.async {
+                                    showingCompactDetail = false
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -385,7 +455,14 @@ struct ApplicationsView: View {
     private func orphanedLeftoverRow(_ item: OrphanedLeftoverItem) -> some View {
         let isSelected = Binding(
             get: { store.selectedOrphanedLeftoverIDs.contains(item.id) },
-            set: { _ in store.toggleOrphanedLeftover(item) }
+            set: { newValue in
+                guard newValue != store.selectedOrphanedLeftoverIDs.contains(item.id) else { return }
+                DispatchQueue.main.async {
+                    if newValue != store.selectedOrphanedLeftoverIDs.contains(item.id) {
+                        store.toggleOrphanedLeftover(item)
+                    }
+                }
+            }
         )
         return HStack(alignment: .top, spacing: 10) {
             Toggle("", isOn: isSelected)
@@ -469,15 +546,17 @@ struct ApplicationsView: View {
     }
 
     private func applicationList(compact: Bool) -> some View {
-        VStack(spacing: 0) {
+        let filtered = displayedApplications
+        return VStack(spacing: 0) {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索 App 或 Bundle ID", text: $store.applicationSearch)
+                    TextField("搜索 App 或 Bundle ID", text: $searchText)
                         .textFieldStyle(.plain)
-                    if !store.applicationSearch.isEmpty {
+                        .focused($searchFieldFocused)
+                    if !searchText.isEmpty {
                         Button {
-                            store.applicationSearch = ""
+                            searchText = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
@@ -491,7 +570,7 @@ struct ApplicationsView: View {
                 .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(CNTheme.divider, lineWidth: 0.7))
 
-                Picker("应用排序", selection: $store.applicationSortOrder) {
+                Picker("应用排序", selection: $sortOrder) {
                     ForEach(ApplicationSortOrder.allCases) { order in
                         Text(CNL10n.string(order.rawValue)).tag(order)
                     }
@@ -505,8 +584,8 @@ struct ApplicationsView: View {
 
             Divider()
 
-            if store.filteredApplications.isEmpty,
-               !store.applicationSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if filtered.isEmpty,
+               !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "line.3.horizontal.decrease.circle")
                         .font(.title2)
@@ -518,21 +597,21 @@ struct ApplicationsView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Button("清除搜索") {
-                        store.applicationSearch = ""
+                        searchText = ""
                     }
                     .controlSize(.small)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(20)
             } else if compact {
-                List(store.filteredApplications) { application in
+                List(filtered) { application in
                     Button {
                         showingCompactDetail = true
                         Task { await store.chooseApplication(application) }
                     } label: {
                         ApplicationListRow(
                             application: application,
-                            sortOrder: store.applicationSortOrder,
+                            sortOrder: sortOrder,
                             disambiguateBundleName: shouldDisambiguate(application),
                             isSelected: store.selectedApplication?.id == application.id,
                             showsDisclosure: true
@@ -545,7 +624,7 @@ struct ApplicationsView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(store.filteredApplications) { application in
+                        ForEach(filtered) { application in
                             let isSelected = store.selectedApplication?.id == application.id
                             Button {
                                 guard !isSelected else { return }
@@ -553,7 +632,7 @@ struct ApplicationsView: View {
                             } label: {
                                 ApplicationListRow(
                                     application: application,
-                                    sortOrder: store.applicationSortOrder,
+                                    sortOrder: sortOrder,
                                     disambiguateBundleName: shouldDisambiguate(application),
                                     isSelected: isSelected
                                 )
@@ -1204,7 +1283,12 @@ private struct ApplicationDependencyRow: View {
                     "",
                     isOn: Binding(
                         get: { includeRemovableItems && selected },
-                        set: { setSelected(node.id, $0) }
+                        set: { newValue in
+                            guard newValue != (includeRemovableItems && selected) else { return }
+                            DispatchQueue.main.async {
+                                setSelected(node.id, newValue)
+                            }
+                        }
                     )
                 )
                 .labelsHidden()

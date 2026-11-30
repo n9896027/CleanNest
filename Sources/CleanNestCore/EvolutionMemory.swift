@@ -921,14 +921,14 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         switch kind {
         case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate, .logs:
             return true
-        case .developer, .packageManager, .projectArtifact, .appCache, .leftover:
+        case .developer, .xcodeArchive, .packageManager, .projectArtifact, .appCache, .leftover:
             return false
         }
     }
 
     private static func locationLevel(for candidate: CleanupCandidate) -> CleanupRuleLocationLevel {
         switch candidate.kind {
-        case .developer, .packageManager, .projectArtifact:
+        case .developer, .xcodeArchive, .packageManager, .projectArtifact:
             return .developerStorage
         case .appCache, .leftover:
             return .applicationData
@@ -941,7 +941,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
 
     private static func defaultLocationLevel(for kind: CleanupKind) -> CleanupRuleLocationLevel {
         switch kind {
-        case .developer, .packageManager, .projectArtifact: return .developerStorage
+        case .developer, .xcodeArchive, .packageManager, .projectArtifact: return .developerStorage
         case .appCache, .leftover: return .applicationData
         case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate:
             return .personalFolder
@@ -955,7 +955,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
             return .low
         case .projectArtifact, .installer, .archive, .screenshot:
             return .medium
-        case .image, .video, .audio, .duplicate, .leftover:
+        case .xcodeArchive, .image, .video, .audio, .duplicate, .leftover:
             return .high
         }
     }

@@ -293,7 +293,11 @@ struct ActivityView: View {
         guard let id = store.requestedActivityDetailID,
               let entry = store.activities.first(where: { $0.id == id }) else { return }
         selectedEntry = entry
-        store.requestedActivityDetailID = nil
+        DispatchQueue.main.async {
+            if store.requestedActivityDetailID == id {
+                store.requestedActivityDetailID = nil
+            }
+        }
     }
 
     private func exportActivities() {

@@ -405,6 +405,21 @@ struct SystemStatusView: View {
                         }
                         .chartYScale(domain: 20...105)
                         .chartYAxisLabel("°C")
+                        .chartXScale(range: .plotDimension(padding: 24))
+                        .chartXAxis {
+                            AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                                AxisGridLine()
+                                AxisTick()
+                                AxisValueLabel(collisionResolution: .greedy) {
+                                    if let date = value.as(Date.self) {
+                                        Text(formattedTrendAxisDate(date))
+                                            .font(.caption2.monospacedDigit())
+                                            .fixedSize()
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.trailing, 10)
                         .frame(height: 220)
                         .accessibilityLabel(CNL10n.string("CPU 温度历史趋势图"))
                     }
@@ -443,7 +458,22 @@ struct SystemStatusView: View {
                     }
                     .chartYScale(domain: 0...100)
                     .chartYAxisLabel(CNL10n.string("占用 %"))
+                    .chartXScale(range: .plotDimension(padding: 24))
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                            AxisGridLine()
+                            AxisTick()
+                            AxisValueLabel(collisionResolution: .greedy) {
+                                if let date = value.as(Date.self) {
+                                    Text(formattedTrendAxisDate(date))
+                                        .font(.caption2.monospacedDigit())
+                                        .fixedSize()
+                                }
+                            }
+                        }
+                    }
                     .chartLegend(position: .top, alignment: .leading, spacing: 14)
+                    .padding(.trailing, 10)
                     .frame(height: 220)
                     .accessibilityLabel(CNL10n.string("CPU、内存与磁盘历史趋势图"))
 
@@ -473,6 +503,15 @@ struct SystemStatusView: View {
         }
     }
 
+    private func formattedTrendAxisDate(_ date: Date) -> String {
+        switch store.metricHistoryRange {
+        case .hour, .day:
+            return date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        case .week, .month:
+            return date.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
     private var metricHistoryControls: some View {
         HStack(spacing: 10) {
             Picker("图表内容", selection: $trendChartMode) {
@@ -483,7 +522,15 @@ struct SystemStatusView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .frame(width: 164)
-            Picker("时间范围", selection: $store.metricHistoryRange) {
+            Picker("时间范围", selection: Binding(
+                get: { store.metricHistoryRange },
+                set: { newRange in
+                    guard newRange != store.metricHistoryRange else { return }
+                    DispatchQueue.main.async {
+                        Task { await store.setMetricHistoryRange(newRange) }
+                    }
+                }
+            )) {
                 Text("1 小时").tag(MetricHistoryRange.hour)
                 Text("24 小时").tag(MetricHistoryRange.day)
                 Text("7 天").tag(MetricHistoryRange.week)
@@ -492,9 +539,6 @@ struct SystemStatusView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .frame(width: 260)
-            .onChange(of: store.metricHistoryRange) {
-                Task { await store.refreshMetricHistory() }
-            }
         }
     }
 
@@ -732,19 +776,32 @@ struct SystemStatusView: View {
     }
 
     private func applyRequestedProcessNavigationIfNeeded() {
-        if let requestedSection = store.requestedSystemStatusSection {
+        let requestedSection = store.requestedSystemStatusSection
+        let requestedSort = store.requestedProcessSortMode
+        let groupID = store.requestedHighlightedProcessGroupID
+        if let requestedSection {
             selectedSection = requestedSection
-            store.requestedSystemStatusSection = nil
         }
-        if let requestedSort = store.requestedProcessSortMode {
+        if let requestedSort {
             processSortMode = requestedSort
-            store.requestedProcessSortMode = nil
         }
-        if let groupID = store.requestedHighlightedProcessGroupID {
+        if let groupID {
             highlightedMemoryGroupID = groupID
             expandedMemoryGroupIDs.insert(groupID)
             showsAllMemoryProcesses = true
-            store.requestedHighlightedProcessGroupID = nil
+        }
+        if requestedSection != nil || requestedSort != nil || groupID != nil {
+            DispatchQueue.main.async {
+                if store.requestedSystemStatusSection == requestedSection {
+                    store.requestedSystemStatusSection = nil
+                }
+                if store.requestedProcessSortMode == requestedSort {
+                    store.requestedProcessSortMode = nil
+                }
+                if store.requestedHighlightedProcessGroupID == groupID {
+                    store.requestedHighlightedProcessGroupID = nil
+                }
+            }
         }
     }
 

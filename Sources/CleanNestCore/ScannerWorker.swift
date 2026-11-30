@@ -84,7 +84,7 @@ public struct ScannerWorker: Sendable {
         }
         let visibleStandard = request.developerMode
             ? deduplicatedStandard
-            : deduplicatedStandard.filter { $0.kind != .developer && $0.kind != .packageManager }
+            : deduplicatedStandard.filter { $0.kind != .developer && $0.kind != .xcodeArchive && $0.kind != .packageManager }
         // 重叠规则可能对同一路径产出多个候选；路径去重本来就是这里的目的。
         var candidatesByPath = Dictionary(
             visibleStandard.map { ($0.url.standardizedFileURL.path, $0) },

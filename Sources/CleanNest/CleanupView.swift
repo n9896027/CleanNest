@@ -3,6 +3,7 @@ import CleanNestCore
 
 struct CleanupView: View {
     @EnvironmentObject private var store: AppStore
+    @FocusState private var searchFieldFocused: Bool
     @State private var searchText = ""
     @State private var confirmingTrash = false
     @State private var confirmingMountedInstallerEject = false
@@ -412,6 +413,15 @@ struct CleanupView: View {
         .sheet(item: $detailCandidate) { candidate in
             CleanupCandidateDetailView(candidate: candidate)
         }
+        .background {
+            Button("聚焦搜索") {
+                searchFieldFocused = true
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0.001)
+            .accessibilityHidden(true)
+        }
         .quickLookSpaceHandler(
             url: focusedPreviewCandidate?.url,
             title: focusedPreviewCandidate?.name,
@@ -427,6 +437,7 @@ struct CleanupView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索名称或路径", text: $searchText)
                 .textFieldStyle(.plain)
+                .focused($searchFieldFocused)
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
@@ -594,6 +605,12 @@ struct CleanupView: View {
             parts.append(CNL10n.format(
                 "其中 %d 项为清单锚定的项目构建产物；仅移入废纸篓，不会改动项目源码或 .git。",
                 store.selectedProjectArtifactCleanupCount
+            ))
+        }
+        if store.selectedXcodeArchiveCleanupCount > 0 {
+            parts.append(CNL10n.format(
+                "其中 %d 项为 Xcode 发布归档（.xcarchive），包含 dSYM 崩溃符号化信息；请确认不再需要对应版本的线上崩溃符号化或重新导出。",
+                store.selectedXcodeArchiveCleanupCount
             ))
         }
         if store.selectedDuplicateCleanupCount > 0 {
@@ -1216,7 +1233,7 @@ private struct CleanupGroup: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    } else if (kind == .logs || kind == .projectArtifact), !allSelected {
+                    } else if (kind == .logs || kind == .projectArtifact || kind == .xcodeArchive), !allSelected {
                         Button {
                             confirmingGroupSelection = true
                         } label: {
@@ -1252,6 +1269,13 @@ private struct CleanupGroup: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 9)
+                } else if kind == .xcodeArchive {
+                    InlineBanner(
+                        title: "删除归档会影响 dSYM 崩溃符号化",
+                        detail: "Xcode 归档（.xcarchive）包含线上崩溃解析所需的 dSYM 符号与发布产物。本组严格默认不勾选、永不自动推荐；移入废纸篓前请先在 Xcode Organizer 核对版本与构建日期。",
+                        kind: .warning
+                    )
+                    .padding(.top, 9)
                 }
 
                 if showsMediaClusters, !mediaClusterLabels.isEmpty {
@@ -1304,7 +1328,9 @@ private struct CleanupGroup: View {
             pageIndex = pageWindow.pageIndex
         }
         .alert(
-            kind == .projectArtifact ? CNL10n.string("选择本组项目构建产物？") : CNL10n.string("选择本组应用日志？"),
+            kind == .xcodeArchive
+                ? CNL10n.string("选择本组 Xcode 发布归档？")
+                : (kind == .projectArtifact ? CNL10n.string("选择本组项目构建产物？") : CNL10n.string("选择本组应用日志？")),
             isPresented: $confirmingGroupSelection
         ) {
             Button("取消", role: .cancel) { }
@@ -1312,7 +1338,12 @@ private struct CleanupGroup: View {
                 store.setCleanupSelection(candidates, selected: true)
             }
         } message: {
-            if kind == .projectArtifact {
+            if kind == .xcodeArchive {
+                Text(CNL10n.format(
+                    "本组 %d 项均为 Xcode .xcarchive 归档，移走其中的 dSYM 调试符号可能导致无法符号化历史线上崩溃。确认后仍可在最终复核时取消。",
+                    candidates.count
+                ))
+            } else if kind == .projectArtifact {
                 Text(CNL10n.format(
                     "本组 %d 项均为清单锚定的项目构建产物。请先留意带有“Git 有未提交更改”标记的项目，确认后仍可在最终复核时取消。",
                     candidates.count
@@ -1474,6 +1505,35 @@ private struct CleanupRow: View {
                 ))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                if let archive = candidate.xcodeArchiveEvidence {
+                    HStack(spacing: 6) {
+                        StatusPill(
+                            text: archive.appName,
+                            symbol: "app.badge",
+                            style: .neutral
+                        )
+                        if let version = archive.formattedVersion {
+                            StatusPill(
+                                text: CNL10n.format("版本 %@", version),
+                                symbol: "tag",
+                                style: .neutral
+                            )
+                        }
+                        if let creationDate = archive.creationDate {
+                            StatusPill(
+                                text: creationDate.formatted(date: .abbreviated, time: .shortened),
+                                symbol: "calendar",
+                                style: .neutral
+                            )
+                        }
+                        StatusPill(
+                            text: archive.containsDSYMs ? "含 dSYM · 影响崩溃符号化" : "归档产物 · 请核对 dSYM",
+                            symbol: "exclamationmark.triangle",
+                            style: .warning
+                        )
+                    }
+                    .padding(.top, 1)
+                }
                 if let artifact = candidate.projectArtifactEvidence {
                     HStack(spacing: 6) {
                         StatusPill(
@@ -1710,6 +1770,8 @@ private struct CleanupRow: View {
             return ("手动确认", "eye", .warning)
         case .projectArtifact:
             return ("构建产物 · 手动确认", "folder.badge.gearshape", .warning)
+        case .xcodeArchive:
+            return ("手动复核 · 含 dSYM 风险", "exclamationmark.triangle", .warning)
         default:
             return candidate.isRecommended
                 ? ("通常可重新生成", "checkmark.shield", .success)
@@ -1832,6 +1894,28 @@ private struct CleanupCandidateDetailView: View {
                         detailSection(
                             title: "如何恢复？",
                             text: presentation.recovery,
+                            symbol: "arrow.uturn.backward.circle"
+                        )
+                    } else if let archive = candidate.xcodeArchiveEvidence {
+                        detailSection(
+                            title: "Xcode 归档元信息",
+                            text: CNL10n.format(
+                                "应用：%@ · 版本：%@ · 构建时间：%@ · 分配体积：%@",
+                                archive.appName,
+                                archive.formattedVersion ?? CNL10n.string("未知"),
+                                archive.creationDate?.formatted(date: .abbreviated, time: .shortened) ?? CNL10n.string("未知"),
+                                CleanNestFormatting.bytes(candidate.allocatedBytes)
+                            ),
+                            symbol: "archivebox.fill"
+                        )
+                        detailSection(
+                            title: "dSYM 崩溃符号化警示",
+                            text: archive.dsymWarning,
+                            symbol: "exclamationmark.triangle"
+                        )
+                        detailSection(
+                            title: "如何恢复？",
+                            text: "CleanNest 会将此 .xcarchive 整包移入当前用户废纸篓并记录设备与 inode 身份；清空废纸篓前可随时在清理页一键放回原位置。",
                             symbol: "arrow.uturn.backward.circle"
                         )
                     } else if let artifact = candidate.projectArtifactEvidence {

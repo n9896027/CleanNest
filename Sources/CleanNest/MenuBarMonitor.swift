@@ -534,14 +534,16 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         let hotKeyStatus = hotKeyController?.setEnabled(
             configuration.isEnabled && configuration.globalHotKeyEnabled
         ) ?? OSStatus(eventNotHandledErr)
+        let message: String
         if !configuration.globalHotKeyEnabled {
-            store?.setGlobalHotKeyDiagnostic("全局快捷键已关闭。")
+            message = "全局快捷键已关闭。"
         } else if hotKeyStatus == noErr {
-            store?.setGlobalHotKeyDiagnostic("⌘⌥M 已由 macOS 注册，不需要辅助功能权限。")
+            message = "⌘⌥M 已由 macOS 注册，不需要辅助功能权限。"
         } else {
-            store?.setGlobalHotKeyDiagnostic(
-                CNL10n.format("⌘⌥M 注册失败（系统状态 %@），可能已被其他 App 占用。", String(describing: hotKeyStatus))
-            )
+            message = CNL10n.format("⌘⌥M 注册失败（系统状态 %@），可能已被其他 App 占用。", String(describing: hotKeyStatus))
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.store?.setGlobalHotKeyDiagnostic(message)
         }
     }
 
