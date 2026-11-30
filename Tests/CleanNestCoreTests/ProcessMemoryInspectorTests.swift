@@ -103,4 +103,108 @@ final class ProcessMemoryInspectorTests: XCTestCase {
             XCTFail("Expected non-nil CPU% on delta sample")
         }
     }
+
+    func testProcessGroupOrderStabilizerFreezesOrderWhileUpdatingMetricsLive() {
+        func makeProcess(pid: Int32, name: String, mem: Int64, cpu: Double) -> MemoryProcessSnapshot {
+            MemoryProcessSnapshot(
+                pid: pid,
+                parentPID: 1,
+                name: name,
+                applicationName: name,
+                executablePath: "/Applications/\(name).app/Contents/MacOS/\(name)",
+                physicalFootprintBytes: mem,
+                residentBytes: mem,
+                cpuPercent: cpu,
+                ownerUserID: 501,
+                startSeconds: 100,
+                startMicroseconds: 0,
+                purpose: "app",
+                terminationImpact: "impact",
+                protectionReason: nil
+            )
+        }
+
+        let initialA = MemoryApplicationGroup(
+            id: "app-a",
+            displayName: "AppA",
+            processes: [
+                makeProcess(pid: 10, name: "AppA", mem: 500, cpu: 10.0),
+                makeProcess(pid: 11, name: "AppA", mem: 200, cpu: 2.0)
+            ],
+            physicalFootprintBytes: 700,
+            residentBytes: 700,
+            cpuPercent: 12.0
+        )
+        let initialB = MemoryApplicationGroup(
+            id: "app-b",
+            displayName: "AppB",
+            processes: [makeProcess(pid: 20, name: "AppB", mem: 400, cpu: 5.0)],
+            physicalFootprintBytes: 400,
+            residentBytes: 400,
+            cpuPercent: 5.0
+        )
+
+        let baseline = ProcessGroupOrderStabilizer.stabilize(
+            liveGroups: [initialA, initialB],
+            pinnedGroupOrder: [],
+            pinnedProcessOrderByGroup: [:],
+            freezeOrder: false
+        )
+        XCTAssertEqual(baseline.groups.map(\.id), ["app-a", "app-b"])
+
+        // Next poll: AppB overtakes AppA, and pid 11 overtakes pid 10 inside AppA.
+        let updatedB = MemoryApplicationGroup(
+            id: "app-b",
+            displayName: "AppB",
+            processes: [makeProcess(pid: 20, name: "AppB", mem: 900, cpu: 45.0)],
+            physicalFootprintBytes: 900,
+            residentBytes: 900,
+            cpuPercent: 45.0
+        )
+        let updatedA = MemoryApplicationGroup(
+            id: "app-a",
+            displayName: "AppA",
+            processes: [
+                makeProcess(pid: 11, name: "AppA", mem: 600, cpu: 20.0),
+                makeProcess(pid: 10, name: "AppA", mem: 300, cpu: 1.0)
+            ],
+            physicalFootprintBytes: 900,
+            residentBytes: 900,
+            cpuPercent: 21.0
+        )
+
+        let frozen = ProcessGroupOrderStabilizer.stabilize(
+            liveGroups: [updatedB, updatedA],
+            pinnedGroupOrder: baseline.groupOrder,
+            pinnedProcessOrderByGroup: baseline.processOrderByGroup,
+            freezeOrder: true
+        )
+        // Row order stays stable (app-a then app-b, pid 10 then pid 11) while live metrics update!
+        XCTAssertEqual(frozen.groups.map(\.id), ["app-a", "app-b"])
+        XCTAssertEqual(frozen.groups[0].processes.map(\.pid), [10, 11])
+        XCTAssertEqual(frozen.groups[1].cpuPercent, 45.0)
+        XCTAssertEqual(frozen.groups[0].processes[1].cpuPercent, 20.0)
+
+        // When unfrozen, live ranking takes over immediately.
+        let unfrozen = ProcessGroupOrderStabilizer.stabilize(
+            liveGroups: [updatedB, updatedA],
+            pinnedGroupOrder: frozen.groupOrder,
+            pinnedProcessOrderByGroup: frozen.processOrderByGroup,
+            freezeOrder: false
+        )
+        XCTAssertEqual(unfrozen.groups.map(\.id), ["app-b", "app-a"])
+        XCTAssertEqual(unfrozen.groups[1].processes.map(\.pid), [11, 10])
+    }
+
+    func testProcessAttributionSamplerPreservesCPUPercentAcrossBackToBackSamples() async {
+        let sampler = ProcessAttributionSampler()
+        let first = await sampler.sample(topMemoryLimit: 40, topCPULimit: 40, warmupMilliseconds: 100)
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertTrue(first.contains(where: { $0.cpuPercent != nil }))
+
+        // Second immediate sample (simulating post-termination refresh) must still retain CPU%.
+        let second = await sampler.sample(topMemoryLimit: 40, topCPULimit: 40, warmupMilliseconds: 100)
+        XCTAssertFalse(second.isEmpty)
+        XCTAssertTrue(second.contains(where: { $0.cpuPercent != nil }))
+    }
 }

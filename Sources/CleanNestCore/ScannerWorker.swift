@@ -52,6 +52,28 @@ public struct ScannerWorker: Sendable {
         )
         try Task.checkCancellation()
 
+        let workspaceArtifacts: CleanupRuleScanResult
+        if !request.workspaceRoots.isEmpty {
+            progress?(
+                ScannerServiceProgress(
+                    requestID: request.requestID,
+                    operation: .cleanup,
+                    stage: .cleanupWorkspaceArtifacts,
+                    currentName: request.workspaceRoots.first?.lastPathComponent ?? "Workspace"
+                )
+            )
+            workspaceArtifacts = await ProjectArtifactScanner(
+                homeDirectory: request.homeDirectory,
+                workspaceRoots: request.workspaceRoots,
+                configuration: ProjectArtifactScanConfiguration(
+                    minimumInactiveDays: request.projectArtifactMinimumInactiveDays
+                )
+            ).scanWithEvidence()
+            try Task.checkCancellation()
+        } else {
+            workspaceArtifacts = CleanupRuleScanResult(candidates: [], insights: .empty, roots: [], issues: [])
+        }
+
         let agentCacheAndLogPaths = Self.agentManagedCacheAndLogPaths(homeDirectory: request.homeDirectory)
         let deduplicatedStandard = standard.candidates.filter { candidate in
             guard candidate.kind == .logs || candidate.kind == .appCache else { return true }
@@ -71,6 +93,9 @@ public struct ScannerWorker: Sendable {
         for candidate in personal.candidates {
             candidatesByPath[candidate.url.standardizedFileURL.path] = candidate
         }
+        for candidate in workspaceArtifacts.candidates {
+            candidatesByPath[candidate.url.standardizedFileURL.path] = candidate
+        }
         let candidates = candidatesByPath.values.sorted {
             if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
             if $0.allocatedBytes != $1.allocatedBytes { return $0.allocatedBytes > $1.allocatedBytes }
@@ -80,15 +105,16 @@ public struct ScannerWorker: Sendable {
         let elapsedSeconds = Double(endedAt - startedAt) / 1_000_000_000
         let insights = standard.insights
             .mergingTraversalEvidence(personal.insights)
+            .mergingTraversalEvidence(workspaceArtifacts.insights)
             .updatingCandidateCounts(from: candidates)
         var seenRoots = Set<String>()
-        let roots = (standard.roots + personal.roots).filter {
+        let roots = (standard.roots + personal.roots + workspaceArtifacts.roots).filter {
             seenRoots.insert($0.id).inserted
         }
         var seenIssues = Set<String>()
-        let issues = (standard.issues + personal.issues)
+        let issues = (standard.issues + personal.issues + workspaceArtifacts.issues)
             .filter { seenIssues.insert($0.id).inserted }
-            .prefix(CleanupScanIssue.maximumPerScanner * 2)
+            .prefix(CleanupScanIssue.maximumPerScanner * 3)
         let completedAt = Date()
         let session = CleanupScanSession(
             requestID: request.requestID,

@@ -268,6 +268,9 @@ extension AppStore {
         case .cleanupPersonalFiles:
             let nextPhase = OperationPhase.scanning("独立服务正在检查下载、媒体与重复文件…")
             if phase != nextPhase { phase = nextPhase }
+        case .cleanupWorkspaceArtifacts:
+            let nextPhase = OperationPhase.scanning("独立服务正在检查已授权工作区的项目构建产物…")
+            if phase != nextPhase { phase = nextPhase }
         case .diskContents:
             if diskEvidenceProgress != nil { diskEvidenceProgress = nil }
             let value = DiskScanProgress(

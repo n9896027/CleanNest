@@ -71,10 +71,16 @@ final class AppStore: ObservableObject {
     @Published var selectedCleanupIDs = Set<String>()
     @Published var includeApplicationCaches = false
     @Published var includeMediaAndDuplicates = true
+    @Published var optedInWorkspaceRoots: [URL] = []
+    @Published var projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     @Published var cleanupScanInsights = CleanupScanInsights.empty
     @Published var cleanupScanSession: CleanupScanSession?
     @Published var cleanupScanIncludedMediaAndDuplicates = false
     @Published var cleanupScanIncludedApplicationCaches = false
+    @Published var cleanupScanWorkspaceRoots: [URL] = []
+    @Published var cleanupScanProjectArtifactInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+    @Published var workspaceRootFeedbackMessage: String?
+    @Published var workspaceRootFeedbackIsWarning = false
     @Published var developerMode = true
     @Published var cleanupHasScanned = false
     @Published var cleanupScanCompletedAt: Date?
@@ -139,6 +145,7 @@ final class AppStore: ObservableObject {
 
     @Published var applications: [InstalledApplication] = []
     @Published var applicationSearch = ""
+    @Published var applicationSortOrder: ApplicationSortOrder = .name
     @Published var selectedApplication: InstalledApplication?
     @Published var selectedApplicationLeftovers: [CleanupCandidate] = []
     @Published var selectedApplicationDependencyIDs: Set<String> = []
@@ -146,6 +153,14 @@ final class AppStore: ObservableObject {
     @Published var applicationDependencyGraphIsLoading = false
     @Published var applicationUninstallSession: ApplicationUninstallSession?
     @Published var applicationsHaveScanned = false
+    @Published var applicationDropMessage: String?
+    @Published var applicationDropMessageIsWarning = false
+    @Published var orphanedLeftovers: [OrphanedLeftoverItem] = []
+    @Published var selectedOrphanedLeftoverIDs = Set<String>()
+    @Published var orphanedLeftoversHaveScanned = false
+    @Published var orphanedLeftoversIsScanning = false
+    @Published var orphanedLeftoversMessage: String?
+    @Published var orphanedLeftoversMessageIsWarning = false
 
     @Published var diskReport: DiskReport?
     let systemDataState = SystemDataPresentationState()
@@ -403,6 +418,18 @@ final class AppStore: ObservableObject {
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")
         }
+        if !demoMode {
+            let savedPaths = settings.stringArray(forKey: "optedInWorkspaceRoots") ?? []
+            optedInWorkspaceRoots = savedPaths
+                .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+                .filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
+            if settings.object(forKey: "projectArtifactMinimumInactiveDays") != nil {
+                let storedDays = settings.integer(forKey: "projectArtifactMinimumInactiveDays")
+                projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.supportedInactiveDayOptions.contains(storedDays)
+                    ? storedDays
+                    : ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+            }
+        }
         if settings.object(forKey: "localAIEnabled") != nil {
             localAIEnabled = settings.bool(forKey: "localAIEnabled")
         }
@@ -539,13 +566,44 @@ final class AppStore: ObservableObject {
         }
     }
 
+    var projectArtifactCandidates: [CleanupCandidate] {
+        cleanupCandidates.filter { $0.kind == .projectArtifact }
+    }
+
+    var selectedProjectArtifactCleanupCount: Int {
+        cleanupCandidates.reduce(0) {
+            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .projectArtifact ? 1 : 0)
+        }
+    }
+
+    var selectedOrphanedLeftoverBytes: Int64 {
+        orphanedLeftovers
+            .filter { selectedOrphanedLeftoverIDs.contains($0.id) }
+            .reduce(0) { partial, item in
+                let bytes = max(0, item.allocatedBytes)
+                return partial > Int64.max - bytes ? Int64.max : partial + bytes
+            }
+    }
+
+    func makeCleanupTrashService() -> TrashService {
+        TrashService(
+            policy: SafePathPolicy(optedInWorkspaceRoots: optedInWorkspaceRoots),
+            applicationRecycler: WorkspaceApplicationRecycler.recycle
+        )
+    }
+
     var filteredApplications: [InstalledApplication] {
         let query = applicationSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return applications }
-        return applications.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+        let matching: [InstalledApplication]
+        if query.isEmpty {
+            matching = applications
+        } else {
+            matching = applications.filter {
+                $0.name.localizedCaseInsensitiveContains(query)
+                    || ($0.bundleIdentifier?.localizedCaseInsensitiveContains(query) ?? false)
+            }
         }
+        return ApplicationScanner.sort(matching, by: applicationSortOrder)
     }
 
     var cleanupPotentialBytes: Int64 {

@@ -832,77 +832,181 @@ struct AgentWorkspaceView: View {
     }
 
     private var nativeToolCenter: some View {
-        SurfaceCard(
-            title: "开发工具原生接口",
-            symbol: "terminal.fill",
-            tint: CNTheme.cyan
-        ) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("让工具自己解释可回收对象")
-                        .font(.subheadline.weight(.semibold))
-                    Text("优先使用官方 dry-run/账本；没有预演能力的广域删除保持禁用。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    selectGitRepository()
-                } label: {
-                    Label("选择 Git 仓库或目录", systemImage: "folder.badge.gearshape")
-                }
-                .controlSize(.small)
-                Button {
-                    Task { await store.refreshNativeDeveloperStorage() }
-                } label: {
-                    if store.nativeDeveloperStorageIsRefreshing {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Label("刷新", systemImage: "arrow.clockwise")
+        VStack(alignment: .leading, spacing: 18) {
+            SurfaceCard(
+                title: "开发工具原生接口",
+                symbol: "terminal.fill",
+                tint: CNTheme.cyan
+            ) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("让工具自己解释可回收对象")
+                            .font(.subheadline.weight(.semibold))
+                        Text("优先使用官方 dry-run/账本；没有预演能力的广域删除保持禁用。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                }
-                .controlSize(.small)
-                .disabled(store.nativeDeveloperStorageIsRefreshing)
-            }
-
-            if let snapshot = store.nativeDeveloperStorageSnapshot {
-                VStack(spacing: 0) {
-                    ForEach(Array(snapshot.entries.enumerated()), id: \.element.id) { index, entry in
-                        NativeDeveloperStorageRow(entry: entry) {
-                            if entry.tool == .gitWorktree, entry.state == .needsSelection {
-                                selectGitRepository()
-                            } else if entry.supportsNativeCleanup, entry.state == .ready {
-                                nativeCleanupRequest = entry
-                            }
+                    Spacer()
+                    Button {
+                        selectGitRepository()
+                    } label: {
+                        Label("选择 Git 仓库或目录", systemImage: "folder.badge.gearshape")
+                    }
+                    .controlSize(.small)
+                    Button {
+                        Task { await store.refreshNativeDeveloperStorage() }
+                    } label: {
+                        if store.nativeDeveloperStorageIsRefreshing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("刷新", systemImage: "arrow.clockwise")
                         }
-                        if index < snapshot.entries.count - 1 { Divider().padding(.leading, 43) }
+                    }
+                    .controlSize(.small)
+                    .disabled(store.nativeDeveloperStorageIsRefreshing)
+                }
+
+                if let snapshot = store.nativeDeveloperStorageSnapshot {
+                    VStack(spacing: 0) {
+                        ForEach(Array(snapshot.entries.enumerated()), id: \.element.id) { index, entry in
+                            NativeDeveloperStorageRow(entry: entry) {
+                                if entry.tool == .gitWorktree, entry.state == .needsSelection {
+                                    selectGitRepository()
+                                } else if entry.supportsNativeCleanup, entry.state == .ready {
+                                    nativeCleanupRequest = entry
+                                }
+                            }
+                            if index < snapshot.entries.count - 1 { Divider().padding(.leading, 43) }
+                        }
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("正在读取 Git、uv、pnpm、Xcode 模拟器、Hugging Face 与 Docker 等原生账本…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                }
+
+                if let message = store.nativeDeveloperStorageMessage {
+                    InlineBanner(
+                        title: store.nativeDeveloperStorageMessageIsWarning ? "原生工具操作未完成" : "原生工具账本已更新",
+                        detail: message,
+                        kind: store.nativeDeveloperStorageMessageIsWarning ? .warning : .success
+                    )
+                }
+
+                Label(
+                    "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Docker system prune、npm clean 与 pip purge 保持只读。",
+                    systemImage: "shield.lefthalf.filled"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            projectArtifactWorkspaceCard
+        }
+    }
+
+    private var projectArtifactWorkspaceCard: some View {
+        let artifacts = store.projectArtifactCandidates
+        let artifactBytes = artifacts.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+        return SurfaceCard(
+            title: "项目与 Worktree 构建产物",
+            symbol: "folder.badge.gearshape",
+            tint: CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("按项目清单锚定定位陈旧构建目录")
+                            .font(.subheadline.weight(.semibold))
+                        Text("仅在独立扫描服务中读取你手动添加的工作区，按最新源码时间过滤并标记 Git 脏工作区；不触碰源码或 .git。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        store.chooseOptedInWorkspaceRoots()
+                    } label: {
+                        Label("添加工作区目录…", systemImage: "folder.badge.plus")
+                    }
+                    .controlSize(.small)
+                    .disabled(store.demoMode || store.isWorking)
+                    Button {
+                        store.selection = .cleanup
+                        Task { await store.scanCleanup() }
+                    } label: {
+                        Label("在清理空间中扫描", systemImage: "sparkle.magnifyingglass")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(store.optedInWorkspaceRoots.isEmpty || store.isWorking || store.demoMode)
+                }
+
+                HStack(spacing: 8) {
+                    StatusPill(
+                        text: CNL10n.format("%d 个已授权目录", store.optedInWorkspaceRoots.count),
+                        symbol: "folder",
+                        style: store.optedInWorkspaceRoots.isEmpty ? .neutral : .success
+                    )
+                    StatusPill(
+                        text: CNL10n.format("不活跃 ≥ %d 天", store.projectArtifactMinimumInactiveDays),
+                        symbol: "clock",
+                        style: .neutral
+                    )
+                    if !artifacts.isEmpty {
+                        StatusPill(
+                            text: CNL10n.format("已发现 %d 项 · %@", artifacts.count, CleanNestFormatting.bytes(artifactBytes)),
+                            symbol: "shippingbox",
+                            style: .warning
+                        )
                     }
                 }
-            } else {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text("正在读取 Git、uv、pnpm、Xcode 模拟器、Hugging Face 与 Docker 等原生账本…")
+
+                if let feedback = store.workspaceRootFeedbackMessage {
+                    InlineBanner(
+                        title: store.workspaceRootFeedbackIsWarning ? "工作区目录未添加" : "工作区目录已更新",
+                        detail: feedback,
+                        kind: store.workspaceRootFeedbackIsWarning ? .warning : .info
+                    )
+                }
+
+                if store.optedInWorkspaceRoots.isEmpty {
+                    Text("尚未添加工作区目录；CleanNest 不会未经选择自动遍历主目录中的代码仓库。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(store.optedInWorkspaceRoots, id: \.path) { root in
+                            HStack(spacing: 8) {
+                                Image(systemName: "folder")
+                                    .font(.caption)
+                                    .foregroundStyle(CNTheme.accent)
+                                Text(CleanNestDisplayPath.abbreviatingCurrentHome(root.path))
+                                    .font(.caption.monospaced())
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Button {
+                                    store.removeOptedInWorkspaceRoot(root)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(CNL10n.format("移除工作区 %@", root.lastPathComponent))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
                 }
-                .padding(.vertical, 8)
             }
-
-            if let message = store.nativeDeveloperStorageMessage {
-                InlineBanner(
-                    title: store.nativeDeveloperStorageMessageIsWarning ? "原生工具操作未完成" : "原生工具账本已更新",
-                    detail: message,
-                    kind: store.nativeDeveloperStorageMessageIsWarning ? .warning : .success
-                )
-            }
-
-            Label(
-                "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Docker system prune、npm clean 与 pip purge 保持只读。",
-                systemImage: "shield.lefthalf.filled"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

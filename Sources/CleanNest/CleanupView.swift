@@ -21,6 +21,8 @@ struct CleanupView: View {
         guard store.cleanupHasScanned else { return false }
         return store.includeMediaAndDuplicates != store.cleanupScanIncludedMediaAndDuplicates
             || store.includeApplicationCaches != store.cleanupScanIncludedApplicationCaches
+            || store.optedInWorkspaceRoots != store.cleanupScanWorkspaceRoots
+            || store.projectArtifactMinimumInactiveDays != store.cleanupScanProjectArtifactInactiveDays
     }
 
     private var activeRestorableItemCount: Int {
@@ -448,16 +450,107 @@ struct CleanupView: View {
             summary: scanOptionsSummary,
             symbol: "slider.horizontal.3"
         ) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 20) {
-                    scanOptionToggles
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) {
+                        scanOptionToggles
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        scanOptionToggles
+                    }
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    scanOptionToggles
-                }
+
+                Divider()
+
+                workspaceArtifactScanOptions
             }
             .disabled(store.cleanupScanIsActive)
+        }
+    }
+
+    private var workspaceArtifactScanOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("项目与 Worktree 构建产物（手动授权）")
+                        .font(.subheadline.weight(.semibold))
+                    Text("只扫描你显式添加的目录内、带项目清单锚定的 node_modules / target / .build / .venv / .next / dist / build；绝不触碰源码或 .git。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    store.chooseOptedInWorkspaceRoots()
+                } label: {
+                    Label("添加工作区目录…", systemImage: "folder.badge.plus")
+                }
+                .controlSize(.small)
+                .disabled(store.demoMode || store.cleanupScanIsActive)
+            }
+
+            HStack(spacing: 10) {
+                Text("项目不活跃阈值")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Picker(
+                    "项目不活跃阈值",
+                    selection: Binding(
+                        get: { store.projectArtifactMinimumInactiveDays },
+                        set: { store.setProjectArtifactMinimumInactiveDays($0) }
+                    )
+                ) {
+                    ForEach(ProjectArtifactScanConfiguration.supportedInactiveDayOptions, id: \.self) { days in
+                        Text(CNL10n.format("%d 天", days)).tag(days)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 320)
+                Spacer(minLength: 0)
+            }
+
+            if let feedback = store.workspaceRootFeedbackMessage {
+                InlineBanner(
+                    title: store.workspaceRootFeedbackIsWarning ? "工作区目录未添加" : "工作区目录已更新",
+                    detail: feedback,
+                    kind: store.workspaceRootFeedbackIsWarning ? .warning : .info
+                )
+            }
+
+            if store.optedInWorkspaceRoots.isEmpty {
+                Text("尚未添加工作区目录；CleanNest 不会未经选择自动遍历主目录中的代码仓库。")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(store.optedInWorkspaceRoots, id: \.path) { root in
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder")
+                                .font(.caption)
+                                .foregroundStyle(CNTheme.accent)
+                            Text(CleanNestDisplayPath.abbreviatingCurrentHome(root.path))
+                                .font(.caption.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Button {
+                                store.removeOptedInWorkspaceRoot(root)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(CNL10n.format("移除工作区 %@", root.lastPathComponent))
+                            .help("移除此工作区目录（不改动磁盘文件）")
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
         }
     }
 
@@ -472,10 +565,13 @@ struct CleanupView: View {
     }
 
     private var scanOptionsSummary: String {
-        let enabled = [
+        var enabled = [
             store.includeMediaAndDuplicates ? CNL10n.string("媒体与重复文件") : nil,
             store.includeApplicationCaches ? CNL10n.string("应用缓存") : nil
         ].compactMap { $0 }
+        if !store.optedInWorkspaceRoots.isEmpty {
+            enabled.append(CNL10n.format("%d 个工作区目录（≥%d 天）", store.optedInWorkspaceRoots.count, store.projectArtifactMinimumInactiveDays))
+        }
         return enabled.isEmpty
             ? CNL10n.string("仅检查安装包与归档")
             : CNL10n.format("已选：%@", enabled.joined(separator: "、"))
@@ -490,6 +586,12 @@ struct CleanupView: View {
             parts.append(CNL10n.format(
                 "其中 %d 项属于下载或个人媒体，请确认不再需要。",
                 store.selectedPersonalCleanupCount
+            ))
+        }
+        if store.selectedProjectArtifactCleanupCount > 0 {
+            parts.append(CNL10n.format(
+                "其中 %d 项为清单锚定的项目构建产物；仅移入废纸篓，不会改动项目源码或 .git。",
+                store.selectedProjectArtifactCleanupCount
             ))
         }
         if store.selectedDuplicateCleanupCount > 0 {
@@ -1112,7 +1214,7 @@ private struct CleanupGroup: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    } else if kind == .logs, !allSelected {
+                    } else if (kind == .logs || kind == .projectArtifact), !allSelected {
                         Button {
                             confirmingGroupSelection = true
                         } label: {
@@ -1136,6 +1238,13 @@ private struct CleanupGroup: View {
 
                 if kind == .logs {
                     Text(CNL10n.string(CleanupLogPresentation().groupSummary))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 9)
+                } else if kind == .projectArtifact {
+                    Text("仅扫描已手动授权工作区中带清单锚定的构建产物；默认不勾选，已跳过符号链接与活跃进程占用文件，绝不触碰源码或 .git。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1192,16 +1301,26 @@ private struct CleanupGroup: View {
         .onChange(of: candidates.count) { _, _ in
             pageIndex = pageWindow.pageIndex
         }
-        .alert("选择本组应用日志？", isPresented: $confirmingGroupSelection) {
+        .alert(
+            kind == .projectArtifact ? CNL10n.string("选择本组项目构建产物？") : CNL10n.string("选择本组应用日志？"),
+            isPresented: $confirmingGroupSelection
+        ) {
             Button("取消", role: .cancel) { }
             Button("选择本组") {
                 store.setCleanupSelection(candidates, selected: true)
             }
         } message: {
-            Text(CNL10n.format(
-                "本组 %d 项均为应用日志。确认不再需要这些历史诊断记录后再选择；仍可在最终复核时取消。",
-                candidates.count
-            ))
+            if kind == .projectArtifact {
+                Text(CNL10n.format(
+                    "本组 %d 项均为清单锚定的项目构建产物。请先留意带有“Git 有未提交更改”标记的项目，确认后仍可在最终复核时取消。",
+                    candidates.count
+                ))
+            } else {
+                Text(CNL10n.format(
+                    "本组 %d 项均为应用日志。确认不再需要这些历史诊断记录后再选择；仍可在最终复核时取消。",
+                    candidates.count
+                ))
+            }
         }
     }
 
@@ -1267,12 +1386,13 @@ private struct CleanupRow: View {
     let onFocus: () -> Void
     let onQuickLook: () -> Void
     let onQuickLookURL: (URL, String) -> Void
+    @State private var canQuickLook = false
 
     private var showsRichThumbnail: Bool {
         FilePreviewSafetyPolicy.supportsRichThumbnail(for: candidate.url)
     }
 
-    private var offersQuickLookButton: Bool {
+    private var mayOfferQuickLook: Bool {
         candidate.kind.isPersonalFile || candidate.kind == .logs || showsRichThumbnail
     }
 
@@ -1305,7 +1425,20 @@ private struct CleanupRow: View {
                 .accessibilityLabel(CNL10n.format("选择 %@", candidate.name))
 
             if showsRichThumbnail {
-                Button(action: onQuickLook) {
+                if canQuickLook {
+                    Button(action: onQuickLook) {
+                        LazyFileThumbnailView(
+                            url: candidate.url,
+                            fallbackSymbol: candidate.kind.symbolName,
+                            tint: CNTheme.accent,
+                            size: 36,
+                            cornerRadius: 7
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
+                    .help(CNL10n.string("快速查看（空格）"))
+                } else {
                     LazyFileThumbnailView(
                         url: candidate.url,
                         fallbackSymbol: candidate.kind.symbolName,
@@ -1314,9 +1447,6 @@ private struct CleanupRow: View {
                         cornerRadius: 7
                     )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
-                .help(CNL10n.string("快速查看（空格）"))
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -1342,6 +1472,36 @@ private struct CleanupRow: View {
                 ))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                if let artifact = candidate.projectArtifactEvidence {
+                    HStack(spacing: 6) {
+                        StatusPill(
+                            text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
+                            symbol: "doc.text",
+                            style: .neutral
+                        )
+                        if artifact.isGitWorktree {
+                            StatusPill(
+                                text: "Git Worktree",
+                                symbol: "arrow.triangle.branch",
+                                style: .neutral
+                            )
+                        }
+                        if artifact.gitStatus == .dirty {
+                            StatusPill(
+                                text: "Git 有未提交更改",
+                                symbol: "exclamationmark.triangle",
+                                style: .warning
+                            )
+                        } else if artifact.gitStatus == .clean {
+                            StatusPill(
+                                text: "Git 工作区干净",
+                                symbol: "checkmark.circle",
+                                style: .success
+                            )
+                        }
+                    }
+                    .padding(.top, 1)
+                }
                 if let duplicate = candidate.duplicateEvidence {
                     Label(
                         CNL10n.format("保留副本：%@ · 本组 %@ 份", String(describing: redactedPath(duplicate.retainedURL)), String(describing: duplicate.groupFileCount)),
@@ -1411,12 +1571,12 @@ private struct CleanupRow: View {
                     .controlSize(.small)
             }
 
-            if offersQuickLookButton {
+            if canQuickLook {
                 Button(action: onQuickLook) {
                     Image(systemName: "eye")
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(CNL10n.string("快速查看"))
+                .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
                 .help(CNL10n.string("快速查看（空格）"))
             }
 
@@ -1442,14 +1602,24 @@ private struct CleanupRow: View {
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .onHover { hovering in
-            if hovering { onFocus() }
+            if hovering, canQuickLook { onFocus() }
         }
         .onTapGesture {
-            onFocus()
+            if canQuickLook { onFocus() }
             store.toggleCleanup(candidate)
         }
+        .task(id: candidate.url) {
+            guard mayOfferQuickLook else {
+                canQuickLook = false
+                return
+            }
+            let url = candidate.url
+            canQuickLook = await Task.detached(priority: .utility) {
+                FilePreviewSafetyPolicy.evaluate(url: url).allowedURL != nil
+            }.value
+        }
         .contextMenu {
-            if offersQuickLookButton {
+            if canQuickLook {
                 Button("快速查看", action: onQuickLook)
             }
             if let duplicate = candidate.duplicateEvidence {
@@ -1529,6 +1699,8 @@ private struct CleanupRow: View {
             return ("个人媒体 · 手动选择", "hand.raised", .warning)
         case .logs:
             return ("手动确认", "eye", .warning)
+        case .projectArtifact:
+            return ("构建产物 · 手动确认", "folder.badge.gearshape", .warning)
         default:
             return candidate.isRecommended
                 ? ("通常可重新生成", "checkmark.shield", .success)
@@ -1653,6 +1825,31 @@ private struct CleanupCandidateDetailView: View {
                             text: presentation.recovery,
                             symbol: "arrow.uturn.backward.circle"
                         )
+                    } else if let artifact = candidate.projectArtifactEvidence {
+                        detailSection(
+                            title: "清单锚定与安全范围",
+                            text: CNL10n.format(
+                                "在已授权工作区 %@ 下匹配 %@ 清单 %@ 与同级构建目录 %@。CleanNest 仅处理此构建目录，绝不触碰项目源码或 .git。",
+                                CleanNestDisplayPath.abbreviatingCurrentHome(artifact.workspaceRoot.path),
+                                artifact.ecosystem.rawValue,
+                                artifact.manifestFilename,
+                                artifact.artifactDirectoryName
+                            ),
+                            symbol: "checkmark.shield"
+                        )
+                        detailSection(
+                            title: "项目活跃度与 Git 状态",
+                            text: projectArtifactStatusDetail(artifact),
+                            symbol: "clock.badge.checkmark"
+                        )
+                        detailSection(
+                            title: "如何重建与恢复？",
+                            text: CNL10n.format(
+                                "此目录会先移入当前用户废纸篓并记录设备与 inode 身份，清空废纸篓前可随时放回原位；清空后可通过 %@ 重新生成。",
+                                CNL10n.string(artifact.ecosystem.rebuildHint)
+                            ),
+                            symbol: "arrow.uturn.backward.circle"
+                        )
                     } else {
                         detailSection(
                             title: "项目说明",
@@ -1733,6 +1930,29 @@ private struct CleanupCandidateDetailView: View {
         .onDisappear {
             QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
         }
+    }
+
+    private func projectArtifactStatusDetail(_ artifact: ProjectArtifactEvidence) -> String {
+        let inactiveSummary = artifact.inactiveDays.map {
+            CNL10n.format("项目内最新源码/配置文件已 %d 天未变动。", $0)
+        } ?? CNL10n.string("已按源码修改时间完成不活跃校验。")
+        let gitSummary: String
+        switch artifact.gitStatus {
+        case .dirty:
+            gitSummary = CNL10n.string("只读检测显示所属 Git 仓库存在未提交或未跟踪更改（检测过程未修改任何 Git 状态）。")
+        case .clean:
+            gitSummary = CNL10n.string("只读检测显示所属 Git 仓库当前工作区干净。")
+        case .notGitRepository:
+            gitSummary = CNL10n.string("未检测到所属 Git 仓库。")
+        case .unavailable:
+            gitSummary = CNL10n.string("本次未能读取 Git 状态；未改动仓库文件。")
+        }
+        let worktreeNote = artifact.isGitWorktree
+            ? CNL10n.string("该目录属于 Git Worktree。")
+            : ""
+        return [inactiveSummary, worktreeNote, gitSummary]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     private func detailSection(title: String, text: String, symbol: String) -> some View {

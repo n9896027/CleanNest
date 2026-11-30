@@ -212,4 +212,154 @@ final class SafePathPolicyTests: XCTestCase {
         XCTAssertFalse(stripped.hasSuffix("。"))
         XCTAssertFalse(stripped.hasSuffix("."))
     }
+
+    func testFilePreviewSafetyPolicyRejectsLogDirectoryAndAllowsRegularLogFile() throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNest-PreviewLog-\(UUID().uuidString)", isDirectory: true)
+        let logsRoot = home.appendingPathComponent("Library/Logs", isDirectory: true)
+        let crashDir = logsRoot.appendingPathComponent("CrashReporter", isDirectory: true)
+        let regularLog = logsRoot.appendingPathComponent("helper.log", isDirectory: false)
+        try FileManager.default.createDirectory(at: crashDir, withIntermediateDirectories: true)
+        try Data("diagnostic line\n".utf8).write(to: regularLog)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        XCTAssertEqual(FilePreviewSafetyPolicy.evaluate(url: crashDir), .skippedDirectory)
+        XCTAssertEqual(FilePreviewSafetyPolicy.evaluate(url: regularLog), .allowed(regularLog.standardizedFileURL))
+    }
+
+    func testSafePathPolicyWorkspaceArtifactBranchEnforcesOptInAndManifestPairing() throws {
+        let sandbox = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNest-WorkspacePolicy-\(UUID().uuidString)", isDirectory: true)
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let workspace = home.appendingPathComponent("Code", isDirectory: true)
+        let nodeProject = workspace.appendingPathComponent("web-app", isDirectory: true)
+        let nodeModules = nodeProject.appendingPathComponent("node_modules", isDirectory: true)
+        let srcDir = nodeProject.appendingPathComponent("src", isDirectory: true)
+        let gitDir = nodeProject.appendingPathComponent(".git", isDirectory: true)
+        let orphanNodeModules = workspace.appendingPathComponent("unanchored/node_modules", isDirectory: true)
+        let symlinkArtifact = nodeProject.appendingPathComponent("dist", isDirectory: false)
+        let outsideProject = home.appendingPathComponent("Outside/node_modules", isDirectory: true)
+
+        for dir in [nodeModules, srcDir, gitDir, orphanNodeModules, outsideProject] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(repeating: 0x41, count: 1_024).write(to: dir.appendingPathComponent("payload.bin"))
+        }
+        try Data("{}".utf8).write(to: nodeProject.appendingPathComponent("package.json"))
+        try Data("{}".utf8).write(to: home.appendingPathComponent("Outside/package.json"))
+        try FileManager.default.createSymbolicLink(at: symlinkArtifact, withDestinationURL: srcDir)
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+
+        // Protected roots must never be accepted as workspace roots.
+        XCTAssertFalse(SafePathPolicy.isAllowedWorkspaceRoot(URL(fileURLWithPath: "/"), homeDirectory: home))
+        XCTAssertFalse(SafePathPolicy.isAllowedWorkspaceRoot(home, homeDirectory: home))
+        XCTAssertTrue(SafePathPolicy.isAllowedWorkspaceRoot(workspace, homeDirectory: home))
+
+        // Without opt-in, workspace artifacts are strictly refused.
+        let defaultPolicy = SafePathPolicy(homeDirectory: home)
+        XCTAssertThrowsError(try defaultPolicy.validateWorkspaceArtifactTarget(nodeModules)) { error in
+            XCTAssertEqual(error as? SafePathError, .outsideAllowedRoots)
+        }
+
+        // With opt-in, only exact manifest-anchored sibling build dirs inside the root pass.
+        let optedInPolicy = SafePathPolicy(homeDirectory: home, optedInWorkspaceRoots: [workspace])
+        XCTAssertNoThrow(try optedInPolicy.validateWorkspaceArtifactTarget(nodeModules))
+        XCTAssertNoThrow(try optedInPolicy.revalidateBeforeMutation(nodeModules, allowWorkspaceArtifact: true))
+        XCTAssertThrowsError(try optedInPolicy.revalidateBeforeMutation(nodeModules, allowWorkspaceArtifact: false)) { error in
+            XCTAssertEqual(error as? SafePathError, .outsideAllowedRoots)
+        }
+
+        // Source directories, .git, unanchored dirs, symlinks, and outside-root dirs are all refused.
+        XCTAssertThrowsError(try optedInPolicy.validateWorkspaceArtifactTarget(srcDir)) { error in
+            XCTAssertEqual(error as? SafePathError, .outsideAllowedRoots)
+        }
+        XCTAssertThrowsError(try optedInPolicy.validateWorkspaceArtifactTarget(gitDir)) { error in
+            XCTAssertEqual(error as? SafePathError, .protectedPath)
+        }
+        XCTAssertThrowsError(try optedInPolicy.validateWorkspaceArtifactTarget(orphanNodeModules)) { error in
+            XCTAssertEqual(error as? SafePathError, .outsideAllowedRoots)
+        }
+        XCTAssertThrowsError(try optedInPolicy.validateWorkspaceArtifactTarget(symlinkArtifact)) { error in
+            XCTAssertEqual(error as? SafePathError, .symbolicLink)
+        }
+        XCTAssertThrowsError(try optedInPolicy.validateWorkspaceArtifactTarget(outsideProject)) { error in
+            XCTAssertEqual(error as? SafePathError, .outsideAllowedRoots)
+        }
+    }
+
+    func testWorkspaceArtifactTrashFirstAndRestoreRevalidatesInodeIdentity() async throws {
+        let sandbox = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNest-WorkspaceTrash-\(UUID().uuidString)", isDirectory: true)
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let trashDir = home.appendingPathComponent(".Trash", isDirectory: true)
+        let workspace = home.appendingPathComponent("Projects", isDirectory: true)
+        let project = workspace.appendingPathComponent("swift-pkg", isDirectory: true)
+        let buildDir = project.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: buildDir, withIntermediateDirectories: true)
+        try Data("// swift-tools-version: 5.9".utf8).write(to: project.appendingPathComponent("Package.swift"))
+        try Data(repeating: 0x55, count: 4_096).write(to: buildDir.appendingPathComponent("artifact.o"))
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+
+        let identity = try CleanupFileIdentity.captureDirectory(at: buildDir)
+        let evidence = ProjectArtifactEvidence(
+            workspaceRoot: workspace,
+            projectRoot: project,
+            projectName: "swift-pkg",
+            ecosystem: .swift,
+            manifestFilename: "Package.swift",
+            artifactDirectoryName: ".build",
+            newestSourceModifiedAt: Date().addingTimeInterval(-30 * 86_400),
+            inactiveDays: 30,
+            gitStatus: .clean,
+            isGitWorktree: false
+        )
+        let candidate = CleanupCandidate(
+            name: "swift-pkg · .build",
+            url: buildDir,
+            kind: .projectArtifact,
+            allocatedBytes: 4_096,
+            modifiedAt: evidence.newestSourceModifiedAt,
+            isRecommended: false,
+            detail: "Swift build artifact",
+            fileIdentity: identity,
+            projectArtifactEvidence: evidence
+        )
+
+        let policy = SafePathPolicy(homeDirectory: home, optedInWorkspaceRoots: [workspace])
+        let cleanProbe = AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "ok")
+        let trashService = TrashService(
+            policy: policy,
+            applicationRecycler: { _ in nil },
+            dependencyRecycler: { _ in nil },
+            cleanupActivityProbe: { cleanProbe },
+            cleanupRecycler: { source in
+                let dest = trashDir.appendingPathComponent(source.lastPathComponent)
+                try FileManager.default.moveItem(at: source, to: dest)
+                return dest
+            }
+        )
+
+        let record = CleanupExecutionRecord(candidates: [candidate], freeBytesBefore: 1_000_000)
+        let outcomes = await trashService.trashCleanupCandidates([candidate])
+        XCTAssertEqual(outcomes.count, 1)
+        XCTAssertTrue(outcomes[0].succeeded, "Expected manifest-anchored workspace artifact to move to Trash: \(outcomes[0].errorDescription ?? "")")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: buildDir.path))
+
+        let completed = record.applying(outcomes: outcomes, trashDirectory: trashDir, freeBytesAfter: 1_000_000)
+        XCTAssertEqual(completed.items.first?.status, .movedToTrash)
+
+        // Restore must succeed only when the workspace root is opted-in and manifest remains present.
+        let restoreWithoutOptIn = CleanupRestoreService(homeDirectory: home, trashDirectory: trashDir)
+        let rejectedRestore = restoreWithoutOptIn.restore(completed.items[0])
+        XCTAssertEqual(rejectedRestore.status, .restoreFailed)
+
+        let restoreWithOptIn = CleanupRestoreService(
+            homeDirectory: home,
+            trashDirectory: trashDir,
+            optedInWorkspaceRoots: [workspace]
+        )
+        let restored = restoreWithOptIn.restore(completed.items[0])
+        XCTAssertEqual(restored.status, .restored)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: buildDir.path))
+    }
 }

@@ -282,7 +282,14 @@ struct OverviewView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(task.tint.opacity(0.28), lineWidth: 0.9)
         )
-        .accessibilityLabel(CNL10n.format("%@。%@。下一步：%@", task.title, task.detail, task.actionTitle))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。%@。下一步：%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.title)),
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.detail)),
+                CNL10n.string(task.actionTitle)
+            )
+        )
         .accessibilityHint("打开对应栏目；不会直接执行清理或修改设置")
     }
 
@@ -332,7 +339,13 @@ struct OverviewView: View {
         }
         .buttonStyle(.plain)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .accessibilityLabel(CNL10n.format("%@。下一步：%@", task.title, task.actionTitle))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。下一步：%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(task.title)),
+                CNL10n.string(task.actionTitle)
+            )
+        )
         .accessibilityHint("打开对应栏目；不会直接执行清理或修改设置")
     }
 
@@ -714,7 +727,13 @@ private struct OverviewActionTile: View {
         .offset(y: reduceMotion ? 0 : (isHovered ? -2 : 0))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isHovered)
         .onHover { isHovered = $0 }
-        .accessibilityLabel(CNL10n.format("%@。%@", title, detail))
+        .accessibilityLabel(
+            CNL10n.format(
+                "%@。%@",
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(title)),
+                CleanNestFormatting.strippingTrailingSentencePunctuation(CNL10n.string(detail))
+            )
+        )
         .accessibilityHint("打开对应功能；不会直接执行删除")
     }
 }

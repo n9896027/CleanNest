@@ -300,21 +300,27 @@ struct LazyFileThumbnailView: View {
     @State private var thumbnail: NSImage?
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
             if let thumbnail {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .clipped()
+                    .clipShape(shape)
+                    .contentShape(shape)
                     .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        shape
                             .stroke(Color.primary.opacity(0.10), lineWidth: 0.6)
                     )
             } else {
                 CNIconTile(symbol: fallbackSymbol, tint: tint, size: size)
             }
         }
+        .frame(width: size, height: size)
+        .clipped()
+        .contentShape(shape)
         .task(id: url) {
             thumbnail = nil
             thumbnail = await FileThumbnailCache.shared.thumbnail(

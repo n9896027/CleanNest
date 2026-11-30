@@ -880,6 +880,16 @@ public actor ProcessAttributionSampler {
                 try? await Task.sleep(nanoseconds: warmupMilliseconds * 1_000_000)
             }
             guard !Task.isCancelled else { return [] }
+        } else if let existing = baseline, warmupMilliseconds > 0 {
+            let now = DispatchTime.now().uptimeNanoseconds
+            let minimumWindowNanoseconds: UInt64 = 60_000_000
+            let elapsed = now > existing.capturedUptimeNanoseconds
+                ? now - existing.capturedUptimeNanoseconds
+                : 0
+            if elapsed < minimumWindowNanoseconds {
+                try? await Task.sleep(nanoseconds: minimumWindowNanoseconds - elapsed)
+                guard !Task.isCancelled else { return [] }
+            }
         }
         let result = inspector.sampleProcesses(
             previousBaseline: baseline,
@@ -888,5 +898,96 @@ public actor ProcessAttributionSampler {
         )
         baseline = result.nextBaseline
         return result.processes
+    }
+}
+
+/// Stabilizes visual row ordering of grouped processes during live polling
+/// while the user has expanded a group, is hovering the list, or is confirming
+/// termination, keeping live CPU%/memory numbers fresh without cursor-slip.
+public enum ProcessGroupOrderStabilizer {
+    public struct Result: Equatable, Sendable {
+        public let groups: [MemoryApplicationGroup]
+        public let groupOrder: [String]
+        public let processOrderByGroup: [String: [String]]
+
+        public init(
+            groups: [MemoryApplicationGroup],
+            groupOrder: [String],
+            processOrderByGroup: [String: [String]]
+        ) {
+            self.groups = groups
+            self.groupOrder = groupOrder
+            self.processOrderByGroup = processOrderByGroup
+        }
+    }
+
+    public static func stabilize(
+        liveGroups: [MemoryApplicationGroup],
+        pinnedGroupOrder: [String],
+        pinnedProcessOrderByGroup: [String: [String]],
+        freezeOrder: Bool
+    ) -> Result {
+        guard freezeOrder, !pinnedGroupOrder.isEmpty else {
+            let order = liveGroups.map(\.id)
+            let perGroup = Dictionary(
+                uniqueKeysWithValues: liveGroups.map { ($0.id, $0.processes.map(\.id)) }
+            )
+            return Result(
+                groups: liveGroups,
+                groupOrder: order,
+                processOrderByGroup: perGroup
+            )
+        }
+
+        let liveByID = Dictionary(uniqueKeysWithValues: liveGroups.map { ($0.id, $0) })
+        var orderedGroups: [MemoryApplicationGroup] = []
+        orderedGroups.reserveCapacity(liveGroups.count)
+        var seenGroupIDs = Set<String>()
+
+        func stabilizeGroup(_ group: MemoryApplicationGroup) -> MemoryApplicationGroup {
+            guard let pinnedProcessIDs = pinnedProcessOrderByGroup[group.id],
+                  !pinnedProcessIDs.isEmpty else {
+                return group
+            }
+            let byID = Dictionary(uniqueKeysWithValues: group.processes.map { ($0.id, $0) })
+            var orderedProcesses: [MemoryProcessSnapshot] = []
+            orderedProcesses.reserveCapacity(group.processes.count)
+            var seenProcessIDs = Set<String>()
+            for pidKey in pinnedProcessIDs {
+                if let process = byID[pidKey], seenProcessIDs.insert(pidKey).inserted {
+                    orderedProcesses.append(process)
+                }
+            }
+            for process in group.processes where seenProcessIDs.insert(process.id).inserted {
+                orderedProcesses.append(process)
+            }
+            return MemoryApplicationGroup(
+                id: group.id,
+                displayName: group.displayName,
+                processes: orderedProcesses,
+                physicalFootprintBytes: group.physicalFootprintBytes,
+                residentBytes: group.residentBytes,
+                cpuPercent: group.cpuPercent
+            )
+        }
+
+        for groupID in pinnedGroupOrder {
+            if let live = liveByID[groupID], seenGroupIDs.insert(groupID).inserted {
+                orderedGroups.append(stabilizeGroup(live))
+            }
+        }
+        for group in liveGroups where seenGroupIDs.insert(group.id).inserted {
+            orderedGroups.append(stabilizeGroup(group))
+        }
+
+        let nextOrder = orderedGroups.map(\.id)
+        let nextPerGroup = Dictionary(
+            uniqueKeysWithValues: orderedGroups.map { ($0.id, $0.processes.map(\.id)) }
+        )
+        return Result(
+            groups: orderedGroups,
+            groupOrder: nextOrder,
+            processOrderByGroup: nextPerGroup
+        )
     }
 }

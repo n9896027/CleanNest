@@ -13,6 +13,9 @@ struct SystemStatusView: View {
     @EnvironmentObject private var store: AppStore
     @State private var showsAllMemoryProcesses = false
     @State private var expandedMemoryGroupIDs = Set<String>()
+    @State private var pinnedProcessGroupOrder: [String] = []
+    @State private var pinnedProcessOrderByGroup: [String: [String]] = [:]
+    @State private var isHoveringProcessList = false
     @State private var processSortMode: ProcessSortMode = .memory
     @State private var highlightedMemoryGroupID: String?
     @State private var pendingMemoryTermination: PendingMemoryTermination?
@@ -46,6 +49,8 @@ struct SystemStatusView: View {
                     subtitle: "实时用量、占用进程与异常记录。"
                 ) {
                     Button {
+                        pinnedProcessGroupOrder = []
+                        pinnedProcessOrderByGroup = [:]
                         Task { await store.refreshSystemStatus() }
                     } label: {
                         Label("刷新", systemImage: "arrow.clockwise")
@@ -61,7 +66,6 @@ struct SystemStatusView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .accessibilityLabel("系统状态分栏")
 
                 if selectedSection != "趋势与告警", store.systemAlertEvents.contains(where: \.isActive) {
                     InlineBanner(title: "有持续异常", detail: "查看原因、峰值和持续时间。", kind: .warning,
@@ -131,14 +135,30 @@ struct SystemStatusView: View {
         .onAppear {
             realtimeSample = store.nativeMonitorSample
             applyRequestedProcessNavigationIfNeeded()
+            syncPinnedProcessOrder(forceRefresh: true)
             store.setSystemStatusProcessTabVisible(selectedSection == "内存进程")
         }
         .onDisappear {
+            isHoveringProcessList = false
             store.setSystemStatusProcessTabVisible(false)
         }
         .onChange(of: selectedSection) { _, newValue in
             realtimeSample = store.nativeMonitorSample
             store.setSystemStatusProcessTabVisible(newValue == "内存进程")
+            if newValue == "内存进程" {
+                syncPinnedProcessOrder(forceRefresh: expandedMemoryGroupIDs.isEmpty)
+            }
+        }
+        .onChange(of: processSortMode) { _, _ in
+            syncPinnedProcessOrder(forceRefresh: true)
+        }
+        .onChange(of: store.memoryProcesses) { _, _ in
+            syncPinnedProcessOrder(forceRefresh: false)
+        }
+        .onChange(of: expandedMemoryGroupIDs) { _, newExpanded in
+            if newExpanded.isEmpty && !isHoveringProcessList && pendingMemoryTermination == nil {
+                syncPinnedProcessOrder(forceRefresh: true)
+            }
         }
         .onChange(of: store.requestedSystemStatusSection) { _, _ in
             applyRequestedProcessNavigationIfNeeded()
@@ -295,7 +315,7 @@ struct SystemStatusView: View {
                 font: .system(size: 17, weight: .semibold, design: .rounded)
             )
             .foregroundStyle(healthLevel.highlightColor ?? Color.primary)
-            Text(CNL10n.string(sample.sourceDescription(metric)))
+            Text(realtimeMetricSubtitle(for: metric, sample: sample))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -321,6 +341,25 @@ struct SystemStatusView: View {
                 )
         )
         .accessibilityElement(children: .combine)
+    }
+
+    private func realtimeMetricSubtitle(
+        for metric: MenuBarMetric,
+        sample: NativeMonitorSample
+    ) -> String {
+        let raw = sample.sourceDescription(metric)
+        if metric == .battery,
+           sample.batteryLevel != nil,
+           let status = sample.batteryStatus {
+            let localizedStatus = CNL10n.batteryStatus(status)
+            if raw == localizedStatus {
+                return CNL10n.string("IOKit 电源状态")
+            }
+            if raw.hasPrefix(localizedStatus + " · ") {
+                return String(raw.dropFirst(localizedStatus.count + 3))
+            }
+        }
+        return CNL10n.string(raw)
     }
 
     private var metricHistoryCard: some View {
@@ -709,11 +748,44 @@ struct SystemStatusView: View {
         }
     }
 
-    private func memoryProcessesCard(_ snapshot: SystemSnapshot?) -> some View {
-        let allGroups = MemoryApplicationGrouper.groups(
+    private var isProcessOrderFrozen: Bool {
+        !expandedMemoryGroupIDs.isEmpty
+            || isHoveringProcessList
+            || pendingMemoryTermination != nil
+            || store.terminatingMemoryProcessID != nil
+    }
+
+    private func syncPinnedProcessOrder(forceRefresh: Bool) {
+        let liveGroups = MemoryApplicationGrouper.groups(
             store.memoryProcesses,
             sortedBy: processSortMode
         )
+        let shouldFreeze = !forceRefresh && isProcessOrderFrozen
+        let stabilized = ProcessGroupOrderStabilizer.stabilize(
+            liveGroups: liveGroups,
+            pinnedGroupOrder: pinnedProcessGroupOrder,
+            pinnedProcessOrderByGroup: pinnedProcessOrderByGroup,
+            freezeOrder: shouldFreeze
+        )
+        if pinnedProcessGroupOrder != stabilized.groupOrder {
+            pinnedProcessGroupOrder = stabilized.groupOrder
+        }
+        if pinnedProcessOrderByGroup != stabilized.processOrderByGroup {
+            pinnedProcessOrderByGroup = stabilized.processOrderByGroup
+        }
+    }
+
+    private func memoryProcessesCard(_ snapshot: SystemSnapshot?) -> some View {
+        let liveGroups = MemoryApplicationGrouper.groups(
+            store.memoryProcesses,
+            sortedBy: processSortMode
+        )
+        let allGroups = ProcessGroupOrderStabilizer.stabilize(
+            liveGroups: liveGroups,
+            pinnedGroupOrder: pinnedProcessGroupOrder,
+            pinnedProcessOrderByGroup: pinnedProcessOrderByGroup,
+            freezeOrder: isProcessOrderFrozen
+        ).groups
         let groups = showsAllMemoryProcesses
             ? allGroups
             : Array(allGroups.prefix(10))
@@ -729,6 +801,17 @@ struct SystemStatusView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         processCardHeaderTitle
                         processCardHeaderControls(snapshot: snapshot)
+                    }
+                }
+
+                if !expandedMemoryGroupIDs.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .foregroundStyle(CNTheme.accent)
+                        Text("展开期间已锁定列表顺序，数值仍实时更新。")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -754,6 +837,12 @@ struct SystemStatusView: View {
                             if index < groups.count - 1 {
                                 Divider().padding(.leading, 48)
                             }
+                        }
+                    }
+                    .onHover { hovering in
+                        isHoveringProcessList = hovering
+                        if !hovering && expandedMemoryGroupIDs.isEmpty && pendingMemoryTermination == nil {
+                            syncPinnedProcessOrder(forceRefresh: true)
                         }
                     }
 
@@ -797,7 +886,6 @@ struct SystemStatusView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .frame(width: 152)
-            .accessibilityLabel("进程排序")
 
             if let count = snapshot?.processCount {
                 StatusPill(
@@ -1002,12 +1090,14 @@ struct SystemStatusView: View {
             }
             .controlSize(.small)
             .disabled(store.isWorking || store.terminatingMemoryProcessID != nil)
+            .accessibilityLabel(CNL10n.format("强制结束 %@（PID %d）", processDisplayName(process), Int(process.pid)))
         } else {
             Button("退出…") {
                 pendingMemoryTermination = PendingMemoryTermination(process: process, force: false)
             }
             .controlSize(.small)
             .disabled(store.isWorking || store.terminatingMemoryProcessID != nil)
+            .accessibilityLabel(CNL10n.format("退出 %@（PID %d）", processDisplayName(process), Int(process.pid)))
         }
     }
 

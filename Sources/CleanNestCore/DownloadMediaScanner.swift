@@ -697,10 +697,72 @@ public extension CleanupFileIdentity {
             modifiedAt: modifiedAt
         )
     }
+
+    /// Captures stable inode/device/mtime identity for a real non-symlink
+    /// directory (used by manifest-anchored project build artifacts).
+    static func captureDirectory(at url: URL) throws -> CleanupFileIdentity {
+        var fileStat = stat()
+        guard url.path.withCString({ Darwin.lstat($0, &fileStat) }) == 0,
+              (fileStat.st_mode & S_IFMT) == S_IFDIR,
+              fileStat.st_size >= 0 else {
+            throw CleanupEvidenceError.targetChanged
+        }
+        let modifiedAt = Date(
+            timeIntervalSince1970: TimeInterval(fileStat.st_mtimespec.tv_sec)
+                + TimeInterval(fileStat.st_mtimespec.tv_nsec) / 1_000_000_000
+        )
+        return CleanupFileIdentity(
+            deviceID: UInt64(bitPattern: Int64(fileStat.st_dev)),
+            fileID: UInt64(fileStat.st_ino),
+            logicalBytes: Int64(fileStat.st_size),
+            modifiedAt: modifiedAt
+        )
+    }
+
+    /// Captures stable inode/device/mtime identity for either a real regular
+    /// file or a real directory (strictly rejecting symlinks and specials).
+    static func captureItem(at url: URL) throws -> CleanupFileIdentity {
+        var fileStat = stat()
+        guard url.path.withCString({ Darwin.lstat($0, &fileStat) }) == 0 else {
+            throw CleanupEvidenceError.targetChanged
+        }
+        let fileType = fileStat.st_mode & S_IFMT
+        guard (fileType == S_IFREG || fileType == S_IFDIR),
+              fileStat.st_size >= 0 else {
+            throw CleanupEvidenceError.targetChanged
+        }
+        let modifiedAt = Date(
+            timeIntervalSince1970: TimeInterval(fileStat.st_mtimespec.tv_sec)
+                + TimeInterval(fileStat.st_mtimespec.tv_nsec) / 1_000_000_000
+        )
+        return CleanupFileIdentity(
+            deviceID: UInt64(bitPattern: Int64(fileStat.st_dev)),
+            fileID: UInt64(fileStat.st_ino),
+            logicalBytes: Int64(fileStat.st_size),
+            modifiedAt: modifiedAt
+        )
+    }
 }
 
 public enum CleanupEvidenceValidator {
     public static func validate(_ candidate: CleanupCandidate) throws {
+        if candidate.kind.isWorkspaceProjectArtifact {
+            guard let expectedIdentity = candidate.fileIdentity else {
+                throw CleanupEvidenceError.targetChanged
+            }
+            guard try CleanupFileIdentity.captureDirectory(at: candidate.url) == expectedIdentity else {
+                throw CleanupEvidenceError.targetChanged
+            }
+            return
+        }
+        if candidate.kind == .leftover {
+            if let expectedIdentity = candidate.fileIdentity {
+                guard try CleanupFileIdentity.captureItem(at: candidate.url) == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+            }
+            return
+        }
         if let expectedIdentity = candidate.fileIdentity {
             guard try CleanupFileIdentity.capture(at: candidate.url) == expectedIdentity else {
                 throw CleanupEvidenceError.targetChanged

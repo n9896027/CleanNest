@@ -102,18 +102,126 @@ private enum ApplicationMovePermissionProbeSystem {
     }
 }
 
+public struct ProjectArtifactManifestRule: Equatable, Hashable, Sendable {
+    public enum ManifestRequirement: Equatable, Hashable, Sendable {
+        case exactAny([String])
+        case prefix(String)
+
+        public func matchingFilename(in regularFiles: Set<String>) -> String? {
+            switch self {
+            case .exactAny(let names):
+                return names.first(where: { regularFiles.contains($0) })
+            case .prefix(let prefix):
+                return regularFiles.filter { $0.hasPrefix(prefix) }.sorted().first
+            }
+        }
+    }
+
+    public let artifactDirectoryName: String
+    public let ecosystem: ProjectArtifactEcosystem
+    public let manifestRequirement: ManifestRequirement
+
+    public init(
+        artifactDirectoryName: String,
+        ecosystem: ProjectArtifactEcosystem,
+        manifestRequirement: ManifestRequirement
+    ) {
+        self.artifactDirectoryName = artifactDirectoryName
+        self.ecosystem = ecosystem
+        self.manifestRequirement = manifestRequirement
+    }
+
+    /// Canonical, immutable manifest-anchored build-artifact pairings shared by
+    /// both `ProjectArtifactScanner` and `SafePathPolicy`.
+    public static let allRules: [ProjectArtifactManifestRule] = [
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: "node_modules",
+            ecosystem: .node,
+            manifestRequirement: .exactAny(["package.json"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: ".next",
+            ecosystem: .node,
+            manifestRequirement: .exactAny(["package.json"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: "dist",
+            ecosystem: .node,
+            manifestRequirement: .exactAny(["package.json"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: "target",
+            ecosystem: .rust,
+            manifestRequirement: .exactAny(["Cargo.toml"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: ".build",
+            ecosystem: .swift,
+            manifestRequirement: .exactAny(["Package.swift"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: ".venv",
+            ecosystem: .python,
+            manifestRequirement: .exactAny(["pyproject.toml", "requirements.txt"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: "__pycache__",
+            ecosystem: .python,
+            manifestRequirement: .exactAny(["pyproject.toml", "requirements.txt"])
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: "build",
+            ecosystem: .gradle,
+            manifestRequirement: .prefix("build.gradle")
+        ),
+        ProjectArtifactManifestRule(
+            artifactDirectoryName: ".gradle",
+            ecosystem: .gradle,
+            manifestRequirement: .prefix("build.gradle")
+        )
+    ]
+
+    public static let artifactDirectoryNames: Set<String> = Set(allRules.map(\.artifactDirectoryName))
+
+    public static func rule(forArtifactDirectoryName name: String) -> ProjectArtifactManifestRule? {
+        allRules.first { $0.artifactDirectoryName == name }
+    }
+
+    /// Verifies directly on disk that `projectRoot` contains a real, non-symlink
+    /// regular file matching this rule's manifest requirement.
+    public func matchingManifestOnDisk(in projectRoot: URL) -> String? {
+        let direct = FileTree.directChildren(of: projectRoot, includingHidden: true)
+        var regularFiles = Set<String>()
+        for child in direct {
+            var info = stat()
+            guard child.path.withCString({ lstat($0, &info) }) == 0,
+                  (info.st_mode & S_IFMT) == S_IFREG else {
+                continue
+            }
+            regularFiles.insert(child.lastPathComponent)
+        }
+        return manifestRequirement.matchingFilename(in: regularFiles)
+    }
+}
+
 public struct SafePathPolicy: Sendable {
     public let homeDirectory: URL
     public let systemApplicationsDirectory: URL
+    public let optedInWorkspaceRoots: [URL]
     private let protectedApplicationPaths: Set<String>
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         systemApplicationsDirectory: URL = URL(fileURLWithPath: "/Applications", isDirectory: true),
-        protectedApplicationURLs: [URL]? = nil
+        protectedApplicationURLs: [URL]? = nil,
+        optedInWorkspaceRoots: [URL] = []
     ) {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.systemApplicationsDirectory = systemApplicationsDirectory.standardizedFileURL
+        let home = self.homeDirectory
+        self.optedInWorkspaceRoots = optedInWorkspaceRoots
+            .map(\.standardizedFileURL)
+            .filter { Self.isAllowedWorkspaceRoot($0, homeDirectory: home) }
         let protectedURLs: [URL]
         if let protectedApplicationURLs {
             protectedURLs = protectedApplicationURLs
@@ -125,6 +233,47 @@ public struct SafePathPolicy: Sendable {
         self.protectedApplicationPaths = Set(
             protectedURLs.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
         )
+    }
+
+    /// Opt-in workspace roots must be real, readable non-symlink directories and
+    /// may never point at `/`, `/System`, `/Library`, `/Applications`, `/Users`,
+    /// `/Volumes`, the entire Home directory, or `~/Library`.
+    public static func isAllowedWorkspaceRoot(
+        _ url: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let standardized = url.standardizedFileURL
+        var info = stat()
+        guard standardized.path.withCString({ lstat($0, &info) }) == 0 else { return false }
+        let fileType = info.st_mode & S_IFMT
+        guard fileType == S_IFDIR else { return false }
+        guard let dir = opendir(standardized.path) else { return false }
+        closedir(dir)
+
+        let resolved = standardized.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedHome = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        let forbiddenExact: Set<String> = [
+            "/",
+            "/System",
+            "/Library",
+            "/Applications",
+            "/Users",
+            "/Volumes",
+            "/private",
+            "/private/var",
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/etc",
+            resolvedHome,
+            resolvedHome + "/Library",
+            resolvedHome + "/.Trash"
+        ]
+        if forbiddenExact.contains(resolved) { return false }
+        if resolved.hasPrefix("/System/") || resolved.hasPrefix("/Library/") { return false }
+        // Refuse any ancestor of Home (e.g. /Users or /)
+        if resolvedHome.hasPrefix(resolved + "/") { return false }
+        return true
     }
 
     public var cleanupRoots: [URL] {
@@ -164,6 +313,24 @@ public struct SafePathPolicy: Sendable {
     }
 
     public func validateCleanupCandidate(_ candidate: CleanupCandidate) throws {
+        if candidate.kind.isWorkspaceProjectArtifact {
+            guard candidate.fileIdentity != nil else {
+                throw CleanupEvidenceError.targetChanged
+            }
+            guard let evidence = candidate.projectArtifactEvidence else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            let resolved = try resolvedWorkspaceArtifactTarget(candidate.url)
+            let resolvedParent = resolved.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            let expectedParent = evidence.projectRoot.resolvingSymlinksInPath().standardizedFileURL
+            guard resolvedParent == expectedParent,
+                  resolved.lastPathComponent == evidence.artifactDirectoryName else {
+                throw SafePathError.outsideAllowedRoots
+            }
+            _ = try CleanupFileIdentity.captureDirectory(at: resolved)
+            return
+        }
+
         guard candidate.kind.isPersonalFile else {
             try validateCleanupTarget(candidate.url)
             return
@@ -179,6 +346,105 @@ public struct SafePathPolicy: Sendable {
         _ = try CleanupFileIdentity.capture(at: resolved)
     }
 
+    /// Explicit opt-in branch for manifest-anchored workspace build artifacts.
+    /// Strictly refuses `.git`, source directories, non-manifest directories,
+    /// regular files, symlinks anywhere inside the workspace root, and any path
+    /// outside user-authorized `optedInWorkspaceRoots`.
+    public func validateWorkspaceArtifactTarget(_ target: URL) throws {
+        _ = try resolvedWorkspaceArtifactTarget(target)
+    }
+
+    public func resolvedWorkspaceArtifactTarget(_ target: URL) throws -> URL {
+        guard !optedInWorkspaceRoots.isEmpty else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let standardizedTarget = target.standardizedFileURL
+        var targetInfo = stat()
+        guard standardizedTarget.path.withCString({ lstat($0, &targetInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        let targetType = targetInfo.st_mode & S_IFMT
+        if targetType == S_IFLNK {
+            throw SafePathError.symbolicLink
+        }
+        guard targetType == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let artifactName = standardizedTarget.lastPathComponent
+        if artifactName == ".git" || standardizedTarget.pathComponents.contains(".git") {
+            throw SafePathError.protectedPath
+        }
+        guard let rule = ProjectArtifactManifestRule.rule(forArtifactDirectoryName: artifactName) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let resolved = try validatedExistingTarget(standardizedTarget)
+        guard resolved.lastPathComponent == artifactName else {
+            throw SafePathError.symbolicLink
+        }
+
+        guard let matchedCanonicalRoot = matchedOptedInWorkspaceRoot(
+            lexicalTarget: standardizedTarget,
+            resolvedTarget: resolved
+        ) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        // Verify no symlink exists anywhere between the workspace root and target.
+        try ensureNoInternalSymlinks(from: matchedCanonicalRoot, to: resolved)
+
+        let projectRoot = resolved.deletingLastPathComponent()
+        guard projectRoot.path == matchedCanonicalRoot.path
+                || projectRoot.path.hasPrefix(matchedCanonicalRoot.path + "/") else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        guard rule.matchingManifestOnDisk(in: projectRoot) != nil else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        return resolved
+    }
+
+    private func matchedOptedInWorkspaceRoot(
+        lexicalTarget: URL,
+        resolvedTarget: URL
+    ) -> URL? {
+        for root in optedInWorkspaceRoots {
+            guard Self.isAllowedWorkspaceRoot(root, homeDirectory: homeDirectory) else { continue }
+            let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
+            guard resolvedTarget.path.hasPrefix(canonicalRoot.path + "/") else { continue }
+            // Also verify the lexical target didn't traverse through a symlink
+            // under a different prefix that happened to land inside `root`.
+            let lexicalRoot = root.standardizedFileURL
+            let lexicallyUnderRoot = lexicalTarget.path.hasPrefix(lexicalRoot.path + "/")
+                || lexicalTarget.path.hasPrefix(canonicalRoot.path + "/")
+            if lexicallyUnderRoot {
+                return canonicalRoot
+            }
+        }
+        return nil
+    }
+
+    private func ensureNoInternalSymlinks(from canonicalRoot: URL, to target: URL) throws {
+        let prefix = canonicalRoot.path + "/"
+        guard target.path.hasPrefix(prefix) else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        let relative = String(target.path.dropFirst(prefix.count))
+        var cursor = canonicalRoot
+        for component in relative.split(separator: "/") {
+            cursor.appendPathComponent(String(component), isDirectory: true)
+            var info = stat()
+            guard cursor.path.withCString({ lstat($0, &info) }) == 0 else {
+                throw SafePathError.missing
+            }
+            if (info.st_mode & S_IFMT) == S_IFLNK {
+                throw SafePathError.symbolicLink
+            }
+        }
+    }
+
     /// Validate and return the canonical path that passed the policy checks.
     /// Mutation must use this URL rather than the caller-supplied one, so the
     /// check and the operation refer to the same filesystem object.
@@ -191,6 +457,9 @@ public struct SafePathPolicy: Sendable {
     }
 
     public func resolvedCleanupCandidateTarget(_ candidate: CleanupCandidate) throws -> URL {
+        if candidate.kind.isWorkspaceProjectArtifact {
+            return try resolvedWorkspaceArtifactTarget(candidate.url)
+        }
         guard candidate.kind.isPersonalFile else {
             return try resolvedCleanupTarget(candidate.url)
         }
@@ -204,13 +473,20 @@ public struct SafePathPolicy: Sendable {
     /// Last-moment check that the canonical path is still a real, in-scope
     /// entry and not a symlink swapped in after validation. This narrows the
     /// TOCTOU window between the policy check and the trash operation.
-    public func revalidateBeforeMutation(_ target: URL) throws {
+    public func revalidateBeforeMutation(
+        _ target: URL,
+        allowWorkspaceArtifact: Bool = false
+    ) throws {
         var info = stat()
         guard target.path.withCString({ lstat($0, &info) }) == 0 else {
             throw SafePathError.missing
         }
         guard info.st_mode & S_IFMT != S_IFLNK else {
             throw SafePathError.symbolicLink
+        }
+        if allowWorkspaceArtifact {
+            try validateWorkspaceArtifactTarget(target)
+            return
         }
         guard isStrictDescendant(target, of: cleanupRoots + personalFileRoots) else {
             throw SafePathError.outsideAllowedRoots
@@ -384,7 +660,12 @@ public struct TrashService: Sendable {
     }
 
     public func trashCleanupTargets(_ targets: [URL]) async -> [TrashOutcome] {
-        await trash(targets, activityProbe: cleanupActivityProbe, recycler: cleanupRecycler) { target in
+        await trash(
+            targets,
+            activityProbe: cleanupActivityProbe,
+            recycler: cleanupRecycler,
+            allowWorkspaceArtifact: { _ in false }
+        ) { target in
             try policy.resolvedCleanupTarget(target)
         }
     }
@@ -396,7 +677,14 @@ public struct TrashService: Sendable {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        return await trash(candidates.map(\.url), activityProbe: cleanupActivityProbe, recycler: cleanupRecycler) { target in
+        return await trash(
+            candidates.map(\.url),
+            activityProbe: cleanupActivityProbe,
+            recycler: cleanupRecycler,
+            allowWorkspaceArtifact: { target in
+                candidatesByPath[target.standardizedFileURL.path]?.kind.isWorkspaceProjectArtifact == true
+            }
+        ) { target in
             guard let candidate = candidatesByPath[target.standardizedFileURL.path] else {
                 throw CleanupEvidenceError.targetChanged
             }
@@ -593,19 +881,20 @@ public struct TrashService: Sendable {
         _ targets: [URL],
         activityProbe: @escaping CleanupActivityProbe,
         recycler: @escaping CleanupRecycler,
+        allowWorkspaceArtifact: @escaping @Sendable (URL) -> Bool,
         validator: @escaping @Sendable (URL) throws -> URL
     ) async -> [TrashOutcome] {
         let policy = self.policy
         return await Task.detached(priority: .userInitiated) {
             var outcomes: [Int: TrashOutcome] = [:]
-            var prepared: [(index: Int, source: URL, validated: URL)] = []
+            var prepared: [(index: Int, source: URL, validated: URL, isWorkspaceArtifact: Bool)] = []
 
             // Preserve the existing validation errors and their priority. Only
             // candidates that still have valid scan evidence need an lsof pass.
             for (index, source) in targets.enumerated() {
                 do {
                     let validated = try validator(source)
-                    prepared.append((index, source, validated))
+                    prepared.append((index, source, validated, allowWorkspaceArtifact(source)))
                 } catch {
                     outcomes[index] = Self.cleanupFailureOutcome(source: source, error: error)
                 }
@@ -631,11 +920,17 @@ public struct TrashService: Sendable {
                     // Repeat identity/path validation and capture a fresh open-
                     // file table immediately before this item's real mutation.
                     let validated = try validator(item.source)
-                    try policy.revalidateBeforeMutation(validated)
+                    try policy.revalidateBeforeMutation(
+                        validated,
+                        allowWorkspaceArtifact: item.isWorkspaceArtifact
+                    )
                     let identityBefore = try CleanupExecutionIdentity.capture(at: validated)
                     let snapshot = await activityProbe()
                     try CleanupActivityPreflight.validate(target: validated, snapshot: snapshot)
-                    try policy.revalidateBeforeMutation(validated)
+                    try policy.revalidateBeforeMutation(
+                        validated,
+                        allowWorkspaceArtifact: item.isWorkspaceArtifact
+                    )
                     let resultingURL = try recycler(validated)
                     guard let destination = resultingURL?.standardizedFileURL,
                           !FileManager.default.fileExists(atPath: item.source.path),

@@ -921,14 +921,14 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         switch kind {
         case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate, .logs:
             return true
-        case .developer, .packageManager, .appCache, .leftover:
+        case .developer, .packageManager, .projectArtifact, .appCache, .leftover:
             return false
         }
     }
 
     private static func locationLevel(for candidate: CleanupCandidate) -> CleanupRuleLocationLevel {
         switch candidate.kind {
-        case .developer, .packageManager:
+        case .developer, .packageManager, .projectArtifact:
             return .developerStorage
         case .appCache, .leftover:
             return .applicationData
@@ -941,7 +941,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
 
     private static func defaultLocationLevel(for kind: CleanupKind) -> CleanupRuleLocationLevel {
         switch kind {
-        case .developer, .packageManager: return .developerStorage
+        case .developer, .packageManager, .projectArtifact: return .developerStorage
         case .appCache, .leftover: return .applicationData
         case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate:
             return .personalFolder
@@ -953,7 +953,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
         switch kind {
         case .developer, .packageManager, .logs, .appCache:
             return .low
-        case .installer, .archive, .screenshot:
+        case .projectArtifact, .installer, .archive, .screenshot:
             return .medium
         case .image, .video, .audio, .duplicate, .leftover:
             return .high

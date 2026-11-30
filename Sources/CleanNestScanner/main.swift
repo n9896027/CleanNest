@@ -7,11 +7,17 @@ import CleanNestCore
 /// or compromised client cannot redirect a scan to another user's tree or `/`.
 private extension CleanupScannerRequest {
     func withTrustedHome(_ home: URL) -> CleanupScannerRequest {
-        CleanupScannerRequest(
-            requestID: requestID, homeDirectory: home,
+        let safeWorkspaceRoots = workspaceRoots.filter {
+            SafePathPolicy.isAllowedWorkspaceRoot($0, homeDirectory: home)
+        }
+        return CleanupScannerRequest(
+            requestID: requestID,
+            homeDirectory: home,
             includeApplicationCaches: includeApplicationCaches,
             includeMediaAndDuplicates: includeMediaAndDuplicates,
-            developerMode: developerMode
+            developerMode: developerMode,
+            workspaceRoots: safeWorkspaceRoots,
+            projectArtifactMinimumInactiveDays: projectArtifactMinimumInactiveDays
         )
     }
 }

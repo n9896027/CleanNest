@@ -100,7 +100,7 @@ extension AppStore {
         cleanupRestoringItemID = itemID
         defer { cleanupRestoringItemID = nil }
         phase = .executing(CNL10n.format("正在复核并恢复“%@”…", item.name))
-        let service = CleanupRestoreService()
+        let service = CleanupRestoreService(optedInWorkspaceRoots: optedInWorkspaceRoots)
         let updated = await Task.detached(priority: .userInitiated) {
             service.restore(item)
         }.value
@@ -147,7 +147,7 @@ extension AppStore {
         cleanupRestoringRecordID = recordID
         defer { cleanupRestoringRecordID = nil }
         phase = .executing(CNL10n.format("正在批量复核并恢复 %d 项…", targets.count))
-        let service = CleanupRestoreService()
+        let service = CleanupRestoreService(optedInWorkspaceRoots: optedInWorkspaceRoots)
         var restoredCount = 0
         var restoredBytes: Int64 = 0
         var failedCount = 0

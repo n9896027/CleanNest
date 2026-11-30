@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct CleanupRuleScanResult: Sendable {
@@ -313,5 +314,480 @@ public struct CleanupScanner: Sendable {
         }
         let stripped = url.deletingPathExtension().lastPathComponent
         return stripped.isEmpty ? raw : stripped
+    }
+}
+
+public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
+    public static let defaultMinimumInactiveDays = 14
+    public static let supportedInactiveDayOptions = [7, 14, 30, 60, 90]
+
+    public let minimumInactiveDays: Int
+    public let maximumDepth: Int
+    public let maximumVisitedDirectories: Int
+    public let maximumSourceEntriesPerProject: Int
+    public let maximumArtifactEntries: Int
+
+    public init(
+        minimumInactiveDays: Int = Self.defaultMinimumInactiveDays,
+        maximumDepth: Int = 5,
+        maximumVisitedDirectories: Int = 4_000,
+        maximumSourceEntriesPerProject: Int = 500,
+        maximumArtifactEntries: Int = 250_000
+    ) {
+        self.minimumInactiveDays = max(0, min(minimumInactiveDays, 365))
+        self.maximumDepth = max(1, min(maximumDepth, 8))
+        self.maximumVisitedDirectories = max(10, min(maximumVisitedDirectories, 20_000))
+        self.maximumSourceEntriesPerProject = max(20, min(maximumSourceEntriesPerProject, 5_000))
+        self.maximumArtifactEntries = max(1_000, min(maximumArtifactEntries, 500_000))
+    }
+}
+
+/// Opt-in scanner for manifest-anchored stale project and agent-worktree build
+/// artifact directories. Never traverses Home unsolicited; only scans explicit
+/// user-authorized workspace roots with strict depth/entry bounds, read-only
+/// git status badging, symlink rejection, and active open-file filtering.
+public struct ProjectArtifactScanner: Sendable {
+    public typealias OpenFileProbe = @Sendable () async -> AgentWorkspaceOpenFileProbe.Result
+    public typealias GitStatusProbe = @Sendable (URL) async -> ProjectGitWorktreeStatus
+
+    private static let skippedTraversalDirectoryNames: Set<String> = [
+        ".git", ".hg", ".svn", ".Trash", ".Spotlight-V100",
+        ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100"
+    ]
+
+    public let homeDirectory: URL
+    public let workspaceRoots: [URL]
+    public let configuration: ProjectArtifactScanConfiguration
+    private let openFileProbe: OpenFileProbe
+    private let gitStatusProbe: GitStatusProbe
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        workspaceRoots: [URL],
+        configuration: ProjectArtifactScanConfiguration = ProjectArtifactScanConfiguration(),
+        openFileProbe: @escaping OpenFileProbe = { await AgentWorkspaceOpenFileProbe().capture() },
+        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) }
+    ) {
+        self.homeDirectory = homeDirectory.standardizedFileURL
+        self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
+        self.configuration = configuration
+        self.openFileProbe = openFileProbe
+        self.gitStatusProbe = gitStatusProbe
+    }
+
+    public func scanWithEvidence(now: Date = Date()) async -> CleanupRuleScanResult {
+        guard !workspaceRoots.isEmpty else {
+            return CleanupRuleScanResult(
+                candidates: [],
+                insights: .empty,
+                roots: [],
+                issues: []
+            )
+        }
+
+        let homeDirectory = self.homeDirectory
+        let requestedRoots = self.workspaceRoots
+        let configuration = self.configuration
+        let openFileProbe = self.openFileProbe
+        let gitStatusProbe = self.gitStatusProbe
+
+        let worker = Task.detached(priority: .userInitiated) {
+            var seenRootPaths = Set<String>()
+            let uniqueRoots = requestedRoots.filter {
+                seenRootPaths.insert($0.standardizedFileURL.path).inserted
+            }
+
+            var rootEvidences: [CleanupScanRootEvidence] = []
+            var validRoots: [URL] = []
+            var skippedUnsafeRoots = 0
+            var skippedSymbolicLinks = 0
+            var skippedPackages = 0
+            var skippedUnreadableItems = 0
+            var skippedDepthLimits = 0
+            var reachedFileLimit = false
+            var examinedDirectoryCount = 0
+            var issues: [CleanupScanIssue] = []
+
+            func recordIssue(_ url: URL, _ reason: CleanupScanSkipReason) {
+                guard issues.count < CleanupScanIssue.maximumPerScanner else { return }
+                issues.append(CleanupScanIssue(url: url, reason: reason))
+            }
+
+            for root in uniqueRoots {
+                let displayName = root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent
+                let pathHint = Self.redactedPath(root, homeDirectory: homeDirectory)
+                let rawStatus = CleanupScanRootInspector.status(of: root)
+                if rawStatus == .missing {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .missing))
+                    continue
+                }
+                if rawStatus == .unreadable {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .unreadable))
+                    skippedUnreadableItems += 1
+                    recordIssue(root, .unreadable)
+                    continue
+                }
+                guard rawStatus == .checked,
+                      SafePathPolicy.isAllowedWorkspaceRoot(root, homeDirectory: homeDirectory) else {
+                    rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .unsafe))
+                    skippedUnsafeRoots += 1
+                    recordIssue(root, .unsafeRoot)
+                    continue
+                }
+                rootEvidences.append(CleanupScanRootEvidence(name: displayName, pathHint: pathHint, status: .checked))
+                validRoots.append(root)
+            }
+
+            guard !validRoots.isEmpty else {
+                return CleanupRuleScanResult(
+                    candidates: [],
+                    insights: CleanupScanInsights(
+                        examinedFileCount: examinedDirectoryCount,
+                        skippedSymbolicLinkCount: skippedSymbolicLinks,
+                        skippedPackageCount: skippedPackages,
+                        skippedUnreadableItemCount: skippedUnreadableItems,
+                        skippedDepthLimitCount: skippedDepthLimits,
+                        skippedUnsafeRootCount: skippedUnsafeRoots,
+                        reachedFileLimit: reachedFileLimit
+                    ),
+                    roots: rootEvidences,
+                    issues: issues
+                )
+            }
+
+            let openFileSnapshot = await openFileProbe()
+            let activityIndex = openFileSnapshot.succeeded
+                ? CleanupActivityPreflight.Index(snapshot: openFileSnapshot)
+                : nil
+
+            let day: TimeInterval = 86_400
+            let policy = SafePathPolicy(
+                homeDirectory: homeDirectory,
+                optedInWorkspaceRoots: validRoots
+            )
+            var candidates: [CleanupCandidate] = []
+            var gitStatusCache: [String: ProjectGitWorktreeStatus] = [:]
+            var visitedDirectoriesTotal = 0
+
+            rootLoop: for workspaceRoot in validRoots {
+                guard !Task.isCancelled else { break rootLoop }
+                var queue: [(url: URL, depth: Int)] = [(workspaceRoot, 0)]
+                var cursor = 0
+
+                while cursor < queue.count {
+                    guard !Task.isCancelled else { break rootLoop }
+                    if visitedDirectoriesTotal >= configuration.maximumVisitedDirectories {
+                        reachedFileLimit = true
+                        recordIssue(workspaceRoot, .fileLimit)
+                        break rootLoop
+                    }
+
+                    let current = queue[cursor]
+                    cursor += 1
+                    visitedDirectoriesTotal += 1
+                    examinedDirectoryCount += 1
+
+                    let childrenResult = FileTree.directChildrenResult(of: current.url, includingHidden: true)
+                    if childrenResult.readErrorCount > 0 {
+                        skippedUnreadableItems += childrenResult.readErrorCount
+                        recordIssue(current.url, .unreadable)
+                    }
+
+                    var regularFiles = Set<String>()
+                    var subdirectories: [(name: String, url: URL)] = []
+
+                    for child in childrenResult.children {
+                        var info = stat()
+                        guard child.path.withCString({ lstat($0, &info) }) == 0 else {
+                            skippedUnreadableItems += 1
+                            recordIssue(child, .unreadable)
+                            continue
+                        }
+                        let fileType = info.st_mode & S_IFMT
+                        if fileType == S_IFLNK {
+                            skippedSymbolicLinks += 1
+                            recordIssue(child, .symbolicLink)
+                            continue
+                        }
+                        if fileType == S_IFREG {
+                            regularFiles.insert(child.lastPathComponent)
+                            continue
+                        }
+                        guard fileType == S_IFDIR else { continue }
+                        if (try? child.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                            skippedPackages += 1
+                            recordIssue(child, .packageBoundary)
+                            continue
+                        }
+                        subdirectories.append((child.lastPathComponent, child))
+                    }
+
+                    let subdirByName = Dictionary(
+                        subdirectories.map { ($0.name, $0.url) },
+                        uniquingKeysWith: { first, _ in first }
+                    )
+
+                    var matchedRules: [(rule: ProjectArtifactManifestRule, artifactURL: URL, manifestFilename: String)] = []
+                    for rule in ProjectArtifactManifestRule.allRules {
+                        guard let artifactURL = subdirByName[rule.artifactDirectoryName],
+                              let manifestFilename = rule.manifestRequirement.matchingFilename(in: regularFiles) else {
+                            continue
+                        }
+                        matchedRules.append((rule, artifactURL, manifestFilename))
+                    }
+
+                    if !matchedRules.isEmpty {
+                        let newestSourceDate = Self.newestSourceModificationDate(
+                            in: current.url,
+                            maximumEntries: configuration.maximumSourceEntriesPerProject
+                        )
+                        if let newestSourceDate {
+                            let elapsed = now.timeIntervalSince(newestSourceDate)
+                            if elapsed >= Double(configuration.minimumInactiveDays) * day {
+                                let inactiveDays = max(0, Int(elapsed / day))
+                                let gitInfo = Self.locateGitRepository(
+                                    for: current.url,
+                                    boundedBy: workspaceRoot
+                                )
+                                let gitStatus: ProjectGitWorktreeStatus
+                                if let repoRoot = gitInfo.repoRoot {
+                                    if let cached = gitStatusCache[repoRoot.path] {
+                                        gitStatus = cached
+                                    } else {
+                                        let probed = await gitStatusProbe(repoRoot)
+                                        gitStatusCache[repoRoot.path] = probed
+                                        gitStatus = probed
+                                    }
+                                } else {
+                                    gitStatus = .notGitRepository
+                                }
+
+                                let projectName = current.url.lastPathComponent.isEmpty
+                                    ? current.url.path
+                                    : current.url.lastPathComponent
+
+                                for match in matchedRules {
+                                    guard !Task.isCancelled else { break rootLoop }
+                                    guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
+                                        continue
+                                    }
+                                    if let activityIndex {
+                                        let canonicalArtifact = match.artifactURL.resolvingSymlinksInPath().standardizedFileURL
+                                        if (try? activityIndex.validate(target: match.artifactURL)) == nil
+                                            || (try? activityIndex.validate(target: canonicalArtifact)) == nil {
+                                            continue
+                                        }
+                                    }
+                                    let metrics = FileTree.metrics(
+                                        of: match.artifactURL,
+                                        skipPackages: false,
+                                        includeLatestModificationDate: false,
+                                        maximumEntries: configuration.maximumArtifactEntries,
+                                        stayOnFileSystem: true
+                                    )
+                                    guard metrics.allocatedBytes > 0,
+                                          let identity = try? CleanupFileIdentity.captureDirectory(at: match.artifactURL) else {
+                                        continue
+                                    }
+                                    let evidence = ProjectArtifactEvidence(
+                                        workspaceRoot: workspaceRoot,
+                                        projectRoot: current.url,
+                                        projectName: projectName,
+                                        ecosystem: match.rule.ecosystem,
+                                        manifestFilename: match.manifestFilename,
+                                        artifactDirectoryName: match.rule.artifactDirectoryName,
+                                        newestSourceModifiedAt: newestSourceDate,
+                                        inactiveDays: inactiveDays,
+                                        gitStatus: gitStatus,
+                                        isGitWorktree: gitInfo.isWorktree
+                                    )
+                                    var detailParts = [
+                                        "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
+                                        "源码 \(inactiveDays) 天未变动"
+                                    ]
+                                    if gitInfo.isWorktree {
+                                        detailParts.append("Git Worktree")
+                                    }
+                                    if gitStatus == .dirty {
+                                        detailParts.append("Git 有未提交更改")
+                                    }
+                                    candidates.append(
+                                        CleanupCandidate(
+                                            name: "\(projectName) · \(match.rule.artifactDirectoryName)",
+                                            url: match.artifactURL,
+                                            kind: .projectArtifact,
+                                            allocatedBytes: metrics.allocatedBytes,
+                                            modifiedAt: newestSourceDate,
+                                            isRecommended: false,
+                                            detail: detailParts.joined(separator: " · "),
+                                            fileIdentity: identity,
+                                            projectArtifactEvidence: evidence
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Descend into non-artifact, non-VCS subdirectories within depth budget.
+                    let nextDepth = current.depth + 1
+                    for sub in subdirectories {
+                        if Self.skippedTraversalDirectoryNames.contains(sub.name)
+                            || ProjectArtifactManifestRule.artifactDirectoryNames.contains(sub.name) {
+                            continue
+                        }
+                        if nextDepth > configuration.maximumDepth {
+                            skippedDepthLimits += 1
+                            recordIssue(sub.url, .depthLimit)
+                            continue
+                        }
+                        queue.append((sub.url, nextDepth))
+                    }
+                }
+            }
+
+            var seenPaths = Set<String>()
+            let uniqueCandidates = candidates.filter {
+                seenPaths.insert($0.url.standardizedFileURL.path).inserted
+            }
+            let sorted = uniqueCandidates.sorted {
+                if $0.allocatedBytes != $1.allocatedBytes {
+                    return $0.allocatedBytes > $1.allocatedBytes
+                }
+                return $0.url.path < $1.url.path
+            }
+
+            return CleanupRuleScanResult(
+                candidates: sorted,
+                insights: CleanupScanInsights(
+                    examinedFileCount: examinedDirectoryCount,
+                    skippedSymbolicLinkCount: skippedSymbolicLinks,
+                    skippedPackageCount: skippedPackages,
+                    skippedUnreadableItemCount: skippedUnreadableItems,
+                    skippedDepthLimitCount: skippedDepthLimits,
+                    skippedUnsafeRootCount: skippedUnsafeRoots,
+                    reachedFileLimit: reachedFileLimit
+                ),
+                roots: rootEvidences,
+                issues: issues
+            )
+        }
+
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    /// Computes project staleness from the newest regular source/config file
+    /// inside `projectRoot`, skipping VCS internals, build-artifact directories,
+    /// symlinks, packages, and `.DS_Store`.
+    static func newestSourceModificationDate(
+        in projectRoot: URL,
+        maximumEntries: Int = 500,
+        maximumDepth: Int = 4
+    ) -> Date? {
+        var latest: Date?
+        var queue: [(url: URL, depth: Int)] = [(projectRoot, 0)]
+        var cursor = 0
+        var visited = 0
+
+        while cursor < queue.count && visited < maximumEntries {
+            let current = queue[cursor]
+            cursor += 1
+            let children = FileTree.directChildren(of: current.url, includingHidden: true)
+            for child in children {
+                if visited >= maximumEntries { break }
+                let name = child.lastPathComponent
+                if name == ".DS_Store" { continue }
+                var info = stat()
+                guard child.path.withCString({ lstat($0, &info) }) == 0 else { continue }
+                let fileType = info.st_mode & S_IFMT
+                if fileType == S_IFLNK { continue }
+                visited += 1
+                if fileType == S_IFREG {
+                    let modified = Date(
+                        timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
+                            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
+                    )
+                    latest = latest.map { max($0, modified) } ?? modified
+                } else if fileType == S_IFDIR {
+                    if Self.skippedTraversalDirectoryNames.contains(name)
+                        || ProjectArtifactManifestRule.artifactDirectoryNames.contains(name) {
+                        continue
+                    }
+                    if current.depth < maximumDepth {
+                        queue.append((child, current.depth + 1))
+                    }
+                }
+            }
+        }
+        return latest
+    }
+
+    static func locateGitRepository(
+        for projectRoot: URL,
+        boundedBy workspaceRoot: URL
+    ) -> (repoRoot: URL?, isWorktree: Bool) {
+        let canonicalBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        var current = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+
+        while true {
+            let gitEntry = current.appendingPathComponent(".git")
+            var info = stat()
+            if gitEntry.path.withCString({ lstat($0, &info) }) == 0 {
+                let fileType = info.st_mode & S_IFMT
+                if fileType == S_IFREG {
+                    return (current, true)
+                }
+                if fileType == S_IFDIR {
+                    return (current, false)
+                }
+            }
+            if current.path == canonicalBound || current.path == "/" {
+                break
+            }
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path || !parent.path.hasPrefix(canonicalBound) {
+                break
+            }
+            current = parent
+        }
+        return (nil, false)
+    }
+
+    public static func defaultReadOnlyGitStatusProbe(_ repoRoot: URL) async -> ProjectGitWorktreeStatus {
+        let gitURL = URL(fileURLWithPath: "/usr/bin/git")
+        guard FileManager.default.isExecutableFile(atPath: gitURL.path) else {
+            return .unavailable
+        }
+        do {
+            let result = try await CommandRunner().run(
+                executable: gitURL,
+                arguments: [
+                    "--no-optional-locks",
+                    "-C", repoRoot.path,
+                    "status", "--porcelain=v1", "--untracked-files=normal"
+                ],
+                timeout: 2.0
+            )
+            guard result.exitCode == 0 else { return .unavailable }
+            return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? .clean
+                : .dirty
+        } catch {
+            return .unavailable
+        }
+    }
+
+    private static func redactedPath(_ url: URL, homeDirectory: URL) -> String {
+        let path = url.standardizedFileURL.path
+        let home = homeDirectory.standardizedFileURL.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") {
+            return "~" + String(path.dropFirst(home.count))
+        }
+        return path
     }
 }

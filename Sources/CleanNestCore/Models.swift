@@ -28,6 +28,7 @@ public struct CommandResult: Equatable, Sendable {
 public enum CleanupKind: String, CaseIterable, Codable, Hashable, Sendable {
     case developer = "开发缓存"
     case packageManager = "包管理器缓存"
+    case projectArtifact = "项目构建产物"
     case logs = "旧日志"
     case installer = "安装包"
     case archive = "下载压缩包"
@@ -43,6 +44,7 @@ public enum CleanupKind: String, CaseIterable, Codable, Hashable, Sendable {
         switch self {
         case .developer: return "hammer"
         case .packageManager: return "shippingbox"
+        case .projectArtifact: return "folder.badge.gearshape"
         case .logs: return "doc.text"
         case .installer: return "externaldrive.badge.xmark"
         case .archive: return "archivebox"
@@ -60,9 +62,75 @@ public enum CleanupKind: String, CaseIterable, Codable, Hashable, Sendable {
         switch self {
         case .installer, .archive, .screenshot, .image, .video, .audio, .duplicate:
             return true
-        case .developer, .packageManager, .logs, .appCache, .leftover:
+        case .developer, .packageManager, .projectArtifact, .logs, .appCache, .leftover:
             return false
         }
+    }
+
+    public var isWorkspaceProjectArtifact: Bool {
+        self == .projectArtifact
+    }
+}
+
+public enum ProjectArtifactEcosystem: String, CaseIterable, Codable, Hashable, Sendable {
+    case node = "Node.js"
+    case rust = "Rust"
+    case swift = "Swift"
+    case python = "Python"
+    case gradle = "Gradle"
+
+    public var rebuildHint: String {
+        switch self {
+        case .node: return "npm / pnpm / yarn install 或重新构建"
+        case .rust: return "cargo build"
+        case .swift: return "swift build"
+        case .python: return "重建虚拟环境或重新运行 Python"
+        case .gradle: return "./gradlew build"
+        }
+    }
+}
+
+public enum ProjectGitWorktreeStatus: String, Codable, Hashable, Sendable {
+    case notGitRepository
+    case clean
+    case dirty
+    case unavailable
+}
+
+public struct ProjectArtifactEvidence: Codable, Hashable, Sendable {
+    public let workspaceRoot: URL
+    public let projectRoot: URL
+    public let projectName: String
+    public let ecosystem: ProjectArtifactEcosystem
+    public let manifestFilename: String
+    public let artifactDirectoryName: String
+    public let newestSourceModifiedAt: Date?
+    public let inactiveDays: Int?
+    public let gitStatus: ProjectGitWorktreeStatus
+    public let isGitWorktree: Bool
+
+    public init(
+        workspaceRoot: URL,
+        projectRoot: URL,
+        projectName: String,
+        ecosystem: ProjectArtifactEcosystem,
+        manifestFilename: String,
+        artifactDirectoryName: String,
+        newestSourceModifiedAt: Date?,
+        inactiveDays: Int?,
+        gitStatus: ProjectGitWorktreeStatus,
+        isGitWorktree: Bool
+    ) {
+        self.workspaceRoot = workspaceRoot.standardizedFileURL
+        self.projectRoot = projectRoot.standardizedFileURL
+        self.projectName = projectName
+        self.ecosystem = ecosystem
+        self.manifestFilename = manifestFilename
+        self.artifactDirectoryName = artifactDirectoryName
+        self.newestSourceModifiedAt = newestSourceModifiedAt
+        self.inactiveDays = inactiveDays
+        self.gitStatus = gitStatus
+        self.isGitWorktree = isGitWorktree
     }
 }
 
@@ -113,6 +181,7 @@ public struct CleanupCandidate: Codable, Identifiable, Hashable, Sendable {
     public let detail: String
     public let fileIdentity: CleanupFileIdentity?
     public let duplicateEvidence: DuplicateFileEvidence?
+    public let projectArtifactEvidence: ProjectArtifactEvidence?
 
     public init(
         id: String? = nil,
@@ -124,7 +193,8 @@ public struct CleanupCandidate: Codable, Identifiable, Hashable, Sendable {
         isRecommended: Bool,
         detail: String,
         fileIdentity: CleanupFileIdentity? = nil,
-        duplicateEvidence: DuplicateFileEvidence? = nil
+        duplicateEvidence: DuplicateFileEvidence? = nil,
+        projectArtifactEvidence: ProjectArtifactEvidence? = nil
     ) {
         self.id = id ?? url.standardizedFileURL.path
         self.name = name
@@ -136,6 +206,7 @@ public struct CleanupCandidate: Codable, Identifiable, Hashable, Sendable {
         self.detail = detail
         self.fileIdentity = fileIdentity
         self.duplicateEvidence = duplicateEvidence
+        self.projectArtifactEvidence = projectArtifactEvidence
     }
 }
 
@@ -148,6 +219,7 @@ public struct InstalledApplication: Identifiable, Hashable, Sendable {
     public let url: URL
     public let allocatedBytes: Int64
     public let modifiedAt: Date?
+    public let lastUsedAt: Date?
     public let fileIdentity: ApplicationFileIdentity?
 
     public init(
@@ -158,6 +230,7 @@ public struct InstalledApplication: Identifiable, Hashable, Sendable {
         url: URL,
         allocatedBytes: Int64,
         modifiedAt: Date?,
+        lastUsedAt: Date? = nil,
         fileIdentity: ApplicationFileIdentity? = nil
     ) {
         self.id = url.standardizedFileURL.path
@@ -168,6 +241,7 @@ public struct InstalledApplication: Identifiable, Hashable, Sendable {
         self.url = url
         self.allocatedBytes = allocatedBytes
         self.modifiedAt = modifiedAt
+        self.lastUsedAt = lastUsedAt
         self.fileIdentity = fileIdentity
     }
 }

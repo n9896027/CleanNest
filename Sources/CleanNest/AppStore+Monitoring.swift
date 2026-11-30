@@ -581,8 +581,13 @@ extension AppStore {
             memoryProcessMessageIsWarning = true
         }
 
+        let sampler = processAttributionSampler
         let refreshed = await Task.detached(priority: .utility) {
-            inspector.topProcesses(limit: 40)
+            await sampler.sample(
+                topMemoryLimit: 40,
+                topCPULimit: 40,
+                warmupMilliseconds: 250
+            )
         }.value
         memoryProcesses = refreshed
         if let systemSnapshot {

@@ -97,10 +97,10 @@ struct DiskAnalyzeView: View {
                     EmptyPanel(
                         symbol: "chart.pie",
                         title: "选择一个位置开始",
-                        detail: CNL10n.format("默认分析启动卷 %@。如果只想快速查看个人文件，可切换到主目录；也可选择项目文件夹或外接磁盘。", String(describing: store.startupDiskDisplayName)),
-                        actionTitle: CNL10n.format("分析 %@", String(describing: store.startupDiskDisplayName))
+                        detail: emptyTargetDetail,
+                        actionTitle: CNL10n.format("分析 %@", currentDiskTargetDisplayName)
                     ) {
-                        Task { await store.analyze(AppStore.startupDiskRoot) }
+                        Task { await store.analyze(store.diskRoot) }
                     }
                 } else if let report = store.diskPartialReport ?? store.diskReport {
                     capacityMetricCards(report)
@@ -442,6 +442,26 @@ struct DiskAnalyzeView: View {
             result.append(current)
         }
         return result
+    }
+
+    private var currentDiskTargetDisplayName: String {
+        let target = store.diskRoot.standardizedFileURL
+        if target == AppStore.startupDiskRoot {
+            return store.startupDiskDisplayName
+        }
+        if target == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL {
+            return CNL10n.string("主目录")
+        }
+        let name = target.lastPathComponent
+        return name.isEmpty ? target.path : name
+    }
+
+    private var emptyTargetDetail: String {
+        let target = store.diskRoot.standardizedFileURL
+        if target == AppStore.startupDiskRoot {
+            return CNL10n.format("默认分析启动卷 %@。如果只想快速查看个人文件，可切换到主目录；也可选择项目文件夹或外接磁盘。", store.startupDiskDisplayName)
+        }
+        return CNL10n.format("当前目标为 %@（%@）。点击下方按钮开始只读分析，或从路径栏切换到其他位置。", currentDiskTargetDisplayName, target.path)
     }
 
     private func breadcrumbLabel(_ url: URL, index: Int) -> String {
