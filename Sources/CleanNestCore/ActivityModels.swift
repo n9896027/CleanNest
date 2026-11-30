@@ -96,6 +96,24 @@ public struct ActivityEntry: Identifiable, Codable, Hashable, Sendable {
         title.localizedCaseInsensitiveContains("mole")
             || detail.localizedCaseInsensitiveContains("mole")
     }
+
+    public var displayDetail: String {
+        Self.cleanedDisplayDetail(detail)
+    }
+
+    public static func cleanedDisplayDetail(_ raw: String) -> String {
+        guard raw.hasPrefix("执行 ") else { return raw }
+        let afterPrefix = raw.dropFirst("执行 ".count)
+        guard afterPrefix.count >= 36 else { return raw }
+        let candidateUUID = String(afterPrefix.prefix(36))
+        guard UUID(uuidString: candidateUUID) != nil else { return raw }
+        var remainder = afterPrefix.dropFirst(36).drop(while: { $0.isWhitespace })
+        if let first = remainder.first, first == "·" || first == "•" {
+            remainder = remainder.dropFirst().drop(while: { $0.isWhitespace })
+        }
+        let cleaned = String(remainder)
+        return cleaned.isEmpty ? raw : cleaned
+    }
 }
 
 public struct ActivityLifetimeTotals: Codable, Equatable, Sendable {

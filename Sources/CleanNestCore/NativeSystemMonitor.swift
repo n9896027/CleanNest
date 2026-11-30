@@ -612,12 +612,23 @@ public struct NativeMonitorSample: Equatable, Sendable {
                 riskDirection: .lowerIsWorse
             )
         case .fan:
-            guard fanCount.map({ $0 > 0 }) == true, fanRPM != nil else { return nil }
+            guard fanCount.map({ $0 > 0 }) == true, let fanRPM else { return nil }
+            if fanRPM <= 0 {
+                return NativeMetricHealthAssessment(
+                    metric: metric,
+                    level: .normal,
+                    reason: "风扇处于静音停转状态（0 RPM）。",
+                    observedValue: fanLoadPercent ?? 0,
+                    observedDescription: "静音停转（0 RPM）",
+                    riskDirection: .higherIsWorse
+                )
+            }
             let temperatureLevel = temperatureHealthLevel(thresholds: thresholds)
+            let isSubstantiallySpinning = fanLoadPercent.map { $0 >= 50 } ?? (fanRPM >= 2_500)
             let level: NativeMetricHealthLevel
-            if temperatureLevel == .critical {
+            if isSubstantiallySpinning, temperatureLevel == .critical {
                 level = .critical
-            } else if temperatureLevel == .warning {
+            } else if isSubstantiallySpinning, temperatureLevel == .warning {
                 level = .warning
             } else if let fanLoadPercent,
                       fanLoadPercent.rounded() >= thresholds.fanLoadWarningPercent {
@@ -629,10 +640,10 @@ public struct NativeMonitorSample: Equatable, Sendable {
                 String(format: "约 %.0f%% 最大转速", $0)
             } ?? "没有相对最大转速证据"
             let reason: String
-            if temperatureLevel == .critical {
-                reason = "风扇正在运转，同时温度或 macOS 热状态已严重。"
-            } else if temperatureLevel == .warning {
-                reason = "风扇正在运转，同时温度或 macOS 热状态需要留意。"
+            if isSubstantiallySpinning, temperatureLevel == .critical {
+                reason = "风扇高负载运转，同时温度或 macOS 热状态已严重。"
+            } else if isSubstantiallySpinning, temperatureLevel == .warning {
+                reason = "风扇较高负载运转，同时温度或 macOS 热状态需要留意。"
             } else if level == .warning, let fanLoadPercent {
                 reason = String(
                     format: "风扇约为最大转速的 %.0f%%，达到 %.0f%% 提醒线。",
@@ -853,7 +864,7 @@ public actor NativeSystemMonitor {
         let gpu = Self.gpuSample()
         let network = networkSample(at: sampledAt, configuration: configuration)
         let temperature = temperatureSample()
-        let batteryTemperature = Self.batteryTemperatureSample()
+        let batteryTemperature = batteryTemperatureSample()
         let fan = fanSample()
         let battery = Self.batterySample()
         let thermalState = Self.thermalState()
@@ -1240,14 +1251,31 @@ public actor NativeSystemMonitor {
                 values.append((key, value))
             }
         }
-        if workingTemperatureKeys == nil, !values.isEmpty {
-            workingTemperatureKeys = values.map(\.0)
+        let filtered = Self.filterPlausibleProcessorTemperatures(values)
+        if workingTemperatureKeys == nil, !filtered.isEmpty {
+            workingTemperatureKeys = filtered.map(\.0)
         }
-        guard !values.isEmpty else { return (nil, nil) }
+        guard !filtered.isEmpty else { return (nil, nil) }
         return (
-            values.map(\.1).reduce(0, +) / Double(values.count),
+            filtered.map(\.1).reduce(0, +) / Double(filtered.count),
             "AppleSMC CPU 核心"
         )
+    }
+
+    static func filterPlausibleProcessorTemperatures(
+        _ samples: [(String, Double)]
+    ) -> [(String, Double)] {
+        guard samples.count >= 3 else { return samples }
+        let stuckAtForty = samples.filter { abs($0.1 - 40.0) < 0.001 }
+        let nonForty = samples.filter { abs($0.1 - 40.0) >= 0.001 }
+        // Apple M4+ firmware reports an exact 40.0°C floor on unused Tp* sensors;
+        // discard those constant placeholders whenever active sensors diverge from 40°C.
+        if stuckAtForty.count >= 2,
+           !nonForty.isEmpty,
+           nonForty.contains(where: { abs($0.1 - 40.0) >= 2.0 }) {
+            return nonForty
+        }
+        return samples
     }
 
     private func fanSample() -> (
@@ -1260,11 +1288,11 @@ public actor NativeSystemMonitor {
         let count: Int
         if let cachedFanCount {
             count = cachedFanCount
-        } else if let reported = smc.value(for: "FNum"), reported >= 0, reported <= 16 {
+        } else if let reported = smc.value(for: "FNum", allowZero: true), reported >= 0, reported <= 16 {
             count = Int(reported.rounded())
             cachedFanCount = count
         } else {
-            let probed = (0..<4).filter { smc.value(for: "F\($0)Ac") != nil }.count
+            let probed = (0..<4).filter { smc.value(for: "F\($0)Ac", allowZero: true) != nil }.count
             guard probed > 0 else { return (nil, nil, [], nil) }
             count = probed
             cachedFanCount = count
@@ -1273,7 +1301,8 @@ public actor NativeSystemMonitor {
         var speeds: [Double] = []
         var loads: [Double] = []
         for index in 0..<count {
-            guard let actual = smc.value(for: "F\(index)Ac"),
+            guard let actual = smc.value(for: "F\(index)Ac", allowZero: true),
+                  actual.isFinite,
                   actual >= 0,
                   actual < 20_000 else { continue }
             speeds.append(actual)
@@ -1334,23 +1363,33 @@ public actor NativeSystemMonitor {
         return (nil, "这台 Mac 没有内置电池", nil, nil)
     }
 
-    private static func batteryTemperatureSample() -> (value: Double?, source: String?) {
+    private func batteryTemperatureSample() -> (value: Double?, source: String?) {
         let service = IOServiceGetMatchingService(
             kIOMainPortDefault,
             IOServiceMatching("AppleSmartBattery")
         )
-        guard service != 0 else { return (nil, nil) }
-        defer { IOObjectRelease(service) }
-        guard let property = IORegistryEntryCreateCFProperty(
-            service,
-            "Temperature" as CFString,
-            kCFAllocatorDefault,
-            0
-        )?.takeRetainedValue() as? NSNumber,
-              let value = normalizedBatteryTemperature(property.doubleValue) else {
-            return (nil, nil)
+        if service != 0 {
+            defer { IOObjectRelease(service) }
+            if let property = IORegistryEntryCreateCFProperty(
+                service,
+                "Temperature" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber,
+               let value = Self.normalizedBatteryTemperature(property.doubleValue) {
+                return (value, "IOKit 电池传感器")
+            }
         }
-        return (value, "IOKit 电池传感器")
+        guard let smc else { return (nil, nil) }
+        let smcReadings = ["TB0T", "TB1T", "TB2T"].compactMap { key -> Double? in
+            guard let value = smc.value(for: key), (-20...100).contains(value) else { return nil }
+            return value
+        }
+        guard !smcReadings.isEmpty else { return (nil, nil) }
+        return (
+            smcReadings.reduce(0, +) / Double(smcReadings.count),
+            "AppleSMC 电池传感器"
+        )
     }
 
     static func normalizedBatteryTemperature(_ rawValue: Double) -> Double? {
@@ -1366,7 +1405,7 @@ public actor NativeSystemMonitor {
             return ["Tp00", "Tp04", "Tp08", "Tp0C", "Tp0G", "Tp0K", "Tp0O", "Tp0R", "Tp0U", "Tp0X", "Tp0a", "Tp0d", "Tp0g", "Tp0j", "Tp0m", "Tp0p", "Tp0u", "Tp0y"]
         }
         if brand.contains("m4") {
-            return ["Te05", "Te0S", "Te09", "Te0H", "Tp01", "Tp05", "Tp09", "Tp0D", "Tp0V", "Tp0Y", "Tp0b", "Tp0e"]
+            return ["Te04", "Te05", "Te06", "Te09", "Te0H", "Te0R", "Te0S", "Te0T", "Tex0", "Tex1", "Tex2", "Tex3"]
         }
         if brand.contains("m3") {
             return ["Te05", "Te0L", "Te0P", "Te0S", "Tf04", "Tf09", "Tf0A", "Tf0B", "Tf0D", "Tf0E", "Tf44", "Tf49", "Tf4A", "Tf4B", "Tf4D", "Tf4E"]
@@ -1478,7 +1517,7 @@ private final class ReadOnlyAppleSMC {
         if connection != 0 { IOServiceClose(connection) }
     }
 
-    func value(for key: String) -> Double? {
+    func value(for key: String, allowZero: Bool = false) -> Double? {
         guard key.utf8.count == 4 else { return nil }
         let encodedKey = Self.fourCC(key)
         let keyInfo: KeyData.KeyInfo
@@ -1489,7 +1528,8 @@ private final class ReadOnlyAppleSMC {
             var infoOutput = KeyData()
             infoInput.key = encodedKey
             infoInput.data8 = Command.readKeyInfo.rawValue
-            guard call(input: &infoInput, output: &infoOutput) == KERN_SUCCESS else { return nil }
+            guard call(input: &infoInput, output: &infoOutput) == KERN_SUCCESS,
+                  infoOutput.result == 0 else { return nil }
             keyInfo = infoOutput.keyInfo
             keyInfoCache[encodedKey] = keyInfo
         }
@@ -1501,11 +1541,12 @@ private final class ReadOnlyAppleSMC {
         input.key = encodedKey
         input.keyInfo.dataSize = keyInfo.dataSize
         input.data8 = Command.readBytes.rawValue
-        guard call(input: &input, output: &output) == KERN_SUCCESS else { return nil }
+        guard call(input: &input, output: &output) == KERN_SUCCESS,
+              output.result == 0 else { return nil }
 
         return withUnsafeBytes(of: output.bytes) { rawBuffer -> Double? in
             let bytes = UnsafeRawBufferPointer(rebasing: rawBuffer.prefix(dataSize))
-            if encodedKey != DataType.fnumKey {
+            if !allowZero && encodedKey != DataType.fnumKey {
                 var hasNonZero = false
                 for index in 0..<dataSize where bytes[index] != 0 {
                     hasNonZero = true

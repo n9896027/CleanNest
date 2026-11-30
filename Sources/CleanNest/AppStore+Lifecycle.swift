@@ -40,6 +40,7 @@ extension AppStore {
             break
         case .cleanup:
             ensureEvolutionMemoryLoaded()
+            refreshCleanupExecutionLedgerPresence()
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
             }
@@ -119,6 +120,12 @@ extension AppStore {
     func openSettings(_ section: CleanNestSettingsSection) {
         selectedSettingsSection = section
         selection = .settings
+    }
+
+    func openAgentNativeTools() {
+        agentWorkspaceState.selectedProvider = nil
+        agentWorkspaceState.showingNativeTools = true
+        selection = .agentWorkspace
     }
 
     func openActivityDetail(_ id: UUID) {
@@ -262,6 +269,9 @@ extension AppStore {
         scheduleAutomaticAppUpdateCheck()
         if selection == .agentWorkspace, activeLifecyclePage == .agentWorkspace {
             startAgentWorkspaceMonitoring()
+        }
+        if selection == .cleanup {
+            refreshCleanupExecutionLedgerPresence()
         }
         if !demoMode,
            Date().timeIntervalSince(localModelRuntimeSnapshot.capturedAt) >= 15 {

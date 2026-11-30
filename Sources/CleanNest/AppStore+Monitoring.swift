@@ -356,6 +356,17 @@ extension AppStore {
         }
     }
 
+    func clearSystemAlerts() {
+        systemAlertTimeline.clear()
+        systemAlertEvents = []
+        guard !demoMode else { return }
+        systemAlertPersistenceTask?.cancel()
+        try? SystemAlertTimelinePersistence.save(
+            systemAlertTimeline,
+            to: CleanNestDataPaths.systemAlertTimeline()
+        )
+    }
+
     func persistMenuBarConfiguration() {
         guard !demoMode,
               let data = try? JSONEncoder().encode(menuBarConfiguration.normalized) else { return }

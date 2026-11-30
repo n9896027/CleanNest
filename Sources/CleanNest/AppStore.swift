@@ -64,6 +64,7 @@ final class AppStore: ObservableObject {
     @Published var cleanupScanInsights = CleanupScanInsights.empty
     @Published var cleanupScanSession: CleanupScanSession?
     @Published var cleanupScanIncludedMediaAndDuplicates = false
+    @Published var cleanupScanIncludedApplicationCaches = false
     @Published var developerMode = true
     @Published var cleanupHasScanned = false
     @Published var cleanupScanCompletedAt: Date?
@@ -73,6 +74,9 @@ final class AppStore: ObservableObject {
     @Published var cleanupExecutionLedger = CleanupExecutionLedgerSnapshot()
     @Published var cleanupExecutionLedgerDiagnostic: String?
     @Published var cleanupRestoringItemID: String?
+    @Published var cleanupRestoringRecordID: String?
+    @Published var requestedCleanupLedgerRecordID: String?
+    @Published var cleanupLedgerRefreshToken = UUID()
     @Published var mountedInstallerVolumes: [MountedInstallerVolume] = []
     @Published var ejectingMountedInstallerID: String?
     @Published var mountedInstallerMessage: String?

@@ -7,6 +7,16 @@ public enum ModelConfigurationReferenceStatus: String, Codable, Equatable, Senda
     case directoryTraversal
     case externalTarget
     case unresolvedText
+
+    public var displayName: String {
+        switch self {
+        case .existingTarget: return "目标存在"
+        case .missingTarget: return "目标缺失"
+        case .directoryTraversal: return "相对上级路径"
+        case .externalTarget: return "指向目录外目标"
+        case .unresolvedText: return "路径未能解析"
+        }
+    }
 }
 
 public struct ModelConfigurationReference: Codable, Equatable, Identifiable, Sendable {

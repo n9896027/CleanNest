@@ -220,8 +220,8 @@ extension NativeMonitorSample {
             }
             let percentText = compactPercent(percent)
             if let used = memoryUsedBytes, let total = memoryTotalBytes {
-                let usedText = CleanNestFormatting.bytes(used)
-                let totalText = CleanNestFormatting.bytes(total)
+                let usedText = CleanNestFormatting.memoryBytes(used)
+                let totalText = CleanNestFormatting.memoryBytes(total)
                 return NativeMetricReading(
                     values: [percentText, usedText + " / " + totalText],
                     accessibilityValue: CNL10n.format("%@，已用 %@，总计 %@", percentText, usedText, totalText)
@@ -288,6 +288,14 @@ extension NativeMonitorSample {
             if fanCount == 0 {
                 let value = CNL10n.string("这台 Mac 没有风扇")
                 return NativeMetricReading(values: [value], accessibilityValue: value)
+            }
+            if let fanRPM, fanRPM <= 0 {
+                let rpmText = "0 RPM"
+                let idleText = CNL10n.string("静音停转")
+                return NativeMetricReading(
+                    values: [rpmText, idleText],
+                    accessibilityValue: CNL10n.format("%@，%@", rpmText, idleText)
+                )
             }
             if !fanSpeedsRPM.isEmpty {
                 let values = fanSpeedsRPM.enumerated().map {
@@ -373,8 +381,12 @@ extension NativeMonitorSample {
             if fanCount == 0 {
                 source = CNL10n.string("AppleSMC 报告 0 个风扇")
             } else if let fanCount {
-                let load = fanLoadPercent.map { CNL10n.format(" · 约 %@ 最大转速", compactPercent($0)) } ?? ""
-                source = CNL10n.format("AppleSMC · %@ 个风扇", String(describing: fanCount)) + load
+                if let fanRPM, fanRPM <= 0 {
+                    source = CNL10n.format("AppleSMC · %@ 个风扇 · 静音停转", String(describing: fanCount))
+                } else {
+                    let load = fanLoadPercent.map { CNL10n.format(" · 约 %@ 最大转速", compactPercent($0)) } ?? ""
+                    source = CNL10n.format("AppleSMC · %@ 个风扇", String(describing: fanCount)) + load
+                }
             } else {
                 source = CNL10n.string("AppleSMC 未返回风扇信息")
             }
@@ -579,7 +591,17 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         let desiredOrder = widthSelection.visible
         let desired = Set(desiredOrder)
         if desiredOrder != lastMetricOrder {
-            removeAllStatusItems()
+            // Only recreate all status items when adding items or changing relative order;
+            // simple removals can remove just the dropped items without flickering the bar.
+            let survivingPreviousOrder = lastMetricOrder.filter { desired.contains($0) }
+            let needsFullRebuild = survivingPreviousOrder != desiredOrder
+            if needsFullRebuild {
+                removeAllStatusItems()
+            } else {
+                for metric in statusItems.keys where !desired.contains(metric) {
+                    removeStatusItem(metric)
+                }
+            }
             lastMetricOrder = desiredOrder
         }
         for metric in statusItems.keys where !desired.contains(metric) {
@@ -964,11 +986,18 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
 private struct MenuBarMonitorPopover: View {
     @EnvironmentObject private var store: AppStore
     @State private var liveSample: NativeMonitorSample? = nil
+    @State private var showingOtherMetrics = false
     let focusedMetric: MenuBarMetric
 
     private var enabledMetrics: [MenuBarMetric] {
         store.menuBarConfiguration.metrics
             .filter(\.isEnabled)
+            .map(\.metric)
+    }
+
+    private var hiddenMetrics: [MenuBarMetric] {
+        store.menuBarConfiguration.metrics
+            .filter { !$0.isEnabled }
             .map(\.metric)
     }
 
@@ -1009,6 +1038,33 @@ private struct MenuBarMonitorPopover: View {
                             ForEach(enabledMetrics, id: \.self) { metric in
                                 metricRow(metric, sample: sample)
                             }
+                            if !hiddenMetrics.isEmpty {
+                                Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        showingOtherMetrics.toggle()
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(CNL10n.format("其他本机指标（%d）", hiddenMetrics.count))
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Image(systemName: showingOtherMetrics ? "chevron.up" : "chevron.down")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if showingOtherMetrics {
+                                    ForEach(hiddenMetrics, id: \.self) { metric in
+                                        metricRow(metric, sample: sample)
+                                    }
+                                }
+                            }
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 8)
@@ -1034,6 +1090,7 @@ private struct MenuBarMonitorPopover: View {
                     .buttonStyle(.borderedProminent)
                     Spacer()
                     Button {
+                        store.openSettings(.menuBar)
                         store.showMainWindow(selection: .settings)
                     } label: {
                         Label("菜单栏设置", systemImage: "slider.horizontal.3")

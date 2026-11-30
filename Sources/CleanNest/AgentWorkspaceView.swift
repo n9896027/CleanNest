@@ -9,8 +9,11 @@ struct AgentWorkspaceView: View {
     @State private var showingRecoveryConfirmation = false
     @State private var showingArchiveSuggestions = false
     @State private var nativeCleanupRequest: NativeDeveloperStorageEntry?
-    @State private var showingNativeTools = false
     @State private var showingCandidateSelection = false
+
+    private var showingNativeTools: Bool {
+        presentation.showingNativeTools
+    }
 
     var body: some View {
         ScrollView {
@@ -34,16 +37,11 @@ struct AgentWorkspaceView: View {
                     }
                 }
 
-                if !showingNativeTools, store.selectedAgentWorkspaceProvider == nil,
-                   !store.agentDesktopInventoryIsEmpty {
-                    desktopAgentInventory
-                }
-
-                if let snapshot = store.agentWorkspaceSnapshot {
-                    if showingNativeTools {
-                        nativeToolCenter
-                    } else if let provider = store.selectedAgentWorkspaceProvider,
-                              let agent = snapshot.agents.first(where: { $0.provider == provider }) {
+                if showingNativeTools {
+                    nativeToolCenter
+                } else if let snapshot = store.agentWorkspaceSnapshot {
+                    if let provider = store.selectedAgentWorkspaceProvider,
+                       let agent = snapshot.agents.first(where: { $0.provider == provider }) {
                         agentDetail(agent, snapshot: snapshot)
                     } else if snapshot.detectedAgents.isEmpty, store.agentDesktopInventoryIsEmpty {
                         EmptyPanel(
@@ -54,6 +52,20 @@ struct AgentWorkspaceView: View {
                     } else {
                         agentOverview(snapshot)
                         workspaceAlerts(snapshot.alerts)
+                        if !store.agentDesktopInventoryIsEmpty {
+                            desktopAgentInventory
+                        }
+                        CNDetailSection(
+                            title: "识别规则与本机运行关系",
+                            summary: CNL10n.format(
+                                "规则 %@ · %d 个运行中 · 可检查更新或导入签名规则",
+                                store.agentRuleCatalog.revision,
+                                store.agentDependencyGraph.runningProviderCount
+                            ),
+                            symbol: "point.3.connected.trianglepath.dotted"
+                        ) {
+                            dependencyGraphPanel
+                        }
                     }
 
                     InlineBanner(
@@ -77,6 +89,9 @@ struct AgentWorkspaceView: View {
                             title: "还没有扫描过 Agent 占用",
                             detail: "首次扫描只读取文件大小、数量、时间与打开状态。"
                         )
+                    }
+                    if !store.agentDesktopInventoryIsEmpty {
+                        desktopAgentInventory
                     }
                 }
             }
@@ -132,7 +147,7 @@ struct AgentWorkspaceView: View {
         HStack(spacing: 9) {
             if showingNativeTools || store.selectedAgentWorkspaceProvider != nil {
                 Button {
-                    showingNativeTools = false
+                    presentation.showingNativeTools = false
                     store.closeAgentWorkspaceDetail()
                 } label: {
                     Label("返回概览", systemImage: "chevron.left")
@@ -140,7 +155,7 @@ struct AgentWorkspaceView: View {
                 .keyboardShortcut(.cancelAction)
             } else {
                 Button {
-                    showingNativeTools = true
+                    presentation.showingNativeTools = true
                 } label: {
                     Label("工具账本", systemImage: "wrench.and.screwdriver")
                 }
@@ -412,106 +427,6 @@ struct AgentWorkspaceView: View {
         .accessibilityLabel("上次完成的 Agent 聚合结果")
     }
 
-    private func storageLedger(_ snapshot: AgentWorkspaceSnapshot) -> some View {
-        SurfaceCard(prominence: .prominent, tint: ledgerTint(snapshot)) {
-            ContentSectionHeader(
-                "当前占用",
-                detail: scanTiming(snapshot),
-                symbol: "externaldrive.fill.badge.timemachine",
-                tint: ledgerTint(snapshot)
-            ) {
-                StatusPill(
-                    text: snapshot.isComplete ? "元数据完整" : "部分路径不完整",
-                    symbol: snapshot.isComplete ? "checkmark.seal" : "exclamationmark.triangle",
-                    style: snapshot.isComplete ? .success : .warning
-                )
-            }
-
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .lastTextBaseline, spacing: 32) {
-                    ledgerPrimaryMetric(snapshot)
-                    ledgerSecondaryMetrics(snapshot)
-                }
-                VStack(alignment: .leading, spacing: 17) {
-                    ledgerPrimaryMetric(snapshot)
-                    ledgerSecondaryMetrics(snapshot)
-                }
-            }
-
-            AgentAllocationBar(agents: snapshot.detectedAgents)
-
-            VStack(spacing: 8) {
-                ForEach(snapshot.detectedAgents) { agent in
-                    HStack(spacing: 10) {
-                        AgentProviderIcon(
-                            provider: agent.provider,
-                            rule: store.agentRuleCatalog.rule(for: agent.provider),
-                            size: 19,
-                            fallbackTint: providerTint(agent.provider)
-                        )
-                        Text(agent.provider.displayName)
-                            .font(.subheadline.weight(.semibold))
-                        Text(CleanNestFormatting.bytes(agent.allocatedBytes))
-                            .font(.subheadline)
-                            .monospacedDigit()
-                        Text(CNL10n.format("· %@ 个文件", agent.fileCount.formatted()))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if agent.activeFileCount > 0 {
-                            Label(CNL10n.format("%d 个活跃文件已保护", agent.activeFileCount), systemImage: "lock.fill")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(CNTheme.success)
-                        }
-                        Spacer(minLength: 8)
-                    }
-                }
-            }
-        }
-    }
-
-    private func ledgerPrimaryMetric(_ snapshot: AgentWorkspaceSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(CleanNestFormatting.bytes(snapshot.allocatedBytes))
-                .font(.system(size: 40, weight: .semibold, design: .rounded))
-                .tracking(-0.8)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            Text("目录分配块占用，不等于最终 APFS 可释放量")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func ledgerSecondaryMetrics(_ snapshot: AgentWorkspaceSnapshot) -> some View {
-        HStack(spacing: 24) {
-            ledgerSmallMetric(
-                value: snapshot.activeFileCount.formatted(),
-                label: "活跃文件",
-                detail: "已锁定"
-            )
-            ledgerSmallMetric(
-                value: CleanNestFormatting.bytes(snapshot.previewBytes),
-                label: "回收预览",
-                detail: "未执行"
-            )
-            ledgerSmallMetric(
-                value: snapshot.alerts.filter { $0.level >= .warning }.count.formatted(),
-                label: "异常线索",
-                detail: "需复核"
-            )
-        }
-    }
-
-    private func ledgerSmallMetric(value: String, label: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value)
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-            Text(label).font(.caption.weight(.semibold))
-            Text(detail).font(.caption2).foregroundStyle(.secondary)
-        }
-    }
-
     private func anomalyPanel(_ alerts: [AgentWorkspaceAlert]) -> some View {
         let highest = alerts.map(\.level).max() ?? .info
         return SurfaceCard(
@@ -684,23 +599,6 @@ struct AgentWorkspaceView: View {
         panel.resolvesAliases = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await store.importAgentRuleCatalog(from: url) }
-    }
-
-    private func agentInventory(_ agents: [AgentWorkspaceAgentSnapshot]) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            ContentSectionHeader(
-                "会话、缓存与运行时",
-                detail: "按真实用途分组，不把整个 Agent 目录当作垃圾",
-                symbol: "list.bullet.rectangle.portrait",
-                tint: CNTheme.cyan
-            )
-            ForEach(agents) { agent in
-                AgentLedgerPanel(
-                    agent: agent,
-                    rule: store.agentRuleCatalog.rule(for: agent.provider)
-                )
-            }
-        }
     }
 
     private func recoveryCenter(_ snapshot: AgentWorkspaceSnapshot) -> some View {
@@ -1139,7 +1037,7 @@ private struct AgentArchiveSuggestionsSheet: View {
             )
 
             VStack(alignment: .leading, spacing: 6) {
-                Label("0.8.0 起，这些建议如何变成动作？", systemImage: "questionmark.circle")
+                Label("这些旧内容建议如何安全处理？", systemImage: "questionmark.circle")
                     .font(.subheadline.weight(.semibold))
                 Text("超过 30 天的备份、已归档会话和超时未用的虚拟机，以及超过 60 天的会话文件，可以在详情页进入备份优先的安全处置，随时从恢复区还原。生成图片、记忆、索引、凭据和运行时继续保持只读。")
                     .font(.subheadline)
@@ -2108,7 +2006,7 @@ private struct AgentArtifactRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(report.references.prefix(3)) { reference in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(reference.key) · \(reference.status.rawValue)")
+                        Text("\(reference.key) · \(CNL10n.string(reference.status.displayName))")
                             .font(.caption2.weight(.medium))
                         Text(reference.resolvedURL?.path ?? reference.rawValue)
                             .font(.system(size: 10, design: .monospaced))

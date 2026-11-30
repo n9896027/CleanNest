@@ -1041,11 +1041,40 @@ extension AppStore {
                     candidateBytes: 4_120_000_000,
                     trashedBytes: 3_820_000_000,
                     apfsFreeBytesDelta: 1_200_000
-                )
+                ),
+                executionID: "demo-cleanup-exec-01"
             ),
             ActivityEntry(date: Date().addingTimeInterval(-86_400), title: "卸载 Sample App", detail: "App 与精确匹配的相关文件已移到废纸篓。", outcome: .success, affectedItems: 3, bytes: 430_000_000, category: .applicationUninstall),
             ActivityEntry(date: Date().addingTimeInterval(-172_800), title: "重建快速预览缓存", detail: "系统维护任务已完成。", outcome: .success, affectedItems: 1)
         ]
+        let demoLedgerCandidate = CleanupCandidate(
+            name: "DerivedData (Legacy)",
+            url: home.appendingPathComponent("Library/Developer/Xcode/DerivedData/Legacy"),
+            kind: .developer,
+            allocatedBytes: 3_820_000_000,
+            modifiedAt: now.addingTimeInterval(-2_400_000),
+            isRecommended: true,
+            detail: "Xcode 会在需要时重新生成"
+        )
+        let demoLedgerRecord = CleanupExecutionRecord(
+            id: "demo-cleanup-exec-01",
+            candidates: [demoLedgerCandidate],
+            freeBytesBefore: 148_000_000_000,
+            now: now.addingTimeInterval(-7_200)
+        ).applying(
+            outcomes: [
+                TrashOutcome(
+                    source: demoLedgerCandidate.url,
+                    trashedURL: nil,
+                    errorDescription: nil,
+                    technicalDescription: nil
+                )
+            ],
+            trashDirectory: home.appendingPathComponent(".Trash", isDirectory: true),
+            freeBytesAfter: 148_001_200_000,
+            now: now.addingTimeInterval(-7_195)
+        )
+        cleanupExecutionLedger = CleanupExecutionLedgerSnapshot(records: [demoLedgerRecord])
         maintenanceEvidence = Dictionary(
             uniqueKeysWithValues: MaintenanceAction.allCases.map { action in
                 let evidence = action == .quickLook

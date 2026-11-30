@@ -20,7 +20,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
                     title: "设置",
-                    subtitle: ""
+                    subtitle: "管理监测、隐私权限、本机模型与只读接口。"
                 )
                 HStack(alignment: .top, spacing: 20) {
                     sectionNavigation.frame(width: 148)
@@ -285,12 +285,15 @@ struct SettingsView: View {
                 Divider()
 
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 235), spacing: 12, alignment: .top)],
+                    columns: [
+                        GridItem(.flexible(minimum: 220), spacing: 12, alignment: .top),
+                        GridItem(.flexible(minimum: 220), spacing: 12, alignment: .top)
+                    ],
                     spacing: 12
                 ) {
                     menuBarChoice(
                         title: "排版",
-                        detail: "双层紧凑会把数值和短标签叠放，宽度接近 State。"
+                        detail: "将数值与短标签上下叠放，节省刘海屏菜单栏空间。"
                     ) {
                         Picker("", selection: Binding(
                             get: { store.menuBarConfiguration.presentationMode },
@@ -709,10 +712,10 @@ struct SettingsView: View {
     }
 
     private func menuBarMetricAvailability(_ metric: MenuBarMetric) -> String {
-        guard let sample = nativeMonitorSample else { return "等待首个样本" }
-        if metric == .fan, sample.fanCount == 0 { return "本机为无风扇设计" }
-        guard sample.isAvailable(metric) else { return "当前硬件未返回有效值" }
-        return sample.detailedValue(metric)
+        guard let sample = nativeMonitorSample else { return CNL10n.string("等待首个样本") }
+        if metric == .fan, sample.fanCount == 0 { return CNL10n.string("本机为无风扇设计") }
+        guard sample.isAvailable(metric) else { return CNL10n.string("当前硬件未返回有效值") }
+        return sample.detailedValue(metric, temperatureUnit: store.menuBarConfiguration.temperatureUnit)
     }
 
     private var permissionCard: some View {
@@ -871,7 +874,7 @@ struct SettingsView: View {
                             }
                             if !localAIModelPathDraft.isEmpty,
                                !store.localAIAvailableModels.contains(where: { $0.path == localAIModelPathDraft }) {
-                                Text(URL(fileURLWithPath: localAIModelPathDraft).lastPathComponent)
+                                Text(localAIUnmatchedModelLabel(for: localAIModelPathDraft))
                                     .tag(localAIModelPathDraft)
                             }
                         }
@@ -1106,6 +1109,36 @@ struct SettingsView: View {
 
     private var selectedLocalAIModel: LocalModelDescriptor? {
         store.localAIModelDescriptor(path: localAIModelPathDraft)
+    }
+
+    private func localAIUnmatchedModelLabel(for path: String) -> String {
+        let url = URL(fileURLWithPath: path)
+        let components = url.pathComponents
+        let last = url.lastPathComponent
+        var baseName = last
+        if let repoComponent = components.first(where: { $0.hasPrefix("models--") }) {
+            let parts = repoComponent.dropFirst("models--".count).split(separator: "-").map(String.init)
+            let repoName = repoComponent
+                .replacingOccurrences(of: "models--", with: "")
+                .components(separatedBy: "--")
+                .last ?? repoComponent
+            let genericSubfolders: Set<String> = ["4-bit", "8-bit", "4bit", "8bit", "fp16", "bf16", "main"]
+            if genericSubfolders.contains(last.lowercased()) {
+                baseName = "\(repoName) (\(last))"
+            } else if !parts.isEmpty {
+                baseName = repoName
+            }
+        } else {
+            let parent = url.deletingLastPathComponent().lastPathComponent
+            let genericSubfolders: Set<String> = ["4-bit", "8-bit", "4bit", "8bit", "fp16", "bf16", "main"]
+            if genericSubfolders.contains(last.lowercased()), !parent.isEmpty, parent != "/" {
+                baseName = "\(parent) (\(last))"
+            }
+        }
+        if !FileManager.default.fileExists(atPath: path) {
+            return CNL10n.format("%@（目录未找到）", baseName)
+        }
+        return baseName
     }
 
     private func localAIModelPickerLabel(_ model: LocalModelDescriptor) -> String {
@@ -1526,7 +1559,7 @@ private extension CleanNestSettingsSection {
         case .menuBar: return "menubar.rectangle"
         case .scanAndPrivacy: return "lock.shield"
         case .localAI: return "brain.head.profile"
-        case .historyAndStorage: return "externaldrive.badge.clock"
+        case .historyAndStorage: return "clock.arrow.circlepath"
         case .advanced: return "slider.horizontal.3"
         case .about: return "info.circle"
         }

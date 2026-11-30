@@ -58,6 +58,8 @@ struct DiskAnalyzeView: View {
                             Image(systemName: "ellipsis.circle")
                         }
                         .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
                         if store.diskScanProgress != nil || store.diskEvidenceProgress != nil {
                             Button("取消", role: .cancel) {
                                 store.cancelDiskAnalysis()
@@ -144,6 +146,7 @@ struct DiskAnalyzeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
         .sheet(isPresented: $showsSystemData) {
@@ -218,7 +221,6 @@ struct DiskAnalyzeView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(CNTheme.divider.opacity(0.5), lineWidth: 0.5)
         )
-        .disabled(store.isWorking)
         .accessibilityHint("按用途解释系统数据位置与处理影响")
     }
 
@@ -917,7 +919,7 @@ private struct DiskDecisionCenter: View {
                             .frame(width: 300)
                         if let currentSelectedItem {
                             decisionDetail(currentSelectedItem)
-                                .frame(width: 540, alignment: .topLeading)
+                                .frame(minWidth: 460, maxWidth: .infinity, alignment: .topLeading)
                         }
                     }
                     VStack(alignment: .leading, spacing: 14) {
@@ -1403,7 +1405,7 @@ private struct DiskAIInsightCard: View {
         if store.diskAIPhase.isBusy || store.isWorking {
             ProgressView().controlSize(.small)
         } else if store.currentDiskTraversalIsBlocked {
-            Button("前往设置页") { store.selection = .settings }
+            Button("前往设置页") { store.openSettings(.scanAndPrivacy) }
         } else if store.localAIIsReady {
             Button(store.diskAIAnalysis == nil ? "AI 深度分析" : "重新深度分析") {
                 Task { await store.analyzeDiskWithLocalAI() }
@@ -1412,7 +1414,7 @@ private struct DiskAIInsightCard: View {
         } else if store.localAIServiceState.isBusy {
             ProgressView().controlSize(.small)
         } else {
-            Button("在设置中连接") { store.selection = .settings }
+            Button("在设置中连接") { store.openSettings(.localAI) }
         }
     }
 

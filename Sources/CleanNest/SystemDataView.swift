@@ -53,6 +53,13 @@ import CleanNestCore
         progress = value
     }
 
+    func loadPersistedIfNeeded(demoMode: Bool) {
+        guard !demoMode, report == nil else { return }
+        if let saved = try? SystemDataReportPersistence.load(from: CleanNestDataPaths.systemDataSnapshot()) {
+            report = saved
+        }
+    }
+
     func cancel() { task?.cancel() }
 
     private static func demoReport() -> SystemDataReport {
@@ -161,7 +168,11 @@ struct SystemDataView: View {
         .frame(minWidth: 700, idealWidth: 880, maxWidth: 1100, minHeight: 560, idealHeight: 740)
         .onDisappear { state.cancel() }
         .task {
-            if store.demoMode && state.report == nil { state.scan(protectedAccess: false, demoMode: true) }
+            if store.demoMode && state.report == nil {
+                state.scan(protectedAccess: false, demoMode: true)
+            } else {
+                state.loadPersistedIfNeeded(demoMode: store.demoMode)
+            }
         }
     }
 
@@ -231,7 +242,8 @@ struct SystemDataView: View {
                 Text(item.location.purpose).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Label(item.location.impact, systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("~/" + item.location.relativePath).font(.caption.monospaced()).textSelection(.enabled)
+                Text(CleanNestDisplayPath.abbreviatingCurrentHome(item.url.path))
+                    .font(.caption.monospaced()).textSelection(.enabled)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let evidence = item.traversal {
                     Text(CNL10n.format("已读 %d 个文件 · 不可读 %d · 链接跳过 %d%@", evidence.regularFileCount, evidence.unreadableEntryCount, evidence.symbolicLinkCount, evidence.reachedEntryLimit ? CNL10n.string(" · 已达条目上限，大小仅为下限") : ""))
@@ -272,7 +284,7 @@ struct SystemDataView: View {
             } else if ["uv", "pnpm-mac", "pnpm-local", "simulators", "docker"].contains(item.id) {
                 Button("去原生工具预演") {
                     state.cancel(); dismiss()
-                    store.selection = .agentWorkspace
+                    store.openAgentNativeTools()
                 }.disabled(state.isScanning)
             }
         }.controlSize(.small)

@@ -630,9 +630,9 @@ struct OverviewView: View {
     private func perform(_ action: FocusAction) {
         switch action {
         case .scanCleanup:
+            store.selection = .cleanup
             Task {
                 await store.scanCleanup()
-                store.selection = .cleanup
             }
         case .openCleanup:
             store.selection = .cleanup
