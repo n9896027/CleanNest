@@ -7,6 +7,8 @@ struct DiskAnalyzeView: View {
     @State private var ledgerPerspective: DiskLedgerPerspective
     @State private var showsSystemData = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SYSTEM_DATA"] == "1"
     @State private var taskSection: DiskTaskSection = .overview
+    @State private var focusedPreviewEntry: DiskEntry?
+    @State private var previewOwnerID = UUID()
 
     private enum DiskTaskSection: String, CaseIterable, Identifiable {
         case overview = "先看空间"
@@ -110,11 +112,31 @@ struct DiskAnalyzeView: View {
                         DiskPerspectiveLedgerPanel(
                             report: report,
                             evidenceReport: store.diskEvidenceReport,
-                            perspective: $ledgerPerspective
+                            perspective: $ledgerPerspective,
+                            onFocusPreview: { focusedPreviewEntry = $0 },
+                            onQuickLook: { entry in
+                                focusedPreviewEntry = entry
+                                QuickLookPreviewController.shared.togglePreview(
+                                    url: entry.url,
+                                    title: entry.name,
+                                    ownerID: previewOwnerID
+                                )
+                            }
                         )
                     case .decisions:
                         if store.diskPartialReport == nil {
-                            DiskDecisionCenter(report: report)
+                            DiskDecisionCenter(
+                                report: report,
+                                onFocusPreview: { focusedPreviewEntry = $0 },
+                                onQuickLook: { entry in
+                                    focusedPreviewEntry = entry
+                                    QuickLookPreviewController.shared.togglePreview(
+                                        url: entry.url,
+                                        title: entry.name,
+                                        ownerID: previewOwnerID
+                                    )
+                                }
+                            )
                         } else {
                             InlineBanner(
                                 title: "分析完成后才能给出处理建议",
@@ -152,6 +174,14 @@ struct DiskAnalyzeView: View {
         .sheet(isPresented: $showsSystemData) {
             SystemDataView(state: store.systemDataState).environmentObject(store)
         }
+        .quickLookSpaceHandler(
+            url: focusedPreviewEntry?.url,
+            title: focusedPreviewEntry?.name,
+            isEnabled: !showsSystemData
+        )
+        .onDisappear {
+            QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
+        }
     }
 
     private var taskSwitcher: some View {
@@ -179,7 +209,9 @@ struct DiskAnalyzeView: View {
                 Text(CNL10n.string(section.rawValue)).tag(section)
             }
         }
+        .labelsHidden()
         .pickerStyle(.segmented)
+        .accessibilityLabel("当前任务")
         .accessibilityHint("切换不会重新扫描或处理任何文件")
     }
 
@@ -847,6 +879,8 @@ private struct DiskDecisionItem: Identifiable {
 private struct DiskDecisionCenter: View {
     @EnvironmentObject private var store: AppStore
     let report: DiskReport
+    let onFocusPreview: (DiskEntry?) -> Void
+    let onQuickLook: (DiskEntry) -> Void
     @State private var filter: DiskDecisionFilter = .all
     @State private var selectedID: String?
 
@@ -931,6 +965,13 @@ private struct DiskDecisionCenter: View {
         }
         .onAppear {
             if selectedID == nil { selectedID = visibleItems.first?.id ?? allItems.first?.id }
+            if let current = currentSelectedItem, !current.entry.isDirectory {
+                onFocusPreview(current.entry)
+            }
+        }
+        .onChange(of: selectedID) { _, newValue in
+            let current = allItems.first(where: { $0.id == newValue })
+            onFocusPreview(current?.entry.isDirectory == false ? current?.entry : nil)
         }
         .onChange(of: filter) {
             let refreshed = filteredItems(from: makeItems())
@@ -952,7 +993,9 @@ private struct DiskDecisionCenter: View {
                 Text(CNL10n.string(value.rawValue)).tag(value)
             }
         }
+        .labelsHidden()
         .pickerStyle(.segmented)
+        .accessibilityLabel("决策筛选")
     }
 
     private func decisionList(
@@ -1086,6 +1129,13 @@ private struct DiskDecisionCenter: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(store.isWorking)
+                } else {
+                    Button {
+                        onQuickLook(item.entry)
+                    } label: {
+                        Label("快速查看", systemImage: "eye")
+                    }
+                    .help(CNL10n.string("快速查看（空格）"))
                 }
                 Button {
                     store.revealInFinder(item.entry.url)
@@ -1481,6 +1531,8 @@ private struct DiskPerspectiveLedgerPanel: View {
     let report: DiskReport
     let evidenceReport: DiskEvidenceReport?
     @Binding var perspective: DiskLedgerPerspective
+    let onFocusPreview: (DiskEntry?) -> Void
+    let onQuickLook: (DiskEntry) -> Void
     @State private var expandedRowID: String?
 
     private func makeLedger() -> DiskPerspectiveLedger {
@@ -1561,12 +1613,15 @@ private struct DiskPerspectiveLedgerPanel: View {
                                 perspective: perspective,
                                 maximumBytes: maxRowBytes,
                                 totalBytes: currentLedger.accountedBytes,
-                                isExpanded: expandedRowID == row.id
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    expandedRowID = expandedRowID == row.id ? nil : row.id
-                                }
-                            }
+                                isExpanded: expandedRowID == row.id,
+                                onToggleExpanded: {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        expandedRowID = expandedRowID == row.id ? nil : row.id
+                                    }
+                                },
+                                onFocusPreview: onFocusPreview,
+                                onQuickLook: onQuickLook
+                            )
                             if index < currentLedger.rows.count - 1 {
                                 Divider().padding(.leading, 48)
                             }
@@ -1611,6 +1666,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 Text(perspectiveLabel(item)).tag(item)
             }
         }
+        .labelsHidden()
         .pickerStyle(.segmented)
         .frame(width: 292)
         .accessibilityLabel("磁盘占用视角")
@@ -1623,7 +1679,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("占用")
                 .frame(width: 112, alignment: .trailing)
-            Color.clear.frame(width: 25, height: 1)
+            Color.clear.frame(width: 52, height: 1)
         }
         .font(.caption2.weight(.semibold))
         .foregroundStyle(.tertiary)
@@ -1658,6 +1714,8 @@ private struct DiskLedgerListRow: View {
     let totalBytes: Int64
     let isExpanded: Bool
     let onToggleExpanded: () -> Void
+    let onFocusPreview: (DiskEntry?) -> Void
+    let onQuickLook: (DiskEntry) -> Void
 
     private var fraction: Double {
         guard maximumBytes > 0 else { return 0 }
@@ -1712,7 +1770,7 @@ private struct DiskLedgerListRow: View {
                 .frame(width: 112, alignment: .trailing)
 
                 actionButton
-                    .frame(width: 25)
+                    .frame(width: 52, alignment: .trailing)
             }
             .padding(.vertical, 11)
 
@@ -1734,8 +1792,18 @@ private struct DiskLedgerListRow: View {
             }
         }
         .contentShape(Rectangle())
+        .onHover { hovering in
+            guard hovering,
+                  perspective == .directory,
+                  let entry = row.members.first,
+                  !entry.isDirectory else { return }
+            onFocusPreview(entry)
+        }
         .contextMenu {
             if let first = row.members.first {
+                if !first.isDirectory {
+                    Button("快速查看") { onQuickLook(first) }
+                }
                 Button("在 Finder 中显示") { store.revealInFinder(first.url) }
             }
             if perspective != .directory {
@@ -1755,6 +1823,24 @@ private struct DiskLedgerListRow: View {
                 .frame(width: 32, height: 32)
                 .padding(3)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        } else if perspective == .directory,
+                  let entry = row.members.first,
+                  !entry.isDirectory,
+                  FilePreviewSafetyPolicy.supportsRichThumbnail(for: entry.url) {
+            Button {
+                onQuickLook(entry)
+            } label: {
+                LazyFileThumbnailView(
+                    url: entry.url,
+                    fallbackSymbol: symbol,
+                    tint: barTint,
+                    size: 38,
+                    cornerRadius: 9
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.format("快速查看 %@", entry.name))
+            .help(CNL10n.string("快速查看（空格）"))
         } else {
             CNIconTile(symbol: symbol, tint: barTint, size: 38)
         }
@@ -1771,21 +1857,35 @@ private struct DiskLedgerListRow: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(store.diskAIPhase.isBusy || store.isWorking)
+                .accessibilityLabel(CNL10n.string("进入并分析"))
                 .help("进入并分析")
             } else {
-                Button {
-                    store.revealInFinder(entry.url)
-                } label: {
-                    Image(systemName: "magnifyingglass")
+                HStack(spacing: 8) {
+                    Button {
+                        onQuickLook(entry)
+                    } label: {
+                        Image(systemName: "eye")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(CNL10n.string("快速查看"))
+                    .help(CNL10n.string("快速查看（空格）"))
+
+                    Button {
+                        store.revealInFinder(entry.url)
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(CNL10n.string("在 Finder 中显示"))
+                    .help("在 Finder 中显示")
                 }
-                .buttonStyle(.borderless)
-                .help("在 Finder 中显示")
             }
         } else {
             Button(action: onToggleExpanded) {
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(CNL10n.string(isExpanded ? "收起实际构成" : "展开实际构成"))
             .help(isExpanded ? "收起实际构成" : "展开实际构成")
         }
     }
@@ -1794,9 +1894,26 @@ private struct DiskLedgerListRow: View {
         VStack(spacing: 0) {
             ForEach(Array(row.members.enumerated()), id: \.element.id) { index, member in
                 HStack(spacing: 10) {
-                    Image(systemName: member.isDirectory ? "folder" : "doc")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20)
+                    if !member.isDirectory, FilePreviewSafetyPolicy.supportsRichThumbnail(for: member.url) {
+                        Button {
+                            onQuickLook(member)
+                        } label: {
+                            LazyFileThumbnailView(
+                                url: member.url,
+                                fallbackSymbol: "doc",
+                                tint: CNTheme.accent,
+                                size: 22,
+                                cornerRadius: 5
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(CNL10n.format("快速查看 %@", member.name))
+                        .help(CNL10n.string("快速查看（空格）"))
+                    } else {
+                        Image(systemName: member.isDirectory ? "folder" : "doc")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(member.name)
                             .font(.caption.weight(.medium))
@@ -1811,12 +1928,23 @@ private struct DiskLedgerListRow: View {
                     Text(CleanNestFormatting.bytes(member.bytes))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                    if !member.isDirectory {
+                        Button {
+                            onQuickLook(member)
+                        } label: {
+                            Image(systemName: "eye")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(CNL10n.string("快速查看"))
+                        .help(CNL10n.string("快速查看（空格）"))
+                    }
                     Button {
                         store.revealInFinder(member.url)
                     } label: {
                         Image(systemName: "magnifyingglass")
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel(CNL10n.string("在 Finder 中显示"))
                     .help("在 Finder 中显示")
                     if member.isDirectory {
                         Button {
@@ -1826,10 +1954,16 @@ private struct DiskLedgerListRow: View {
                         }
                         .buttonStyle(.borderless)
                         .disabled(store.diskAIPhase.isBusy || store.isWorking)
+                        .accessibilityLabel(CNL10n.string("把此目录作为新的扫描范围"))
                         .help("把此目录作为新的扫描范围")
                     }
                 }
                 .padding(.vertical, 8)
+                .onHover { hovering in
+                    if hovering, !member.isDirectory {
+                        onFocusPreview(member)
+                    }
+                }
                 if index < row.members.count - 1 { Divider().padding(.leading, 30) }
             }
         }

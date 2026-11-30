@@ -13,6 +13,8 @@ struct SystemStatusView: View {
     @EnvironmentObject private var store: AppStore
     @State private var showsAllMemoryProcesses = false
     @State private var expandedMemoryGroupIDs = Set<String>()
+    @State private var processSortMode: ProcessSortMode = .memory
+    @State private var highlightedMemoryGroupID: String?
     @State private var pendingMemoryTermination: PendingMemoryTermination?
     @State private var realtimeSample: NativeMonitorSample? = nil
     @State private var selectedSection: String
@@ -56,7 +58,10 @@ struct SystemStatusView: View {
                     ForEach(["实时监测", "内存进程", "趋势与告警", "设备信息"], id: \.self) { title in
                         Text(CNL10n.string(title)).tag(title)
                     }
-                }.pickerStyle(.segmented)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .accessibilityLabel("系统状态分栏")
 
                 if selectedSection != "趋势与告警", store.systemAlertEvents.contains(where: \.isActive) {
                     InlineBanner(title: "有持续异常", detail: "查看原因、峰值和持续时间。", kind: .warning,
@@ -68,13 +73,15 @@ struct SystemStatusView: View {
                 } else if selectedSection == "趋势与告警" {
                     metricHistoryCard
                     systemAlertTimelineCard
-                } else if let snapshot = store.systemSnapshot {
-                  if selectedSection == "内存进程" {
-                    memoryProcessesCard(snapshot)
-                    CNDetailSection(title: "怎么看内存用量？", summary: "内存压力、交换空间和处理建议", symbol: "memorychip") {
-                        memoryAnalysisCard(snapshot)
+                } else if selectedSection == "内存进程",
+                          store.systemSnapshot != nil || !store.memoryProcesses.isEmpty {
+                    memoryProcessesCard(store.systemSnapshot)
+                    if let snapshot = store.systemSnapshot {
+                        CNDetailSection(title: "怎么看内存用量？", summary: "内存压力、交换空间和处理建议", symbol: "memorychip") {
+                            memoryAnalysisCard(snapshot)
+                        }
                     }
-                  } else {
+                } else if let snapshot = store.systemSnapshot {
                     deviceOverviewCard(snapshot)
 
                     LazyVGrid(columns: columns, spacing: 14) {
@@ -107,8 +114,6 @@ struct SystemStatusView: View {
                             probe: store.batteryProbeResult
                         )
                     }
-
-                  }
                 } else {
                     EmptyPanel(
                         symbol: "waveform.path.ecg",
@@ -125,9 +130,21 @@ struct SystemStatusView: View {
         }
         .onAppear {
             realtimeSample = store.nativeMonitorSample
+            applyRequestedProcessNavigationIfNeeded()
+            store.setSystemStatusProcessTabVisible(selectedSection == "内存进程")
         }
-        .onChange(of: selectedSection) {
+        .onDisappear {
+            store.setSystemStatusProcessTabVisible(false)
+        }
+        .onChange(of: selectedSection) { _, newValue in
             realtimeSample = store.nativeMonitorSample
+            store.setSystemStatusProcessTabVisible(newValue == "内存进程")
+        }
+        .onChange(of: store.requestedSystemStatusSection) { _, _ in
+            applyRequestedProcessNavigationIfNeeded()
+        }
+        .onChange(of: store.requestedHighlightedProcessGroupID) { _, _ in
+            applyRequestedProcessNavigationIfNeeded()
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             switch selectedSection {
@@ -675,25 +692,43 @@ struct SystemStatusView: View {
         }
     }
 
-    private func memoryProcessesCard(_ snapshot: SystemSnapshot) -> some View {
-        let allGroups = store.memoryApplicationGroups
+    private func applyRequestedProcessNavigationIfNeeded() {
+        if let requestedSection = store.requestedSystemStatusSection {
+            selectedSection = requestedSection
+            store.requestedSystemStatusSection = nil
+        }
+        if let requestedSort = store.requestedProcessSortMode {
+            processSortMode = requestedSort
+            store.requestedProcessSortMode = nil
+        }
+        if let groupID = store.requestedHighlightedProcessGroupID {
+            highlightedMemoryGroupID = groupID
+            expandedMemoryGroupIDs.insert(groupID)
+            showsAllMemoryProcesses = true
+            store.requestedHighlightedProcessGroupID = nil
+        }
+    }
+
+    private func memoryProcessesCard(_ snapshot: SystemSnapshot?) -> some View {
+        let allGroups = MemoryApplicationGrouper.groups(
+            store.memoryProcesses,
+            sortedBy: processSortMode
+        )
         let groups = showsAllMemoryProcesses
             ? allGroups
             : Array(allGroups.prefix(10))
 
         return SurfaceCard {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label("内存占用较高的应用", systemImage: "square.stack.3d.up")
-                            .font(.headline)
-                        Text("先按所属 App 汇总，再按需展开辅助进程；退出风险仍逐个确认，不提供整组强制结束。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        processCardHeaderTitle
+                        Spacer(minLength: 10)
+                        processCardHeaderControls(snapshot: snapshot)
                     }
-                    Spacer()
-                    if let count = snapshot.processCount {
-                        StatusPill(text: CNL10n.format("已探测 %d 个进程", count), symbol: "dot.radiowaves.left.and.right", style: .neutral)
+                    VStack(alignment: .leading, spacing: 10) {
+                        processCardHeaderTitle
+                        processCardHeaderControls(snapshot: snapshot)
                     }
                 }
 
@@ -709,7 +744,7 @@ struct SystemStatusView: View {
                 if groups.isEmpty {
                     InlineBanner(
                         title: "还没有进程数据",
-                        detail: "点击页面右上角的“刷新”，重新探测当前内存占用。",
+                        detail: "点击页面右上角的“刷新”，重新探测当前 CPU 与内存占用。",
                         kind: .info
                     )
                 } else {
@@ -739,11 +774,49 @@ struct SystemStatusView: View {
         }
     }
 
+    private var processCardHeaderTitle: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(
+                processSortMode == .cpu ? "CPU 占用较高的应用" : "内存占用较高的应用",
+                systemImage: processSortMode == .cpu ? "cpu" : "square.stack.3d.up"
+            )
+            .font(.headline)
+            Text("按所属 App 汇总，支持切换内存足迹或实时 CPU% 排序；退出风险仍逐个确认，不提供整组强制结束。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func processCardHeaderControls(snapshot: SystemSnapshot?) -> some View {
+        HStack(spacing: 8) {
+            Picker("进程排序", selection: $processSortMode) {
+                Text("按内存").tag(ProcessSortMode.memory)
+                Text("按 CPU").tag(ProcessSortMode.cpu)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 152)
+            .accessibilityLabel("进程排序")
+
+            if let count = snapshot?.processCount {
+                StatusPill(
+                    text: CNL10n.format("已探测 %d 个进程", count),
+                    symbol: "dot.radiowaves.left.and.right",
+                    style: .neutral
+                )
+            }
+        }
+    }
+
     private func memoryApplicationGroupRow(_ group: MemoryApplicationGroup) -> some View {
         let isExpanded = expandedMemoryGroupIDs.contains(group.id)
+        let isHighlighted = highlightedMemoryGroupID == group.id
         let footprint = group.physicalFootprintBytes > 0
             ? group.physicalFootprintBytes
             : group.residentBytes
+        let memoryText = CleanNestFormatting.memoryBytes(footprint)
+        let cpuText = group.cpuPercent.map { CNL10n.format("CPU %@", CleanNestFormatting.cpuPercent($0)) }
 
         return VStack(alignment: .leading, spacing: 8) {
             Button {
@@ -752,6 +825,9 @@ struct SystemStatusView: View {
                         expandedMemoryGroupIDs.remove(group.id)
                     } else {
                         expandedMemoryGroupIDs.insert(group.id)
+                    }
+                    if isHighlighted {
+                        highlightedMemoryGroupID = nil
                     }
                 }
             } label: {
@@ -768,18 +844,45 @@ struct SystemStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 12)
-                    Text(CleanNestFormatting.memoryBytes(footprint))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedMetric()
-                        .foregroundStyle(.primary)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if processSortMode == .cpu {
+                            Text(CleanNestFormatting.cpuPercent(group.cpuPercent))
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedMetric()
+                                .foregroundStyle(CNTheme.accent)
+                            Text(memoryText)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(memoryText)
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedMetric()
+                                .foregroundStyle(.primary)
+                            if let cpuText {
+                                Text(cpuText)
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, isHighlighted ? 8 : 0)
+                .padding(.vertical, isHighlighted ? 6 : 0)
+                .background(
+                    isHighlighted ? CNTheme.accent.opacity(0.08) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(CNL10n.format("%@，%d 个进程，近似内存足迹 %@", group.displayName, group.processes.count, CleanNestFormatting.memoryBytes(footprint)))
+            .accessibilityLabel(
+                cpuText.map {
+                    CNL10n.format("%@，%d 个进程，近似内存足迹 %@，%@", group.displayName, group.processes.count, memoryText, $0)
+                } ?? CNL10n.format("%@，%d 个进程，近似内存足迹 %@", group.displayName, group.processes.count, memoryText)
+            )
             .accessibilityHint(isExpanded ? "收起进程" : "展开进程并逐个查看退出风险")
 
             if isExpanded {
@@ -831,14 +934,30 @@ struct SystemStatusView: View {
                 Spacer(minLength: 12)
 
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(approximateFootprint(process))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedMetric()
-                    Text(CNL10n.string("近似内存足迹"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    if processSortMode == .cpu {
+                        Text(CleanNestFormatting.cpuPercent(process.cpuPercent))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedMetric()
+                            .foregroundStyle(CNTheme.accent)
+                        Text(approximateFootprint(process))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(approximateFootprint(process))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedMetric()
+                        if let cpu = process.cpuPercent {
+                            Text(CNL10n.format("CPU %@", CleanNestFormatting.cpuPercent(cpu)))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(CNL10n.string("近似内存足迹"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                .frame(minWidth: 90, alignment: .trailing)
+                .frame(minWidth: 96, alignment: .trailing)
 
                 memoryProcessAction(process, isTerminating: isTerminating, requiresForce: requiresForce)
                     .frame(minWidth: 104, alignment: .trailing)
@@ -915,15 +1034,9 @@ struct SystemStatusView: View {
     }
 
     private func resolvedAppIcon(for group: MemoryApplicationGroup) -> NSImage? {
-        for process in group.processes {
-            guard let execPath = process.executablePath,
-                  let range = execPath.range(of: ".app/") else { continue }
-            let bundlePath = String(execPath[..<range.lowerBound]) + ".app"
-            if FileManager.default.fileExists(atPath: bundlePath) {
-                return NSWorkspace.shared.icon(forFile: bundlePath)
-            }
-        }
-        return nil
+        guard let bundlePath = group.applicationBundlePath,
+              FileManager.default.fileExists(atPath: bundlePath) else { return nil }
+        return ApplicationIconCache.icon(forPath: bundlePath)
     }
 
     private func memoryMetric(_ title: String, bytes: Int64?, detail: String? = nil) -> some View {
@@ -1426,7 +1539,7 @@ struct MaintenanceView: View {
                 Image(systemName: evidenceSymbol(evidence.state))
                 Text(CNL10n.maintenanceText(evidence.state.title))
                     .fontWeight(.semibold)
-                Text(evidence.checkedAt, style: .relative)
+                Text(CleanNestFormatting.relativePastTime(from: evidence.checkedAt))
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(evidenceColor(evidence.state))
@@ -1505,7 +1618,7 @@ struct MaintenanceView: View {
                     symbol: record.outcome.isSuccessful ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                     style: record.outcome.isSuccessful ? .success : .warning
                 )
-                Text(record.finishedAt, style: .relative)
+                Text(CleanNestFormatting.relativePastTime(from: record.finishedAt))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             } else {

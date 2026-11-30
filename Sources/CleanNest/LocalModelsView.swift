@@ -23,6 +23,7 @@ struct LocalModelsView: View {
                         ))
                         .toggleStyle(.switch)
                         .controlSize(.small)
+                        .accessibilityLabel(CNL10n.string("菜单栏状态"))
 
                         Button {
                             Task { await store.refreshLocalModelRuntimes() }
@@ -848,7 +849,7 @@ struct LocalModelsView: View {
                                 HStack(spacing: 7) {
                                     Text(transition.title)
                                         .font(.caption.weight(.semibold))
-                                    Text(transition.date, style: .relative)
+                                    Text(CleanNestFormatting.relativePastTime(from: transition.date))
                                         .font(.caption2)
                                         .foregroundStyle(.tertiary)
                                 }

@@ -105,6 +105,66 @@ public enum SystemMemoryProbe {
     }
 }
 
+public struct ProcessIdentityKey: Hashable, Sendable {
+    public let pid: Int32
+    public let startSeconds: UInt64
+    public let startMicroseconds: UInt64
+
+    public init(pid: Int32, startSeconds: UInt64, startMicroseconds: UInt64) {
+        self.pid = pid
+        self.startSeconds = startSeconds
+        self.startMicroseconds = startMicroseconds
+    }
+}
+
+public struct ProcessCPUTimeReading: Equatable, Sendable {
+    public let userTicks: UInt64
+    public let systemTicks: UInt64
+
+    public init(userTicks: UInt64, systemTicks: UInt64) {
+        self.userTicks = userTicks
+        self.systemTicks = systemTicks
+    }
+}
+
+public enum ProcessCPUMath {
+    public static let hostTimebase: (numer: UInt32, denom: UInt32) = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        if info.denom == 0 {
+            return (1, 1)
+        }
+        return (info.numer, info.denom)
+    }()
+
+    /// Computes per-process CPU utilization (%) from two Mach-tick CPU time
+    /// readings and monotonic elapsed nanoseconds. Uses Activity Monitor scale
+    /// (100% = one fully utilized logical core, capped at `maxLogicalCPUs * 100`).
+    public static func cpuPercent(
+        previous: ProcessCPUTimeReading,
+        current: ProcessCPUTimeReading,
+        elapsedNanoseconds: UInt64,
+        timebaseNumer: UInt32 = hostTimebase.numer,
+        timebaseDenom: UInt32 = hostTimebase.denom,
+        maxLogicalCPUs: Int? = nil
+    ) -> Double? {
+        guard elapsedNanoseconds > 0, timebaseDenom > 0 else { return nil }
+        guard current.userTicks >= previous.userTicks,
+              current.systemTicks >= previous.systemTicks else { return nil }
+        let deltaUser = current.userTicks - previous.userTicks
+        let deltaSystem = current.systemTicks - previous.systemTicks
+        let (deltaTicks, overflowed) = deltaUser.addingReportingOverflow(deltaSystem)
+        guard !overflowed else { return nil }
+        let cpuNanoseconds = Double(deltaTicks) * (Double(timebaseNumer) / Double(timebaseDenom))
+        let rawPercent = (cpuNanoseconds / Double(elapsedNanoseconds)) * 100.0
+        guard rawPercent.isFinite, rawPercent >= 0 else { return nil }
+        if let maxLogicalCPUs, maxLogicalCPUs > 0 {
+            return min(rawPercent, Double(maxLogicalCPUs) * 100.0)
+        }
+        return rawPercent
+    }
+}
+
 public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
     public let pid: Int32
     public let parentPID: Int32
@@ -113,6 +173,7 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
     public let executablePath: String?
     public let physicalFootprintBytes: Int64
     public let residentBytes: Int64
+    public let cpuPercent: Double?
     public let ownerUserID: UInt32
     public let startSeconds: UInt64
     public let startMicroseconds: UInt64
@@ -122,6 +183,14 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
 
     public var id: String {
         "\(pid):\(startSeconds):\(startMicroseconds)"
+    }
+
+    public var identityKey: ProcessIdentityKey {
+        ProcessIdentityKey(
+            pid: pid,
+            startSeconds: startSeconds,
+            startMicroseconds: startMicroseconds
+        )
     }
 
     public var canTerminate: Bool { protectionReason == nil }
@@ -134,6 +203,7 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
         executablePath: String?,
         physicalFootprintBytes: Int64,
         residentBytes: Int64,
+        cpuPercent: Double? = nil,
         ownerUserID: UInt32,
         startSeconds: UInt64,
         startMicroseconds: UInt64,
@@ -148,6 +218,7 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
         self.executablePath = executablePath
         self.physicalFootprintBytes = physicalFootprintBytes
         self.residentBytes = residentBytes
+        self.cpuPercent = cpuPercent
         self.ownerUserID = ownerUserID
         self.startSeconds = startSeconds
         self.startMicroseconds = startMicroseconds
@@ -167,6 +238,19 @@ public enum MemoryProcessTerminationResult: Equatable, Sendable {
 }
 
 public struct ProcessMemoryInspector: Sendable {
+    public struct ProcessSampleBaseline: Sendable {
+        public let capturedUptimeNanoseconds: UInt64
+        public let cpuTimes: [ProcessIdentityKey: ProcessCPUTimeReading]
+
+        public init(
+            capturedUptimeNanoseconds: UInt64,
+            cpuTimes: [ProcessIdentityKey: ProcessCPUTimeReading]
+        ) {
+            self.capturedUptimeNanoseconds = capturedUptimeNanoseconds
+            self.cpuTimes = cpuTimes
+        }
+    }
+
     private let currentUserID: UInt32
     private let currentProcessID: Int32
     private let protectedAncestorPIDs: Set<Int32>
@@ -182,7 +266,8 @@ public struct ProcessMemoryInspector: Sendable {
         guard limit > 0 else { return [] }
         let ranked = allProcessIDs().compactMap { pid -> (pid: Int32, info: proc_bsdinfo, memory: (physicalFootprint: Int64, resident: Int64))? in
             guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
-            return (pid, info, Self.memoryUsage(pid: pid))
+            let usage = Self.resourceUsage(pid: pid)
+            return (pid, info, (usage.physicalFootprint, usage.resident))
         }
         .sorted {
             if $0.memory.physicalFootprint == $1.memory.physicalFootprint {
@@ -191,8 +276,149 @@ public struct ProcessMemoryInspector: Sendable {
             return $0.memory.physicalFootprint > $1.memory.physicalFootprint
         }
         return ranked.prefix(limit).map { entry in
-            makeSnapshot(pid: entry.pid, info: entry.info, memory: entry.memory)
+            makeSnapshot(pid: entry.pid, info: entry.info, memory: entry.memory, cpuPercent: nil)
         }
+    }
+
+    public func captureCPUBaseline(
+        atUptimeNanoseconds uptimeNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds
+    ) -> ProcessSampleBaseline {
+        var cpuTimes: [ProcessIdentityKey: ProcessCPUTimeReading] = [:]
+        let pids = allProcessIDs()
+        cpuTimes.reserveCapacity(pids.count)
+        for pid in pids where pid > 0 {
+            guard let info = Self.bsdInfo(pid: pid) else { continue }
+            guard let reading = Self.cpuTimeOnly(pid: pid) else { continue }
+            let key = ProcessIdentityKey(
+                pid: pid,
+                startSeconds: info.pbi_start_tvsec,
+                startMicroseconds: info.pbi_start_tvusec
+            )
+            cpuTimes[key] = reading
+        }
+        return ProcessSampleBaseline(
+            capturedUptimeNanoseconds: uptimeNanoseconds,
+            cpuTimes: cpuTimes
+        )
+    }
+
+    /// Samples per-process memory footprint and live CPU% deltas natively via
+    /// `proc_pid_rusage` without spawning external `top`/`ps` commands.
+    public func sampleProcesses(
+        previousBaseline: ProcessSampleBaseline?,
+        topMemoryLimit: Int = 40,
+        topCPULimit: Int = 40,
+        logicalCPUCount: Int = ProcessInfo.processInfo.processorCount,
+        atUptimeNanoseconds nowNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds
+    ) -> (processes: [MemoryProcessSnapshot], nextBaseline: ProcessSampleBaseline) {
+        let elapsedNanoseconds: UInt64?
+        if let previousBaseline,
+           nowNanoseconds > previousBaseline.capturedUptimeNanoseconds,
+           nowNanoseconds - previousBaseline.capturedUptimeNanoseconds >= 50_000_000 {
+            elapsedNanoseconds = nowNanoseconds - previousBaseline.capturedUptimeNanoseconds
+        } else {
+            elapsedNanoseconds = nil
+        }
+
+        struct RawEntry {
+            let pid: Int32
+            let info: proc_bsdinfo
+            let identityKey: ProcessIdentityKey
+            let physicalFootprint: Int64
+            let resident: Int64
+            let cpuPercent: Double?
+        }
+
+        let pids = allProcessIDs()
+        var nextTimes: [ProcessIdentityKey: ProcessCPUTimeReading] = [:]
+        nextTimes.reserveCapacity(pids.count)
+        var rawEntries: [RawEntry] = []
+        rawEntries.reserveCapacity(pids.count)
+
+        for pid in pids where pid > 0 {
+            guard let info = Self.bsdInfo(pid: pid) else { continue }
+            let usage = Self.resourceUsage(pid: pid)
+            let key = ProcessIdentityKey(
+                pid: pid,
+                startSeconds: info.pbi_start_tvsec,
+                startMicroseconds: info.pbi_start_tvusec
+            )
+            var cpuPercent: Double?
+            if let currentCPU = usage.cpuTime {
+                nextTimes[key] = currentCPU
+                if let elapsedNanoseconds,
+                   let previousCPU = previousBaseline?.cpuTimes[key] {
+                    cpuPercent = ProcessCPUMath.cpuPercent(
+                        previous: previousCPU,
+                        current: currentCPU,
+                        elapsedNanoseconds: elapsedNanoseconds,
+                        maxLogicalCPUs: logicalCPUCount
+                    )
+                }
+            }
+            rawEntries.append(
+                RawEntry(
+                    pid: pid,
+                    info: info,
+                    identityKey: key,
+                    physicalFootprint: usage.physicalFootprint,
+                    resident: usage.resident,
+                    cpuPercent: cpuPercent
+                )
+            )
+        }
+
+        let nextBaseline = ProcessSampleBaseline(
+            capturedUptimeNanoseconds: nowNanoseconds,
+            cpuTimes: nextTimes
+        )
+
+        var selectedKeys = Set<ProcessIdentityKey>()
+        var selectedEntries: [RawEntry] = []
+
+        if topMemoryLimit > 0 {
+            let byMemory = rawEntries.sorted { lhs, rhs in
+                if lhs.physicalFootprint == rhs.physicalFootprint { return lhs.pid < rhs.pid }
+                return lhs.physicalFootprint > rhs.physicalFootprint
+            }
+            for entry in byMemory.prefix(topMemoryLimit) {
+                if selectedKeys.insert(entry.identityKey).inserted {
+                    selectedEntries.append(entry)
+                }
+            }
+        }
+
+        if topCPULimit > 0, elapsedNanoseconds != nil {
+            let byCPU = rawEntries.sorted { lhs, rhs in
+                let leftCPU = lhs.cpuPercent ?? -1
+                let rightCPU = rhs.cpuPercent ?? -1
+                if leftCPU == rightCPU {
+                    if lhs.physicalFootprint == rhs.physicalFootprint { return lhs.pid < rhs.pid }
+                    return lhs.physicalFootprint > rhs.physicalFootprint
+                }
+                return leftCPU > rightCPU
+            }
+            for entry in byCPU.prefix(topCPULimit) {
+                if selectedKeys.insert(entry.identityKey).inserted {
+                    selectedEntries.append(entry)
+                }
+            }
+        }
+
+        selectedEntries.sort { lhs, rhs in
+            if lhs.physicalFootprint == rhs.physicalFootprint { return lhs.pid < rhs.pid }
+            return lhs.physicalFootprint > rhs.physicalFootprint
+        }
+
+        let snapshots = selectedEntries.map { entry in
+            makeSnapshot(
+                pid: entry.pid,
+                info: entry.info,
+                memory: (entry.physicalFootprint, entry.resident),
+                cpuPercent: entry.cpuPercent
+            )
+        }
+        return (snapshots, nextBaseline)
     }
 
     public func processCount() -> Int? {
@@ -202,13 +428,20 @@ public struct ProcessMemoryInspector: Sendable {
 
     public func process(pid: Int32) -> MemoryProcessSnapshot? {
         guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
-        return makeSnapshot(pid: pid, info: info, memory: Self.memoryUsage(pid: pid))
+        let usage = Self.resourceUsage(pid: pid)
+        return makeSnapshot(
+            pid: pid,
+            info: info,
+            memory: (usage.physicalFootprint, usage.resident),
+            cpuPercent: nil
+        )
     }
 
     private func makeSnapshot(
         pid: Int32,
         info: proc_bsdinfo,
-        memory: (physicalFootprint: Int64, resident: Int64)
+        memory: (physicalFootprint: Int64, resident: Int64),
+        cpuPercent: Double?
     ) -> MemoryProcessSnapshot {
         let path = Self.executablePath(pid: pid)
         let processName = Self.processName(pid: pid, executablePath: path)
@@ -234,6 +467,7 @@ public struct ProcessMemoryInspector: Sendable {
             executablePath: path,
             physicalFootprintBytes: memory.physicalFootprint,
             residentBytes: memory.resident,
+            cpuPercent: cpuPercent,
             ownerUserID: UInt32(info.pbi_uid),
             startSeconds: info.pbi_start_tvsec,
             startMicroseconds: info.pbi_start_tvusec,
@@ -366,7 +600,34 @@ public struct ProcessMemoryInspector: Sendable {
         return info
     }
 
-    private static func memoryUsage(pid: Int32) -> (physicalFootprint: Int64, resident: Int64) {
+    private static func cpuTimeOnly(pid: Int32) -> ProcessCPUTimeReading? {
+        var usage = rusage_info_v4()
+        let usageResult = withUnsafeMutablePointer(to: &usage) { pointer in
+            pointer.withMemoryRebound(to: Optional<UnsafeMutableRawPointer>.self, capacity: 1) {
+                proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+            }
+        }
+        if usageResult == 0 {
+            return ProcessCPUTimeReading(
+                userTicks: usage.ri_user_time,
+                systemTicks: usage.ri_system_time
+            )
+        }
+        var taskInfo = proc_taskinfo()
+        let expectedTaskSize = Int32(MemoryLayout<proc_taskinfo>.size)
+        let taskResult = withUnsafeMutablePointer(to: &taskInfo) {
+            proc_pidinfo(pid, PROC_PIDTASKINFO, 0, $0, expectedTaskSize)
+        }
+        guard taskResult == expectedTaskSize else { return nil }
+        return ProcessCPUTimeReading(
+            userTicks: taskInfo.pti_total_user,
+            systemTicks: taskInfo.pti_total_system
+        )
+    }
+
+    private static func resourceUsage(
+        pid: Int32
+    ) -> (physicalFootprint: Int64, resident: Int64, cpuTime: ProcessCPUTimeReading?) {
         var usage = rusage_info_v4()
         let usageResult = withUnsafeMutablePointer(to: &usage) { pointer in
             pointer.withMemoryRebound(to: Optional<UnsafeMutableRawPointer>.self, capacity: 1) {
@@ -374,17 +635,41 @@ public struct ProcessMemoryInspector: Sendable {
             }
         }
 
+        if usageResult == 0 {
+            let rusageResident = clampedInt64(usage.ri_resident_size)
+            let reportedFootprint = clampedInt64(usage.ri_phys_footprint)
+            let cpuTime = ProcessCPUTimeReading(
+                userTicks: usage.ri_user_time,
+                systemTicks: usage.ri_system_time
+            )
+            if reportedFootprint > 0 || rusageResident > 0 {
+                return (
+                    reportedFootprint > 0 ? reportedFootprint : rusageResident,
+                    rusageResident,
+                    cpuTime
+                )
+            }
+            var taskInfo = proc_taskinfo()
+            let expectedTaskSize = Int32(MemoryLayout<proc_taskinfo>.size)
+            let taskResult = withUnsafeMutablePointer(to: &taskInfo) {
+                proc_pidinfo(pid, PROC_PIDTASKINFO, 0, $0, expectedTaskSize)
+            }
+            let taskResident = taskResult == expectedTaskSize ? clampedInt64(taskInfo.pti_resident_size) : 0
+            return (taskResident, taskResident, cpuTime)
+        }
+
         var taskInfo = proc_taskinfo()
         let expectedTaskSize = Int32(MemoryLayout<proc_taskinfo>.size)
         let taskResult = withUnsafeMutablePointer(to: &taskInfo) {
             proc_pidinfo(pid, PROC_PIDTASKINFO, 0, $0, expectedTaskSize)
         }
-
-        let rusageResident = usageResult == 0 ? clampedInt64(usage.ri_resident_size) : 0
-        let taskResident = taskResult == expectedTaskSize ? clampedInt64(taskInfo.pti_resident_size) : 0
-        let resident = taskResident > 0 ? taskResident : rusageResident
-        let reportedFootprint = usageResult == 0 ? clampedInt64(usage.ri_phys_footprint) : 0
-        return (reportedFootprint > 0 ? reportedFootprint : resident, resident)
+        guard taskResult == expectedTaskSize else { return (0, 0, nil) }
+        let taskResident = clampedInt64(taskInfo.pti_resident_size)
+        let cpuTime = ProcessCPUTimeReading(
+            userTicks: taskInfo.pti_total_user,
+            systemTicks: taskInfo.pti_total_system
+        )
+        return (taskResident, taskResident, cpuTime)
     }
 
     private static func executablePath(pid: Int32) -> String? {
@@ -567,5 +852,41 @@ public struct ProcessMemoryInspector: Sendable {
 
     private static func clampedInt64(_ value: UInt64) -> Int64 {
         value > UInt64(Int64.max) ? Int64.max : Int64(value)
+    }
+}
+
+/// On-demand stateful sampler that computes native `proc_pid_rusage` CPU% deltas
+/// while keeping zero timers or background threads alive when reset/idle.
+public actor ProcessAttributionSampler {
+    private let inspector: ProcessMemoryInspector
+    private var baseline: ProcessMemoryInspector.ProcessSampleBaseline?
+
+    public init(inspector: ProcessMemoryInspector = ProcessMemoryInspector()) {
+        self.inspector = inspector
+    }
+
+    public func reset() {
+        baseline = nil
+    }
+
+    public func sample(
+        topMemoryLimit: Int = 40,
+        topCPULimit: Int = 40,
+        warmupMilliseconds: UInt64 = 250
+    ) async -> [MemoryProcessSnapshot] {
+        if baseline == nil {
+            baseline = inspector.captureCPUBaseline()
+            if warmupMilliseconds > 0 {
+                try? await Task.sleep(nanoseconds: warmupMilliseconds * 1_000_000)
+            }
+            guard !Task.isCancelled else { return [] }
+        }
+        let result = inspector.sampleProcesses(
+            previousBaseline: baseline,
+            topMemoryLimit: topMemoryLimit,
+            topCPULimit: topCPULimit
+        )
+        baseline = result.nextBaseline
+        return result.processes
     }
 }

@@ -40,6 +40,117 @@ public struct CleanupScanner: Sendable {
         self.homeDirectory = homeDirectory.standardizedFileURL
     }
 
+    public func ruleRoots(includeApplicationCaches: Bool = true) -> [URL] {
+        Self.makeRules(
+            homeDirectory: homeDirectory,
+            includeApplicationCaches: includeApplicationCaches
+        ).map { $0.root.standardizedFileURL }
+    }
+
+    private static func makeRules(
+        homeDirectory: URL,
+        includeApplicationCaches: Bool
+    ) -> [Rule] {
+        var rules = [
+            Rule(
+                name: "Xcode DerivedData",
+                root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 7,
+                allowedExtensions: nil,
+                recommended: true,
+                detail: "Xcode 会在需要时重新生成",
+                maximumChildren: 250
+            ),
+            Rule(
+                name: "Homebrew 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 7,
+                allowedExtensions: nil,
+                recommended: true,
+                detail: "Homebrew 下载缓存，可重新获取",
+                maximumChildren: 250
+            ),
+            Rule(
+                name: "npm 缓存",
+                root: homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: Self.npmCacheDetail,
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "pip 缓存",
+                root: homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "pip 下载缓存，清理后可能重新下载",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Playwright 浏览器缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/ms-playwright", isDirectory: true),
+                kind: .developer,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Playwright 下载的测试浏览器副本；活跃浏览器会被占用预检保护，后续需要时可重新下载",
+                maximumChildren: 100
+            ),
+            Rule(
+                name: "Cargo 下载缓存",
+                root: homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "Rust Cargo 下载的 crate 压缩包缓存，不含项目源码；后续构建需要时会重新下载",
+                maximumChildren: 150
+            ),
+            Rule(
+                name: "CocoaPods 缓存",
+                root: homeDirectory.appendingPathComponent("Library/Caches/CocoaPods", isDirectory: true),
+                kind: .packageManager,
+                minimumAgeDays: 14,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "CocoaPods 下载缓存，清理后首次安装依赖可能重新下载",
+                maximumChildren: 150
+            ),
+            Rule(
+                name: "应用日志",
+                root: homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
+                kind: .logs,
+                minimumAgeDays: 30,
+                allowedExtensions: nil,
+                recommended: false,
+                detail: "应用或服务日志 · 用于运行记录与故障排查",
+                maximumChildren: 250
+            )
+        ]
+
+        if includeApplicationCaches {
+            rules.append(
+                Rule(
+                    name: "应用缓存",
+                    root: homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true),
+                    kind: .appCache,
+                    minimumAgeDays: 30,
+                    allowedExtensions: nil,
+                    recommended: false,
+                    detail: "应用缓存；运行中的 App 可能立即重建",
+                    maximumChildren: 350
+                )
+            )
+        }
+        return rules
+    }
+
     public func scan(includeApplicationCaches: Bool = false) async -> [CleanupCandidate] {
         await scanWithEvidence(includeApplicationCaches: includeApplicationCaches).candidates
     }
@@ -51,103 +162,10 @@ public struct CleanupScanner: Sendable {
         let worker = Task.detached(priority: .userInitiated) {
             let now = Date()
             let day: TimeInterval = 86_400
-            var rules = [
-                Rule(
-                    name: "Xcode DerivedData",
-                    root: homeDirectory.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true),
-                    kind: .developer,
-                    minimumAgeDays: 7,
-                    allowedExtensions: nil,
-                    recommended: true,
-                    detail: "Xcode 会在需要时重新生成",
-                    maximumChildren: 250
-                ),
-                Rule(
-                    name: "Homebrew 缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/Homebrew", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 7,
-                    allowedExtensions: nil,
-                    recommended: true,
-                    detail: "Homebrew 下载缓存，可重新获取",
-                    maximumChildren: 250
-                ),
-                Rule(
-                    name: "npm 缓存",
-                    root: homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: Self.npmCacheDetail,
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "pip 缓存",
-                    root: homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "pip 下载缓存，清理后可能重新下载",
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "Playwright 浏览器缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/ms-playwright", isDirectory: true),
-                    kind: .developer,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "Playwright 下载的测试浏览器副本；活跃浏览器会被占用预检保护，后续需要时可重新下载",
-                    maximumChildren: 100
-                ),
-                Rule(
-                    name: "Cargo 下载缓存",
-                    root: homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "Rust Cargo 下载的 crate 压缩包缓存，不含项目源码；后续构建需要时会重新下载",
-                    maximumChildren: 150
-                ),
-                Rule(
-                    name: "CocoaPods 缓存",
-                    root: homeDirectory.appendingPathComponent("Library/Caches/CocoaPods", isDirectory: true),
-                    kind: .packageManager,
-                    minimumAgeDays: 14,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "CocoaPods 下载缓存，清理后首次安装依赖可能重新下载",
-                    maximumChildren: 150
-                ),
-                Rule(
-                    name: "应用日志",
-                    root: homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true),
-                    kind: .logs,
-                    minimumAgeDays: 30,
-                    allowedExtensions: nil,
-                    recommended: false,
-                    detail: "应用或服务日志 · 用于运行记录与故障排查",
-                    maximumChildren: 250
-                )
-            ]
-
-            if includeApplicationCaches {
-                rules.append(
-                    Rule(
-                        name: "应用缓存",
-                        root: homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true),
-                        kind: .appCache,
-                        minimumAgeDays: 30,
-                        allowedExtensions: nil,
-                        recommended: false,
-                        detail: "应用缓存；运行中的 App 可能立即重建",
-                        maximumChildren: 350
-                    )
-                )
-            }
+            let rules = Self.makeRules(
+                homeDirectory: homeDirectory,
+                includeApplicationCaches: includeApplicationCaches
+            )
 
             var candidates: [CleanupCandidate] = []
             let roots = rules.map {

@@ -33,6 +33,159 @@ public enum ScreenshotNameClassifier {
     }
 }
 
+public enum FilePreviewEligibility: Equatable, Sendable {
+    case allowed(URL)
+    case skippedCloudPlaceholder
+    case skippedSymbolicLink
+    case skippedDirectory
+    case skippedMissing
+    case skippedUnreadable
+
+    public var allowedURL: URL? {
+        if case .allowed(let url) = self { return url }
+        return nil
+    }
+}
+
+/// Fail-closed pre-flight guard for Quick Look previews and thumbnails.
+/// Rejects non-downloaded iCloud ubiquitous placeholders, `.icloud` stubs,
+/// APFS dataless files (`SF_DATALESS`), symlinks, and directories BEFORE
+/// any Quick Look or thumbnail API touches the file, preventing hidden
+/// network downloads or sandbox escapes.
+public enum FilePreviewSafetyPolicy {
+    /// BSD/APFS `SF_DATALESS` inode flag (`<sys/stat.h>`).
+    private static let apfsDatalessFlag: UInt32 = 0x4000_0000
+
+    public struct ResourceProbe: Equatable, Sendable {
+        public let exists: Bool
+        public let isSymbolicLink: Bool
+        public let isRegularFile: Bool
+        public let isDirectory: Bool
+        public let isPackage: Bool
+        public let isUbiquitousItem: Bool
+        public let ubiquitousDownloadingStatus: URLUbiquitousItemDownloadingStatus?
+        public let hasLocalDataOnDisk: Bool
+
+        public init(
+            exists: Bool = true,
+            isSymbolicLink: Bool = false,
+            isRegularFile: Bool = true,
+            isDirectory: Bool = false,
+            isPackage: Bool = false,
+            isUbiquitousItem: Bool = false,
+            ubiquitousDownloadingStatus: URLUbiquitousItemDownloadingStatus? = nil,
+            hasLocalDataOnDisk: Bool = true
+        ) {
+            self.exists = exists
+            self.isSymbolicLink = isSymbolicLink
+            self.isRegularFile = isRegularFile
+            self.isDirectory = isDirectory
+            self.isPackage = isPackage
+            self.isUbiquitousItem = isUbiquitousItem
+            self.ubiquitousDownloadingStatus = ubiquitousDownloadingStatus
+            self.hasLocalDataOnDisk = hasLocalDataOnDisk
+        }
+    }
+
+    public static func isCloudPlaceholderFilename(_ filename: String) -> Bool {
+        let lowered = filename.lowercased()
+        return lowered.hasPrefix(".") && lowered.hasSuffix(".icloud")
+    }
+
+    public static func isCloudPlaceholder(
+        filename: String,
+        isUbiquitousItem: Bool,
+        downloadingStatus: URLUbiquitousItemDownloadingStatus?,
+        hasLocalDataOnDisk: Bool = true
+    ) -> Bool {
+        if isCloudPlaceholderFilename(filename) { return true }
+        if !hasLocalDataOnDisk { return true }
+        if isUbiquitousItem, downloadingStatus != .current { return true }
+        return false
+    }
+
+    public static func evaluate(
+        url: URL,
+        probe: ResourceProbe
+    ) -> FilePreviewEligibility {
+        let filename = url.lastPathComponent
+        if isCloudPlaceholderFilename(filename) {
+            return .skippedCloudPlaceholder
+        }
+        guard probe.exists else { return .skippedMissing }
+        if probe.isSymbolicLink { return .skippedSymbolicLink }
+        if isCloudPlaceholder(
+            filename: filename,
+            isUbiquitousItem: probe.isUbiquitousItem,
+            downloadingStatus: probe.ubiquitousDownloadingStatus,
+            hasLocalDataOnDisk: probe.hasLocalDataOnDisk
+        ) {
+            return .skippedCloudPlaceholder
+        }
+        if probe.isDirectory || probe.isPackage || !probe.isRegularFile {
+            return .skippedDirectory
+        }
+        return .allowed(url.standardizedFileURL)
+    }
+
+    public static func evaluate(url: URL) -> FilePreviewEligibility {
+        let standardized = url.standardizedFileURL
+        if isCloudPlaceholderFilename(standardized.lastPathComponent) {
+            return .skippedCloudPlaceholder
+        }
+
+        var fileStat = stat()
+        let statResult = standardized.path.withCString { Darwin.lstat($0, &fileStat) }
+        guard statResult == 0 else {
+            return errno == ENOENT ? .skippedMissing : .skippedUnreadable
+        }
+
+        let fileType = fileStat.st_mode & S_IFMT
+        if fileType == S_IFLNK {
+            return .skippedSymbolicLink
+        }
+        let hasLocalDataOnDisk = (fileStat.st_flags & apfsDatalessFlag) == 0
+        if !hasLocalDataOnDisk {
+            return .skippedCloudPlaceholder
+        }
+
+        let keys: Set<URLResourceKey> = [
+            .isSymbolicLinkKey,
+            .isRegularFileKey,
+            .isDirectoryKey,
+            .isPackageKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey
+        ]
+        guard let values = try? standardized.resourceValues(forKeys: keys) else {
+            return .skippedUnreadable
+        }
+
+        let probe = ResourceProbe(
+            exists: true,
+            isSymbolicLink: values.isSymbolicLink == true,
+            isRegularFile: fileType == S_IFREG && values.isRegularFile != false,
+            isDirectory: fileType == S_IFDIR || values.isDirectory == true,
+            isPackage: values.isPackage == true,
+            isUbiquitousItem: values.isUbiquitousItem == true,
+            ubiquitousDownloadingStatus: values.ubiquitousItemDownloadingStatus,
+            hasLocalDataOnDisk: hasLocalDataOnDisk
+        )
+        return evaluate(url: standardized, probe: probe)
+    }
+
+    /// Returns true only for images, videos, and PDFs where a lazy Quick Look
+    /// thumbnail adds concrete visual triage value.
+    public static func supportsRichThumbnail(for url: URL) -> Bool {
+        guard !isCloudPlaceholderFilename(url.lastPathComponent) else { return false }
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
+        return type.conforms(to: .image)
+            || type.conforms(to: .movie)
+            || type.conforms(to: .pdf)
+    }
+}
+
 public struct DownloadMediaScanConfiguration: Sendable {
     public let maximumDepth: Int
     public let maximumFiles: Int
@@ -853,8 +1006,15 @@ public struct DownloadMediaScanner: Sendable {
                             continue
                         }
 
-                        if values.isUbiquitousItem == true,
-                           values.ubiquitousItemDownloadingStatus != .current {
+                        var fileStat = stat()
+                        let hasLocalData = url.path.withCString { Darwin.lstat($0, &fileStat) } == 0
+                            && (fileStat.st_flags & 0x4000_0000) == 0
+                        if FilePreviewSafetyPolicy.isCloudPlaceholder(
+                            filename: url.lastPathComponent,
+                            isUbiquitousItem: values.isUbiquitousItem == true,
+                            downloadingStatus: values.ubiquitousItemDownloadingStatus,
+                            hasLocalDataOnDisk: hasLocalData
+                        ) {
                             skippedCloudItems += 1
                             recordIssue(url, .cloudPlaceholder)
                             continue

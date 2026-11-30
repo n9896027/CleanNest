@@ -10,6 +10,8 @@ struct CleanupView: View {
     @State private var showingScanDiagnostics = false
     @State private var showingExecutionLedger = false
     @State private var detailCandidate: CleanupCandidate?
+    @State private var focusedPreviewCandidate: CleanupCandidate?
+    @State private var previewOwnerID = UUID()
 
     private var isFilteringCandidates: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -272,7 +274,23 @@ struct CleanupView: View {
                                         kind: kind,
                                         candidates: items,
                                         isFiltering: isFilteringCandidates,
-                                        onShowCandidateDetails: { detailCandidate = $0 }
+                                        onShowCandidateDetails: { detailCandidate = $0 },
+                                        onFocusCandidate: { focusedPreviewCandidate = $0 },
+                                        onQuickLookCandidate: { candidate in
+                                            focusedPreviewCandidate = candidate
+                                            QuickLookPreviewController.shared.togglePreview(
+                                                url: candidate.url,
+                                                title: candidate.name,
+                                                ownerID: previewOwnerID
+                                            )
+                                        },
+                                        onQuickLookURL: { url, title in
+                                            QuickLookPreviewController.shared.togglePreview(
+                                                url: url,
+                                                title: title,
+                                                ownerID: previewOwnerID
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -391,6 +409,14 @@ struct CleanupView: View {
         }
         .sheet(item: $detailCandidate) { candidate in
             CleanupCandidateDetailView(candidate: candidate)
+        }
+        .quickLookSpaceHandler(
+            url: focusedPreviewCandidate?.url,
+            title: focusedPreviewCandidate?.name,
+            isEnabled: detailCandidate == nil
+        )
+        .onDisappear {
+            QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
         }
     }
 
@@ -968,6 +994,9 @@ private struct CleanupGroup: View {
     let candidates: [CleanupCandidate]
     let isFiltering: Bool
     let onShowCandidateDetails: (CleanupCandidate) -> Void
+    let onFocusCandidate: (CleanupCandidate) -> Void
+    let onQuickLookCandidate: (CleanupCandidate) -> Void
+    let onQuickLookURL: (URL, String) -> Void
     @State private var isExpanded: Bool
     @State private var pageIndex: Int
     @State private var confirmingGroupSelection = false
@@ -1020,12 +1049,18 @@ private struct CleanupGroup: View {
         kind: CleanupKind,
         candidates: [CleanupCandidate],
         isFiltering: Bool = false,
-        onShowCandidateDetails: @escaping (CleanupCandidate) -> Void
+        onShowCandidateDetails: @escaping (CleanupCandidate) -> Void,
+        onFocusCandidate: @escaping (CleanupCandidate) -> Void,
+        onQuickLookCandidate: @escaping (CleanupCandidate) -> Void,
+        onQuickLookURL: @escaping (URL, String) -> Void
     ) {
         self.kind = kind
         self.candidates = candidates
         self.isFiltering = isFiltering
         self.onShowCandidateDetails = onShowCandidateDetails
+        self.onFocusCandidate = onFocusCandidate
+        self.onQuickLookCandidate = onQuickLookCandidate
+        self.onQuickLookURL = onQuickLookURL
         _isExpanded = State(initialValue: candidates.count <= Self.autoExpandLimit)
         _pageIndex = State(initialValue: 0)
     }
@@ -1136,7 +1171,10 @@ private struct CleanupGroup: View {
                         ForEach(visibleCandidates) { candidate in
                             CleanupRow(
                                 candidate: candidate,
-                                onShowDetails: { onShowCandidateDetails(candidate) }
+                                onShowDetails: { onShowCandidateDetails(candidate) },
+                                onFocus: { onFocusCandidate(candidate) },
+                                onQuickLook: { onQuickLookCandidate(candidate) },
+                                onQuickLookURL: onQuickLookURL
                             )
                             if candidate.id != visibleCandidates.last?.id {
                                 Divider().padding(.leading, 38)
@@ -1226,6 +1264,17 @@ private struct CleanupRow: View {
     @EnvironmentObject private var store: AppStore
     let candidate: CleanupCandidate
     let onShowDetails: () -> Void
+    let onFocus: () -> Void
+    let onQuickLook: () -> Void
+    let onQuickLookURL: (URL, String) -> Void
+
+    private var showsRichThumbnail: Bool {
+        FilePreviewSafetyPolicy.supportsRichThumbnail(for: candidate.url)
+    }
+
+    private var offersQuickLookButton: Bool {
+        candidate.kind.isPersonalFile || candidate.kind == .logs || showsRichThumbnail
+    }
 
     private var isSelected: Binding<Bool> {
         Binding(
@@ -1254,6 +1303,21 @@ private struct CleanupRow: View {
                 .labelsHidden()
                 .toggleStyle(.checkbox)
                 .accessibilityLabel(CNL10n.format("选择 %@", candidate.name))
+
+            if showsRichThumbnail {
+                Button(action: onQuickLook) {
+                    LazyFileThumbnailView(
+                        url: candidate.url,
+                        fallbackSymbol: candidate.kind.symbolName,
+                        tint: CNTheme.accent,
+                        size: 36,
+                        cornerRadius: 7
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
+                .help(CNL10n.string("快速查看（空格）"))
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
@@ -1347,12 +1411,22 @@ private struct CleanupRow: View {
                     .controlSize(.small)
             }
 
+            if offersQuickLookButton {
+                Button(action: onQuickLook) {
+                    Image(systemName: "eye")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(CNL10n.string("快速查看"))
+                .help(CNL10n.string("快速查看（空格）"))
+            }
+
             Button {
                 store.revealInFinder(candidate.url)
             } label: {
                 Image(systemName: "folder")
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(CNL10n.string("在 Finder 中显示"))
             .help("在 Finder 中显示")
 
             Menu {
@@ -1362,12 +1436,27 @@ private struct CleanupRow: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .accessibilityLabel(CNL10n.string("查看或管理清理习惯"))
             .help("查看或管理清理习惯")
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
-        .onTapGesture { store.toggleCleanup(candidate) }
+        .onHover { hovering in
+            if hovering { onFocus() }
+        }
+        .onTapGesture {
+            onFocus()
+            store.toggleCleanup(candidate)
+        }
         .contextMenu {
+            if offersQuickLookButton {
+                Button("快速查看", action: onQuickLook)
+            }
+            if let duplicate = candidate.duplicateEvidence {
+                Button("快速查看保留副本") {
+                    onQuickLookURL(duplicate.retainedURL, duplicate.retainedURL.lastPathComponent)
+                }
+            }
             Button("查看详情", action: onShowDetails)
             Divider()
             Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
@@ -1478,6 +1567,12 @@ private struct CleanupCandidateDetailView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let candidate: CleanupCandidate
+    @State private var previewOwnerID = UUID()
+    @State private var canQuickLook = false
+
+    private var showsRichThumbnail: Bool {
+        FilePreviewSafetyPolicy.supportsRichThumbnail(for: candidate.url)
+    }
 
     private var isSelected: Binding<Bool> {
         Binding(
@@ -1497,7 +1592,28 @@ private struct CleanupCandidateDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 12) {
-                        CNIconTile(symbol: candidate.kind.symbolName, tint: CNTheme.accent, size: 40)
+                        if showsRichThumbnail {
+                            Button {
+                                QuickLookPreviewController.shared.togglePreview(
+                                    url: candidate.url,
+                                    title: candidate.name,
+                                    ownerID: previewOwnerID
+                                )
+                            } label: {
+                                LazyFileThumbnailView(
+                                    url: candidate.url,
+                                    fallbackSymbol: candidate.kind.symbolName,
+                                    tint: CNTheme.accent,
+                                    size: 52,
+                                    cornerRadius: 10
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
+                            .help(CNL10n.string("快速查看（空格）"))
+                        } else {
+                            CNIconTile(symbol: candidate.kind.symbolName, tint: CNTheme.accent, size: 40)
+                        }
                         VStack(alignment: .leading, spacing: 5) {
                             Text(candidate.name)
                                 .font(.title2.weight(.semibold))
@@ -1544,15 +1660,27 @@ private struct CleanupCandidateDetailView: View {
                             symbol: "info.circle"
                         )
                         if let duplicate = candidate.duplicateEvidence {
-                            detailSection(
-                                title: "重复文件保留证明",
-                                text: CNL10n.format(
-                                    "已通过本机 SHA-256 核验与 %@ 字节完全一致（本组共 %d 份）。清理前将再次复核保留副本存在且未改动。",
-                                    CleanNestDisplayPath.abbreviatingCurrentHome(duplicate.retainedURL.path),
-                                    duplicate.groupFileCount
-                                ),
-                                symbol: "checkmark.shield"
-                            )
+                            VStack(alignment: .leading, spacing: 8) {
+                                detailSection(
+                                    title: "重复文件保留证明",
+                                    text: CNL10n.format(
+                                        "已通过本机 SHA-256 核验与 %@ 字节完全一致（本组共 %d 份）。清理前将再次复核保留副本存在且未改动。",
+                                        CleanNestDisplayPath.abbreviatingCurrentHome(duplicate.retainedURL.path),
+                                        duplicate.groupFileCount
+                                    ),
+                                    symbol: "checkmark.shield"
+                                )
+                                Button {
+                                    QuickLookPreviewController.shared.togglePreview(
+                                        url: duplicate.retainedURL,
+                                        title: duplicate.retainedURL.lastPathComponent,
+                                        ownerID: previewOwnerID
+                                    )
+                                } label: {
+                                    Label("快速查看保留副本", systemImage: "eye")
+                                }
+                                .controlSize(.small)
+                            }
                         }
                         detailSection(
                             title: "如何恢复？",
@@ -1570,6 +1698,18 @@ private struct CleanupCandidateDetailView: View {
                 Toggle("选择此项目", isOn: isSelected)
                     .toggleStyle(.checkbox)
                 Spacer()
+                if canQuickLook {
+                    Button {
+                        QuickLookPreviewController.shared.togglePreview(
+                            url: candidate.url,
+                            title: candidate.name,
+                            ownerID: previewOwnerID
+                        )
+                    } label: {
+                        Label("快速查看", systemImage: "eye")
+                    }
+                    .help(CNL10n.string("快速查看（空格）"))
+                }
                 Button("在 Finder 中显示") {
                     store.revealInFinder(candidate.url)
                 }
@@ -1580,6 +1720,19 @@ private struct CleanupCandidateDetailView: View {
             .padding(16)
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 600, idealHeight: 660)
+        .task(id: candidate.url) {
+            let url = candidate.url
+            canQuickLook = await Task.detached(priority: .utility) {
+                FilePreviewSafetyPolicy.evaluate(url: url).allowedURL != nil
+            }.value
+        }
+        .quickLookSpaceHandler(
+            url: canQuickLook ? candidate.url : nil,
+            title: candidate.name
+        )
+        .onDisappear {
+            QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
+        }
     }
 
     private func detailSection(title: String, text: String, symbol: String) -> some View {

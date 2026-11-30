@@ -174,7 +174,7 @@ extension AppStore {
             } catch {
                 return
             }
-            guard let self, self.selection != .status else { return }
+            guard let self, self.selection != .status, !self.isMenuBarPopoverVisible else { return }
             self.memoryProcesses.removeAll(keepingCapacity: false)
             self.memoryAnalysis = nil
             self.metricHistory.removeAll(keepingCapacity: false)
@@ -185,6 +185,9 @@ extension AppStore {
     }
 
     func systemWillSleep() {
+        isMenuBarPopoverVisible = false
+        isSystemStatusProcessTabVisible = false
+        syncLiveProcessSampling()
         systemDataState.cancel()
         automaticAppUpdateCheckTask?.cancel()
         automaticAppUpdateCheckTask = nil
@@ -321,6 +324,13 @@ extension AppStore {
     }
 
     func shutdownForTermination() {
+        QuickLookPreviewController.shared.dismiss()
+        FileThumbnailCache.shared.invalidate()
+        isMenuBarPopoverVisible = false
+        isSystemStatusProcessTabVisible = false
+        liveProcessSamplingID = UUID()
+        liveProcessSamplingTask?.cancel()
+        liveProcessSamplingTask = nil
         systemDataState.cancel()
         metricsSamplingTask?.cancel()
         metricsSamplingTask = nil

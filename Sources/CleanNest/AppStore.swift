@@ -21,10 +21,20 @@ final class AppStore: ObservableObject {
     @Published var memoryAnalysis: MemoryAnalysis?
     @Published var memoryProcesses: [MemoryProcessSnapshot] = [] {
         didSet {
-            memoryApplicationGroups = MemoryApplicationGrouper.groups(memoryProcesses)
+            let memorySorted = MemoryApplicationGrouper.groups(memoryProcesses, sortedBy: .memory)
+            let cpuSorted = MemoryApplicationGrouper.groups(memoryProcesses, sortedBy: .cpu)
+            memoryApplicationGroups = memorySorted
+            topMemoryApplicationGroups = Array(memorySorted.prefix(5))
+            let withCPU = cpuSorted.filter { $0.cpuPercent != nil }
+            topCPUApplicationGroups = Array(withCPU.prefix(5))
         }
     }
     var memoryApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var topCPUApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var topMemoryApplicationGroups: [MemoryApplicationGroup] = []
+    @Published var requestedSystemStatusSection: String?
+    @Published var requestedProcessSortMode: ProcessSortMode?
+    @Published var requestedHighlightedProcessGroupID: String?
     @Published var terminatingMemoryProcessID: String?
     @Published var forceTerminationProcessID: String?
     @Published var memoryProcessMessage: String?
@@ -323,6 +333,7 @@ final class AppStore: ObservableObject {
     let agentDependencyGraphBuilder = AgentDependencyGraphBuilder()
     let nativeDeveloperStorageInspector = NativeDeveloperStorageInspector()
     let processMemoryInspector = ProcessMemoryInspector()
+    let processAttributionSampler = ProcessAttributionSampler()
     let metricsStore = MetricsStore()
     /// Retention pruning runs a full indexed DELETE; once a day is enough.
     var lastMetricsPruneDate: Date?
@@ -353,6 +364,10 @@ final class AppStore: ObservableObject {
     var metricsSamplingTask: Task<Void, Never>?
     var nativeMonitorTask: Task<Void, Never>?
     var nativeMonitorSamplingID = UUID()
+    var isMenuBarPopoverVisible = false
+    var isSystemStatusProcessTabVisible = false
+    var liveProcessSamplingTask: Task<Void, Never>?
+    var liveProcessSamplingID = UUID()
     var activeCleanupScanTask: Task<Void, Never>?
     var activeDiskScanTask: Task<Void, Never>?
     var appUpdateCheckID = UUID()
@@ -570,9 +585,9 @@ final class AppStore: ObservableObject {
         if let diskPrivacyBlockMessage { return diskPrivacyBlockMessage }
         guard currentDiskTraversalIsBlocked else { return nil }
         if fullDiskAccessProbeIsRunning {
-            return "正在由 CleanNest 自身做一次轻量访问测试；完成前不会启动任何外部引擎或递归扫描。"
+            return "正在由 CleanNest 自身做一次轻量访问测试；完成前不会启动递归扫描。"
         }
-        return "这个位置会遍历受 macOS 保护的应用数据。访问测试未通过前，CleanNest 不会启动任何外部引擎或递归扫描。"
+        return "这个位置会遍历受 macOS 保护的应用数据。访问测试未通过前，CleanNest 不会启动递归扫描。"
     }
 
     var diskPrivacyNoticeWasBlocked: Bool {

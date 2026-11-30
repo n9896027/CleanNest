@@ -45,6 +45,15 @@ public enum CleanNestFormatting {
         return String(format: "%.0f%%", value)
     }
 
+    public static func cpuPercent(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let clamped = max(0, value)
+        if clamped >= 100 {
+            return String(format: "%.0f%%", clamped)
+        }
+        return String(format: "%.1f%%", clamped)
+    }
+
     public static func age(from date: Date?, relativeTo now: Date = Date()) -> String {
         guard let date else { return "时间未知" }
         let interval = max(0, now.timeIntervalSince(date))
@@ -53,6 +62,31 @@ public enum CleanNestFormatting {
         if days < 30 { return "\(days) 天前" }
         if days < 365 { return "\(days / 30) 个月前" }
         return "\(days / 365) 年前"
+    }
+
+    /// Formats a past timestamp using locale-aware past-tense phrasing
+    /// (e.g. "11小时前", "11 hours ago") instead of duration-only Text(.relative).
+    public static func relativePastTime(
+        from date: Date,
+        relativeTo now: Date = Date(),
+        locale: Locale = .current
+    ) -> String {
+        let elapsed = max(1, now.timeIntervalSince(date))
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .numeric
+        return formatter.localizedString(fromTimeInterval: -elapsed)
+    }
+
+    /// Trims trailing Chinese/ASCII sentence terminators so composed
+    /// accessibility strings never emit doubled punctuation ("。。" / "..").
+    public static func strippingTrailingSentencePunctuation(_ text: String) -> String {
+        var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let last = value.last, last == "。" || last == "." || last == "；" || last == ";" {
+            value.removeLast()
+        }
+        return value
     }
 }
 

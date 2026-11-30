@@ -493,7 +493,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 390, height: 500)
+        popover.contentSize = NSSize(width: 400, height: 560)
 
         store.$menuBarConfiguration
             .receive(on: RunLoop.main)
@@ -781,6 +781,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         for metric in Array(statusItems.keys) { removeStatusItem(metric) }
         lastTextRenderKeys.removeAll(keepingCapacity: true)
         popover.performClose(nil)
+        store?.setMenuBarPopoverVisible(false)
     }
 
     func togglePopover() {
@@ -813,12 +814,23 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
 
     private func showPopover(metric: MenuBarMetric, relativeTo sender: NSStatusBarButton) {
         guard let store else { return }
+        store.setMenuBarPopoverVisible(true)
         popover.contentViewController = NSHostingController(
-            rootView: MenuBarMonitorPopover(focusedMetric: metric)
-                .environmentObject(store)
+            rootView: MenuBarMonitorPopover(
+                focusedMetric: metric,
+                onClosePopover: { [weak self] in
+                    self?.popover.performClose(nil)
+                }
+            )
+            .environmentObject(store)
         )
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        store?.setMenuBarPopoverVisible(false)
+        popover.contentViewController = nil
     }
 
     private func publishVisibilityDiagnostic(
@@ -988,6 +1000,7 @@ private struct MenuBarMonitorPopover: View {
     @State private var liveSample: NativeMonitorSample? = nil
     @State private var showingOtherMetrics = false
     let focusedMetric: MenuBarMetric
+    let onClosePopover: () -> Void
 
     private var enabledMetrics: [MenuBarMetric] {
         store.menuBarConfiguration.metrics
@@ -1038,6 +1051,8 @@ private struct MenuBarMonitorPopover: View {
                             ForEach(enabledMetrics, id: \.self) { metric in
                                 metricRow(metric, sample: sample)
                             }
+                            Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                            topApplicationsSection
                             if !hiddenMetrics.isEmpty {
                                 Divider().padding(.vertical, 6).padding(.horizontal, 8)
                                 Button {
@@ -1083,6 +1098,7 @@ private struct MenuBarMonitorPopover: View {
 
                 HStack(spacing: 8) {
                     Button {
+                        onClosePopover()
                         store.showMainWindow(selection: .status)
                     } label: {
                         Label("打开系统状态", systemImage: "waveform.path.ecg")
@@ -1090,6 +1106,7 @@ private struct MenuBarMonitorPopover: View {
                     .buttonStyle(.borderedProminent)
                     Spacer()
                     Button {
+                        onClosePopover()
                         store.openSettings(.menuBar)
                         store.showMainWindow(selection: .settings)
                     } label: {
@@ -1100,8 +1117,172 @@ private struct MenuBarMonitorPopover: View {
                 .padding(14)
             }
         }
-        .frame(width: 390, height: 500)
+        .frame(width: 400, height: 560)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
+    }
+
+    private var topApplicationsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CNTheme.accent)
+                Text("实时应用占用")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text("只读")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.10), in: Capsule())
+            }
+            .padding(.horizontal, 6)
+
+            if store.topCPUApplicationGroups.isEmpty && store.topMemoryApplicationGroups.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.mini)
+                    Text("正在采样进程 CPU 与内存…")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            } else {
+                if !store.topCPUApplicationGroups.isEmpty {
+                    topApplicationListCard(
+                        title: "CPU 占用前 5",
+                        symbol: "cpu",
+                        tint: CNTheme.accent,
+                        groups: store.topCPUApplicationGroups,
+                        sortMode: .cpu
+                    )
+                }
+                if !store.topMemoryApplicationGroups.isEmpty {
+                    topApplicationListCard(
+                        title: "内存占用前 5",
+                        symbol: "memorychip",
+                        tint: CNTheme.violet,
+                        groups: store.topMemoryApplicationGroups,
+                        sortMode: .memory
+                    )
+                }
+            }
+
+            Text("点击应用前往系统状态查看详情与安全退出；菜单栏不直接结束进程。")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func topApplicationListCard(
+        title: String,
+        symbol: String,
+        tint: Color,
+        groups: [MemoryApplicationGroup],
+        sortMode: ProcessSortMode
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(CNL10n.string(title))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 6)
+
+            VStack(spacing: 1) {
+                ForEach(groups) { group in
+                    topApplicationRow(group: group, sortMode: sortMode, tint: tint)
+                }
+            }
+            .padding(.bottom, 4)
+        }
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(tint.opacity(0.14), lineWidth: 0.6)
+        )
+    }
+
+    private func topApplicationRow(
+        group: MemoryApplicationGroup,
+        sortMode: ProcessSortMode,
+        tint: Color
+    ) -> some View {
+        let footprint = group.physicalFootprintBytes > 0
+            ? group.physicalFootprintBytes
+            : group.residentBytes
+        let metricValue = sortMode == .cpu
+            ? CleanNestFormatting.cpuPercent(group.cpuPercent)
+            : CleanNestFormatting.memoryBytes(footprint)
+
+        return Button {
+            onClosePopover()
+            store.openSystemStatusProcesses(sortMode: sortMode, highlightGroupID: group.id)
+        } label: {
+            HStack(spacing: 8) {
+                popoverAppIcon(for: group)
+                Text(group.displayName)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if group.processes.count > 1 {
+                    Text("\(group.processes.count)")
+                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+                Spacer(minLength: 6)
+                Text(metricValue)
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(sortMode == .cpu ? tint : .primary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            CNL10n.format("%@，%@，%d 个进程", group.displayName, metricValue, group.processes.count)
+        )
+        .accessibilityHint("打开系统状态查看进程与安全退出选项")
+    }
+
+    @ViewBuilder
+    private func popoverAppIcon(for group: MemoryApplicationGroup) -> some View {
+        if let bundlePath = group.applicationBundlePath,
+           FileManager.default.fileExists(atPath: bundlePath) {
+            Image(nsImage: ApplicationIconCache.icon(forPath: bundlePath))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 18, height: 18)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            let isSystemLike = group.protectedProcessCount == group.processes.count
+                || group.displayName.hasPrefix("com.apple.")
+            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                .frame(width: 18, height: 18)
+                .background(
+                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                )
+        }
     }
 
     private func metricRow(_ metric: MenuBarMetric, sample: NativeMonitorSample) -> some View {

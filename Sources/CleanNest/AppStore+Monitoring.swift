@@ -373,6 +373,79 @@ extension AppStore {
         settings.set(data, forKey: "menuBarMonitorConfiguration")
     }
 
+    func setMenuBarPopoverVisible(_ visible: Bool) {
+        guard isMenuBarPopoverVisible != visible else { return }
+        isMenuBarPopoverVisible = visible
+        syncLiveProcessSampling()
+    }
+
+    func setSystemStatusProcessTabVisible(_ visible: Bool) {
+        guard isSystemStatusProcessTabVisible != visible else { return }
+        isSystemStatusProcessTabVisible = visible
+        syncLiveProcessSampling()
+    }
+
+    func openSystemStatusProcesses(
+        sortMode: ProcessSortMode,
+        highlightGroupID: String? = nil
+    ) {
+        requestedSystemStatusSection = "内存进程"
+        requestedProcessSortMode = sortMode
+        requestedHighlightedProcessGroupID = highlightGroupID
+        showMainWindow(selection: .status)
+    }
+
+    func syncLiveProcessSampling() {
+        let shouldSample = isMenuBarPopoverVisible || isSystemStatusProcessTabVisible
+        guard !demoMode else { return }
+
+        if !shouldSample {
+            liveProcessSamplingID = UUID()
+            liveProcessSamplingTask?.cancel()
+            liveProcessSamplingTask = nil
+            let sampler = processAttributionSampler
+            Task.detached(priority: .utility) {
+                await sampler.reset()
+            }
+            return
+        }
+
+        guard liveProcessSamplingTask == nil else { return }
+        let samplingID = UUID()
+        liveProcessSamplingID = samplingID
+        let sampler = processAttributionSampler
+        liveProcessSamplingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.liveProcessSamplingID == samplingID else { break }
+                let sampled = await sampler.sample(
+                    topMemoryLimit: 40,
+                    topCPULimit: 40,
+                    warmupMilliseconds: 250
+                )
+                guard !Task.isCancelled, self.liveProcessSamplingID == samplingID else { break }
+                if !sampled.isEmpty {
+                    self.memoryProcesses = sampled
+                    if let snapshot = self.systemSnapshot, self.isSystemStatusProcessTabVisible {
+                        let nextAnalysis = MemoryAnalyzer.analyze(
+                            snapshot: snapshot,
+                            processes: sampled
+                        )
+                        if self.memoryAnalysis != nextAnalysis {
+                            self.memoryAnalysis = nextAnalysis
+                        }
+                    }
+                }
+                do {
+                    try await Task.sleep(for: .seconds(2))
+                } catch {
+                    break
+                }
+            }
+            guard let self, self.liveProcessSamplingID == samplingID else { return }
+            self.liveProcessSamplingTask = nil
+        }
+    }
+
     func refreshSystemStatus(
         silent: Bool = false,
         includeProcesses: Bool = true
@@ -381,11 +454,18 @@ extension AppStore {
         if !silent { phase = .scanning("正在读取这台 Mac 的状态…") }
 
         let inspector = processMemoryInspector
+        let attributionSampler = processAttributionSampler
         let nativeMemoryTask = Task.detached(priority: .utility) {
             SystemMemoryProbe.sample()
         }
         let processTask: Task<[MemoryProcessSnapshot], Never>? = includeProcesses
-            ? Task.detached(priority: .utility) { inspector.topProcesses(limit: 40) }
+            ? Task.detached(priority: .utility) {
+                await attributionSampler.sample(
+                    topMemoryLimit: 40,
+                    topCPULimit: 40,
+                    warmupMilliseconds: 250
+                )
+            }
             : nil
         let processCountTask = Task.detached(priority: .utility) {
             inspector.processCount()

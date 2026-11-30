@@ -206,7 +206,7 @@ struct AgentWorkspaceView: View {
                     HStack(spacing: 0) {
                         overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "目录分配块")
                         overviewDivider
-                        overviewMetric("相比上次", aggregateChangeText(snapshot), "同一元数据口径")
+                        overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
                         overviewDivider
                         overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "不会进入处置")
                         overviewDivider
@@ -215,7 +215,7 @@ struct AgentWorkspaceView: View {
                     VStack(spacing: 12) {
                         HStack(spacing: 12) {
                             overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "目录分配块")
-                            overviewMetric("相比上次", aggregateChangeText(snapshot), "同一元数据口径")
+                            overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
                         }
                         HStack(spacing: 12) {
                             overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "不会进入处置")
@@ -287,11 +287,23 @@ struct AgentWorkspaceView: View {
     }
 
     private func aggregateChangeText(_ snapshot: AgentWorkspaceSnapshot) -> String {
-        let changes = snapshot.detectedAgents.compactMap(\.allocatedBytesChange)
-        guard changes.count == snapshot.detectedAgents.count, !changes.isEmpty else { return CNL10n.string("待建立基线") }
-        let delta = changes.reduce(Int64(0), +)
-        if delta == 0 { return CNL10n.string("无变化") }
-        return (delta > 0 ? "+" : "−") + CleanNestFormatting.bytes(abs(delta))
+        guard let aggregate = snapshot.aggregateAllocatedBytesDelta else {
+            return CNL10n.string("待建立基线")
+        }
+        if aggregate.deltaBytes == 0 { return CNL10n.string("无变化") }
+        return CleanNestDisplayPath.signedByteDelta(aggregate.deltaBytes)
+    }
+
+    private func aggregateChangeDetail(_ snapshot: AgentWorkspaceSnapshot) -> String {
+        guard let aggregate = snapshot.aggregateAllocatedBytesDelta,
+              aggregate.isPartialCoverage else {
+            return CNL10n.string("同一元数据口径")
+        }
+        return CNL10n.format(
+            "已对比 %d/%d 个 Agent 基线",
+            aggregate.comparedAgentCount,
+            aggregate.totalDetectedAgentCount
+        )
     }
 
     @ViewBuilder
@@ -1721,25 +1733,33 @@ private struct NativeDeveloperStorageConfirmation: View {
 }
 
 private struct AgentAllocationBar: View {
-    let agents: [AgentWorkspaceAgentSnapshot]
+    private static let segmentSpacing: CGFloat = 3
+    private static let minimumSegmentWidth: CGFloat = 6
 
-    private var total: Double {
-        max(1, Double(agents.reduce(Int64(0)) { $0 + $1.allocatedBytes }))
-    }
+    let agents: [AgentWorkspaceAgentSnapshot]
 
     var body: some View {
         GeometryReader { proxy in
-            HStack(spacing: 3) {
-                ForEach(agents) { agent in
+            let widths = AgentAllocationBarLayout.segmentWidths(
+                allocatedBytes: agents.map(\.allocatedBytes),
+                availableWidth: Double(proxy.size.width),
+                spacing: Double(Self.segmentSpacing),
+                minimumSegmentWidth: Double(Self.minimumSegmentWidth)
+            )
+            HStack(spacing: Self.segmentSpacing) {
+                ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
+                    let width = index < widths.count ? CGFloat(widths[index]) : 0
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(providerTint(agent.provider))
-                        .frame(width: max(8, proxy.size.width * Double(agent.allocatedBytes) / total))
+                        .frame(width: width)
                         .accessibilityLabel("\(agent.provider.displayName) \(CleanNestFormatting.bytes(agent.allocatedBytes))")
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: 11)
         .background(Color.secondary.opacity(0.10), in: Capsule())
+        .clipShape(Capsule())
     }
 }
 

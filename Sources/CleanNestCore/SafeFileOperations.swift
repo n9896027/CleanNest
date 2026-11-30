@@ -141,7 +141,8 @@ public struct SafePathPolicy: Sendable {
             homeDirectory.appendingPathComponent("Library/WebKit", isDirectory: true),
             homeDirectory.appendingPathComponent("Downloads", isDirectory: true),
             homeDirectory.appendingPathComponent(".npm/_cacache", isDirectory: true),
-            homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true)
+            homeDirectory.appendingPathComponent(".cache/pip", isDirectory: true),
+            homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true)
         ].map(\.standardizedFileURL)
     }
 

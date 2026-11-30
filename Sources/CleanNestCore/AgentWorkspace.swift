@@ -429,6 +429,98 @@ public struct AgentWorkspaceAlert: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+public struct AgentWorkspaceAggregateDelta: Equatable, Sendable {
+    public let deltaBytes: Int64
+    public let comparedAgentCount: Int
+    public let totalDetectedAgentCount: Int
+
+    public var isPartialCoverage: Bool {
+        comparedAgentCount > 0 && comparedAgentCount < totalDetectedAgentCount
+    }
+
+    public init(
+        deltaBytes: Int64,
+        comparedAgentCount: Int,
+        totalDetectedAgentCount: Int
+    ) {
+        self.deltaBytes = deltaBytes
+        self.comparedAgentCount = comparedAgentCount
+        self.totalDetectedAgentCount = totalDetectedAgentCount
+    }
+}
+
+public enum AgentAllocationBarLayout {
+    /// Computes normalized segment widths that strictly fit inside `availableWidth`
+    /// after accounting for inter-segment `spacing` and a minimum width floor.
+    public static func segmentWidths(
+        allocatedBytes: [Int64],
+        availableWidth: Double,
+        spacing: Double = 3,
+        minimumSegmentWidth: Double = 6
+    ) -> [Double] {
+        let count = allocatedBytes.count
+        guard count > 0, availableWidth.isFinite, availableWidth > 0 else { return [] }
+
+        let safeSpacing = max(0, spacing)
+        let totalSpacing = safeSpacing * Double(max(0, count - 1))
+        let usableWidth = max(0, availableWidth - totalSpacing)
+        guard usableWidth > 0 else { return Array(repeating: 0, count: count) }
+
+        let weights = allocatedBytes.map { Double(max(0, $0)) }
+        let floorWidth = min(max(0, minimumSegmentWidth), usableWidth / Double(count))
+        let totalWeight = weights.reduce(0, +)
+        guard totalWeight > 0 else {
+            return Array(repeating: usableWidth / Double(count), count: count)
+        }
+
+        var pinned = Array(repeating: false, count: count)
+        var result = Array(repeating: 0.0, count: count)
+        var remainingWidth = usableWidth
+
+        while true {
+            var remainingWeight = 0.0
+            for index in 0..<count where !pinned[index] {
+                remainingWeight += weights[index]
+            }
+            guard remainingWeight > 0 else {
+                let unpinnedIndices = (0..<count).filter { !pinned[$0] }
+                if !unpinnedIndices.isEmpty {
+                    let equalShare = max(0, remainingWidth) / Double(unpinnedIndices.count)
+                    for index in unpinnedIndices {
+                        result[index] = equalShare
+                    }
+                }
+                break
+            }
+
+            var newlyPinned = false
+            for index in 0..<count where !pinned[index] {
+                let share = remainingWidth * (weights[index] / remainingWeight)
+                if share < floorWidth {
+                    pinned[index] = true
+                    result[index] = floorWidth
+                    remainingWidth = max(0, remainingWidth - floorWidth)
+                    newlyPinned = true
+                }
+            }
+            if !newlyPinned {
+                for index in 0..<count where !pinned[index] {
+                    result[index] = remainingWidth * (weights[index] / remainingWeight)
+                }
+                break
+            }
+        }
+
+        // Guard against floating-point overshoot beyond usableWidth.
+        let sum = result.reduce(0, +)
+        if sum > usableWidth, sum > 0 {
+            let scale = usableWidth / sum
+            result = result.map { $0 * scale }
+        }
+        return result
+    }
+}
+
 public struct AgentWorkspaceSnapshot: Codable, Equatable, Sendable {
     public let capturedAt: Date
     public let previousCapturedAt: Date?
@@ -442,6 +534,21 @@ public struct AgentWorkspaceSnapshot: Codable, Equatable, Sendable {
     public var logicalBytes: Int64 { detectedAgents.saturatingSum(of: \.logicalBytes) }
     public var previewBytes: Int64 { detectedAgents.saturatingSum(of: \.previewBytes) }
     public var activeFileCount: Int { detectedAgents.reduce(0) { $0 + $1.activeFileCount } }
+    public var aggregateAllocatedBytesDelta: AgentWorkspaceAggregateDelta? {
+        let detected = detectedAgents
+        let changes = detected.compactMap(\.allocatedBytesChange)
+        guard !changes.isEmpty else { return nil }
+        let total = changes.reduce(Int64(0)) { partial, value in
+            let (sum, overflow) = partial.addingReportingOverflow(value)
+            if overflow { return value >= 0 ? Int64.max : -Int64.max }
+            return sum
+        }
+        return AgentWorkspaceAggregateDelta(
+            deltaBytes: total,
+            comparedAgentCount: changes.count,
+            totalDetectedAgentCount: detected.count
+        )
+    }
     public var actionCandidates: [AgentWorkspaceActionCandidate] {
         detectedAgents.flatMap(\.artifacts).flatMap(\.actionCandidates)
     }

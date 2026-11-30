@@ -287,7 +287,7 @@ struct EvolutionView: View {
                         detail: "在清理列表中选择“提议：以后优先清理/保留”，或完成一次安全清理。"
                     )
                 } else {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(visibleClusters.enumerated()), id: \.element.id) { index, cluster in
                             ruleClusterRow(cluster)
                             if index < visibleClusters.count - 1 {
@@ -336,17 +336,13 @@ struct EvolutionView: View {
     }
 
     private func ruleClusterRow(_ cluster: CleanupRuleCluster) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                ruleClusterDescription(cluster)
-                Spacer(minLength: 12)
-                ruleClusterActions(cluster)
-            }
-            VStack(alignment: .leading, spacing: 11) {
-                ruleClusterDescription(cluster)
-                ruleClusterActions(cluster)
-            }
+        HStack(alignment: .center, spacing: 12) {
+            ruleClusterDescription(cluster)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            ruleClusterActions(cluster)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 11)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(CNL10n.format("%@，%@，%@，%@，共 %d 条习惯", CNL10n.string(cluster.kind.displayName), CNL10n.string(cluster.locationLevel.displayName), CNL10n.string(cluster.riskLevel.displayName), CNL10n.string(cluster.ageBand.displayName), cluster.proposalCount))
@@ -363,6 +359,7 @@ struct EvolutionView: View {
                 HStack(spacing: 7) {
                     Text(CNL10n.format("%@ · %@", CNL10n.string(cluster.kind.displayName), CNL10n.string(cluster.locationLevel.displayName)))
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                     StatusPill(
                         text: cluster.riskLevel.displayName,
                         symbol: cluster.riskLevel == .high ? "exclamationmark.triangle" : nil,
@@ -382,12 +379,16 @@ struct EvolutionView: View {
                     .font(.caption2)
                     .foregroundStyle(cluster.expiredCount > 0 ? CNTheme.warning : Color.secondary.opacity(0.72))
                 if !cluster.exampleNames.isEmpty {
-                    Text(CNL10n.format("示例：%@", cluster.exampleNames.joined(separator: "、")))
+                    let examplesText = CNL10n.format("示例：%@", cluster.exampleNames.joined(separator: "、"))
+                    Text(examplesText)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(examplesText)
                 }
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -505,7 +506,9 @@ struct EvolutionView: View {
                             Text(CNL10n.string(event.detail)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(event.date, style: .relative).font(.caption2).foregroundStyle(.tertiary)
+                        Text(CleanNestFormatting.relativePastTime(from: event.date))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, 9)
                     if index < min(10, store.evolutionMemory.events.count) - 1 {
