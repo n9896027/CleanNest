@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+## [0.12.9] - 2026-11-30
+
+> 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经 5 轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
+
+### Added
+
+- **iCloud / `SF_DATALESS` 失败关闭的原生 Quick Look 与受限缓存缩略图**：在安全清理行、详情面板（含重复文件保留副本）与磁盘浏览文件行支持 `Space` 键与行内快速查看，并提供受限内存缓存（`96` 项 / `8 MB`）的 `QLThumbnailGenerator` 缩略图；`FilePreviewSafetyPolicy` 在发起任何预览前先拦截未下载的 iCloud 占位符、`.icloud` 存根、`SF_DATALESS` 文件、符号链接与目录，杜绝触发隐式云端下载。
+- **按需进程级 Top CPU% 与内存归因**：基于原生 BSD/Mach `proc_pid_rusage` 与 Mach timebase 实现零外部 CLI、零闲置开销的按需进程级 CPU% 差分采样（仅在打开菜单栏弹窗或系统状态「进程」页签时采样）；菜单栏弹窗新增只读 Top 5 CPU / Top 5 内存 App 归因并可直跳系统状态受保护退出流程，「系统状态 → 进程」支持 CPU% / 内存占用切换与悬停/展开期排序防抖锁定（`ProcessGroupOrderStabilizer`）。
+- **显式授权、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描器**：仅扫描用户通过 `NSOpenPanel` 手动添加且通过安全根校验的工作目录（拒绝 `/`、`~`、`/System`、`~/Library` 与符号链接），在独立 XPC `CleanNestScanner` 内有界遍历 9 类清单锚定构建目录（`node_modules`/`.next`/`dist`、`target`、`.build`、`.venv`/`__pycache__`、`build`/`.gradle`），按源码最新 mtime 判定不活跃天数（默认 ≥14 天，可选 7/14/30/60/90 天），只读标记 Git 脏工作区与 Worktree，默认不勾选，确认后走废纸篓优先、inode 重验与 `CleanupExecutionLedger` 恢复链。
+- **应用卸载升级与证据门控孤立残留扫描**：集成可选 Spotlight `kMDItemLastUsedDate`（缺失时诚实显示「未知」），支持按名称/体积/上次打开排序与只读 `.app` 拖放依赖地图预览；新增「孤立残留」分栏（`OrphanedLeftoverScanner`），严格限定 `~/Library/{Caches,Saved Application State,HTTPStorages,Preferences}` 精确反向 DNS 目录，执行含递归嵌套 Bundle ID（`.app`/`.appex`/`.xpc`/`.framework`/`.bundle`）、运行进程可执行路径、嵌入 SDK/活跃运行时缓存交叉核验在内的多重过滤，隔离 4 KB 无佐证独立 plist 为只读参考、移除一键全选，并接入 `CleanupExecutionLedger` 一键恢复。
+- **本地模型磁盘工作台**：取消原有 24 行展示上限，补齐搜索、来源筛选（全部 / Ollama / Hugging Face / LM Studio / MLX）、排序（独占/逻辑体积/修改时间）与分页；新增离线 `HF_HUB_OFFLINE=1` 下带白名单与锁定复核的单模型 `hf cache rm --dry-run` 预演移除通道，以及在 `ollamaGraphIsComplete == true` 时的闲置 `>=24h` Ollama `-partial*` 孤儿块废纸篓清理与账本恢复。
+- **前置磁盘交互空间图、大/旧文件透视与顶层 APFS 可清除空间说明**：将支持「类型 / 陈旧度」双色切换的可折叠 `DiskTreemapView` 前置至磁盘浏览主页（自动折叠 `<6pt` 极小色块为「其他 N 项」避免不可见 AX 覆盖），上线可搜索/按体积与账龄筛选/排序的「大文件与旧文件」透视视图，并在顶层容量卡旁边透明披露 `availableForImportantUsageBytes`（「系统另估可回收，不保证立即释放」）。
+- **Xcode 与现代开发工具链扩展覆盖**：`CleanupScanner` 与 `SafePathPolicy` 同步新增 iOS/watchOS/tvOS `DeviceSupport`（30 天）与 SwiftPM/Bun/Yarn 缓存（14 天嵌套 mtime 守卫）；新增结构化 `~/Library/Developer/Xcode/Archives`（`.xcarchive`）手动复核解析（明确提示 dSYM 符号化影响、默认永不勾选）；在 Agent 工作区新增严格只读的 `xcrun simctl runtime list -j` 审计与 Xcode 设置引导单。
+- **键盘优先导航与实体感知 `⌘K` 命令面板**：升级 `FeatureSearchView` 支持 `↑`/`↓`/`Return` 选择、中文输入法 IME `hasMarkedText()` 防误触保护与零 I/O 内存实体索引（跨已安装应用、本地模型、已检出/缓存 Agent 与系统数据类目直达只读页面）；绑定 `⌘1–⌘9` 侧栏跳转、磁盘浏览 `⌘↑`/`⇧⌘R`/`↑`/`↓`/`Return`（联动 `ScrollViewReader` 自动滚动）及多页 `⌘F` 搜索聚焦。
+
+### Fixed
+
+- **SafePathPolicy 策略一致性与实机视觉/AX/并发精修**：补齐 `~/.cargo/registry/cache` 在 `SafePathPolicy.cleanupRoots` 的策略对齐并增加自动化规则-根路径一致性测试；修复 `AgentAllocationBar` 宽条溢出、分段选择器泄漏内部标签、总览与活动 AX 裸 UUID/双重句号、`CleanupRow` 目录行无效快速查看按钮及右列对齐抖动、`ApplicationsView` 排序切换触发的 `NSTableView` 重入与 SwiftUI 视图更新期发布告警（安全签名查验移出主线程）、1 小时趋势图最右时间戳裁剪、持久化系统数据 `/RedactedHome/` 路径未还原真实目录、以及 `InlineBanner` 在引导弹窗内被单行截断等问题；全面清除历史「外部引擎」文案并补齐多处 VoiceOver 辅助功能标签。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **405 项，0 失败，2 项按条件跳过**（较 `0.12.8` 新增 51 项核心与安全回归测试）；`CleanNestSelfTest` 全部检查通过。
+- 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **3235** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
+- 本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3.0）上完成 6 轮独立真机 Peekaboo Retina 视觉巡检与 5 轮独立裁判复评（零崩溃、零回滚，总分 `81.0 → 92.5 / 100`，`P0 = 0`）。详见 `docs/VERIFICATION-0.12.9.md`。
+- 本 PR 为候选分支推送，尚未执行 Universal 2 Developer ID 签名与 Apple `notarytool` 公证打包；剩余低优先级优化（磁盘 Treemap 超 16 项回退色与只读 IOKit 硬件健康/LaunchAgents 审计）已记录在验证文档待后续迭代。
+
 ## [0.12.8] - 2026-11-30
 
 > 全页面真机硬件与交互体验精修版本：修复 Apple Silicon（含 M4 Max）AppleSMC 静音停转风扇误报不可用、CPU/电池温度传感器读数偏差，重构清理执行账本与恢复交互，并补齐 12 个功能面的信息层级、导航精准度与清理习惯泛化能力；App、扫描服务、登录项和 MCP 统一为 0.12.8（Build 58）。
