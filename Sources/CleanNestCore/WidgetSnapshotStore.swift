@@ -401,6 +401,12 @@ public struct RuntimeGuardSummaryCache: Equatable, Sendable {
         return now.timeIntervalSince(orphanSampledAt) >= maxAge
     }
 
+    /// True during cold start before either Port Radar or a lightweight socket
+    /// summary probe has captured a live sample in this session.
+    public func needsInitialPortProbe(activeSnapshot: LocalPortRadarSnapshot) -> Bool {
+        portSampledAt == nil && activeSnapshot.capturedAt == .distantPast
+    }
+
     public func resolvedListeningPortCount(activeSnapshot: LocalPortRadarSnapshot) -> Int {
         if activeSnapshot.capturedAt != .distantPast {
             if let portSampledAt, portSampledAt > activeSnapshot.capturedAt {

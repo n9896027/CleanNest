@@ -304,6 +304,7 @@ struct DesktopWidgetsSettingsView: View {
         ))
         .toggleStyle(.switch)
         .controlSize(.small)
+        .accessibilityLabel(CNL10n.string("窗口覆盖时自动降透明度"))
 
         Toggle("锁定卡片桌面位置", isOn: Binding(
             get: { store.desktopWidgetLockPosition },
@@ -311,6 +312,7 @@ struct DesktopWidgetsSettingsView: View {
         ))
         .toggleStyle(.switch)
         .controlSize(.small)
+        .accessibilityLabel(CNL10n.string("锁定卡片桌面位置"))
     }
 
     private func widgetToggleRow(

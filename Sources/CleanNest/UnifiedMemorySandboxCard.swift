@@ -285,6 +285,7 @@ struct UnifiedMemorySandboxCard: View {
         Toggle("假设先卸载当前驻留模型", isOn: $simulateModelsUnloaded)
             .toggleStyle(.switch)
             .controlSize(.small)
+            .accessibilityLabel(CNL10n.string("假设先卸载当前驻留模型"))
     }
 
     private func shortVerdictLabel(_ verdict: ModelFitVerdict) -> String {
@@ -374,8 +375,8 @@ struct CockpitIncidentStrip: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Button("桌面小组件") {
-                    store.selection = .desktopWidgets
+                Button("趋势时间线") {
+                    store.openSystemStatusTrends()
                 }
                 .controlSize(.small)
             }

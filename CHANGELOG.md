@@ -27,6 +27,7 @@
 - **桌面轻卡片、Widget 快照与黑匣子运行守卫计数保活（`W4R0-P1-01`）**：引入轻量 `RuntimeGuardSummaryCache` 与纯 Socket 探针 `LocalPortRadarScanner.scanListeningSummaryAsync`，修复离开「运行控制」15 秒释放重型快照后监听端口数与孤儿计数在桌面轻卡片、「桌面小组件」预览、`widget-snapshot.json` 与黑匣子遥测中回落为 `0` 的问题；手动刷新快照立即执行轻量后台探测，关闭桌面轻卡片时零新增后台轮询。
 - **TCP 端口徽章与 PID 去除千位分隔符（`W4R0-P1-02`）**：在 `LocalPortRadarView`、`RuntimeProcessTreeView` 与 `UnifiedMemorySandboxCard` 中改用 `Text(verbatim:)` 与 `String(pid)` 渲染端口号及进程 PID，消除本地化数字格式化导致的 `:3,773`、`PID 48,658`、`宿主 PID 3,126` 等异常千位逗号，并同步三语词条。
 - **磁盘空间图超 16 项回退色与键盘监听隔离（`QA-R5-01`）**：`DiskTreemapView` 对超出 `DiskEvidence` 16 项上限的子目录回退调用零 I/O `DiskAISafetyPolicy` 分类色（不再硬编码警示红），并为 `DiskLedgerKeyMonitor` 补齐模态 Sheet、`QLPreviewPanel` 与中文输入法 `hasMarkedText()` 防误触保护。
+- **Wave 4 Round 1 四项 P2 体验与无障碍收口（`W4R1-P2-01`–`04`）**：优化半透明桌面轻卡片底层遮罩与深浅色文字/胶囊对比度并将驾驶舱空态黑匣子横幅 CTA 统一导向「趋势时间线」（趋势页无异常时同步呈现待命条）；冷启动首次同步 `widget-snapshot.json` 前先加载磁盘快照并执行单次轻量纯 Socket 端口探针，避免关闭桌面轻卡片时先写入 `listeningPortCount: 0`；移除 `MacDevDoctor` 3 条建议文案中的字面 Markdown 反引号；为驾驶舱与桌面小组件页 3 个开关控件补齐显式 `.accessibilityLabel`。
 
 ### Security
 
@@ -36,10 +37,10 @@
 
 ### Verification and known limits
 
-- 全量 XCTest 执行 **493 项，0 失败，2 项按条件跳过**（较 `0.12.9` 净增 **88 项**单测，覆盖进程拓扑与孤儿回收、本机端口与 Worktree 雷达、统一内存沙盘、异常黑匣子、硬件寿命探针、开发体检、LaunchAgent 废纸篓安全、Widget 快照存储、CLI 与 MCP 3.0）；`CleanNestSelfTest` 全部检查通过。
+- 全量 XCTest 执行 **495 项，0 失败，2 项按条件跳过**（较 `0.12.9` 净增 **90 项**单测，覆盖进程拓扑与孤儿回收、本机端口与 Worktree 雷达、统一内存沙盘、异常黑匣子、硬件寿命探针、开发体检、LaunchAgent 废纸篓安全、Widget 快照存储、CLI 与 MCP 3.0）；`CleanNestSelfTest` 全部检查通过。
 - 三语言严格审查通过：`Localizable.xcstrings`、简体中文、English、繁體中文各 **3596** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`；四份 `Resources/*Info.plist` 与 `CleanNestVersion` 统一为 `0.13.0`（`Build 60`）；`git diff --check` 通过。
-- 工作区内 Release 构建（`arm64` thin，签名身份 `Developer ID Application: renkai zhang (NC33STD88A)`，未公证）与 `codesign --verify --deep --strict` 通过；`Contents/Helpers/cleannest` 6 项只读命令（`version`、`status`、`ports`、`orphans`、`doctor`、`scan --dry-run`）实机 JSON 冒烟全绿；本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3）完成 Wave 4 两轮独立真机 Peekaboo Retina 视觉巡检（R0 审查 12 张截屏、R1 复核 17 张截屏，零崩溃，总分 `89.5 → 95.5 / 100`，`P0 = 0`、`P1 = 0`）。详见 `docs/VERIFICATION-0.13.0.md`。
-- 本分支尚未执行 `x86_64 + arm64` Universal 2 打包、Developer ID Installer 签名与 Apple `notarytool` 公证装订 PKG 流程，未在配置双端 Apple Developer Portal Profile 的签名机上实测官方 `WidgetKit` `.appex` 装机，亦未覆盖 Intel 实体机、无电池台式机/无风扇机型、macOS 14 干净首装及 48 小时连续休眠唤醒耐久压测；Wave 4 Round 1 遗留的 4 项低风险 P2 体验打磨待办已完整记录于 `docs/VERIFICATION-0.13.0.md`。
+- 工作区内 Release 构建（`arm64` thin，签名身份 `Developer ID Application: renkai zhang (NC33STD88A)`，未公证）与 `codesign --verify --deep --strict` 通过；`Contents/Helpers/cleannest` 6 项只读命令（`version`、`status`、`ports`、`orphans`、`doctor`、`scan --dry-run`）实机 JSON 冒烟全绿；本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3）完成 Wave 4 两轮独立真机 Peekaboo Retina 视觉巡检（R0 审查 12 张截屏、R1 复核 17 张截屏，零崩溃，总分 `89.5 → 95.5 / 100`，`P0 = 0`、`P1 = 0`），并完成 Round 1 全部 4 项 P2 体验与无障碍收口。详见 `docs/VERIFICATION-0.13.0.md`。
+- 本分支尚未执行 `x86_64 + arm64` Universal 2 打包、Developer ID Installer 签名与 Apple `notarytool` 公证装订 PKG 流程，未在配置双端 Apple Developer Portal Profile 的签名机上实测官方 `WidgetKit` `.appex` 装机，亦未覆盖 Intel 实体机、无电池台式机/无风扇机型、macOS 14 干净首装及 48 小时连续休眠唤醒耐久压测。
 
 ## [0.12.9] - 2026-11-30
 

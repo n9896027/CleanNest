@@ -679,6 +679,28 @@ extension AppStore {
                 return
             }
             guard let self, !Task.isCancelled else { return }
+            let store = self.widgetSnapshotStore
+            if !self.hasLoadedWidgetSnapshot {
+                let loaded = await Task.detached(priority: .utility) {
+                    try? store.load()
+                }.value
+                guard !Task.isCancelled else { return }
+                self.hasLoadedWidgetSnapshot = true
+                if let loaded {
+                    self.runtimeGuardSummary.seedIfUninitialized(from: loaded)
+                    if self.latestWidgetSnapshot == nil {
+                        self.latestWidgetSnapshot = loaded
+                    }
+                }
+            }
+
+            if self.runtimeGuardSummary.needsInitialPortProbe(activeSnapshot: self.localPortRadar) {
+                let portScanner = self.localPortRadarScanner
+                let initialPortSummary = await portScanner.scanListeningSummaryAsync(currentUserOnly: true)
+                guard !Task.isCancelled else { return }
+                self.runtimeGuardSummary.record(portSummary: initialPortSummary)
+            }
+
             let sandbox: UnifiedMemorySandboxSnapshot
             if let existing = self.unifiedMemorySandbox {
                 sandbox = existing
@@ -706,7 +728,6 @@ extension AppStore {
                 listeningPortCount: self.effectiveListeningPortCount,
                 latestIncident: self.incidentSnapshots.last
             )
-            let store = self.widgetSnapshotStore
             let byteCount: Int? = await Task.detached(priority: .utility) {
                 try? store.save(snapshot)
             }.value

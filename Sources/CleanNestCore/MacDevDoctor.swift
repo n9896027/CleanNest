@@ -1468,10 +1468,10 @@ public struct MacDevDoctorScanner: Sendable {
             items.append(String(format: "电池最大容量已降至 %.1f%%，建议关注电池维护与充电上限设置。", health))
         }
         if !toolchain.isXcodeCLTInstalled {
-            items.append("未检测到有效的 Xcode Command Line Tools，可在终端执行 `xcode-select --install` 修复。")
+            items.append("未检测到有效的 Xcode Command Line Tools，可在终端执行 xcode-select --install 修复。")
         }
         if toolchain.hasAppleSiliconPathOrderConflict {
-            items.append("建议在 shell 配置中将 `/opt/homebrew/bin` 置于 `/usr/local/bin` 之前，避免误用 Intel 遗留命令。")
+            items.append("建议在 shell 配置中将 /opt/homebrew/bin 置于 /usr/local/bin 之前，避免误用 Intel 遗留命令。")
         }
         let suspiciousShadows = toolchain.commandShadows.filter(\.isSuspiciousOrder)
         if !suspiciousShadows.isEmpty {
@@ -1479,7 +1479,7 @@ public struct MacDevDoctorScanner: Sendable {
             items.append("命令 \(names) 存在异常 PATH 遮蔽，建议检查 shell PATH 顺序与旧版本安装路径。")
         }
         if !toolchain.brokenSymlinks.isEmpty {
-            items.append("在开发目录发现 \(toolchain.brokenSymlinks.count) 个失效符号链接，建议在 Finder 核对或通过 Homebrew `brew cleanup` 处理。")
+            items.append("在开发目录发现 \(toolchain.brokenSymlinks.count) 个失效符号链接，建议在 Finder 核对或通过 Homebrew brew cleanup 处理。")
         }
         let orphanedUserCount = launchAgents.filter(\.canSafelyMoveToTrash).count
         if orphanedUserCount > 0 {

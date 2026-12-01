@@ -442,6 +442,24 @@ private struct DesktopWidgetHUDCardView: View {
         store.currentWidgetPreviewSnapshot()
     }
 
+    private var readableSuccessTint: Color {
+        colorScheme == .dark
+            ? Color(red: 0.36, green: 0.88, blue: 0.64)
+            : Color(red: 0.08, green: 0.48, blue: 0.31)
+    }
+
+    private var readableWarningTint: Color {
+        colorScheme == .dark
+            ? Color(red: 0.98, green: 0.75, blue: 0.28)
+            : Color(red: 0.68, green: 0.40, blue: 0.02)
+    }
+
+    private var readableMintTint: Color {
+        colorScheme == .dark
+            ? Color(red: 0.34, green: 0.88, blue: 0.72)
+            : Color(red: 0.07, green: 0.48, blue: 0.36)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             cardHeader
@@ -459,6 +477,8 @@ private struct DesktopWidgetHUDCardView: View {
                 } else {
                     CNVisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color(nsColor: .windowBackgroundColor).opacity(colorScheme == .dark ? 0.34 : 0.28))
                 }
                 LinearGradient(
                     colors: [
@@ -573,12 +593,21 @@ private struct DesktopWidgetHUDCardView: View {
                 Spacer(minLength: 4)
                 Text(mem.highestComfortableTier?.displayName ?? CNL10n.string("受限"))
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(mem.highestComfortableTier != nil ? CNTheme.success : CNTheme.warning)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .foregroundStyle(mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
                     .background(
-                        (mem.highestComfortableTier != nil ? CNTheme.success : CNTheme.warning).opacity(0.14),
+                        (mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
+                            .opacity(colorScheme == .dark ? 0.22 : 0.16),
                         in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(
+                                (mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
+                                    .opacity(colorScheme == .dark ? 0.38 : 0.28),
+                                lineWidth: 0.6
+                            )
                     )
             }
 
@@ -587,7 +616,7 @@ private struct DesktopWidgetHUDCardView: View {
             if snapshot.activeLocalModelNames.isEmpty {
                 Text(CNL10n.string("当前未检出驻留本地模型"))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else {
                 Button {
@@ -619,8 +648,18 @@ private struct DesktopWidgetHUDCardView: View {
                     onOpenDestination(.analyze)
                 } label: {
                     Text(CNL10n.string("磁盘空间图"))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(CNTheme.mint)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(readableMintTint)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            readableMintTint.opacity(colorScheme == .dark ? 0.18 : 0.12),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(readableMintTint.opacity(colorScheme == .dark ? 0.34 : 0.24), lineWidth: 0.6)
+                        )
                 }
                 .buttonStyle(.plain)
             }
@@ -648,7 +687,7 @@ private struct DesktopWidgetHUDCardView: View {
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(snapshot.orphanMCPCount > 0 ? CNTheme.warning : CNTheme.success)
+                            .foregroundStyle(snapshot.orphanMCPCount > 0 ? readableWarningTint : readableSuccessTint)
                     }
                 }
                 .buttonStyle(.plain)
@@ -675,14 +714,14 @@ private struct DesktopWidgetHUDCardView: View {
 
             if let incident = snapshot.latestIncidentSummary {
                 Text(CNL10n.format("最近黑匣子：%@", incident))
-                    .font(.caption2)
-                    .foregroundStyle(CNTheme.warning)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(readableWarningTint)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
                 Text(CNL10n.string("最近黑匣子：暂无异常抓拍"))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
@@ -691,12 +730,12 @@ private struct DesktopWidgetHUDCardView: View {
     private var cardFooter: some View {
         HStack(spacing: 6) {
             Text(CNL10n.format("更新于 %@", snapshot.generatedAt.formatted(date: .omitted, time: .shortened)))
-                .font(.system(size: 9.5).monospacedDigit())
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.secondary)
             Spacer()
             Text(CNL10n.string("CleanNest · 只读"))
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
         }
     }
 }

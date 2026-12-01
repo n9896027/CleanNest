@@ -636,4 +636,75 @@ final class MacDevDoctorTests: XCTestCase {
         let decoded = try JSONDecoder().decode(MacDevDoctorReport.self, from: encoded)
         XCTAssertEqual(decoded, report)
     }
+
+    func testRecommendationsContainNoLiteralMarkdownBackticks() {
+        let hardware = HardwareLongevitySnapshot(
+            capturedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            battery: BatteryLongevitySnapshot(
+                availability: .noInternalBattery,
+                cycleCount: nil,
+                designCapacityMAh: nil,
+                maxCapacityMAh: nil,
+                healthPercent: nil,
+                voltageMillivolts: nil,
+                amperageMilliamps: nil,
+                powerWatts: nil,
+                isExternalConnected: nil,
+                isCharging: nil,
+                temperatureCelsius: nil,
+                sourceDetail: "Mock"
+            ),
+            storage: StorageLongevitySnapshot(
+                status: .verified,
+                mediaName: "APPLE SSD",
+                percentageUsed: nil,
+                dataReadBytes: nil,
+                dataWrittenBytes: nil,
+                sourceDetail: "Mock"
+            )
+        )
+        let architecture = ArchitectureAuditSummary(
+            hostIsAppleSilicon: true,
+            scannedApplicationCount: 14,
+            scannedCLIBinaryCount: 10,
+            appleSiliconNativeCount: 10,
+            universal2Count: 4,
+            intelOnlyApps: [],
+            intelOnlyCLIBinaries: [],
+            runningRosettaProcesses: [],
+            cliBinaryScanTruncated: false
+        )
+        let toolchain = ToolchainHealthCheck(
+            hostIsAppleSilicon: true,
+            isXcodeCLTInstalled: false,
+            xcodeCLTPath: nil,
+            pathEntries: ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"],
+            hasAppleSiliconPathOrderConflict: true,
+            pathOrderDetail: nil,
+            commandShadows: [],
+            brokenSymlinks: [
+                BrokenSymlinkFinding(
+                    directory: "/Users/example/.local/bin",
+                    symlinkPath: "/Users/example/.local/bin/dead",
+                    targetPath: "/missing/tool",
+                    reason: "target missing"
+                )
+            ]
+        )
+
+        let recommendations = MacDevDoctorScanner.buildRecommendations(
+            hardware: hardware,
+            architecture: architecture,
+            launchAgents: [],
+            toolchain: toolchain
+        )
+
+        XCTAssertGreaterThanOrEqual(recommendations.count, 3)
+        XCTAssertTrue(recommendations.contains { $0.contains("xcode-select --install") })
+        XCTAssertTrue(recommendations.contains { $0.contains("/opt/homebrew/bin") && $0.contains("/usr/local/bin") })
+        XCTAssertTrue(recommendations.contains { $0.contains("brew cleanup") })
+        for item in recommendations {
+            XCTAssertFalse(item.contains("`"), "Unexpected literal Markdown backtick in recommendation: \(item)")
+        }
+    }
 }

@@ -580,6 +580,21 @@ struct SystemStatusView: View {
             }
             .padding(10)
             .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+        } else {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.shield")
+                    .foregroundStyle(CNTheme.success)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("异常时刻黑匣子待命中")
+                        .font(.caption.weight(.semibold))
+                    Text("仅在内存压力跃升、5 分钟 Swap 净增 ≥ 4 GiB 或高温告警时自动抓拍 Top 6 脱敏快照。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(CNTheme.surfaceSubtle.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 

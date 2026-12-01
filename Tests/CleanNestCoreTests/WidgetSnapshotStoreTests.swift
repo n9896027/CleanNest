@@ -441,4 +441,40 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         )
         XCTAssertEqual(widget.listeningPortCount, summary.uniquePortCount)
     }
+
+    func testColdStartGuardSummaryRequiresSingleInitialPortProbeAndPreservesSeededCounts() {
+        let seededAt = Date(timeIntervalSince1970: 1_750_020_000)
+        let persistedSnapshot = CleanNestWidgetSnapshot(
+            generatedAt: seededAt,
+            sandbox: makeSandbox(capturedAt: seededAt),
+            apfsAvailableBytes: 180 * giB,
+            reclaimableCandidateBytes: 6 * giB,
+            orphanMCPCount: 3,
+            listeningPortCount: 27
+        )
+
+        var cache = RuntimeGuardSummaryCache()
+        XCTAssertTrue(cache.needsInitialPortProbe(activeSnapshot: .empty))
+
+        // Seeding from previously persisted disk snapshot restores counts immediately
+        // while keeping needsInitialPortProbe == true for a single cold-start live probe.
+        cache.seedIfUninitialized(from: persistedSnapshot)
+        XCTAssertEqual(cache.resolvedListeningPortCount(activeSnapshot: .empty), 27)
+        XCTAssertEqual(cache.resolvedOrphanMCPCount(activeSnapshot: .empty), 3)
+        XCTAssertTrue(cache.needsInitialPortProbe(activeSnapshot: .empty))
+
+        // Recording the single cold-start lightweight probe satisfies needsInitialPortProbe
+        // while preserving the seeded orphan count until a process topology scan runs.
+        let liveSummary = LocalPortRadarScanner.ListeningPortSummary(
+            capturedAt: seededAt.addingTimeInterval(30),
+            uniquePortCount: 29,
+            endpointCount: 33,
+            lanExposedCount: 7
+        )
+        cache.record(portSummary: liveSummary)
+        XCTAssertFalse(cache.needsInitialPortProbe(activeSnapshot: .empty))
+        XCTAssertEqual(cache.resolvedListeningPortCount(activeSnapshot: .empty), 29)
+        XCTAssertEqual(cache.resolvedLANExposedPortCount(activeSnapshot: .empty), 7)
+        XCTAssertEqual(cache.resolvedOrphanMCPCount(activeSnapshot: .empty), 3)
+    }
 }
