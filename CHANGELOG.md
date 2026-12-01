@@ -4,6 +4,43 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-02
+
+> 运行控制平面（Runtime Control Plane）大版本（按四波次工程落地，并经 Wave 4 两轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `89.5` 提升至 `95.5 / 100`，`P0 = 0`、`P1 = 0`）：新增孤儿 MCP 与 Agent 进程树实时治理、原生 Socket 本机端口与 Git Worktree 雷达、Apple Silicon 统一内存五维沙盘与异常时刻黑匣子、新机与开发环境深度体检（含 IOKit 电池与 NVMe S.M.A.R.T. 只读探针）、双轨桌面轻卡片 HUD / 条件化官方 `WidgetKit` 扩展、内置只读 `cleannest` CLI 与 MCP 3.0（13 项只读工具），并将一级侧边栏由 11 栏重构为任务导向的 5 大工作台；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.0（Build 60）。
+
+### Added
+
+- **孤儿 MCP 与 Agent 进程树实时治理（`AgentProcessTopology` & `OrphanProcessReaper`）**：基于原生 BSD/Darwin `proc_listallpids` / `proc_pidinfo` / `proc_pidpath` 与内存态短生命周期 `KERN_PROCARGS2` 分类（经 `CommandArgumentRedactor` 强制脱敏凭据段与主目录路径，永不落盘原始参数与环境变量），沿 `ppid` 祖先链将当前用户 AI/MCP/无头浏览器进程归类为「活跃挂载（锁定保护）」「受管守护（只读跳转）」与需同时满足 5 项白名单/时长（`>= 15 分钟`）条件的「孤儿候选」；新增「运行控制 → 孤儿与进程树」拓扑视图与默认全不勾选、无静默自杀开关的受控回收抽屉。
+- **原生零子进程本机端口雷达与 Git Worktree 归属映射（`LocalPortRadar`）**：无需 `lsof` 或 root，直接通过 `PROC_PIDLISTFDS`、`PROC_PIDFDSOCKETINFO` 与 `PROC_PIDVNODEPATHINFO` 枚举当前用户 TCP 监听端口、区分回环（`127.0.0.1`/`::1`）与局域网暴露（`0.0.0.0`/`::`，高亮安全提醒），并自进程 `cwd` 向上最多 8 层解析 `.git` 目录或 Worktree `gitdir:` 指针，自动映射仓库名、Worktree 名、分支与所属 Agent 工作区；支持常用开发端口 / Git Worktree / 局域网暴露过滤及 Finder 定位、复制回环地址与受保护进程退出确认跳转。
+- **Apple Silicon 统一内存五维沙盘与异常时刻黑匣子（`UnifiedMemorySandbox` & `IncidentFlightRecorder`）**：在「驾驶舱」嵌入互斥五维内存归因条（内核与压缩内存、本地模型运行时、Agent 与 MCP 栈、容器与虚拟机、常规应用，差额归入空闲与可回收缓存，严格守恒 `<= 100%` 物理内存）与 6 档本地模型安全装载试算器（`3B` / `7B/8B` / `14B` / `32B` / `70B` / `120B Q4`，支持切换「假设先卸载当前驻留模型」对比）；新增边缘触发 + 10 分钟同因冷却的异常时刻黑匣子（内存压力跃迁、5 分钟 Swap 净增 `>= 4 GiB`、CPU 温度 `>= 90.0°C` 或热状态 `.serious`/`.critical`），按 `< 8 KB`/条、FIFO 最多 50 条将脱敏快照落盘至 `incident-snapshots.json`，并在趋势图叠加可点击事件锚点与「设置 → 历史与存储」独立条数展示/清空闭环。
+- **新机 / 开发环境深度体检与原生 IOKit 硬件寿命探针（`MacDevDoctor` & `HardwareLongevityProbe`）**：新增原生 `IOKit` `AppleSmartBattery` 电池循环次数、健康度百分比与实时充放电瓦数探针（无内置电池机型诚实返回 `.noInternalBattery`）以及 `IONVMeController` / `IOBlockStorageDriver` 辅以只读 `diskutil info -plist /` 的 NVMe S.M.A.R.T. 与主机累计读写探针（不虚构磨损百分比）；新增零外部子进程 Mach-O 头部 4 KB 架构审计（扫描 `/Applications`、`~/Applications` 与常用 CLI 目录前 500 个二进制及运行中 `P_TRANSLATED` Rosetta 2 进程）、全局 `LaunchAgents` 健康审计（`<= 512 KB` 非软链解析）以及 Xcode CLT、`PATH` 顺序/多版本遮蔽与失效软链只读体检。
+- **双轨桌面小组件方案（Track 5A 原生桌面轻卡片 HUD + Track 5B 条件化官方 `WidgetKit` 扩展）**：新增 `< 4 KB` 脱敏原子快照引擎 `WidgetSnapshotStore`；默认零权限、零 Profile 启用 3 款原生桌面常驻 `NSPanel` 毛玻璃轻卡片（「AI 内存与模型卡」「空间与工作区卡」「运行守卫卡」，支持桌面层级常驻、窗口覆盖自动降透明度、位置锁定与「账本与习惯 → 桌面小组件」实时预览配置）；同步交付 `CleanNestWidgets` 官方 `WidgetKit` 扩展目标及条件化 `.appex` 打包门禁，保持默认与 CI 构建 100% AMFI 启动安全。
+- **官方内置只读 `cleannest` CLI 与只读 MCP 3.0**：随 App 内置 100% 只读命令行工具 `Contents/Helpers/cleannest`，支持 `status`、`ports`（`--port` / `--worktrees-only` / `--lan-only`）、`orphans`、`doctor`、`scan --dry-run` 与 `version`，全量支持 `--json` 结构化输出，并在「设置 → 高级」提供路径与软链接入指引；`CleanNestMCP` 同步新增 `cleannest.agent_process_tree`、`cleannest.listening_ports`、`cleannest.memory_sandbox` 与 `cleannest.dev_doctor` 4 项脱敏只读工具（共 **13 项**），与 CLI 共享 `CleanNestCore` DTO。
+
+### Changed
+
+- **一级侧栏「11 栏 → 5 大工作台」信息架构重构**：将平铺侧边栏收敛为任务导向的 5 大工作台——**驾驶舱**（`⌘1`：总览与内存沙盘）、**运行控制**（`⌘2`：孤儿与进程树 / 端口与 Worktree / 本地模型 / Agent 工作区）、**空间治理**（`⌘3`：清理空间 / 磁盘浏览 / 应用卸载，顶栏附只读「系统数据」快捷清单）、**体检与状态**（`⌘4`：新机与开发体检 / 系统状态 / 系统维护）、**账本与习惯**（`⌘5`：活动记录 / 清理习惯 / 桌面小组件）及底部固定**设置**（`⌘,`）；保留 `⌘[` / `⌘]` 历史前进后退、`⌘K` 实体感知命令面板、旧深链与 `CLEANNEST_SNAPSHOT_PAGE` 路由兼容，以及切离运行页面 15 秒自动释放重型快照的内存保护机制。
+- **构建与发布验证链升级**：`build.sh`、`scripts/build-installer.sh` 与 `scripts/verify-release-candidate.sh` 统一纳管 `Contents/Helpers/cleannest`（避开大小写不敏感 APFS 卷与 `Contents/MacOS/CleanNest` 路径冲突）的独立签名、版本 JSON 校验与 Universal 2 `lipo -archs` 检查，并在同时提供有效双端 Apple Developer Portal Provisioning Profile（Team `NC33STD88A`）时按由内向外顺序条件化打包签名 `Contents/PlugIns/CleanNestWidgets.appex`。
+
+### Fixed
+
+- **桌面轻卡片、Widget 快照与黑匣子运行守卫计数保活（`W4R0-P1-01`）**：引入轻量 `RuntimeGuardSummaryCache` 与纯 Socket 探针 `LocalPortRadarScanner.scanListeningSummaryAsync`，修复离开「运行控制」15 秒释放重型快照后监听端口数与孤儿计数在桌面轻卡片、「桌面小组件」预览、`widget-snapshot.json` 与黑匣子遥测中回落为 `0` 的问题；手动刷新快照立即执行轻量后台探测，关闭桌面轻卡片时零新增后台轮询。
+- **TCP 端口徽章与 PID 去除千位分隔符（`W4R0-P1-02`）**：在 `LocalPortRadarView`、`RuntimeProcessTreeView` 与 `UnifiedMemorySandboxCard` 中改用 `Text(verbatim:)` 与 `String(pid)` 渲染端口号及进程 PID，消除本地化数字格式化导致的 `:3,773`、`PID 48,658`、`宿主 PID 3,126` 等异常千位逗号，并同步三语词条。
+- **磁盘空间图超 16 项回退色与键盘监听隔离（`QA-R5-01`）**：`DiskTreemapView` 对超出 `DiskEvidence` 16 项上限的子目录回退调用零 I/O `DiskAISafetyPolicy` 分类色（不再硬编码警示红），并为 `DiskLedgerKeyMonitor` 补齐模态 Sheet、`QLPreviewPanel` 与中文输入法 `hasMarkedText()` 防误触保护。
+
+### Security
+
+- **AMFI 防崩与零新增敏感 TCC 权限**：主应用 `Resources/CleanNest.entitlements` 保持非沙盒且仅保留 `com.apple.security.automation.apple-events`，未在缺少官方双端 Profile 时写入 `app-sandbox` 或 `application-groups`；全版零引入 `ScreenCaptureKit`、`AXUIElement` 或特权 root 辅助进程。
+- **孤儿回收四元组 TOCTOU 复核与只读边界**：`OrphanProcessReaper` 在 `SIGTERM` 与二次确认 `SIGKILL` 前均实时重核 `(pid, startSeconds, ownerUserID, executablePath)`、路径 SHA-256 指纹与 `ppid == 1` 不变量，并写入活动审计记录；`cleannest` CLI 与 `CleanNestMCP` 全部 13 项工具均维持编译期与运行期 100% 只读。
+- **失效 LaunchAgent 最小权限隔离**：`SafePathPolicy.resolvedOrphanedUserLaunchAgentPlistTarget` 仅允许将 `~/Library/LaunchAgents` 下经身份核验且 `<= 512 KB` 的单个常规失效 `.plist`（拒绝软链、目录与跨卷路径）移入废纸篓并纳入 `CleanupExecutionLedger` 恢复链，系统级 `/Library/LaunchAgents` 永远保持 100% 只读。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **493 项，0 失败，2 项按条件跳过**（较 `0.12.9` 净增 **88 项**单测，覆盖进程拓扑与孤儿回收、本机端口与 Worktree 雷达、统一内存沙盘、异常黑匣子、硬件寿命探针、开发体检、LaunchAgent 废纸篓安全、Widget 快照存储、CLI 与 MCP 3.0）；`CleanNestSelfTest` 全部检查通过。
+- 三语言严格审查通过：`Localizable.xcstrings`、简体中文、English、繁體中文各 **3596** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`；四份 `Resources/*Info.plist` 与 `CleanNestVersion` 统一为 `0.13.0`（`Build 60`）；`git diff --check` 通过。
+- 工作区内 Release 构建（`arm64` thin，签名身份 `Developer ID Application: renkai zhang (NC33STD88A)`，未公证）与 `codesign --verify --deep --strict` 通过；`Contents/Helpers/cleannest` 6 项只读命令（`version`、`status`、`ports`、`orphans`、`doctor`、`scan --dry-run`）实机 JSON 冒烟全绿；本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3）完成 Wave 4 两轮独立真机 Peekaboo Retina 视觉巡检（R0 审查 12 张截屏、R1 复核 17 张截屏，零崩溃，总分 `89.5 → 95.5 / 100`，`P0 = 0`、`P1 = 0`）。详见 `docs/VERIFICATION-0.13.0.md`。
+- 本分支尚未执行 `x86_64 + arm64` Universal 2 打包、Developer ID Installer 签名与 Apple `notarytool` 公证装订 PKG 流程，未在配置双端 Apple Developer Portal Profile 的签名机上实测官方 `WidgetKit` `.appex` 装机，亦未覆盖 Intel 实体机、无电池台式机/无风扇机型、macOS 14 干净首装及 48 小时连续休眠唤醒耐久压测；Wave 4 Round 1 遗留的 4 项低风险 P2 体验打磨待办已完整记录于 `docs/VERIFICATION-0.13.0.md`。
+
 ## [0.12.9] - 2026-11-30
 
 > 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经 5 轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
