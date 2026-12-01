@@ -241,7 +241,7 @@ struct DesktopWidgetsSettingsView: View {
                         symbol: "memorychip",
                         isOn: Binding(
                             get: { store.desktopWidgetShowMemoryCard },
-                            set: { store.setDesktopWidgetCardEnabled(.memory, enabled: $0) }
+                            set: { store.setDesktopWidgetCardEnabled(.memoryAndModels, enabled: $0) }
                         )
                     )
                     Divider().padding(.leading, 36)
@@ -251,7 +251,7 @@ struct DesktopWidgetsSettingsView: View {
                         symbol: "internaldrive",
                         isOn: Binding(
                             get: { store.desktopWidgetShowStorageCard },
-                            set: { store.setDesktopWidgetCardEnabled(.storage, enabled: $0) }
+                            set: { store.setDesktopWidgetCardEnabled(.spaceAndWorkspace, enabled: $0) }
                         )
                     )
                     Divider().padding(.leading, 36)
@@ -261,7 +261,7 @@ struct DesktopWidgetsSettingsView: View {
                         symbol: "shield.lefthalf.filled",
                         isOn: Binding(
                             get: { store.desktopWidgetShowGuardCard },
-                            set: { store.setDesktopWidgetCardEnabled(.guardSummary, enabled: $0) }
+                            set: { store.setDesktopWidgetCardEnabled(.runtimeGuard, enabled: $0) }
                         )
                     )
                 }
@@ -271,9 +271,20 @@ struct DesktopWidgetsSettingsView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 20) {
                         behaviorToggles
+                        Spacer(minLength: 8)
+                        Button("重置卡片位置") {
+                            store.resetDesktopWidgetPositions()
+                        }
+                        .controlSize(.small)
+                        .disabled(!store.desktopWidgetsEnabled)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         behaviorToggles
+                        Button("重置卡片位置") {
+                            store.resetDesktopWidgetPositions()
+                        }
+                        .controlSize(.small)
+                        .disabled(!store.desktopWidgetsEnabled)
                     }
                 }
             }

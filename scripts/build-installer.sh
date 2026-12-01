@@ -75,22 +75,44 @@ mkdir -p "$OUT_DIR"
 rm -f -- "$PKG_PATH" "$NOTARY_ZIP" "$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER.dmg"
 
 step "1/6 用 Developer ID 重新构建并签名 App"
+EMBED_WIDGETS=0
+if [[ -n "${CLEANNEST_APP_PROVISION_PROFILE:-}" || -n "${CLEANNEST_WIDGET_PROVISION_PROFILE:-}" ]]; then
+    [[ -n "${CLEANNEST_APP_PROVISION_PROFILE:-}" && -n "${CLEANNEST_WIDGET_PROVISION_PROFILE:-}" ]] \
+        || fail "启用 WidgetKit 扩展必须同时提供 CLEANNEST_APP_PROVISION_PROFILE 与 CLEANNEST_WIDGET_PROVISION_PROFILE"
+    EMBED_WIDGETS=1
+fi
 if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
-    for product in CleanNest CleanNestMCP CleanNestLoginItem CleanNestScanner; do
+    UNIVERSAL_PRODUCTS=(CleanNest CleanNestMCP CleanNestCLI CleanNestLoginItem CleanNestScanner)
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        UNIVERSAL_PRODUCTS+=(CleanNestWidgets)
+    fi
+    for product in "${UNIVERSAL_PRODUCTS[@]}"; do
         swift build -c release --arch arm64 --arch x86_64 --product "$product"
     done
     BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+    WIDGETS_PREBUILT=""
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        WIDGETS_PREBUILT="$BIN_DIR/CleanNestWidgets"
+    fi
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" \
     CLEANNEST_PREBUILT_EXECUTABLE="$BIN_DIR/CleanNest" \
     CLEANNEST_PREBUILT_MCP_EXECUTABLE="$BIN_DIR/CleanNestMCP" \
+    CLEANNEST_PREBUILT_CLI_EXECUTABLE="$BIN_DIR/CleanNestCLI" \
     CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE="$BIN_DIR/CleanNestLoginItem" \
     CLEANNEST_PREBUILT_SCANNER_EXECUTABLE="$BIN_DIR/CleanNestScanner" \
+    CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE="$WIDGETS_PREBUILT" \
         ./build.sh release
-    for executable in \
-        "$APP_PATH/Contents/MacOS/CleanNest" \
-        "$APP_PATH/Contents/MacOS/CleanNestMCP" \
-        "$APP_PATH/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem" \
-        "$APP_PATH/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"; do
+    UNIVERSAL_EXECUTABLES=(
+        "$APP_PATH/Contents/MacOS/CleanNest"
+        "$APP_PATH/Contents/MacOS/CleanNestMCP"
+        "$APP_PATH/Contents/Helpers/cleannest"
+        "$APP_PATH/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem"
+        "$APP_PATH/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"
+    )
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        UNIVERSAL_EXECUTABLES+=("$APP_PATH/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")
+    fi
+    for executable in "${UNIVERSAL_EXECUTABLES[@]}"; do
         [[ "$(lipo -archs "$executable")" == "x86_64 arm64" ]] \
             || fail "不是 Universal 2 可执行文件：$executable"
     done

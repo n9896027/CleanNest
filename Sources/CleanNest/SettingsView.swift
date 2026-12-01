@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var nativeMonitorSample: NativeMonitorSample? = nil
     @State private var selectedMCPSnippetTarget: MCPClientSnippetTarget = .claudeDesktopAndCursor
     @State private var mcpCopyFeedback: String? = nil
+    @State private var cliCopyFeedback: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -144,6 +145,7 @@ struct SettingsView: View {
                 incidentFlightRecorderCard
                 activityStorageCard
             case .advanced:
+                cliCard
                 mcpCard
             case .about:
                 aboutCard
@@ -1288,6 +1290,82 @@ struct SettingsView: View {
         }
     }
 
+    private var cliCard: some View {
+        SurfaceCard(title: "只读命令行工具（cleannest CLI）", symbol: "apple.terminal", tint: CNTheme.cyan) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("随 App 内置的只读终端诊断工具")
+                            .font(.subheadline.weight(.semibold))
+                        Text("支持 status、ports、orphans、doctor、scan 与 --json 输出；100% 只读，不含任何删除文件或结束进程的子命令。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    StatusPill(text: "100% 只读", symbol: "lock.shield", style: .success)
+                }
+
+                HStack(spacing: 8) {
+                    Text(cliExecutablePath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("复制路径") {
+                        copyToPasteboard(cliExecutablePath)
+                        cliCopyFeedback = CNL10n.string("已复制 cleannest 可执行文件路径")
+                    }
+                }
+                .padding(10)
+                .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("一键创建用户目录软链（免 sudo）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("复制软链命令") {
+                            copyToPasteboard(cliSymlinkCommand)
+                            cliCopyFeedback = CNL10n.string("已复制 cleannest 软链命令")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+
+                    Text(cliSymlinkCommand)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+
+                    if let feedback = cliCopyFeedback {
+                        Label(feedback, systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(CNTheme.success)
+                    }
+                }
+
+                Text("常用命令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest orphans --json · cleannest doctor --json · cleannest scan --dry-run --json")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var cliExecutablePath: String {
+        Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/cleannest", isDirectory: false)
+            .path
+    }
+
+    private var cliSymlinkCommand: String {
+        "ln -sf /Applications/CleanNest.app/Contents/Helpers/cleannest ~/.local/bin/cleannest"
+    }
+
     private var mcpCard: some View {
         SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.violet) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1300,7 +1378,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    StatusPill(text: "9 项只读工具", symbol: "lock.shield", style: .success)
+                    StatusPill(text: "13 项只读工具", symbol: "lock.shield", style: .success)
                 }
 
                 HStack(spacing: 8) {
@@ -1354,7 +1432,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("可读取：最新状态、历史趋势、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
+                Text("可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

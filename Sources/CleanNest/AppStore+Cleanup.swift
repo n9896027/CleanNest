@@ -447,5 +447,6 @@ extension AppStore {
         } catch {
             lastTechnicalDetail = CNL10n.format("清理预览索引未能保存：%@", String(describing: error.localizedDescription))
         }
+        scheduleWidgetSnapshotSync()
     }
 }

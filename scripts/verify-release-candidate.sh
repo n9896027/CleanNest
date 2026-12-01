@@ -30,7 +30,7 @@ fi
 
 version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 build_number="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
-for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist; do
+for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist; do
   [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
   [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build_number" ]]
 done
@@ -55,8 +55,12 @@ fi
 
 app_path="$project_dir/build/CleanNest.app"
 codesign --verify --deep --strict --verbose=2 "$app_path"
+codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/cleannest"
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app_path/Contents/Info.plist")" == "$version" ]]
 [[ "$(plutil -extract CFBundleVersion raw "$app_path/Contents/Info.plist")" == "$build_number" ]]
+cli_version_json="$("$app_path/Contents/Helpers/cleannest" version --json)"
+[[ "$(printf '%s' "$cli_version_json" | jq -r '.version')" == "$version" ]]
+[[ "$(printf '%s' "$cli_version_json" | jq -r '.build')" == "$build_number" ]]
 
 authority="$(codesign -dv --verbose=4 "$app_path" 2>&1 | sed -n 's/^Authority=//p' | head -n 1)"
 signing_class="local-or-adhoc"
@@ -92,10 +96,14 @@ if [[ "$require_distribution" == "1" ]]; then
   for executable in \
     "$app_path/Contents/MacOS/CleanNest" \
     "$app_path/Contents/MacOS/CleanNestMCP" \
+    "$app_path/Contents/Helpers/cleannest" \
     "$app_path/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem" \
     "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"; do
     [[ "$(lipo -archs "$executable")" == "x86_64 arm64" ]]
   done
+  if [[ -x "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets" ]]; then
+    [[ "$(lipo -archs "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")" == "x86_64 arm64" ]]
+  fi
 
   pkg_source="$project_dir/build/installer/CleanNest-${version}-${build_number}.pkg"
   [[ -f "$pkg_source" ]]

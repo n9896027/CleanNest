@@ -414,6 +414,8 @@ extension AppStore {
         runtimeProcessReleaseTask = nil
         portRadarReleaseTask?.cancel()
         portRadarReleaseTask = nil
+        widgetSnapshotSyncTask?.cancel()
+        widgetSnapshotSyncTask = nil
         runtimeProcessRefreshID = UUID()
         portRadarRefreshID = UUID()
         memorySandboxRefreshID = UUID()

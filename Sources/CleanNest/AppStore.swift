@@ -377,6 +377,7 @@ final class AppStore: ObservableObject {
     @Published var desktopWidgetShowGuardCard = true
     @Published var desktopWidgetAutoDimWhenCovered = true
     @Published var desktopWidgetLockPosition = false
+    @Published var desktopWidgetPositionResetToken = UUID()
     @Published var latestWidgetSnapshot: CleanNestWidgetSnapshot?
     @Published var widgetSnapshotDiagnostic: String?
 
@@ -410,7 +411,22 @@ final class AppStore: ObservableObject {
     let localPortRadarScanner = LocalPortRadarScanner()
     let incidentFlightRecorder = IncidentFlightRecorder()
     let macDevDoctorScanner = MacDevDoctorScanner()
-    let widgetSnapshotStore = WidgetSnapshotStore()
+    let widgetSnapshotStore: WidgetSnapshotStore = {
+        let appGroupID = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let mirrorURL: URL?
+        if let appGroupID,
+           !appGroupID.isEmpty,
+           let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
+            mirrorURL = container.appendingPathComponent("widget-snapshot.json", isDirectory: false)
+        } else {
+            mirrorURL = nil
+        }
+        return WidgetSnapshotStore(
+            primaryURL: CleanNestDataPaths.widgetSnapshot(),
+            appGroupMirrorURL: mirrorURL
+        )
+    }()
     let appUpdateClient = GitHubAppUpdateClient()
     let loginItemService = SMAppService.loginItem(
         identifier: "com.zone.cleannest.loginitem"
@@ -454,6 +470,7 @@ final class AppStore: ObservableObject {
     var systemStatusReleaseTask: Task<Void, Never>?
     var runtimeProcessReleaseTask: Task<Void, Never>?
     var portRadarReleaseTask: Task<Void, Never>?
+    var widgetSnapshotSyncTask: Task<Void, Never>?
     var runtimeProcessRefreshID = UUID()
     var portRadarRefreshID = UUID()
     var memorySandboxRefreshID = UUID()

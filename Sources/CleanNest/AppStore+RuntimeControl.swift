@@ -3,14 +3,6 @@ import Foundation
 import CleanNestCore
 import CleanNestMutation
 
-enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
-    case memory
-    case storage
-    case guardSummary
-
-    var id: String { rawValue }
-}
-
 @MainActor
 extension AppStore {
     // MARK: - Primary Workspace Navigation
@@ -70,6 +62,7 @@ extension AppStore {
         let liveReapableIDs = Set(snapshot.orphanedCandidates.filter(\.isReapableOrphan).map(\.id))
         selectedOrphanProcessIDs = selectedOrphanProcessIDs.intersection(liveReapableIDs)
         pendingForceKillOrphanNodes = pendingForceKillOrphanNodes.filter { liveReapableIDs.contains($0.id) }
+        scheduleWidgetSnapshotSync()
     }
 
     func toggleOrphanProcessSelection(_ node: AgentProcessNode) {
@@ -203,6 +196,7 @@ extension AppStore {
 
         localPortRadar = snapshot
         localPortRadarIsScanning = false
+        scheduleWidgetSnapshotSync()
     }
 
     func openPortProcessForTermination(_ entry: ListeningPortEntry) {
@@ -253,6 +247,7 @@ extension AppStore {
         guard memorySandboxRefreshID == requestID else { return }
         unifiedMemorySandbox = snapshot
         unifiedMemorySandboxIsRefreshing = false
+        scheduleWidgetSnapshotSync()
     }
 
     func loadIncidentSnapshotsIfNeeded() async {
@@ -600,18 +595,79 @@ extension AppStore {
 
     func setDesktopWidgetCardEnabled(_ card: DesktopWidgetCardKind, enabled: Bool) {
         switch card {
-        case .memory:
+        case .memoryAndModels:
             guard desktopWidgetShowMemoryCard != enabled else { return }
             desktopWidgetShowMemoryCard = enabled
             if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowMemoryCard") }
-        case .storage:
+        case .spaceAndWorkspace:
             guard desktopWidgetShowStorageCard != enabled else { return }
             desktopWidgetShowStorageCard = enabled
             if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowStorageCard") }
-        case .guardSummary:
+        case .runtimeGuard:
             guard desktopWidgetShowGuardCard != enabled else { return }
             desktopWidgetShowGuardCard = enabled
             if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowGuardCard") }
+        }
+    }
+
+    func resetDesktopWidgetPositions() {
+        desktopWidgetPositionResetToken = UUID()
+    }
+
+    /// Debounced non-blocking sync that keeps `widget-snapshot.json` fresh
+    /// whenever scans, process topology, port radar, or model runtimes update.
+    func scheduleWidgetSnapshotSync() {
+        guard !demoMode else { return }
+        widgetSnapshotSyncTask?.cancel()
+        widgetSnapshotSyncTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(1_500))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            let sandbox: UnifiedMemorySandboxSnapshot
+            if let existing = self.unifiedMemorySandbox {
+                sandbox = existing
+            } else {
+                let modelPIDs = Set(self.localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+                let agentPIDs = Set(self.agentProcessTopology.nodes.map(\.pid))
+                let inspector = self.processMemoryInspector
+                sandbox = await Task.detached(priority: .utility) {
+                    UnifiedMemorySandboxCalculator.sample(
+                        localModelPIDs: modelPIDs,
+                        agentPIDs: agentPIDs,
+                        inspector: inspector
+                    )
+                }.value
+                guard !Task.isCancelled else { return }
+            }
+
+            let snapshot = CleanNestWidgetSnapshot(
+                generatedAt: Date(),
+                sandbox: sandbox,
+                activeLocalModelNames: self.activeLocalModelDisplayNames(),
+                apfsAvailableBytes: self.diskFreeBytes,
+                reclaimableCandidateBytes: self.cleanupPotentialBytes,
+                orphanMCPCount: self.agentProcessTopology.orphanCount,
+                listeningPortCount: self.localPortRadar.uniquePortCount,
+                latestIncident: self.incidentSnapshots.last
+            )
+            let store = self.widgetSnapshotStore
+            let byteCount: Int? = await Task.detached(priority: .utility) {
+                try? store.save(snapshot)
+            }.value
+            guard !Task.isCancelled else { return }
+            self.latestWidgetSnapshot = snapshot
+            self.hasLoadedWidgetSnapshot = true
+            if let byteCount {
+                self.widgetSnapshotDiagnostic = CNL10n.format(
+                    "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
+                    snapshot.generatedAt.formatted(date: .omitted, time: .shortened),
+                    byteCount
+                )
+            }
+            self.widgetSnapshotSyncTask = nil
         }
     }
 

@@ -5,21 +5,31 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIGURATION="${1:-release}"
 APP_NAME="CleanNest"
 MCP_NAME="CleanNestMCP"
+CLI_PRODUCT_NAME="CleanNestCLI"
+CLI_NAME="cleannest"
 LOGIN_ITEM_NAME="CleanNestLoginItem"
 SCANNER_NAME="CleanNestScanner"
+WIDGETS_NAME="CleanNestWidgets"
 BUNDLE_PATH="$PROJECT_DIR/build/$APP_NAME.app"
 APP_EXECUTABLE="$BUNDLE_PATH/Contents/MacOS/$APP_NAME"
 MCP_EXECUTABLE="$BUNDLE_PATH/Contents/MacOS/$MCP_NAME"
+# Place the `cleannest` binary in Contents/Helpers so it never collides with
+# Contents/MacOS/CleanNest on macOS's default case-insensitive APFS volume.
+CLI_EXECUTABLE="$BUNDLE_PATH/Contents/Helpers/$CLI_NAME"
 LOGIN_ITEM_BUNDLE="$BUNDLE_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
 LOGIN_ITEM_EXECUTABLE="$LOGIN_ITEM_BUNDLE/Contents/MacOS/$LOGIN_ITEM_NAME"
 SCANNER_BUNDLE="$BUNDLE_PATH/Contents/XPCServices/$SCANNER_NAME.xpc"
 SCANNER_EXECUTABLE="$SCANNER_BUNDLE/Contents/MacOS/$SCANNER_NAME"
+WIDGETS_BUNDLE="$BUNDLE_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
 STAGING_PATH="$PROJECT_DIR/build/.$APP_NAME.app.staging.$$"
+STAGING_TMP_DIR=""
 ICON_TOOL="$PROJECT_DIR/build/CleanNestIconGenerator"
 ICONSET_PATH="$PROJECT_DIR/build/AppIcon.iconset"
 ICON_PATH="$PROJECT_DIR/build/AppIcon.icns"
 ENTITLEMENTS_PATH="$PROJECT_DIR/Resources/CleanNest.entitlements"
+WIDGETS_ENTITLEMENTS_PATH="$PROJECT_DIR/Resources/CleanNestWidgets.entitlements"
 PREFERRED_SIGNING_IDENTITY="Yuan OS Local Code Signing"
+EXPECTED_WIDGET_TEAM_ID="${CLEANNEST_WIDGET_TEAM_ID:-NC33STD88A}"
 
 running_bundle_pids() {
     ps -ww -axo pid=,command= | awk -v app_executable="$APP_EXECUTABLE" -v scanner_executable="$SCANNER_EXECUTABLE" '
@@ -47,6 +57,9 @@ refuse_if_bundle_is_running() {
 cleanup_staging_bundle() {
     if [[ -n "${STAGING_PATH:-}" && "$STAGING_PATH" == "$PROJECT_DIR/build/.$APP_NAME.app.staging."* ]]; then
         rm -rf -- "$STAGING_PATH"
+    fi
+    if [[ -n "${STAGING_TMP_DIR:-}" && -d "$STAGING_TMP_DIR" ]]; then
+        rm -rf -- "$STAGING_TMP_DIR"
     fi
 }
 
@@ -78,6 +91,35 @@ verify_automation_entitlement() {
     fi
 }
 
+verify_provision_profile() {
+    local profile_path="$1"
+    local label="$2"
+    local decoded_plist="$3"
+
+    if [[ ! -f "$profile_path" ]]; then
+        echo "WidgetKit 配置校验失败：$label 文件不存在：$profile_path" >&2
+        return 1
+    fi
+    if ! security cms -D -i "$profile_path" > "$decoded_plist" 2>/dev/null; then
+        echo "WidgetKit 配置校验失败：$label 无法通过 security cms -D -i 解码。" >&2
+        return 1
+    fi
+    if ! plutil -lint "$decoded_plist" >/dev/null 2>&1; then
+        echo "WidgetKit 配置校验失败：$label 解码后的 plist 无效。" >&2
+        return 1
+    fi
+    local team_id
+    team_id="$(plutil -extract 'TeamIdentifier.0' raw -o - "$decoded_plist" 2>/dev/null || true)"
+    if [[ -z "$team_id" ]]; then
+        echo "WidgetKit 配置校验失败：$label 缺少 TeamIdentifier。" >&2
+        return 1
+    fi
+    if [[ -n "$EXPECTED_WIDGET_TEAM_ID" && "$team_id" != "$EXPECTED_WIDGET_TEAM_ID" ]]; then
+        echo "WidgetKit 配置校验失败：$label TeamIdentifier=$team_id，与预期 $EXPECTED_WIDGET_TEAM_ID 不一致。" >&2
+        return 1
+    fi
+}
+
 # Never rebuild or replace an app bundle that still backs a live process. TCC
 # binds grants to the code identity at this path; replacing it underneath a
 # running process produces cdhash mismatches and repeated permission prompts.
@@ -86,30 +128,62 @@ trap cleanup_staging_bundle EXIT
 
 cd "$PROJECT_DIR"
 
-echo "[1/5] 编译 CleanNest、独立扫描服务、登录项与只读 MCP ($CONFIGURATION)"
-if [[ -n "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
-    if [[ -z "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
-        echo "预编译模式必须同时提供 App、独立扫描服务、登录项与 MCP 四个可执行文件。" >&2
+EMBED_WIDGETS=0
+APP_PROVISION_PROFILE="${CLEANNEST_APP_PROVISION_PROFILE:-}"
+WIDGET_PROVISION_PROFILE="${CLEANNEST_WIDGET_PROVISION_PROFILE:-}"
+if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
+    if [[ -z "$APP_PROVISION_PROFILE" || -z "$WIDGET_PROVISION_PROFILE" ]]; then
+        echo "AMFI 保护：必须同时提供 CLEANNEST_APP_PROVISION_PROFILE 与 CLEANNEST_WIDGET_PROVISION_PROFILE 才能嵌入 CleanNestWidgets.appex。" >&2
         exit 1
     fi
-    if [[ ! -x "$CLEANNEST_PREBUILT_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_MCP_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE" ]]; then
+    STAGING_TMP_DIR="$(mktemp -d "$PROJECT_DIR/build/.cleannest-sign.XXXXXX")"
+    APP_PROFILE_PLIST="$STAGING_TMP_DIR/app-profile.plist"
+    WIDGET_PROFILE_PLIST="$STAGING_TMP_DIR/widget-profile.plist"
+    verify_provision_profile "$APP_PROVISION_PROFILE" "CLEANNEST_APP_PROVISION_PROFILE" "$APP_PROFILE_PLIST"
+    verify_provision_profile "$WIDGET_PROVISION_PROFILE" "CLEANNEST_WIDGET_PROVISION_PROFILE" "$WIDGET_PROFILE_PLIST"
+    EMBED_WIDGETS=1
+fi
+
+echo "[1/5] 编译 CleanNest、独立扫描服务、登录项、只读 CLI 与只读 MCP ($CONFIGURATION)"
+if [[ -n "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
+    if [[ -z "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
+        echo "预编译模式必须同时提供 App、独立扫描服务、登录项、CLI 与 MCP 五个可执行文件。" >&2
+        exit 1
+    fi
+    if [[ ! -x "$CLEANNEST_PREBUILT_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_MCP_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_CLI_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE" ]]; then
         echo "预编译可执行文件不存在或不可执行。" >&2
         exit 1
     fi
     APP_SOURCE="$CLEANNEST_PREBUILT_EXECUTABLE"
     MCP_SOURCE="$CLEANNEST_PREBUILT_MCP_EXECUTABLE"
+    CLI_SOURCE="$CLEANNEST_PREBUILT_CLI_EXECUTABLE"
     LOGIN_ITEM_SOURCE="$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE"
     SCANNER_SOURCE="$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE"
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        if [[ -z "${CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE:-}" || ! -x "$CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE" ]]; then
+            echo "预编译模式启用 WidgetKit 时必须提供有效的 CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE。" >&2
+            exit 1
+        fi
+        WIDGETS_SOURCE="$CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE"
+    fi
 else
     swift build -c "$CONFIGURATION" --product "$APP_NAME"
     swift build -c "$CONFIGURATION" --product "$MCP_NAME"
+    swift build -c "$CONFIGURATION" --product "$CLI_PRODUCT_NAME"
     swift build -c "$CONFIGURATION" --product "$LOGIN_ITEM_NAME"
     swift build -c "$CONFIGURATION" --product "$SCANNER_NAME"
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        swift build -c "$CONFIGURATION" --product "$WIDGETS_NAME"
+    fi
     BIN_DIR="$(swift build -c "$CONFIGURATION" --show-bin-path)"
     APP_SOURCE="$BIN_DIR/$APP_NAME"
     MCP_SOURCE="$BIN_DIR/$MCP_NAME"
+    CLI_SOURCE="$BIN_DIR/$CLI_PRODUCT_NAME"
     LOGIN_ITEM_SOURCE="$BIN_DIR/$LOGIN_ITEM_NAME"
     SCANNER_SOURCE="$BIN_DIR/$SCANNER_NAME"
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        WIDGETS_SOURCE="$BIN_DIR/$WIDGETS_NAME"
+    fi
 fi
 
 if [[ "$BUNDLE_PATH" != "$PROJECT_DIR/build/CleanNest.app" ]]; then
@@ -129,12 +203,13 @@ rm -f -- "$ICON_PATH"
 iconutil -c icns "$ICONSET_PATH" -o "$ICON_PATH"
 
 echo "[3/5] 组装 App Bundle"
-cleanup_staging_bundle
-mkdir -p "$STAGING_PATH/Contents/MacOS" "$STAGING_PATH/Contents/Resources" \
+rm -rf -- "$STAGING_PATH"
+mkdir -p "$STAGING_PATH/Contents/MacOS" "$STAGING_PATH/Contents/Helpers" "$STAGING_PATH/Contents/Resources" \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/MacOS" \
     "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/MacOS"
 install -m 755 "$APP_SOURCE" "$STAGING_PATH/Contents/MacOS/$APP_NAME"
 install -m 755 "$MCP_SOURCE" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
+install -m 755 "$CLI_SOURCE" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
 install -m 755 "$LOGIN_ITEM_SOURCE" \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/MacOS/$LOGIN_ITEM_NAME"
 install -m 755 "$SCANNER_SOURCE" \
@@ -145,6 +220,33 @@ install -m 644 "$PROJECT_DIR/Resources/CleanNestLoginItem-Info.plist" \
 install -m 644 "$PROJECT_DIR/Resources/CleanNestScanner-Info.plist" \
     "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/Info.plist"
 install -m 644 "$ICON_PATH" "$STAGING_PATH/Contents/Resources/AppIcon.icns"
+
+STAGING_APP_ENTITLEMENTS="$ENTITLEMENTS_PATH"
+STAGING_WIDGET_ENTITLEMENTS="$WIDGETS_ENTITLEMENTS_PATH"
+if [[ "$EMBED_WIDGETS" == "1" ]]; then
+    echo "    已检测到通过校验的双端 Provisioning Profile，组装官方 WidgetKit 扩展：$WIDGETS_NAME.appex"
+    STAGING_WIDGETS_BUNDLE="$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
+    mkdir -p "$STAGING_WIDGETS_BUNDLE/Contents/MacOS"
+    install -m 755 "$WIDGETS_SOURCE" "$STAGING_WIDGETS_BUNDLE/Contents/MacOS/$WIDGETS_NAME"
+    install -m 644 "$PROJECT_DIR/Resources/CleanNestWidgets-Info.plist" "$STAGING_WIDGETS_BUNDLE/Contents/Info.plist"
+    install -m 644 "$APP_PROVISION_PROFILE" "$STAGING_PATH/Contents/embedded.provisionprofile"
+    install -m 644 "$WIDGET_PROVISION_PROFILE" "$STAGING_WIDGETS_BUNDLE/Contents/embedded.provisionprofile"
+
+    # Only if both verified profiles grant an App Group, stage ephemeral signing entitlements
+    # without ever modifying Resources/CleanNest.entitlements or Resources/CleanNestWidgets.entitlements.
+    WIDGET_APP_GROUP="$(plutil -extract 'Entitlements.com\.apple\.security\.application-groups.0' raw -o - "$WIDGET_PROFILE_PLIST" 2>/dev/null || true)"
+    APP_APP_GROUP="$(plutil -extract 'Entitlements.com\.apple\.security\.application-groups.0' raw -o - "$APP_PROFILE_PLIST" 2>/dev/null || true)"
+    if [[ -n "$WIDGET_APP_GROUP" && "$WIDGET_APP_GROUP" == "$APP_APP_GROUP" ]]; then
+        STAGING_APP_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNest.staged.entitlements"
+        STAGING_WIDGET_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNestWidgets.staged.entitlements"
+        cp "$ENTITLEMENTS_PATH" "$STAGING_APP_ENTITLEMENTS"
+        cp "$WIDGETS_ENTITLEMENTS_PATH" "$STAGING_WIDGET_ENTITLEMENTS"
+        plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_APP_ENTITLEMENTS"
+        plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_WIDGET_ENTITLEMENTS"
+        plutil -replace CleanNestWidgetAppGroup -string "$WIDGET_APP_GROUP" "$STAGING_PATH/Contents/Info.plist"
+        plutil -replace CleanNestWidgetAppGroup -string "$WIDGET_APP_GROUP" "$STAGING_WIDGETS_BUNDLE/Contents/Info.plist"
+    fi
+fi
 
 echo "[4/5] 导出英文、简体中文与繁体中文资源"
 swift "$PROJECT_DIR/Tools/LocalizationExporter.swift" \
@@ -172,37 +274,64 @@ else
     echo "警告：ad-hoc 的 designated requirement 会绑定每次构建的代码哈希，macOS 授权可能在重建后失效。" >&2
 fi
 
+if [[ "$EMBED_WIDGETS" == "1" && "$SIGN_IDENTITY" == "-" ]]; then
+    echo "AMFI 保护：嵌入 CleanNestWidgets.appex 与 Provisioning Profile 时禁止使用 ad-hoc 签名。" >&2
+    exit 1
+fi
+
 plutil -lint "$STAGING_PATH/Contents/Info.plist"
 plutil -lint "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/Info.plist"
 plutil -lint "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/Info.plist"
-plutil -lint "$ENTITLEMENTS_PATH"
+plutil -lint "$STAGING_APP_ENTITLEMENTS"
+if [[ "$EMBED_WIDGETS" == "1" ]]; then
+    plutil -lint "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex/Contents/Info.plist"
+    plutil -lint "$STAGING_WIDGET_ENTITLEMENTS"
+fi
+
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc"
-    codesign --force --entitlements "$ENTITLEMENTS_PATH" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
+    codesign --force --entitlements "$STAGING_APP_ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
 elif [[ "$SIGN_IDENTITY" == "$PREFERRED_SIGNING_IDENTITY" ]]; then
     # The stable self-signed local identity preserves this Mac's TCC identity,
     # but it is not a Developer ID distribution certificate. Keep Hardened
     # Runtime while explicitly avoiding Apple's network timestamp service.
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        codesign --force --options runtime --timestamp=none --entitlements "$STAGING_WIDGET_ENTITLEMENTS" --sign "$SIGN_IDENTITY" \
+            "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
+    fi
+    codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc"
-    codesign --force --options runtime --timestamp=none --entitlements "$ENTITLEMENTS_PATH" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
+    codesign --force --options runtime --timestamp=none --entitlements "$STAGING_APP_ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
 else
     # A real distribution identity must opt into Hardened Runtime and a trusted
     # timestamp before the bundle can be submitted to Apple's notarization service.
+    # Always sign strictly inside-out: .appex -> CLI/MCP/LoginItem/XPC -> main .app.
+    if [[ "$EMBED_WIDGETS" == "1" ]]; then
+        codesign --force --options runtime --timestamp --entitlements "$STAGING_WIDGET_ENTITLEMENTS" --sign "$SIGN_IDENTITY" \
+            "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
+    fi
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
         "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc"
-    codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS_PATH" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
+    codesign --force --options runtime --timestamp --entitlements "$STAGING_APP_ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$STAGING_PATH"
 fi
+
+if [[ "$EMBED_WIDGETS" == "1" ]]; then
+    codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
+fi
+codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
 codesign --verify --strict --verbose=2 \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app"
@@ -228,9 +357,13 @@ mv "$STAGING_PATH" "$BUNDLE_PATH"
 STAGING_PATH=""
 
 codesign --verify --strict --verbose=2 "$BUNDLE_PATH"
+codesign --verify --strict --verbose=2 "$CLI_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$MCP_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$LOGIN_ITEM_BUNDLE"
 codesign --verify --strict --verbose=2 "$SCANNER_BUNDLE"
+if [[ "$EMBED_WIDGETS" == "1" ]]; then
+    codesign --verify --strict --verbose=2 "$WIDGETS_BUNDLE"
+fi
 verify_automation_entitlement "$BUNDLE_PATH"
 FINAL_REQUIREMENT="$(designated_requirement "$BUNDLE_PATH")"
 if [[ "$FINAL_REQUIREMENT" != "$DESIGNATED_REQUIREMENT" ]]; then
@@ -240,6 +373,11 @@ fi
 
 echo "签名身份：$SIGN_IDENTITY_DISPLAY"
 echo "指定要求：$FINAL_REQUIREMENT"
+if [[ "$EMBED_WIDGETS" == "1" ]]; then
+    echo "小组件扩展：已嵌入 $WIDGETS_BUNDLE"
+else
+    echo "小组件扩展：未提供双端 Provisioning Profile，跳过 WidgetKit .appex 注入（默认零配置桌面轻卡片 HUD 可用）"
+fi
 
 echo "完成：$BUNDLE_PATH"
 echo "运行：open '$BUNDLE_PATH'"

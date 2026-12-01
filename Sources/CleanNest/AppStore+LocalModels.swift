@@ -124,6 +124,7 @@ extension AppStore {
         let verified = snapshot.markingOwned(processID: localAIRuntime.ownedProcessIdentifier)
         if localModelRuntimeSnapshot != verified {
             localModelRuntimeSnapshot = verified
+            scheduleWidgetSnapshotSync()
         }
         if localModelDiscoveryPhase != verified.phase {
             localModelDiscoveryPhase = verified.phase
