@@ -547,6 +547,37 @@ public struct CleanupRestoreService: Sendable {
             }
         }
 
+        // Strict user LaunchAgent `.plist` restore branch: only allows restoring a
+        // single `.plist` file back into real `~/Library/LaunchAgents` (never `/Library/LaunchAgents`).
+        let fileName = source.lastPathComponent
+        if source.pathExtension.lowercased() == "plist",
+           !fileName.isEmpty,
+           fileName != ".plist",
+           !fileName.contains("/"),
+           fileName != ".",
+           fileName != ".." {
+            var homeInfo = stat()
+            var cursor = homeDirectory
+            var agentsChainSafe = homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0
+                && (homeInfo.st_mode & S_IFMT) == S_IFDIR
+            if agentsChainSafe {
+                for component in ["Library", "LaunchAgents"] {
+                    cursor.appendPathComponent(component, isDirectory: true)
+                    var dirInfo = stat()
+                    guard cursor.path.withCString({ lstat($0, &dirInfo) }) == 0,
+                          (dirInfo.st_mode & S_IFMT) == S_IFDIR,
+                          dirInfo.st_dev == homeInfo.st_dev else {
+                        agentsChainSafe = false
+                        break
+                    }
+                }
+            }
+            if agentsChainSafe,
+               resolvedParent == cursor.resolvingSymlinksInPath().standardizedFileURL {
+                return
+            }
+        }
+
         // Explicit opt-in workspace artifact restore branch: must match a
         // manifest-anchored build-artifact directory name inside an authorized
         // workspace root whose sibling manifest still exists on disk.

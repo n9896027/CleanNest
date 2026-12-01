@@ -14,7 +14,10 @@ private final class CommandPaletteKeyMonitor: ObservableObject {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let keyWindow = NSApp.keyWindow
-            let isKeyWindow = keyWindow != nil && event.window === keyWindow
+            let isKeyWindow = keyWindow != nil
+                && event.window === keyWindow
+                && keyWindow?.attachedSheet == nil
+                && !QuickLookPreviewController.isPreviewPanelVisible
             let hasBlockingModifiers = !event.modifierFlags
                 .intersection([.command, .option, .control, .shift])
                 .isEmpty

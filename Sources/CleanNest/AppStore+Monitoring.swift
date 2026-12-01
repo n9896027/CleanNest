@@ -526,6 +526,10 @@ extension AppStore {
         }
         refreshDiskCapacity()
         await recordMetric(snapshot)
+        await evaluateIncidentFlightRecorderAndWidgetSnapshot(
+            monitorSample: monitor,
+            systemSnapshot: snapshot
+        )
         if phase != .idle {
             phase = .idle
         }

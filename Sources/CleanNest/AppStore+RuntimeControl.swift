@@ -1,0 +1,757 @@
+import AppKit
+import Foundation
+import CleanNestCore
+import CleanNestMutation
+
+enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
+    case memory
+    case storage
+    case guardSummary
+
+    var id: String { rawValue }
+}
+
+@MainActor
+extension AppStore {
+    // MARK: - Primary Workspace Navigation
+
+    func recordWorkspaceSubItem(_ item: SidebarItem) {
+        lastSubItemByWorkspace[item.workspace] = item
+    }
+
+    func selectWorkspace(_ workspace: PrimaryWorkspace) {
+        let target: SidebarItem
+        if let remembered = lastSubItemByWorkspace[workspace],
+           workspace.subItems.contains(remembered) {
+            target = remembered
+        } else {
+            target = workspace.defaultSubItem
+        }
+        if selection != target {
+            selection = target
+        }
+    }
+
+    func openSystemStatusTrends() {
+        requestedSystemStatusSection = "趋势与告警"
+        selection = .status
+    }
+
+    // MARK: - Module 1: Orphaned MCP & Agent Process Topology
+
+    var selectedOrphanProcessNodes: [AgentProcessNode] {
+        agentProcessTopology.orphanedCandidates.filter {
+            selectedOrphanProcessIDs.contains($0.id) && $0.isReapableOrphan
+        }
+    }
+
+    var orphanProcessReapPreview: OrphanProcessReapPreview {
+        orphanProcessReaper.preview(for: selectedOrphanProcessNodes)
+    }
+
+    func refreshAgentProcessTopology(force: Bool = false) async {
+        guard !demoMode else { return }
+        if !force,
+           agentProcessTopology.capturedAt != .distantPast,
+           Date().timeIntervalSince(agentProcessTopology.capturedAt) < 12 {
+            return
+        }
+
+        let requestID = UUID()
+        runtimeProcessRefreshID = requestID
+        agentProcessTopologyIsScanning = true
+
+        let scanner = agentProcessTopologyScanner
+        let snapshot = await scanner.scan()
+        guard runtimeProcessRefreshID == requestID else { return }
+
+        agentProcessTopology = snapshot
+        agentProcessTopologyIsScanning = false
+        let liveReapableIDs = Set(snapshot.orphanedCandidates.filter(\.isReapableOrphan).map(\.id))
+        selectedOrphanProcessIDs = selectedOrphanProcessIDs.intersection(liveReapableIDs)
+        pendingForceKillOrphanNodes = pendingForceKillOrphanNodes.filter { liveReapableIDs.contains($0.id) }
+    }
+
+    func toggleOrphanProcessSelection(_ node: AgentProcessNode) {
+        guard node.isReapableOrphan else { return }
+        if selectedOrphanProcessIDs.contains(node.id) {
+            selectedOrphanProcessIDs.remove(node.id)
+        } else {
+            selectedOrphanProcessIDs.insert(node.id)
+        }
+    }
+
+    func selectAllReapableOrphans() {
+        selectedOrphanProcessIDs = Set(
+            agentProcessTopology.orphanedCandidates
+                .filter(\.isReapableOrphan)
+                .map(\.id)
+        )
+    }
+
+    func clearOrphanProcessSelection() {
+        selectedOrphanProcessIDs.removeAll()
+    }
+
+    func reapSelectedOrphanProcesses(allowForceKill: Bool = false) async {
+        let targets = selectedOrphanProcessNodes
+        guard !targets.isEmpty else { return }
+        await executeOrphanProcessReap(targets: targets, allowForceKill: allowForceKill)
+    }
+
+    func forceKillPendingOrphanProcesses() async {
+        let targets = pendingForceKillOrphanNodes
+        guard !targets.isEmpty else { return }
+        await executeOrphanProcessReap(targets: targets, allowForceKill: true)
+    }
+
+    private func executeOrphanProcessReap(
+        targets: [AgentProcessNode],
+        allowForceKill: Bool
+    ) async {
+        guard !demoMode else {
+            orphanProcessReapMessage = CNL10n.string("演示模式不会向任何进程发送终止信号。")
+            orphanProcessReapMessageIsWarning = false
+            return
+        }
+        guard !orphanProcessReapIsRunning else { return }
+
+        orphanProcessReapIsRunning = true
+        orphanProcessReapMessage = nil
+        orphanProcessReapMessageIsWarning = false
+        phase = .executing(
+            allowForceKill
+                ? CNL10n.format("正在按四元组复核并强制结束 %d 个孤儿进程…", targets.count)
+                : CNL10n.format("正在按四元组复核并优雅结束 %d 个孤儿进程…", targets.count)
+        )
+
+        let batch = await orphanProcessReaper.reapAsync(
+            nodes: targets,
+            allowForceKill: allowForceKill
+        )
+
+        orphanProcessReapIsRunning = false
+        lastOrphanProcessReapBatch = batch
+        recordActivityEntry(batch.activityEntry)
+
+        let terminatedIDs = Set(
+            batch.results
+                .filter { $0.outcome == .terminated }
+                .map(\.node.id)
+        )
+        selectedOrphanProcessIDs.subtract(terminatedIDs)
+
+        let stillRunningNodes = batch.results
+            .filter { $0.outcome == .stillRunning }
+            .map(\.node)
+        pendingForceKillOrphanNodes = allowForceKill ? [] : stillRunningNodes
+
+        let reclaimedText = CleanNestFormatting.memoryBytes(batch.reclaimedFootprintBytes)
+        if batch.terminatedCount == batch.results.count {
+            let summary = CNL10n.format(
+                "已安全回收 %d 个孤儿进程，预计释放约 %@ 物理内存。",
+                batch.terminatedCount,
+                reclaimedText
+            )
+            orphanProcessReapMessage = summary
+            orphanProcessReapMessageIsWarning = false
+            phase = .success(summary)
+        } else if !stillRunningNodes.isEmpty && !allowForceKill {
+            let summary = CNL10n.format(
+                "已结束 %d 个进程，另有 %d 个在 SIGTERM 后 1.5 秒仍未退出；如需强杀请二次确认。",
+                batch.terminatedCount,
+                stillRunningNodes.count
+            )
+            orphanProcessReapMessage = summary
+            orphanProcessReapMessageIsWarning = true
+            phase = .success(summary)
+        } else {
+            let summary = CNL10n.format(
+                "本次结束 %d 个进程，%d 个因身份变化、已非孤儿或安全规则被跳过。",
+                batch.terminatedCount,
+                batch.results.count - batch.terminatedCount
+            )
+            orphanProcessReapMessage = summary
+            orphanProcessReapMessageIsWarning = batch.terminatedCount == 0
+            phase = batch.terminatedCount > 0 ? .success(summary) : .failed(summary)
+        }
+
+        lastTechnicalDetail = batch.results.map { item in
+            "\(item.node.displayName) (PID \(item.node.pid)): \(item.detail)"
+        }.joined(separator: "\n")
+
+        await refreshAgentProcessTopology(force: true)
+    }
+
+    // MARK: - Module 2: Local Port & Worktree Radar
+
+    func refreshLocalPortRadar(force: Bool = false) async {
+        guard !demoMode else { return }
+        if !force,
+           localPortRadar.capturedAt != .distantPast,
+           Date().timeIntervalSince(localPortRadar.capturedAt) < 12 {
+            return
+        }
+
+        let requestID = UUID()
+        portRadarRefreshID = requestID
+        localPortRadarIsScanning = true
+
+        let scanner = localPortRadarScanner
+        let snapshot = await scanner.scanAsync(currentUserOnly: true)
+        guard portRadarRefreshID == requestID else { return }
+
+        localPortRadar = snapshot
+        localPortRadarIsScanning = false
+    }
+
+    func openPortProcessForTermination(_ entry: ListeningPortEntry) {
+        let matchedGroupID: String? = memoryApplicationGroups.first { group in
+            group.processes.contains(where: { $0.pid == entry.pid })
+        }?.id ?? inferredProcessGroupID(
+            processName: entry.processName,
+            executablePath: entry.executablePath
+        )
+        openSystemStatusProcesses(sortMode: .memory, highlightGroupID: matchedGroupID)
+    }
+
+    private func inferredProcessGroupID(processName: String, executablePath: String?) -> String? {
+        if let executablePath,
+           let appComponent = executablePath.split(separator: "/").first(where: { $0.hasSuffix(".app") }) {
+            return "bundle:" + String(appComponent).lowercased()
+        }
+        let cleaned = processName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return "proc:" + cleaned.lowercased()
+    }
+
+    // MARK: - Module 3: Unified Memory Sandbox & Incident Flight Recorder
+
+    func refreshUnifiedMemorySandbox(force: Bool = false) async {
+        guard !demoMode else { return }
+        if !force,
+           let existing = unifiedMemorySandbox,
+           Date().timeIntervalSince(existing.capturedAt) < 15 {
+            return
+        }
+
+        let requestID = UUID()
+        memorySandboxRefreshID = requestID
+        unifiedMemorySandboxIsRefreshing = true
+
+        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+        let agentPIDs = Set(agentProcessTopology.nodes.map(\.pid))
+        let inspector = processMemoryInspector
+        let snapshot = await Task.detached(priority: .utility) {
+            UnifiedMemorySandboxCalculator.sample(
+                localModelPIDs: modelPIDs,
+                agentPIDs: agentPIDs,
+                inspector: inspector
+            )
+        }.value
+
+        guard memorySandboxRefreshID == requestID else { return }
+        unifiedMemorySandbox = snapshot
+        unifiedMemorySandboxIsRefreshing = false
+    }
+
+    func loadIncidentSnapshotsIfNeeded() async {
+        guard !demoMode, !hasLoadedIncidentSnapshots else { return }
+        hasLoadedIncidentSnapshots = true
+        let recorder = incidentFlightRecorder
+        do {
+            let loaded = try await recorder.load()
+            incidentSnapshots = loaded
+            incidentFlightRecorderDiagnostic = loaded.isEmpty
+                ? CNL10n.string("尚未触发异常抓拍；触发压力跃升、Swap 激增或高温告警时自动记录（最多保留 50 条）。")
+                : CNL10n.format("已保存 %d 条脱敏异常快照（上限 50 条，单条小于 8 KB）。", loaded.count)
+        } catch {
+            incidentSnapshots = []
+            incidentFlightRecorderDiagnostic = CNL10n.format(
+                "暂时无法读取异常黑匣子记录：%@",
+                error.localizedDescription
+            )
+        }
+    }
+
+    func clearIncidentSnapshots() async {
+        guard !demoMode else {
+            incidentSnapshots = []
+            incidentFlightRecorderDiagnostic = CNL10n.string("演示模式：已清空当前演示异常快照。")
+            return
+        }
+        let recorder = incidentFlightRecorder
+        do {
+            try await recorder.clear()
+            incidentSnapshots = []
+            incidentFlightRecorderDiagnostic = CNL10n.string("异常黑匣子快照已清空；后续再次满足触发条件时会重新抓拍。")
+            phase = .success(CNL10n.string("已清空异常黑匣子快照"))
+        } catch {
+            incidentFlightRecorderDiagnostic = CNL10n.format(
+                "无法清空异常黑匣子快照：%@",
+                error.localizedDescription
+            )
+            phase = .failed(incidentFlightRecorderDiagnostic ?? error.localizedDescription)
+        }
+    }
+
+    /// Evaluates edge-triggered flight-recorder anomalies and updates the compact
+    /// `< 4 KB` desktop widget snapshot on the 60-second monitoring tick (off MainActor).
+    func evaluateIncidentFlightRecorderAndWidgetSnapshot(
+        monitorSample: NativeMonitorSample?,
+        systemSnapshot: SystemSnapshot
+    ) async {
+        guard !demoMode else { return }
+
+        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+        let agentPIDs = Set(agentProcessTopology.nodes.map(\.pid))
+        let activeModelNames = activeLocalModelDisplayNames()
+        let orphanCount = agentProcessTopology.orphanCount
+        let listeningPortCount = localPortRadar.uniquePortCount
+        let freeDiskBytes = diskFreeBytes > 0 ? diskFreeBytes : (systemSnapshot.diskFreeBytes ?? 0)
+        let reclaimableBytes = cleanupPotentialBytes
+        let inspector = processMemoryInspector
+        let recorder = incidentFlightRecorder
+        let widgetStore = widgetSnapshotStore
+        let cpuTemp = monitorSample?.temperatureCelsius
+        let thermalState = monitorSample?.thermalState ?? .unknown
+        let fanRPM = monitorSample?.fanRPM
+        let sampledAt = systemSnapshot.sampledAt
+
+        let result = await Task.detached(priority: .utility) { () -> (
+            sandbox: UnifiedMemorySandboxSnapshot,
+            incidents: [IncidentSnapshot]?,
+            widgetSnapshot: CleanNestWidgetSnapshot?,
+            widgetBytes: Int?
+        ) in
+            let totalPhysical = UnifiedMemorySandboxCalculator.physicalMemoryBytes()
+            let vmBytes = UnifiedMemorySandboxCalculator.vmWiredAndCompressedBytes()
+            let memProbe = SystemMemoryProbe.sample()
+            let processes = inspector.topProcesses(limit: 4_096)
+            let sandbox = UnifiedMemorySandboxCalculator.calculate(
+                totalPhysicalBytes: totalPhysical,
+                wiredBytes: vmBytes?.wiredBytes ?? 0,
+                compressedBytes: vmBytes?.compressedBytes ?? memProbe.compressedBytes ?? 0,
+                processSnapshots: processes,
+                localModelPIDs: modelPIDs,
+                agentPIDs: agentPIDs,
+                swapUsedBytes: memProbe.swapUsedBytes ?? 0,
+                swapTotalBytes: memProbe.swapTotalBytes ?? 0,
+                pressureLevel: memProbe.pressureLevel,
+                capturedAt: sampledAt
+            )
+
+            let culprits = IncidentCulpritProcess.topCulprits(
+                from: processes,
+                localModelPIDs: modelPIDs,
+                agentPIDs: agentPIDs
+            )
+            let telemetry = IncidentTelemetrySample(
+                sampledAt: sampledAt,
+                memorySandbox: sandbox,
+                cpuTemperatureCelsius: cpuTemp,
+                thermalState: thermalState,
+                fanRPM: fanRPM,
+                culprits: culprits,
+                activeModelNames: activeModelNames,
+                orphanMCPCount: orphanCount
+            )
+            _ = try? await recorder.evaluate(telemetry, persist: true)
+            let allIncidents = await recorder.currentSnapshots()
+
+            let widget = CleanNestWidgetSnapshot(
+                generatedAt: sampledAt,
+                sandbox: sandbox,
+                activeLocalModelNames: activeModelNames,
+                apfsAvailableBytes: freeDiskBytes,
+                reclaimableCandidateBytes: reclaimableBytes,
+                orphanMCPCount: orphanCount,
+                listeningPortCount: listeningPortCount,
+                latestIncident: allIncidents.last
+            )
+            let writtenBytes = try? widgetStore.save(widget)
+            return (sandbox, allIncidents, widget, writtenBytes)
+        }.value
+
+        unifiedMemorySandbox = result.sandbox
+        if let updatedIncidents = result.incidents {
+            hasLoadedIncidentSnapshots = true
+            if incidentSnapshots != updatedIncidents {
+                incidentSnapshots = updatedIncidents
+            }
+            incidentFlightRecorderDiagnostic = updatedIncidents.isEmpty
+                ? CNL10n.string("尚未触发异常抓拍；触发压力跃升、Swap 激增或高温告警时自动记录（最多保留 50 条）。")
+                : CNL10n.format("已保存 %d 条脱敏异常快照（上限 50 条，单条小于 8 KB）。", updatedIncidents.count)
+        }
+        if let widget = result.widgetSnapshot {
+            latestWidgetSnapshot = widget
+            hasLoadedWidgetSnapshot = true
+            if let bytes = result.widgetBytes {
+                widgetSnapshotDiagnostic = CNL10n.format(
+                    "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
+                    widget.generatedAt.formatted(date: .omitted, time: .shortened),
+                    bytes
+                )
+            }
+        }
+    }
+
+    private func activeLocalModelDisplayNames() -> [String] {
+        var names: [String] = []
+        for instance in localModelRuntimeSnapshot.instances where instance.phase == .runningHealthy || instance.phase == .runningUnverified {
+            if let defaultID = instance.defaultModelID, !defaultID.isEmpty {
+                names.append(defaultID)
+            }
+            names.append(contentsOf: instance.modelIDs)
+        }
+        if names.isEmpty, case .ready(let modelID) = localAIServiceState, !modelID.isEmpty {
+            names.append(modelID)
+        }
+        return names
+    }
+
+    // MARK: - Module 4: Mac Dev Doctor & Hardware Longevity
+
+    func refreshHardwareLongevity(force: Bool = false) async {
+        guard !demoMode else { return }
+        if !force,
+           let existing = hardwareLongevity,
+           Date().timeIntervalSince(existing.capturedAt) < 60 {
+            return
+        }
+
+        let requestID = UUID()
+        hardwareLongevityRefreshID = requestID
+        hardwareLongevityIsRefreshing = true
+
+        let snapshot = await HardwareLongevityProbe.sample()
+        guard hardwareLongevityRefreshID == requestID else { return }
+
+        hardwareLongevity = snapshot
+        hardwareLongevityIsRefreshing = false
+    }
+
+    func refreshMacDevDoctor(force: Bool = false) async {
+        guard !demoMode else { return }
+        if !force,
+           let existing = macDevDoctorReport,
+           Date().timeIntervalSince(existing.capturedAt) < 30 {
+            return
+        }
+
+        let requestID = UUID()
+        devDoctorRefreshID = requestID
+        macDevDoctorIsScanning = true
+
+        let scanner = macDevDoctorScanner
+        let report = await scanner.scan()
+        guard devDoctorRefreshID == requestID else { return }
+
+        macDevDoctorReport = report
+        hardwareLongevity = report.hardwareLongevity
+        macDevDoctorIsScanning = false
+
+        let validTrashableIDs = Set(report.orphanedUserLaunchAgents.map(\.id))
+        selectedBrokenLaunchAgentIDs = selectedBrokenLaunchAgentIDs.intersection(validTrashableIDs)
+    }
+
+    var selectedBrokenLaunchAgents: [LaunchAgentAuditEntry] {
+        (macDevDoctorReport?.orphanedUserLaunchAgents ?? []).filter {
+            selectedBrokenLaunchAgentIDs.contains($0.id)
+                && $0.scope == .userAgent
+                && $0.status == .orphanedBrokenPlist
+                && $0.canSafelyMoveToTrash
+        }
+    }
+
+    func toggleBrokenLaunchAgentSelection(_ entry: LaunchAgentAuditEntry) {
+        guard entry.scope == .userAgent,
+              entry.status == .orphanedBrokenPlist,
+              entry.canSafelyMoveToTrash else {
+            return
+        }
+        if selectedBrokenLaunchAgentIDs.contains(entry.id) {
+            selectedBrokenLaunchAgentIDs.remove(entry.id)
+        } else {
+            selectedBrokenLaunchAgentIDs.insert(entry.id)
+        }
+    }
+
+    func clearBrokenLaunchAgentSelection() {
+        selectedBrokenLaunchAgentIDs.removeAll()
+    }
+
+    func trashSelectedBrokenLaunchAgents() async {
+        let targets = selectedBrokenLaunchAgents
+        guard !targets.isEmpty else { return }
+        guard !demoMode else {
+            launchAgentCleanupMessage = CNL10n.string("演示模式不会移动任何 LaunchAgent 配置文件。")
+            launchAgentCleanupMessageIsWarning = false
+            return
+        }
+        guard !trashingBrokenLaunchAgents else { return }
+
+        trashingBrokenLaunchAgents = true
+        launchAgentCleanupMessage = nil
+        launchAgentCleanupMessageIsWarning = false
+        phase = .executing(CNL10n.format("正在复核并移入废纸篓（%d 个失效用户 LaunchAgent）…", targets.count))
+
+        let candidates: [CleanupCandidate] = targets.map { entry in
+            let url = URL(fileURLWithPath: entry.plistPath, isDirectory: false).standardizedFileURL
+            return CleanupCandidate(
+                id: "launchagent:\(url.path)",
+                name: url.lastPathComponent,
+                url: url,
+                kind: .leftover,
+                allocatedBytes: entry.fileIdentity?.logicalBytes ?? 0,
+                modifiedAt: entry.fileIdentity?.modifiedAt,
+                isRecommended: false,
+                detail: entry.detail,
+                fileIdentity: entry.fileIdentity
+            )
+        }
+
+        let freeBefore = diskFreeSpaceBytes()
+        let executionRecord = beginCleanupExecution(
+            candidates: candidates,
+            freeBytesBefore: freeBefore
+        )
+
+        let service = makeCleanupTrashService()
+        var outcomes: [TrashOutcome] = []
+        outcomes.reserveCapacity(targets.count)
+        for entry in targets {
+            let outcome = await service.trashOrphanedUserLaunchAgent(entry)
+            outcomes.append(outcome)
+        }
+
+        let freeAfter = diskFreeSpaceBytes()
+        let completedRecord = completeCleanupExecution(
+            executionRecord,
+            outcomes: outcomes,
+            freeBytesAfter: freeAfter
+        )
+
+        let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
+        let failedCount = completedRecord.items.count - movedCount
+        let movedBytes = completedRecord.movedBytes
+
+        trashingBrokenLaunchAgents = false
+        selectedBrokenLaunchAgentIDs.removeAll()
+        lastLaunchAgentCleanupExecutionID = completedRecord.id
+
+        if movedCount > 0 && failedCount == 0 {
+            let message = CNL10n.format("已将 %d 个失效用户 LaunchAgent 移入废纸篓，可在执行账本中恢复。", movedCount)
+            launchAgentCleanupMessage = message
+            launchAgentCleanupMessageIsWarning = false
+            phase = .success(message)
+            addActivity(
+                title: "清理失效用户启动项",
+                detail: CNL10n.format("已将 %d 个失效 LaunchAgent plist 移入废纸篓，可在清理执行账本恢复。", movedCount),
+                outcome: .success,
+                affectedItems: movedCount,
+                bytes: movedBytes,
+                category: .cleanup,
+                executionID: completedRecord.id
+            )
+        } else if movedCount > 0 {
+            let message = CNL10n.format("已移入废纸篓 %d 项，另有 %d 项因身份或状态变化未移动。", movedCount, failedCount)
+            launchAgentCleanupMessage = message
+            launchAgentCleanupMessageIsWarning = true
+            phase = .success(message)
+            addActivity(
+                title: "清理失效用户启动项",
+                detail: message,
+                outcome: .partial,
+                affectedItems: movedCount,
+                bytes: movedBytes,
+                category: .cleanup,
+                executionID: completedRecord.id
+            )
+        } else {
+            let firstError = outcomes.compactMap(\.errorDescription).first ?? CNL10n.string("目标文件已变化或不在允许的用户 LaunchAgents 目录中。")
+            launchAgentCleanupMessage = firstError
+            launchAgentCleanupMessageIsWarning = true
+            phase = .failed(firstError)
+        }
+
+        lastTechnicalDetail = outcomes.map { outcome in
+            if outcome.succeeded {
+                return "\(outcome.source.lastPathComponent) -> \(outcome.trashedURL?.lastPathComponent ?? ".Trash")"
+            }
+            return "\(outcome.source.lastPathComponent): \(outcome.errorDescription ?? "failed")"
+        }.joined(separator: "\n")
+
+        await refreshMacDevDoctor(force: true)
+    }
+
+    // MARK: - Module 5: Desktop Widget Preferences & Snapshot Store
+
+    func setDesktopWidgetsEnabled(_ enabled: Bool) {
+        guard desktopWidgetsEnabled != enabled else { return }
+        desktopWidgetsEnabled = enabled
+        if !demoMode {
+            settings.set(enabled, forKey: "desktopWidgetsEnabled")
+        }
+        if enabled {
+            Task { await refreshWidgetSnapshotNow() }
+        }
+    }
+
+    func setDesktopWidgetCardEnabled(_ card: DesktopWidgetCardKind, enabled: Bool) {
+        switch card {
+        case .memory:
+            guard desktopWidgetShowMemoryCard != enabled else { return }
+            desktopWidgetShowMemoryCard = enabled
+            if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowMemoryCard") }
+        case .storage:
+            guard desktopWidgetShowStorageCard != enabled else { return }
+            desktopWidgetShowStorageCard = enabled
+            if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowStorageCard") }
+        case .guardSummary:
+            guard desktopWidgetShowGuardCard != enabled else { return }
+            desktopWidgetShowGuardCard = enabled
+            if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowGuardCard") }
+        }
+    }
+
+    func setDesktopWidgetAutoDim(_ enabled: Bool) {
+        guard desktopWidgetAutoDimWhenCovered != enabled else { return }
+        desktopWidgetAutoDimWhenCovered = enabled
+        if !demoMode {
+            settings.set(enabled, forKey: "desktopWidgetAutoDimWhenCovered")
+        }
+    }
+
+    func setDesktopWidgetLockPosition(_ locked: Bool) {
+        guard desktopWidgetLockPosition != locked else { return }
+        desktopWidgetLockPosition = locked
+        if !demoMode {
+            settings.set(locked, forKey: "desktopWidgetLockPosition")
+        }
+    }
+
+    func loadWidgetSnapshotIfNeeded() {
+        guard !demoMode, !hasLoadedWidgetSnapshot else { return }
+        hasLoadedWidgetSnapshot = true
+        let store = widgetSnapshotStore
+        Task.detached(priority: .utility) {
+            let loaded = try? store.load()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if let loaded {
+                    self.latestWidgetSnapshot = loaded
+                    self.widgetSnapshotDiagnostic = CNL10n.format(
+                        "已载入本机快照（更新于 %@）。",
+                        loaded.generatedAt.formatted(date: .abbreviated, time: .shortened)
+                    )
+                }
+            }
+        }
+    }
+
+    func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
+        if let latestWidgetSnapshot {
+            return latestWidgetSnapshot
+        }
+        let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
+            wiredBytes: 0,
+            compressedBytes: 0,
+            processes: []
+        )
+        return CleanNestWidgetSnapshot(
+            generatedAt: Date(),
+            sandbox: sandbox,
+            activeLocalModelNames: activeLocalModelDisplayNames(),
+            apfsAvailableBytes: diskFreeBytes,
+            reclaimableCandidateBytes: cleanupPotentialBytes,
+            orphanMCPCount: agentProcessTopology.orphanCount,
+            listeningPortCount: localPortRadar.uniquePortCount,
+            latestIncident: incidentSnapshots.last
+        )
+    }
+
+    func refreshWidgetSnapshotNow() async {
+        guard !demoMode else {
+            widgetSnapshotDiagnostic = CNL10n.string("演示模式：已更新内存态预览快照，不写入磁盘。")
+            return
+        }
+        await refreshUnifiedMemorySandbox(force: true)
+        await loadIncidentSnapshotsIfNeeded()
+        refreshDiskCapacity()
+
+        let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
+            wiredBytes: 0,
+            compressedBytes: 0,
+            processes: []
+        )
+        let snapshot = CleanNestWidgetSnapshot(
+            generatedAt: Date(),
+            sandbox: sandbox,
+            activeLocalModelNames: activeLocalModelDisplayNames(),
+            apfsAvailableBytes: diskFreeBytes,
+            reclaimableCandidateBytes: cleanupPotentialBytes,
+            orphanMCPCount: agentProcessTopology.orphanCount,
+            listeningPortCount: localPortRadar.uniquePortCount,
+            latestIncident: incidentSnapshots.last
+        )
+        let store = widgetSnapshotStore
+        let outcome: Result<Int, Error> = await Task.detached(priority: .utility) {
+            Result { try store.save(snapshot) }
+        }.value
+
+        latestWidgetSnapshot = snapshot
+        hasLoadedWidgetSnapshot = true
+        switch outcome {
+        case .success(let byteCount):
+            widgetSnapshotDiagnostic = CNL10n.format(
+                "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
+                snapshot.generatedAt.formatted(date: .omitted, time: .shortened),
+                byteCount
+            )
+        case .failure(let error):
+            widgetSnapshotDiagnostic = CNL10n.format(
+                "写入脱敏快照失败：%@",
+                error.localizedDescription
+            )
+        }
+    }
+
+    // MARK: - Delayed Release for Heavy Runtime Surfaces
+
+    func scheduleRuntimeProcessRelease() {
+        runtimeProcessReleaseTask?.cancel()
+        runtimeProcessReleaseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(15))
+            } catch {
+                return
+            }
+            guard let self,
+                  self.selection != .runtimeProcesses,
+                  !self.orphanProcessReapIsRunning else {
+                return
+            }
+            self.agentProcessTopology = .empty
+            self.selectedOrphanProcessIDs.removeAll(keepingCapacity: false)
+            self.pendingForceKillOrphanNodes.removeAll(keepingCapacity: false)
+            self.runtimeProcessReleaseTask = nil
+        }
+    }
+
+    func schedulePortRadarRelease() {
+        portRadarReleaseTask?.cancel()
+        portRadarReleaseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(15))
+            } catch {
+                return
+            }
+            guard let self, self.selection != .portRadar else { return }
+            self.localPortRadar = .empty
+            self.portRadarReleaseTask = nil
+        }
+    }
+}

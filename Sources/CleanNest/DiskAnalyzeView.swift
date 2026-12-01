@@ -1579,14 +1579,16 @@ private struct DiskTreemapView: View {
         if !rect.isNull,
            rect.origin.x.isFinite,
            rect.origin.y.isFinite,
-           rect.width > 0,
-           rect.height > 0 {
+           rect.width.isFinite,
+           rect.height.isFinite,
+           rect.width >= 1,
+           rect.height >= 1 {
             let evidence = store.diskEvidence(for: entry)
             let staleness = TreemapStalenessBand.classify(
                 evidence: evidence,
                 entryModifiedAt: entry.modifiedAt
             )
-            let tileColor = tileTint(evidence: evidence, staleness: staleness)
+            let tileColor = tileTint(entry: entry, evidence: evidence, staleness: staleness)
             let helpDetail = colorMode == .stalenessAge
                 ? "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes)) · \(CNL10n.string(staleness.displayName))"
                 : "\(entry.name) · \(CleanNestFormatting.bytes(entry.bytes))"
@@ -1650,8 +1652,10 @@ private struct DiskTreemapView: View {
         if !rect.isNull,
            rect.origin.x.isFinite,
            rect.origin.y.isFinite,
-           rect.width > 0,
-           rect.height > 0 {
+           rect.width.isFinite,
+           rect.height.isFinite,
+           rect.width >= 1,
+           rect.height >= 1 {
             let label = CNL10n.format("其他 %d 项", hiddenCount)
             let sizeText = CleanNestFormatting.bytes(hiddenBytes)
             ZStack(alignment: .topLeading) {
@@ -1679,20 +1683,25 @@ private struct DiskTreemapView: View {
     }
 
     private func tileTint(
+        entry: DiskEntry,
         evidence: DiskEvidenceEntry?,
         staleness: TreemapStalenessBand
     ) -> Color {
         switch colorMode {
         case .category:
-            return categoryColor(for: evidence)
+            return categoryColor(for: entry, evidence: evidence)
         case .stalenessAge:
             return stalenessColor(for: staleness)
         }
     }
 
-    private func categoryColor(for evidence: DiskEvidenceEntry?) -> Color {
-        guard let evidence else { return CNTheme.danger }
-        switch evidence.category {
+    private func categoryColor(for entry: DiskEntry, evidence: DiskEvidenceEntry?) -> Color {
+        let category = evidence?.category
+            ?? DiskAISafetyPolicy.policy(
+                for: entry.url,
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            ).category
+        switch category {
         case .cache, .developerArtifacts, .packageManagerData:
             return CNTheme.success
         case .logs, .installerOrArchive:
@@ -1852,7 +1861,14 @@ private final class DiskLedgerKeyMonitor: ObservableObject {
             let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             guard relevantModifiers.isEmpty else { return event }
             guard let keyWindow = NSApp.keyWindow, event.window === keyWindow else { return event }
+            guard keyWindow.attachedSheet == nil, keyWindow.sheetParent == nil, NSApp.modalWindow == nil else {
+                return event
+            }
+            guard !QuickLookPreviewController.isPreviewPanelVisible else { return event }
             if keyWindow.firstResponder is NSTextView { return event }
+            if let inputClient = keyWindow.firstResponder as? NSTextInputClient, inputClient.hasMarkedText() {
+                return event
+            }
             switch event.keyCode {
             case 126: // Up Arrow
                 self.onMoveUp?()

@@ -25,6 +25,7 @@ struct SystemStatusView: View {
     @State private var alertMetricFilter: MenuBarMetric? = nil
     @State private var showsAllAlertEvents = false
     @State private var confirmingClearAlerts = false
+    @State private var inspectedIncident: IncidentSnapshot? = nil
 
     init() {
         let envSubtab = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased()
@@ -117,6 +118,13 @@ struct SystemStatusView: View {
                             snapshotStatus: snapshot.batteryStatus,
                             probe: store.batteryProbeResult
                         )
+                    }
+
+                    HardwareLongevityCard(
+                        snapshot: store.hardwareLongevity,
+                        isRefreshing: store.hardwareLongevityIsRefreshing
+                    ) {
+                        Task { await store.refreshHardwareLongevity(force: true) }
                     }
                 } else {
                     EmptyPanel(
@@ -392,15 +400,28 @@ struct SystemStatusView: View {
                             kind: .info
                         )
                     } else {
-                        Chart(temperatureSamples) { sample in
-                            if let value = sample.temperatureCelsius {
-                                LineMark(
-                                    x: .value(CNL10n.string("时间"), sample.sampledAt),
-                                    y: .value(CNL10n.string("温度"), value),
-                                    series: .value(CNL10n.string("指标"), CNL10n.string("CPU 温度"))
-                                )
-                                .foregroundStyle(CNTheme.warning)
-                                .interpolationMethod(.catmullRom)
+                        let visibleIncidents = incidentsWithinChartRange(samples: temperatureSamples)
+                        Chart {
+                            ForEach(temperatureSamples) { sample in
+                                if let value = sample.temperatureCelsius {
+                                    LineMark(
+                                        x: .value(CNL10n.string("时间"), sample.sampledAt),
+                                        y: .value(CNL10n.string("温度"), value),
+                                        series: .value(CNL10n.string("指标"), CNL10n.string("CPU 温度"))
+                                    )
+                                    .foregroundStyle(CNTheme.warning)
+                                    .interpolationMethod(.catmullRom)
+                                }
+                            }
+                            ForEach(visibleIncidents) { incident in
+                                RuleMark(x: .value(CNL10n.string("时间"), incident.capturedAt))
+                                    .foregroundStyle(CNTheme.danger.opacity(0.65))
+                                    .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                                    .annotation(position: .top, alignment: .center) {
+                                        Circle()
+                                            .fill(CNTheme.danger)
+                                            .frame(width: 7, height: 7)
+                                    }
                             }
                         }
                         .chartYScale(domain: 20...105)
@@ -423,37 +444,51 @@ struct SystemStatusView: View {
                         .frame(height: 220)
                         .accessibilityLabel(CNL10n.string("CPU 温度历史趋势图"))
                     }
+                    incidentMarkersSection
                     Text("数据仅保存在这台 Mac 的 CleanNest 数据目录中，不包含文件内容，也不会上传。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Chart(store.metricHistory) { sample in
-                        if let value = sample.cpuUsage {
-                            LineMark(
-                                x: .value(CNL10n.string("时间"), sample.sampledAt),
-                                y: .value(CNL10n.string("占用"), value),
-                                series: .value(CNL10n.string("指标"), "CPU")
-                            )
-                            .foregroundStyle(by: .value(CNL10n.string("指标"), "CPU"))
-                            .interpolationMethod(.catmullRom)
+                    let visibleIncidents = incidentsWithinChartRange(samples: store.metricHistory)
+                    Chart {
+                        ForEach(store.metricHistory) { sample in
+                            if let value = sample.cpuUsage {
+                                LineMark(
+                                    x: .value(CNL10n.string("时间"), sample.sampledAt),
+                                    y: .value(CNL10n.string("占用"), value),
+                                    series: .value(CNL10n.string("指标"), "CPU")
+                                )
+                                .foregroundStyle(by: .value(CNL10n.string("指标"), "CPU"))
+                                .interpolationMethod(.catmullRom)
+                            }
+                            if let value = sample.memoryUsedPercent {
+                                LineMark(
+                                    x: .value(CNL10n.string("时间"), sample.sampledAt),
+                                    y: .value(CNL10n.string("占用"), value),
+                                    series: .value(CNL10n.string("指标"), CNL10n.string("内存"))
+                                )
+                                .foregroundStyle(by: .value(CNL10n.string("指标"), CNL10n.string("内存")))
+                                .interpolationMethod(.catmullRom)
+                            }
+                            if let value = sample.diskUsedPercent {
+                                LineMark(
+                                    x: .value(CNL10n.string("时间"), sample.sampledAt),
+                                    y: .value(CNL10n.string("占用"), value),
+                                    series: .value(CNL10n.string("指标"), CNL10n.string("磁盘"))
+                                )
+                                .foregroundStyle(by: .value(CNL10n.string("指标"), CNL10n.string("磁盘")))
+                                .interpolationMethod(.catmullRom)
+                            }
                         }
-                        if let value = sample.memoryUsedPercent {
-                            LineMark(
-                                x: .value(CNL10n.string("时间"), sample.sampledAt),
-                                y: .value(CNL10n.string("占用"), value),
-                                series: .value(CNL10n.string("指标"), CNL10n.string("内存"))
-                            )
-                            .foregroundStyle(by: .value(CNL10n.string("指标"), CNL10n.string("内存")))
-                            .interpolationMethod(.catmullRom)
-                        }
-                        if let value = sample.diskUsedPercent {
-                            LineMark(
-                                x: .value(CNL10n.string("时间"), sample.sampledAt),
-                                y: .value(CNL10n.string("占用"), value),
-                                series: .value(CNL10n.string("指标"), CNL10n.string("磁盘"))
-                            )
-                            .foregroundStyle(by: .value(CNL10n.string("指标"), CNL10n.string("磁盘")))
-                            .interpolationMethod(.catmullRom)
+                        ForEach(visibleIncidents) { incident in
+                            RuleMark(x: .value(CNL10n.string("时间"), incident.capturedAt))
+                                .foregroundStyle(CNTheme.danger.opacity(0.65))
+                                .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                                .annotation(position: .top, alignment: .center) {
+                                    Circle()
+                                        .fill(CNTheme.danger)
+                                        .frame(width: 7, height: 7)
+                                }
                         }
                     }
                     .chartYScale(domain: 0...100)
@@ -477,11 +512,74 @@ struct SystemStatusView: View {
                     .frame(height: 220)
                     .accessibilityLabel(CNL10n.string("CPU、内存与磁盘历史趋势图"))
 
+                    incidentMarkersSection
                     Text("数据仅保存在这台 Mac 的 CleanNest 数据目录中，不包含文件内容，也不会上传。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        .sheet(item: $inspectedIncident) { snapshot in
+            IncidentFlightRecorderDetailSheet(snapshot: snapshot)
+        }
+    }
+
+    private func incidentsWithinChartRange(samples: [MetricSample]) -> [IncidentSnapshot] {
+        guard let first = samples.map(\.sampledAt).min(),
+              let last = samples.map(\.sampledAt).max() else {
+            return []
+        }
+        return store.incidentSnapshots.filter { incident in
+            incident.capturedAt >= first && incident.capturedAt <= last
+        }
+    }
+
+    @ViewBuilder
+    private var incidentMarkersSection: some View {
+        let recentIncidents = Array(store.incidentSnapshots.suffix(8).reversed())
+        if !recentIncidents.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.badge.exclamationmark")
+                        .foregroundStyle(CNTheme.danger)
+                    Text(CNL10n.format("异常黑匣子锚点（点击回放 · 共 %d 条）", store.incidentSnapshots.count))
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recentIncidents) { incident in
+                            Button {
+                                inspectedIncident = incident
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(CNTheme.danger)
+                                        .frame(width: 6, height: 6)
+                                    Text(incident.capturedAt.formatted(date: .omitted, time: .shortened))
+                                        .font(.caption2.monospacedDigit().weight(.semibold))
+                                    Text(CNL10n.string(incident.trigger.displayName))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(CNTheme.danger.opacity(0.10), in: Capsule())
+                                .overlay(Capsule().stroke(CNTheme.danger.opacity(0.26), lineWidth: 0.7))
+                            }
+                            .buttonStyle(.plain)
+                            .help(incident.triggerSummary)
+                            .accessibilityLabel(CNL10n.format(
+                                "回放异常黑匣子：%@，%@",
+                                incident.capturedAt.formatted(date: .abbreviated, time: .shortened),
+                                incident.triggerSummary
+                            ))
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 

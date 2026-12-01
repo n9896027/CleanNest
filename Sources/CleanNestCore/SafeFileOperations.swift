@@ -620,6 +620,64 @@ public struct SafePathPolicy: Sendable {
         return resolved
     }
 
+    /// Surgical, fail-closed validation for a single broken user-domain LaunchAgent
+    /// `.plist` directly inside `~/Library/LaunchAgents`.
+    /// Refuses `/Library/LaunchAgents`, subdirectories, symlinks, non-regular files,
+    /// non-`.plist` names, cross-volume directories, and oversized files.
+    public func resolvedOrphanedUserLaunchAgentPlistTarget(_ target: URL) throws -> URL {
+        let standardized = target.standardizedFileURL
+        let fileName = standardized.lastPathComponent
+        guard standardized.pathExtension.lowercased() == "plist",
+              !fileName.isEmpty,
+              fileName != ".plist",
+              !fileName.contains("/"),
+              fileName != ".",
+              fileName != ".." else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var homeInfo = stat()
+        guard homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0,
+              (homeInfo.st_mode & S_IFMT) == S_IFDIR else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        var cursor = homeDirectory
+        for component in ["Library", "LaunchAgents"] {
+            cursor.appendPathComponent(component, isDirectory: true)
+            var dirInfo = stat()
+            guard cursor.path.withCString({ lstat($0, &dirInfo) }) == 0 else {
+                throw SafePathError.missing
+            }
+            let dirType = dirInfo.st_mode & S_IFMT
+            if dirType == S_IFLNK { throw SafePathError.symbolicLink }
+            guard dirType == S_IFDIR, dirInfo.st_dev == homeInfo.st_dev else {
+                throw SafePathError.outsideAllowedRoots
+            }
+        }
+
+        var fileInfo = stat()
+        guard standardized.path.withCString({ lstat($0, &fileInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        let fileType = fileInfo.st_mode & S_IFMT
+        if fileType == S_IFLNK { throw SafePathError.symbolicLink }
+        guard fileType == S_IFREG,
+              fileInfo.st_dev == homeInfo.st_dev,
+              fileInfo.st_size > 0,
+              Int64(fileInfo.st_size) <= MacDevDoctorScanner.maximumLaunchAgentPlistBytes else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let canonicalLaunchAgentsRoot = cursor.resolvingSymlinksInPath().standardizedFileURL
+        let resolved = standardized.resolvingSymlinksInPath().standardizedFileURL
+        guard resolved.deletingLastPathComponent() == canonicalLaunchAgentsRoot,
+              resolved.lastPathComponent == fileName else {
+            throw SafePathError.outsideAllowedRoots
+        }
+        return resolved
+    }
+
     public func validateApplicationTarget(_ target: URL) throws {
         guard FileManager.default.fileExists(atPath: target.path) else { throw SafePathError.missing }
         if (try? target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
@@ -797,6 +855,74 @@ public struct TrashService: Sendable {
                       try CleanupFileIdentity.capture(at: finalValidated) == expectedIdentity else {
                     throw CleanupEvidenceError.targetChanged
                 }
+                let identityBefore = try CleanupExecutionIdentity.capture(at: finalValidated)
+                let resultingURL = try recycler(finalValidated)
+                guard let destination = resultingURL?.standardizedFileURL,
+                      !FileManager.default.fileExists(atPath: source.path),
+                      FileManager.default.fileExists(atPath: destination.path),
+                      destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+                        == policy.homeDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                            .resolvingSymlinksInPath().standardizedFileURL,
+                      try CleanupExecutionIdentity.capture(at: destination) == identityBefore else {
+                    throw WorkspaceRecycleError.missingResult
+                }
+                return TrashOutcome(
+                    source: source,
+                    trashedURL: destination,
+                    errorDescription: nil
+                )
+            } catch {
+                return Self.cleanupFailureOutcome(source: source, error: error)
+            }
+        }.value
+    }
+
+    /// Moves a single verified `.orphanedBrokenPlist` user LaunchAgent plist inside
+    /// `~/Library/LaunchAgents` to Trash after re-verifying path safety,
+    /// `CleanupFileIdentity`, live `.orphanedBrokenPlist` status, and open-file inactivity.
+    /// `/Library/LaunchAgents` (system agents) and healthy/invalid plists are always refused.
+    public func trashOrphanedUserLaunchAgent(
+        _ entry: LaunchAgentAuditEntry
+    ) async -> TrashOutcome {
+        let source = URL(fileURLWithPath: entry.plistPath, isDirectory: false).standardizedFileURL
+        guard entry.scope == .userAgent,
+              entry.status == .orphanedBrokenPlist,
+              entry.canSafelyMoveToTrash else {
+            return Self.cleanupFailureOutcome(source: source, error: SafePathError.protectedPath)
+        }
+        guard let expectedIdentity = entry.fileIdentity else {
+            return Self.cleanupFailureOutcome(source: source, error: CleanupEvidenceError.targetChanged)
+        }
+
+        let policy = self.policy
+        let activityProbe = self.cleanupActivityProbe
+        let recycler = self.cleanupRecycler
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                let validated = try policy.resolvedOrphanedUserLaunchAgentPlistTarget(source)
+                guard try CleanupFileIdentity.capture(at: validated) == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+                guard let rechecked = MacDevDoctorScanner.inspectLaunchAgentPlist(
+                    at: validated,
+                    scope: .userAgent,
+                    homeDirectory: policy.homeDirectory,
+                    inspectCodeSigning: false
+                ),
+                      rechecked.status == .orphanedBrokenPlist,
+                      rechecked.canSafelyMoveToTrash else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+
+                let snapshot = await activityProbe()
+                try CleanupActivityPreflight.validate(target: validated, snapshot: snapshot)
+
+                let finalValidated = try policy.resolvedOrphanedUserLaunchAgentPlistTarget(source)
+                guard finalValidated == validated,
+                      try CleanupFileIdentity.capture(at: finalValidated) == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+
                 let identityBefore = try CleanupExecutionIdentity.capture(at: finalValidated)
                 let resultingURL = try recycler(finalValidated)
                 guard let destination = resultingURL?.standardizedFileURL,

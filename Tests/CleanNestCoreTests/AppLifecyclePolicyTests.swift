@@ -17,6 +17,11 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertFalse(workloads.contains(.localModelCatalog))
         XCTAssertFalse(workloads.contains(.fullDiskAccessProbe))
         XCTAssertFalse(workloads.contains(.processInspection))
+        XCTAssertFalse(workloads.contains(.agentProcessTopology))
+        XCTAssertFalse(workloads.contains(.localPortRadar))
+        XCTAssertFalse(workloads.contains(.unifiedMemorySandbox))
+        XCTAssertFalse(workloads.contains(.macDevDoctor))
+        XCTAssertFalse(workloads.contains(.hardwareLongevity))
     }
 
     func testAgentAndSystemWorkloadsAreBoundToTheirOwnPages() {
@@ -27,6 +32,21 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(
             AppLifecyclePolicy.foregroundWorkloads(for: .systemStatus),
             [.metricHistory, .processInspection]
+        )
+        XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .runtimeProcesses),
+            [.agentProcessTopology]
+        )
+        XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .portRadar),
+            [.localPortRadar]
+        )
+        XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .devDoctor),
+            [.macDevDoctor, .hardwareLongevity]
+        )
+        XCTAssertTrue(
+            AppLifecyclePolicy.foregroundWorkloads(for: .desktopWidgets).isEmpty
         )
         XCTAssertTrue(
             AppLifecyclePolicy.foregroundWorkloads(for: .overview).isEmpty
@@ -50,8 +70,11 @@ final class AppLifecyclePolicyTests: XCTestCase {
     func testOnlyHeavyPresentationPagesRequestRelease() {
         XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .agentWorkspace))
         XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .systemStatus))
+        XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .runtimeProcesses))
+        XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .portRadar))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .activity))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .overview))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .cleanup))
+        XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .desktopWidgets))
     }
 }

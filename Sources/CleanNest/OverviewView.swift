@@ -51,7 +51,8 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeader(
                     title: "总览",
-                    subtitle: "你的 Mac，今天怎么样？"
+                    subtitle: "你的 Mac，今天怎么样？",
+                    eyebrow: "驾驶舱"
                 ) {
                     StatusPill(
                         text: store.demoMode ? "演示数据" : "本地运行",
@@ -61,6 +62,8 @@ struct OverviewView: View {
                 }
 
                 priorityTaskQueue
+                UnifiedMemorySandboxCard()
+                CockpitIncidentStrip()
                 readOnlySnapshot
                 commonTasks
                 CNDetailSection(title: "最近操作与累计成果", summary: "查看处理结果、统计与恢复入口", symbol: "clock.arrow.circlepath") {

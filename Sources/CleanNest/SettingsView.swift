@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var localAIModelPathDraft = ""
     @State private var localAIExecutablePathDraft = ""
     @State private var showsClearMetricsConfirmation = false
+    @State private var showsClearIncidentsConfirmation = false
     @State private var showsResetPreferencesConfirmation = false
     @State private var localAIAdvancedExpanded = false
     @State private var alertThresholdsExpanded = false
@@ -66,6 +67,18 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("这只删除 CleanNest 记录的 CPU、内存、磁盘、电池与温度样本；不会删除系统文件。后续采样会重新开始。")
+        }
+        .confirmationDialog(
+            "清空所有异常黑匣子快照？",
+            isPresented: $showsClearIncidentsConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("清空异常快照", role: .destructive) {
+                Task { await store.clearIncidentSnapshots() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("这只删除 CleanNest 保存在本机的脱敏异常快照（incident-snapshots.json），不会删除历史指标、活动记录或系统文件。")
         }
         .confirmationDialog(
             "恢复安全默认设置？",
@@ -128,6 +141,7 @@ struct SettingsView: View {
                 localAICard
             case .historyAndStorage:
                 metricsCard
+                incidentFlightRecorderCard
                 activityStorageCard
             case .advanced:
                 mcpCard
@@ -1199,6 +1213,46 @@ struct SettingsView: View {
                     Button("清空…", role: .destructive) {
                         showsClearMetricsConfirmation = true
                     }
+                }
+            }
+        }
+    }
+
+    private var incidentFlightRecorderCard: some View {
+        SurfaceCard(title: "异常黑匣子快照", symbol: "waveform.badge.exclamationmark", tint: CNTheme.warning) {
+            VStack(spacing: 0) {
+                settingsRow(
+                    symbol: "tray.full",
+                    title: "已保存快照数量",
+                    detail: store.incidentFlightRecorderDiagnostic
+                        ?? CNL10n.format("当前保留 %d / 50 条脱敏异常抓拍，仅存本机。", store.incidentSnapshots.count)
+                ) {
+                    StatusPill(
+                        text: CNL10n.format("%d / 50 条", store.incidentSnapshots.count),
+                        symbol: "lock.shield",
+                        style: store.incidentSnapshots.isEmpty ? .success : .warning
+                    )
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "chart.xyaxis.line",
+                    title: "时间线锚点回放",
+                    detail: "在「体检与状态 → 系统状态 → 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。"
+                ) {
+                    Button("查看黑匣子") {
+                        store.openSystemStatusTrends()
+                    }
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "trash",
+                    title: "清空异常快照",
+                    detail: "删除本机 incident-snapshots.json，不影响历史指标或活动记录。"
+                ) {
+                    Button("清空异常快照…", role: .destructive) {
+                        showsClearIncidentsConfirmation = true
+                    }
+                    .disabled(store.incidentSnapshots.isEmpty)
                 }
             }
         }

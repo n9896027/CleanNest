@@ -1,69 +1,157 @@
 import Foundation
 import CleanNestCore
 
+enum PrimaryWorkspace: String, CaseIterable, Identifiable {
+    case cockpit = "驾驶舱"
+    case runtime = "运行控制"
+    case storage = "空间治理"
+    case health = "体检与状态"
+    case ledger = "账本与习惯"
+    case settings = "设置"
+
+    var id: String { rawValue }
+    var displayName: String { CNL10n.string(rawValue) }
+
+    var subtitle: String {
+        switch self {
+        case .cockpit: return CNL10n.string("总览与内存沙盘")
+        case .runtime: return CNL10n.string("进程、端口与模型")
+        case .storage: return CNL10n.string("清理、磁盘与应用")
+        case .health: return CNL10n.string("体检、状态与维护")
+        case .ledger: return CNL10n.string("记录、习惯与小组件")
+        case .settings: return CNL10n.string("偏好与只读接口")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .cockpit: return "gauge.with.dots.needle.67percent"
+        case .runtime: return "cpu"
+        case .storage: return "internaldrive"
+        case .health: return "heart.text.square"
+        case .ledger: return "clock.arrow.circlepath"
+        case .settings: return "gearshape"
+        }
+    }
+
+    var subItems: [SidebarItem] {
+        switch self {
+        case .cockpit:
+            return [.overview]
+        case .runtime:
+            return [.runtimeProcesses, .portRadar, .models, .agentWorkspace]
+        case .storage:
+            return [.cleanup, .analyze, .applications]
+        case .health:
+            return [.devDoctor, .status, .maintenance]
+        case .ledger:
+            return [.activity, .evolution, .desktopWidgets]
+        case .settings:
+            return [.settings]
+        }
+    }
+
+    var defaultSubItem: SidebarItem {
+        subItems.first ?? .overview
+    }
+
+    /// Top 5 primary workspaces mapped to ⌘1–⌘5.
+    static let primaryWorkspaces: [PrimaryWorkspace] = [
+        .cockpit,
+        .runtime,
+        .storage,
+        .health,
+        .ledger
+    ]
+
+    var shortcutNumber: Int? {
+        Self.primaryWorkspaces.firstIndex(of: self).map { $0 + 1 }
+    }
+
+    var shortcutHintText: String {
+        if let number = shortcutNumber {
+            return "⌘\(number)"
+        }
+        return self == .settings ? "⌘," : ""
+    }
+}
+
 enum SidebarItem: String, CaseIterable, Identifiable {
     case overview = "总览"
+    case runtimeProcesses = "孤儿与进程树"
+    case portRadar = "端口与 Worktree"
     case cleanup = "清理空间"
     case applications = "应用卸载"
     case analyze = "磁盘浏览"
+    case devDoctor = "新机与开发体检"
     case status = "系统状态"
     case maintenance = "系统维护"
     case agentWorkspace = "Agent 工作区"
     case models = "本地模型"
     case evolution = "清理习惯"
     case activity = "活动记录"
+    case desktopWidgets = "桌面小组件"
     case settings = "设置"
 
     var id: String { rawValue }
     var displayName: String { CNL10n.string(rawValue) }
 
+    var workspace: PrimaryWorkspace {
+        switch self {
+        case .overview:
+            return .cockpit
+        case .runtimeProcesses, .portRadar, .models, .agentWorkspace:
+            return .runtime
+        case .cleanup, .analyze, .applications:
+            return .storage
+        case .devDoctor, .status, .maintenance:
+            return .health
+        case .activity, .evolution, .desktopWidgets:
+            return .ledger
+        case .settings:
+            return .settings
+        }
+    }
+
     var symbol: String {
         switch self {
         case .overview: return "square.grid.2x2"
+        case .runtimeProcesses: return "point.3.connected.trianglepath.dotted"
+        case .portRadar: return "dot.radiowaves.left.and.right"
         case .cleanup: return "sparkles"
         case .applications: return "app.dashed"
         case .analyze: return "chart.pie"
+        case .devDoctor: return "stethoscope"
         case .status: return "waveform.path.ecg"
         case .maintenance: return "wrench.and.screwdriver"
         case .agentWorkspace: return "folder.badge.gearshape"
         case .models: return "rectangle.stack.badge.play"
         case .evolution: return "sparkles.rectangle.stack"
         case .activity: return "clock.arrow.circlepath"
+        case .desktopWidgets: return "rectangle.3.group"
         case .settings: return "gearshape"
         }
     }
 
-    static let spaceItems: [SidebarItem] = [.cleanup, .applications, .analyze]
-    static let workshopItems: [SidebarItem] = [.status, .maintenance, .agentWorkspace, .models, .evolution]
-    /// Ordered top-to-bottom as shown in SidebarView for ⌘1–⌘9 navigation.
-    static let keyboardShortcutOrder: [SidebarItem] = [
-        .overview,
-        .cleanup,
-        .applications,
-        .analyze,
-        .agentWorkspace,
-        .models,
-        .evolution,
-        .status,
-        .maintenance
-    ]
-
-    var shortcutNumber: Int? {
-        Self.keyboardShortcutOrder.firstIndex(of: self).map { $0 + 1 }
-    }
+    static let spaceItems: [SidebarItem] = [.cleanup, .analyze, .applications]
+    static let workshopItems: [SidebarItem] = [.runtimeProcesses, .portRadar, .models, .agentWorkspace, .devDoctor, .status, .maintenance, .evolution]
 
     var lifecycleSurface: CleanNestSurface {
         switch self {
         case .overview: return .overview
+        case .runtimeProcesses: return .runtimeProcesses
+        case .portRadar: return .portRadar
         case .cleanup: return .cleanup
         case .applications: return .applications
         case .analyze: return .disk
+        case .devDoctor: return .devDoctor
         case .status: return .systemStatus
         case .maintenance: return .maintenance
         case .agentWorkspace: return .agentWorkspace
         case .models: return .localModels
         case .evolution: return .learning
         case .activity: return .activity
+        case .desktopWidgets: return .desktopWidgets
         case .settings: return .settings
         }
     }
@@ -174,4 +262,3 @@ enum MaintenanceCenterStage: Equatable {
     case verifying(MaintenanceAction)
     case finished(MaintenanceRunRecord)
 }
-

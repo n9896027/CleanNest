@@ -342,6 +342,44 @@ final class AppStore: ObservableObject {
     @Published var nextAppUpdateAttemptAt: Date?
     @Published var appUpdateNotice: String?
 
+    // MARK: - 0.13.0 Runtime Control Plane State
+    @Published var agentProcessTopology: AgentProcessTopologySnapshot = .empty
+    @Published var agentProcessTopologyIsScanning = false
+    @Published var selectedOrphanProcessIDs = Set<String>()
+    @Published var orphanProcessReapIsRunning = false
+    @Published var orphanProcessReapMessage: String?
+    @Published var orphanProcessReapMessageIsWarning = false
+    @Published var lastOrphanProcessReapBatch: OrphanProcessReapBatchResult?
+    @Published var pendingForceKillOrphanNodes: [AgentProcessNode] = []
+
+    @Published var localPortRadar: LocalPortRadarSnapshot = .empty
+    @Published var localPortRadarIsScanning = false
+    @Published var localPortRadarFilter: LocalPortRadarFilter = .all
+
+    @Published var unifiedMemorySandbox: UnifiedMemorySandboxSnapshot?
+    @Published var unifiedMemorySandboxIsRefreshing = false
+    @Published var incidentSnapshots: [IncidentSnapshot] = []
+    @Published var incidentFlightRecorderDiagnostic: String?
+
+    @Published var macDevDoctorReport: MacDevDoctorReport?
+    @Published var macDevDoctorIsScanning = false
+    @Published var hardwareLongevity: HardwareLongevitySnapshot?
+    @Published var hardwareLongevityIsRefreshing = false
+    @Published var selectedBrokenLaunchAgentIDs = Set<String>()
+    @Published var trashingBrokenLaunchAgents = false
+    @Published var launchAgentCleanupMessage: String?
+    @Published var launchAgentCleanupMessageIsWarning = false
+    @Published var lastLaunchAgentCleanupExecutionID: String?
+
+    @Published var desktopWidgetsEnabled = false
+    @Published var desktopWidgetShowMemoryCard = true
+    @Published var desktopWidgetShowStorageCard = true
+    @Published var desktopWidgetShowGuardCard = true
+    @Published var desktopWidgetAutoDimWhenCovered = true
+    @Published var desktopWidgetLockPosition = false
+    @Published var latestWidgetSnapshot: CleanNestWidgetSnapshot?
+    @Published var widgetSnapshotDiagnostic: String?
+
     let demoMode: Bool
 
     let commandRunner = CommandRunner()
@@ -367,6 +405,12 @@ final class AppStore: ObservableObject {
     let localAIRuntime = LocalModelOwnedRuntime()
     let localModelCatalog = LocalModelCatalog()
     let localModelRuntimeDiscovery = LocalModelRuntimeDiscovery()
+    let agentProcessTopologyScanner = AgentProcessTopologyScanner()
+    let orphanProcessReaper = OrphanProcessReaper()
+    let localPortRadarScanner = LocalPortRadarScanner()
+    let incidentFlightRecorder = IncidentFlightRecorder()
+    let macDevDoctorScanner = MacDevDoctorScanner()
+    let widgetSnapshotStore = WidgetSnapshotStore()
     let appUpdateClient = GitHubAppUpdateClient()
     let loginItemService = SMAppService.loginItem(
         identifier: "com.zone.cleannest.loginitem"
@@ -408,6 +452,16 @@ final class AppStore: ObservableObject {
     var activeAgentWorkspaceScanTask: Task<AgentWorkspaceScannerResponse, Error>?
     var agentWorkspaceReleaseTask: Task<Void, Never>?
     var systemStatusReleaseTask: Task<Void, Never>?
+    var runtimeProcessReleaseTask: Task<Void, Never>?
+    var portRadarReleaseTask: Task<Void, Never>?
+    var runtimeProcessRefreshID = UUID()
+    var portRadarRefreshID = UUID()
+    var memorySandboxRefreshID = UUID()
+    var devDoctorRefreshID = UUID()
+    var hardwareLongevityRefreshID = UUID()
+    var hasLoadedIncidentSnapshots = false
+    var hasLoadedWidgetSnapshot = false
+    var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]
     var systemAlertTimeline = SystemAlertTimeline()
     var systemAlertPersistenceTask: Task<Void, Never>?
     var agentWorkspaceScanID = UUID()
@@ -455,6 +509,26 @@ final class AppStore: ObservableObject {
         }
         if settings.object(forKey: "automaticallyChecksForUpdates") != nil {
             automaticallyChecksForUpdates = settings.bool(forKey: "automaticallyChecksForUpdates")
+        }
+        if !demoMode {
+            if settings.object(forKey: "desktopWidgetsEnabled") != nil {
+                desktopWidgetsEnabled = settings.bool(forKey: "desktopWidgetsEnabled")
+            }
+            if settings.object(forKey: "desktopWidgetShowMemoryCard") != nil {
+                desktopWidgetShowMemoryCard = settings.bool(forKey: "desktopWidgetShowMemoryCard")
+            }
+            if settings.object(forKey: "desktopWidgetShowStorageCard") != nil {
+                desktopWidgetShowStorageCard = settings.bool(forKey: "desktopWidgetShowStorageCard")
+            }
+            if settings.object(forKey: "desktopWidgetShowGuardCard") != nil {
+                desktopWidgetShowGuardCard = settings.bool(forKey: "desktopWidgetShowGuardCard")
+            }
+            if settings.object(forKey: "desktopWidgetAutoDimWhenCovered") != nil {
+                desktopWidgetAutoDimWhenCovered = settings.bool(forKey: "desktopWidgetAutoDimWhenCovered")
+            }
+            if settings.object(forKey: "desktopWidgetLockPosition") != nil {
+                desktopWidgetLockPosition = settings.bool(forKey: "desktopWidgetLockPosition")
+            }
         }
         lastAppUpdateCheckAt = settings.object(forKey: "lastAppUpdateCheckAt") as? Date
         lastSuccessfulAppUpdateCheckAt = settings.object(forKey: "lastSuccessfulAppUpdateCheckAt") as? Date

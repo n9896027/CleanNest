@@ -68,15 +68,19 @@ enum SnapshotCapture {
 
     private static func snapshotPage(_ rawValue: String?) -> SidebarItem {
         switch rawValue?.lowercased() {
+        case "runtime", "processes", "orphans": return .runtimeProcesses
+        case "ports", "radar", "worktrees": return .portRadar
         case "cleanup": return .cleanup
         case "applications": return .applications
         case "disk", "analyze": return .analyze
+        case "doctor", "devdoctor": return .devDoctor
         case "status": return .status
         case "maintenance": return .maintenance
         case "models", "model": return .models
         case "agents", "agent", "workspace": return .agentWorkspace
         case "evolution", "learning": return .evolution
         case "activity": return .activity
+        case "widgets", "desktopwidgets": return .desktopWidgets
         case "settings": return .settings
         default: return .overview
         }

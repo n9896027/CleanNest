@@ -2,15 +2,19 @@ import Foundation
 
 public enum CleanNestSurface: String, CaseIterable, Codable, Sendable {
     case overview
+    case runtimeProcesses
+    case portRadar
     case cleanup
     case applications
     case disk
+    case devDoctor
     case systemStatus
     case maintenance
     case agentWorkspace
     case localModels
     case learning
     case activity
+    case desktopWidgets
     case settings
 }
 
@@ -26,6 +30,11 @@ public enum CleanNestWorkload: String, CaseIterable, Codable, Hashable, Sendable
     case agentWorkspaceScan
     case agentDependencyGraph
     case nativeDeveloperStorage
+    case agentProcessTopology
+    case localPortRadar
+    case unifiedMemorySandbox
+    case macDevDoctor
+    case hardwareLongevity
 }
 
 public enum CleanNestSettingsSection: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -56,8 +65,14 @@ public enum AppLifecyclePolicy {
 
     public static func foregroundWorkloads(for surface: CleanNestSurface) -> Set<CleanNestWorkload> {
         switch surface {
-        case .overview, .maintenance, .learning, .activity:
+        case .overview, .maintenance, .learning, .activity, .desktopWidgets:
             return []
+        case .runtimeProcesses:
+            return [.agentProcessTopology]
+        case .portRadar:
+            return [.localPortRadar]
+        case .devDoctor:
+            return [.macDevDoctor, .hardwareLongevity]
         case .cleanup, .applications, .disk:
             return [.fullDiskAccessProbe]
         case .systemStatus:
@@ -85,6 +100,11 @@ public enum AppLifecyclePolicy {
     }
 
     public static func releasesHeavyPresentationData(whenLeaving surface: CleanNestSurface) -> Bool {
-        surface == .agentWorkspace || surface == .systemStatus
+        switch surface {
+        case .agentWorkspace, .systemStatus, .runtimeProcesses, .portRadar:
+            return true
+        default:
+            return false
+        }
     }
 }

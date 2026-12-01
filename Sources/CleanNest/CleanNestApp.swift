@@ -62,15 +62,24 @@ struct CleanNestApp: App {
                 Button("重新扫描") {
                     Task {
                         switch store.selection {
-                        case .overview: await store.refreshSystemStatus()
+                        case .overview:
+                            await store.refreshSystemStatus()
+                            await store.refreshUnifiedMemorySandbox(force: true)
+                        case .runtimeProcesses: await store.refreshAgentProcessTopology()
+                        case .portRadar: await store.refreshLocalPortRadar()
                         case .cleanup: await store.scanCleanup()
                         case .applications: await store.scanApplications()
                         case .analyze: await store.analyze()
-                        case .status: await store.refreshSystemStatus()
+                        case .devDoctor: await store.refreshMacDevDoctor()
+                        case .status:
+                            await store.refreshSystemStatus()
+                            await store.refreshHardwareLongevity(force: true)
                         case .agentWorkspace: await store.refreshAgentWorkspace()
                         case .models:
                             await store.refreshLocalModelRuntimes(force: true)
                             await store.refreshLocalModelStorageLedger()
+                        case .desktopWidgets:
+                            await store.refreshWidgetSnapshotNow()
                         default: break
                         }
                     }

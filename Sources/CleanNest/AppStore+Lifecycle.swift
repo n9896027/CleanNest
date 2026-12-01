@@ -43,7 +43,33 @@ extension AppStore {
 
         let workloads = AppLifecyclePolicy.foregroundWorkloads(for: page.lifecycleSurface)
         switch page.lifecycleSurface {
-        case .overview, .maintenance, .activity:
+        case .overview:
+            await loadIncidentSnapshotsIfNeeded()
+            guard !Task.isCancelled, selection == .overview else { return }
+            await refreshUnifiedMemorySandbox()
+        case .runtimeProcesses:
+            runtimeProcessReleaseTask?.cancel()
+            runtimeProcessReleaseTask = nil
+            if workloads.contains(.agentProcessTopology) {
+                await refreshAgentProcessTopology()
+            }
+        case .portRadar:
+            portRadarReleaseTask?.cancel()
+            portRadarReleaseTask = nil
+            if workloads.contains(.localPortRadar) {
+                await refreshLocalPortRadar()
+            }
+        case .devDoctor:
+            if workloads.contains(.macDevDoctor) {
+                await refreshMacDevDoctor()
+            }
+        case .desktopWidgets:
+            loadWidgetSnapshotIfNeeded()
+            await loadIncidentSnapshotsIfNeeded()
+            if unifiedMemorySandbox == nil {
+                await refreshUnifiedMemorySandbox()
+            }
+        case .maintenance, .activity:
             break
         case .cleanup:
             ensureEvolutionMemoryLoaded()
@@ -63,12 +89,18 @@ extension AppStore {
         case .systemStatus:
             systemStatusReleaseTask?.cancel()
             systemStatusReleaseTask = nil
+            await loadIncidentSnapshotsIfNeeded()
+            guard !Task.isCancelled else { return }
             if workloads.contains(.metricHistory) {
                 await refreshMetricHistory()
             }
             guard !Task.isCancelled else { return }
             if workloads.contains(.processInspection) {
                 await refreshSystemStatus()
+            }
+            guard !Task.isCancelled else { return }
+            if hardwareLongevity == nil {
+                await refreshHardwareLongevity()
             }
         case .agentWorkspace:
             agentWorkspaceReleaseTask?.cancel()
@@ -126,6 +158,11 @@ extension AppStore {
         if workloads.contains(.localAIProbe), localAIEnabled {
             await probeLocalAI()
         }
+        guard !Task.isCancelled, selection == .settings,
+              selectedSettingsSection == section else { return }
+        if section == .historyAndStorage {
+            await loadIncidentSnapshotsIfNeeded()
+        }
     }
 
     func openSettings(_ section: CleanNestSettingsSection) {
@@ -159,6 +196,10 @@ extension AppStore {
             scheduleAgentWorkspaceRelease()
         case .systemStatus:
             scheduleSystemStatusRelease()
+        case .runtimeProcesses:
+            scheduleRuntimeProcessRelease()
+        case .portRadar:
+            schedulePortRadarRelease()
         default:
             break
         }
@@ -201,6 +242,10 @@ extension AppStore {
         isMenuBarPopoverVisible = false
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
+        let recorder = incidentFlightRecorder
+        Task.detached(priority: .utility) {
+            await recorder.resetRuntimeState()
+        }
         systemDataState.cancel()
         automaticAppUpdateCheckTask?.cancel()
         automaticAppUpdateCheckTask = nil
@@ -365,6 +410,15 @@ extension AppStore {
         agentWorkspaceReleaseTask = nil
         systemStatusReleaseTask?.cancel()
         systemStatusReleaseTask = nil
+        runtimeProcessReleaseTask?.cancel()
+        runtimeProcessReleaseTask = nil
+        portRadarReleaseTask?.cancel()
+        portRadarReleaseTask = nil
+        runtimeProcessRefreshID = UUID()
+        portRadarRefreshID = UUID()
+        memorySandboxRefreshID = UUID()
+        devDoctorRefreshID = UUID()
+        hardwareLongevityRefreshID = UUID()
         systemAlertPersistenceTask?.cancel()
         systemAlertPersistenceTask = nil
         if !demoMode {
