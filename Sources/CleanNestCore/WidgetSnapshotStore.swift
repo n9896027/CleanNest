@@ -262,6 +262,174 @@ public struct CleanNestWidgetSnapshot: Codable, Equatable, Sendable {
         }
         return data
     }
+
+    /// Returns a copy updated with fresher listening-port or orphan-MCP counts
+    /// retained by `RuntimeGuardSummaryCache` (or active live snapshots) so UI
+    /// previews and floating HUD cards reflect fresh scans immediately without
+    /// waiting for debounced disk writes.
+    public func applyingRetainedRuntimeSummary(
+        cache: RuntimeGuardSummaryCache,
+        activePortRadar: LocalPortRadarSnapshot = .empty,
+        activeProcessTopology: AgentProcessTopologySnapshot = .empty
+    ) -> CleanNestWidgetSnapshot {
+        let latestPortTimestamp = maxTimestamp(
+            activePortRadar.capturedAt == .distantPast ? nil : activePortRadar.capturedAt,
+            cache.portSampledAt
+        )
+        let latestOrphanTimestamp = maxTimestamp(
+            activeProcessTopology.capturedAt == .distantPast ? nil : activeProcessTopology.capturedAt,
+            cache.orphanSampledAt
+        )
+        let hasFresherPorts = latestPortTimestamp.map { $0 > generatedAt } ?? false
+        let hasFresherOrphans = latestOrphanTimestamp.map { $0 > generatedAt } ?? false
+        let resolvedPorts = cache.resolvedListeningPortCount(activeSnapshot: activePortRadar)
+        let resolvedOrphans = cache.resolvedOrphanMCPCount(activeSnapshot: activeProcessTopology)
+
+        let nextPortCount = hasFresherPorts ? resolvedPorts : listeningPortCount
+        let nextOrphanCount = hasFresherOrphans ? resolvedOrphans : orphanMCPCount
+        guard nextPortCount != listeningPortCount || nextOrphanCount != orphanMCPCount else {
+            return self
+        }
+
+        var nextGeneratedAt = generatedAt
+        if hasFresherPorts, let latestPortTimestamp, latestPortTimestamp > nextGeneratedAt {
+            nextGeneratedAt = latestPortTimestamp
+        }
+        if hasFresherOrphans, let latestOrphanTimestamp, latestOrphanTimestamp > nextGeneratedAt {
+            nextGeneratedAt = latestOrphanTimestamp
+        }
+
+        return CleanNestWidgetSnapshot(
+            schemaVersion: schemaVersion,
+            generatedAt: nextGeneratedAt,
+            memorySandbox: memorySandbox,
+            activeLocalModelNames: activeLocalModelNames,
+            safeModelHeadroomBytes: safeModelHeadroomBytes,
+            apfsAvailableBytes: apfsAvailableBytes,
+            reclaimableCandidateBytes: reclaimableCandidateBytes,
+            orphanMCPCount: nextOrphanCount,
+            listeningPortCount: nextPortCount,
+            latestIncidentSummary: latestIncidentSummary,
+            latestIncidentAt: latestIncidentAt,
+            pressureLevel: pressureLevel
+        )
+    }
+
+    private func maxTimestamp(_ lhs: Date?, _ rhs: Date?) -> Date? {
+        switch (lhs, rhs) {
+        case (let a?, let b?): return max(a, b)
+        case (let a?, nil): return a
+        case (nil, let b?): return b
+        case (nil, nil): return nil
+        }
+    }
+}
+
+/// Lightweight summary metrics retained in memory after heavy runtime snapshots
+/// (`LocalPortRadarSnapshot`, `AgentProcessTopologySnapshot`) are released on
+/// page deactivation, so `CleanNestWidgetSnapshot`, Desktop HUD cards, and
+/// `IncidentTelemetrySample` never revert to `0`.
+public struct RuntimeGuardSummaryCache: Equatable, Sendable {
+    public private(set) var listeningPortCount: Int
+    public private(set) var lanExposedPortCount: Int
+    public private(set) var portSampledAt: Date?
+    public private(set) var orphanMCPCount: Int
+    public private(set) var orphanSampledAt: Date?
+
+    public init(
+        listeningPortCount: Int = 0,
+        lanExposedPortCount: Int = 0,
+        portSampledAt: Date? = nil,
+        orphanMCPCount: Int = 0,
+        orphanSampledAt: Date? = nil
+    ) {
+        self.listeningPortCount = max(0, listeningPortCount)
+        self.lanExposedPortCount = max(0, lanExposedPortCount)
+        self.portSampledAt = portSampledAt == .distantPast ? nil : portSampledAt
+        self.orphanMCPCount = max(0, orphanMCPCount)
+        self.orphanSampledAt = orphanSampledAt == .distantPast ? nil : orphanSampledAt
+    }
+
+    public mutating func record(portRadar snapshot: LocalPortRadarSnapshot) {
+        guard snapshot.capturedAt != .distantPast else { return }
+        if let existing = portSampledAt, snapshot.capturedAt < existing {
+            return
+        }
+        listeningPortCount = max(0, snapshot.uniquePortCount)
+        lanExposedPortCount = max(0, snapshot.lanExposedCount)
+        portSampledAt = snapshot.capturedAt
+    }
+
+    public mutating func record(portSummary summary: LocalPortRadarScanner.ListeningPortSummary) {
+        guard summary.capturedAt != .distantPast else { return }
+        if let existing = portSampledAt, summary.capturedAt < existing {
+            return
+        }
+        listeningPortCount = max(0, summary.uniquePortCount)
+        lanExposedPortCount = max(0, summary.lanExposedCount)
+        portSampledAt = summary.capturedAt
+    }
+
+    public mutating func record(processTopology snapshot: AgentProcessTopologySnapshot) {
+        guard snapshot.capturedAt != .distantPast else { return }
+        if let existing = orphanSampledAt, snapshot.capturedAt < existing {
+            return
+        }
+        orphanMCPCount = max(0, snapshot.orphanCount)
+        orphanSampledAt = snapshot.capturedAt
+    }
+
+    /// Seeds counts from a previously persisted widget snapshot only when no
+    /// live scan has occurred in this session, leaving sample timestamps `nil`
+    /// so explicit or HUD refreshes still perform a live probe.
+    public mutating func seedIfUninitialized(from widgetSnapshot: CleanNestWidgetSnapshot) {
+        if portSampledAt == nil {
+            listeningPortCount = max(0, widgetSnapshot.listeningPortCount)
+        }
+        if orphanSampledAt == nil {
+            orphanMCPCount = max(0, widgetSnapshot.orphanMCPCount)
+        }
+    }
+
+    public func isPortSampleStale(now: Date = Date(), maxAge: TimeInterval = 30) -> Bool {
+        guard let portSampledAt else { return true }
+        return now.timeIntervalSince(portSampledAt) >= maxAge
+    }
+
+    public func isOrphanSampleStale(now: Date = Date(), maxAge: TimeInterval = 60) -> Bool {
+        guard let orphanSampledAt else { return true }
+        return now.timeIntervalSince(orphanSampledAt) >= maxAge
+    }
+
+    public func resolvedListeningPortCount(activeSnapshot: LocalPortRadarSnapshot) -> Int {
+        if activeSnapshot.capturedAt != .distantPast {
+            if let portSampledAt, portSampledAt > activeSnapshot.capturedAt {
+                return max(0, listeningPortCount)
+            }
+            return max(0, activeSnapshot.uniquePortCount)
+        }
+        return max(0, listeningPortCount)
+    }
+
+    public func resolvedLANExposedPortCount(activeSnapshot: LocalPortRadarSnapshot) -> Int {
+        if activeSnapshot.capturedAt != .distantPast {
+            if let portSampledAt, portSampledAt > activeSnapshot.capturedAt {
+                return max(0, lanExposedPortCount)
+            }
+            return max(0, activeSnapshot.lanExposedCount)
+        }
+        return max(0, lanExposedPortCount)
+    }
+
+    public func resolvedOrphanMCPCount(activeSnapshot: AgentProcessTopologySnapshot) -> Int {
+        if activeSnapshot.capturedAt != .distantPast {
+            if let orphanSampledAt, orphanSampledAt > activeSnapshot.capturedAt {
+                return max(0, orphanMCPCount)
+            }
+            return max(0, activeSnapshot.orphanCount)
+        }
+        return max(0, orphanMCPCount)
+    }
 }
 
 /// Atomic reader/writer for `CleanNestWidgetSnapshot`.

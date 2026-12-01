@@ -380,6 +380,8 @@ final class AppStore: ObservableObject {
     @Published var desktopWidgetPositionResetToken = UUID()
     @Published var latestWidgetSnapshot: CleanNestWidgetSnapshot?
     @Published var widgetSnapshotDiagnostic: String?
+    @Published var widgetSnapshotIsRefreshing = false
+    @Published var runtimeGuardSummary = RuntimeGuardSummaryCache()
 
     let demoMode: Bool
 
@@ -476,6 +478,7 @@ final class AppStore: ObservableObject {
     var memorySandboxRefreshID = UUID()
     var devDoctorRefreshID = UUID()
     var hardwareLongevityRefreshID = UUID()
+    var widgetSnapshotRefreshID = UUID()
     var hasLoadedIncidentSnapshots = false
     var hasLoadedWidgetSnapshot = false
     var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]

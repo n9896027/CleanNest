@@ -181,7 +181,7 @@ private struct SidebarView: View {
     private func workspaceBadge(for workspace: PrimaryWorkspace) -> (text: String, tint: Color)? {
         switch workspace {
         case .runtime:
-            let orphans = store.agentProcessTopology.orphanCount
+            let orphans = store.effectiveOrphanMCPCount
             if orphans > 0 {
                 return ("\(orphans)", CNTheme.warning)
             }

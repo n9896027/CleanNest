@@ -1447,6 +1447,8 @@ extension AppStore {
             listeningPortCount: 3,
             latestIncident: demoIncident
         )
+        runtimeGuardSummary.record(portRadar: localPortRadar)
+        runtimeGuardSummary.record(processTopology: agentProcessTopology)
         hasLoadedWidgetSnapshot = true
         widgetSnapshotDiagnostic = "演示模式：展示合成脱敏小组件快照。"
     }

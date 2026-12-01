@@ -488,7 +488,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(culprit.displayName)
                                                 .font(.subheadline.weight(.medium))
-                                            Text(CNL10n.format("PID %d · %@", culprit.pid, CNL10n.string(culprit.category.displayName)))
+                                            Text(CNL10n.format("PID %@ · %@", String(culprit.pid), CNL10n.string(culprit.category.displayName)))
                                                 .font(.caption2.monospacedDigit())
                                                 .foregroundStyle(.secondary)
                                         }

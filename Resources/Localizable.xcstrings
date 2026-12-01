@@ -3316,7 +3316,7 @@
     "已运行 %@" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Running %@"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"已執行 %@"}}}},
     "活跃挂载（锁定保护）" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Active Attached (Locked)"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"活躍掛載（鎖定保護）"}}}},
     "当前未检测到活跃挂载的 Agent 宿主或子进程。" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No active host-attached agent or MCP processes detected."}},"zh-Hant":{"stringUnit":{"state":"translated","value":"目前未偵測到活躍掛載的 Agent 宿主或子程序。"}}}},
-    "宿主 PID %d · %d 个进程" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host PID %d · %d processes"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"宿主 PID %d · %d 個程序"}}}},
+    "宿主 PID %@ · %d 个进程" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Host PID %@ · %d processes"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"宿主 PID %@ · %d 個程序"}}}},
     "锁定保护" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Locked"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"鎖定保護"}}}},
     "挂载链：%@" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Chain: %@"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"掛載鏈：%@"}}}},
     "受管守护（只读）" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Managed Daemons (Read-Only)"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"受管守護（唯讀）"}}}},
@@ -3595,7 +3595,8 @@
     "13 项只读工具" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"13 Read-Only Tools"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"13 項唯讀工具"}}}},
     "可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Reads latest status, metric history, 5-bucket unified memory sandbox, Agent/MCP process tree, listening ports & worktrees, Mac Dev Doctor, memory processes, disk evidence, system data summary, local model ledger, cleanup preview, and activity log. All paths are home-redacted before output."}},"zh-Hant":{"stringUnit":{"state":"translated","value":"可讀取：最新狀態、歷史趨勢、統一記憶體五維沙盤、Agent/MCP 程序樹、監聽連接埠與 Worktree、新機與開發體檢、記憶體程序、磁碟證據、系統資料摘要、本機模型磁碟帳本、清理預覽與活動記錄。所有路徑皆在輸出前脫敏為使用者目錄相對形式。"}}}},
     "只读 CLI 与 MCP" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Read-Only CLI & MCP"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"唯讀 CLI 與 MCP"}}}},
-    "设置 · 命令行工具 cleannest 与 AI 客户端只读接口" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Settings · Bundled cleannest CLI and read-only MCP interface"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"設定 · 命令列工具 cleannest 與 AI 用戶端唯讀介面"}}}}
+    "设置 · 命令行工具 cleannest 与 AI 客户端只读接口" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Settings · Bundled cleannest CLI and read-only MCP interface"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"設定 · 命令列工具 cleannest 與 AI 用戶端唯讀介面"}}}},
+    "PID %@ · %@" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"PID %@ · %@"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"PID %@ · %@"}}}}
   },
   "version" : "1.0"
 }

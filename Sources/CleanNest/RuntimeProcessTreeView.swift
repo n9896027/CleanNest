@@ -312,7 +312,7 @@ struct RuntimeProcessTreeView: View {
                     Text(node.displayName)
                         .font(.subheadline.weight(.semibold))
                     StatusPill(text: node.role.displayName, symbol: nil, style: .warning)
-                    Text("PID \(node.pid)")
+                    Text(verbatim: "PID \(node.pid)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     if !node.isReapableOrphan {
@@ -369,7 +369,7 @@ struct RuntimeProcessTreeView: View {
                                     Text(group.title)
                                         .font(.subheadline.weight(.semibold))
                                     if let hostPID = group.hostPID {
-                                        Text(CNL10n.format("宿主 PID %d · %d 个进程", hostPID, group.nodes.count))
+                                        Text(CNL10n.format("宿主 PID %@ · %d 个进程", String(hostPID), group.nodes.count))
                                             .font(.caption2.monospacedDigit())
                                             .foregroundStyle(.secondary)
                                     }
@@ -418,7 +418,7 @@ struct RuntimeProcessTreeView: View {
                     Text(CNL10n.string(node.role.displayName))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text("PID \(node.pid)")
+                    Text(verbatim: "PID \(node.pid)")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
@@ -465,7 +465,7 @@ struct RuntimeProcessTreeView: View {
                                 HStack(spacing: 8) {
                                     Text(node.displayName)
                                         .font(.subheadline.weight(.semibold))
-                                    Text("PID \(node.pid)")
+                                    Text(verbatim: "PID \(node.pid)")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                     if let label = node.launchAgentLabel {
@@ -568,7 +568,7 @@ private struct OrphanReapConfirmationSheet: View {
                                 HStack(spacing: 8) {
                                     Text(item.node.displayName)
                                         .font(.subheadline.weight(.semibold))
-                                    Text("PID \(item.node.pid)")
+                                    Text(verbatim: "PID \(item.node.pid)")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                     Text(item.node.formattedMemory)

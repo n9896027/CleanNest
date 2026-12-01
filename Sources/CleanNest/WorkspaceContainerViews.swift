@@ -100,10 +100,10 @@ private struct WorkspaceSubTabBar: View {
     private func badgeText(for item: SidebarItem) -> (text: String, tint: Color)? {
         switch item {
         case .runtimeProcesses:
-            let count = store.agentProcessTopology.orphanCount
+            let count = store.effectiveOrphanMCPCount
             return count > 0 ? ("\(count)", CNTheme.warning) : nil
         case .portRadar:
-            let lanCount = store.localPortRadar.lanExposedCount
+            let lanCount = store.effectiveLANExposedPortCount
             return lanCount > 0 ? ("\(lanCount)", CNTheme.warning) : nil
         case .devDoctor:
             let broken = store.macDevDoctorReport?.orphanedUserLaunchAgents.count ?? 0
@@ -179,13 +179,18 @@ struct DesktopWidgetsSettingsView: View {
                     subtitle: "零权限桌面轻卡片配置与 WidgetKit 脱敏快照源。",
                     eyebrow: "账本与习惯 · 双轨小组件"
                 ) {
-                    Button {
-                        Task { await store.refreshWidgetSnapshotNow() }
-                    } label: {
-                        Label("立即刷新快照", systemImage: "arrow.clockwise")
+                    HStack(spacing: 8) {
+                        if store.widgetSnapshotIsRefreshing {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button {
+                            Task { await store.refreshWidgetSnapshotNow() }
+                        } label: {
+                            Label("立即刷新快照", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(store.isWorking || store.widgetSnapshotIsRefreshing)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(store.isWorking)
                 }
 
                 hudConfigurationCard
@@ -427,7 +432,7 @@ struct DesktopWidgetsSettingsView: View {
                         Text("孤儿 MCP")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(snapshot.orphanMCPCount)")
+                        Text(verbatim: "\(snapshot.orphanMCPCount)")
                             .font(.system(size: 20, weight: .semibold, design: .rounded))
                             .monospacedMetric()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? CNTheme.warning : CNTheme.success)
@@ -437,7 +442,7 @@ struct DesktopWidgetsSettingsView: View {
                         Text("监听端口")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(snapshot.listeningPortCount)")
+                        Text(verbatim: "\(snapshot.listeningPortCount)")
                             .font(.system(size: 20, weight: .semibold, design: .rounded))
                             .monospacedMetric()
                     }

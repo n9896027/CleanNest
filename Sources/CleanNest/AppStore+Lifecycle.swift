@@ -66,8 +66,8 @@ extension AppStore {
         case .desktopWidgets:
             loadWidgetSnapshotIfNeeded()
             await loadIncidentSnapshotsIfNeeded()
-            if unifiedMemorySandbox == nil {
-                await refreshUnifiedMemorySandbox()
+            if unifiedMemorySandbox == nil || runtimeGuardSummary.portSampledAt == nil {
+                await refreshWidgetSnapshotNow()
             }
         case .maintenance, .activity:
             break

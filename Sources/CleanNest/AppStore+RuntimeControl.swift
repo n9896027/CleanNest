@@ -29,6 +29,32 @@ extension AppStore {
         selection = .status
     }
 
+    // MARK: - Retained Runtime Summary Accessors
+
+    var lastKnownListeningPortCount: Int {
+        runtimeGuardSummary.listeningPortCount
+    }
+
+    var lastKnownLANExposedPortCount: Int {
+        runtimeGuardSummary.lanExposedPortCount
+    }
+
+    var lastKnownOrphanMCPCount: Int {
+        runtimeGuardSummary.orphanMCPCount
+    }
+
+    var effectiveListeningPortCount: Int {
+        runtimeGuardSummary.resolvedListeningPortCount(activeSnapshot: localPortRadar)
+    }
+
+    var effectiveLANExposedPortCount: Int {
+        runtimeGuardSummary.resolvedLANExposedPortCount(activeSnapshot: localPortRadar)
+    }
+
+    var effectiveOrphanMCPCount: Int {
+        runtimeGuardSummary.resolvedOrphanMCPCount(activeSnapshot: agentProcessTopology)
+    }
+
     // MARK: - Module 1: Orphaned MCP & Agent Process Topology
 
     var selectedOrphanProcessNodes: [AgentProcessNode] {
@@ -58,6 +84,7 @@ extension AppStore {
         guard runtimeProcessRefreshID == requestID else { return }
 
         agentProcessTopology = snapshot
+        runtimeGuardSummary.record(processTopology: snapshot)
         agentProcessTopologyIsScanning = false
         let liveReapableIDs = Set(snapshot.orphanedCandidates.filter(\.isReapableOrphan).map(\.id))
         selectedOrphanProcessIDs = selectedOrphanProcessIDs.intersection(liveReapableIDs)
@@ -195,6 +222,7 @@ extension AppStore {
         guard portRadarRefreshID == requestID else { return }
 
         localPortRadar = snapshot
+        runtimeGuardSummary.record(portRadar: snapshot)
         localPortRadarIsScanning = false
         scheduleWidgetSnapshotSync()
     }
@@ -301,8 +329,12 @@ extension AppStore {
         let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
         let agentPIDs = Set(agentProcessTopology.nodes.map(\.pid))
         let activeModelNames = activeLocalModelDisplayNames()
-        let orphanCount = agentProcessTopology.orphanCount
-        let listeningPortCount = localPortRadar.uniquePortCount
+        let orphanCount = effectiveOrphanMCPCount
+        let retainedListeningPortCount = effectiveListeningPortCount
+        let shouldProbePortsInTick = desktopWidgetsEnabled
+            && desktopWidgetShowGuardCard
+            && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
+        let portScanner = localPortRadarScanner
         let freeDiskBytes = diskFreeBytes > 0 ? diskFreeBytes : (systemSnapshot.diskFreeBytes ?? 0)
         let reclaimableBytes = cleanupPotentialBytes
         let inspector = processMemoryInspector
@@ -317,7 +349,8 @@ extension AppStore {
             sandbox: UnifiedMemorySandboxSnapshot,
             incidents: [IncidentSnapshot]?,
             widgetSnapshot: CleanNestWidgetSnapshot?,
-            widgetBytes: Int?
+            widgetBytes: Int?,
+            portSummary: LocalPortRadarScanner.ListeningPortSummary?
         ) in
             let totalPhysical = UnifiedMemorySandboxCalculator.physicalMemoryBytes()
             let vmBytes = UnifiedMemorySandboxCalculator.vmWiredAndCompressedBytes()
@@ -335,6 +368,11 @@ extension AppStore {
                 pressureLevel: memProbe.pressureLevel,
                 capturedAt: sampledAt
             )
+
+            let refreshedPortSummary: LocalPortRadarScanner.ListeningPortSummary? = shouldProbePortsInTick
+                ? portScanner.scanListeningSummary(currentUserOnly: true)
+                : nil
+            let listeningPortCount = refreshedPortSummary?.uniquePortCount ?? retainedListeningPortCount
 
             let culprits = IncidentCulpritProcess.topCulprits(
                 from: processes,
@@ -365,9 +403,12 @@ extension AppStore {
                 latestIncident: allIncidents.last
             )
             let writtenBytes = try? widgetStore.save(widget)
-            return (sandbox, allIncidents, widget, writtenBytes)
+            return (sandbox, allIncidents, widget, writtenBytes, refreshedPortSummary)
         }.value
 
+        if let portSummary = result.portSummary {
+            runtimeGuardSummary.record(portSummary: portSummary)
+        }
         unifiedMemorySandbox = result.sandbox
         if let updatedIncidents = result.incidents {
             hasLoadedIncidentSnapshots = true
@@ -589,7 +630,7 @@ extension AppStore {
             settings.set(enabled, forKey: "desktopWidgetsEnabled")
         }
         if enabled {
-            Task { await refreshWidgetSnapshotNow() }
+            Task { await ensureWidgetSnapshotReadyForHUD() }
         }
     }
 
@@ -607,6 +648,18 @@ extension AppStore {
             guard desktopWidgetShowGuardCard != enabled else { return }
             desktopWidgetShowGuardCard = enabled
             if !demoMode { settings.set(enabled, forKey: "desktopWidgetShowGuardCard") }
+            if enabled && desktopWidgetsEnabled {
+                Task { await ensureWidgetSnapshotReadyForHUD() }
+            }
+        }
+    }
+
+    func ensureWidgetSnapshotReadyForHUD() async {
+        guard !demoMode else { return }
+        loadWidgetSnapshotIfNeeded()
+        guard !widgetSnapshotIsRefreshing else { return }
+        if runtimeGuardSummary.isPortSampleStale(maxAge: 30) || latestWidgetSnapshot == nil {
+            await refreshWidgetSnapshotNow()
         }
     }
 
@@ -649,8 +702,8 @@ extension AppStore {
                 activeLocalModelNames: self.activeLocalModelDisplayNames(),
                 apfsAvailableBytes: self.diskFreeBytes,
                 reclaimableCandidateBytes: self.cleanupPotentialBytes,
-                orphanMCPCount: self.agentProcessTopology.orphanCount,
-                listeningPortCount: self.localPortRadar.uniquePortCount,
+                orphanMCPCount: self.effectiveOrphanMCPCount,
+                listeningPortCount: self.effectiveListeningPortCount,
                 latestIncident: self.incidentSnapshots.last
             )
             let store = self.widgetSnapshotStore
@@ -696,11 +749,14 @@ extension AppStore {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 if let loaded {
-                    self.latestWidgetSnapshot = loaded
-                    self.widgetSnapshotDiagnostic = CNL10n.format(
-                        "已载入本机快照（更新于 %@）。",
-                        loaded.generatedAt.formatted(date: .abbreviated, time: .shortened)
-                    )
+                    self.runtimeGuardSummary.seedIfUninitialized(from: loaded)
+                    if self.latestWidgetSnapshot == nil {
+                        self.latestWidgetSnapshot = loaded
+                        self.widgetSnapshotDiagnostic = CNL10n.format(
+                            "已载入本机快照（更新于 %@）。",
+                            loaded.generatedAt.formatted(date: .abbreviated, time: .shortened)
+                        )
+                    }
                 }
             }
         }
@@ -708,7 +764,11 @@ extension AppStore {
 
     func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
         if let latestWidgetSnapshot {
-            return latestWidgetSnapshot
+            return latestWidgetSnapshot.applyingRetainedRuntimeSummary(
+                cache: runtimeGuardSummary,
+                activePortRadar: localPortRadar,
+                activeProcessTopology: agentProcessTopology
+            )
         }
         let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
             totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
@@ -722,8 +782,8 @@ extension AppStore {
             activeLocalModelNames: activeLocalModelDisplayNames(),
             apfsAvailableBytes: diskFreeBytes,
             reclaimableCandidateBytes: cleanupPotentialBytes,
-            orphanMCPCount: agentProcessTopology.orphanCount,
-            listeningPortCount: localPortRadar.uniquePortCount,
+            orphanMCPCount: effectiveOrphanMCPCount,
+            listeningPortCount: effectiveListeningPortCount,
             latestIncident: incidentSnapshots.last
         )
     }
@@ -733,9 +793,44 @@ extension AppStore {
             widgetSnapshotDiagnostic = CNL10n.string("演示模式：已更新内存态预览快照，不写入磁盘。")
             return
         }
+
+        let requestID = UUID()
+        widgetSnapshotRefreshID = requestID
+        widgetSnapshotIsRefreshing = true
+        defer {
+            if widgetSnapshotRefreshID == requestID {
+                widgetSnapshotIsRefreshing = false
+            }
+        }
+
+        let portScanner = localPortRadarScanner
+        let shouldProbeOrphans = runtimeGuardSummary.isOrphanSampleStale(maxAge: 60)
+        let topologyScanner = agentProcessTopologyScanner
+
+        async let portSummaryTask = portScanner.scanListeningSummaryAsync(currentUserOnly: true)
+        async let orphanTopologyTask: AgentProcessTopologySnapshot? = shouldProbeOrphans
+            ? topologyScanner.scan()
+            : nil
+
         await refreshUnifiedMemorySandbox(force: true)
         await loadIncidentSnapshotsIfNeeded()
         refreshDiskCapacity()
+
+        let portSummary = await portSummaryTask
+        let refreshedTopology = await orphanTopologyTask
+        guard widgetSnapshotRefreshID == requestID, !Task.isCancelled else { return }
+
+        runtimeGuardSummary.record(portSummary: portSummary)
+        if let refreshedTopology {
+            runtimeGuardSummary.record(processTopology: refreshedTopology)
+            if selection == .runtimeProcesses {
+                agentProcessTopology = refreshedTopology
+            }
+        }
+
+        // Supersede any pending debounced write triggered by refreshUnifiedMemorySandbox.
+        widgetSnapshotSyncTask?.cancel()
+        widgetSnapshotSyncTask = nil
 
         let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
             totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
@@ -749,14 +844,15 @@ extension AppStore {
             activeLocalModelNames: activeLocalModelDisplayNames(),
             apfsAvailableBytes: diskFreeBytes,
             reclaimableCandidateBytes: cleanupPotentialBytes,
-            orphanMCPCount: agentProcessTopology.orphanCount,
-            listeningPortCount: localPortRadar.uniquePortCount,
+            orphanMCPCount: effectiveOrphanMCPCount,
+            listeningPortCount: effectiveListeningPortCount,
             latestIncident: incidentSnapshots.last
         )
         let store = widgetSnapshotStore
         let outcome: Result<Int, Error> = await Task.detached(priority: .utility) {
             Result { try store.save(snapshot) }
         }.value
+        guard widgetSnapshotRefreshID == requestID, !Task.isCancelled else { return }
 
         latestWidgetSnapshot = snapshot
         hasLoadedWidgetSnapshot = true
@@ -790,6 +886,7 @@ extension AppStore {
                   !self.orphanProcessReapIsRunning else {
                 return
             }
+            self.runtimeGuardSummary.record(processTopology: self.agentProcessTopology)
             self.agentProcessTopology = .empty
             self.selectedOrphanProcessIDs.removeAll(keepingCapacity: false)
             self.pendingForceKillOrphanNodes.removeAll(keepingCapacity: false)
@@ -806,6 +903,7 @@ extension AppStore {
                 return
             }
             guard let self, self.selection != .portRadar else { return }
+            self.runtimeGuardSummary.record(portRadar: self.localPortRadar)
             self.localPortRadar = .empty
             self.portRadarReleaseTask = nil
         }

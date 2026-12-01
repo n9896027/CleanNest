@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import CleanNestCore
@@ -237,5 +238,207 @@ final class WidgetSnapshotStoreTests: XCTestCase {
             CleanNestDataPaths.widgetSnapshot().lastPathComponent,
             "widget-snapshot.json"
         )
+    }
+
+    func testRuntimeGuardSummaryRetainsCountsAcrossHeavySnapshotReleaseAndPopulatesWidgetAndTelemetry() throws {
+        let dir = makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let primaryURL = dir.appendingPathComponent("widget-snapshot.json", isDirectory: false)
+        let sampledAt = Date(timeIntervalSince1970: 1_750_000_000)
+
+        let portSnapshot = LocalPortRadarSnapshot(
+            capturedAt: sampledAt,
+            entries: [
+                ListeningPortEntry(port: 3_773, bindAddress: "127.0.0.1", addressFamily: .ipv4, pid: 48_658, processName: "node"),
+                ListeningPortEntry(port: 5_432, bindAddress: "127.0.0.1", addressFamily: .ipv4, pid: 42_332, processName: "postgres"),
+                ListeningPortEntry(port: 5_432, bindAddress: "::1", addressFamily: .ipv6, pid: 42_332, processName: "postgres"),
+                ListeningPortEntry(port: 8_080, bindAddress: "0.0.0.0", addressFamily: .ipv4, pid: 48_134, processName: "omlx")
+            ],
+            inspectedProcessCount: 120,
+            diagnostic: "test"
+        )
+        let orphanOne = AgentProcessNode(
+            pid: 51_001,
+            parentPID: 1,
+            ownerUserID: 501,
+            startSeconds: 1_749_990_000,
+            name: "node",
+            executablePath: "/opt/homebrew/bin/node",
+            role: .mcpServer,
+            disposition: .orphanedCandidate,
+            matchedSignature: "@modelcontextprotocol/server-filesystem",
+            redactedCommandSummary: "node mcp-server",
+            physicalFootprintBytes: 96 * 1_024 * 1_024,
+            ageSeconds: 2_400,
+            reason: "orphaned",
+            terminationImpact: "safe"
+        )
+        let orphanTwo = AgentProcessNode(
+            pid: 51_002,
+            parentPID: 1,
+            ownerUserID: 501,
+            startSeconds: 1_749_990_500,
+            name: "chrome-headless",
+            executablePath: "/opt/homebrew/bin/playwright",
+            role: .headlessBrowser,
+            disposition: .orphanedCandidate,
+            matchedSignature: "playwright --headless",
+            redactedCommandSummary: "playwright --headless",
+            physicalFootprintBytes: 180 * 1_024 * 1_024,
+            ageSeconds: 1_900,
+            reason: "orphaned",
+            terminationImpact: "safe"
+        )
+        let topologySnapshot = AgentProcessTopologySnapshot(
+            capturedAt: sampledAt,
+            nodes: [orphanOne, orphanTwo],
+            hostGroups: [],
+            totalScannedProcessCount: 120,
+            launchAgentQuerySucceeded: true,
+            diagnostic: "test"
+        )
+
+        var cache = RuntimeGuardSummaryCache()
+        cache.record(portRadar: portSnapshot)
+        cache.record(processTopology: topologySnapshot)
+
+        // Simulate 15-second delayed release resetting heavy arrays to `.empty`.
+        let releasedPorts = LocalPortRadarSnapshot.empty
+        let releasedTopology = AgentProcessTopologySnapshot.empty
+        cache.record(portRadar: releasedPorts)
+        cache.record(processTopology: releasedTopology)
+
+        XCTAssertEqual(cache.resolvedListeningPortCount(activeSnapshot: releasedPorts), 3)
+        XCTAssertEqual(cache.resolvedLANExposedPortCount(activeSnapshot: releasedPorts), 1)
+        XCTAssertEqual(cache.resolvedOrphanMCPCount(activeSnapshot: releasedTopology), 2)
+
+        let sandbox = makeSandbox(capturedAt: sampledAt.addingTimeInterval(20))
+        let telemetry = IncidentTelemetrySample(
+            sampledAt: sampledAt.addingTimeInterval(20),
+            memorySandbox: sandbox,
+            orphanMCPCount: cache.resolvedOrphanMCPCount(activeSnapshot: releasedTopology)
+        )
+        XCTAssertEqual(telemetry.orphanMCPCount, 2)
+
+        let widget = CleanNestWidgetSnapshot(
+            generatedAt: sampledAt.addingTimeInterval(20),
+            sandbox: sandbox,
+            apfsAvailableBytes: 256 * giB,
+            reclaimableCandidateBytes: 12 * giB,
+            orphanMCPCount: cache.resolvedOrphanMCPCount(activeSnapshot: releasedTopology),
+            listeningPortCount: cache.resolvedListeningPortCount(activeSnapshot: releasedPorts)
+        )
+        let store = WidgetSnapshotStore(primaryURL: primaryURL)
+        try store.save(widget)
+        let reloaded = try store.load()
+        XCTAssertEqual(reloaded?.listeningPortCount, 3)
+        XCTAssertEqual(reloaded?.orphanMCPCount, 2)
+
+        // A genuine live scan with 0 ports (capturedAt != .distantPast) must update the retained count to 0.
+        let genuineZeroPorts = LocalPortRadarSnapshot(
+            capturedAt: sampledAt.addingTimeInterval(40),
+            entries: [],
+            inspectedProcessCount: 115,
+            diagnostic: "none"
+        )
+        cache.record(portRadar: genuineZeroPorts)
+        XCTAssertEqual(cache.resolvedListeningPortCount(activeSnapshot: .empty), 0)
+        XCTAssertEqual(cache.resolvedLANExposedPortCount(activeSnapshot: .empty), 0)
+    }
+
+    func testRuntimeGuardSummarySeedPreservesStalenessAndAppliesFresherProbeToWidgetSnapshot() {
+        let baseTime = Date(timeIntervalSince1970: 1_750_010_000)
+        let staleDiskSnapshot = CleanNestWidgetSnapshot(
+            generatedAt: baseTime,
+            sandbox: makeSandbox(capturedAt: baseTime),
+            apfsAvailableBytes: 128 * giB,
+            reclaimableCandidateBytes: 4 * giB,
+            orphanMCPCount: 0,
+            listeningPortCount: 0
+        )
+
+        var cache = RuntimeGuardSummaryCache()
+        cache.seedIfUninitialized(from: staleDiskSnapshot)
+        XCTAssertEqual(cache.listeningPortCount, 0)
+        XCTAssertTrue(cache.isPortSampleStale(now: baseTime, maxAge: 30))
+        XCTAssertTrue(cache.isOrphanSampleStale(now: baseTime, maxAge: 60))
+
+        // Live lightweight probe finds 31 unique listening ports (7 LAN-exposed).
+        let liveProbeTime = baseTime.addingTimeInterval(15)
+        let liveSummary = LocalPortRadarScanner.ListeningPortSummary(
+            capturedAt: liveProbeTime,
+            uniquePortCount: 31,
+            endpointCount: 35,
+            lanExposedCount: 7
+        )
+        cache.record(portSummary: liveSummary)
+        XCTAssertFalse(cache.isPortSampleStale(now: liveProbeTime.addingTimeInterval(5), maxAge: 30))
+        XCTAssertTrue(cache.isPortSampleStale(now: liveProbeTime.addingTimeInterval(35), maxAge: 30))
+
+        // Older disk snapshot must never overwrite live observations.
+        cache.seedIfUninitialized(from: staleDiskSnapshot)
+        XCTAssertEqual(cache.listeningPortCount, 31)
+        XCTAssertEqual(cache.lanExposedPortCount, 7)
+
+        // Even if an older active PortRadar snapshot is still in memory, fresher lightweight probe wins.
+        let olderActivePorts = LocalPortRadarSnapshot(
+            capturedAt: baseTime.addingTimeInterval(-60),
+            entries: [
+                ListeningPortEntry(port: 3_000, bindAddress: "127.0.0.1", addressFamily: .ipv4, pid: 900, processName: "node")
+            ],
+            inspectedProcessCount: 50,
+            diagnostic: "older"
+        )
+        XCTAssertEqual(cache.resolvedListeningPortCount(activeSnapshot: olderActivePorts), 31)
+
+        // Cached widget snapshot immediately reflects fresher retained probe counts.
+        let upgraded = staleDiskSnapshot.applyingRetainedRuntimeSummary(
+            cache: cache,
+            activePortRadar: .empty,
+            activeProcessTopology: .empty
+        )
+        XCTAssertEqual(upgraded.listeningPortCount, 31)
+        XCTAssertEqual(upgraded.generatedAt, liveProbeTime)
+    }
+
+    func testLightweightListeningPortSummaryProbeDetectsLiveListenerAndPopulatesWidgetSnapshot() async throws {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        guard fd >= 0 else { return }
+        defer { Darwin.close(fd) }
+
+        var reuse: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: UInt32(INADDR_LOOPBACK).bigEndian)
+
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                Darwin.bind(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        XCTAssertEqual(bound, 0)
+        XCTAssertEqual(Darwin.listen(fd, 4), 0)
+
+        let scanner = LocalPortRadarScanner()
+        let summary = await scanner.scanListeningSummaryAsync(currentUserOnly: true)
+        XCTAssertGreaterThanOrEqual(summary.uniquePortCount, 1)
+        XCTAssertGreaterThanOrEqual(summary.endpointCount, summary.uniquePortCount)
+        XCTAssertLessThanOrEqual(summary.lanExposedCount, summary.endpointCount)
+
+        var cache = RuntimeGuardSummaryCache()
+        cache.record(portSummary: summary)
+        let widget = CleanNestWidgetSnapshot(
+            generatedAt: summary.capturedAt,
+            sandbox: makeSandbox(capturedAt: summary.capturedAt),
+            apfsAvailableBytes: 200 * giB,
+            reclaimableCandidateBytes: 8 * giB,
+            orphanMCPCount: cache.resolvedOrphanMCPCount(activeSnapshot: .empty),
+            listeningPortCount: cache.resolvedListeningPortCount(activeSnapshot: .empty)
+        )
+        XCTAssertEqual(widget.listeningPortCount, summary.uniquePortCount)
     }
 }

@@ -1076,6 +1076,27 @@ public struct LocalPortRadarScanner: Sendable {
         }
     }
 
+    /// Lightweight count-only summary of current TCP `LISTEN` sockets, skipping
+    /// executable-path, working-directory, and Git worktree filesystem lookups.
+    public struct ListeningPortSummary: Equatable, Sendable {
+        public let capturedAt: Date
+        public let uniquePortCount: Int
+        public let endpointCount: Int
+        public let lanExposedCount: Int
+
+        public init(
+            capturedAt: Date = Date(),
+            uniquePortCount: Int,
+            endpointCount: Int = 0,
+            lanExposedCount: Int = 0
+        ) {
+            self.capturedAt = capturedAt
+            self.uniquePortCount = max(0, uniquePortCount)
+            self.endpointCount = max(0, endpointCount)
+            self.lanExposedCount = max(0, lanExposedCount)
+        }
+    }
+
     private let homeDirectory: URL
     private let gitResolver: GitWorktreeResolver
 
@@ -1097,6 +1118,52 @@ public struct LocalPortRadarScanner: Sendable {
         return await Task.detached(priority: .utility) {
             scanner.scan(currentUserOnly: currentUserOnly)
         }.value
+    }
+
+    /// Runs a lightweight socket-only listening port summary probe off `MainActor`.
+    /// Produces the exact same `uniquePortCount` and `lanExposedCount` as `scanAsync`
+    /// without reading process paths, working directories, or `.git` metadata.
+    public func scanListeningSummaryAsync(currentUserOnly: Bool = true) async -> ListeningPortSummary {
+        let scanner = self
+        return await Task.detached(priority: .utility) {
+            scanner.scanListeningSummary(currentUserOnly: currentUserOnly)
+        }.value
+    }
+
+    /// Synchronously counts unique listening TCP ports and LAN-exposed endpoints
+    /// for the current user without performing working-directory or Git lookups.
+    public func scanListeningSummary(currentUserOnly: Bool = true) -> ListeningPortSummary {
+        let targetUID = UInt32(getuid())
+        let pids = Self.allProcessIDs()
+        var uniquePorts = Set<Int>()
+        var endpointCount = 0
+        var lanExposedCount = 0
+
+        for pid in pids where pid > 0 {
+            guard let bsd = Self.bsdInfo(pid: pid) else { continue }
+            let ownerUID = UInt32(bsd.pbi_uid)
+            if currentUserOnly, ownerUID != targetUID {
+                continue
+            }
+
+            let sockets = Self.listeningSockets(forPID: pid)
+            guard !sockets.isEmpty else { continue }
+
+            for socket in sockets {
+                uniquePorts.insert(socket.port)
+                endpointCount += 1
+                if LocalPortBindingScope.classify(address: socket.bindAddress).isExposedToLAN {
+                    lanExposedCount += 1
+                }
+            }
+        }
+
+        return ListeningPortSummary(
+            capturedAt: Date(),
+            uniquePortCount: uniquePorts.count,
+            endpointCount: endpointCount,
+            lanExposedCount: lanExposedCount
+        )
     }
 
     /// Synchronously enumerates current-user listening TCP sockets and reverse-attributes

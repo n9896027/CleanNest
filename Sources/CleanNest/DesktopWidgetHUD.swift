@@ -70,6 +70,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private var workspaceObservers: [NSObjectProtocol] = []
     private var appObservers: [NSObjectProtocol] = []
     private var isRestoringFrames = false
+    private var hasRequestedInitialHUDRefresh = false
 
     func connect(store: AppStore) {
         guard self.store !== store else { return }
@@ -127,6 +128,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         appObservers.removeAll()
 
         closeAllPanels()
+        hasRequestedInitialHUDRefresh = false
         store = nil
     }
 
@@ -185,8 +187,16 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         locked: Bool
     ) {
         guard enabled, let store else {
+            hasRequestedInitialHUDRefresh = false
             closeAllPanels()
             return
+        }
+
+        if !hasRequestedInitialHUDRefresh && !store.demoMode {
+            hasRequestedInitialHUDRefresh = true
+            Task { @MainActor [weak store] in
+                await store?.ensureWidgetSnapshotReadyForHUD()
+            }
         }
 
         let activeKinds: [DesktopWidgetCardKind] = [
@@ -635,7 +645,7 @@ private struct DesktopWidgetHUDCardView: View {
                         Text(CNL10n.string("孤儿 MCP"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(snapshot.orphanMCPCount)")
+                        Text(verbatim: "\(snapshot.orphanMCPCount)")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? CNTheme.warning : CNTheme.success)
@@ -652,7 +662,7 @@ private struct DesktopWidgetHUDCardView: View {
                         Text(CNL10n.string("监听端口"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(snapshot.listeningPortCount)")
+                        Text(verbatim: "\(snapshot.listeningPortCount)")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.primary)

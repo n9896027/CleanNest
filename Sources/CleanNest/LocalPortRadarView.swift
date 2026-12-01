@@ -159,7 +159,7 @@ struct LocalPortRadarView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(snapshot.conflictGroups) { group in
                     HStack(alignment: .top, spacing: 10) {
-                        Text(":\(group.port)")
+                        Text(verbatim: ":\(group.port)")
                             .font(.subheadline.weight(.bold).monospacedDigit())
                             .foregroundStyle(CNTheme.warning)
                             .padding(.horizontal, 8)
@@ -168,7 +168,7 @@ struct LocalPortRadarView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(group.summary)
                                 .font(.subheadline.weight(.medium))
-                            Text(group.entries.map { "\($0.processName) (PID \($0.pid) · \($0.displayAddress))" }.joined(separator: "  |  "))
+                            Text(verbatim: group.entries.map { "\($0.processName) (PID \($0.pid) · \($0.displayAddress))" }.joined(separator: "  |  "))
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                         }
@@ -258,7 +258,7 @@ struct LocalPortRadarView: View {
     private func portRow(_ entry: ListeningPortEntry) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .center, spacing: 3) {
-                Text(":\(entry.port)")
+                Text(verbatim: ":\(entry.port)")
                     .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent)
                 Text(entry.addressFamily.displayName)
@@ -276,7 +276,7 @@ struct LocalPortRadarView: View {
                 HStack(spacing: 8) {
                     Text(entry.processName)
                         .font(.subheadline.weight(.semibold))
-                    Text("PID \(entry.pid)")
+                    Text(verbatim: "PID \(entry.pid)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     Text(entry.displayAddress)
