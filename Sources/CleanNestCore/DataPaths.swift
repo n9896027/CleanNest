@@ -99,4 +99,14 @@ public enum CleanNestDataPaths {
         applicationSupportDirectory(fileManager: fileManager)
             .appendingPathComponent("system-data-snapshot.json", isDirectory: false)
     }
+
+    public static func incidentSnapshots(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("incident-snapshots.json", isDirectory: false)
+    }
+
+    public static func widgetSnapshot(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("widget-snapshot.json", isDirectory: false)
+    }
 }
