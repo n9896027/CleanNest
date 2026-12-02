@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- **桌面轻卡片 HUD 全域自由拖拽、多屏穿越与磁吸对齐修复（`DesktopWidgetHUD`）**：修复非激活桌面层 `NSPanel`（`canBecomeKey = false`）仅依赖 `isMovableByWindowBackground` 时被 `NSHostingView` 手势与右键菜单吞噬事件、在 Finder/桌面或后台状态下无法直接拖移卡片的根因；在 `DesktopWidgetPanel.sendEvent` 实现 `3.5pt` 阈值事件级屏幕坐标拖拽拦截、`acceptsFirstMouse` 首次点击直通、拖移松手越界取消防误触、兄弟卡片 `7pt` 边缘磁吸对齐（按住 `⌥` 可跳过）及跨多显示器无缝拖放，并同步跟随应用三态外观偏好。
 - **深浅双模式与实机快照巡检增强（`SnapshotCapture`）**：支持 `CLEANNEST_SNAPSHOT_LIVE=1`、`CLEANNEST_SNAPSHOT_APPEARANCE=light|dark`（默认 `light`）与 `CLEANNEST_SNAPSHOT_PALETTE=1` 零副作用自动抓拍及模态 Sheet 安全收尾，快照运行期间自动跳过状态栏与桌面轻卡片常驻挂载，不干扰本机已安装运行实例。
 
 ## [0.13.0] - 2026-12-02
