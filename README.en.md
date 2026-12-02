@@ -114,10 +114,10 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
 Bundled read-only CLI (available immediately after installation):
 
 ```bash
-/Applications/CleanNest.app/Contents/MacOS/cleannest status
-/Applications/CleanNest.app/Contents/MacOS/cleannest ports --worktrees
-/Applications/CleanNest.app/Contents/MacOS/cleannest orphans --json
-/Applications/CleanNest.app/Contents/MacOS/cleannest doctor
+/Applications/CleanNest.app/Contents/Helpers/cleannest status
+/Applications/CleanNest.app/Contents/Helpers/cleannest ports --worktrees
+/Applications/CleanNest.app/Contents/Helpers/cleannest orphans --json
+/Applications/CleanNest.app/Contents/Helpers/cleannest doctor
 ```
 
 System requirements & building from source:

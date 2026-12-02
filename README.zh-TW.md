@@ -96,9 +96,9 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
 
 ```bash
 # 安裝後可直接呼叫內建唯讀診斷 CLI
-/Applications/CleanNest.app/Contents/MacOS/cleannest status
-/Applications/CleanNest.app/Contents/MacOS/cleannest ports --worktrees
-/Applications/CleanNest.app/Contents/MacOS/cleannest doctor
+/Applications/CleanNest.app/Contents/Helpers/cleannest status
+/Applications/CleanNest.app/Contents/Helpers/cleannest ports --worktrees
+/Applications/CleanNest.app/Contents/Helpers/cleannest doctor
 ```
 
 ## 安全與隱私邊界

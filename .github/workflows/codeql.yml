@@ -19,7 +19,7 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL (Swift)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     permissions:
       contents: read

@@ -114,10 +114,10 @@ CleanNest 不是套上 AI 文案的传统清理器。它专为同时运行 Claud
 命令行只读诊断（安装后立即可用）：
 
 ```bash
-/Applications/CleanNest.app/Contents/MacOS/cleannest status
-/Applications/CleanNest.app/Contents/MacOS/cleannest ports --worktrees
-/Applications/CleanNest.app/Contents/MacOS/cleannest orphans --json
-/Applications/CleanNest.app/Contents/MacOS/cleannest doctor
+/Applications/CleanNest.app/Contents/Helpers/cleannest status
+/Applications/CleanNest.app/Contents/Helpers/cleannest ports --worktrees
+/Applications/CleanNest.app/Contents/Helpers/cleannest orphans --json
+/Applications/CleanNest.app/Contents/Helpers/cleannest doctor
 ```
 
 系统要求与源码构建：
