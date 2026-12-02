@@ -113,6 +113,10 @@ final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSource, QLPr
 
     var hasActiveItems: Bool { !items.isEmpty }
 
+    static var isPreviewPanelVisible: Bool {
+        QLPreviewPanel.sharedPreviewPanelExists() && (QLPreviewPanel.shared()?.isVisible == true)
+    }
+
     private override init() {
         super.init()
         windowCloseObserver = NotificationCenter.default.addObserver(
@@ -348,7 +352,13 @@ private final class QuickLookSpaceMonitorCoordinator: ObservableObject {
             let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             guard relevantModifiers.isEmpty else { return event }
             guard let keyWindow = NSApp.keyWindow, event.window === keyWindow else { return event }
+            guard keyWindow.attachedSheet == nil, keyWindow.sheetParent == nil, NSApp.modalWindow == nil else {
+                return event
+            }
             if keyWindow.firstResponder is NSTextView { return event }
+            if let inputClient = keyWindow.firstResponder as? NSTextInputClient, inputClient.hasMarkedText() {
+                return event
+            }
             guard let url = self.targetURL else { return event }
             if QuickLookPreviewController.shared.togglePreview(
                 url: url,

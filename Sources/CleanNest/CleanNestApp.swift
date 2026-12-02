@@ -62,15 +62,24 @@ struct CleanNestApp: App {
                 Button("重新扫描") {
                     Task {
                         switch store.selection {
-                        case .overview: await store.refreshSystemStatus()
+                        case .overview:
+                            await store.refreshSystemStatus()
+                            await store.refreshUnifiedMemorySandbox(force: true)
+                        case .runtimeProcesses: await store.refreshAgentProcessTopology()
+                        case .portRadar: await store.refreshLocalPortRadar()
                         case .cleanup: await store.scanCleanup()
                         case .applications: await store.scanApplications()
                         case .analyze: await store.analyze()
-                        case .status: await store.refreshSystemStatus()
+                        case .devDoctor: await store.refreshMacDevDoctor()
+                        case .status:
+                            await store.refreshSystemStatus()
+                            await store.refreshHardwareLongevity(force: true)
                         case .agentWorkspace: await store.refreshAgentWorkspace()
                         case .models:
                             await store.refreshLocalModelRuntimes(force: true)
                             await store.refreshLocalModelStorageLedger()
+                        case .desktopWidgets:
+                            await store.refreshWidgetSnapshotNow()
                         default: break
                         }
                     }
@@ -91,6 +100,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     var onSystemDidWake: (() -> Void)?
     private var menuBarMonitorController: MenuBarMonitorController?
     private var localModelMenuBarController: LocalModelMenuBarController?
+    private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var workspaceNotificationsConnected = false
 
     func connect(store: AppStore) {
@@ -100,8 +110,12 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         if localModelMenuBarController == nil {
             localModelMenuBarController = LocalModelMenuBarController()
         }
+        if desktopWidgetHUDController == nil {
+            desktopWidgetHUDController = DesktopWidgetHUDController()
+        }
         menuBarMonitorController?.connect(store: store)
         localModelMenuBarController?.connect(store: store)
+        desktopWidgetHUDController?.connect(store: store)
         if !workspaceNotificationsConnected {
             let notifications = NSWorkspace.shared.notificationCenter
             notifications.addObserver(
@@ -143,6 +157,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        desktopWidgetHUDController?.disconnect()
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.removeObserver(self)
         workspaceNotificationsConnected = false

@@ -13,22 +13,26 @@ public struct FeatureDestination: Identifiable, Equatable, Sendable {
 
 public enum FeatureDirectory {
     public static let destinations: [FeatureDestination] = [
-        .init(id: "overview", page: "总览", title: "总览", detail: "Mac 当前状态和常用操作", symbol: "square.grid.2x2", keywords: "overview home 首页 zonglan", settingsSection: nil),
+        .init(id: "overview", page: "总览", title: "总览", detail: "Mac 当前状态和常用操作", symbol: "square.grid.2x2", keywords: "overview home cockpit 首页 驾驶舱 内存沙盘 zonglan", settingsSection: nil),
+        .init(id: "runtime-processes", page: "孤儿与进程树", title: "孤儿与进程树", detail: "查看 Agent、MCP 与无头浏览器挂载链，安全回收孤儿进程", symbol: "point.3.connected.trianglepath.dotted", keywords: "orphan mcp agent process tree reap playwright headless 孤儿 进程树 僵尸 回收 无头浏览器 运行控制", settingsSection: nil),
+        .init(id: "port-radar", page: "端口与 Worktree", title: "端口与 Worktree", detail: "原生监听端口雷达、Git Worktree 归属与局域网暴露提醒", symbol: "dot.radiowaves.left.and.right", keywords: "port listen tcp socket git worktree localhost 3000 5173 8000 8080 11434 端口 监听 冲突 分支 局域网 雷达", settingsSection: nil),
         .init(id: "cleanup", page: "清理空间", title: "清理空间", detail: "缓存、安装包、截图、媒体和重复文件", symbol: "sparkles", keywords: "clean cache dmg zip screenshot duplicate qingli 清理垃圾 下载 图片 视频 音频 重复", settingsSection: nil),
         .init(id: "applications", page: "应用卸载", title: "应用卸载", detail: "查找 App 并预览卸载内容", symbol: "app.dashed", keywords: "uninstall apps xiezai 删除软件", settingsSection: nil),
         .init(id: "disk", page: "磁盘浏览", title: "磁盘浏览", detail: "大文件、空间分布和系统数据占用", symbol: "chart.pie", keywords: "disk storage system data docker xcode pip npm 空间 硬盘 c盘", settingsSection: nil),
-        .init(id: "status", page: "系统状态", title: "系统状态", detail: "实时监测、内存进程、趋势和告警", symbol: "waveform.path.ecg", keywords: "cpu gpu ram memory fan temperature battery network monitor 内存 温度 风扇 电池 网络", settingsSection: nil),
+        .init(id: "dev-doctor", page: "新机与开发体检", title: "新机与开发体检", detail: "Rosetta 2 二进制筛查、LaunchAgents 审计、PATH 阴影与电池/SSD 寿命", symbol: "stethoscope", keywords: "doctor rosetta intel arm64 mach-o launchagent plist path symlink battery smart ssd 体检 新机 架构 电池 寿命 断链", settingsSection: nil),
+        .init(id: "status", page: "系统状态", title: "系统状态", detail: "实时监测、内存进程、趋势和告警", symbol: "waveform.path.ecg", keywords: "cpu gpu ram memory fan temperature battery network monitor 内存 温度 风扇 电池 网络 黑匣子", settingsSection: nil),
         .init(id: "maintenance", page: "系统维护", title: "系统维护", detail: "诊断与修复预览、Dock 或 Finder 异常", symbol: "wrench.and.screwdriver", keywords: "repair maintenance fix 重启 维护 图标 快速查看", settingsSection: nil),
         .init(id: "agents", page: "Agent 工作区", title: "Agent 工作区", detail: "查看编程助手占用、清理计划和恢复包", symbol: "folder.badge.gearshape", keywords: "codex claude pi kimi hermes openclaw agent workbuddy trae 恢复 备份 编程助手", settingsSection: nil),
         .init(id: "models", page: "本地模型", title: "本地模型", detail: "发现、启停模型服务并查看守护进程", symbol: "rectangle.stack.badge.play", keywords: "mlx omlx ollama lm studio qwen gemma 模型 服务 内网 端口 停止 启动", settingsSection: nil),
         .init(id: "habits", page: "清理习惯", title: "清理习惯", detail: "管理保留偏好与待确认建议", symbol: "sparkles.rectangle.stack", keywords: "learning evolution preferences rules 习惯 学习 规则", settingsSection: nil),
         .init(id: "activity", page: "活动记录", title: "活动记录", detail: "操作结果、累计统计和失败详情", symbol: "clock.arrow.circlepath", keywords: "activity history log record 历史 日志 统计 记录", settingsSection: nil),
+        .init(id: "desktop-widgets", page: "桌面小组件", title: "桌面小组件", detail: "配置桌面轻卡片 HUD、快照刷新与 WidgetKit 状态", symbol: "rectangle.3.group", keywords: "widget desktop hud panel card widgetkit 小组件 桌面 轻卡片 悬浮", settingsSection: nil),
         .init(id: "settings", page: "设置", title: "设置", detail: "连接、扫描范围、语言与应用设置", symbol: "gearshape", keywords: "settings preferences language 设置 语言", settingsSection: nil),
         .init(id: "permissions", page: "设置", title: "文件访问与扫描范围", detail: "设置 · 访问检测、媒体和重复文件开关", symbol: "lock.shield", keywords: "privacy permission access 权限 授权 完全磁盘 扫描范围 隐私", settingsSection: .scanAndPrivacy),
         .init(id: "menubar", page: "设置", title: "菜单栏与告警", detail: "设置 · 指标、刷新频率与异常阈值", symbol: "menubar.rectangle", keywords: "menubar alerts threshold 菜单栏 状态栏 告警 阈值", settingsSection: .menuBar),
         .init(id: "ai", page: "设置", title: "AI 连接设置", detail: "设置 · 本机模型地址、模型名和连接测试", symbol: "brain.head.profile", keywords: "AI endpoint api connection omlx 连接测试 地址 端口 id", settingsSection: .localAI),
         .init(id: "history-settings", page: "设置", title: "历史与存储设置", detail: "设置 · 采样保留期限与记录管理", symbol: "clock", keywords: "retention storage history 历史 保留 清空", settingsSection: .historyAndStorage),
-        .init(id: "mcp", page: "设置", title: "只读 MCP", detail: "设置 · 把本机状态接入 AI 客户端", symbol: "terminal", keywords: "advanced mcp client 高级 客户端", settingsSection: .advanced),
+        .init(id: "mcp", page: "设置", title: "只读 CLI 与 MCP", detail: "设置 · 命令行工具 cleannest 与 AI 客户端只读接口", symbol: "terminal", keywords: "advanced mcp cli cleannest terminal json 高级 客户端 命令行", settingsSection: .advanced),
         .init(id: "about", page: "设置", title: "关于与更新", detail: "设置 · 当前版本和检查更新", symbol: "info.circle", keywords: "update version about release 更新 版本 升级", settingsSection: .about)
     ]
 

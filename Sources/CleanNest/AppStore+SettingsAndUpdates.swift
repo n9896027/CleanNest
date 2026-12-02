@@ -502,9 +502,25 @@ extension AppStore {
             "menuBarMonitorConfiguration",
             "automaticallyChecksForUpdates",
             "lastAppUpdateCheckAt",
-            "lastAutomaticUpdatePromptTag"
+            "lastAutomaticUpdatePromptTag",
+            "desktopWidgetsEnabled",
+            "desktopWidgetShowMemoryCard",
+            "desktopWidgetShowStorageCard",
+            "desktopWidgetShowGuardCard",
+            "desktopWidgetAutoDimWhenCovered",
+            "desktopWidgetLockPosition"
         ]
         for key in keys { settings.removeObject(forKey: key) }
+        for kind in DesktopWidgetCardKind.allCases {
+            settings.removeObject(forKey: kind.defaultsOriginKey)
+        }
+
+        desktopWidgetsEnabled = false
+        desktopWidgetShowMemoryCard = true
+        desktopWidgetShowStorageCard = true
+        desktopWidgetShowGuardCard = true
+        desktopWidgetAutoDimWhenCovered = true
+        desktopWidgetLockPosition = false
 
         developerMode = true
         includeApplicationCaches = false

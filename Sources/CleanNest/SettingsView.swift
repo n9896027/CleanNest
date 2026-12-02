@@ -9,12 +9,14 @@ struct SettingsView: View {
     @State private var localAIModelPathDraft = ""
     @State private var localAIExecutablePathDraft = ""
     @State private var showsClearMetricsConfirmation = false
+    @State private var showsClearIncidentsConfirmation = false
     @State private var showsResetPreferencesConfirmation = false
     @State private var localAIAdvancedExpanded = false
     @State private var alertThresholdsExpanded = false
     @State private var nativeMonitorSample: NativeMonitorSample? = nil
     @State private var selectedMCPSnippetTarget: MCPClientSnippetTarget = .claudeDesktopAndCursor
     @State private var mcpCopyFeedback: String? = nil
+    @State private var cliCopyFeedback: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -66,6 +68,18 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("这只删除 CleanNest 记录的 CPU、内存、磁盘、电池与温度样本；不会删除系统文件。后续采样会重新开始。")
+        }
+        .confirmationDialog(
+            "清空所有异常黑匣子快照？",
+            isPresented: $showsClearIncidentsConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("清空异常快照", role: .destructive) {
+                Task { await store.clearIncidentSnapshots() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("这只删除 CleanNest 保存在本机的脱敏异常快照（incident-snapshots.json），不会删除历史指标、活动记录或系统文件。")
         }
         .confirmationDialog(
             "恢复安全默认设置？",
@@ -128,8 +142,10 @@ struct SettingsView: View {
                 localAICard
             case .historyAndStorage:
                 metricsCard
+                incidentFlightRecorderCard
                 activityStorageCard
             case .advanced:
+                cliCard
                 mcpCard
             case .about:
                 aboutCard
@@ -1204,6 +1220,46 @@ struct SettingsView: View {
         }
     }
 
+    private var incidentFlightRecorderCard: some View {
+        SurfaceCard(title: "异常黑匣子快照", symbol: "waveform.badge.exclamationmark", tint: CNTheme.warning) {
+            VStack(spacing: 0) {
+                settingsRow(
+                    symbol: "tray.full",
+                    title: "已保存快照数量",
+                    detail: store.incidentFlightRecorderDiagnostic
+                        ?? CNL10n.format("当前保留 %d / 50 条脱敏异常抓拍，仅存本机。", store.incidentSnapshots.count)
+                ) {
+                    StatusPill(
+                        text: CNL10n.format("%d / 50 条", store.incidentSnapshots.count),
+                        symbol: "lock.shield",
+                        style: store.incidentSnapshots.isEmpty ? .success : .warning
+                    )
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "chart.xyaxis.line",
+                    title: "时间线锚点回放",
+                    detail: "在「体检与状态 → 系统状态 → 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。"
+                ) {
+                    Button("查看黑匣子") {
+                        store.openSystemStatusTrends()
+                    }
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "trash",
+                    title: "清空异常快照",
+                    detail: "删除本机 incident-snapshots.json，不影响历史指标或活动记录。"
+                ) {
+                    Button("清空异常快照…", role: .destructive) {
+                        showsClearIncidentsConfirmation = true
+                    }
+                    .disabled(store.incidentSnapshots.isEmpty)
+                }
+            }
+        }
+    }
+
     private var activityStorageCard: some View {
         SurfaceCard(title: "活动与累计成果", symbol: "clock.arrow.circlepath", tint: CNTheme.mint) {
             VStack(spacing: 0) {
@@ -1234,6 +1290,82 @@ struct SettingsView: View {
         }
     }
 
+    private var cliCard: some View {
+        SurfaceCard(title: "只读命令行工具（cleannest CLI）", symbol: "apple.terminal", tint: CNTheme.cyan) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("随 App 内置的只读终端诊断工具")
+                            .font(.subheadline.weight(.semibold))
+                        Text("支持 status、ports、orphans、doctor、scan 与 --json 输出；100% 只读，不含任何删除文件或结束进程的子命令。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    StatusPill(text: "100% 只读", symbol: "lock.shield", style: .success)
+                }
+
+                HStack(spacing: 8) {
+                    Text(cliExecutablePath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("复制路径") {
+                        copyToPasteboard(cliExecutablePath)
+                        cliCopyFeedback = CNL10n.string("已复制 cleannest 可执行文件路径")
+                    }
+                }
+                .padding(10)
+                .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("一键创建用户目录软链（免 sudo）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("复制软链命令") {
+                            copyToPasteboard(cliSymlinkCommand)
+                            cliCopyFeedback = CNL10n.string("已复制 cleannest 软链命令")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+
+                    Text(cliSymlinkCommand)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+
+                    if let feedback = cliCopyFeedback {
+                        Label(feedback, systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(CNTheme.success)
+                    }
+                }
+
+                Text("常用命令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest orphans --json · cleannest doctor --json · cleannest scan --dry-run --json")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var cliExecutablePath: String {
+        Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/cleannest", isDirectory: false)
+            .path
+    }
+
+    private var cliSymlinkCommand: String {
+        "ln -sf /Applications/CleanNest.app/Contents/Helpers/cleannest ~/.local/bin/cleannest"
+    }
+
     private var mcpCard: some View {
         SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.violet) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1246,7 +1378,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    StatusPill(text: "9 项只读工具", symbol: "lock.shield", style: .success)
+                    StatusPill(text: "13 项只读工具", symbol: "lock.shield", style: .success)
                 }
 
                 HStack(spacing: 8) {
@@ -1300,7 +1432,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("可读取：最新状态、历史趋势、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
+                Text("可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

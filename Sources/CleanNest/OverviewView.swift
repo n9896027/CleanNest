@@ -51,16 +51,36 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeader(
                     title: "总览",
-                    subtitle: "你的 Mac，今天怎么样？"
+                    subtitle: "你的 Mac，今天怎么样？",
+                    eyebrow: "驾驶舱"
                 ) {
-                    StatusPill(
-                        text: store.demoMode ? "演示数据" : "本地运行",
-                        symbol: store.demoMode ? "sparkles" : "lock.shield",
-                        style: store.demoMode ? .warning : .success
-                    )
+                    HStack(spacing: 10) {
+                        Button {
+                            store.setDesktopWidgetsEnabled(!store.desktopWidgetsEnabled)
+                        } label: {
+                            Label(
+                                CNL10n.string(store.desktopWidgetsEnabled ? "桌面轻卡片已开" : "桌面轻卡片"),
+                                systemImage: store.desktopWidgetsEnabled ? "rectangle.3.group.fill" : "rectangle.3.group"
+                            )
+                            .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(store.desktopWidgetsEnabled ? CNTheme.cyan : .secondary)
+                        .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
+                        .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
+
+                        StatusPill(
+                            text: store.demoMode ? "演示数据" : "本地运行",
+                            symbol: store.demoMode ? "sparkles" : "lock.shield",
+                            style: store.demoMode ? .warning : .success
+                        )
+                    }
                 }
 
                 priorityTaskQueue
+                UnifiedMemorySandboxCard()
+                CockpitIncidentStrip()
                 readOnlySnapshot
                 commonTasks
                 CNDetailSection(title: "最近操作与累计成果", summary: "查看处理结果、统计与恢复入口", symbol: "clock.arrow.circlepath") {

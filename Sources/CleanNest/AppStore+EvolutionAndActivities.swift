@@ -213,6 +213,14 @@ extension AppStore {
         saveActivityLifetimeTotals()
     }
 
+    func recordActivityEntry(_ entry: ActivityEntry) {
+        activities.insert(entry, at: 0)
+        activities = Array(activities.prefix(100))
+        activityLifetimeTotals.record(entry)
+        saveActivities()
+        saveActivityLifetimeTotals()
+    }
+
     func exportActivities(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

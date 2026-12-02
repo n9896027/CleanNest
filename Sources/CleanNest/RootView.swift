@@ -7,30 +7,20 @@ struct RootView: View {
     @State private var showingFeatureSearch = false
     @State private var navigation = PageNavigationHistory(initial: SidebarItem.overview.rawValue)
 
+    private var activeSelection: SidebarItem {
+        store.selection ?? .overview
+    }
+
     var body: some View {
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 206, ideal: 232, max: 270)
+                .navigationSplitViewColumnWidth(min: 206, ideal: 228, max: 266)
         } detail: {
             ZStack {
                 AppCanvas()
                 VStack(spacing: 0) {
-                    Group {
-                        switch store.selection ?? .overview {
-                        case .overview: OverviewView()
-                        case .cleanup: CleanupView()
-                        case .applications: ApplicationsView()
-                        case .analyze: DiskAnalyzeView()
-                        case .status: SystemStatusView()
-                        case .maintenance: MaintenanceView()
-                        case .agentWorkspace: AgentWorkspaceView(presentation: store.agentWorkspaceState)
-                        case .models: LocalModelsView()
-                        case .evolution: EvolutionView()
-                        case .activity: ActivityView()
-                        case .settings: SettingsView()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    WorkspaceDetailContainerView(activeItem: activeSelection)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     OperationBanner()
                 }
@@ -39,16 +29,20 @@ struct RootView: View {
         .tint(CNTheme.accent)
         .navigationSplitViewStyle(.balanced)
         .background(CNWindowChromeConfigurator())
-        .background { sidebarKeyboardShortcuts }
+        .background { workspaceKeyboardShortcuts }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button {
-                    if let page = navigation.back() { store.selection = SidebarItem(rawValue: page) }
+                    if let page = navigation.back(), let item = SidebarItem(rawValue: page) {
+                        store.selection = item
+                    }
                 } label: { Label("返回", systemImage: "chevron.left") }
                 .disabled(!navigation.canGoBack).help("返回上一栏目")
                 .keyboardShortcut("[", modifiers: .command)
                 Button {
-                    if let page = navigation.forward() { store.selection = SidebarItem(rawValue: page) }
+                    if let page = navigation.forward(), let item = SidebarItem(rawValue: page) {
+                        store.selection = item
+                    }
                 } label: { Label("前进", systemImage: "chevron.right") }
                 .disabled(!navigation.canGoForward).help("前进到下一栏目")
                 .keyboardShortcut("]", modifiers: .command)
@@ -61,8 +55,16 @@ struct RootView: View {
                 .help("命令面板与快速跳转（⌘K）")
             }
         }
-        .onAppear { navigation.visit((store.selection ?? .overview).rawValue) }
-        .onChange(of: store.selection) { _, value in navigation.visit((value ?? .overview).rawValue) }
+        .onAppear {
+            let initial = activeSelection
+            store.recordWorkspaceSubItem(initial)
+            navigation.visit(initial.rawValue)
+        }
+        .onChange(of: store.selection) { _, value in
+            let next = value ?? .overview
+            store.recordWorkspaceSubItem(next)
+            navigation.visit(next.rawValue)
+        }
         .sheet(isPresented: $showingFeatureSearch) { FeatureSearchView().environmentObject(store) }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
@@ -71,20 +73,24 @@ struct RootView: View {
             UpdateCheckView()
                 .environmentObject(store)
         }
-        .task(id: store.selection ?? .overview) {
-            await store.activatePage(store.selection ?? .overview)
+        .task(id: activeSelection) {
+            await store.activatePage(activeSelection)
         }
     }
 
-    private var sidebarKeyboardShortcuts: some View {
+    private var workspaceKeyboardShortcuts: some View {
         ZStack {
-            ForEach(Array(SidebarItem.keyboardShortcutOrder.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(PrimaryWorkspace.primaryWorkspaces.enumerated()), id: \.element.id) { index, workspace in
                 let digit = Character(String(index + 1))
-                Button(item.displayName) {
-                    store.selection = item
+                Button(workspace.displayName) {
+                    store.selectWorkspace(workspace)
                 }
                 .keyboardShortcut(KeyEquivalent(digit), modifiers: .command)
             }
+            Button(PrimaryWorkspace.settings.displayName) {
+                store.selectWorkspace(.settings)
+            }
+            .keyboardShortcut(",", modifiers: .command)
         }
         .frame(width: 0, height: 0)
         .opacity(0.001)
@@ -94,27 +100,42 @@ struct RootView: View {
 
 private struct SidebarView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var hoveredItem: SidebarItem?
+    @State private var hoveredWorkspace: PrimaryWorkspace?
+
+    private var activeWorkspace: PrimaryWorkspace {
+        (store.selection ?? .overview).workspace
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             brand
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    sidebarRow(.overview)
-                    sidebarSection("空间", items: SidebarItem.spaceItems)
-                    sidebarSection("智能工具", items: [.agentWorkspace, .models, .evolution])
-                    sidebarSection("系统", items: [.status, .maintenance])
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CNL10n.string("工作台").uppercased())
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(.tertiary)
+                        .padding(.leading, 11)
+                        .padding(.bottom, 2)
 
-                    VStack(spacing: 5) {
-                        sidebarRow(.activity)
-                        sidebarRow(.settings)
+                    ForEach(PrimaryWorkspace.primaryWorkspaces) { workspace in
+                        workspaceRow(workspace)
                     }
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 10)
             }
+
+            Divider()
+                .opacity(0.45)
+                .padding(.horizontal, 14)
+
+            VStack(spacing: 4) {
+                workspaceRow(.settings)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
 
             appFooter
         }
@@ -157,47 +178,74 @@ private struct SidebarView: View {
         .padding(.bottom, 10)
     }
 
-    private func sidebarSection(_ title: String, items: [SidebarItem]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(CNL10n.string(title).uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.8)
-                .foregroundStyle(.tertiary)
-                .padding(.leading, 11)
-            VStack(spacing: 5) {
-                ForEach(items) { sidebarRow($0) }
+    private func workspaceBadge(for workspace: PrimaryWorkspace) -> (text: String, tint: Color)? {
+        switch workspace {
+        case .runtime:
+            let orphans = store.effectiveOrphanMCPCount
+            if orphans > 0 {
+                return ("\(orphans)", CNTheme.warning)
             }
+            return nil
+        case .health:
+            if store.systemAlertEvents.contains(where: \.isActive) {
+                return ("!", CNTheme.warning)
+            }
+            return nil
+        default:
+            return nil
         }
     }
 
-    private func sidebarRow(_ item: SidebarItem) -> some View {
-        let isSelected = (store.selection ?? .overview) == item
+    private func workspaceRow(_ workspace: PrimaryWorkspace) -> some View {
+        let isSelected = activeWorkspace == workspace
+        let badge = workspaceBadge(for: workspace)
         return Button {
-            store.selection = item
+            store.selectWorkspace(workspace)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: item.symbol)
+                Image(systemName: workspace.symbol)
                     .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                    .frame(width: 27, height: 27)
+                    .frame(width: 28, height: 28)
                     .background(
                         isSelected ? CNTheme.accent.opacity(0.13) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                     )
-                Text(item.displayName)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                Spacer()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(workspace.displayName)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                    if workspace != .settings {
+                        Text(workspace.subtitle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let badge {
+                    Text(badge.text)
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(badge.tint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(badge.tint.opacity(0.14), in: Capsule())
+                } else if !workspace.shortcutHintText.isEmpty {
+                    Text(workspace.shortcutHintText)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.quaternary)
+                }
             }
             .padding(.horizontal, 8)
-            .frame(height: 34)
+            .frame(height: workspace == .settings ? 36 : 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(.ultraThinMaterial)
-                .opacity(isSelected ? 1 : (hoveredItem == item ? 0.52 : 0))
+                .opacity(isSelected ? 1 : (hoveredWorkspace == workspace ? 0.52 : 0))
             if isSelected {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(
@@ -225,22 +273,25 @@ private struct SidebarView: View {
                             endPoint: .bottom
                         )
                     )
-                    .frame(width: 3, height: 20)
+                    .frame(width: 3, height: 22)
                     .shadow(color: CNTheme.accent.opacity(0.5), radius: 4)
                     .offset(x: -2)
             }
         }
         .onHover { hovering in
-            hoveredItem = hovering ? item : (hoveredItem == item ? nil : hoveredItem)
+            hoveredWorkspace = hovering ? workspace : (hoveredWorkspace == workspace ? nil : hoveredWorkspace)
         }
-        .help(item.shortcutNumber.map { CNL10n.format("%@（⌘%d）", item.displayName, $0) } ?? item.displayName)
-        .accessibilityLabel(item.displayName)
+        .help(
+            workspace.shortcutNumber.map { CNL10n.format("%@（⌘%d）", workspace.displayName, $0) }
+                ?? (workspace == .settings ? CNL10n.format("%@（⌘,）", workspace.displayName) : workspace.displayName)
+        )
+        .accessibilityLabel(workspace.displayName)
         .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
     }
 
     private var appFooter: some View {
         Button {
-            store.selection = .settings
+            store.selectWorkspace(.settings)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 Text(AppMetadata.compactDisplayVersion)

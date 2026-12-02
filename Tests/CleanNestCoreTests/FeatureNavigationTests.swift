@@ -4,12 +4,39 @@ import CleanNestCore
 final class FeatureNavigationTests: XCTestCase {
     func testEveryExistingPageRemainsDiscoverable() {
         let pages = Set(FeatureDirectory.destinations.map(\.page))
-        XCTAssertEqual(pages, Set(["总览", "清理空间", "应用卸载", "磁盘浏览", "系统状态", "系统维护", "Agent 工作区", "本地模型", "清理习惯", "活动记录", "设置"]))
+        XCTAssertEqual(pages, Set([
+            "总览",
+            "孤儿与进程树",
+            "端口与 Worktree",
+            "清理空间",
+            "应用卸载",
+            "磁盘浏览",
+            "新机与开发体检",
+            "系统状态",
+            "系统维护",
+            "Agent 工作区",
+            "本地模型",
+            "清理习惯",
+            "活动记录",
+            "桌面小组件",
+            "设置"
+        ]))
         XCTAssertEqual(Set(FeatureDirectory.destinations.map(\.id)).count, FeatureDirectory.destinations.count)
     }
 
     func testSearchAcceptsHumanAndTechnicalKeywords() {
-        for (query, expected) in [("重复文件", "cleanup"), ("Codex", "agents"), ("OMLX", "models"), ("温度", "status"), ("权限", "permissions"), ("更新", "about")] {
+        for (query, expected) in [
+            ("重复文件", "cleanup"),
+            ("Codex", "agents"),
+            ("OMLX", "models"),
+            ("温度", "status"),
+            ("权限", "permissions"),
+            ("更新", "about"),
+            ("孤儿", "runtime-processes"),
+            ("worktree", "port-radar"),
+            ("rosetta", "dev-doctor"),
+            ("小组件", "desktop-widgets")
+        ] {
             XCTAssertTrue(FeatureDirectory.search(query).contains { $0.id == expected }, query)
         }
         XCTAssertEqual(FeatureDirectory.search(" \n"), FeatureDirectory.destinations)

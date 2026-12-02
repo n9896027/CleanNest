@@ -1,0 +1,1097 @@
+import Foundation
+
+public enum CleanNestCLICommand: Equatable, Sendable {
+    case status(json: Bool)
+    case ports(port: Int?, worktreesOnly: Bool, lanOnly: Bool, json: Bool)
+    case orphans(json: Bool)
+    case doctor(json: Bool)
+    case scan(dryRun: Bool, json: Bool)
+    case version(json: Bool)
+    case help(topic: String?)
+}
+
+public enum CleanNestCLIParseError: LocalizedError, Equatable, Sendable {
+    case unknownCommand(String)
+    case unknownFlag(command: String, flag: String)
+    case missingValue(flag: String)
+    case invalidPort(String)
+    case unexpectedArgument(command: String, argument: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unknownCommand(let command):
+            return "Unknown command '\(command)'. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands."
+        case .unknownFlag(let command, let flag):
+            return "Unknown option '\(flag)' for 'cleannest \(command)'. Run 'cleannest --help' for usage."
+        case .missingValue(let flag):
+            return "Option '\(flag)' requires a value."
+        case .invalidPort(let raw):
+            return "Invalid port '\(raw)'. Expected an integer between 1 and 65535."
+        case .unexpectedArgument(let command, let argument):
+            return "Unexpected argument '\(argument)' for 'cleannest \(command)'."
+        }
+    }
+}
+
+public struct CleanNestCLIResult: Equatable, Sendable {
+    public let exitCode: Int32
+    public let stdout: String
+    public let stderr: String
+
+    public init(exitCode: Int32, stdout: String, stderr: String = "") {
+        self.exitCode = exitCode
+        self.stdout = stdout
+        self.stderr = stderr
+    }
+}
+
+public enum CleanNestCLIParser {
+    public static func parse(_ arguments: [String]) throws -> CleanNestCLICommand {
+        guard let first = arguments.first else {
+            return .help(topic: nil)
+        }
+
+        let rest = Array(arguments.dropFirst())
+        switch first {
+        case "-h", "--help", "help":
+            return .help(topic: rest.first)
+
+        case "-v", "--version", "version":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "version")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "version", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "version", argument: arg)
+                }
+            }
+            return .version(json: json)
+
+        case "status":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "status")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "status", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "status", argument: arg)
+                }
+            }
+            return .status(json: json)
+
+        case "ports":
+            var port: Int?
+            var worktreesOnly = false
+            var lanOnly = false
+            var json = false
+            var index = 0
+            while index < rest.count {
+                let arg = rest[index]
+                switch arg {
+                case "--json":
+                    json = true
+                case "--worktrees-only":
+                    worktreesOnly = true
+                case "--lan-only":
+                    lanOnly = true
+                case "-h", "--help":
+                    return .help(topic: "ports")
+                case "--port":
+                    index += 1
+                    guard index < rest.count else {
+                        throw CleanNestCLIParseError.missingValue(flag: "--port")
+                    }
+                    port = try parsePort(rest[index])
+                default:
+                    if arg.hasPrefix("--port=") {
+                        let raw = String(arg.dropFirst("--port=".count))
+                        port = try parsePort(raw)
+                    } else if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "ports", flag: arg)
+                    } else {
+                        throw CleanNestCLIParseError.unexpectedArgument(command: "ports", argument: arg)
+                    }
+                }
+                index += 1
+            }
+            return .ports(port: port, worktreesOnly: worktreesOnly, lanOnly: lanOnly, json: json)
+
+        case "orphans":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "orphans")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "orphans", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "orphans", argument: arg)
+                }
+            }
+            return .orphans(json: json)
+
+        case "doctor":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "doctor")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "doctor", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "doctor", argument: arg)
+                }
+            }
+            return .doctor(json: json)
+
+        case "scan":
+            var dryRun = false
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--dry-run": dryRun = true
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "scan")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "scan", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "scan", argument: arg)
+                }
+            }
+            return .scan(dryRun: dryRun, json: json)
+
+        default:
+            throw CleanNestCLIParseError.unknownCommand(first)
+        }
+    }
+
+    private static func parsePort(_ raw: String) throws -> Int {
+        guard let value = Int(raw), (1...65_535).contains(value) else {
+            throw CleanNestCLIParseError.invalidPort(raw)
+        }
+        return value
+    }
+
+    public static func helpText(topic: String? = nil) -> String {
+        switch topic {
+        case "status":
+            return """
+            Usage: cleannest status [--json]
+
+            Print read-only Apple Silicon unified memory 5-bucket sandbox, CPU/thermal/fan telemetry,
+            APFS real available storage, and active local model runtimes.
+            """
+        case "ports":
+            return """
+            Usage: cleannest ports [--port <N>] [--worktrees-only] [--lan-only] [--json]
+
+            List current-user listening TCP ports with LAN exposure alerts, conflict groups,
+            and reverse-attributed Git repositories / worktrees.
+            """
+        case "orphans":
+            return """
+            Usage: cleannest orphans [--json]
+
+            Audit Agent hosts, MCP servers, workers, and headless browsers with fail-closed
+            active-attached / managed-service / orphaned-candidate classification.
+            Strictly read-only: never sends signals or terminates processes.
+            """
+        case "doctor":
+            return """
+            Usage: cleannest doctor [--json]
+
+            Run read-only Mac Dev Doctor: battery & NVMe S.M.A.R.T. longevity, Mach-O / Rosetta 2
+            architecture audit, LaunchAgents health, Xcode CLT, PATH order shadows, and broken symlinks.
+            """
+        case "scan":
+            return """
+            Usage: cleannest scan [--dry-run] [--json]
+
+            Show the latest cached cleanup preview or perform a bounded read-only dry-run scan.
+            Strictly read-only: never moves, modifies, or deletes any files.
+            """
+        default:
+            return """
+            CleanNest CLI \(CleanNestVersion.current) (Build \(CleanNestVersion.build)) — strictly read-only Mac diagnostics
+
+            USAGE:
+              cleannest <command> [options]
+
+            COMMANDS:
+              status [--json]                                  Unified memory sandbox, sensors, APFS & local models
+              ports [--port <N>] [--worktrees-only] [--json]   Listening TCP ports & Git worktree attribution
+              orphans [--json]                                 Orphaned MCP & Agent process topology audit
+              doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
+              scan [--dry-run] [--json]                        Read-only cleanup candidate summary
+              version [--json]                                 Print CleanNest version and build number
+              help                                             Show this help message
+
+            SAFETY:
+              Every command is 100% read-only. CleanNest CLI never deletes files, modifies settings,
+              writes caches, or terminates processes.
+            """
+        }
+    }
+}
+
+public struct CleanNestCLIStatusSnapshot: Sendable {
+    public let capturedAt: Date
+    public let monitor: NativeMonitorSample
+    public let memorySandbox: UnifiedMemorySandboxSnapshot
+    public let diskVolume: DiskVolumeSnapshot?
+    public let localModels: LocalModelRuntimeSnapshot
+
+    public init(
+        capturedAt: Date = Date(),
+        monitor: NativeMonitorSample,
+        memorySandbox: UnifiedMemorySandboxSnapshot,
+        diskVolume: DiskVolumeSnapshot?,
+        localModels: LocalModelRuntimeSnapshot
+    ) {
+        self.capturedAt = capturedAt
+        self.monitor = monitor
+        self.memorySandbox = memorySandbox
+        self.diskVolume = diskVolume
+        self.localModels = localModels
+    }
+}
+
+public struct CleanNestCLIScanResult: Sendable {
+    public let source: String
+    public let snapshot: CleanupPreviewSnapshot
+
+    public init(source: String, snapshot: CleanupPreviewSnapshot) {
+        self.source = source
+        self.snapshot = snapshot
+    }
+}
+
+public struct CleanNestCLIRunner: Sendable {
+    public typealias StatusProvider = @Sendable () async -> CleanNestCLIStatusSnapshot
+    public typealias PortsProvider = @Sendable () async -> LocalPortRadarSnapshot
+    public typealias OrphansProvider = @Sendable () async -> AgentProcessTopologySnapshot
+    public typealias DoctorProvider = @Sendable () async -> MacDevDoctorReport
+    public typealias ScanProvider = @Sendable (_ dryRun: Bool) async -> CleanNestCLIScanResult
+
+    private let homeDirectory: URL
+    private let statusProvider: StatusProvider
+    private let portsProvider: PortsProvider
+    private let orphansProvider: OrphansProvider
+    private let doctorProvider: DoctorProvider
+    private let scanProvider: ScanProvider
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        statusProvider: StatusProvider? = nil,
+        portsProvider: PortsProvider? = nil,
+        orphansProvider: OrphansProvider? = nil,
+        doctorProvider: DoctorProvider? = nil,
+        scanProvider: ScanProvider? = nil,
+        cleanupPreviewURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot()
+    ) {
+        let standardizedHome = homeDirectory.standardizedFileURL
+        let standardizedPreviewURL = cleanupPreviewURL.standardizedFileURL
+        self.homeDirectory = standardizedHome
+        self.statusProvider = statusProvider ?? {
+            await Self.captureLiveStatus()
+        }
+        self.portsProvider = portsProvider ?? {
+            await LocalPortRadarScanner(homeDirectory: standardizedHome).scanAsync(currentUserOnly: true)
+        }
+        self.orphansProvider = orphansProvider ?? {
+            await AgentProcessTopologyScanner(homeDirectory: standardizedHome.path).scan()
+        }
+        self.doctorProvider = doctorProvider ?? {
+            await MacDevDoctorScanner(
+                configuration: MacDevDoctorScanner.Configuration(homeDirectory: standardizedHome)
+            ).scan()
+        }
+        self.scanProvider = scanProvider ?? { dryRun in
+            await Self.captureLiveScan(
+                dryRun: dryRun,
+                homeDirectory: standardizedHome,
+                cleanupPreviewURL: standardizedPreviewURL
+            )
+        }
+    }
+
+    public static func live() -> CleanNestCLIRunner {
+        CleanNestCLIRunner()
+    }
+
+    public func run(arguments: [String]) async -> CleanNestCLIResult {
+        let command: CleanNestCLICommand
+        do {
+            command = try CleanNestCLIParser.parse(arguments)
+        } catch {
+            return CleanNestCLIResult(
+                exitCode: 64,
+                stdout: "",
+                stderr: "error: \(error.localizedDescription)\n"
+            )
+        }
+
+        switch command {
+        case .help(let topic):
+            return CleanNestCLIResult(
+                exitCode: 0,
+                stdout: CleanNestCLIParser.helpText(topic: topic) + "\n"
+            )
+
+        case .version(let json):
+            if json {
+                let payload: JSONValue = .object([
+                    "product": .string("CleanNest"),
+                    "version": .string(CleanNestVersion.current),
+                    "build": .string(CleanNestVersion.build),
+                    "read_only": .bool(true)
+                ])
+                return jsonResult(payload)
+            }
+            return CleanNestCLIResult(
+                exitCode: 0,
+                stdout: "CleanNest \(CleanNestVersion.current) (Build \(CleanNestVersion.build))\n"
+            )
+
+        case .status(let json):
+            let snapshot = await statusProvider()
+            if json {
+                return jsonResult(statusJSON(snapshot))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderStatusHuman(snapshot))
+
+        case .ports(let portFilter, let worktreesOnly, let lanOnly, let json):
+            let raw = await portsProvider()
+            let snapshot = raw.redactedForExternalExport(homeDirectory: homeDirectory)
+            let filtered = snapshot.entries.filter { entry in
+                if let portFilter, entry.port != portFilter { return false }
+                if worktreesOnly, !entry.isGitWorktree { return false }
+                if lanOnly, !entry.isExposedToLAN { return false }
+                return true
+            }
+            let conflicts = snapshot.conflictGroups.filter { group in
+                if let portFilter, group.port != portFilter { return false }
+                return true
+            }
+            if json {
+                return jsonResult(
+                    portsJSON(
+                        snapshot: snapshot,
+                        entries: filtered,
+                        conflicts: conflicts,
+                        portFilter: portFilter,
+                        worktreesOnly: worktreesOnly,
+                        lanOnly: lanOnly
+                    )
+                )
+            }
+            return CleanNestCLIResult(
+                exitCode: 0,
+                stdout: renderPortsHuman(snapshot: snapshot, entries: filtered, conflicts: conflicts)
+            )
+
+        case .orphans(let json):
+            let snapshot = await orphansProvider()
+            if json {
+                return jsonResult(orphansJSON(snapshot))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderOrphansHuman(snapshot))
+
+        case .doctor(let json):
+            let report = await doctorProvider()
+            if json {
+                return jsonResult(doctorJSON(report))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderDoctorHuman(report))
+
+        case .scan(let dryRun, let json):
+            let scan = await scanProvider(dryRun)
+            if json {
+                return jsonResult(scanJSON(scan, dryRun: dryRun))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderScanHuman(scan))
+        }
+    }
+
+    // MARK: - Live Data Capture (Read-Only, Off MainActor)
+
+    private static func captureLiveStatus() async -> CleanNestCLIStatusSnapshot {
+        let monitor = NativeSystemMonitor()
+        let config = MenuBarMonitorConfiguration.defaults
+
+        async let localModelsTask = LocalModelRuntimeDiscovery().discover()
+        async let diskTask = Task.detached(priority: .utility) {
+            DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
+        }.value
+
+        // Prime CPU tick baseline then take real sample after a short interval.
+        _ = await monitor.sample(configuration: config)
+        try? await Task.sleep(for: .milliseconds(120))
+        async let monitorTask = monitor.sample(configuration: config)
+
+        let localModels = await localModelsTask
+        let modelPIDs = Set(localModels.instances.compactMap { $0.process?.pid })
+        let sandbox = await Task.detached(priority: .utility) {
+            UnifiedMemorySandboxCalculator.sample(localModelPIDs: modelPIDs)
+        }.value
+        let monitorSample = await monitorTask
+        let diskVolume = await diskTask
+
+        return CleanNestCLIStatusSnapshot(
+            capturedAt: Date(),
+            monitor: monitorSample,
+            memorySandbox: sandbox,
+            diskVolume: diskVolume,
+            localModels: localModels
+        )
+    }
+
+    private static func captureLiveScan(
+        dryRun: Bool,
+        homeDirectory: URL,
+        cleanupPreviewURL: URL
+    ) async -> CleanNestCLIScanResult {
+        if !dryRun,
+           let cached = try? CleanupPreviewPersistence.load(from: cleanupPreviewURL) {
+            return CleanNestCLIScanResult(
+                source: "persisted_preview_snapshot",
+                snapshot: cached
+            )
+        }
+        let candidates = await Task.detached(priority: .utility) {
+            await CleanupScanner(homeDirectory: homeDirectory).scan(includeApplicationCaches: false)
+        }.value
+        let preview = CleanupPreviewSnapshot.make(
+            candidates: candidates,
+            homeDirectory: homeDirectory,
+            limit: 64
+        )
+        return CleanNestCLIScanResult(
+            source: "live_bounded_dry_run",
+            snapshot: preview
+        )
+    }
+
+    // MARK: - JSON Builders (Redacted & Deterministic)
+
+    private func statusJSON(_ status: CleanNestCLIStatusSnapshot) -> JSONValue {
+        let sandbox = status.memorySandbox
+        let monitor = status.monitor
+        let apfsValue: JSONValue
+        if let volume = status.diskVolume {
+            apfsValue = .object([
+                "volume_name": .string(volume.volumeName),
+                "total_bytes": .number(Double(volume.totalBytes)),
+                "available_bytes": .number(Double(volume.availableBytes)),
+                "used_bytes": .number(Double(volume.usedBytes)),
+                "available_for_important_usage_bytes": volume.availableForImportantUsageBytes.map { .number(Double($0)) } ?? .null,
+                "purgeable_delta_bytes": volume.reclaimableCapacityBytes.map { .number(Double($0)) } ?? .null
+            ])
+        } else {
+            apfsValue = .object([
+                "volume_name": .null,
+                "total_bytes": .null,
+                "available_bytes": monitor.diskFreeBytes.map { .number(Double($0)) } ?? .null,
+                "used_bytes": .null,
+                "available_for_important_usage_bytes": .null,
+                "purgeable_delta_bytes": .null
+            ])
+        }
+
+        let runningInstances = status.localModels.instances.filter {
+            $0.phase == .runningHealthy || $0.phase == .runningUnverified
+        }
+
+        return .object([
+            "schema_version": .number(1),
+            "version": .string(CleanNestVersion.current),
+            "build": .string(CleanNestVersion.build),
+            "captured_at": .string(Self.iso8601(status.capturedAt)),
+            "read_only": .bool(true),
+            "system": .object([
+                "cpu_usage_percent": monitor.cpuUsage.map(JSONValue.number) ?? .null,
+                "temperature_celsius": monitor.temperatureCelsius.map(JSONValue.number) ?? .null,
+                "thermal_state": .string(monitor.thermalState.rawValue),
+                "fan_rpm": monitor.fanRPM.map(JSONValue.number) ?? .null,
+                "fan_count": monitor.fanCount.map { .number(Double($0)) } ?? .null,
+                "memory_pressure": .string(sandbox.pressureLevel.rawValue),
+                "battery_level_percent": monitor.batteryLevel.map(JSONValue.number) ?? .null
+            ]),
+            "apfs": apfsValue,
+            "memory_sandbox": .object([
+                "total_physical_bytes": .number(Double(sandbox.totalPhysicalBytes)),
+                "total_used_bytes": .number(Double(sandbox.totalUsedBytes)),
+                "used_percent": .number(sandbox.usedPercent),
+                "wired_bytes": .number(Double(sandbox.wiredBytes)),
+                "compressed_bytes": .number(Double(sandbox.compressedBytes)),
+                "swap_used_bytes": .number(Double(sandbox.swapUsedBytes)),
+                "swap_total_bytes": .number(Double(sandbox.swapTotalBytes)),
+                "safety_reserve_bytes": .number(Double(sandbox.safetyReserveBytes)),
+                "safe_model_headroom_bytes": .number(Double(sandbox.safeModelHeadroomBytes)),
+                "headroom_if_models_unloaded_bytes": .number(Double(sandbox.headroomIfModelsUnloadedBytes)),
+                "highest_comfortable_tier": sandbox.highestComfortableTier.map { .string($0.rawValue) } ?? .null,
+                "highest_comfortable_tier_if_unloaded": sandbox.highestComfortableTierIfUnloaded.map { .string($0.rawValue) } ?? .null,
+                "buckets": .array(sandbox.buckets.map { bucket in
+                    .object([
+                        "kind": .string(bucket.kind.rawValue),
+                        "display_name": .string(bucket.kind.displayName),
+                        "bytes": .number(Double(bucket.bytes)),
+                        "share_of_total": .number(bucket.shareOfTotal),
+                        "process_count": .number(Double(bucket.processCount))
+                    ])
+                }),
+                "model_fit_assessments": .array(sandbox.modelFitAssessments.map { item in
+                    .object([
+                        "tier": .string(item.tier.rawValue),
+                        "display_name": .string(item.tier.displayName),
+                        "required_bytes": .number(Double(item.requiredBytes)),
+                        "current_verdict": .string(item.currentVerdict.rawValue),
+                        "verdict_if_models_unloaded": .string(item.verdictIfModelsUnloaded.rawValue)
+                    ])
+                })
+            ]),
+            "local_models": .object([
+                "phase": .string(status.localModels.phase.rawValue),
+                "running_count": .number(Double(runningInstances.count)),
+                "instances": .array(runningInstances.map { instance in
+                    .object([
+                        "platform": .string(instance.platform.rawValue),
+                        "phase": .string(instance.phase.rawValue),
+                        "exposure": .string(instance.exposure.rawValue),
+                        "default_model_id": instance.defaultModelID.map { .string(redact($0)) } ?? .null,
+                        "model_ids": .array(instance.modelIDs.map { .string(redact($0)) }),
+                        "pid": instance.process.map { .number(Double($0.pid)) } ?? .null
+                    ])
+                })
+            ])
+        ])
+    }
+
+    private func portsJSON(
+        snapshot: LocalPortRadarSnapshot,
+        entries: [ListeningPortEntry],
+        conflicts: [PortConflictGroup],
+        portFilter: Int?,
+        worktreesOnly: Bool,
+        lanOnly: Bool
+    ) -> JSONValue {
+        .object([
+            "schema_version": .number(1),
+            "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+            "read_only": .bool(true),
+            "filters": .object([
+                "port": portFilter.map { .number(Double($0)) } ?? .null,
+                "worktrees_only": .bool(worktreesOnly),
+                "lan_only": .bool(lanOnly)
+            ]),
+            "inspected_process_count": .number(Double(snapshot.inspectedProcessCount)),
+            "total_count": .number(Double(entries.count)),
+            "unique_port_count": .number(Double(Set(entries.map(\.port)).count)),
+            "lan_exposed_count": .number(Double(entries.filter(\.isExposedToLAN).count)),
+            "git_worktree_count": .number(Double(entries.filter(\.isGitWorktree).count)),
+            "conflict_count": .number(Double(conflicts.count)),
+            "diagnostic": .string(redact(snapshot.diagnostic)),
+            "entries": .array(entries.map { entry in
+                let scope: String
+                switch entry.bindingScope {
+                case .loopback: scope = "loopback"
+                case .allInterfaces: scope = "all_interfaces"
+                case .specificInterface: scope = "specific_interface"
+                }
+                let gitValue: JSONValue
+                if let git = entry.gitAttribution {
+                    gitValue = .object([
+                        "repo_name": .string(git.repoName),
+                        "branch": git.displayBranchLabel.map(JSONValue.string) ?? .null,
+                        "is_worktree": .bool(git.isWorktree),
+                        "worktree_name": git.worktreeName.map(JSONValue.string) ?? .null,
+                        "root_path": .string(redact(git.redactedRootPath)),
+                        "agent_hint": git.agentHint.map(JSONValue.string) ?? .null
+                    ])
+                } else {
+                    gitValue = .null
+                }
+                return .object([
+                    "port": .number(Double(entry.port)),
+                    "bind_address": .string(entry.bindAddress),
+                    "address_family": .string(entry.addressFamily.rawValue),
+                    "binding_scope": .string(scope),
+                    "is_exposed_to_lan": .bool(entry.isExposedToLAN),
+                    "is_common_dev_port": .bool(entry.isCommonDevPort),
+                    "service_hint": entry.serviceHint.map(JSONValue.string) ?? .null,
+                    "loopback_url": entry.loopbackURLString.map(JSONValue.string) ?? .null,
+                    "pid": .number(Double(entry.pid)),
+                    "process_name": .string(entry.processName),
+                    "executable_path": entry.redactedExecutablePath.map { .string(redact($0)) } ?? .null,
+                    "working_directory": entry.redactedWorkingDirectory.map { .string(redact($0)) } ?? .null,
+                    "git_attribution": gitValue
+                ])
+            }),
+            "conflicts": .array(conflicts.map { group in
+                .object([
+                    "port": .number(Double(group.port)),
+                    "process_count": .number(Double(group.processCount)),
+                    "pids": .array(group.distinctProcessIDs.map { .number(Double($0)) }),
+                    "involves_multiple_worktrees": .bool(group.involvesMultipleWorktrees),
+                    "has_mixed_exposure": .bool(group.hasMixedExposure),
+                    "summary": .string(group.summary)
+                ])
+            })
+        ])
+    }
+
+    private func orphansJSON(_ snapshot: AgentProcessTopologySnapshot) -> JSONValue {
+        func nodeJSON(_ node: AgentProcessNode) -> JSONValue {
+            .object([
+                "pid": .number(Double(node.pid)),
+                "parent_pid": .number(Double(node.parentPID)),
+                "name": .string(redact(node.name)),
+                "display_name": .string(redact(node.displayName)),
+                "role": .string(node.role.rawValue),
+                "disposition": .string(node.disposition.rawValue),
+                "matched_signature": .string(redact(node.matchedSignature)),
+                "package_hint": node.packageHint.map { .string(redact($0)) } ?? .null,
+                "redacted_command_summary": .string(redact(node.redactedCommandSummary)),
+                "executable_path": node.executablePath.map { .string(redact($0)) } ?? .null,
+                "physical_footprint_bytes": .number(Double(node.physicalFootprintBytes)),
+                "cpu_percent": node.cpuPercent.map(JSONValue.number) ?? .null,
+                "age_seconds": .number(node.ageSeconds),
+                "is_reapable_orphan": .bool(node.isReapableOrphan),
+                "anchor_host_pid": node.anchorHostPID.map { .number(Double($0)) } ?? .null,
+                "anchor_host_name": node.anchorHostName.map { .string(redact($0)) } ?? .null,
+                "launch_agent_label": node.launchAgentLabel.map(JSONValue.string) ?? .null,
+                "reason": .string(redact(node.reason))
+            ])
+        }
+
+        return .object([
+            "schema_version": .number(1),
+            "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+            "read_only": .bool(true),
+            "total_scanned_processes": .number(Double(snapshot.totalScannedProcessCount)),
+            "orphan_count": .number(Double(snapshot.orphanCount)),
+            "reclaimable_orphan_bytes": .number(Double(snapshot.reclaimableOrphanBytes)),
+            "active_attached_count": .number(Double(snapshot.activeAttachedNodes.count)),
+            "managed_service_count": .number(Double(snapshot.managedServiceNodes.count)),
+            "launch_agent_query_succeeded": .bool(snapshot.launchAgentQuerySucceeded),
+            "diagnostic": .string(redact(snapshot.diagnostic)),
+            "orphans": .array(snapshot.orphanedCandidates.map(nodeJSON)),
+            "active_attached": .array(snapshot.activeAttachedNodes.map(nodeJSON)),
+            "managed_services": .array(snapshot.managedServiceNodes.map(nodeJSON))
+        ])
+    }
+
+    private func doctorJSON(_ report: MacDevDoctorReport) -> JSONValue {
+        let battery = report.hardwareLongevity.battery
+        let storage = report.hardwareLongevity.storage
+        let arch = report.architectureAudit
+        let toolchain = report.toolchainHealth
+
+        return .object([
+            "schema_version": .number(1),
+            "captured_at": .string(Self.iso8601(report.capturedAt)),
+            "read_only": .bool(true),
+            "health_score": .number(Double(report.healthScore)),
+            "recommendations": .array(report.recommendations.map { .string(redact($0)) }),
+            "hardware_longevity": .object([
+                "battery": .object([
+                    "availability": .string(battery.availability.rawValue),
+                    "cycle_count": battery.cycleCount.map { .number(Double($0)) } ?? .null,
+                    "design_capacity_mah": battery.designCapacityMAh.map { .number(Double($0)) } ?? .null,
+                    "max_capacity_mah": battery.maxCapacityMAh.map { .number(Double($0)) } ?? .null,
+                    "health_percent": battery.healthPercent.map(JSONValue.number) ?? .null,
+                    "power_watts": battery.powerWatts.map(JSONValue.number) ?? .null,
+                    "is_external_connected": battery.isExternalConnected.map(JSONValue.bool) ?? .null,
+                    "is_charging": battery.isCharging.map(JSONValue.bool) ?? .null,
+                    "temperature_celsius": battery.temperatureCelsius.map(JSONValue.number) ?? .null,
+                    "source_detail": .string(battery.sourceDetail)
+                ]),
+                "storage": .object([
+                    "status": .string(storage.status.rawValue),
+                    "media_name": storage.mediaName.map(JSONValue.string) ?? .null,
+                    "percentage_used": storage.percentageUsed.map { .number(Double($0)) } ?? .null,
+                    "data_read_bytes": storage.dataReadBytes.map { .number(Double($0)) } ?? .null,
+                    "data_written_bytes": storage.dataWrittenBytes.map { .number(Double($0)) } ?? .null,
+                    "source_detail": .string(storage.sourceDetail)
+                ])
+            ]),
+            "architecture_audit": .object([
+                "host_is_apple_silicon": .bool(arch.hostIsAppleSilicon),
+                "scanned_application_count": .number(Double(arch.scannedApplicationCount)),
+                "scanned_cli_binary_count": .number(Double(arch.scannedCLIBinaryCount)),
+                "apple_silicon_native_count": .number(Double(arch.appleSiliconNativeCount)),
+                "universal2_count": .number(Double(arch.universal2Count)),
+                "intel_only_app_count": .number(Double(arch.intelOnlyApps.count)),
+                "intel_only_cli_count": .number(Double(arch.intelOnlyCLIBinaries.count)),
+                "running_rosetta_count": .number(Double(arch.runningRosettaProcesses.count)),
+                "cli_binary_scan_truncated": .bool(arch.cliBinaryScanTruncated),
+                "intel_only_apps": .array(arch.intelOnlyApps.map { item in
+                    .object([
+                        "name": .string(item.name),
+                        "path": .string(redact(item.path)),
+                        "bundle_identifier": item.bundleIdentifier.map(JSONValue.string) ?? .null,
+                        "architecture": .string(item.architecture.rawValue)
+                    ])
+                }),
+                "intel_only_cli_binaries": .array(arch.intelOnlyCLIBinaries.map { item in
+                    .object([
+                        "name": .string(item.name),
+                        "path": .string(redact(item.path)),
+                        "architecture": .string(item.architecture.rawValue)
+                    ])
+                }),
+                "running_rosetta_processes": .array(arch.runningRosettaProcesses.map { proc in
+                    .object([
+                        "pid": .number(Double(proc.pid)),
+                        "name": .string(proc.name),
+                        "executable_path": proc.executablePath.map { .string(redact($0)) } ?? .null
+                    ])
+                })
+            ]),
+            "launch_agents": .object([
+                "total_count": .number(Double(report.launchAgents.count)),
+                "orphaned_user_count": .number(Double(report.orphanedUserLaunchAgents.count)),
+                "orphaned_system_count": .number(Double(report.orphanedSystemLaunchAgents.count)),
+                "invalid_count": .number(Double(report.invalidLaunchAgents.count)),
+                "entries": .array(report.launchAgents.map { entry in
+                    .object([
+                        "label": .string(entry.label),
+                        "plist_path": .string(redact(entry.plistPath)),
+                        "scope": .string(entry.scope.rawValue),
+                        "status": .string(entry.status.rawValue),
+                        "program_path": entry.programPath.map { .string(redact($0)) } ?? .null,
+                        "program_exists": .bool(entry.programExists),
+                        "run_at_load": .bool(entry.runAtLoad),
+                        "keep_alive": .bool(entry.keepAlive),
+                        "signing_team_id": entry.signingTeamID.map(JSONValue.string) ?? .null,
+                        "detail": .string(redact(entry.detail))
+                    ])
+                })
+            ]),
+            "toolchain_health": .object([
+                "is_xcode_clt_installed": .bool(toolchain.isXcodeCLTInstalled),
+                "xcode_clt_path": toolchain.xcodeCLTPath.map { .string(redact($0)) } ?? .null,
+                "has_apple_silicon_path_order_conflict": .bool(toolchain.hasAppleSiliconPathOrderConflict),
+                "path_order_detail": toolchain.pathOrderDetail.map { .string(redact($0)) } ?? .null,
+                "issue_count": .number(Double(toolchain.issueCount)),
+                "command_shadows": .array(toolchain.commandShadows.map { shadow in
+                    .object([
+                        "command": .string(shadow.command),
+                        "active_path": .string(redact(shadow.activePath)),
+                        "shadowed_paths": .array(shadow.shadowedPaths.map { .string(redact($0)) }),
+                        "is_suspicious_order": .bool(shadow.isSuspiciousOrder),
+                        "detail": .string(redact(shadow.detail))
+                    ])
+                }),
+                "broken_symlinks": .array(toolchain.brokenSymlinks.map { broken in
+                    .object([
+                        "directory": .string(redact(broken.directory)),
+                        "symlink_path": .string(redact(broken.symlinkPath)),
+                        "target_path": .string(redact(broken.targetPath)),
+                        "reason": .string(redact(broken.reason))
+                    ])
+                })
+            ])
+        ])
+    }
+
+    private func scanJSON(_ scan: CleanNestCLIScanResult, dryRun: Bool) -> JSONValue {
+        let items = scan.snapshot.items
+        let totalBytes = items.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+        let recommendedItems = items.filter(\.isRecommended)
+        let recommendedBytes = recommendedItems.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+        return .object([
+            "schema_version": .number(1),
+            "captured_at": .string(Self.iso8601(scan.snapshot.generatedAt)),
+            "read_only": .bool(true),
+            "dry_run": .bool(true),
+            "requested_dry_run": .bool(dryRun),
+            "source": .string(scan.source),
+            "candidate_count": .number(Double(items.count)),
+            "total_bytes": .number(Double(totalBytes)),
+            "recommended_count": .number(Double(recommendedItems.count)),
+            "recommended_bytes": .number(Double(recommendedBytes)),
+            "items": .array(items.map { item in
+                .object([
+                    "token": .string(item.token),
+                    "name": .string(item.name),
+                    "kind": .string(item.kind.rawValue),
+                    "allocated_bytes": .number(Double(item.allocatedBytes)),
+                    "modified_at": item.modifiedAt.map { .string(Self.iso8601($0)) } ?? .null,
+                    "is_recommended": .bool(item.isRecommended),
+                    "detail": .string(redact(item.detail)),
+                    "path_hint": .string(redact(item.pathHint))
+                ])
+            })
+        ])
+    }
+
+    // MARK: - Human-Readable Table Formatters
+
+    private func renderStatusHuman(_ status: CleanNestCLIStatusSnapshot) -> String {
+        let sandbox = status.memorySandbox
+        let monitor = status.monitor
+        var lines: [String] = []
+        lines.append("CleanNest Status (\(CleanNestVersion.current) Build \(CleanNestVersion.build)) — read-only")
+        lines.append(String(repeating: "-", count: 72))
+
+        let cpuText = monitor.cpuUsage.map { String(format: "%.1f%%", $0) } ?? "N/A"
+        let tempText = monitor.temperatureCelsius.map { String(format: "%.1f°C", $0) } ?? "N/A"
+        let fanText: String
+        if monitor.fanCount == 0 {
+            fanText = "Fanless"
+        } else if let rpm = monitor.fanRPM {
+            fanText = "\(Int(rpm.rounded())) RPM"
+        } else {
+            fanText = "N/A"
+        }
+        lines.append("System : CPU \(cpuText) | Temp \(tempText) (\(monitor.thermalState.rawValue)) | Fan \(fanText) | Pressure \(sandbox.pressureLevel.rawValue)")
+
+        if let volume = status.diskVolume {
+            let purgeable = volume.reclaimableCapacityBytes.map { " (system purgeable est. \(CleanNestFormatting.bytes($0)))" } ?? ""
+            lines.append("APFS   : \(CleanNestFormatting.bytes(volume.availableBytes)) available / \(CleanNestFormatting.bytes(volume.totalBytes)) total on \(volume.volumeName)\(purgeable)")
+        } else if let free = monitor.diskFreeBytes {
+            lines.append("APFS   : \(CleanNestFormatting.bytes(free)) available")
+        }
+
+        lines.append("")
+        lines.append("Unified Memory Sandbox (\(CleanNestFormatting.memoryBytes(sandbox.totalUsedBytes)) / \(CleanNestFormatting.memoryBytes(sandbox.totalPhysicalBytes)), \(String(format: "%.1f%%", sandbox.usedPercent)))")
+        lines.append(formatTable(
+            headers: ["BUCKET", "SIZE", "SHARE", "PROCS"],
+            rows: sandbox.buckets.map { bucket in
+                [
+                    bucket.kind.rawValue,
+                    CleanNestFormatting.memoryBytes(bucket.bytes),
+                    String(format: "%.1f%%", bucket.shareOfTotal * 100.0),
+                    bucket.processCount > 0 ? "\(bucket.processCount)" : "-"
+                ]
+            }
+        ))
+        lines.append("Safe Model Headroom : \(CleanNestFormatting.memoryBytes(sandbox.safeModelHeadroomBytes)) (if models unloaded: \(CleanNestFormatting.memoryBytes(sandbox.headroomIfModelsUnloadedBytes)))")
+        lines.append("Highest Fit Tier    : \(sandbox.highestComfortableTier?.displayName ?? "None") | Swap: \(CleanNestFormatting.memoryBytes(sandbox.swapUsedBytes))")
+
+        let running = status.localModels.instances.filter { $0.phase == .runningHealthy || $0.phase == .runningUnverified }
+        lines.append("")
+        if running.isEmpty {
+            lines.append("Local Models : None running (\(status.localModels.phase.rawValue))")
+        } else {
+            lines.append("Local Models : \(running.count) running")
+            for instance in running {
+                let modelsText = instance.modelIDs.isEmpty
+                    ? (instance.defaultModelID ?? "-")
+                    : instance.modelIDs.joined(separator: ", ")
+                let pidText = instance.process.map { "PID \($0.pid)" } ?? "-"
+                lines.append("  - \(instance.platform.rawValue) [\(instance.phase.rawValue), \(instance.exposure.rawValue), \(pidText)]: \(redact(modelsText))")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func renderPortsHuman(
+        snapshot: LocalPortRadarSnapshot,
+        entries: [ListeningPortEntry],
+        conflicts: [PortConflictGroup]
+    ) -> String {
+        var lines: [String] = []
+        lines.append("CleanNest Listening Ports — \(entries.count) endpoints (\(Set(entries.map(\.port)).count) ports, \(entries.filter(\.isGitWorktree).count) worktrees, \(entries.filter(\.isExposedToLAN).count) LAN-exposed)")
+        lines.append(String(repeating: "-", count: 72))
+        if entries.isEmpty {
+            lines.append("No matching listening TCP ports found.")
+        } else {
+            lines.append(formatTable(
+                headers: ["PORT", "BIND", "SCOPE", "PID", "PROCESS", "GIT / WORKTREE"],
+                rows: entries.map { entry in
+                    let scope = entry.isExposedToLAN ? "LAN!" : "loopback"
+                    let gitDesc = entry.gitAttribution?.displaySummary ?? "-"
+                    return [
+                        "\(entry.port)",
+                        entry.bindAddress,
+                        scope,
+                        "\(entry.pid)",
+                        entry.processName,
+                        gitDesc
+                    ]
+                }
+            ))
+        }
+        if !conflicts.isEmpty {
+            lines.append("")
+            lines.append("Port Conflicts (\(conflicts.count)):")
+            for group in conflicts {
+                lines.append("  - Port \(group.port): PIDs \(group.distinctProcessIDs.map(String.init).joined(separator: ", "))")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func renderOrphansHuman(_ snapshot: AgentProcessTopologySnapshot) -> String {
+        var lines: [String] = []
+        lines.append("CleanNest Agent & MCP Topology — \(snapshot.orphanCount) orphan candidate(s), \(snapshot.activeAttachedNodes.count) active, \(snapshot.managedServiceNodes.count) managed")
+        lines.append(String(repeating: "-", count: 72))
+        if snapshot.orphanedCandidates.isEmpty {
+            lines.append("No orphaned MCP or Agent worker candidates detected.")
+        } else {
+            lines.append("Reclaimable orphan memory: \(CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes))")
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["PID", "ROLE", "NAME", "MEMORY", "AGE", "SIGNATURE"],
+                rows: snapshot.orphanedCandidates.map { node in
+                    [
+                        "\(node.pid)",
+                        node.role.rawValue,
+                        redact(node.displayName),
+                        CleanNestFormatting.memoryBytes(node.physicalFootprintBytes),
+                        formatAgeASCII(node.ageSeconds),
+                        redact(node.matchedSignature)
+                    ]
+                }
+            ))
+            lines.append("")
+            lines.append("Note: cleannest CLI is strictly read-only. Reap orphans inside CleanNest GUI after 4-tuple review.")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func renderDoctorHuman(_ report: MacDevDoctorReport) -> String {
+        let battery = report.hardwareLongevity.battery
+        let storage = report.hardwareLongevity.storage
+        let arch = report.architectureAudit
+        let toolchain = report.toolchainHealth
+        var lines: [String] = []
+        lines.append("CleanNest Mac Dev Doctor — Health Score \(report.healthScore)/100")
+        lines.append(String(repeating: "-", count: 72))
+
+        let batteryLine: String
+        if battery.availability == .noInternalBattery {
+            batteryLine = "No internal battery (Desktop Mac)"
+        } else {
+            let health = battery.healthPercent.map { String(format: "%.1f%%", $0) } ?? "N/A"
+            let cycles = battery.cycleCount.map(String.init) ?? "N/A"
+            let watts = battery.powerWatts.map { String(format: "%.1fW", $0) } ?? "N/A"
+            batteryLine = "\(battery.availability.rawValue) | Health \(health) | Cycles \(cycles) | Power \(watts)"
+        }
+        let wearText = storage.percentageUsed.map { "\($0)% used" } ?? "wear N/A"
+        let writtenText = storage.dataWrittenBytes.map { CleanNestFormatting.bytes($0) } ?? "N/A"
+        lines.append("Battery      : \(batteryLine)")
+        lines.append("NVMe SMART   : \(storage.status.rawValue) | \(storage.mediaName ?? "Startup Disk") | \(wearText) | Written \(writtenText)")
+        lines.append("Architecture : ARM64 Native \(arch.appleSiliconNativeCount) | Universal2 \(arch.universal2Count) | Intel-only Apps \(arch.intelOnlyApps.count) | Intel-only CLI \(arch.intelOnlyCLIBinaries.count) | Rosetta Active \(arch.runningRosettaProcesses.count)")
+        lines.append("LaunchAgents : Total \(report.launchAgents.count) | Orphaned User \(report.orphanedUserLaunchAgents.count) | Orphaned System \(report.orphanedSystemLaunchAgents.count) | Invalid \(report.invalidLaunchAgents.count)")
+        lines.append("Toolchain    : Xcode CLT \(toolchain.isXcodeCLTInstalled ? "OK" : "Missing") | PATH Order Conflict \(toolchain.hasAppleSiliconPathOrderConflict ? "YES" : "No") | Shadows \(toolchain.commandShadows.count) | Broken Symlinks \(toolchain.brokenSymlinks.count)")
+
+        if !report.recommendations.isEmpty {
+            lines.append("")
+            lines.append("Recommendations:")
+            for item in report.recommendations {
+                lines.append("  - \(redact(item))")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func renderScanHuman(_ scan: CleanNestCLIScanResult) -> String {
+        let items = scan.snapshot.items
+        let totalBytes = items.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+        let recItems = items.filter(\.isRecommended)
+        let recBytes = recItems.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+        var lines: [String] = []
+        lines.append("CleanNest Read-Only Scan Summary (source: \(scan.source))")
+        lines.append(String(repeating: "-", count: 72))
+        lines.append("Candidates: \(items.count) (\(CleanNestFormatting.bytes(totalBytes))) | Low-risk recommended: \(recItems.count) (\(CleanNestFormatting.bytes(recBytes)))")
+        if items.isEmpty {
+            lines.append("No cleanup candidates found.")
+        } else {
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["TOKEN", "KIND", "SIZE", "REC", "NAME", "PATH"],
+                rows: items.prefix(25).map { item in
+                    [
+                        item.token,
+                        item.kind.rawValue,
+                        CleanNestFormatting.bytes(item.allocatedBytes),
+                        item.isRecommended ? "yes" : "no",
+                        item.name,
+                        redact(item.pathHint)
+                    ]
+                }
+            ))
+            if items.count > 25 {
+                lines.append("... and \(items.count - 25) more item(s). Use --json for full output.")
+            }
+        }
+        lines.append("")
+        lines.append("Note: cleannest scan is strictly read-only. Review and confirm cleanup inside CleanNest GUI.")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - Utilities
+
+    private func jsonResult(_ value: JSONValue) -> CleanNestCLIResult {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value),
+              let text = String(data: data, encoding: .utf8) else {
+            return CleanNestCLIResult(
+                exitCode: 1,
+                stdout: "",
+                stderr: "error: failed to encode JSON output\n"
+            )
+        }
+        return CleanNestCLIResult(exitCode: 0, stdout: text + "\n")
+    }
+
+    private func redact(_ value: String) -> String {
+        let homeStripped = LocalPortPathRedactor.redact(value, homeDirectory: homeDirectory, maximumLength: 512)
+        return CommandArgumentRedactor.redact(string: homeStripped, homeDirectory: homeDirectory.path)
+    }
+
+    private func formatAgeASCII(_ seconds: TimeInterval) -> String {
+        let clamped = max(0, Int(seconds.isFinite ? seconds : 0))
+        if clamped < 60 { return "\(clamped)s" }
+        let minutes = clamped / 60
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h\(minutes % 60)m" }
+        return "\(hours / 24)d\(hours % 24)h"
+    }
+
+    private func formatTable(headers: [String], rows: [[String]]) -> String {
+        var widths = headers.map(\.count)
+        for row in rows {
+            for (index, cell) in row.enumerated() where index < widths.count {
+                widths[index] = max(widths[index], cell.count)
+            }
+        }
+        func renderRow(_ cells: [String]) -> String {
+            cells.enumerated().map { index, cell in
+                let width = index < widths.count ? widths[index] : cell.count
+                if index == cells.count - 1 {
+                    return cell
+                }
+                let pad = max(0, width - cell.count)
+                return cell + String(repeating: " ", count: pad)
+            }.joined(separator: "  ")
+        }
+        var lines = [renderRow(headers)]
+        lines.append(widths.map { String(repeating: "-", count: max(3, $0)) }.joined(separator: "  "))
+        for row in rows {
+            lines.append(renderRow(row))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func iso8601(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+}

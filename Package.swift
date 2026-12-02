@@ -12,7 +12,9 @@ let package = Package(
         .executable(name: "CleanNestSelfTest", targets: ["CleanNestSelfTest"]),
         .executable(name: "CleanNestRuleBundleTool", targets: ["CleanNestRuleBundleTool"]),
         .executable(name: "CleanNestMCP", targets: ["CleanNestMCP"]),
-        .executable(name: "CleanNestScanner", targets: ["CleanNestScanner"])
+        .executable(name: "CleanNestCLI", targets: ["CleanNestCLI"]),
+        .executable(name: "CleanNestScanner", targets: ["CleanNestScanner"]),
+        .executable(name: "CleanNestWidgets", targets: ["CleanNestWidgets"])
     ],
     targets: [
         .target(
@@ -57,8 +59,20 @@ let package = Package(
             dependencies: ["CleanNestCore"]
         ),
         .executableTarget(
+            name: "CleanNestCLI",
+            dependencies: ["CleanNestCore"]
+        ),
+        .executableTarget(
             name: "CleanNestScanner",
             dependencies: ["CleanNestCore"]
+        ),
+        .executableTarget(
+            name: "CleanNestWidgets",
+            dependencies: ["CleanNestCore"],
+            linkerSettings: [
+                .linkedFramework("WidgetKit"),
+                .linkedFramework("SwiftUI")
+            ]
         ),
         .testTarget(
             name: "CleanNestCoreTests",

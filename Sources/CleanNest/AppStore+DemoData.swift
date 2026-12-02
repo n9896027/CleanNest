@@ -1128,5 +1128,328 @@ extension AppStore {
                 )
             ]
         }
+        seedDemoRuntimeControlPlane(home: home, now: now)
+    }
+
+    private func seedDemoRuntimeControlPlane(home: URL, now: Date) {
+        let uid = UInt32(getuid())
+        let demoHost = AgentProcessNode(
+            pid: 2410,
+            parentPID: 1,
+            ownerUserID: uid,
+            startSeconds: UInt64(now.addingTimeInterval(-14_400).timeIntervalSince1970),
+            name: "Claude",
+            displayName: "Claude Desktop",
+            executablePath: "/Applications/Claude.app/Contents/MacOS/Claude",
+            role: .agentHost,
+            disposition: .activeAttached,
+            matchedSignature: "host:claude",
+            redactedCommandSummary: "Claude",
+            physicalFootprintBytes: 840_000_000,
+            cpuPercent: 1.4,
+            ageSeconds: 14_400,
+            anchorHostPID: 2410,
+            anchorHostName: "Claude Desktop",
+            reason: "桌面 Agent 宿主正在运行。",
+            terminationImpact: "宿主应用进程受保护，禁止通过孤儿回收器结束。"
+        )
+        let demoActiveMCP = AgentProcessNode(
+            pid: 2688,
+            parentPID: 2410,
+            ownerUserID: uid,
+            startSeconds: UInt64(now.addingTimeInterval(-14_350).timeIntervalSince1970),
+            name: "node",
+            displayName: "@modelcontextprotocol/server-filesystem",
+            executablePath: "/opt/homebrew/bin/node",
+            role: .mcpServer,
+            disposition: .activeAttached,
+            matchedSignature: "mcp:@modelcontextprotocol",
+            packageHint: "@modelcontextprotocol/server-filesystem",
+            redactedCommandSummary: "node @modelcontextprotocol/server-filesystem ~/Projects",
+            physicalFootprintBytes: 148_000_000,
+            cpuPercent: 0.2,
+            ageSeconds: 14_350,
+            hasActiveParentPipe: true,
+            anchorHostPID: 2410,
+            anchorHostName: "Claude Desktop",
+            ancestorChain: [
+                AgentProcessAncestor(pid: 2410, name: "Claude Desktop", isKnownHost: true)
+            ],
+            reason: "已挂载到活跃宿主 Claude Desktop (PID 2410)。",
+            terminationImpact: "结束会中断宿主当前 MCP 工具调用，保持锁定。"
+        )
+        let demoManagedDaemon = AgentProcessNode(
+            pid: 1120,
+            parentPID: 1,
+            ownerUserID: uid,
+            startSeconds: UInt64(now.addingTimeInterval(-86_400).timeIntervalSince1970),
+            name: "omlx",
+            displayName: "oMLX Server",
+            executablePath: "/opt/homebrew/bin/omlx",
+            role: .agentWorker,
+            disposition: .managedService,
+            matchedSignature: "daemon:omlx",
+            redactedCommandSummary: "omlx serve --port 8080",
+            physicalFootprintBytes: 6_400_000_000,
+            cpuPercent: 0.4,
+            ageSeconds: 86_400,
+            launchAgentLabel: "com.jundot.omlx.server",
+            reason: "由用户 LaunchAgent com.jundot.omlx.server 托管。",
+            terminationImpact: "请前往本地模型中心或守护服务管理，不通过孤儿回收器结束。"
+        )
+        let demoOrphanMCP = AgentProcessNode(
+            pid: 9412,
+            parentPID: 1,
+            ownerUserID: uid,
+            startSeconds: UInt64(now.addingTimeInterval(-5_400).timeIntervalSince1970),
+            name: "node",
+            displayName: "@playwright/mcp",
+            executablePath: "/opt/homebrew/bin/node",
+            role: .mcpServer,
+            disposition: .orphanedCandidate,
+            matchedSignature: "mcp:playwright-mcp",
+            packageHint: "@playwright/mcp",
+            redactedCommandSummary: "npx @playwright/mcp --headless",
+            physicalFootprintBytes: 412_000_000,
+            cpuPercent: 0.0,
+            ageSeconds: 5_400,
+            reason: "原父进程已退出（ppid=1），无控制终端与活跃父管道，已孤立运行超过 15 分钟。",
+            terminationImpact: "发送 SIGTERM 回收残留无头浏览器 MCP 服务，不影响当前活跃宿主。"
+        )
+        agentProcessTopology = AgentProcessTopologySnapshot(
+            capturedAt: now,
+            nodes: [demoOrphanMCP, demoHost, demoActiveMCP, demoManagedDaemon],
+            hostGroups: [
+                AgentProcessTopologyGroup(
+                    id: "host:2410",
+                    title: "Claude Desktop",
+                    hostPID: 2410,
+                    hostName: "Claude Desktop",
+                    disposition: .activeAttached,
+                    nodes: [demoHost, demoActiveMCP]
+                )
+            ],
+            totalScannedProcessCount: 382,
+            launchAgentQuerySucceeded: true,
+            diagnostic: "演示数据：模拟活跃挂载、受管守护与孤儿候选三态进程。"
+        )
+
+        let demoWorktreeAttr = GitCheckoutAttribution(
+            repoName: "CleanNest",
+            branchName: "agent/0.13.0-runtime-control-plane",
+            rootPath: home.appendingPathComponent("Projects/.worktrees/CleanNest-0.13.0").path,
+            isWorktree: true,
+            worktreeName: "CleanNest-0.13.0",
+            primaryRepoPath: home.appendingPathComponent("Projects/CleanNest").path,
+            agentHint: "T3 Code"
+        )
+        let demoMainAttr = GitCheckoutAttribution(
+            repoName: "docs-site",
+            branchName: "main",
+            rootPath: home.appendingPathComponent("Projects/docs-site").path,
+            isWorktree: false
+        )
+        localPortRadar = LocalPortRadarSnapshot(
+            capturedAt: now,
+            entries: [
+                ListeningPortEntry(
+                    port: 5_173,
+                    bindAddress: "127.0.0.1",
+                    addressFamily: .ipv4,
+                    pid: 6120,
+                    processName: "node",
+                    executablePath: "/opt/homebrew/bin/node",
+                    workingDirectory: home.appendingPathComponent("Projects/.worktrees/CleanNest-0.13.0").path,
+                    gitAttribution: demoWorktreeAttr
+                ),
+                ListeningPortEntry(
+                    port: 8_080,
+                    bindAddress: "0.0.0.0",
+                    addressFamily: .ipv4,
+                    pid: 1120,
+                    processName: "omlx",
+                    executablePath: "/opt/homebrew/bin/omlx",
+                    workingDirectory: home.appendingPathComponent("Projects/docs-site").path,
+                    gitAttribution: demoMainAttr
+                ),
+                ListeningPortEntry(
+                    port: 11_434,
+                    bindAddress: "127.0.0.1",
+                    addressFamily: .ipv4,
+                    pid: 1940,
+                    processName: "ollama",
+                    executablePath: "/usr/local/bin/ollama"
+                )
+            ],
+            inspectedProcessCount: 382,
+            diagnostic: "演示数据：模拟回环开发端口、Worktree 归属与局域网暴露提醒。"
+        )
+
+        let giB: Int64 = 1_073_741_824
+        let sandbox = UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: 64 * giB,
+            wiredBytes: 6 * giB,
+            compressedBytes: 3 * giB,
+            processes: [
+                MemorySandboxProcessInput(pid: 1120, name: "omlx", applicationName: "oMLX", physicalFootprintBytes: 11 * giB),
+                MemorySandboxProcessInput(pid: 2410, name: "Claude", applicationName: "Claude", physicalFootprintBytes: 4 * giB),
+                MemorySandboxProcessInput(pid: 5100, name: "OrbStack", applicationName: "OrbStack", physicalFootprintBytes: 6 * giB),
+                MemorySandboxProcessInput(pid: 7001, name: "Xcode", applicationName: "Xcode", physicalFootprintBytes: 9 * giB)
+            ],
+            localModelPIDs: [1120],
+            agentPIDs: [2410],
+            swapUsedBytes: 1 * giB,
+            swapTotalBytes: 8 * giB,
+            pressureLevel: .normal,
+            capturedAt: now
+        )
+        unifiedMemorySandbox = sandbox
+
+        let demoIncident = IncidentSnapshot(
+            capturedAt: now.addingTimeInterval(-1_620),
+            trigger: .memoryPressureEscalation,
+            triggerSummary: "内存压力升至警告 · Swap 4.8 GiB",
+            totalPhysicalBytes: 64 * giB,
+            memoryBreakdown: IncidentMemoryBreakdown(sandbox: sandbox),
+            memoryPressureLevel: .warning,
+            swapUsedBytes: 5 * giB,
+            swapDelta5MinBytes: 4 * giB,
+            cpuTemperatureCelsius: 84.2,
+            thermalState: .fair,
+            fanRPM: 2_640,
+            topCulprits: [
+                IncidentCulpritProcess(displayName: "oMLX", pid: 1120, category: .localModelRuntime, physicalFootprintBytes: 11 * giB, cpuPercent: 18.4),
+                IncidentCulpritProcess(displayName: "Xcode", pid: 7001, category: .generalApps, physicalFootprintBytes: 9 * giB, cpuPercent: 64.2),
+                IncidentCulpritProcess(displayName: "OrbStack", pid: 5100, category: .containersAndVMs, physicalFootprintBytes: 6 * giB, cpuPercent: 11.5)
+            ],
+            activeModelNames: ["Qwen3.5-9B-4bit"],
+            orphanMCPCount: 1
+        )
+        incidentSnapshots = [demoIncident]
+        hasLoadedIncidentSnapshots = true
+        incidentFlightRecorderDiagnostic = "演示数据：显示 1 条脱敏异常黑匣子样本。"
+
+        let longevity = HardwareLongevitySnapshot(
+            capturedAt: now,
+            battery: BatteryLongevitySnapshot(
+                availability: .present,
+                cycleCount: 112,
+                designCapacityMAh: 8_693,
+                maxCapacityMAh: 8_240,
+                healthPercent: 94.8,
+                voltageMillivolts: 12_480,
+                amperageMilliamps: -980,
+                powerWatts: 12.23,
+                isExternalConnected: true,
+                isCharging: false,
+                temperatureCelsius: 30.4,
+                sourceDetail: "IOKit AppleSmartBattery（演示样本）"
+            ),
+            storage: StorageLongevitySnapshot(
+                status: .verified,
+                mediaName: "APPLE SSD AP1024Z",
+                percentageUsed: 4,
+                dataReadBytes: 48_000_000_000_000,
+                dataWrittenBytes: 31_000_000_000_000,
+                sourceDetail: "IOKit NVMe + diskutil S.M.A.R.T.（演示样本）"
+            )
+        )
+        hardwareLongevity = longevity
+        macDevDoctorReport = MacDevDoctorReport(
+            capturedAt: now,
+            hardwareLongevity: longevity,
+            architectureAudit: ArchitectureAuditSummary(
+                hostIsAppleSilicon: true,
+                scannedApplicationCount: 84,
+                scannedCLIBinaryCount: 216,
+                appleSiliconNativeCount: 242,
+                universal2Count: 56,
+                intelOnlyApps: [
+                    BinaryArchitectureFinding(
+                        name: "LegacyAudioTool",
+                        path: "/Applications/LegacyAudioTool.app",
+                        bundleIdentifier: "com.example.legacyaudiotool",
+                        source: .applicationBundle,
+                        architecture: .intelOnly
+                    )
+                ],
+                intelOnlyCLIBinaries: [],
+                runningRosettaProcesses: [],
+                cliBinaryScanTruncated: false
+            ),
+            launchAgents: [
+                LaunchAgentAuditEntry(
+                    label: "com.example.removed-updater",
+                    plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.removed-updater.plist").path,
+                    scope: .userAgent,
+                    status: .orphanedBrokenPlist,
+                    programPath: "/Applications/RemovedApp.app/Contents/MacOS/Updater",
+                    programExists: false,
+                    runAtLoad: true,
+                    keepAlive: false,
+                    detail: "目标程序与所属 App 均已不存在，仅残留用户 LaunchAgent 配置。"
+                ),
+                LaunchAgentAuditEntry(
+                    label: "com.jundot.omlx.server",
+                    plistPath: home.appendingPathComponent("Library/LaunchAgents/com.jundot.omlx.server.plist").path,
+                    scope: .userAgent,
+                    status: .healthy,
+                    programPath: "/opt/homebrew/bin/omlx",
+                    programExists: true,
+                    runAtLoad: true,
+                    keepAlive: true,
+                    detail: "目标可执行文件存在且有效。"
+                ),
+                LaunchAgentAuditEntry(
+                    label: "com.apple.example.system-agent",
+                    plistPath: "/Library/LaunchAgents/com.apple.example.system-agent.plist",
+                    scope: .systemAgent,
+                    status: .healthy,
+                    programPath: "/Library/Application Support/Example/Agent",
+                    programExists: true,
+                    runAtLoad: true,
+                    keepAlive: false,
+                    detail: "系统级 LaunchAgent（始终保持 100% 只读）。"
+                )
+            ],
+            toolchainHealth: ToolchainHealthCheck(
+                hostIsAppleSilicon: true,
+                isXcodeCLTInstalled: true,
+                xcodeCLTPath: "/Library/Developer/CommandLineTools",
+                pathEntries: ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"],
+                hasAppleSiliconPathOrderConflict: false,
+                pathOrderDetail: nil,
+                commandShadows: [
+                    PathShadowFinding(
+                        command: "python3",
+                        activePath: "/opt/homebrew/bin/python3",
+                        shadowedPaths: ["/usr/bin/python3"],
+                        isSuspiciousOrder: false,
+                        detail: "优先命中 Apple Silicon Homebrew 版本。"
+                    )
+                ],
+                brokenSymlinks: []
+            ),
+            healthScore: 91,
+            recommendations: [
+                "发现 1 个仅 Intel 架构的旧应用，可检查是否有 Apple Silicon 原生版本。",
+                "发现 1 个目标已不存在的用户 LaunchAgent，核对后可移入废纸篓并支持账本恢复。"
+            ]
+        )
+
+        latestWidgetSnapshot = CleanNestWidgetSnapshot(
+            generatedAt: now,
+            sandbox: sandbox,
+            activeLocalModelNames: ["Qwen3.5-9B-4bit"],
+            apfsAvailableBytes: diskFreeBytes,
+            reclaimableCandidateBytes: cleanupPotentialBytes,
+            orphanMCPCount: 1,
+            listeningPortCount: 3,
+            latestIncident: demoIncident
+        )
+        runtimeGuardSummary.record(portRadar: localPortRadar)
+        runtimeGuardSummary.record(processTopology: agentProcessTopology)
+        hasLoadedWidgetSnapshot = true
+        widgetSnapshotDiagnostic = "演示模式：展示合成脱敏小组件快照。"
     }
 }

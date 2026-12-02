@@ -53,6 +53,11 @@ public enum JSONValue: Codable, Equatable, Sendable {
         guard case .number(let value) = self else { return nil }
         return value
     }
+
+    public var boolValue: Bool? {
+        guard case .bool(let value) = self else { return nil }
+        return value
+    }
 }
 
 private struct MCPRequest: Decodable {
@@ -77,6 +82,11 @@ public actor ReadOnlyMCPServer {
     public static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"]
     public static let maximumMessageBytes = 1_048_576
 
+    public typealias AgentProcessTreeProvider = @Sendable () async -> AgentProcessTopologySnapshot
+    public typealias ListeningPortsProvider = @Sendable () async -> LocalPortRadarSnapshot
+    public typealias MemorySandboxProvider = @Sendable () async -> UnifiedMemorySandboxSnapshot
+    public typealias DevDoctorProvider = @Sendable () async -> MacDevDoctorReport
+
     private let metrics: MetricsStore
     private let metricsURL: URL
     private let evidenceURL: URL
@@ -84,8 +94,14 @@ public actor ReadOnlyMCPServer {
     private let activityURL: URL
     private let localModelLedgerURL: URL
     private let systemDataURL: URL
+    private let incidentSnapshotsURL: URL
+    private let widgetSnapshotURL: URL
     private let processInspector: ProcessMemoryInspector
     private let homeDirectory: URL
+    private let agentProcessTreeProvider: AgentProcessTreeProvider
+    private let listeningPortsProvider: ListeningPortsProvider
+    private let memorySandboxProvider: MemorySandboxProvider
+    private let devDoctorProvider: DevDoctorProvider
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -95,8 +111,16 @@ public actor ReadOnlyMCPServer {
         activityURL: URL = CleanNestDataPaths.activityLog(),
         localModelLedgerURL: URL = CleanNestDataPaths.localModelLedgerSnapshot(),
         systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot(),
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        incidentSnapshotsURL: URL = CleanNestDataPaths.incidentSnapshots(),
+        widgetSnapshotURL: URL = CleanNestDataPaths.widgetSnapshot(),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        agentProcessTreeProvider: AgentProcessTreeProvider? = nil,
+        listeningPortsProvider: ListeningPortsProvider? = nil,
+        memorySandboxProvider: MemorySandboxProvider? = nil,
+        devDoctorProvider: DevDoctorProvider? = nil
     ) {
+        let standardizedHome = homeDirectory.standardizedFileURL
+        let inspector = ProcessMemoryInspector()
         metrics = MetricsStore(databaseURL: metricsDatabaseURL, access: .readOnly)
         metricsURL = metricsDatabaseURL.standardizedFileURL
         self.evidenceURL = evidenceURL.standardizedFileURL
@@ -104,8 +128,26 @@ public actor ReadOnlyMCPServer {
         self.activityURL = activityURL.standardizedFileURL
         self.localModelLedgerURL = localModelLedgerURL.standardizedFileURL
         self.systemDataURL = systemDataURL.standardizedFileURL
-        processInspector = ProcessMemoryInspector()
-        self.homeDirectory = homeDirectory.standardizedFileURL
+        self.incidentSnapshotsURL = incidentSnapshotsURL.standardizedFileURL
+        self.widgetSnapshotURL = widgetSnapshotURL.standardizedFileURL
+        processInspector = inspector
+        self.homeDirectory = standardizedHome
+        self.agentProcessTreeProvider = agentProcessTreeProvider ?? {
+            await AgentProcessTopologyScanner(homeDirectory: standardizedHome.path).scan()
+        }
+        self.listeningPortsProvider = listeningPortsProvider ?? {
+            await LocalPortRadarScanner(homeDirectory: standardizedHome).scanAsync(currentUserOnly: true)
+        }
+        self.memorySandboxProvider = memorySandboxProvider ?? {
+            await Task.detached(priority: .utility) {
+                UnifiedMemorySandboxCalculator.sample(inspector: inspector)
+            }.value
+        }
+        self.devDoctorProvider = devDoctorProvider ?? {
+            await MacDevDoctorScanner(
+                configuration: MacDevDoctorScanner.Configuration(homeDirectory: standardizedHome)
+            ).scan()
+        }
     }
 
     /// Handles one newline-delimited JSON-RPC message. A nil result means the
@@ -216,14 +258,18 @@ public actor ReadOnlyMCPServer {
             return .object([
                 "server": .string("CleanNest read-only MCP"),
                 "version": .string(CleanNestVersion.current),
+                "build": .string(CleanNestVersion.build),
                 "transport": .string("stdio"),
                 "read_only": .bool(true),
+                "tool_count": .number(Double(Self.toolNames.count)),
                 "metrics_available": .bool(FileManager.default.fileExists(atPath: metricsURL.path)),
                 "disk_evidence_available": .bool(FileManager.default.fileExists(atPath: evidenceURL.path)),
                 "cleanup_preview_available": .bool(FileManager.default.fileExists(atPath: cleanupURL.path)),
                 "activity_available": .bool(FileManager.default.fileExists(atPath: activityURL.path)),
                 "local_model_ledger_available": .bool(FileManager.default.fileExists(atPath: localModelLedgerURL.path)),
-                "system_data_snapshot_available": .bool(FileManager.default.fileExists(atPath: systemDataURL.path))
+                "system_data_snapshot_available": .bool(FileManager.default.fileExists(atPath: systemDataURL.path)),
+                "incident_snapshots_available": .bool(FileManager.default.fileExists(atPath: incidentSnapshotsURL.path)),
+                "widget_snapshot_available": .bool(FileManager.default.fileExists(atPath: widgetSnapshotURL.path))
             ])
 
         case "cleannest.latest_snapshot":
@@ -408,6 +454,285 @@ public actor ReadOnlyMCPServer {
                 })
             ])
 
+        case "cleannest.agent_process_tree":
+            try rejectUnknown(arguments, allowed: ["limit", "orphans_only"])
+            let limit = try integer(arguments["limit"], default: 40, range: 1...100)
+            let orphansOnly = try boolean(arguments["orphans_only"], default: false)
+            let snapshot = await agentProcessTreeProvider()
+            let filteredNodes = orphansOnly ? snapshot.orphanedCandidates : snapshot.nodes
+            return .object([
+                "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+                "read_only": .bool(true),
+                "total_scanned_processes": .number(Double(snapshot.totalScannedProcessCount)),
+                "matched_node_count": .number(Double(snapshot.nodes.count)),
+                "active_attached_count": .number(Double(snapshot.activeAttachedNodes.count)),
+                "managed_service_count": .number(Double(snapshot.managedServiceNodes.count)),
+                "orphan_count": .number(Double(snapshot.orphanCount)),
+                "reclaimable_orphan_bytes": .number(Double(snapshot.reclaimableOrphanBytes)),
+                "launch_agent_query_succeeded": .bool(snapshot.launchAgentQuerySucceeded),
+                "diagnostic": .string(redact(snapshot.diagnostic, maximumLength: 320)),
+                "nodes": .array(filteredNodes.prefix(limit).map { node in
+                    .object([
+                        "pid": .number(Double(node.pid)),
+                        "parent_pid": .number(Double(node.parentPID)),
+                        "name": .string(redact(node.name, maximumLength: 160)),
+                        "display_name": .string(redact(node.displayName, maximumLength: 160)),
+                        "role": .string(node.role.rawValue),
+                        "disposition": .string(node.disposition.rawValue),
+                        "matched_signature": .string(redact(node.matchedSignature, maximumLength: 120)),
+                        "package_hint": node.packageHint.map { .string(redact($0, maximumLength: 160)) } ?? .null,
+                        "redacted_command_summary": .string(redact(node.redactedCommandSummary, maximumLength: 240)),
+                        "executable_path": node.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                        "physical_footprint_bytes": .number(Double(node.physicalFootprintBytes)),
+                        "resident_bytes": .number(Double(node.residentBytes)),
+                        "cpu_percent": node.cpuPercent.map(JSONValue.number) ?? .null,
+                        "age_seconds": .number(node.ageSeconds),
+                        "has_controlling_tty": .bool(node.hasControllingTTY),
+                        "is_reapable_orphan": .bool(node.isReapableOrphan),
+                        "anchor_host_pid": node.anchorHostPID.map { .number(Double($0)) } ?? .null,
+                        "anchor_host_name": node.anchorHostName.map { .string(redact($0, maximumLength: 160)) } ?? .null,
+                        "launch_agent_label": node.launchAgentLabel.map { .string(Self.sanitize($0, maximumLength: 160)) } ?? .null,
+                        "reason": .string(redact(node.reason, maximumLength: 320))
+                    ])
+                })
+            ])
+
+        case "cleannest.listening_ports":
+            try rejectUnknown(arguments, allowed: ["port", "worktrees_only", "lan_only", "limit"])
+            let portFilter: Int?
+            if let rawPort = arguments["port"] {
+                portFilter = try integer(rawPort, default: 1, range: 1...65_535)
+            } else {
+                portFilter = nil
+            }
+            let worktreesOnly = try boolean(arguments["worktrees_only"], default: false)
+            let lanOnly = try boolean(arguments["lan_only"], default: false)
+            let limit = try integer(arguments["limit"], default: 50, range: 1...100)
+            let rawSnapshot = await listeningPortsProvider()
+            let snapshot = rawSnapshot.redactedForExternalExport(homeDirectory: homeDirectory)
+            let filteredEntries = snapshot.entries.filter { entry in
+                if let portFilter, entry.port != portFilter { return false }
+                if worktreesOnly, !entry.isGitWorktree { return false }
+                if lanOnly, !entry.isExposedToLAN { return false }
+                return true
+            }
+            let filteredConflicts = snapshot.conflictGroups.filter { group in
+                if let portFilter, group.port != portFilter { return false }
+                return true
+            }
+            return .object([
+                "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+                "read_only": .bool(true),
+                "inspected_process_count": .number(Double(snapshot.inspectedProcessCount)),
+                "total_count": .number(Double(filteredEntries.count)),
+                "unique_port_count": .number(Double(Set(filteredEntries.map(\.port)).count)),
+                "lan_exposed_count": .number(Double(filteredEntries.filter(\.isExposedToLAN).count)),
+                "git_worktree_count": .number(Double(filteredEntries.filter(\.isGitWorktree).count)),
+                "conflict_count": .number(Double(filteredConflicts.count)),
+                "diagnostic": .string(redact(snapshot.diagnostic, maximumLength: 320)),
+                "entries": .array(filteredEntries.prefix(limit).map { entry in
+                    let scopeName: String
+                    switch entry.bindingScope {
+                    case .loopback: scopeName = "loopback"
+                    case .allInterfaces: scopeName = "all_interfaces"
+                    case .specificInterface: scopeName = "specific_interface"
+                    }
+                    let gitValue: JSONValue
+                    if let git = entry.gitAttribution {
+                        gitValue = .object([
+                            "repo_name": .string(Self.sanitize(git.repoName, maximumLength: 160)),
+                            "branch": git.displayBranchLabel.map { .string(Self.sanitize($0, maximumLength: 160)) } ?? .null,
+                            "is_worktree": .bool(git.isWorktree),
+                            "worktree_name": git.worktreeName.map { .string(Self.sanitize($0, maximumLength: 160)) } ?? .null,
+                            "root_path": .string(redact(git.redactedRootPath, maximumLength: 260)),
+                            "agent_hint": git.agentHint.map { .string(Self.sanitize($0, maximumLength: 80)) } ?? .null
+                        ])
+                    } else {
+                        gitValue = .null
+                    }
+                    return .object([
+                        "port": .number(Double(entry.port)),
+                        "bind_address": .string(Self.sanitize(entry.bindAddress, maximumLength: 80)),
+                        "address_family": .string(entry.addressFamily.rawValue),
+                        "binding_scope": .string(scopeName),
+                        "is_exposed_to_lan": .bool(entry.isExposedToLAN),
+                        "is_common_dev_port": .bool(entry.isCommonDevPort),
+                        "service_hint": entry.serviceHint.map { .string(Self.sanitize($0, maximumLength: 120)) } ?? .null,
+                        "loopback_url": entry.loopbackURLString.map { .string(Self.sanitize($0, maximumLength: 120)) } ?? .null,
+                        "pid": .number(Double(entry.pid)),
+                        "process_name": .string(Self.sanitize(entry.processName, maximumLength: 160)),
+                        "executable_path": entry.redactedExecutablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                        "working_directory": entry.redactedWorkingDirectory.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                        "git_attribution": gitValue
+                    ])
+                }),
+                "conflicts": .array(filteredConflicts.prefix(limit).map { group in
+                    .object([
+                        "port": .number(Double(group.port)),
+                        "process_count": .number(Double(group.processCount)),
+                        "pids": .array(group.distinctProcessIDs.map { .number(Double($0)) }),
+                        "involves_multiple_worktrees": .bool(group.involvesMultipleWorktrees),
+                        "has_mixed_exposure": .bool(group.hasMixedExposure),
+                        "summary": .string(Self.sanitize(group.summary, maximumLength: 240))
+                    ])
+                })
+            ])
+
+        case "cleannest.memory_sandbox":
+            try rejectUnknown(arguments, allowed: [])
+            let snapshot = await memorySandboxProvider()
+            return .object([
+                "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+                "read_only": .bool(true),
+                "total_physical_bytes": .number(Double(snapshot.totalPhysicalBytes)),
+                "total_used_bytes": .number(Double(snapshot.totalUsedBytes)),
+                "used_percent": .number(snapshot.usedPercent),
+                "wired_bytes": .number(Double(snapshot.wiredBytes)),
+                "compressed_bytes": .number(Double(snapshot.compressedBytes)),
+                "swap_used_bytes": .number(Double(snapshot.swapUsedBytes)),
+                "swap_total_bytes": .number(Double(snapshot.swapTotalBytes)),
+                "pressure_level": .string(snapshot.pressureLevel.rawValue),
+                "safety_reserve_bytes": .number(Double(snapshot.safetyReserveBytes)),
+                "safe_model_headroom_bytes": .number(Double(snapshot.safeModelHeadroomBytes)),
+                "headroom_if_models_unloaded_bytes": .number(Double(snapshot.headroomIfModelsUnloadedBytes)),
+                "highest_comfortable_tier": snapshot.highestComfortableTier.map { .string($0.rawValue) } ?? .null,
+                "highest_comfortable_tier_if_unloaded": snapshot.highestComfortableTierIfUnloaded.map { .string($0.rawValue) } ?? .null,
+                "buckets": .array(snapshot.buckets.map { bucket in
+                    .object([
+                        "kind": .string(bucket.kind.rawValue),
+                        "display_name": .string(bucket.kind.displayName),
+                        "bytes": .number(Double(bucket.bytes)),
+                        "share_of_total": .number(bucket.shareOfTotal),
+                        "process_count": .number(Double(bucket.processCount))
+                    ])
+                }),
+                "model_fit_assessments": .array(snapshot.modelFitAssessments.map { assessment in
+                    .object([
+                        "tier": .string(assessment.tier.rawValue),
+                        "display_name": .string(assessment.tier.displayName),
+                        "required_bytes": .number(Double(assessment.requiredBytes)),
+                        "current_verdict": .string(assessment.currentVerdict.rawValue),
+                        "verdict_if_models_unloaded": .string(assessment.verdictIfModelsUnloaded.rawValue)
+                    ])
+                })
+            ])
+
+        case "cleannest.dev_doctor":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 30, range: 1...100)
+            let report = await devDoctorProvider()
+            let battery = report.hardwareLongevity.battery
+            let storage = report.hardwareLongevity.storage
+            let arch = report.architectureAudit
+            let toolchain = report.toolchainHealth
+            return .object([
+                "captured_at": .string(Self.iso8601(report.capturedAt)),
+                "read_only": .bool(true),
+                "health_score": .number(Double(report.healthScore)),
+                "recommendations": .array(report.recommendations.prefix(limit).map {
+                    .string(redact($0, maximumLength: 280))
+                }),
+                "hardware_longevity": .object([
+                    "battery": .object([
+                        "availability": .string(battery.availability.rawValue),
+                        "cycle_count": battery.cycleCount.map { .number(Double($0)) } ?? .null,
+                        "design_capacity_mah": battery.designCapacityMAh.map { .number(Double($0)) } ?? .null,
+                        "max_capacity_mah": battery.maxCapacityMAh.map { .number(Double($0)) } ?? .null,
+                        "health_percent": battery.healthPercent.map(JSONValue.number) ?? .null,
+                        "power_watts": battery.powerWatts.map(JSONValue.number) ?? .null,
+                        "is_external_connected": battery.isExternalConnected.map(JSONValue.bool) ?? .null,
+                        "is_charging": battery.isCharging.map(JSONValue.bool) ?? .null,
+                        "temperature_celsius": battery.temperatureCelsius.map(JSONValue.number) ?? .null,
+                        "source_detail": .string(Self.sanitize(battery.sourceDetail, maximumLength: 240))
+                    ]),
+                    "storage": .object([
+                        "status": .string(storage.status.rawValue),
+                        "media_name": storage.mediaName.map { .string(Self.sanitize($0, maximumLength: 160)) } ?? .null,
+                        "percentage_used": storage.percentageUsed.map { .number(Double($0)) } ?? .null,
+                        "data_read_bytes": storage.dataReadBytes.map { .number(Double($0)) } ?? .null,
+                        "data_written_bytes": storage.dataWrittenBytes.map { .number(Double($0)) } ?? .null,
+                        "source_detail": .string(Self.sanitize(storage.sourceDetail, maximumLength: 240))
+                    ])
+                ]),
+                "architecture_audit": .object([
+                    "host_is_apple_silicon": .bool(arch.hostIsAppleSilicon),
+                    "scanned_application_count": .number(Double(arch.scannedApplicationCount)),
+                    "scanned_cli_binary_count": .number(Double(arch.scannedCLIBinaryCount)),
+                    "apple_silicon_native_count": .number(Double(arch.appleSiliconNativeCount)),
+                    "universal2_count": .number(Double(arch.universal2Count)),
+                    "intel_only_app_count": .number(Double(arch.intelOnlyApps.count)),
+                    "intel_only_cli_count": .number(Double(arch.intelOnlyCLIBinaries.count)),
+                    "running_rosetta_count": .number(Double(arch.runningRosettaProcesses.count)),
+                    "cli_binary_scan_truncated": .bool(arch.cliBinaryScanTruncated),
+                    "intel_only_apps": .array(arch.intelOnlyApps.prefix(limit).map { finding in
+                        .object([
+                            "name": .string(Self.sanitize(finding.name, maximumLength: 160)),
+                            "path": .string(redact(finding.path, maximumLength: 260)),
+                            "bundle_identifier": finding.bundleIdentifier.map { .string(Self.sanitize($0, maximumLength: 160)) } ?? .null,
+                            "architecture": .string(finding.architecture.rawValue)
+                        ])
+                    }),
+                    "intel_only_cli_binaries": .array(arch.intelOnlyCLIBinaries.prefix(limit).map { finding in
+                        .object([
+                            "name": .string(Self.sanitize(finding.name, maximumLength: 160)),
+                            "path": .string(redact(finding.path, maximumLength: 260)),
+                            "architecture": .string(finding.architecture.rawValue)
+                        ])
+                    }),
+                    "running_rosetta_processes": .array(arch.runningRosettaProcesses.prefix(limit).map { proc in
+                        .object([
+                            "pid": .number(Double(proc.pid)),
+                            "name": .string(Self.sanitize(proc.name, maximumLength: 160)),
+                            "executable_path": proc.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null
+                        ])
+                    })
+                ]),
+                "launch_agents": .object([
+                    "total_count": .number(Double(report.launchAgents.count)),
+                    "orphaned_user_count": .number(Double(report.orphanedUserLaunchAgents.count)),
+                    "orphaned_system_count": .number(Double(report.orphanedSystemLaunchAgents.count)),
+                    "invalid_count": .number(Double(report.invalidLaunchAgents.count)),
+                    "entries": .array(report.launchAgents.prefix(limit).map { entry in
+                        .object([
+                            "label": .string(Self.sanitize(entry.label, maximumLength: 180)),
+                            "plist_path": .string(redact(entry.plistPath, maximumLength: 260)),
+                            "scope": .string(entry.scope.rawValue),
+                            "status": .string(entry.status.rawValue),
+                            "program_path": entry.programPath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                            "program_exists": .bool(entry.programExists),
+                            "run_at_load": .bool(entry.runAtLoad),
+                            "keep_alive": .bool(entry.keepAlive),
+                            "signing_team_id": entry.signingTeamID.map { .string(Self.sanitize($0, maximumLength: 40)) } ?? .null,
+                            "detail": .string(redact(entry.detail, maximumLength: 260))
+                        ])
+                    })
+                ]),
+                "toolchain_health": .object([
+                    "is_xcode_clt_installed": .bool(toolchain.isXcodeCLTInstalled),
+                    "xcode_clt_path": toolchain.xcodeCLTPath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                    "has_apple_silicon_path_order_conflict": .bool(toolchain.hasAppleSiliconPathOrderConflict),
+                    "path_order_detail": toolchain.pathOrderDetail.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                    "issue_count": .number(Double(toolchain.issueCount)),
+                    "command_shadows": .array(toolchain.commandShadows.prefix(limit).map { shadow in
+                        .object([
+                            "command": .string(Self.sanitize(shadow.command, maximumLength: 80)),
+                            "active_path": .string(redact(shadow.activePath, maximumLength: 260)),
+                            "shadowed_paths": .array(shadow.shadowedPaths.map { .string(redact($0, maximumLength: 260)) }),
+                            "is_suspicious_order": .bool(shadow.isSuspiciousOrder),
+                            "detail": .string(redact(shadow.detail, maximumLength: 260))
+                        ])
+                    }),
+                    "broken_symlinks": .array(toolchain.brokenSymlinks.prefix(limit).map { broken in
+                        .object([
+                            "directory": .string(redact(broken.directory, maximumLength: 260)),
+                            "symlink_path": .string(redact(broken.symlinkPath, maximumLength: 260)),
+                            "target_path": .string(redact(broken.targetPath, maximumLength: 260)),
+                            "reason": .string(redact(broken.reason, maximumLength: 200))
+                        ])
+                    })
+                ])
+            ])
+
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
@@ -418,6 +743,17 @@ public actor ReadOnlyMCPServer {
         if let first = unknown.sorted().first {
             throw MCPDataError.invalidArgument("不支持参数 \(first)。")
         }
+    }
+
+    private func boolean(
+        _ value: JSONValue?,
+        default fallback: Bool
+    ) throws -> Bool {
+        guard let value else { return fallback }
+        guard let flag = value.boolValue else {
+            throw MCPDataError.invalidArgument("布尔参数必须是 true 或 false。")
+        }
+        return flag
     }
 
     private func integer(
@@ -610,7 +946,7 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes local read-only Mac health, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
+    private static let instructions = "CleanNest exposes 13 local read-only tools for Mac health, unified memory sandbox, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
 
     private static let toolNames: Set<String> = Set([
         "cleannest.server_status",
@@ -621,7 +957,11 @@ public actor ReadOnlyMCPServer {
         "cleannest.cleanup_preview",
         "cleannest.activity_log",
         "cleannest.local_models",
-        "cleannest.system_data_summary"
+        "cleannest.system_data_summary",
+        "cleannest.agent_process_tree",
+        "cleannest.listening_ports",
+        "cleannest.memory_sandbox",
+        "cleannest.dev_doctor"
     ])
 
     private static let tools: [JSONValue] = [
@@ -681,6 +1021,40 @@ public actor ReadOnlyMCPServer {
             title: "System data developer storage summary",
             description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts.",
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])]
+        ),
+        tool(
+            name: "cleannest.agent_process_tree",
+            title: "Agent and MCP process topology",
+            description: "Returns redacted read-only Agent host, MCP server, worker, and headless browser process topology with active-attached, managed-service, and orphaned-candidate states. Never terminates processes.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)]),
+                "orphans_only": .object(["type": .string("boolean")])
+            ]
+        ),
+        tool(
+            name: "cleannest.listening_ports",
+            title: "Local listening TCP ports and Git worktrees",
+            description: "Returns redacted read-only current-user listening TCP ports, LAN-exposure status, port conflict groups, and reverse-attributed Git repositories or worktrees.",
+            properties: [
+                "port": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(65_535)]),
+                "worktrees_only": .object(["type": .string("boolean")]),
+                "lan_only": .object(["type": .string("boolean")]),
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
+            ]
+        ),
+        tool(
+            name: "cleannest.memory_sandbox",
+            title: "Unified memory 5-bucket sandbox and model fit",
+            description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution (kernel/compressed, local models, Agent/MCP, containers/VMs, general apps) and Q4 local model fit headroom.",
+            properties: [:]
+        ),
+        tool(
+            name: "cleannest.dev_doctor",
+            title: "Mac dev environment and hardware longevity doctor",
+            description: "Returns redacted read-only battery and NVMe S.M.A.R.T. longevity, Mach-O Rosetta 2 architecture audit, LaunchAgents status, Xcode CLT, PATH order shadows, and broken symlinks.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
+            ]
         )
     ]
 
