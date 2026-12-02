@@ -6,18 +6,22 @@
 
 ## [0.13.1] - 2026-12-02
 
-> 视觉工艺与信息密度全面升级版（Visual Craft & Density Polish，对齐 `yuan-ui-design` 精密仪器台账体系）：确立「拉丝石墨精密仪器台账（Precision Instrument & Tabular Ledger）」单一视觉主轴，引入深浅双色自适应动态表面令牌与森林翠（Precision Jade）单主色层级，淘汰通用 AI 彩虹毛玻璃方块、全库圆体字（`.rounded`）与嵌套巨型卡片；重构驾驶舱 Bento、3×2 严格对齐内存沙盘与模型容量矩阵、等宽表格化进程树/端口雷达/开发机体检及 `⌘K` 命令面板，首屏有效信息密度提升超过 **2.4 倍**；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
+> 温润亚麻纸感与原生液态玻璃全面焕新版（Warm Alabaster Inset Stage & Apple Liquid Glass，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 光学规范）：确立「温润亚麻外壳 + 内嵌圆角雪花石舞台 + 陶瓷青釉焦点主卡 + 原生液态玻璃悬浮控件」单一视觉主轴，默认呈现安静通透的温润浅色模式并提供一键切换「跟随系统 / 温润浅色 / 静谧深色」；结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 校准斜向高光边缘回退（兼容 `macOS 14–15`），全量统一驾驶舱、运行控制、空间治理、体检与状态、账本与习惯、偏好设置、桌面轻卡片 HUD 及 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
+
+### Added
+
+- **外观偏好持久化与一键深浅色切换（`AppAppearancePreference`）**：新增 `跟随系统`、`温润浅色`（默认）与 `静谧深色` 三态持久化偏好，支持在侧边栏底栏单点轮换或在「设置 → 常规 → 界面外观」分段胶囊中实时切换，立即同步主窗口、模态面板与 `NSAppearance`。
+- **Apple Liquid Glass 光学控件层（`CNLiquidGlassModifier` & `CNSegmentedFilterBar`）**：在 `macOS 26+`（`#if compiler(>=6.2)`）优先启用系统原生 `.glassEffect(.regular, in:)` 与 `.buttonStyle(.glass)`，并为 `macOS 14–15` 及“降低透明度”无障碍偏好提供对齐 `0kzh/glisse` 的斜向双高光描边（`glassRimTop` / `glassRimBottom`）与柔光投影回退；严格仅用于悬浮胶囊导航、分段筛选条、底部浮动复核栏、桌面轻卡片 HUD 与 `⌘K` 面板，拒绝在主内容卡片上滥用毛玻璃叠加。
 
 ### Changed
 
-- **双色自适应设计令牌与低噪点表面系统（`DesignSystem` 2.0 & `Components`）**：以动态 `NSColor(name: nil)` 重构 `CNTheme` 深色（拉丝石墨 `#111415` / `#181C1E`）与浅色（温润雪花石纸感 `#F4F6F5` / `#FFFFFF`）表面阶梯、0.75pt 顶部高光细线边框（`hairline` / `specularHighlight`）与 CleanNest 品牌森林翠（`accent` / `accentStrong`）单主色体系；重构 `CNIconTile` 与 `StatusPill`，常规健康态收敛为微圆点中性石墨标签，仅真实告警/风险态（`.warning` / `.danger`）启用琥珀/珊瑚红高饱和提示；全仓彻底清除圆体字（`design: .rounded` 归零），统一采用紧凑负字距几何 SF Pro Semibold 与 `.monospacedDigit()` 等宽数字排版。
-- **窗口骨架、侧栏导轨、内凹分段顶栏与 `⌘K` 命令面板精修（`RootView`、`WorkspaceContainerViews`、`FeatureSearchView`）**：侧边栏新增内凹 `⌘K` 快速查找胶囊，将 5 大工作台压缩为 `33pt` 单行高密度导航并配 `2.5pt` 翠绿左侧激活竖条与紧凑引擎状态底栏；工作台二级导航升级为内凹轨道分段切换器（`WorkspaceSubTabBar`）；`⌘K` 命令面板升级为无边框搜索头、`ESC` 实体键帽徽章、`38pt` 导轨列表与单行不折行状态底栏。
-- **驾驶舱一体式指令台账与严格 `3×2` 内存/模型矩阵（`OverviewView`、`UnifiedMemorySandboxCard`）**：将首要待办与次级跟进项整合进同一细线分隔的 `priorityCommandLedger`，以单条四格可交互遥测条（`CNTelemetryRibbon`：可用空间 / 清理扫描 / 监听端口与孤儿 MCP / 内存压力）消除重复卡片；将统一内存 6 桶归因与 6 档本地模型试算（`3B`–`120B Q4`）升级为严格 `3×2` 网格（窄屏自动回退 `2×3`），彻底消除 `5+1` 孤行折行，实现 `1298×1124` 默认窗口首屏完整容纳全部核心状态与常用任务。
-- **运行控制与开发机体检全面等宽表格台账化（`RuntimeProcessTreeView`、`LocalPortRadarView`、`MacDevDoctorView`、`DesktopWidgetHUD`、`CleanNestWidgets`）**：引入 `CNTelemetryRibbon` 与 `CNSegmentedFilterBar`；进程树无孤儿时收敛为单行平静状态条，活跃宿主以 `1.5pt` 纵向导轨串联挂载链；端口雷达重构为 `48pt` 单行无缝细线表格（同尺寸窗口首屏可见监听端点由 4.5 条提升至 **11 条**，并保留右键菜单与单行操作簇）；开发机体检引入 `54pt` 环形精度计分表、电池与 NVMe S.M.A.R.T. 键值仪器参数表及高密度启动项/工具链审计行；桌面轻卡片 HUD 与 `WidgetKit` 扩展同步切换为负字距几何无衬线等宽数字。
+- **温润亚麻无断层骨架与内嵌圆角舞台（`DesignSystem`、`RootView`、`WorkspaceContainerViews`）**：移除传统 `NavigationSplitView` 硬分割线与原生标题栏（`.windowStyle(.hiddenTitleBar)`），以连续温润亚麻外壳（`#EFEEE9` / 深色暖黑曜 `#111413`）承载悬浮胶囊侧栏与 `15pt` 圆角内嵌雪花石纸感舞台（`#FCFBF8` / `#171B19`）；工作台二级导航升级为舞台顶部悬浮液态玻璃胶囊（`WorkspaceSubTabBar`）；全仓清除圆体字（`design: .rounded` 归零），统一采用紧凑负字距 SF Pro 与 `.monospacedDigit()` 等宽数字排版。
+- **驾驶舱 `7:5` 陶瓷青釉焦点主卡、雕塑感内存沙盘与开放式双栏纸面台账（`OverviewView`、`UnifiedMemorySandboxCard`）**：重构首屏为 `7:5` 比例双主卡——左侧陶瓷青釉渐变空间主卡（单行超清大数字 + 深林陶瓷色主操作按钮 `CNCeramicActionButton`），右侧雕塑感统一内存沙盘（`5` 段等比例内存归因条 + `3B–120B` 线性 6 档模型装载标尺 + 按需展开构成明细气泡）；下半屏升级为无外框开放式双栏纸面台账（`CNOpenPaperSection` / `CNOpenPaperRow`：待你过目 + 本机脉搏与快捷入口），彻底消除线框套娃感。
+- **全量 5 大工作台、偏好设置、桌面轻卡片 HUD 与 `⌘K` 面板视觉统一**：空间治理（清理空间、磁盘浏览、应用卸载、系统数据只读单）统一接入液态玻璃分段胶囊与底部悬浮液态玻璃操作栏；运行控制（孤儿进程树、端口与 Worktree 雷达、本地模型、Agent 工作区）与体检状态（新机与开发体检、系统状态、系统维护）升级为温润矿石表面与高密度等宽台账，并通过次级玻璃按钮 `.tint(nil)` 隔离彻底消除控制栏染色污染；桌面轻卡片 HUD 与 `⌘K` 命令面板同步接入液态玻璃容器与陶瓷选中导轨。
 
 ### Fixed
 
-- **深浅双模式快照巡检增强（`SnapshotCapture`）**：支持 `CLEANNEST_SNAPSHOT_LIVE=1`、`CLEANNEST_SNAPSHOT_APPEARANCE=light|dark` 与 `CLEANNEST_SNAPSHOT_PALETTE=1` 零副作用自动抓拍及模态 Sheet 安全收尾，快照运行期间自动跳过状态栏与桌面轻卡片常驻挂载，不干扰本机正在运行的已安装 CleanNest 实例。
+- **深浅双模式与实机快照巡检增强（`SnapshotCapture`）**：支持 `CLEANNEST_SNAPSHOT_LIVE=1`、`CLEANNEST_SNAPSHOT_APPEARANCE=light|dark`（默认 `light`）与 `CLEANNEST_SNAPSHOT_PALETTE=1` 零副作用自动抓拍及模态 Sheet 安全收尾，快照运行期间自动跳过状态栏与桌面轻卡片常驻挂载，不干扰本机已安装运行实例。
 
 ## [0.13.0] - 2026-12-02
 

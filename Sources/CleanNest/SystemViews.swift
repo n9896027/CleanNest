@@ -49,24 +49,30 @@ struct SystemStatusView: View {
                     title: "系统状态",
                     subtitle: "实时用量、占用进程与异常记录。"
                 ) {
-                    Button {
+                    CNCeramicActionButton(
+                        title: "刷新",
+                        symbol: "arrow.clockwise",
+                        disabled: store.isWorking
+                    ) {
                         pinnedProcessGroupOrder = []
                         pinnedProcessOrderByGroup = [:]
                         Task { await store.refreshSystemStatus() }
-                    } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(store.isWorking)
                 }
 
-                Picker("系统状态分栏", selection: $selectedSection) {
-                    ForEach(["实时监测", "内存进程", "趋势与告警", "设备信息"], id: \.self) { title in
-                        Text(CNL10n.string(title)).tag(title)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
+                CNSegmentedFilterBar(
+                    items: ["实时监测", "内存进程", "趋势与告警", "设备信息"].map { title in
+                        CNSegmentedFilterItem(
+                            id: title,
+                            title: CNL10n.string(title),
+                            badgeCount: title == "趋势与告警" && store.systemAlertEvents.contains(where: \.isActive)
+                                ? store.systemAlertEvents.filter(\.isActive).count
+                                : nil,
+                            isAlert: title == "趋势与告警" && store.systemAlertEvents.contains(where: \.isActive)
+                        )
+                    },
+                    selection: $selectedSection
+                )
 
                 if selectedSection != "趋势与告警", store.systemAlertEvents.contains(where: \.isActive) {
                     InlineBanner(title: "有持续异常", detail: "查看原因、峰值和持续时间。", kind: .warning,
@@ -634,6 +640,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 164)
             Picker("时间范围", selection: Binding(
                 get: { store.metricHistoryRange },
@@ -651,6 +658,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 260)
         }
     }
@@ -1055,6 +1063,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 152)
 
             if let count = snapshot?.processCount {

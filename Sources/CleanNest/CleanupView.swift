@@ -155,20 +155,21 @@ struct CleanupView: View {
                                 Button("推荐项") {
                                     store.selectedCleanupIDs = Set(store.cleanupCandidates.filter(\.isRecommended).map(\.id))
                                 }
+                                .cnGlassButton()
                                 .disabled(store.cleanupCandidates.isEmpty)
                                 if store.cleanupScanIsActive {
                                     Button("取消", role: .cancel) {
                                         store.cancelCleanupScan()
                                     }
-                                    .buttonStyle(.borderedProminent)
+                                    .cnGlassButton(prominent: true)
                                 } else {
-                                    Button {
+                                    CNCeramicActionButton(
+                                        title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
+                                        symbol: "arrow.clockwise",
+                                        disabled: store.isWorking
+                                    ) {
                                         Task { await store.scanCleanup() }
-                                    } label: {
-                                        Label(store.cleanupHasScanned ? "重新扫描" : "开始扫描", systemImage: "arrow.clockwise")
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(store.isWorking)
                                 }
                             }
                         }
@@ -518,6 +519,7 @@ struct CleanupView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
+                .tint(nil)
                 .frame(maxWidth: 320)
                 Spacer(minLength: 0)
             }
@@ -731,29 +733,31 @@ private struct CleanupProcessingBasketBar: View {
     let onReview: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { basketContent }
                 VStack(alignment: .leading, spacing: 10) { basketContent }
             }
             Text("本次只移入废纸篓；清空废纸篓后空间才会真正释放。")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, CNTheme.pagePadding)
+        .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .cnLiquidGlass(cornerRadius: 16, interactive: true)
+        .padding(.horizontal, CNTheme.pagePadding)
+        .padding(.bottom, 14)
     }
 
     @ViewBuilder
     private var basketContent: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(CNL10n.format("已选 %d 项", summary.selectedCount))
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 12.5, weight: .semibold))
             Text(CleanNestFormatting.bytes(summary.selectedBytes))
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 18, weight: .semibold))
+                .tracking(-0.4)
                 .monospacedMetric()
         }
         if summary.selectedCount > 0 {
@@ -765,20 +769,24 @@ private struct CleanupProcessingBasketBar: View {
         }
         Spacer(minLength: 8)
         Button("清空选择", action: onClear)
+            .cnGlassButton()
             .disabled(summary.selectedCount == 0)
-        Button("复核并移到废纸篓…", action: onReview)
-            .buttonStyle(.borderedProminent)
-            .disabled(disabled)
-            .help("只打开最终复核；不会在这一步移动文件")
+        CNCeramicActionButton(
+            title: CNL10n.string("复核并移到废纸篓…"),
+            disabled: disabled,
+            action: onReview
+        )
+        .help("只打开最终复核；不会在这一步移动文件")
     }
 
     private func basketFact(_ label: String, _ value: String, symbol: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .foregroundStyle(CNTheme.cyan)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(CNTheme.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text(CNL10n.string(label)).font(.caption2).foregroundStyle(.tertiary)
-                Text(CNL10n.string(value)).font(.caption.weight(.semibold)).lineLimit(1)
+                Text(CNL10n.string(label)).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(CNL10n.string(value)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)

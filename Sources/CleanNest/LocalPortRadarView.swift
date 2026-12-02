@@ -41,13 +41,13 @@ struct LocalPortRadarView: View {
                         if store.localPortRadarIsScanning {
                             ProgressView().controlSize(.small)
                         }
-                        Button {
+                        CNCeramicActionButton(
+                            title: "刷新端口",
+                            symbol: "arrow.clockwise",
+                            disabled: store.localPortRadarIsScanning
+                        ) {
                             Task { await store.refreshLocalPortRadar(force: true) }
-                        } label: {
-                            Label("刷新端口", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.localPortRadarIsScanning)
                     }
                 }
 
@@ -235,54 +235,30 @@ struct LocalPortRadarView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .cnLiquidGlassCapsule()
     }
 
-    /// Seamless tabular ledger container for high-density port scanning.
+    /// Open warm-paper borderless port ledger (Scheme C — zero outer wireframe cage).
     private var portLedgerContainer: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "list.bullet.rectangle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(CNL10n.string("当前监听端点"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Text(verbatim: "\(filteredEntries.count)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1.5)
-                    .background(CNTheme.surfaceSubtle, in: Capsule())
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
-
+        CNOpenPaperSection("当前监听端点") {
+            Text(verbatim: "\(filteredEntries.count)")
+                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+        } content: {
             LazyVStack(spacing: 0) {
                 ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, entry in
                     portRow(entry)
                     if index < filteredEntries.count - 1 {
                         Rectangle()
                             .fill(CNTheme.divider)
-                            .frame(height: 0.75)
-                            .padding(.leading, 94)
+                            .frame(height: 0.65)
+                            .padding(.leading, 82)
                     }
                 }
             }
         }
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
-        )
     }
 
     private func portRow(_ entry: ListeningPortEntry) -> some View {
@@ -390,7 +366,7 @@ struct LocalPortRadarView: View {
                         )
                         .font(.system(size: 11, weight: .medium))
                     }
-                    .buttonStyle(.bordered)
+                    .cnGlassButton()
                     .controlSize(.small)
                 }
 
@@ -401,7 +377,7 @@ struct LocalPortRadarView: View {
                         Image(systemName: "folder")
                             .font(.system(size: 11, weight: .medium))
                     }
-                    .buttonStyle(.bordered)
+                    .cnGlassButton()
                     .controlSize(.small)
                     .help("在 Finder 中打开所属目录或 Worktree")
                     .accessibilityLabel("Finder")
@@ -413,7 +389,7 @@ struct LocalPortRadarView: View {
                     Image(systemName: "arrow.up.right.square")
                         .font(.system(size: 11, weight: .medium))
                 }
-                .buttonStyle(.bordered)
+                .cnGlassButton()
                 .controlSize(.small)
                 .help(CNL10n.string("进程退出确认…"))
                 .accessibilityLabel(CNL10n.string("进程退出确认…"))

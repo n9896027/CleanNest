@@ -156,6 +156,7 @@ struct AgentWorkspaceView: View {
                 } label: {
                     Label("返回概览", systemImage: "chevron.left")
                 }
+                .cnGlassButton()
                 .keyboardShortcut(.cancelAction)
             } else {
                 Button {
@@ -163,6 +164,7 @@ struct AgentWorkspaceView: View {
                 } label: {
                     Label("工具账本", systemImage: "wrench.and.screwdriver")
                 }
+                .cnGlassButton()
             }
             StatusPill(
                 text: store.agentWorkspacePhase.isScanning
@@ -171,7 +173,11 @@ struct AgentWorkspaceView: View {
                 symbol: store.agentWorkspacePhase.isScanning ? "arrow.triangle.2.circlepath" : "checkmark.shield",
                 style: store.agentWorkspacePhase.isScanning ? .neutral : .success
             )
-            Button {
+            CNCeramicActionButton(
+                title: "刷新",
+                symbol: "arrow.clockwise",
+                disabled: store.agentWorkspacePhase.isScanning
+            ) {
                 Task {
                     if let provider = store.selectedAgentWorkspaceProvider {
                         await store.refreshAgentWorkspace(provider: provider)
@@ -181,10 +187,7 @@ struct AgentWorkspaceView: View {
                         await store.refreshAgentWorkspace()
                     }
                 }
-            } label: {
-                Label("刷新", systemImage: "arrow.clockwise")
             }
-            .disabled(store.agentWorkspacePhase.isScanning)
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .accessibilityHint("重新读取 Agent 文件元数据；刷新本身不会修改文件")
         }
@@ -2041,15 +2044,15 @@ private struct AgentOverviewButton: View {
                     }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
             .background(
-                providerTint(agent.provider).opacity(0.055),
+                CNTheme.surface,
                 in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
-                    .stroke(providerTint(agent.provider).opacity(0.16), lineWidth: 1)
+                    .strokeBorder(alertCount > 0 ? CNTheme.warning.opacity(0.24) : CNTheme.hairline, lineWidth: 0.65)
             )
         }
         .buttonStyle(.plain)

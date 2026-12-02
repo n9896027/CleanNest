@@ -24,6 +24,7 @@ struct CleanNestApp: App {
                     maxHeight: .infinity
                 )
                 .tint(CNTheme.accentStrong)
+                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
                 .onAppear {
                     appDelegate.connect(store: store)
                     appDelegate.onWillTerminate = { store.shutdownForTermination() }
@@ -48,7 +49,7 @@ struct CleanNestApp: App {
                     }
                 }
         }
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) { }
             CommandGroup(after: .appInfo) {

@@ -10,72 +10,68 @@ struct WorkspaceDetailContainerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
+            switch activeItem {
+            case .overview:
+                OverviewView()
+            case .runtimeProcesses:
+                RuntimeProcessTreeView()
+            case .portRadar:
+                LocalPortRadarView()
+            case .cleanup:
+                CleanupView()
+            case .applications:
+                ApplicationsView()
+            case .analyze:
+                DiskAnalyzeView()
+            case .devDoctor:
+                MacDevDoctorView()
+            case .status:
+                SystemStatusView()
+            case .maintenance:
+                MaintenanceView()
+            case .agentWorkspace:
+                AgentWorkspaceView(presentation: store.agentWorkspaceState)
+            case .models:
+                LocalModelsView()
+            case .evolution:
+                EvolutionView()
+            case .activity:
+                ActivityView()
+            case .desktopWidgets:
+                DesktopWidgetsSettingsView()
+            case .settings:
+                SettingsView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
             if activeWorkspace.subItems.count > 1 {
                 WorkspaceSubTabBar(
                     workspace: activeWorkspace,
                     activeItem: activeItem
                 )
             }
-
-            Group {
-                switch activeItem {
-                case .overview:
-                    OverviewView()
-                case .runtimeProcesses:
-                    RuntimeProcessTreeView()
-                case .portRadar:
-                    LocalPortRadarView()
-                case .cleanup:
-                    CleanupView()
-                case .applications:
-                    ApplicationsView()
-                case .analyze:
-                    DiskAnalyzeView()
-                case .devDoctor:
-                    MacDevDoctorView()
-                case .status:
-                    SystemStatusView()
-                case .maintenance:
-                    MaintenanceView()
-                case .agentWorkspace:
-                    AgentWorkspaceView(presentation: store.agentWorkspaceState)
-                case .models:
-                    LocalModelsView()
-                case .evolution:
-                    EvolutionView()
-                case .activity:
-                    ActivityView()
-                case .desktopWidgets:
-                    DesktopWidgetsSettingsView()
-                case .settings:
-                    SettingsView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
 private struct WorkspaceSubTabBar: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     let workspace: PrimaryWorkspace
     let activeItem: SidebarItem
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 3) {
                     ForEach(workspace.subItems) { item in
                         subTabButton(for: item)
                     }
                 }
-                .padding(3)
-                .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                        .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-                )
+                .padding(3.5)
+                .cnLiquidGlassCapsule()
             }
 
             Spacer(minLength: 8)
@@ -85,21 +81,25 @@ private struct WorkspaceSubTabBar: View {
                     store.requestedShowSystemDataSheet = true
                     store.selection = .analyze
                 } label: {
-                    Label("系统数据", systemImage: "internaldrive")
-                        .font(.system(size: 11.5, weight: .medium))
+                    HStack(spacing: 5) {
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Text("系统数据")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .cnLiquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
                 .help("打开系统数据占用清单（只读）")
                 .accessibilityLabel(CNL10n.string("打开系统数据占用清单"))
             }
         }
         .padding(.horizontal, CNTheme.pagePadding)
-        .padding(.vertical, 8)
-        .background(CNTheme.canvas)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
-        }
+        .padding(.top, 14)
+        .padding(.bottom, 6)
     }
 
     private func badgeText(for item: SidebarItem) -> (text: String, tint: Color)? {
@@ -124,41 +124,47 @@ private struct WorkspaceSubTabBar: View {
         let isSelected = activeItem == item
         let badge = badgeText(for: item)
         return Button {
-            store.selection = item
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                store.selection = item
+            }
         } label: {
             HStack(spacing: 5.5) {
                 Image(systemName: item.symbol)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
                 Text(item.displayName)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
                 if let badge {
                     Text(badge.text)
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(badge.tint)
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 5.5)
                         .padding(.vertical, 1)
                         .background(badge.tint.opacity(0.14), in: Capsule())
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5.5)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .fill(CNTheme.surfaceElevated)
-                        .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
+                    Capsule()
+                        .fill(CNTheme.glassActiveFill)
+                        .shadow(
+                            color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07),
+                            radius: 4,
+                            y: 1
+                        )
                 }
             }
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+                    Capsule()
+                        .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(CNL10n.format("%@ · %@", workspace.displayName, item.displayName))
@@ -186,13 +192,13 @@ struct DesktopWidgetsSettingsView: View {
                         if store.widgetSnapshotIsRefreshing {
                             ProgressView().controlSize(.small)
                         }
-                        Button {
+                        CNCeramicActionButton(
+                            title: "立即刷新快照",
+                            symbol: "arrow.clockwise",
+                            disabled: store.isWorking || store.widgetSnapshotIsRefreshing
+                        ) {
                             Task { await store.refreshWidgetSnapshotNow() }
-                        } label: {
-                            Label("立即刷新快照", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking || store.widgetSnapshotIsRefreshing)
                     }
                 }
 

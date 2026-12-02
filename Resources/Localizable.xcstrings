@@ -13832,6 +13832,29 @@
         }
       }
     },
+    "内存压力跃升或高温时自动抓拍": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-captures on memory pressure spike or thermal alert"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存压力跃升或高温时自动抓拍"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體壓力躍升或高溫時自動抓拍"
+          }
+        }
+      }
+    },
     "内存压力较高": {
       "localizations": {
         "en": {
@@ -18452,6 +18475,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用空間未知"
+          }
+        }
+      }
+    },
+    "可用空间（已使用 %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available (%@ used)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用空间（已使用 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用空間（已使用 %@）"
           }
         }
       }
@@ -28927,6 +28973,29 @@
         }
       }
     },
+    "待你过目": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Your Review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待你过目"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待你過目"
+          }
+        }
+      }
+    },
     "待保存": {
       "localizations": {
         "en": {
@@ -36806,6 +36875,29 @@
         }
       }
     },
+    "本地模型安全装载余量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe local model headroom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型安全装载余量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機模型安全裝載餘量"
+          }
+        }
+      }
+    },
     "本地模型安全装载余量：%@": {
       "localizations": {
         "en": {
@@ -37506,6 +37598,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "本機硬體與執行概況"
+          }
+        }
+      }
+    },
+    "本机脉搏与快捷入口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Pulse & Shortcuts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机脉搏与快捷入口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機脈搏與捷徑入口"
           }
         }
       }
@@ -38338,6 +38453,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看 GitHub 發布頁"
+          }
+        }
+      }
+    },
+    "查看五维内存明细与卸载试算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect 5-bucket memory breakdown and unload simulation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看五维内存明细与卸载试算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看五維記憶體明細與卸載試算"
           }
         }
       }
@@ -43990,6 +44128,52 @@
         }
       }
     },
+    "温润浅色": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm Light"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温润浅色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫潤淺色"
+          }
+        }
+      }
+    },
+    "温润纸感与深浅自适应": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm Paper & Adaptive Appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温润纸感与深浅自适应"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫潤紙感與深淺自適應"
+          }
+        }
+      }
+    },
     "源码": {
       "localizations": {
         "en": {
@@ -45906,6 +46090,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "介面會短暫重新載入"
+          }
+        }
+      }
+    },
+    "界面外观": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "界面外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介面外觀"
           }
         }
       }
@@ -49366,6 +49573,52 @@
         }
       }
     },
+    "统一内存五维归因": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-Bucket Unified Memory Breakdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一内存五维归因"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體五維歸因"
+          }
+        }
+      }
+    },
+    "统一内存沙盘": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Memory Sandbox"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一内存沙盘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體沙盤"
+          }
+        }
+      }
+    },
     "统一内存沙盘与模型容量试算": {
       "localizations": {
         "en": {
@@ -51938,6 +52191,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "跟隨建議"
+          }
+        }
+      }
+    },
+    "跟随系统": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随系统"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟隨系統"
           }
         }
       }
@@ -56582,6 +56858,29 @@
         }
       }
     },
+    "静谧深色": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calm Dark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静谧深色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜謐深色"
+          }
+        }
+      }
+    },
     "静音停转": {
       "localizations": {
         "en": {
@@ -57442,6 +57741,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "預設模型目錄暫無完整註冊的模型條目，僅偵測到下方未引用或中斷下載區塊。"
+          }
+        }
+      }
+    },
+    "默认采用温润亚麻浅色纸感与液态玻璃控件，也可随时切换为跟随 macOS 系统外观或静谧深色模式。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults to Warm Alabaster paper with Liquid Glass controls; switch anytime to follow macOS appearance or Calm Dark."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认采用温润亚麻浅色纸感与液态玻璃控件，也可随时切换为跟随 macOS 系统外观或静谧深色模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設採用溫潤亞麻淺色紙感與液態玻璃控制項，也可隨時切換為跟隨 macOS 系統外觀或靜謐深色模式。"
           }
         }
       }

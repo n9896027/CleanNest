@@ -148,8 +148,10 @@ struct FeatureSearchView: View {
                             .padding(32)
                         }
                     }
-                    .padding(8)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
                 }
+                .clipped()
                 .onChange(of: selectedIndex) { _, newValue in
                     let clamped = CommandPaletteSelection.clamped(newValue, count: results.count)
                     if results.indices.contains(clamped) {
@@ -175,11 +177,11 @@ struct FeatureSearchView: View {
                         .truncationMode(.tail)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .background(CNTheme.surfaceSubtle)
         }
-        .background(CNTheme.surface)
+        .background(CNTheme.stage)
         .frame(width: 656, height: 500)
         .onChange(of: query) { _, _ in
             selectedIndex = 0

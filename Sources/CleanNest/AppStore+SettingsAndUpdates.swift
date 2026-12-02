@@ -13,6 +13,13 @@ extension AppStore {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    func setAppearancePreference(_ preference: AppAppearancePreference) {
+        appearancePreference = preference
+        if !demoMode {
+            settings.set(preference.rawValue, forKey: "appearancePreference")
+        }
+    }
+
     func openFullDiskAccessSettings() {
         let now = Date()
         guard !waitingForFullDiskAccessReturn,

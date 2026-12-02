@@ -29,7 +29,8 @@ enum SnapshotCapture {
 
         let size = snapshotSize(environment: environment)
         let appearanceName: NSAppearance.Name =
-            environment["CLEANNEST_SNAPSHOT_APPEARANCE"]?.lowercased() == "light" ? .aqua : .darkAqua
+            environment["CLEANNEST_SNAPSHOT_APPEARANCE"]?.lowercased() == "dark" ? .darkAqua : .aqua
+        store.appearancePreference = (appearanceName == .darkAqua) ? .dark : .light
         let initialDelay = environment["CLEANNEST_SNAPSHOT_WAIT"]
             .flatMap(Double.init)
             .map { min(12.0, max(0.4, $0)) } ?? (isLive ? 2.4 : 0.8)

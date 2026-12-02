@@ -252,13 +252,13 @@ struct MacDevDoctorView: View {
                         if store.macDevDoctorIsScanning {
                             ProgressView().controlSize(.small)
                         }
-                        Button {
+                        CNCeramicActionButton(
+                            title: "重新体检",
+                            symbol: "arrow.clockwise",
+                            disabled: store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents
+                        ) {
                             Task { await store.refreshMacDevDoctor(force: true) }
-                        } label: {
-                            Label("重新体检", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents)
                     }
                 }
 

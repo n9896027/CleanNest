@@ -469,34 +469,11 @@ private struct DesktopWidgetHUDCardView: View {
         }
         .padding(14)
         .frame(width: kind.panelSize.width, height: kind.panelSize.height, alignment: .topLeading)
-        .background {
-            ZStack {
-                if reduceTransparency {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color(nsColor: .windowBackgroundColor))
-                } else {
-                    CNVisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color(nsColor: .windowBackgroundColor).opacity(colorScheme == .dark ? 0.34 : 0.28))
-                }
-                LinearGradient(
-                    colors: [
-                        kind.tint.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                        Color.clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-        }
+        .cnLiquidGlass(cornerRadius: 18, interactive: true)
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    isHovering
-                        ? kind.tint.opacity(0.45)
-                        : Color.white.opacity(colorScheme == .dark ? 0.16 : 0.32),
+                .strokeBorder(
+                    isHovering ? kind.tint.opacity(0.38) : Color.clear,
                     lineWidth: 0.85
                 )
         )

@@ -59,13 +59,13 @@ struct RuntimeProcessTreeView: View {
                             if store.agentProcessTopologyIsScanning {
                                 ProgressView().controlSize(.small)
                             }
-                            Button {
+                            CNCeramicActionButton(
+                                title: "重新扫描",
+                                symbol: "arrow.clockwise",
+                                disabled: store.agentProcessTopologyIsScanning || store.orphanProcessReapIsRunning
+                            ) {
                                 Task { await store.refreshAgentProcessTopology(force: true) }
-                            } label: {
-                                Label("重新扫描", systemImage: "arrow.clockwise")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(store.agentProcessTopologyIsScanning || store.orphanProcessReapIsRunning)
                         }
                     }
 
@@ -362,24 +362,21 @@ struct RuntimeProcessTreeView: View {
     }
 
     private var activeAttachedSection: some View {
-        SurfaceCard(
-            title: "活跃挂载（锁定保护）",
-            symbol: "link",
-            tint: CNTheme.accent
-        ) {
+        CNOpenPaperSection("活跃挂载（锁定保护）") {
             if activeGroups.isEmpty && ungroupedActiveNodes.isEmpty {
                 Text("当前未检测到活跃挂载的 Agent 宿主或子进程。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(activeGroups.enumerated()), id: \.element.id) { index, group in
                         hostGroupLedgerRow(group)
+                            .padding(.vertical, 12)
                         if index < activeGroups.count - 1 || !ungroupedActiveNodes.isEmpty {
                             Rectangle()
                                 .fill(CNTheme.divider)
-                                .frame(height: 0.75)
-                                .padding(.vertical, 10)
+                                .frame(height: 0.7)
                         }
                     }
 
@@ -389,6 +386,7 @@ struct RuntimeProcessTreeView: View {
                                 attachedNodeRow(node)
                             }
                         }
+                        .padding(.vertical, 10)
                     }
                 }
             }
@@ -488,15 +486,12 @@ struct RuntimeProcessTreeView: View {
     }
 
     private var managedServicesSection: some View {
-        SurfaceCard(
-            title: "受管守护（只读）",
-            symbol: "gearshape.2",
-            tint: CNTheme.accent
-        ) {
+        CNOpenPaperSection("受管守护（只读）") {
             if managedNodes.isEmpty {
                 Text("当前未检测到由 LaunchAgent 托管的 AI / MCP 守护进程。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(managedNodes.enumerated()), id: \.element.id) { index, node in
@@ -527,14 +522,16 @@ struct RuntimeProcessTreeView: View {
                                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             HStack(spacing: 6) {
                                 Button("本地模型") { store.selection = .models }
+                                    .cnGlassButton()
                                     .controlSize(.small)
                                 Button("启动项审计") { store.selection = .devDoctor }
+                                    .cnGlassButton()
                                     .controlSize(.small)
                             }
                         }
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 11)
                         if index < managedNodes.count - 1 {
-                            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                            Rectangle().fill(CNTheme.divider).frame(height: 0.7)
                         }
                     }
                 }
@@ -560,16 +557,15 @@ struct RuntimeProcessTreeView: View {
             Button("回收选中孤儿进程…") {
                 showingReapConfirmation = true
             }
-            .buttonStyle(.borderedProminent)
+            .cnGlassButton(prominent: true)
             .tint(CNTheme.warning)
             .disabled(selectedNodes.isEmpty || store.orphanProcessReapIsRunning)
         }
-        .padding(.horizontal, CNTheme.pagePadding)
-        .padding(.vertical, 11)
-        .background(CNTheme.surfaceElevated)
-        .overlay(alignment: .top) {
-            Rectangle().fill(CNTheme.hairline).frame(height: 0.75)
-        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .cnLiquidGlass(cornerRadius: 16, interactive: true)
+        .padding(.horizontal, 26)
+        .padding(.bottom, 14)
     }
 }
 
