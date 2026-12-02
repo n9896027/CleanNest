@@ -89,8 +89,9 @@ struct OverviewView: View {
                     .font(.system(size: 24, weight: .semibold))
                     .tracking(-0.5)
 
-                if !HostHardwareIdentity.summary.isEmpty {
-                    Text(verbatim: HostHardwareIdentity.summary)
+                let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
+                if !hardwareLabel.isEmpty {
+                    Text(verbatim: hardwareLabel)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

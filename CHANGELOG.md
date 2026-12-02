@@ -4,9 +4,9 @@
 
 ## [Unreleased]
 
-## [0.13.1] - 2026-12-02
+## [0.13.2] - 2026-12-02
 
-> 钛银光学与深空黑钛棱镜全面焕新版（Titanium Optical & Space Black Obsidian Prism，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 液态玻璃规范）：彻底告别旧版草本绿与泛黄纸底，确立「阳极氧化亮银电光钴蓝（默认浅色）+ 深空黑钛冰川青棱镜（暗色）」双态精密硬件美学；升级 `BrandMark` 与全套 `AppIcon.icns` 为精密光学遥测环徽标，新增 44 刻线 APFS 光栅游标尺、实时硬件遥测胶囊与垂直刻度模型容量标尺，结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 斜向高光回退，全量统一 5 大工作台、设置、桌面轻卡片 HUD 与 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
+> 钛银光学与深空黑钛棱镜全面焕新版（Titanium Optical & Space Black Obsidian Prism，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 液态玻璃规范）：彻底告别旧版草本绿与泛黄纸底，确立「阳极氧化亮银电光钴蓝（默认浅色）+ 深空黑钛冰川青棱镜（暗色）」双态精密硬件美学；升级 `BrandMark` 与全套 `AppIcon.icns` 为精密光学遥测环徽标，新增 44 刻线 APFS 光栅游标尺、实时硬件遥测胶囊与垂直刻度模型容量标尺，结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 斜向高光回退，全量统一 5 大工作台、设置、全域自由拖拽磁吸桌面轻卡片 HUD 与 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.2（Build 62）。
 
 ### Added
 

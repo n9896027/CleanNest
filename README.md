@@ -1,272 +1,174 @@
 <div align="center">
 
+<img src="docs/images/readme/app-icon.png" width="88" height="88" alt="CleanNest Icon">
+
 # CleanNest
 
-**面向 AI 开发工作流的本机 Mac 管理与安全清理。**
+**面向 AI 开发工作流的 macOS 本机运行控制面与安全空间治理。**
 
-把 Agent 工作区、本地模型服务、系统异常与磁盘占用放进同一份本机证据链。先看见、再解释、最后由你决定；文件默认移入废纸篓，AI 永远不能替你执行删除。
+把孤儿 MCP 进程树、监听端口与 Git Worktree、Apple Silicon 统一内存与本地模型、硬件寿命体检和可恢复空间清理放进同一条本机证据链。先看见、再核实、最后由你决定；文件默认移入废纸篓，AI 与命令行永远不能替你执行删除。
 
 **简体中文** · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)
 
 [![CI](https://github.com/n9896027/CleanNest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml)
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
-![Swift 5.9+](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)
-[![MIT License](https://img.shields.io/badge/License-MIT-2F81F7.svg)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-0F172A?logo=apple)
+![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
+[![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[文档](#文档导航) · [查看发布页](https://github.com/n9896027/CleanNest/releases) · [报告问题](https://github.com/n9896027/CleanNest/issues) · [安全报告](SECURITY.md)
+[官方网站 cleannest.si](https://cleannest.si/) · [下载正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
 
 </div>
-
-![CleanNest 总览：以当前任务、只读状态和安全入口组织本机管理](docs/images/readme/overview.png)
-
-<p align="center"><sub>演示数据 · 本地真实 App 界面 · 截图不包含用户文件、真实进程或模型信息</sub></p>
-
-CleanNest 不是把传统清理器套上 AI 文案。它面向同时使用 Codex、Claude、Pi Agent、本地模型和开发工具的 Mac：区分谁在占空间、什么仍在运行、为什么会自动重启、哪些指标已经异常，以及哪些内容可以恢复地处理。
-
-| Agent 工作区 | 本地模型运行中心 | 状态与告警 | 安全清理 |
-| --- | --- | --- | --- |
-| 占用、变化、活跃保护、异常线索 | 平台、短 ID、监听、客户端、launchd 守护 | CPU、内存、网络、GPU、温度、风扇、电池 | 预览、身份复核、废纸篓与恢复记录 |
-
-> [!IMPORTANT]
-> 本机已具备 Developer ID 签名、Apple 公证、票据装订的 Universal 2 PKG 构建能力。是否已有公开下载以 [Releases](https://github.com/n9896027/CleanNest/releases) 为准；CI 的 ad-hoc 产物仍只用于验证，不能冒充正式安装包。
-
-## 0.12.5：代码架构拆分与运行期性能优化
-
-**0.12.5（Build 55）** 在完全保持 0.12.4 功能、界面交互、多语言文案与安全信任边界不变的前提下，完成状态层模块化拆分（将 6570 行 `AppStore` 按职责拆分为模型、核心状态与 10 个领域扩展文件），并系统消除采样 Mach 端口累积、进程全量路径解析、活跃文件复核 $O(N \times M)$ 扫描与 SwiftUI 2 秒整页无变化重绘。全量 322 项测试、三语言严格审查与内置自检通过，详见 [0.12.5 验证记录](docs/VERIFICATION-0.12.5.md)。
-
-### 0.12.4 基础：本机桌面 Agent 全量盘点
-
-**0.12.4（Build 54）** 按实际功能盘点本机 23 个 App：ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、小云雀共 12 个独立 AI／Agent 客户端通过样本签名识别，可进入既有卸载预览；Hermes Studio、Pi Agent、WorkBuddy 3 个独立客户端因签名完整性或 Apple 分发信任不足，单独显示原因且只读。
-
-每个安装副本必须同时满足精确 Bundle ID、Signing ID、允许的 Team ID 和 `anchor apple generic` 信任要求，自签名证书中的 Team ID 不能冒充官方客户端。卸载预览保留 Application Support、HTTPStorages、WebKit、偏好、窗口状态、项目与凭据，只处理精确登记的可再生缓存和日志；在线规则不能新增删除路径。
-
-KimiCU 是 Kimi 附带的自动化组件，CC Switch 是 API／提供商配置切换工具，都不是独立 Agent。它们与 MiniMax Hub 2、WorkDaddy、Claude Code URL Handler、Hermes 辅助 shell、Ollama、YuanHub 共 8 个相关软件单列且只读；YuanHub 的主体是内容运营工作台，Ollama 继续由“本地模型”管理。完整 23 项分类、标识、签名证据与边界见[本机桌面 Agent 盘点](docs/AGENT_DESKTOP_INVENTORY.md)。样本识别和隔离目录测试不等于第三方 App 真实卸载验收，本轮没有卸载任何客户端。
-
-### 0.12.3 基础：识别桌面 Agent，升级不再依赖开发工具
-
-**0.12.3（Build 53）** 在 Agent 工作区增加独立的桌面客户端清单。通过精确 Bundle ID、有效代码签名和允许的 Team ID 识别安装副本，显示真实图标、版本、Build 和路径；同一产品的不同副本分别管理。官方 Grok Bot 1.2.3 样本（`com.anysphere.sand`／`DCNK4UB866`）已通过生产签名识别测试。Meta Muse 尚未取得可核验的官方 Mac 样本，本版不宣称支持，也不猜测其标识或目录。
-
-选择“卸载 Agent…”后，复用应用卸载的预览、执行前身份复核、六阶段处理、部分失败重试和废纸篓恢复流程。Grok Bot 的应用数据目录保持只读；云端账户、机器人、浏览器记录、共享容器和归属不明内容不在处理范围内。在线识别规则只能扩展识别和只读证据，不能远程增加删除路径。
-
-更新客户端现在使用 macOS 自带的 `pkgutil` 与 `spctl`，不再调用 `xcrun`；核对 SHA-256、Developer ID Installer 与 Gatekeeper 系统评估。发布机继续执行 Apple 公证与票据装订。已验证下载可持久复用，查询失败、窗口重开或打开安装器失败不会无故丢弃；限流时显示允许重试的时间。详见 [0.12.3 验证记录](docs/VERIFICATION-0.12.3.md)。
-
-0.12.1 的候选优先清理页和 0.12.2 的用户确认更新均已保留。自动化测试与签名构建不等同于 Intel 真机、macOS 14 干净首装或真实 Grok 卸载，未完成的场景在验证记录中逐项披露。
-
-### 0.12.0 基础：清理证据、复核与恢复
-
-0.12.0（Build 50）引入执行前活跃文件复核、被拦截项逐路径复核、持久化执行账本与单项恢复；APFS、稀疏文件、模型配置引用和应用容器分别展示证据，不把未知或逻辑大小当成可释放空间。详见 [0.12.0 路线图](docs/ROADMAP-0.12.md)与[验证记录](docs/VERIFICATION-0.12.0.md)。
-
-### 0.10.1：补齐 MLX Serve 监控
-
-用 **⌘K 查找功能**，或在侧栏按“空间 / 智能工具 / 系统”进入。磁盘浏览和系统状态改为按任务切换；清理、Agent、模型、活动和设置把辅助说明收进可展开详情。卸载页在窄窗口中使用列表 → 详情的路径。风险与失败提示仍直接显示，原有扫描、预览、确认、恢复和启停能力全部保留。
-
-0.10.1 补齐 `mlx-serve` 的进程、11234 端口、OpenAI 兼容 API 与 launchd 守护发现；原有本机模型服务监控和控制边界保持不变。参见 [0.10.1 验证记录](docs/VERIFICATION-0.10.1.md)。
-
-### 延续 0.9.0：系统数据占用清单
-
-在 **磁盘浏览 → 查看占用清单** 中，按需测量 25 个常见位置，看懂“谁留下的、是什么、处理后会怎样”。支持搜索、用途筛选、扫描缺口、两次完整测量的变化，以及进入现有复核 / 管理页面。模型、备份和虚拟机不会因为体积大就被标为垃圾。
-
-这是本机独立实现的只读清单，不是 macOS 私有“系统数据”分类的精确复刻，也不承诺扫描合计就是可释放量。每处最多 10 万项，未授权路径会跳过；系统快照、系统级运行时和自定义目录尚不包含。参见 [0.9.0 验证与边界](docs/VERIFICATION-0.9.0.md)。当前未发布 0.9.0 安装包。
-
-## 不只是清理器
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/agent-workspace.png" alt="Agent 工作区演示界面：占用、活跃保护与异常线索">
-      <br><strong>Agent 工作区</strong><br>
-      <sub>为 Codex、Claude、Pi Agent、Kimi、WorkBuddy、Hermes、OpenClaw、Trae 与 MiniMax Hub 建立有界账本。概览不读取逐文件明细；进入单个 Agent 后才按需构建证据。</sub>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 0.13.2 驾驶舱（冷冽钛银 · 电光钴蓝默认浅色模式）">
+      <p align="center"><sub><strong>冷冽钛银 · 电光钴蓝（默认浅色）</strong> · 44 格 APFS 游标光栅尺与硬件遥测顶栏</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/local-model-runtime.png" alt="本地模型运行中心演示界面：服务、模型短 ID、客户端与守护拓扑">
-      <br><strong>本地模型运行中心</strong><br>
-      <sub>识别 oMLX、MLX-LM、MLX Serve、Ollama、LM Studio 与 llama.cpp/OpenAI-compatible 服务，解释端口、模型短 ID、TCP 客户端和自动拉起来源。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/readme/system-alerts.png" alt="系统状态演示界面：温度与风扇告警高亮及告警时间线">
-      <br><strong>本机状态与告警</strong><br>
-      <sub>统一阈值驱动菜单栏、状态页和告警时间线；异常同时使用文字、图标和颜色，不把普通高负载直接判成故障。</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/images/readme/cleanup-review.png" alt="清理空间演示界面：扫描证据、分类、处理篮与恢复信息">
-      <br><strong>证据化安全清理</strong><br>
-      <sub>把可重建缓存、安装包、截图、个人媒体与完整 SHA-256 重复副本分开；个人文件默认不勾选，执行前重新核验身份。</sub>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.13.2 驾驶舱（深空黑钛 · 冰川青深色模式）">
+      <p align="center"><sub><strong>深空黑钛 · 冰川青（深色棱镜）</strong> · 原生 Liquid Glass 与零装饰高对比度排版</sub></p>
     </td>
   </tr>
 </table>
 
-> 上述图片来自 `CLEANNEST_DEMO=1` 的本地运行界面，证明当前 UI 结构与状态表达；其中数值、文件、进程与模型均为合成演示数据，不是用户实测结果。
+<p align="center"><sub>演示数据（<code>CLEANNEST_DEMO=1</code>） · 本机真实运行界面 · 不包含用户文件、真实进程或私有模型信息</sub></p>
 
-## 从问题到可复核结果
+CleanNest 不是套上 AI 文案的传统清理器。它专为同时运行 Claude Code、Codex、Cursor、多分支 Git Worktree、oMLX / Ollama 本地模型与各类开发工具的 Mac 设计：看清谁在占空间、哪个孤儿 MCP 仍在吃内存、端口绑在哪个 Worktree、统一内存还能塞下多大模型、硬件健康是否退化，以及哪些内容可以安全移入废纸篓并随时恢复。
 
-| 你遇到的问题 | CleanNest 的处理方式 |
+| 驾驶舱与桌面 HUD | AI 运行控制面 | 统一内存与本地模型 | 证据化空间治理 | 开发体检与自动化 |
+| --- | --- | --- | --- | --- |
+| 44 格 APFS 游标尺、实时遥测、自由拖拽磁吸悬浮窗 | 孤儿 MCP 进程树清理、Darwin 端口与 Worktree 雷达 | 5 路统一内存沙箱、`3B–120B` 游标标尺、跨库权重去重 | XPC 隔离扫描、活跃保护、SHA-256 去重、废纸篓账本 | IOKit 电池/NVMe 寿命、黑匣子快照、只读 CLI 与 13 工具 MCP |
+
+> [!IMPORTANT]
+> 官方安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据（Universal 2：`arm64 + x86_64`），请认准 [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest) 或 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化验证，不属于用户安装包。
+
+## 0.13.2（Build 62）：冷冽钛银 · 深空黑钛双模光学升级与磁吸桌面 HUD
+
+**0.13.2（Build 62）** 在 **0.13.0 AI 运行控制面** 基础上完成全界面光学精修与桌面悬浮窗交互升级，495 项自动化测试、三语 3,621 键严格源码审计与内置自检全部通过（详见 [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md) 与 [0.13.0 验证记录](docs/VERIFICATION-0.13.0.md)）：
+
+- **双模精密仪器视觉与全新光学圆环标识**：彻底移除旧版绿色叶片视觉，启用「冷冽钛银 · 电光钴蓝」默认浅色（`#E5EBF3` 画布、`#F9FBFF` 卡片、`#0F172A` 钛黑主操作、`#2563EB` 电光钴蓝）与「深空黑钛 · 冰川青」深色模式（`#090C13` 黑曜石基底、`#38BDF8` 冰川青光束），配套重绘多层折射光学圆环 `AppIcon` 与侧栏徽标。
+- **macOS 原生 Liquid Glass 与 44 格游标刻度体系**：在 `macOS 26+` 启用原生 `.glassEffect` 与 `.buttonStyle(.glass)`（次级操作去色偏校准），在 `macOS 14–15` 无缝回退 `0kzh/glisse` 高斯折射玻璃；驾驶舱新增 **44 格 APFS 容量游标光栅尺** 与硬件遥测顶栏，本地模型页升级 **`3B–120B` 纵向游标模型适配标尺**。
+- **桌面小组件任意拖拽与兄弟边缘磁吸**：修复 `NSHostingView` 菜单与交互玻璃拦截窗口背景拖拽的问题。现在未锁定时无需先激活窗口即可一键直拖，支持 **7pt 兄弟小组件边缘与顶底对齐磁吸**（拖拽时按住 `⌥ Option` 临时关闭磁吸）及跨多显示器自由移动。
+- **延续 0.13.0 核心运行控制面**：五大任务工作区、孤儿 MCP / 子进程温和回收器、零子进程 Darwin 套接字端口与 Git Worktree 雷达、Apple Silicon 5 路统一内存预算沙箱、`IOKit` 电池与 NVMe S.M.A.R.T. 新机开发体检、`< 8 KB` 异常事故黑匣子、只读 `cleannest` CLI 以及扩展至 **13 个工具的只读 MCP 3.0**。
+
+## 六大核心能力与真实界面
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/runtime-ports.png" alt="端口与 Git Worktree 雷达（深空黑钛模式）">
+      <br><strong>1. 零子进程端口与 Git Worktree 雷达</strong><br>
+      <sub>直接通过 Darwin <code>proc_pidinfo</code> 枚举监听套接字，把 <code>3000 / 5173 / 8080 / 11434</code> 等端口反向映射到具体进程、工作目录与 Git Worktree 分支，并醒目标记 <code>0.0.0.0</code> 局域网暴露风险。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/local-model-runtime.png" alt="Apple Silicon 统一内存沙箱与本地模型拓扑（深空黑钛模式）">
+      <br><strong>2. 5 路统一内存沙箱与本地模型运行中心</strong><br>
+      <sub>实时拆解 Wired / Active / Compressed / 模型常驻 / 空闲五路统一内存，用纵向游标尺评估 <code>3B–120B</code> 量化模型余量；串联 oMLX、MLX-LM、Ollama、LM Studio 守护拓扑，并跨仓识别硬链接与 APFS 克隆共享层。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/agent-workspace.png" alt="Agent 工作区与本机桌面客户端盘点（冷冽钛银模式）">
+      <br><strong>3. Agent 工作区与孤儿进程治理</strong><br>
+      <sub>为 Claude、Codex、Cursor、Pi Agent、Kimi、Trae 等建立有界占用账本与 23 款桌面软件签名盘点；精准识别失去宿主父进程且静置的孤儿 MCP / Node / Python 树，复核 PID 与启动时间后温和发送 <code>SIGTERM</code>。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/system-alerts.png" alt="新机与开发体检：IOKit 电池与 NVMe S.M.A.R.T. 寿命（冷冽钛银模式）">
+      <br><strong>4. 新机开发体检、实时遥测与事故黑匣子</strong><br>
+      <sub>零子进程筛查 Rosetta 2 仅 Intel 应用、失效用户 <code>LaunchAgents</code> 与 <code>PATH</code> 遮蔽；直读 <code>IOKit</code> 电池健康/功率与 NVMe S.M.A.R.T. 磨损寿命；高温或内存高压自动定格 <code>&lt; 8 KB</code> 脱敏黑匣子快照。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/cleanup-review.png" alt="证据化安全清理与钛黑复核底栏（冷冽钛银模式）">
+      <br><strong>5. 证据优先空间治理与废纸篓恢复账本</strong><br>
+      <sub>独立签名 XPC 服务隔离扫描，执行前二进制索引复核活跃占用，完整 SHA-256 校验重复文件；个人文件永不默认勾选，所有清理走 macOS 废纸篓并写入可单项恢复的执行账本。</sub>
+    </td>
+    <td width="50%">
+      <br><strong>6. 自由拖拽桌面 HUD · 只读 CLI · 13 工具 MCP 3.0</strong><br><br>
+      <sub>• <strong>双轨小组件</strong>：内置任意拖拽、7pt 边缘磁吸、跨屏自适应的 Liquid Glass 桌面悬浮窗，以及原生 macOS <code>WidgetKit</code> 小组件。<br>• <strong>只读 CLI（<code>cleannest</code>）</strong>：支持 <code>status</code>、<code>ports</code>、<code>orphans</code>、<code>doctor</code>、<code>scan --dry-run --json</code>，零删除代码路径。<br>• <strong>只读 MCP 3.0（<code>CleanNestMCP</code>）</strong>：通过本地 stdio 向 Claude Desktop / Cursor / Codex 暴露 13 个有界脱敏诊断工具，零网络监听。</sub>
+    </td>
+  </tr>
+</table>
+
+## 从高频痛点到可复核证据
+
+| 你在 Mac 上遇到的真实问题 | CleanNest 的确定性解法 |
 | --- | --- |
-| 多个编程 Agent 越用越大，却不知道谁在增长 | 按 Agent 展示占用、相对变化、活跃文件保护和异常线索；逐文件证据只在进入单体详情后生成 |
-| 本地模型关掉又自动启动，不清楚是谁拉起 | 把进程、监听端口、模型 API、实连客户端和 launchd 守护组成证据拓扑，再按控制权限分级处理 |
-| 温度或风扇进入异常，但普通百分比看不出来 | 菜单栏、状态页和最多 200 条本机时间线共用阈值，以警告/严重状态解释峰值、持续时间与恢复 |
-| 磁盘空间突然不足，却不知道是什么占满了 | 用目录、所属软件、功能类型三种视角对账，并把 APFS 容量、已归类文件和清理候选分开 |
-| 缓存、下载文件和真实个人数据混在一起 | 区分可重建缓存、需复核项目与应保留内容 |
-| 卸载 App 后担心残留 | 只预览与 Bundle ID 精确匹配的相关文件 |
-| 不想把文件清单发到云端 | 确定性扫描无需 AI；可选模型只连接显式的 `127.0.0.1` 回环端点并接收受限元数据 |
+| 关掉 IDE 后风扇还在转，几十个孤儿 MCP 子进程暗自驻留 | 重建完整父子进程拓扑，剔除活跃终端与 `launchd` 守护，核验 `(PID, 启动时间)` 后仅温和发送 `SIGTERM` |
+| `localhost:3000` / `8080` 冲突，分不清是哪个 Git Worktree 占着 | 零子进程读取内核套接字与 `PROC_PIDVNODEPATHINFO`，直接显示仓库名、Worktree 分支与局域网暴露状态 |
+| 想跑 `32B` / `70B` 本地模型，不确定当前内存会不会直接触发 Swap 卡死 | 实时计算 Apple Silicon 5 路统一内存预算，在 `3B–120B` 纵向游标标尺上标出可流畅加载、紧平衡与超限档位 |
+| 多个编程 Agent 和模型目录越来越大，不敢用传统清理器乱删 | 区分可重建缓存、硬链接共享权重、活跃占用与个人数据；工作区会话、凭据、记忆库硬编码只读保护 |
+| 本地模型关掉后立刻复活，不知道被谁重新拉起 | 把进程、监听端口、实连 TCP 客户端与 `launchd` `KeepAlive` 守护合成证据链，按四级归属提供可恢复停用 |
+| 磁盘空间口径对不上 Finder，担心删完也没腾出空间 | 44 格 APFS 游标光栅尺分开展示物理总容量、已归类文件、稀疏文件与真实可释放候选，执行后写持久化账本 |
+| 想让终端脚本或 AI 助手自查本机健康，但绝不能给删除权限 | 内置只读 `cleannest --json` CLI 与 13 工具只读 stdio `CleanNestMCP`，架构级物理隔离任何写入动作 |
 
-## 核心能力
+## 下载与安装
 
-- **清理空间**：扫描开发缓存、日志、安装包等候选项，逐项选择后移入 macOS 废纸篓。
-- **桌面与挂载安装介质**：桌面和下载目录中的 DMG、PKG、XIP、ISO 及安装器 ZIP 会进入人工复核；已挂载的安装镜像单独显示来源与安全推出入口，`/Volumes` 内容绝不会进入删除清单。
-- **下载、截图、媒体与重复文件**：`ScreenShot`、`Screenshot`、`Screen Shot`、`ScreenCapture`、`截屏` 和 `截图` 等常见截图命名会直接进入独立分组，可一键全选/取消全选；其他媒体按体积、时间与类型筛选，重复内容用完整 SHA-256 确认。个人文件永不自动勾选，执行前还会复核文件身份与计划保留的副本。
-- **独立扫描隔离**：清理、磁盘体积与证据构建由内嵌、独立签名的 XPC 服务执行。取消、服务中断或崩溃不会拖垮主界面，且不用半成品覆盖上一次完整结果。
-- **Agent 工作区**：为 Codex、Claude、Pi Agent、Kimi、WorkBuddy、Hermes、OpenClaw、Trae、MiniMax Hub 与小云雀建立有界占用账本，只登记有可靠证据的目录。首页只显示总量、变化、活跃保护与异常，进入单个 Agent 后才懒加载类别和逐文件证据。已安装 Agent 使用本机 App Bundle 的真实图标，模型实连只接受已建立 TCP 连接。0.12.4 的桌面产品清单单独管理可信安装副本并解释只读候选；工作区的备份优先处置仍硬限制为 Codex/Claude 的静置缓存、临时文件和日志，并先创建、校验本机 ZIP。其他 Agent 工作区数据、会话、索引、记忆、凭据和运行时只读，桌面产品卸载范围以各产品独立白名单为准。
-- **开发工具原生账本**：使用 Git `worktree prune --dry-run`、Docker `system df`、Hugging Face `cache prune --dry-run`、npm 缓存配置和 pip `cache info`。只有 Git 与 Hugging Face 在重新 dry-run 后开放确认执行；没有官方预演的 Docker、npm 与 pip 广域清理保持禁用。
-- **增量磁盘浏览**：持续显示部分结果；15 分钟内只复用元数据签名未变化的项目，并明确展示缓存命中、实扫数量和深度刷新入口。
-- **清理决策中心**：Treemap 与面包屑之外，还逐项解释用途、变大原因、处理影响、可恢复性、证据强度和安全下一步；你可以手动标记待复核、保留或稍后处理，且不能覆盖安全边界。
-- **菜单栏实时监测**：完全由内置原生引擎采样，可以 1/2/5/10 秒在本机读取 CPU、内存、网络、磁盘、GPU、温度、风扇和电池；默认以 State 式双层短标签紧凑显示，也可切换展开文字/曲线、调整顺序或单独隐藏。异常时以橙/红色和 `!` / `!!` 同步标记，并结合 macOS 热状态与真实压力信号，避免把普通高负载误报为故障。
-- **本地模型运行中心**：把平台、服务、模型短 ID、TCP 实连客户端和 launchd 守护组成证据拓扑，并解释端口冲突、模型替换和自动拉起。CleanNest 自启、当前用户进程、用户 LaunchAgent 和系统/其他用户服务采用四级不同控制边界；可控操作执行前仍重验身份，守护配置保留且可恢复。
-- **系统状态**：显示原生实时仪表、电池与健康状态；每 60 秒在本机保存长期趋势，并补充内存压力和进程说明。
-- **进程管理**：在身份复核、系统进程保护和二次确认后请求正常退出进程，不自动强制结束。
-- **应用卸载**：浏览已安装 App，预览 App 本体及精确匹配的相关文件。
-- **系统维护**：按任务运行低风险维护动作，并集中记录结果。
-- **可审核本机学习**：文件提案按类型、位置级别、风险和时间聚成类别规则；支持批量审核、7 天试用、暂停、撤销和到期清理，并显示对当前列表的实际排序影响，永不自动勾选或删除。
-- **模型工作台**：对当前回环服务执行不含文件元数据的最小流式测速，显示健康延迟、首字响应、总耗时、实际模型短名和内存余量提示。
-- **数据控制**：活动记录可导出为 JSON 或单独清空；“恢复安全默认设置”只重置偏好，不混同清除活动、学习、索引、指标或系统授权。
-- **内置原生引擎**：清理、磁盘、系统数据、Agent 和系统状态均无需 Homebrew 或额外清理引擎。
-- **自动检查与确认更新**：默认在 App 运行期间按最近成功检查时间每 24 小时查询 GitHub 最新正式 Release，可在“关于”页关闭；确认限流后有界退避，不再由失败尝试触发整天等待。你确认后才下载官方 PKG，CleanNest 用 macOS 自带工具核对文件大小、SHA-256、Developer ID Installer 签名和 Gatekeeper 系统评估，不依赖 Xcode／CLT；之后由你打开 macOS 安装器并最终确认。发布机另行核验 Apple 公证和票据装订；不会静默安装或自动替换 App。
-- **原生体验**：支持明暗色、自恢复权限引导、活动记录与演示模式。
-- **只读 MCP**：通过 App 内置的 stdio 进程把有界、脱敏证据交给本机 AI 客户端；没有 HTTP、删除或进程控制工具。
-- **三语言资源**：核心导航与主要页面使用 String Catalog 提供 English、简体中文和繁體中文。
+1. 前往 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 或官网 [cleannest.si](https://cleannest.si/) 下载 **`CleanNest-0.13.2-62.pkg`**。
+2. 对照同页 `SHA256SUMS` 校验文件摘要，双击打开 macOS 安装器确认安装至 `/Applications/CleanNest.app`（备用免安装归档为 `CleanNest-0.13.2-62.zip`）。
+3. 普通安装、运行与应用内更新校验均使用 macOS 自带的 `pkgutil` 与 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或终端工具**。
 
-## 下载与运行
+命令行只读诊断（安装后立即可用）：
 
-打开 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下载 `CleanNest-0.12.7-57.pkg`，用同页的 `SHA256SUMS` 核对摘要，然后打开 macOS 安装器并确认安装到 `/Applications`。备用 App ZIP 为 `CleanNest-0.12.7-57.zip`；内置规则离线可用，`CleanNestAgentRules.zip` 只用于后续识别规则更新。普通安装和使用不需要 Xcode 或终端。若 Build 52 的应用内更新卡在旧版校验，直接使用这里的正式 PKG。请同时核对发布页的已知限制。
+```bash
+/Applications/CleanNest.app/Contents/MacOS/cleannest status
+/Applications/CleanNest.app/Contents/MacOS/cleannest ports --worktrees
+/Applications/CleanNest.app/Contents/MacOS/cleannest orphans --json
+/Applications/CleanNest.app/Contents/MacOS/cleannest doctor
+```
 
-系统要求：
+系统要求与源码构建：
 
-- macOS 14 Sonoma 或更高版本
-- Xcode Command Line Tools（仅源码构建需要）
-- Apple Silicon Mac 与 `mlx-lm`（仅本机 AI 功能需要）
-
-从源码构建：
+- **运行环境**：macOS 14 Sonoma 或更高版本（Universal 2 原生支持 Apple Silicon 与 Intel；`macOS 26+` 自动启用原生 Liquid Glass）
+- **源码构建**：Xcode 16+（含 SwiftUI Macro 支持）
+- **可选本机 AI 解释层**：Apple Silicon Mac 与 `127.0.0.1` 回环模型服务（如 oMLX / `mlx_lm.server`；不启用时全部扫描、控制与体检功能 100% 确定性运行）
 
 ```bash
 git clone https://github.com/n9896027/CleanNest.git
 cd CleanNest
-./build.sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build.sh
 open build/CleanNest.app
 ```
 
-构建完成后，后续扫描、分析、清理和维护都可以在 App 内完成，无需安装额外引擎。
+## 安全、隐私与可替换本机 AI 边界
 
-正式分发使用 Developer ID Application / Installer、Apple 公证和票据装订；维护者可用 `scripts/build-installer.sh` 构建 Universal 2 PKG。CI 的 ad-hoc Universal 2 产物仍只用于验证，不属于普通用户安装包。从旧自签名副本升级后，如果 macOS 提示权限失效，请按权限说明重新授权当前 `/Applications/CleanNest.app`，不要给旧副本重复授权。请勿从第三方下载声称由本项目正式发布的 CleanNest App。
+- **零云端遥测与零账号**：无账号体系、无广告 SDK、无后台埋点上传；唯一默认联网是每 24 小时查询一次 GitHub Releases（可在「设置 → 关于」随时关闭）。
+- **硬编码禁区与废纸篓兜底**：`/System`、`/Library`、用户主目录本身、`/Volumes` 挂载卷及符号链接永远无法进入清理目标；所有文件清理默认移入 macOS 废纸篓，绝不调用 `rm -rf`。
+- **身份双重复核（防 PID 复用与签名伪造）**：结束进程前强制二次核验 `(PID, proc_bsdinfo.pbi_start_tvsec)`；卸载桌面客户端前强制校验精确 Bundle ID、Signing ID、白名单 Team ID、`anchor apple generic` 与文件设备号/inode。
+- **隔离的 XPC 扫描器**：磁盘遍历与证据索引运行在内嵌独立签名的 `CleanNestScanner.xpc` 中，无网络、无删除、无进程控制权限；崩溃或取消不会覆盖上一份完整结果。
+- **可选回环 AI 永远零执行权**：仅允许连接显式 `http://127.0.0.1:<port>/v1` 并发送受限脱敏元数据，不读取文件内容；AI 只能补充文字说明，无法修改勾选、扩大扫描范围、结束进程或删除文件。
 
-## 可替换的本机 MLX 模型（可选）
-
-CleanNest 可以连接本机 `mlx_lm.server`，为清理候选和磁盘目录补充用途解释、风险提示与查看顺序。模型不是清理引擎：规则扫描在没有 AI 时仍可正常工作，AI 失败也不会影响已有结果。
-
-隐私和执行边界：
-
-- 只允许显式的 `http://127.0.0.1:<端口>/v1`，不连接局域网或公网模型服务。
-- 请求只包含类型、大小、时间、受限 token 和脱敏路径提示等元数据，不读取文件内容。
-- 磁盘分析只采样有限数量的子项构成，不发送完整目录树。
-- Swift 客户端严格验证模型返回的字段、枚举和项目身份。
-- AI 只能显示建议，不能扩大扫描范围、改变勾选、关闭进程或执行删除。
-- 本机学习只保存候选项类型、规范化名称、路径的不可逆指纹、成功次数和模型评价；不保存候选项完整路径或文件内容，可在“本机学习”页检查和清空。
-
-在“设置 → 本机 AI 分析”中既可以复用 oMLX 等现有回环服务，也可以让 CleanNest 启动所选的 `mlx_lm.server`。App 会从 `/v1/models` 读取并选择真实 API 模型短名，同时把本地目录单独用于自启，避免把文件路径错误地发给 oMLX。常用模型目录（包括 `~/.omlx/models`）会被有界扫描并显示架构、量化方式和权重大小。应用不会自动下载大型模型，也不会修改 oMLX 的 DFlash 设置。
-
-## 安全设计
-
-- 不允许把 `/System`、`/Library`、用户主目录或允许范围的根目录作为清理目标。
-- 原生清理只接受经过白名单校验的后代路径，并拒绝符号链接。
-- 文件默认移入 macOS 废纸篓，不使用不可恢复的 `rm -rf`。
-- 卸载 App 时先复核路径、设备号、文件号与 Bundle ID；当前账户有真实目录权限时原子移入废纸篓，权限不足时再由 Finder 显示 macOS 管理员认证。App 本体未确认成功时不会处理相关文件。
-- 任何高风险交互命令都不会通过模拟键盘自动确认。
-- 扫描服务没有删除、进程控制或网络能力；服务不可用时显式失败，不回退到主 App 进程悄悄扫描。
-- 每个拉取请求运行核心自检、完整 App Bundle 构建和 CodeQL 静态分析。
-- GitHub Actions 使用最小权限，依赖与 Action 更新由 Dependabot 检查。
-
-完整披露范围和报告方式见 [SECURITY.md](SECURITY.md)。
+完整安全策略与私密漏洞上报渠道请查阅 [SECURITY.md](SECURITY.md) 与 [PRIVACY.md](PRIVACY.md)。
 
 ## 文档导航
 
-| 文档 | 内容 |
+| 文档 | 内容说明 |
 | --- | --- |
-| [权限说明](docs/PERMISSIONS.md) | 完全磁盘访问、文件夹授权与签名身份为什么会影响权限 |
-| [本机 AI](docs/LOCAL_AI.md) | MLX 模型选择、切换、发送的数据及安全边界 |
-| [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL、保留期限和字段边界 |
-| [只读 MCP](docs/MCP.md) | 本机 stdio 配置、7 个工具与只读安全边界 |
-| [威胁模型](docs/THREAT_MODEL.md) | 保护目标、攻击面、控制与不保证事项 |
-| [故障排查](docs/TROUBLESHOOTING.md) | 内置引擎、权限、AI、构建和电池状态常见问题 |
-| [架构](docs/ARCHITECTURE.md) | 模块、数据流与高风险操作边界 |
-| [Agent 工作区](docs/AGENT_WORKSPACE.md) | 多 Agent 只读账本、运行依赖证据、签名规则、备份优先处置与恢复边界 |
-| [本机桌面 Agent 盘点](docs/AGENT_DESKTOP_INVENTORY.md) | 23 项分类、12＋3 个独立客户端、8 个相关软件的标识与角色、签名证据、路径保护及验收边界 |
-| [隐私](PRIVACY.md) | 本机保存的数据、网络访问及清除方式 |
-| [路线图](ROADMAP.md) | 已完成、近期计划与暂不承诺事项 |
-| [0.6.3 验证报告](docs/VERIFICATION-0.6.3.md) | Agent 手动决策、备份校验、冲突安全恢复、原生工具边界与本机构建证据 |
-| [0.6.5 验证报告](docs/VERIFICATION-0.6.5.md) | 封存版本、全栏目巡检、多 Agent 边界、测试与本机构建证据 |
-| [0.7.0 验证报告](docs/VERIFICATION-0.7.0.md) | 冷启动、页面生命周期、真实内存门禁、长列表与辅助功能证据 |
-| [0.7.1 验证报告](docs/VERIFICATION-0.7.1.md) | 总览任务队列、设置分层、活动追溯、累计分离与内存门禁 |
-| [0.7.2 验证报告](docs/VERIFICATION-0.7.2.md) | 扫描会话、处理篮、媒体/重复复核、三种空间事实与启动卷默认入口 |
-| [0.7.3 验证报告](docs/VERIFICATION-0.7.3.md) | 应用依赖地图、逐项决定、六阶段失败关闭卸载与真实恢复位置 |
-| [0.7.4 验证报告](docs/VERIFICATION-0.7.4.md) | APFS 总账、文件归类完整度、可靠增长对比与 314/868/126 真机对账 |
-| [0.7.5 验证报告](docs/VERIFICATION-0.7.5.md) | 统一异常阈值、本机告警时间线、菜单宽度预算、App 级进程汇总与高频刷新隔离 |
-| [0.7.6 验证报告](docs/VERIFICATION-0.7.6.md) | 维护任务只读预检、影响确认、前后证据、恢复复核与诚实的不确定状态 |
-| [0.7.7 验证报告](docs/VERIFICATION-0.7.7.md) | 本地模型证据拓扑、客户端实连、四级控制边界、运行时诊断与 Ollama 空服务闭环 |
-| [0.7.8 验证报告](docs/VERIFICATION-0.7.8.md) | Agent 概览/单体懒加载、类别规则簇、限时试用、排序影响与 10,000 条历史投影 |
-| [0.7.9 源码发布验证报告](docs/VERIFICATION-0.7.9.md) | 0.6.5 迁移/回退、取消风暴、三语言审计、48 小时证据门与 SBOM/来源证明 |
-| [0.8.0 验证报告](docs/VERIFICATION-0.8.0.md) | Agent 工作区分层清理：安装包残留识别、30/60 天会话与备份静置门槛、虚拟机整组陈旧复核 |
-| [0.8.1 验证报告](docs/VERIFICATION-0.8.1.md) | 缺陷修复：扫描态卡死、恢复重试阻塞、管道死锁、连接腰斩、重复键崩溃与版本单一来源 |
-| [0.8.2 验证报告](docs/VERIFICATION-0.8.2.md) | 易用性：处置状态大白话双层化、侧栏收敛为 6 个常驻入口与可折叠高级工具组 |
-| [0.8.3 验证报告](docs/VERIFICATION-0.8.3.md) | 本机学习页更名清理习惯：全页去官僚术语，启用按钮与流程图说人话 |
-| [0.8.4 验证报告](docs/VERIFICATION-0.8.4.md) | 总览页重构：单一主行动卡 + 紧凑次要行 + 纯图形状态块，删除审计四列与防御性说明 |
-| [0.11.0 候选验收记录](docs/VERIFICATION-0.11.0.md) | 历史候选自动证据、人工界面、安装升级、模型平台与真实 48 小时边界 |
-| [0.12.5 验证记录](docs/VERIFICATION-0.12.5.md) | `AppStore` 模块拆分、采样与扫描热路径减负、SwiftUI 重绘抑制与发布边界 |
-| [0.12.3 验证记录](docs/VERIFICATION-0.12.3.md) | 动态 Agent、官方 Grok 样本、无开发工具更新校验、缓存与发布边界 |
-| [0.12.0 验证记录](docs/VERIFICATION-0.12.0.md) | 活跃检查、逐路径复核、执行账本、恢复、APFS、稀疏文件与发布边界 |
-| [0.7 数据迁移与回退](docs/MIGRATION-0.7.md) | 设置、指标、活动、索引、学习规则和 Agent 恢复记录的真实兼容边界 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 三语言 Catalog、占位符、严格源码门与尚待完成的人工验收 |
-| [0.7 系列路线图](docs/ROADMAP-0.7.md) | 0.7.0–0.7.9 的产品、架构、验收门和明确不承诺事项 |
-| [0.6.5 全栏目审计](docs/AUDIT-0.6.5.md) | 每个页面的现状、缺口、性能与无障碍证据 |
-| [0.6.2 验证报告](docs/VERIFICATION-0.6.2.md) | Agent 占用账本、活跃保护、XPC 内存、失败关闭与真机扫描证据 |
-| [0.6.0 验证报告](docs/VERIFICATION-0.6.0.md) | XPC 扫描隔离、取消回滚、崩溃注入与冷启动内存证据 |
-| [0.5.5 验证报告](docs/VERIFICATION-0.5.5.md) | 扫描峰值内存、后台降频、三级重复检测与取消语义 |
-| [0.5.4 验证报告](docs/VERIFICATION-0.5.4.md) | 下载项、媒体、精确重复检测及个人文件安全边界 |
-| [0.5.3 验证报告](docs/VERIFICATION-0.5.3.md) | oMLX / Ollama 真机发现、launchd 守护证据、安全启停与未完成门槛 |
-| [0.5.3 本地模型运行中心](docs/ROADMAP-0.5.3-LOCAL-MODEL-BAR.md) | 模型、平台、地址发现与安全一键启停规格 |
-| [0.5.2 验证报告](docs/VERIFICATION-0.5.2.md) | 紧凑菜单栏、原生指标、登录启动与签名构建的真机结果 |
-| [0.5.0 验证报告](docs/VERIFICATION-0.5.0.md) | 本机测试、大目录增量扫描与待放行门槛 |
-| [维护与运营](docs/OPERATIONS.md) | 变更、CI 故障、凭据、发布与安全事件流程 |
-| [更新记录](CHANGELOG.md) | 版本变化与未发布工作 |
-| [参与贡献](CONTRIBUTING.md) | 开发、测试、PR 与安全约束 |
+| [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md) | 钛银/黑曜石双模视觉、Liquid Glass、44 格游标尺、自由拖拽磁吸 HUD 与 495 项测试证据 |
+| [0.13.0 验证记录](docs/VERIFICATION-0.13.0.md) | 五大工作区、孤儿进程树、Darwin 端口雷达、5 路内存沙箱、IOKit 体检、只读 CLI 与 MCP 3.0 |
+| [架构说明](docs/ARCHITECTURE.md) | 模块分层、XPC 隔离、数据流向与高风险操作失败关闭边界 |
+| [只读 MCP 3.0](docs/MCP.md) | 本机 stdio 接入配置、全部 13 个只读诊断工具与协议兼容边界 |
+| [Agent 工作区](docs/AGENT_WORKSPACE.md) | 多 Agent 有界账本、运行拓扑证据、备份优先处置与只读保护规则 |
+| [本机桌面 Agent 盘点](docs/AGENT_DESKTOP_INVENTORY.md) | 23 款桌面软件分类、12+3 款独立客户端签名证据、保护目录与验收边界 |
+| [权限说明](docs/PERMISSIONS.md) | 完全磁盘访问、文件夹授权与 Developer ID 签名身份对 TCC 权限的影响 |
+| [本机 AI](docs/LOCAL_AI.md) | MLX / oMLX 回环连接、发送字段白名单与零执行权边界 |
+| [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
+| [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
+| [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 3,621 键 String Catalog 与严格源码门禁 |
+| [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
+| [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
-## 内置原生引擎
-
-CleanNest 的清理、磁盘、系统数据、Agent 和系统状态全部由随 App 安装的原生组件完成，不检测、调用或安装外部清理引擎。Homebrew 只作为开发缓存扫描对象，不是运行依赖。
-
-CleanNest 自身源码采用 [MIT License](LICENSE)。可选本机模型和参考实现见[第三方项目说明](THIRD_PARTY_NOTICES.md)。
-
-## 开发与验证
-
-开发期直接运行：
+## 开发与诚实验证边界
 
 ```bash
-swift run CleanNest
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelfTest
+swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
+CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-运行核心自检：
-
-```bash
-swift test
-swift run CleanNestSelfTest
-```
-
-使用不接触真实文件的演示数据检查界面：
-
-```bash
-CLEANNEST_DEMO=1 swift run CleanNest
-```
-
-当前版本为 **0.12.5（Build 55）**，重点是在零功能与交互变更下完成状态层模块化拆分及采样、扫描、视图重绘性能优化。正式 PKG 必须从通过检查的干净 `main` 提交构建，公开下载以 [最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 为准。完整三语言人工 UI、Intel 真机、macOS 14、干净 Mac 实装和第三方客户端真实卸载必须分别留下证据，不能由 CI 编译或旧版本公证代替。欢迎通过 [Issues](https://github.com/n9896027/CleanNest/issues) 提交可复现的问题或功能建议；安全问题请使用私密漏洞报告渠道。
-
-English、简体中文和繁體中文的 String Catalog、格式占位符及直接 UI 严格源码审计已通过；这不等同于人工界面验收，窄窗口、长文案、键盘和 VoiceOver 仍需逐项实测。日本語和한국어 README 仅用于说明项目范围，不声明完整 App UI。
+当前正式版本为 **0.13.2（Build 62）**，开源代码采用 [MIT License](LICENSE)（第三方依赖与参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 String Catalog、格式化占位符及严格源码审计已全部通过；日本語、Español 与 한국어 README 用于准确说明项目范围，不代表应用内完整界面已翻译为对应语种。自动化测试与 Apple Silicon 签名公证构建不等同于物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在各版本验证记录中如实披露。

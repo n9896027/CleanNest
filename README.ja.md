@@ -1,210 +1,97 @@
 <div align="center">
 
+<img src="docs/images/readme/app-icon.png" width="88" height="88" alt="CleanNest Icon">
+
 # CleanNest
 
-**AI 開発ワークフローのための、ローカル Mac 管理と安全なクリーンアップ。**
+**AI 開発ワークフロー向けのオンデバイス macOS 実行制御プレーンと安全なストレージガバナンス。**
 
-Agent ワークスペース、ローカルモデルサービス、システム警告、ストレージの根拠を 1 つのオンデバイス画面にまとめます。まず確認し、次に理解し、最後に自分で決定します。ファイルは既定でゴミ箱へ移動し、AI が削除を承認することはありません。
+孤児化した MCP プロセスツリー、待受ポートと Git Worktree、Apple Silicon 統合メモリとローカル LLM、ハードウェア寿命診断、ゴミ箱優先の復元可能なクリーンアップを 1 つのローカル証拠チェーンに統合します。まず確認し、検証し、最後に自分で判断します。AI や CLI が削除を実行することは決してありません。
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)
 
 [![CI](https://github.com/n9896027/CleanNest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml)
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
-![Swift 5.9+](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)
-[![MIT License](https://img.shields.io/badge/License-MIT-2F81F7.svg)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-0F172A?logo=apple)
+![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
+[![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[ドキュメント](#ドキュメント) · [リリース](https://github.com/n9896027/CleanNest/releases) · [問題を報告](https://github.com/n9896027/CleanNest/issues) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [最新リリース](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 検証記録](docs/VERIFICATION-0.13.2.md) · [セキュリティ](SECURITY.md)
 
 </div>
-
-![次に確認すべき作業、読み取り専用状態、安全な入口を中心に構成した CleanNest の概要画面](docs/images/readme/overview.png)
-
-<p align="center"><sub>合成デモデータ · 実際のローカル App UI · ユーザーファイル、実プロセス、非公開モデル情報は含みません</sub></p>
-
-CleanNest は、従来のクリーナーに AI の説明文を重ねただけの製品ではありません。Codex、Claude、Pi Agent、ローカルモデル、開発ツールを同時に使う Mac で、何が増えているか、何が動作中か、なぜサービスが再起動するか、どの信号が異常か、何を復元可能な方法で処理できるかを明らかにします。
-
-| Agent ワークスペース | ローカルモデル実行センター | 状態と警告 | 安全なクリーンアップ |
-| --- | --- | --- | --- |
-| 使用量、変化、稼働中保護、異常 | プラットフォーム、短縮 ID、待受、クライアント、launchd | CPU、メモリ、ネットワーク、GPU、温度、ファン、バッテリー | プレビュー、同一性確認、ゴミ箱、復元履歴 |
-
-> [!IMPORTANT]
-> CleanNest は現在、Developer ID 署名、Apple 公証、チケットのステープルを備えた Universal 2 PKG をローカルで構築できます。実際の公開ダウンロードは [Releases](https://github.com/n9896027/CleanNest/releases) を確認してください。CI の ad-hoc 成果物は検証専用であり、正式なインストーラではありません。
-
-## 0.12.5：コード分割と実行時パフォーマンス最適化
-
-**0.12.5（Build 55）** は、0.12.4 の機能、UI 操作、文言、セキュリティ境界を変更せずに、巨大な単一 `AppStore` をモデル、コア状態、10 個のドメイン拡張へ分割し、サンプリング時の Mach ポート蓄積、全プロセスパス解決、稼働中ファイル再確認の $O(N \times M)$ 走査、SwiftUI の不要な 2 秒ごとの再描画を解消しました。322 件のテスト、3 言語厳格監査、組み込み自己検査に合格しています。詳細は [0.12.5 検証記録](docs/VERIFICATION-0.12.5.md)を参照してください。
-
-### 0.12.4 の基盤：ローカル desktop Agent 全点検
-
-**0.12.4（Build 54）** では、この Mac の 23 個の App を実際の機能で分類します。ChatGPT、Claude、Doubao、Gemini、Grok Bot、Kimi、MiniMax Design、Muse、NewMax、Tabbit、ZCode、Xiaoyunque の 12 個は独立した AI／Agent クライアントとしてローカルサンプルの署名識別に合格し、既存のアンインストールプレビューへ進めます。Hermes Studio、Pi Agent、WorkBuddy の 3 個は独立クライアントですが、署名の完全性または Apple を基点とする配布信頼が不足するため、理由を表示する読み取り専用項目です。
-
-管理対象の各コピーには、正確な Bundle ID、Signing ID、許可された Team ID、`anchor apple generic` の要件をすべて課します。自己署名証明書の Team ID では公式クライアントを装えません。アンインストールプレビューでは Application Support、HTTPStorages、WebKit、環境設定、ウィンドウ状態、プロジェクト、認証情報を保持し、明示的に登録された再生成可能なキャッシュとログだけを処理対象にします。オンラインルールで削除パスを追加することはできません。
-
-KimiCU は Kimi 付属の自動化コンポーネント、CC Switch は API／プロバイダー設定の切替ツールであり、どちらも独立した Agent ではありません。MiniMax Hub 2、WorkDaddy、Claude Code URL Handler、Hermes ヘルパー shell、Ollama、YuanHub と合わせた 8 個を関連ソフトウェアとして読み取り専用で別表示します。YuanHub の本体はコンテンツ運用ワークベンチで、Ollama は引き続き「ローカルモデル」で管理します。23 項目の分類、識別子、署名の根拠、制限は[ローカル desktop Agent 点検記録](docs/AGENT_DESKTOP_INVENTORY.md)を参照してください。サンプル識別と隔離ディレクトリのテストは、第三者 App の実際のアンインストール検証ではありません。今回の作業でクライアントをアンインストールしていません。
-
-### 0.12.3 の基盤：デスクトップ Agent の確認と開発ツール不要のアップデート
-
-**0.12.3（Build 53）** は、Agent ワークスペースにデスクトップクライアントの独立した一覧を追加します。正確な Bundle ID、有効なコード署名、許可された Team ID で各コピーを識別し、実際のアイコン、バージョン、ビルド、場所を表示します。公式 Grok Bot 1.2.3 サンプル（`com.anysphere.sand`／`DCNK4UB866`）は、本番の署名検証による識別テストに合格しました。Meta Muse は検証済みの公式 Mac サンプルがないため、対応をうたわず、識別子やフォルダーを推測しません。
-
-「Agent をアンインストール…」は、既存のプレビュー、同一性の再確認、6 段階の処理、項目ごとの再試行、ゴミ箱からの復元につながります。Grok Bot のアプリケーションデータフォルダーは読み取り専用です。クラウドアカウント、ボット、ブラウザー履歴、共有コンテナ、所有元を証明できない項目は対象外です。署名付きオンラインルールは検出と読み取り専用の証拠を追加できますが、リモートで削除パスを追加することはできません。
-
-アップデートクライアントは `xcrun` ではなく macOS 標準の `pkgutil` と `spctl` を使い、SHA-256、Developer ID Installer 署名、Gatekeeper 評価を確認します。Apple 公証とチケットのステープルは配布側で別途実施します。検証済みのダウンロードは、ウィンドウを閉じた後、一時的な照会失敗後、インストーラを開けなかった後も再利用できます。詳しくは [0.12.3 検証記録](docs/VERIFICATION-0.12.3.md)をご覧ください。
-
-0.12.1 の分かりやすい整理画面と 0.12.2 の明示的なアップデートは維持しています。自動テストと署名ビルドは、Intel 実機、macOS 14 のクリーンインストール、Grok の実際のアンインストールの検証には代えられません。未検証の組み合わせは個別に記載しています。
-
-## ディスククリーナーだけではありません
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/agent-workspace.png" alt="使用量、稼働中保護、異常の根拠を示す Agent ワークスペースのデモ">
-      <br><strong>Agent ワークスペース</strong><br>
-      <sub>Codex、Claude、Pi Agent、Kimi、WorkBuddy、Hermes、OpenClaw、Trae、MiniMax Hub を有界台帳で把握します。ファイル単位の根拠は、1 つの Agent 詳細を開いたときだけ構築します。</sub>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 0.13.2 コックピット（チタニウム・ライトモード）">
+      <p align="center"><sub><strong>チタニウム・オプティカル（既定ライト）</strong> · 44 目盛り APFS バーニアゲージとハードウェアテレメトリ</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/local-model-runtime.png" alt="サービス、モデル短縮 ID、クライアント、監視ジョブを示すローカルモデル実行センターのデモ">
-      <br><strong>ローカルモデル実行センター</strong><br>
-      <sub>oMLX、MLX-LM、MLX Serve、Ollama、LM Studio、llama.cpp/OpenAI-compatible サービスを検出し、ポート、モデル短縮 ID、TCP クライアント、自動再起動元を説明します。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/readme/system-alerts.png" alt="温度とファンの警告強調およびローカル履歴を示すシステム状態のデモ">
-      <br><strong>オンデバイス状態と警告</strong><br>
-      <sub>同じしきい値ポリシーをメニューバー、状態画面、警告履歴で共有します。通常の高負荷を故障と決めつけず、文字・記号・色で異常を示します。</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/images/readme/cleanup-review.png" alt="スキャン根拠、分類、確認バスケット、復元情報を示すクリーンアップのデモ">
-      <br><strong>根拠を先に示す安全なクリーンアップ</strong><br>
-      <sub>再生成可能なキャッシュ、インストーラ、スクリーンショット、個人メディア、完全 SHA-256 一致の重複を分離します。個人ファイルは事前選択せず、実行前に同一性を再確認します。</sub>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.13.2 コックピット（スペースブラック・ダークモード）">
+      <p align="center"><sub><strong>スペースブラック・オブシディアン（ダーク）</strong> · ネイティブ Liquid Glass と高コントラスト階層</sub></p>
     </td>
   </tr>
 </table>
 
-> 画面はローカルの `CLEANNEST_DEMO=1` 実行環境から取得しました。現在の UI 構造と状態表現を示すもので、数値、ファイル、プロセス、モデルはすべて合成デモデータです。
+<p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
-## 問題から確認可能な根拠へ
+## 0.13.2（Build 62）の主な更新
 
-| 困っていること | CleanNest のアプローチ |
-| --- | --- |
-| 複数のコーディング Agent が増え続け、所有者が分からない | Agent ごとの使用量、変化、稼働中ファイル保護、異常を表示し、ファイル根拠は単体詳細内だけで構築 |
-| 停止したローカルモデルが再起動する | プロセス、待受、プラットフォーム API、確立済みクライアント、launchd 監視ジョブを関連付け、所有権に応じた制御を提示 |
-| 温度やファン動作が異常になる | メニューバー、状態画面、有界ローカル履歴でしきい値を共有し、ピーク、継続時間、回復の根拠を表示 |
-| ディスクが急に一杯になったが、原因が分からない | ディレクトリ、所有アプリ、機能分類の 3 視点を照合し、APFS 容量、分類済みファイル、整理候補を分離 |
-| 再生成可能なキャッシュとダウンロード、個人データが混在している | 低リスクの生成データ、要確認項目、保持すべき内容を区別 |
-| アプリ削除後の残存ファイルが心配 | アプリ本体と、正確な Bundle ID で一致した関連ファイルを事前表示 |
-| ファイル一覧をクラウドモデルへ送りたくない | 決定論的スキャンは AI 不要。任意解析は明示した `127.0.0.1` と有界メタデータだけを受け付ける |
+**0.13.2（Build 62）** は **0.13.0 AI 実行制御プレーン** を基盤に、デュアルモードの光学デザイン刷新と自由移動・磁気スナップ対応デスクトップ HUD を統合しました。**495 件の自動テスト**、3 言語 3,621 キーの厳格監査、組み込み自己検査すべてに合格しています（[0.13.2 検証記録](docs/VERIFICATION-0.13.2.md) / [0.13.0 検証記録](docs/VERIFICATION-0.13.0.md)）。
 
-## 主な機能
+- **チタニウム・ライト ＆ オブシディアン・ダーク**：従来の緑色アクセントを廃止し、クールチタニウムシルバー＋エレクトリックコバルト（既定ライト）とスペースブラック＋グレイシャルシアン（ダーク）へ刷新。多層光学リングの新しい `AppIcon` とサイドバーエンブレムを採用しました。
+- **macOS ネイティブ Liquid Glass とバーニア目盛り**：`macOS 26+` ではネイティブ `.glassEffect`、`macOS 14–15` では `0kzh/glisse` 屈折ガラスを使用。44 目盛り APFS 容量ゲージと、ローカルモデルの `3B–120B` 縦型バーニア適合スケールを搭載しています。
+- **自由ドラッグ＆磁気スナップ対応デスクトップ HUD**：アンロック時は初回クリックから即座にドラッグでき、他のウィジェット端へ **7pt で磁気スナップ**（`⌥ Option` キー押下で一時解除）、マルチディスプレイ間もシームレスに移動可能です。
+- **0.13.0 実行制御プレーンを完全搭載**：孤児 MCP プロセスツリーの安全な `SIGTERM` 回収、サブプロセス不要の Darwin ソケットポート＆ Git Worktree レーダー、Apple Silicon 5 区分統合メモリサンドボックス、`IOKit` バッテリー／NVMe S.M.A.R.T. 開発診断、`< 8 KB` フライトレコーダー、読み取り専用 `cleannest` CLI、**13 ツールの読み取り専用 MCP 3.0**。
 
-- **ストレージ整理**：開発用キャッシュ、ログ、インストーラなどの候補を検出し、個別に選んで macOS のゴミ箱へ移動します。
-- **デスクトップとマウント済みインストールメディア**：デスクトップ／ダウンロード内の DMG、PKG、XIP、ISO、インストーラ ZIP を確認候補に追加します。マウント済みイメージは元ファイルと安全な取り出し操作を別表示し、`/Volumes` 内の内容を削除候補にはしません。
-- **独立スキャナ分離**：整理スキャン、ディスク容量計測、証拠インデックスは、アプリ内の独立署名 XPC サービスで実行します。キャンセル、通信中断、スキャナ障害が発生しても UI は維持され、未完了結果で前回の完全な結果を上書きしません。
-- **Agent ワークスペース**：Codex、Claude、Pi Agent、Kimi、WorkBuddy、Hermes、OpenClaw、Trae、MiniMax Hub、Xiaoyunque を有界ルールで可視化し、信頼できる根拠があるディレクトリだけを登録します。インストール済み Agent はローカル App Bundle の実アイコンを使用し、CLI 専用または未インストールの場合は中立アイコンにフォールバックします。CleanNest は第三者のアイコンを再配布しません。0.6.4 はアプリ、データ、プロセス、launchd、ポート、ローカルモデルの証拠関係を表示し、確立済み TCP 接続がある場合だけモデル接続を示します。0.12.4 の desktop 製品一覧は、信頼できるコピーの管理と読み取り専用候補の説明を分けます。ワークスペースのバックアップ優先処理権限は Codex/Claude の静止キャッシュ・一時ファイル・ログに固定され、その他のワークスペースデータは読み取り専用です。desktop 製品のアンインストール範囲は製品ごとの独立した許可リストに従います。
-- **ダウンロード、スクリーンショット、メディア、完全一致の重複**：`ScreenShot`、`Screenshot`、`Screen Shot`、`ScreenCapture` などの一般的な名前は専用グループへ直接分類し、グループ単位で一括選択・解除できます。その他のメディアには従来のサイズ・経過日数条件を適用し、重複は完全な SHA-256 で確認します。個人ファイルは自動選択しません。
-- **増分ディスクブラウザ**：スキャン中も部分結果を表示し、15 分以内はメタデータ署名が変わらない項目だけを再利用します。キャッシュ命中、実スキャン、完全再計算を明示します。
-- **整理判断センター**：Treemap とパンくずに加え、用途、増加理由、影響、復元性、根拠の強さ、安全な次の操作を項目ごとに示します。安全境界を上書きせず、確認待ち・保持・後で判断を手動で指定できます。
-- **メニューバーモニタ**：CPU、メモリ、ネットワーク、ディスク、GPU、温度、ファン、バッテリーを 1/2/5/10 秒間隔で取得します。State 風の 2 段短縮表示が既定で、順序や表示方式も変更できます。注意／重大状態は橙／赤と `!`／`!!` を併用し、macOS の熱状態と実際の圧力信号を基に、通常の高負荷を障害として誤表示しません。
-- **ローカルモデル実行センター**：プロセス、待受ポート、プラットフォーム API、launchd 監視ジョブを照合し、モデル ID、PID、メモリ、公開状態、`KeepAlive`／ログイン起動の根拠を表示します。確認後は外部サービスと対応するユーザー監視ジョブを一緒に無効化して終了でき、設定は再有効化用に残ります。
-- **システム状態**：CPU、メモリ、ディスク、バッテリー、温度、健康状態を表示し、60 秒ごとの履歴をローカルに保存します。
-- **プロセス管理**：プロセスの同一性、システム保護、ユーザー確認を経て通常終了を要求します。自動で強制終了はしません。
-- **アプリのアンインストール**：インストール済みアプリと、正確な Bundle ID に一致する関連ファイルをプレビューします。
-- **システムメンテナンス**：選択した低リスクの保守タスクを実行し、結果を操作履歴にまとめます。
-- **監査可能なローカル学習**：明示的な選択や整理成功は、まずレビュー待ちのルール案になります。有効化後も一時停止、再開、削除が可能です。
-- **モデルワークベンチ**：ファイル情報を含まない最小リクエストで、ヘルス遅延、初回出力、総時間、実際の API モデル短縮名、メモリ余裕を確認します。
-- **データ管理**：操作履歴は JSON 出力または個別消去が可能です。安全な既定値への復元は、学習、索引、履歴指標、macOS 権限を勝手に消しません。
-- **内蔵ネイティブエンジン**：整理、ディスク、システムデータ、Agent、システム状態のいずれも Homebrew や追加の整理エンジンを必要としません。
-- **自動確認と明示的なアップデート**：実行中は前回成功から 24 時間ごとに GitHub の最新正式 Release を確認し、「このアプリについて」で無効化できます。レート制限を確認した場合は範囲を限定して待機します。確認後に公式 PKG をダウンロードし、Xcode／CLT ではなく macOS 標準ツールでサイズ、SHA-256、Developer ID Installer 署名、Gatekeeper 評価を検証します。Apple 公証とチケットのステープルは配布側で別途確認します。ユーザーが macOS インストーラを開いて最終確認するまで、サイレントインストールや自動置換は行いません。
-- **macOS ネイティブ体験**：SwiftUI/AppKit、ライト/ダーク表示、権限復旧ガイド、操作履歴、安全なデモモードを備えます。
-- **読み取り専用 MCP**：同梱の stdio プロセスから、上限付き・匿名化済みのローカル根拠を提供します。HTTP、削除、プロセス制御、設定変更ツールはありません。
-- **3 言語リソース**：主要ナビゲーションと中心画面を English、簡体字中国語、繁体字中国語の String Catalog で提供します。
+## 6 つのコア機能
 
-## ダウンロードと実行
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/runtime-ports.png" alt="ポートと Git Worktree レーダー">
+      <br><strong>1. ゼロ・サブプロセス ポート＆Worktree レーダー</strong><br>
+      <sub><code>proc_pidinfo</code> でソケットを直接走査し、待受ポートをプロセス・作業ディレクトリ・Git Worktree ブランチへ逆引き。<code>0.0.0.0</code> LAN 露出も警告します。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/local-model-runtime.png" alt="統合メモリサンドボックスとローカルモデルセンター">
+      <br><strong>2. 5 区分統合メモリサンドボックス＆モデルセンター</strong><br>
+      <sub>Wired / Active / Compressed / モデル常駐 / 空きメモリを分解し、<code>3B–120B</code> 量子化モデルの余裕を判定。oMLX、Ollama、LM Studio などの監視構造と重複ウェイトを可視化します。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/agent-workspace.png" alt="Agent ワークスペースとデスクトップクライアント点検">
+      <br><strong>3. Agent ワークスペース＆孤児 MCP 回収</strong><br>
+      <sub>Claude、Codex、Cursor 等 23 種のローカル AI 関連アプリを署名検証で分類。ホスト終了後に残った孤児 MCP ツリーを <code>(PID, 起動時刻)</code> 再確認の上で穏やかに終了します。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/readme/system-alerts.png" alt="開発環境診断：IOKit バッテリーと NVMe 寿命">
+      <br><strong>4. 開発ドクター・リアルタイム計測・フライトレコーダー</strong><br>
+      <sub>Rosetta 2 専用アプリ、リンク切れ <code>LaunchAgents</code>、<code>PATH</code> 競合を検査し、<code>IOKit</code> バッテリー／NVMe S.M.A.R.T. 寿命を表示。異常時は <code>&lt; 8 KB</code> の匿名化スナップショットを記録します。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/readme/cleanup-review.png" alt="根拠に基づく安全なクリーンアップ">
+      <br><strong>5. 根拠優先の空間整理とゴミ箱復元台帳</strong><br>
+      <sub>独立署名 XPC スキャナ、実行前の稼働中ファイル照合、完全 SHA-256 重複確認を実行。すべての整理は macOS のゴミ箱を経由し、項目単位で復元できます。</sub>
+    </td>
+    <td width="50%">
+      <br><strong>6. 磁気スナップ HUD · 読み取り専用 CLI · 13 ツール MCP 3.0</strong><br><br>
+      <sub>• <strong>デスクトップ HUD ＆ WidgetKit</strong>：自由配置・磁気スナップ対応。<br>• <strong><code>cleannest</code> CLI</strong>：<code>status</code> / <code>ports</code> / <code>orphans</code> / <code>doctor</code> / <code>scan --dry-run --json</code>（削除権限なし）。<br>• <strong><code>CleanNestMCP</code></strong>：13 個の読み取り専用 stdio 診断ツールを提供。</sub>
+    </td>
+  </tr>
+</table>
 
-[最新の正式 Release](https://github.com/n9896027/CleanNest/releases/latest) で `CleanNest-0.12.7-57.pkg` をダウンロードし、同ページの `SHA256SUMS` でチェックサムを照合して、macOS インストーラで `/Applications` へのインストールを確認してください。App の代替 ZIP は `CleanNest-0.12.7-57.zip` です。内蔵の認識ルールはオフラインで動作し、`CleanNestAgentRules.zip` は後の認識ルール更新専用です。通常のインストールと使用に Xcode やターミナルは不要です。Build 52 のアプリ内アップデートが以前の検証で停止する場合は、この公式 PKG を直接利用してください。
+## ダウンロードとインストール
 
-必要環境：
+1. [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) または [cleannest.si](https://cleannest.si/) から **`CleanNest-0.13.2-62.pkg`**（または `CleanNest-0.13.2-62.zip`）をダウンロードします。
+2. `SHA256SUMS` でチェックサムを確認し、macOS インストーラで `/Applications/CleanNest.app` へインストールします。
+3. 通常の利用やアップデート確認は macOS 標準の `pkgutil` / `spctl` のみを使用し、**Xcode・Command Line Tools・Homebrew は不要**です（対応 OS：macOS 14 Sonoma 以降、Universal 2）。
 
-- macOS 14 Sonoma 以降
-- Xcode Command Line Tools（ソースからのビルド時のみ）
-- Apple Silicon と `mlx-lm`（任意のローカル AI 機能のみ）
+## セキュリティと検証の境界
 
-ソースからビルド：
+クラウドテレメトリやアカウント登録は一切ありません。`/System`、`/Library`、ホーム直下、`/Volumes`、シンボリックリンクは整理対象外であり、`rm -rf` は使用しません。任意のローカル AI 連携は `http://127.0.0.1:<port>/v1` のみを受け付け、削除やプロセス終了の権限を持ちません（詳細は [SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)）。
 
-```bash
-git clone https://github.com/n9896027/CleanNest.git
-cd CleanNest
-./build.sh
-open build/CleanNest.app
-```
-
-一度ソースからビルドした後は、通常のスキャン、解析、整理、メンテナンスを追加エンジンなしで GUI から実行できます。
-
-正式 PKG は Developer ID Application / Installer 署名、Apple 公証、チケットのステープルを使用し、保守者は `scripts/build-installer.sh` で Universal 2 PKG を構築できます。公開ダウンロードは Releases で確認し、バージョン、SHA-256、既知の制限を照合してください。CI の ad-hoc 成果物は検証専用です。古い自己署名コピーからのアップグレード後に権限が無効になった場合は、現在の `/Applications/CleanNest.app` を再認可してください。
-
-## 交換可能なオンデバイス MLX モデル（任意）
-
-CleanNest はローカルの `mlx_lm.server` に接続し、整理候補やディスクディレクトリに用途説明、リスク注記、確認順序を追加できます。モデルは説明レイヤーであり、整理エンジンではありません。AI を無効にしても、決定論的なスキャンと安全ルールは動作します。
-
-プライバシーと実行上の境界：
-
-- 明示的な `http://127.0.0.1:<ポート>/v1` だけを許可し、LAN や公開モデルのエンドポイントは拒否します。
-- リクエストには種類、サイズ、経過時間、一時 token、匿名化したパスのヒントなど、制限されたメタデータだけを含めます。ファイル本文は含みません。
-- ディスク説明には、完全なディレクトリツリーではなく、直下項目の限られたサンプルを使用します。
-- Swift クライアントがフィールド、列挙値、応答サイズ、項目 ID を厳密に検証します。
-- AI はスキャン範囲の拡大、項目選択、プロセス終了、コマンド実行、ファイル削除を行えません。
-
-「设置 → 本机 AI 分析」では、oMLX など既存のループバックサービスを再利用するか、選択した `mlx_lm.server` を起動できます。CleanNest は `/v1/models` から実際の API モデル短縮名を読み取り、自己起動用のローカルディレクトリとは別に管理するため、ファイルパスを oMLX の `model` として送信しません。`~/.omlx/models` も範囲を限定して検索します。大型モデルの自動ダウンロード、DFlash 設定の変更、モデル利用規約への代理同意は行いません。
-
-## 安全設計
-
-- `/System`、`/Library`、ホームディレクトリ自体、システムルート、許可範囲のルート自体は整理対象になりません。
-- ネイティブ整理は検証済みの子孫パスだけを受け入れ、シンボリックリンクを拒否します。
-- ファイルは既定で macOS のゴミ箱へ移動し、不可逆な `rm -rf` 整理は使用しません。
-- システムレベルのアプリ削除に管理者権限が必要な場合、現バージョンは制限を明示し、権限を回避しません。
-- 高リスクな対話コマンドを、キーボード入力の模擬で自動承認しません。
-- Pull Request ごとにコアテスト、完全な App Bundle ビルド、アーキテクチャ確認、依存関係レビュー、CodeQL を実行します。
-- GitHub Actions は最小権限と不変の Action 参照を使い、Dependabot が依存関係と Action の更新を確認します。
-
-開示範囲と非公開の報告方法は [SECURITY.md](SECURITY.md) を参照してください。
-
-## ドキュメント
-
-詳細なメンテナ向け文書は、現在主に簡体字中国語で記載されています。
-
-| 文書 | 内容 |
-| --- | --- |
-| [権限](docs/PERMISSIONS.md) | フルディスクアクセス、フォルダ認可、コード ID と macOS 権限の関係 |
-| [ローカル AI](docs/LOCAL_AI.md) | MLX モデルの選択・切替、送信メタデータ、安全境界 |
-| [トラブルシューティング](docs/TROUBLESHOOTING.md) | 内蔵エンジン、権限、AI、ビルド、プロセス、バッテリー状態の問題 |
-| [アーキテクチャ](docs/ARCHITECTURE.md) | モジュール、データフロー、高リスク操作の境界 |
-| [ローカル desktop Agent 点検記録](docs/AGENT_DESKTOP_INVENTORY.md) | 23 項目の分類：検証済み独立クライアント 12、読み取り専用独立クライアント 3、関連ソフトウェア 8。署名の根拠、保護パスと検収の制限 |
-| [プライバシー](PRIVACY.md) | ローカルデータ、ネットワーク接続、保存、削除 |
-| [ロードマップ](ROADMAP.md) | 完了済み項目、直近の優先事項、明示的な非目標 |
-| [変更履歴](CHANGELOG.md) | リリース済み・未リリースの変更 |
-| [コントリビューション](CONTRIBUTING.md) | 開発、テスト、Pull Request、安全要件 |
-
-## 内蔵ネイティブエンジン
-
-整理、ディスク、システムデータ、Agent、システム状態はすべて CleanNest と共にインストールされるネイティブコンポーネントで動作します。外部の整理エンジンの検出、呼び出し、インストールは行いません。Homebrew は開発キャッシュのスキャン対象にとどまり、実行依存ではありません。
-
-CleanNest 自体のソースコードは [MIT License](LICENSE) です。MLX とユーザーが選択するモデルについては[サードパーティー通知](THIRD_PARTY_NOTICES.md)を参照してください。
-
-## 開発と検証
-
-```bash
-swift run CleanNest
-swift test
-swift run CleanNestSelfTest
-```
-
-実データに触れずデモデータで UI を確認：
-
-```bash
-CLEANNEST_DEMO=1 swift run CleanNest
-```
-
-現在のバージョンは **0.12.5（Build 55）** で、機能や操作を変えずに状態管理のモジュール分割およびサンプリング・スキャン・UI 再描画の最適化を行っています。正式 PKG はチェックを通過したクリーンな `main` コミットから構築する必要があり、実際の公開ダウンロードは Releases を確認してください。完全な 3 言語の手動 UI 検収、Intel 実機、macOS 14、クリーンな Mac へのインストール、第三者クライアントの実際のアンインストールには個別の証拠が必要であり、CI ビルドや旧版の公証で代替できません。再現可能な不具合や機能提案は [Issues](https://github.com/n9896027/CleanNest/issues) へ、セキュリティ脆弱性は非公開で報告してください。
-
-アプリ UI と詳細なメンテナ向け文書は現在、主に簡体字中国語です。この日本語 README はプロジェクトの範囲を正確に説明するものであり、UI の完全な日本語化を意味しません。
+アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳や物理 Intel 実機・macOS 14 クリーン環境での手動検証完了を意味しません。コードは [MIT License](LICENSE) で公開されています。
