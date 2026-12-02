@@ -116,13 +116,13 @@ struct CleanNestWidgetTimelineProvider: TimelineProvider {
 }
 
 private enum WidgetPalette {
-    static let cyan = Color(red: 0.16, green: 0.76, blue: 0.86)
-    static let mint = Color(red: 0.20, green: 0.72, blue: 0.53)
-    static let violet = Color(red: 0.57, green: 0.43, blue: 0.96)
-    static let accent = Color(red: 0.30, green: 0.55, blue: 0.98)
-    static let warning = Color(red: 0.82, green: 0.53, blue: 0.10)
-    static let success = Color(red: 0.20, green: 0.67, blue: 0.46)
-    static let danger = Color(red: 0.83, green: 0.31, blue: 0.30)
+    static let cyan = Color(red: 0.024, green: 0.714, blue: 0.831)    // #06B6D4 Optical Cyan
+    static let mint = Color(red: 0.220, green: 0.741, blue: 0.973)    // #38BDF8 Glacial Cyan
+    static let violet = Color(red: 0.310, green: 0.275, blue: 0.898)  // #4F46E5 Ultramarine
+    static let accent = Color(red: 0.145, green: 0.388, blue: 0.922)  // #2563EB Electric Cobalt
+    static let warning = Color(red: 0.851, green: 0.467, blue: 0.024) // #D97706 Signal Amber
+    static let success = Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB Electric Cobalt
+    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)  // #DC2626 Precision Red
 }
 
 private struct WidgetSandboxBar: View {

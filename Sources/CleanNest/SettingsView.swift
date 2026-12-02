@@ -263,9 +263,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("温润纸感与深浅自适应")
+                        Text("钛银光学与黑钛棱镜双态")
                             .font(.system(size: 13.5, weight: .semibold))
-                        Text("默认采用温润亚麻浅色纸感与液态玻璃控件，也可随时切换为跟随 macOS 系统外观或静谧深色模式。")
+                        Text("默认采用冷冽钛银光学浅色与原生液态玻璃控件，也可一键切换为深空黑钛棱镜暗色或跟随 macOS 系统外观。")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

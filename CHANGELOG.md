@@ -6,18 +6,18 @@
 
 ## [0.13.1] - 2026-12-02
 
-> 温润亚麻纸感与原生液态玻璃全面焕新版（Warm Alabaster Inset Stage & Apple Liquid Glass，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 光学规范）：确立「温润亚麻外壳 + 内嵌圆角雪花石舞台 + 陶瓷青釉焦点主卡 + 原生液态玻璃悬浮控件」单一视觉主轴，默认呈现安静通透的温润浅色模式并提供一键切换「跟随系统 / 温润浅色 / 静谧深色」；结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 校准斜向高光边缘回退（兼容 `macOS 14–15`），全量统一驾驶舱、运行控制、空间治理、体检与状态、账本与习惯、偏好设置、桌面轻卡片 HUD 及 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
+> 钛银光学与深空黑钛棱镜全面焕新版（Titanium Optical & Space Black Obsidian Prism，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 液态玻璃规范）：彻底告别旧版草本绿与泛黄纸底，确立「阳极氧化亮银电光钴蓝（默认浅色）+ 深空黑钛冰川青棱镜（暗色）」双态精密硬件美学；升级 `BrandMark` 与全套 `AppIcon.icns` 为精密光学遥测环徽标，新增 44 刻线 APFS 光栅游标尺、实时硬件遥测胶囊与垂直刻度模型容量标尺，结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 斜向高光回退，全量统一 5 大工作台、设置、桌面轻卡片 HUD 与 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
 
 ### Added
 
-- **外观偏好持久化与一键深浅色切换（`AppAppearancePreference`）**：新增 `跟随系统`、`温润浅色`（默认）与 `静谧深色` 三态持久化偏好，支持在侧边栏底栏单点轮换或在「设置 → 常规 → 界面外观」分段胶囊中实时切换，立即同步主窗口、模态面板与 `NSAppearance`。
-- **Apple Liquid Glass 光学控件层（`CNLiquidGlassModifier` & `CNSegmentedFilterBar`）**：在 `macOS 26+`（`#if compiler(>=6.2)`）优先启用系统原生 `.glassEffect(.regular, in:)` 与 `.buttonStyle(.glass)`，并为 `macOS 14–15` 及“降低透明度”无障碍偏好提供对齐 `0kzh/glisse` 的斜向双高光描边（`glassRimTop` / `glassRimBottom`）与柔光投影回退；严格仅用于悬浮胶囊导航、分段筛选条、底部浮动复核栏、桌面轻卡片 HUD 与 `⌘K` 面板，拒绝在主内容卡片上滥用毛玻璃叠加。
+- **钛银浅色 / 黑钛深色 / 跟随系统三态外观持久化（`AppAppearancePreference`）**：默认启用冷冽钛银浅色（`#E5EBF3` 外壳 + `#F9FBFF` 光学舞台），支持在侧边栏底栏单点切换或在「设置 → 常规 → 界面外观」分段胶囊中实时切换为深空黑钛棱镜暗色（`#090C13` 底盘 + `#0F1521` 暗舱）或跟随 macOS 系统外观。
+- **精密硬件遥测仪表组件与 Apple Liquid Glass 光学层（`CNVernierAllocationBar`、`CNTelemetryTag`、`CNLiquidGlassModifier`）**：驾驶舱新增 44 刻线 APFS 空间光栅游标尺、实时 `Darwin.sysctlbyname` 芯片/机型标识与 `CPU / 温度 / 监听端口` 液态玻璃遥测胶囊；在 `macOS 26+`（`#if compiler(>=6.2)`）启用系统原生 `.glassEffect` 与 `.buttonStyle(.glass)`，并为 `macOS 14–15` 及“降低透明度”提供 `0kzh/glisse` 斜向高光边缘回退。
 
 ### Changed
 
-- **温润亚麻无断层骨架与内嵌圆角舞台（`DesignSystem`、`RootView`、`WorkspaceContainerViews`）**：移除传统 `NavigationSplitView` 硬分割线与原生标题栏（`.windowStyle(.hiddenTitleBar)`），以连续温润亚麻外壳（`#EFEEE9` / 深色暖黑曜 `#111413`）承载悬浮胶囊侧栏与 `15pt` 圆角内嵌雪花石纸感舞台（`#FCFBF8` / `#171B19`）；工作台二级导航升级为舞台顶部悬浮液态玻璃胶囊（`WorkspaceSubTabBar`）；全仓清除圆体字（`design: .rounded` 归零），统一采用紧凑负字距 SF Pro 与 `.monospacedDigit()` 等宽数字排版。
-- **驾驶舱 `7:5` 陶瓷青釉焦点主卡、雕塑感内存沙盘与开放式双栏纸面台账（`OverviewView`、`UnifiedMemorySandboxCard`）**：重构首屏为 `7:5` 比例双主卡——左侧陶瓷青釉渐变空间主卡（单行超清大数字 + 深林陶瓷色主操作按钮 `CNCeramicActionButton`），右侧雕塑感统一内存沙盘（`5` 段等比例内存归因条 + `3B–120B` 线性 6 档模型装载标尺 + 按需展开构成明细气泡）；下半屏升级为无外框开放式双栏纸面台账（`CNOpenPaperSection` / `CNOpenPaperRow`：待你过目 + 本机脉搏与快捷入口），彻底消除线框套娃感。
-- **全量 5 大工作台、偏好设置、桌面轻卡片 HUD 与 `⌘K` 面板视觉统一**：空间治理（清理空间、磁盘浏览、应用卸载、系统数据只读单）统一接入液态玻璃分段胶囊与底部悬浮液态玻璃操作栏；运行控制（孤儿进程树、端口与 Worktree 雷达、本地模型、Agent 工作区）与体检状态（新机与开发体检、系统状态、系统维护）升级为温润矿石表面与高密度等宽台账，并通过次级玻璃按钮 `.tint(nil)` 隔离彻底消除控制栏染色污染；桌面轻卡片 HUD 与 `⌘K` 命令面板同步接入液态玻璃容器与陶瓷选中导轨。
+- **全源统一精密光学环品牌徽标（`BrandMark` & `CleanNestIconGenerator`）**：将侧边栏、关于页、状态栏弹窗与 `AppIcon.icns`（16px–1024px 全尺寸）统一升级为阳极氧化钛黑电光钴蓝底盘 + 双轨分段光学遥测弧 + 冰川青发光核心，彻底移除旧版绿叶符号。
+- **驾驶舱 `7:5` 精密硬件双主卡与工程矩阵台账（`OverviewView`、`UnifiedMemorySandboxCard`）**：左侧空间主卡整合 44 刻线光栅游标尺、钛黑/钛白阳极氧化主操作按钮（`CNCeramicActionButton`）与液态玻璃次级入口；右侧统一内存沙盘采用电光钴蓝/光学青/超群蓝频谱条与 6 档垂直刻度标尺（`3B–120B`，高亮峰值可装档位）；下半屏升级为带协议徽章（`0.0.0.0`、`TCC`、`< 8KB`、`MCP`、`IOKit`）的无外框双栏矩阵台账。
+- **全量 5 大工作台、磁盘空间地图、桌面轻卡片与小组件零绿统一**：重映射磁盘空间地图受保护目录为冷调钛钢灰（消除根目录大面积警示红棕块），升级空间治理底部操作栏为悬浮液态玻璃容器，并通过次级玻璃按钮 `.tint(nil)` 隔离彻底消除控制栏染色污染；`DesktopWidgetHUD` 与 `CleanNestWidgets` 同步切换至电光钴蓝与冰川青光谱。
 
 ### Fixed
 

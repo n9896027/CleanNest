@@ -1548,10 +1548,10 @@ private struct DiskTreemapView: View {
 
                     if colorMode == .category {
                         HStack(spacing: 12) {
-                            legend("可再生成", color: CNTheme.success)
+                            legend("可再生成", color: CNTheme.accent)
                             legend("需逐项确认", color: CNTheme.warning)
-                            legend("用户内容", color: CNTheme.accent)
-                            legend("受保护/未知", color: CNTheme.danger)
+                            legend("用户内容", color: CNTheme.cyan)
+                            legend("受保护/未知", color: Color(red: 0.24, green: 0.31, blue: 0.42))
                         }
                     } else {
                         HStack(spacing: 12) {
@@ -1700,13 +1700,13 @@ private struct DiskTreemapView: View {
             ).category
         switch category {
         case .cache, .developerArtifacts, .packageManagerData:
-            return CNTheme.success
+            return CNTheme.accent
         case .logs, .installerOrArchive:
             return CNTheme.warning
         case .userContent, .cloudDocuments:
-            return CNTheme.accent
+            return CNTheme.cyan
         case .appSandboxData, .appSupportData, .systemData, .unknown:
-            return CNTheme.danger
+            return Color(red: 0.24, green: 0.31, blue: 0.42)
         }
     }
 

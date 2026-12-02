@@ -54,13 +54,13 @@ extension PageHeader where Accessory == EmptyView {
     }
 }
 
-/// Tactile Scheme C Primary CTA Button (Deep Forest Ceramic `#163329` in Light / Celadon in Dark,
-/// with subtle Liquid Glass specular rim and gentle press scale).
+/// Precision Machined Titanium / Obsidian Primary Action Button (Direction 1 + 2).
 struct CNCeramicActionButton: View {
     let title: String
     var symbol: String? = nil
     var disabled: Bool = false
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     var body: some View {
@@ -71,24 +71,129 @@ struct CNCeramicActionButton: View {
                         .font(.system(size: 12, weight: .semibold))
                 }
                 Text(CNL10n.string(title))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .semibold))
             }
             .foregroundStyle(CNTheme.forestInkForeground)
             .padding(.horizontal, 17)
             .padding(.vertical, 9)
             .background(
-                CNTheme.forestInk.opacity(disabled ? 0.42 : (isHovered ? 0.90 : 1.0)),
+                LinearGradient(
+                    colors: colorScheme == .dark
+                        ? [Color.white, Color(white: 0.89)]
+                        : [Color(red: 0.118, green: 0.161, blue: 0.231), CNTheme.forestInk],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .opacity(disabled ? 0.42 : (isHovered ? 0.91 : 1.0)),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.65)
+                    .strokeBorder(
+                        Color.white.opacity(colorScheme == .dark ? 0.85 : 0.20),
+                        lineWidth: 0.65
+                    )
             )
-            .shadow(color: Color.black.opacity(disabled ? 0 : 0.08), radius: 6, y: 2)
+            .shadow(
+                color: (colorScheme == .dark ? CNTheme.accent : Color.black)
+                    .opacity(disabled ? 0 : (colorScheme == .dark ? 0.18 : 0.16)),
+                radius: 8,
+                y: 3
+            )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
         .onHover { isHovered = $0 }
+    }
+}
+
+/// Compact Monospaced Engineering Protocol / Hardware Tag (e.g. `0.0.0.0`, `TCC`, `NVMe`, `< 8KB`).
+struct CNTelemetryTag: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.55)
+            )
+    }
+}
+
+/// 44-Tick Precision Vernier Raster Allocation Gauge for APFS Storage Telemetry.
+struct CNVernierAllocationBar: View {
+    let totalBytes: Int64
+    let freeBytes: Int64
+    let candidateBytes: Int64
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let tickCount = 44
+
+    private enum TickKind {
+        case used
+        case candidate
+        case free
+    }
+
+    private var ticks: [TickKind] {
+        guard totalBytes > 0 else {
+            return Array(repeating: .free, count: tickCount)
+        }
+        let clampedFree = min(totalBytes, max(0, freeBytes))
+        let clampedUsedTotal = max(0, totalBytes - clampedFree)
+        let clampedCandidate = min(clampedUsedTotal, max(0, candidateBytes))
+        let coreUsed = max(0, clampedUsedTotal - clampedCandidate)
+
+        let usedTicks = Int((Double(coreUsed) / Double(totalBytes) * Double(tickCount)).rounded())
+        let candidateTicks = clampedCandidate > 0
+            ? max(1, Int((Double(clampedCandidate) / Double(totalBytes) * Double(tickCount)).rounded()))
+            : 0
+        let safeUsed = min(tickCount, max(0, usedTicks))
+        let safeCandidate = min(tickCount - safeUsed, max(0, candidateTicks))
+        let safeFree = max(0, tickCount - safeUsed - safeCandidate)
+
+        return Array(repeating: .used, count: safeUsed)
+            + Array(repeating: .candidate, count: safeCandidate)
+            + Array(repeating: .free, count: safeFree)
+    }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach(Array(ticks.enumerated()), id: \.offset) { _, kind in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(color(for: kind))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: kind == .free ? 9.5 : 13.5)
+                    .shadow(
+                        color: kind == .candidate && colorScheme == .dark
+                            ? CNTheme.accent.opacity(0.45)
+                            : .clear,
+                        radius: 3
+                    )
+            }
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+
+    private func color(for kind: TickKind) -> Color {
+        switch kind {
+        case .used:
+            return colorScheme == .dark
+                ? Color(red: 0.392, green: 0.455, blue: 0.545)
+                : Color(red: 0.200, green: 0.255, blue: 0.333)
+        case .candidate:
+            return CNTheme.accent
+        case .free:
+            return colorScheme == .dark
+                ? Color.white.opacity(0.10)
+                : Color(red: 0.855, green: 0.894, blue: 0.941)
+        }
     }
 }
 
@@ -154,6 +259,7 @@ struct CNOpenPaperRow: View {
 
     let indicator: Indicator
     let title: String
+    var badge: String? = nil
     var note: String? = nil
     let trailingText: String
     var showsDivider: Bool = true
@@ -163,19 +269,29 @@ struct CNOpenPaperRow: View {
     var body: some View {
         VStack(spacing: 0) {
             Button(action: action) {
-                HStack(spacing: 10) {
+                HStack(spacing: 9) {
                     Circle()
                         .fill(indicator.color)
-                        .frame(width: 6.5, height: 6.5)
+                        .frame(width: 6, height: 6)
+                        .shadow(
+                            color: indicator == .warning
+                                ? CNTheme.warning.opacity(0.45)
+                                : (indicator == .active ? CNTheme.accent.opacity(0.45) : .clear),
+                            radius: 3
+                        )
 
                     Text(title)
-                        .font(.system(size: 13.5, weight: .regular))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
+                    if let badge, !badge.isEmpty {
+                        CNTelemetryTag(text: badge)
+                    }
+
                     if let note, !note.isEmpty {
                         Text(note)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }

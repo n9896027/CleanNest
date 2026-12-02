@@ -444,20 +444,20 @@ private struct DesktopWidgetHUDCardView: View {
 
     private var readableSuccessTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.36, green: 0.88, blue: 0.64)
-            : Color(red: 0.08, green: 0.48, blue: 0.31)
+            ? Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8 Glacial Cyan
+            : Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB Electric Cobalt
     }
 
     private var readableWarningTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.98, green: 0.75, blue: 0.28)
-            : Color(red: 0.68, green: 0.40, blue: 0.02)
+            ? Color(red: 0.984, green: 0.749, blue: 0.141)
+            : Color(red: 0.851, green: 0.467, blue: 0.024)
     }
 
     private var readableMintTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.34, green: 0.88, blue: 0.72)
-            : Color(red: 0.07, green: 0.48, blue: 0.36)
+            ? Color(red: 0.490, green: 0.827, blue: 0.988) // #7DD3FC Ice Cyan
+            : Color(red: 0.008, green: 0.518, blue: 0.780) // #0284C7 Telemetry Cerulean
     }
 
     var body: some View {

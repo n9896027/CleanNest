@@ -225,11 +225,11 @@ private struct SidebarView: View {
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(CNTheme.stage)
+                    .fill(CNTheme.glassActiveFill)
                     .shadow(
-                        color: Color.black.opacity(colorScheme == .dark ? 0.26 : 0.055),
-                        radius: 4,
-                        y: 1.5
+                        color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.06),
+                        radius: 6,
+                        y: 2
                     )
             } else if isHovered {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -239,7 +239,14 @@ private struct SidebarView: View {
         .overlay {
             if isSelected {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [CNTheme.glassRimTop, CNTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
             }
         }
         .onHover { hovering in

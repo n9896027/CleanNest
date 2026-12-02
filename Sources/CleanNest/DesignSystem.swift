@@ -16,122 +16,122 @@ enum CNTheme {
         )
     }
 
-    // Primary Brand & Interactive Focus — CleanNest Sage Emerald & Deep Forest Ceramic
+    // Primary Brand & Precision Telemetry Spectrum — Titanium Electric Cobalt (Light) & Obsidian Glacial Cyan (Dark)
     static let accent = dynamicColor(
-        light: (0.106, 0.541, 0.404, 1.0), // #1B8A67 Warm Botanical Jade
-        dark: (0.216, 0.788, 0.576, 1.0)   // #37C993 Soft Celadon Jade
+        light: (0.145, 0.388, 0.922, 1.0), // #2563EB Electric Cobalt
+        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
     static let accentStrong = dynamicColor(
-        light: (0.090, 0.463, 0.341, 1.0), // #177657 Rich Forest Jade
-        dark: (0.145, 0.608, 0.447, 1.0)   // #259B72 Deep Luminous Jade
+        light: (0.114, 0.306, 0.847, 1.0), // #1D4ED8 Deep Cobalt
+        dark: (0.376, 0.647, 0.980, 1.0)   // #60A5FA Luminous Ice Blue
     )
     static let forestInk = dynamicColor(
-        light: (0.086, 0.200, 0.161, 1.0), // #163329 Draft C Ceramic CTA Fill
-        dark: (0.235, 0.808, 0.604, 1.0)   // #3CCEA0 Luminous Dark-Mode Ceramic Fill
+        light: (0.059, 0.090, 0.165, 1.0), // #0F172A Obsidian Titanium Primary CTA
+        dark: (0.945, 0.961, 0.976, 1.0)   // #F1F5F9 Pure Anodized Titanium White CTA
     )
     static let forestInkForeground = dynamicColor(
-        light: (0.957, 0.984, 0.973, 1.0), // #F4FBF8 Warm Ivory on Forest Ink
-        dark: (0.055, 0.137, 0.106, 1.0)   // #0E231B Deep Pine Ink on Celadon
+        light: (0.973, 0.980, 0.988, 1.0), // #F8FAFC Crisp Ice White on Obsidian
+        dark: (0.035, 0.051, 0.086, 1.0)   // #090D16 Space Black Ink on Titanium White
     )
 
-    // Restrained Botanical / Mineral Categorical Palette
+    // Precision Optical Spectrum Categorical Palette (Zero Website Green)
     static let cyan = dynamicColor(
-        light: (0.180, 0.525, 0.588, 1.0), // #2E8696 Mineral Teal
-        dark: (0.376, 0.745, 0.808, 1.0)
+        light: (0.024, 0.714, 0.831, 1.0), // #06B6D4 Optical Cyan
+        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
     static let mint = dynamicColor(
-        light: (0.133, 0.569, 0.427, 1.0), // #22916D Sage Mint
-        dark: (0.278, 0.800, 0.588, 1.0)
+        light: (0.008, 0.518, 0.780, 1.0), // #0284C7 Telemetry Cerulean
+        dark: (0.490, 0.827, 0.988, 1.0)   // #7DD3FC Ice Cyan
     )
     static let violet = dynamicColor(
-        light: (0.435, 0.478, 0.784, 1.0), // #6F7AC8 Soft Periwinkle Slate
-        dark: (0.604, 0.639, 0.925, 1.0)
+        light: (0.310, 0.275, 0.898, 1.0), // #4F46E5 Precision Ultramarine
+        dark: (0.506, 0.549, 0.973, 1.0)   // #818CF8 Soft Indigo
     )
 
-    // Semantic States (Warm Amber & Terracotta Coral — never harsh neon)
+    // Semantic States (Cobalt/Cyan Online, Signal Amber Warning, Coral Red Danger)
     static let success = dynamicColor(
-        light: (0.118, 0.565, 0.412, 1.0),
-        dark: (0.243, 0.788, 0.553, 1.0)
+        light: (0.145, 0.388, 0.922, 1.0), // #2563EB Electric Cobalt Healthy/Ready
+        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan Healthy/Ready
     )
     static let warning = dynamicColor(
-        light: (0.722, 0.431, 0.043, 1.0), // #B86E0B Warm Ochre Amber
-        dark: (0.933, 0.686, 0.275, 1.0)
+        light: (0.851, 0.467, 0.024, 1.0), // #D97706 Signal Amber
+        dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Luminous Signal Amber
     )
     static let danger = dynamicColor(
-        light: (0.776, 0.275, 0.239, 1.0), // #C6463D Terracotta Red
-        dark: (0.929, 0.424, 0.396, 1.0)
+        light: (0.863, 0.149, 0.149, 1.0), // #DC2626 Precision Red
+        dark: (0.973, 0.443, 0.443, 1.0)   // #F87171 Soft Coral Red
     )
 
-    // Scheme C Surface Architecture:
-    // 1. Unified Warm Linen Outer Shell (`#EFEEE9` Light / `#111413` Dark)
-    // 2. Floating Warm Alabaster Paper Stage (`#FCFBF8` Light / `#171B19` Dark)
-    // 3. Sculptural Ceramic Focal Pair (`ceramicHero` & `ceramicStone`)
+    // Titanium Cobalt (Light) & Space Black Obsidian Prism (Dark) Surface Architecture:
+    // 1. Anodized Aluminum / Space-Black Outer Chassis (`#E6ECF4` Light / `#090C13` Dark)
+    // 2. Optical Ice-White / Dark Prism Inset Stage (`#F9FBFF` Light / `#0F1521` Dark)
+    // 3. Refractive Titanium Focal Cards & Machined Panels
     static let shellBackdrop = dynamicColor(
-        light: (0.937, 0.933, 0.914, 1.0), // #EFEEE9 Warm Linen
-        dark: (0.067, 0.078, 0.075, 1.0)   // #111413 Deep Pine Linen
+        light: (0.898, 0.922, 0.953, 1.0), // #E5EBF3 Anodized Silver-Ice
+        dark: (0.035, 0.047, 0.075, 1.0)   // #090C13 Space Black Chassis
     )
     static let stage = dynamicColor(
-        light: (0.988, 0.984, 0.973, 1.0), // #FCFBF8 Warm Alabaster Paper
-        dark: (0.090, 0.106, 0.098, 1.0)   // #171B19 Soft Graphite Paper
+        light: (0.976, 0.984, 1.000, 1.0), // #F9FBFF Optical White Stage
+        dark: (0.059, 0.082, 0.129, 1.0)   // #0F1521 Dark Prism Stage
     )
     static let canvas = stage
     static let sidebar = Color.clear
 
     static let ceramicHeroStart = dynamicColor(
-        light: (0.914, 0.957, 0.933, 1.0), // #E9F4EE Sage Glaze
-        dark: (0.094, 0.153, 0.129, 1.0)   // #182721 Deep Sage Glaze
+        light: (1.000, 1.000, 1.000, 1.0), // #FFFFFF Specular Titanium Top
+        dark: (0.090, 0.125, 0.192, 1.0)   // #172031 Deep Prism Top
     )
     static let ceramicHeroEnd = dynamicColor(
-        light: (0.973, 0.969, 0.949, 1.0), // #F8F7F2 Warm Ivory Glaze
-        dark: (0.106, 0.125, 0.118, 1.0)   // #1B201E Warm Graphite
+        light: (0.937, 0.961, 0.992, 1.0), // #EFF5FD Cool Cobalt-Ice Sheen
+        dark: (0.067, 0.094, 0.149, 1.0)   // #111826 Space Obsidian Base
     )
     static let ceramicHeroBorder = dynamicColor(
-        light: (0.106, 0.541, 0.404, 0.14),
-        dark: (0.216, 0.788, 0.576, 0.20)
+        light: (0.145, 0.388, 0.922, 0.18),
+        dark: (0.220, 0.741, 0.973, 0.24)
     )
 
-    // Calm Tonal Stone Surfaces (replaces harsh wireframe boxes across all 5 workspaces)
+    // Machined Titanium & Obsidian Panel Surfaces
     static let surface = dynamicColor(
-        light: (0.965, 0.961, 0.941, 1.0), // #F6F5F0 Sculptural Warm Stone
-        dark: (0.114, 0.133, 0.125, 1.0)   // #1D2220 Soft Elevated Graphite
+        light: (0.953, 0.969, 0.992, 1.0), // #F3F7FD Cool Brushed Panel
+        dark: (0.082, 0.110, 0.165, 1.0)   // #151C2A Elevated Obsidian Panel
     )
     static let surfaceElevated = dynamicColor(
-        light: (1.000, 1.000, 0.996, 0.96),
-        dark: (0.141, 0.165, 0.157, 0.96)
+        light: (1.000, 1.000, 1.000, 0.98),
+        dark: (0.102, 0.137, 0.204, 0.98)  // #1A2334
     )
     static let surfaceSubtle = dynamicColor(
-        light: (0.949, 0.945, 0.925, 0.95), // #F2F1EC Recessed Linen
-        dark: (0.078, 0.094, 0.086, 0.95)
+        light: (0.918, 0.941, 0.973, 0.96), // #EAF0F8 Recessed Titanium Track
+        dark: (0.067, 0.090, 0.137, 0.96)  // #111723 Recessed Obsidian Track
     )
     static let rowHover = dynamicColor(
-        light: (0.06, 0.10, 0.08, 0.032),
-        dark: (1.00, 1.00, 1.00, 0.036)
+        light: (0.059, 0.090, 0.165, 0.036),
+        dark: (0.220, 0.741, 0.973, 0.055)
     )
     static let divider = dynamicColor(
-        light: (0.12, 0.14, 0.13, 0.068),   // #EAE9E3 Delicate Paper Rule
-        dark: (1.00, 1.00, 1.00, 0.068)
+        light: (0.059, 0.090, 0.165, 0.072),
+        dark: (1.000, 1.000, 1.000, 0.068)
     )
     static let hairline = dynamicColor(
-        light: (0.12, 0.14, 0.13, 0.058),   // Whisper-soft ceramic edge
-        dark: (1.00, 1.00, 1.00, 0.072)
+        light: (0.059, 0.090, 0.165, 0.082),
+        dark: (0.780, 0.890, 1.000, 0.095)
     )
 
     // Glisse (`0kzh/glisse`) Calibrated Liquid Glass Optical Tokens
     static let glassFill = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.66), // --lg-glass light
-        dark: (0.165, 0.180, 0.173, 0.64)   // --lg-glass dark
+        light: (1.000, 1.000, 1.000, 0.76), // Cool Optical Glass Light
+        dark: (0.102, 0.137, 0.208, 0.68)   // Smoked Prism Glass Dark
     )
     static let glassActiveFill = dynamicColor(
-        light: (0.992, 0.988, 0.976, 0.92), // Luminous Alabaster Lens
-        dark: (0.220, 0.247, 0.235, 0.84)
+        light: (1.000, 1.000, 1.000, 0.95), // Specular White Lens
+        dark: (0.153, 0.204, 0.302, 0.88)   // Luminous Obsidian Lens
     )
     static let glassRimTop = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.88), // --lg-rim-shine top lip
-        dark: (1.000, 1.000, 1.000, 0.20)
+        light: (1.000, 1.000, 1.000, 0.96), // --lg-rim-shine top lip
+        dark: (0.880, 0.950, 1.000, 0.24)   // Specular Ice Rim
     )
     static let glassRimBottom = dynamicColor(
-        light: (0.08, 0.10, 0.09, 0.075),   // --lg-edge bottom lip
-        dark: (1.00, 1.00, 1.00, 0.075)
+        light: (0.145, 0.388, 0.922, 0.12), // Cool Cobalt Refraction Edge
+        dark: (0.220, 0.741, 0.973, 0.12)   // Glacial Cyan Refraction Edge
     )
     static let specularHighlight = glassRimTop
     static let secondaryText = Color(nsColor: .secondaryLabelColor)
@@ -157,8 +157,8 @@ enum AppAppearancePreference: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .system: return "跟随系统"
-        case .light: return "温润浅色"
-        case .dark: return "静谧深色"
+        case .light: return "钛银浅色"
+        case .dark: return "黑钛深色"
         }
     }
 
@@ -209,7 +209,7 @@ enum AppMetadata {
     }
 }
 
-/// Warm Alabaster Paper Stage Backdrop (used inside the floating right-hand stage & sheets).
+/// Optical White (Light) & Dark Prism (Dark) Stage Backdrop.
 struct AppCanvas: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -221,12 +221,12 @@ struct AppCanvas: View {
             if !reduceTransparency {
                 RadialGradient(
                     colors: [
-                        CNTheme.accent.opacity(colorScheme == .dark ? 0.032 : 0.022),
+                        CNTheme.accent.opacity(colorScheme == .dark ? 0.065 : 0.032),
                         Color.clear
                     ],
-                    center: .topLeading,
-                    startRadius: 20,
-                    endRadius: 520
+                    center: colorScheme == .dark ? .top : .topTrailing,
+                    startRadius: 16,
+                    endRadius: 560
                 )
             }
         }
@@ -234,8 +234,7 @@ struct AppCanvas: View {
     }
 }
 
-/// Outer Warm-Linen Window Backdrop (`#EFEEE9` Light / `#111413` Dark) with subtle optical luminance
-/// so floating Liquid Glass pills, sidebars, and toolbars have tonal depth behind them to refract.
+/// Anodized Silver-Ice (Light) & Space-Black Obsidian (Dark) Outer Chassis Backdrop.
 struct CNShellBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -247,11 +246,11 @@ struct CNShellBackdrop: View {
             if !reduceTransparency {
                 LinearGradient(
                     colors: [
-                        CNTheme.accent.opacity(colorScheme == .dark ? 0.045 : 0.030),
+                        Color.white.opacity(colorScheme == .dark ? 0.025 : 0.42),
                         Color.clear,
-                        Color.white.opacity(colorScheme == .dark ? 0.01 : 0.22)
+                        CNTheme.accent.opacity(colorScheme == .dark ? 0.035 : 0.028)
                     ],
-                    startPoint: .topLeading,
+                    startPoint: .top,
                     endPoint: .bottomTrailing
                 )
             }

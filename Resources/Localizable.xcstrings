@@ -11745,6 +11745,28 @@
         }
       }
     },
+    "候选 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候选 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候選 %@"
+          }
+        }
+      }
+    },
     "候选 %@ · 移入废纸篓 %@ · APFS %@": {
       "localizations": {
         "en": {
@@ -17675,6 +17697,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "唯讀建議"
+          }
+        }
+      }
+    },
+    "只读扫描不改磁盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only scan without modifying disk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读扫描不改磁盘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀掃描不改磁碟"
           }
         }
       }
@@ -24169,6 +24213,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已勾選"
+          }
+        }
+      }
+    },
+    "已占 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已占 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已佔 %@"
           }
         }
       }
@@ -38604,6 +38670,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看處理結果、統計與恢復入口"
+          }
+        }
+      }
+    },
+    "查看实时系统状态与传感器曲线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View live system telemetry and sensor curves"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看实时系统状态与传感器曲线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看即時系統狀態與感測器曲線"
           }
         }
       }
@@ -56426,6 +56514,50 @@
         }
       }
     },
+    "钛银光学与黑钛棱镜双态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titanium Optical Light & Obsidian Prism Dark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钛银光学与黑钛棱镜双态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鈦銀光學與黑鈦稜鏡雙態"
+          }
+        }
+      }
+    },
+    "钛银浅色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titanium Light"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钛银浅色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鈦銀淺色"
+          }
+        }
+      }
+    },
     "锁定保护": {
       "localizations": {
         "en": {
@@ -57633,6 +57765,28 @@
         }
       }
     },
+    "黑钛深色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian Dark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑钛深色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑鈦深色"
+          }
+        }
+      }
+    },
     "默认不选；先选范围，再看清理计划。": {
       "localizations": {
         "en": {
@@ -57741,6 +57895,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "預設模型目錄暫無完整註冊的模型條目，僅偵測到下方未引用或中斷下載區塊。"
+          }
+        }
+      }
+    },
+    "默认采用冷冽钛银光学浅色与原生液态玻璃控件，也可一键切换为深空黑钛棱镜暗色或跟随 macOS 系统外观。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults to Titanium Optical Light with native Liquid Glass controls, with one-click switching to Space Black Obsidian Dark or macOS system appearance."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认采用冷冽钛银光学浅色与原生液态玻璃控件，也可一键切换为深空黑钛棱镜暗色或跟随 macOS 系统外观。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設採用冷冽鈦銀光學淺色與原生液態玻璃控制項，也可一鍵切換為深空黑鈦稜鏡暗色或跟隨 macOS 系統外觀。"
           }
         }
       }

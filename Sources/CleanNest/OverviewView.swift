@@ -1,19 +1,46 @@
+import Darwin
 import SwiftUI
 import CleanNestCore
 
 struct OverviewView: View {
-    private struct RealtimeMemoryDigest: Equatable {
+    private struct RealtimeHardwareDigest: Equatable {
         var pressureLevel: MemoryPressureLevel?
         var roundedUsedPercent: Int?
+        var roundedCPUPercent: Int?
+        var roundedTempCelsius: Double?
 
         init(sample: NativeMonitorSample? = nil) {
             pressureLevel = sample?.memoryPressureLevel
             roundedUsedPercent = sample?.memoryUsedPercent.map { Int($0.rounded()) }
+            roundedCPUPercent = sample?.cpuUsage.map { Int($0.rounded()) }
+            roundedTempCelsius = sample?.temperatureCelsius.map { ($0 * 10).rounded() / 10 }
+        }
+    }
+
+    private enum HostHardwareIdentity {
+        static let summary: String = {
+            let brand = sysctlString("machdep.cpu.brand_string")
+                .replacingOccurrences(of: "(R)", with: "")
+                .replacingOccurrences(of: "(TM)", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let model = sysctlString("hw.model")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = [brand.uppercased(), model].filter { !$0.isEmpty }
+            return parts.joined(separator: " · ")
+        }()
+
+        private static func sysctlString(_ name: String) -> String {
+            var size: Int = 0
+            guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
+            var buffer = [CChar](repeating: 0, count: size)
+            guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return "" }
+            return String(cString: buffer)
         }
     }
 
     @EnvironmentObject private var store: AppStore
-    @State private var realtimeMemory = RealtimeMemoryDigest()
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var realtimeHardware = RealtimeHardwareDigest()
 
     private enum FocusAction {
         case scanCleanup
@@ -27,7 +54,6 @@ struct OverviewView: View {
         let eyebrow: String
         let headlineStat: String
         let headlineSub: String
-        let detail: String
         let actionTitle: String
         let action: FocusAction
         let tint: Color
@@ -35,7 +61,7 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 26) {
                 stageTopHeader
 
                 sculpturalFocalPair
@@ -44,12 +70,12 @@ struct OverviewView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(.horizontal, 38)
-            .padding(.vertical, 30)
+            .padding(.vertical, 28)
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
-            let next = RealtimeMemoryDigest(sample: sample)
-            if next != realtimeMemory {
-                realtimeMemory = next
+            let next = RealtimeHardwareDigest(sample: sample)
+            if next != realtimeHardware {
+                realtimeHardware = next
             }
         }
     }
@@ -57,12 +83,34 @@ struct OverviewView: View {
     // MARK: - Top Header
 
     private var stageTopHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text("总览")
-                .font(.system(size: 25, weight: .semibold))
-                .tracking(-0.5)
+        HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 11) {
+                Text("总览")
+                    .font(.system(size: 24, weight: .semibold))
+                    .tracking(-0.5)
+
+                if !HostHardwareIdentity.summary.isEmpty {
+                    Text(verbatim: HostHardwareIdentity.summary)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
 
             Spacer(minLength: 12)
+
+            Button {
+                store.selection = .status
+            } label: {
+                Text(verbatim: liveTelemetryReadout)
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .cnLiquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+            .help(CNL10n.string("查看实时系统状态与传感器曲线"))
 
             Button {
                 store.setDesktopWidgetsEnabled(!store.desktopWidgetsEnabled)
@@ -83,18 +131,34 @@ struct OverviewView: View {
             .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
             .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
 
-            HStack(spacing: 6.5) {
+            HStack(spacing: 7) {
                 Circle()
                     .fill(store.demoMode ? CNTheme.warning : memoryPressureTint)
                     .frame(width: 6.5, height: 6.5)
+                    .shadow(
+                        color: (store.demoMode ? CNTheme.warning : memoryPressureTint).opacity(0.6),
+                        radius: 4
+                    )
                 Text(headerPulseText)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.88))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(CNTheme.surfaceSubtle, in: Capsule())
+            .cnLiquidGlassCapsule()
         }
+    }
+
+    private var liveTelemetryReadout: String {
+        var parts: [String] = []
+        if let cpu = realtimeHardware.roundedCPUPercent {
+            parts.append("CPU \(cpu)%")
+        }
+        if let temp = realtimeHardware.roundedTempCelsius {
+            parts.append(String(format: "%.1f°C", temp))
+        }
+        parts.append("\(store.effectiveListeningPortCount) PORTS")
+        return parts.joined(separator: " · ")
     }
 
     private var headerPulseText: String {
@@ -105,20 +169,20 @@ struct OverviewView: View {
     }
 
     private var memoryPressureSentence: String {
-        switch realtimeMemory.pressureLevel {
+        switch realtimeHardware.pressureLevel {
         case .warning: return CNL10n.string("内存压力警告")
         case .critical: return CNL10n.string("内存压力严重")
         default: return CNL10n.string("内存压力正常")
         }
     }
 
-    // MARK: - 7 : 5 Asymmetric Sculptural Focal Pair (Scheme C)
+    // MARK: - 7 : 5 Precision Hardware Focal Pair
 
     private var sculpturalFocalPair: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 18) {
-                ceramicSpaceHero
-                    .frame(minWidth: 420, maxWidth: .infinity)
+                titaniumSpaceHero
+                    .frame(minWidth: 430, maxWidth: .infinity)
                     .layoutPriority(1.25)
 
                 UnifiedMemorySandboxCard()
@@ -126,44 +190,74 @@ struct OverviewView: View {
             }
 
             VStack(spacing: 16) {
-                ceramicSpaceHero
+                titaniumSpaceHero
                 UnifiedMemorySandboxCard()
             }
         }
     }
 
-    private var ceramicSpaceHero: some View {
+    private var titaniumSpaceHero: some View {
         let focus = focusState
+        let candidateBytes = store.cleanupHasScanned ? store.cleanupPotentialBytes : 0
+        let coreUsedBytes = max(0, usedBytes - candidateBytes)
+
         return VStack(alignment: .leading, spacing: 0) {
-            Text(CNL10n.string(focus.eyebrow))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(CNTheme.isAlert(focus.tint) ? focus.tint : CNTheme.accentStrong)
-                .padding(.bottom, 10)
+            HStack(alignment: .center, spacing: 8) {
+                Text(CNL10n.string(focus.eyebrow))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(CNTheme.isAlert(focus.tint) ? focus.tint : CNTheme.accent)
+                Spacer(minLength: 8)
+                if store.diskTotalBytes > 0 {
+                    CNTelemetryTag(text: "\(CleanNestFormatting.bytes(store.diskTotalBytes)) NVMe")
+                }
+            }
+            .padding(.bottom, 8)
 
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(focus.headlineStat)
-                    .font(.system(size: 40, weight: .semibold))
-                    .tracking(-1.3)
+                    .font(.system(size: 41, weight: .semibold))
+                    .tracking(-1.45)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
                 Text(focus.headlineSub)
-                    .font(.system(size: 14))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
-            Text(CNL10n.string(focus.detail))
-                .font(.system(size: 13.5))
-                .lineSpacing(3)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 9)
+            VStack(alignment: .leading, spacing: 7) {
+                CNVernierAllocationBar(
+                    totalBytes: store.diskTotalBytes,
+                    freeBytes: store.diskFreeBytes,
+                    candidateBytes: candidateBytes
+                )
 
-            Spacer(minLength: 18)
+                HStack(spacing: 12) {
+                    Text(CNL10n.format("已占 %@", CleanNestFormatting.bytes(coreUsedBytes)))
+                        .foregroundStyle(.secondary)
+                    if candidateBytes > 0 {
+                        Text(CNL10n.format("候选 %@", CleanNestFormatting.bytes(candidateBytes)))
+                            .foregroundStyle(CNTheme.accent)
+                            .fontWeight(.semibold)
+                    } else {
+                        Text("只读扫描不改磁盘")
+                            .foregroundStyle(CNTheme.accent)
+                    }
+                    Spacer(minLength: 4)
+                    Text(CNL10n.format("可用 %@", CleanNestFormatting.bytes(store.diskFreeBytes)))
+                        .foregroundStyle(.secondary)
+                }
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .lineLimit(1)
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 16)
 
-            HStack(spacing: 16) {
+            Spacer(minLength: 4)
+
+            HStack(spacing: 12) {
                 CNCeramicActionButton(title: focus.actionTitle) {
                     perform(focus.action)
                 }
@@ -174,24 +268,27 @@ struct OverviewView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("浏览磁盘")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 12.5, weight: .medium))
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
-                    .foregroundStyle(CNTheme.accentStrong)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8.5)
+                    .cnLiquidGlass(cornerRadius: 10, interactive: true)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 222, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 226, alignment: .topLeading)
         .cnCard(prominence: .prominent, tint: focus.tint)
     }
 
-    // MARK: - Open Two-Column Paper Ledger (Zero Outer Card Borders)
+    // MARK: - Open Two-Column Matrix Ledger
 
     private var openTwoColumnLedger: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 42) {
+            HStack(alignment: .top, spacing: 38) {
                 attentionPaperColumn
                     .frame(minWidth: 380, maxWidth: .infinity)
                     .layoutPriority(1.2)
@@ -210,11 +307,16 @@ struct OverviewView: View {
     private var attentionPaperColumn: some View {
         let lanCount = store.effectiveLANExposedPortCount
         let totalPorts = store.effectiveListeningPortCount
-        return CNOpenPaperSection("待你过目") {
+        return CNOpenPaperSection("待你过目", trailing: {
+            Text(verbatim: "PRIORITY")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.tertiary)
+        }) {
             if let failed = store.activities.first(where: { $0.outcome == .failed }) {
                 CNOpenPaperRow(
                     indicator: .warning,
                     title: CNL10n.string("查看最近未完成的操作"),
+                    badge: "RETRY",
                     note: failed.title,
                     trailingText: CNL10n.string("待复核")
                 ) {
@@ -230,6 +332,7 @@ struct OverviewView: View {
                             ? "受保护目录访问未通过"
                             : "确认受保护目录访问"
                     ),
+                    badge: "TCC",
                     note: CNL10n.string("扫描与隐私"),
                     trailingText: CNL10n.string(
                         store.fullDiskAccessProbeResult == .permissionDenied ? "未通过" : "待确认"
@@ -240,10 +343,11 @@ struct OverviewView: View {
             }
 
             CNOpenPaperRow(
-                indicator: lanCount > 0 ? .warning : .calm,
+                indicator: lanCount > 0 ? .warning : .active,
                 title: lanCount > 0
                     ? CNL10n.format("发现 %d 个非回环监听端点", lanCount)
                     : CNL10n.string("端口与 Worktree"),
+                badge: lanCount > 0 ? "0.0.0.0" : "127.0.0.1",
                 note: CNL10n.format("共 %d 条监听端点", totalPorts),
                 trailingText: lanCount > 0 ? CNL10n.string("局域网暴露") : CNL10n.string("仅本机回环")
             ) {
@@ -261,10 +365,15 @@ struct OverviewView: View {
         let orphans = store.effectiveOrphanMCPCount
         let totals = store.activityLifetimeTotals
 
-        return CNOpenPaperSection("本机脉搏与快捷入口") {
+        return CNOpenPaperSection("本机脉搏与快捷入口", trailing: {
+            Text(verbatim: "LIVE")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(CNTheme.accent)
+        }) {
             CNOpenPaperRow(
-                indicator: orphans > 0 ? .warning : .calm,
+                indicator: orphans > 0 ? .warning : .active,
                 title: CNL10n.string("孤儿与进程树"),
+                badge: "MCP",
                 note: nil,
                 trailingText: CNL10n.format("孤儿 MCP %d", orphans)
             ) {
@@ -274,6 +383,7 @@ struct OverviewView: View {
             CNOpenPaperRow(
                 indicator: .calm,
                 title: CNL10n.string("卸载 App"),
+                badge: "BUNDLE",
                 note: nil,
                 trailingText: CNL10n.string("应用卸载")
             ) {
@@ -284,6 +394,7 @@ struct OverviewView: View {
             CNOpenPaperRow(
                 indicator: .calm,
                 title: CNL10n.string("新机与开发体检"),
+                badge: "IOKit",
                 note: nil,
                 trailingText: doctorSummaryText
             ) {
@@ -334,12 +445,11 @@ struct OverviewView: View {
     }
 
     private var focusState: FocusState {
-        if realtimeMemory.pressureLevel == .critical {
+        if realtimeHardware.pressureLevel == .critical {
             return FocusState(
                 eyebrow: "内存压力较高",
                 headlineStat: memoryPressureLabel,
                 headlineSub: memoryUsageDetail,
-                detail: "macOS 已报告严重内存压力。先查看占用进程，再决定是否退出。",
                 actionTitle: "查看内存进程",
                 action: .openSystemStatus,
                 tint: CNTheme.danger
@@ -351,11 +461,6 @@ struct OverviewView: View {
                 eyebrow: "可用空间偏低",
                 headlineStat: freeSpaceHeadline,
                 headlineSub: freeSpaceSubheadline,
-                detail: CNL10n.format(
-                    "启动磁盘只剩 %@（%@ 已使用）。建议先扫描，再逐项确认。",
-                    CleanNestFormatting.bytes(store.diskFreeBytes),
-                    CleanNestFormatting.percent(diskUsedFraction * 100)
-                ),
                 actionTitle: store.cleanupHasScanned ? "查看清理清单" : "扫描可清理内容",
                 action: store.cleanupHasScanned ? .openCleanup : .scanCleanup,
                 tint: CNTheme.warning
@@ -367,12 +472,6 @@ struct OverviewView: View {
                 eyebrow: "扫描结果等待确认",
                 headlineStat: CleanNestFormatting.bytes(store.cleanupPotentialBytes),
                 headlineSub: CNL10n.format("%d 项待查看", store.cleanupCandidates.count),
-                detail: CNL10n.format(
-                    "发现 %d 项内容，合计 %@；其中 %d 项已按低风险规则预选。",
-                    store.cleanupCandidates.count,
-                    CleanNestFormatting.bytes(store.cleanupPotentialBytes),
-                    store.selectedCleanupCount
-                ),
                 actionTitle: "查看清理清单",
                 action: .openCleanup,
                 tint: CNTheme.accent
@@ -384,7 +483,6 @@ struct OverviewView: View {
                 eyebrow: "清理空间",
                 headlineStat: freeSpaceHeadline,
                 headlineSub: freeSpaceSubheadline,
-                detail: "先扫描缓存、下载中的安装包与归档，以及按设置启用的媒体与重复文件。",
                 actionTitle: "扫描可清理内容",
                 action: .scanCleanup,
                 tint: CNTheme.accent
@@ -395,7 +493,6 @@ struct OverviewView: View {
             eyebrow: "当前没有需要立即处理的项目",
             headlineStat: freeSpaceHeadline,
             headlineSub: freeSpaceSubheadline,
-            detail: "磁盘余量和内存压力正常，本轮清理扫描也没有发现候选项。",
             actionTitle: "查看系统状态",
             action: .openSystemStatus,
             tint: CNTheme.success
@@ -403,7 +500,7 @@ struct OverviewView: View {
     }
 
     private var memoryPressureLabel: String {
-        switch realtimeMemory.pressureLevel {
+        switch realtimeHardware.pressureLevel {
         case .normal: return CNL10n.string("正常")
         case .warning: return CNL10n.string("警告")
         case .critical: return CNL10n.string("严重")
@@ -413,14 +510,14 @@ struct OverviewView: View {
     }
 
     private var memoryUsageDetail: String {
-        guard let rounded = realtimeMemory.roundedUsedPercent else {
+        guard let rounded = realtimeHardware.roundedUsedPercent else {
             return CNL10n.string("原生实时采样")
         }
         return CNL10n.format("内存已用 %@", "\(rounded)%")
     }
 
     private var memoryPressureTint: Color {
-        switch realtimeMemory.pressureLevel {
+        switch realtimeHardware.pressureLevel {
         case .normal: return CNTheme.success
         case .warning: return CNTheme.warning
         case .critical: return CNTheme.danger

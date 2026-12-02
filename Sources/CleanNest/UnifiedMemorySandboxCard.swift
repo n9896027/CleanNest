@@ -4,12 +4,12 @@ import CleanNestCore
 extension MemorySandboxBucketKind {
     var themeColor: Color {
         switch self {
-        case .kernelWiredAndCompressed: return CNTheme.violet
-        case .localModelRuntime: return CNTheme.cyan
-        case .agentAndMCPStack: return CNTheme.accent
+        case .generalApps: return CNTheme.accent
+        case .kernelWiredAndCompressed: return CNTheme.cyan
+        case .localModelRuntime: return CNTheme.violet
+        case .agentAndMCPStack: return CNTheme.mint
         case .containersAndVMs: return CNTheme.warning
-        case .generalApps: return CNTheme.mint
-        case .freeAndReclaimable: return Color.secondary.opacity(0.28)
+        case .freeAndReclaimable: return Color.secondary.opacity(0.24)
         }
     }
 }
@@ -127,14 +127,14 @@ struct UnifiedMemorySandboxCard: View {
     private func topMetaRow(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
         HStack(spacing: 8) {
             Text("统一内存沙盘")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
 
             Spacer(minLength: 6)
 
-            Text(verbatim: "\(CleanNestFormatting.memoryBytes(sandbox.totalUsedBytes)) / \(CleanNestFormatting.memoryBytes(sandbox.totalPhysicalBytes))")
-                .font(.system(size: 12.5).monospacedDigit())
-                .foregroundStyle(.secondary)
+            CNTelemetryTag(
+                text: "\(CleanNestFormatting.memoryBytes(sandbox.totalUsedBytes)) / \(CleanNestFormatting.memoryBytes(sandbox.totalPhysicalBytes))"
+            )
 
             Button {
                 showingBreakdownPopover.toggle()
@@ -208,24 +208,28 @@ struct UnifiedMemorySandboxCard: View {
             .last(where: { $0.verdict(unloadingCurrentModels: simulateModelsUnloaded) == .comfortable })?
             .id
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: 11) {
             Rectangle()
                 .fill(CNTheme.divider)
-                .frame(height: 0.7)
+                .frame(height: 0.75)
 
-            HStack(spacing: 4) {
+            HStack(alignment: .bottom, spacing: 4) {
                 ForEach(assessments) { item in
                     let verdict = item.verdict(unloadingCurrentModels: simulateModelsUnloaded)
                     let isPeak = item.id == peakComfortableID
                     let isOver = verdict == .insufficient
                     VStack(spacing: 5) {
-                        Circle()
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                             .fill(verdictColor(verdict))
-                            .frame(width: isPeak ? 8 : 6.5, height: isPeak ? 8 : 6.5)
+                            .frame(width: isPeak ? 3.0 : 2.0, height: isPeak ? 11.5 : 8.0)
+                            .shadow(
+                                color: isPeak ? CNTheme.accent.opacity(0.55) : .clear,
+                                radius: 4
+                            )
                         Text(compactTierLabel(item.tier.displayName, isPeak: isPeak))
-                            .font(.system(size: 11, weight: isPeak ? .semibold : .regular).monospacedDigit())
+                            .font(.system(size: 11, weight: isPeak ? .bold : .medium, design: .monospaced))
                             .foregroundStyle(
-                                isPeak ? CNTheme.accentStrong : (isOver ? CNTheme.danger.opacity(0.85) : Color.secondary)
+                                isPeak ? CNTheme.accent : (isOver ? Color.secondary.opacity(0.65) : Color.secondary)
                             )
                             .lineLimit(1)
                     }
@@ -342,6 +346,7 @@ struct CockpitIncidentStrip: View {
                 CNOpenPaperRow(
                     indicator: .warning,
                     title: CNL10n.string("最近异常黑匣子"),
+                    badge: "< 8KB",
                     note: latest.triggerSummary,
                     trailingText: CNL10n.string("回放快照"),
                     showsDivider: false
@@ -352,7 +357,8 @@ struct CockpitIncidentStrip: View {
                 CNOpenPaperRow(
                     indicator: .active,
                     title: CNL10n.string("异常时刻黑匣子待命中"),
-                    note: CNL10n.string("内存压力跃升或高温时自动抓拍"),
+                    badge: "< 8KB",
+                    note: nil,
                     trailingText: CNL10n.string("趋势时间线"),
                     showsDivider: false
                 ) {
