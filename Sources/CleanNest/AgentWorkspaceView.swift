@@ -281,7 +281,8 @@ struct AgentWorkspaceView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.string(label)).font(.caption).foregroundStyle(.secondary)
             Text(CNL10n.string(value))
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
+                .font(.system(size: 19, weight: .semibold))
+                .tracking(-0.35)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -334,7 +335,8 @@ struct AgentWorkspaceView: View {
                 )
                 VStack(alignment: .leading, spacing: 5) {
                     Text(CleanNestFormatting.bytes(agent.allocatedBytes))
-                        .font(.system(size: 31, weight: .semibold, design: .rounded))
+                        .font(.system(size: 27, weight: .semibold))
+                        .tracking(-0.5)
                         .monospacedDigit()
                     Text(CNL10n.format("%d 类 · %@ 个文件 · %@", agent.artifacts.count, agent.fileCount.formatted(), agentChangeText(agent)))
                         .font(.subheadline)
@@ -563,7 +565,8 @@ struct AgentWorkspaceView: View {
     private func graphMetric(value: String, label: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
+                .font(.system(size: 19, weight: .semibold))
+                .tracking(-0.3)
                 .monospacedDigit()
             Text(label).font(.caption.weight(.semibold))
             Text(detail).font(.caption2).foregroundStyle(.secondary)
@@ -2002,7 +2005,8 @@ private struct AgentOverviewButton: View {
                     )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(agent.provider.displayName)
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .font(.system(size: 16, weight: .semibold))
+                            .tracking(-0.2)
                         Text(CNL10n.format("%@ 个文件", agent.fileCount.formatted()))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2015,7 +2019,8 @@ private struct AgentOverviewButton: View {
 
                 HStack(alignment: .lastTextBaseline) {
                     Text(CleanNestFormatting.bytes(agent.allocatedBytes))
-                        .font(.system(size: 23, weight: .semibold, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold))
+                        .tracking(-0.35)
                         .monospacedDigit()
                     Spacer()
                     Text(changeText)
@@ -2126,7 +2131,8 @@ private struct AgentLedgerPanel: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
                             Text(agent.provider.displayName)
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .font(.system(size: 16, weight: .semibold))
+                                .tracking(-0.2)
                             if agent.activeFileCount > 0 {
                                 StatusPill(
                                     text: CNL10n.format("%@ 个活跃文件", String(describing: agent.activeFileCount)),
@@ -2142,7 +2148,8 @@ private struct AgentLedgerPanel: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(CleanNestFormatting.bytes(agent.allocatedBytes))
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: 18, weight: .semibold))
+                            .tracking(-0.3)
                             .monospacedDigit()
                         Text(agent.previewBytes > 0 ? CNL10n.format("可清理 %@", String(describing: CleanNestFormatting.bytes(agent.previewBytes))) : "暂无可清理项")
                             .font(.caption2)

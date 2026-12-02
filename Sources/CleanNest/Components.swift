@@ -21,12 +21,12 @@ struct PageHeader<Accessory: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .center, spacing: 16) {
                 titleBlock
                 Spacer(minLength: 12)
                 accessory
             }
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 11) {
                 titleBlock
                 accessory
             }
@@ -34,31 +34,26 @@ struct PageHeader<Accessory: View>: View {
     }
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             if let eyebrow {
-                HStack(spacing: 7) {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [CNTheme.cyan, CNTheme.accent],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: 18, height: 3)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(CNTheme.accent)
+                        .frame(width: 5, height: 5)
                     Text(CNL10n.string(eyebrow))
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .tracking(0.4)
+                        .foregroundStyle(.secondary)
                 }
             }
             Text(CNL10n.string(title))
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-                .tracking(-0.5)
-            if !subtitle.isEmpty { Text(CNL10n.string(subtitle))
-                .font(.system(size: 13.5))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 680, alignment: .leading)
+                .font(.system(size: 23, weight: .semibold))
+                .tracking(-0.45)
+            if !subtitle.isEmpty {
+                Text(CNL10n.string(subtitle))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 680, alignment: .leading)
             }
         }
     }
@@ -107,34 +102,50 @@ struct CNDetailSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { isExpanded.wrappedValue.toggle() } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(CNL10n.string(title)).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                HStack(spacing: 9) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CNL10n.string(title))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.primary)
                         if let summary {
-                            Text(CNL10n.string(summary)).font(.caption).foregroundStyle(.secondary)
+                            Text(CNL10n.string(summary))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 8)
                     Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                 }
-                .frame(minHeight: 32)
-                .padding(.vertical, 9).padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(CNL10n.string(title))
             .accessibilityValue(CNL10n.string(isExpanded.wrappedValue ? "已展开" : "已折叠"))
             .accessibilityHint(CNL10n.string(isExpanded.wrappedValue ? "收起详情" : "展开详情"))
+
             if isExpanded.wrappedValue {
-                Divider().padding(.horizontal, 12)
+                Rectangle()
+                    .fill(CNTheme.divider)
+                    .frame(height: 0.7)
+                    .padding(.horizontal, 12)
                 content().padding(12)
             }
         }
-        .background(CNTheme.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(CNTheme.divider.opacity(0.45), lineWidth: 0.5))
+        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.7)
+        )
     }
 }
 
@@ -162,18 +173,25 @@ struct SurfaceCard<Content: View>: View {
         self.content = content()
     }
 
+    private var symbolTint: Color {
+        CNTheme.isAlert(tint) ? tint : .secondary
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 13) {
             if let title {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if brandMark {
-                        CNNestMark(size: 29, castsShadow: false)
+                        CNNestMark(size: 22, castsShadow: false)
                     } else if let symbol {
-                        CNIconTile(symbol: symbol, tint: tint, size: 29)
+                        Image(systemName: symbol)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(symbolTint)
+                            .frame(width: 18)
                     }
                     Text(CNL10n.string(title))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .tracking(-0.08)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .tracking(-0.15)
                 }
             }
             content
@@ -205,18 +223,23 @@ struct ContentSectionHeader<Accessory: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 11) {
-            CNIconTile(symbol: symbol, tint: tint, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(CNL10n.string(title))
-                    .font(.system(size: 15, weight: .semibold))
-                if let detail {
-                    Text(CNL10n.string(detail))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(CNL10n.string(title))
+                .font(.system(size: 13.5, weight: .semibold))
+                .tracking(-0.1)
+            if let detail {
+                Text("·")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                Text(CNL10n.string(detail))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 10)
             accessory
         }
     }
@@ -235,26 +258,260 @@ struct MetricCard: View {
     let symbol: String
     var tint: Color = CNTheme.accent
 
+    private var isAlert: Bool {
+        tint == CNTheme.warning || tint == CNTheme.danger
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                CNIconTile(symbol: symbol, tint: tint, size: 34)
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isAlert ? tint : .secondary)
                 Text(CNL10n.string(label))
-                    .font(.caption.weight(.medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
             Text(CNL10n.string(value))
-                .font(.system(size: 26, weight: .semibold, design: .rounded))
-                .tracking(-0.25)
+                .font(.system(size: 21, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(isAlert ? tint : .primary)
                 .monospacedMetric()
+                .lineLimit(1)
             Text(CNL10n.string(detail))
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cnCard()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(isAlert ? tint.opacity(0.28) : CNTheme.hairline, lineWidth: 0.75)
+        )
+    }
+}
+
+/// Precision single-piece telemetry strip that replaces 4 tall separate metric cards
+/// with a calibrated, hairline-divided horizontal instrument bar.
+struct CNTelemetryCellData: Identifiable {
+    let id: String
+    let label: String
+    let value: String
+    let detail: String
+    var symbol: String? = nil
+    var statusDot: Color? = nil
+    var valueTint: Color? = nil
+    var isSelected: Bool = false
+    var action: (() -> Void)? = nil
+}
+
+struct CNTelemetryRibbon: View {
+    let cells: [CNTelemetryCellData]
+    @State private var hoveredID: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
+                    cellView(cell)
+                    if index < cells.count - 1 {
+                        Rectangle()
+                            .fill(CNTheme.divider)
+                            .frame(width: 0.75)
+                            .padding(.vertical, 10)
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
+                    cellView(cell)
+                    if index < cells.count - 1 {
+                        Rectangle()
+                            .fill(CNTheme.divider)
+                            .frame(height: 0.75)
+                            .padding(.horizontal, 12)
+                    }
+                }
+            }
+        }
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
+        )
+    }
+
+    @ViewBuilder
+    private func cellView(_ cell: CNTelemetryCellData) -> some View {
+        if let action = cell.action {
+            Button(action: action) {
+                cellBody(cell, interactive: true)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                hoveredID = hovering ? cell.id : (hoveredID == cell.id ? nil : hoveredID)
+            }
+            .accessibilityLabel(
+                CNL10n.format("%@：%@。%@", CNL10n.string(cell.label), cell.value, CNL10n.string(cell.detail))
+            )
+            .accessibilityAddTraits(cell.isSelected ? .isSelected : [])
+        } else {
+            cellBody(cell, interactive: false)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func cellBody(_ cell: CNTelemetryCellData, interactive: Bool) -> some View {
+        let isHovered = interactive && hoveredID == cell.id
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                if let dot = cell.statusDot {
+                    Circle()
+                        .fill(dot)
+                        .frame(width: 5.5, height: 5.5)
+                } else if let symbol = cell.symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Text(CNL10n.string(cell.label))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if interactive {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .opacity(isHovered || cell.isSelected ? 1 : 0.45)
+                }
+            }
+            Text(cell.value)
+                .font(.system(size: 21, weight: .semibold))
+                .tracking(-0.45)
+                .foregroundStyle(cell.valueTint ?? .primary)
+                .monospacedMetric()
+                .lineLimit(1)
+            Text(CNL10n.string(cell.detail))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            cell.isSelected
+                ? CNTheme.accent.opacity(0.07)
+                : (isHovered ? CNTheme.rowHover : Color.clear)
+        )
+        .overlay(alignment: .bottom) {
+            if cell.isSelected {
+                Rectangle()
+                    .fill(CNTheme.accent)
+                    .frame(height: 2)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Crisp hardware keycap badge (e.g. `⌘1`, `⌘K`, `⌘,`).
+struct CNKeycapBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+            )
+    }
+}
+
+/// Recessed segmented filter bar matching modern native macOS utility controls.
+struct CNSegmentedFilterItem<ID: Hashable>: Identifiable {
+    let id: ID
+    let title: String
+    var badgeCount: Int? = nil
+    var isAlert: Bool = false
+}
+
+struct CNSegmentedFilterBar<ID: Hashable>: View {
+    let items: [CNSegmentedFilterItem<ID>]
+    @Binding var selection: ID
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 3) {
+                ForEach(items) { item in
+                    let isSelected = selection == item.id
+                    Button {
+                        selection = item.id
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(item.title)
+                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
+                            if let count = item.badgeCount {
+                                Text(verbatim: "\(count)")
+                                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(
+                                        item.isAlert && count > 0
+                                            ? CNTheme.warning
+                                            : (isSelected ? CNTheme.accent : .secondary)
+                                    )
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(
+                                        (item.isAlert && count > 0)
+                                            ? CNTheme.warning.opacity(0.14)
+                                            : Color.primary.opacity(isSelected ? 0.06 : 0.03),
+                                        in: Capsule()
+                                    )
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                    .fill(CNTheme.surfaceElevated)
+                                    .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
+                            }
+                        }
+                        .overlay {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+            )
+        }
     }
 }
 
@@ -271,23 +528,20 @@ struct CapacityBar: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.13))
+                Capsule().fill(CNTheme.surfaceSubtle)
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [tint, tint.opacity(0.72)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: max(6, proxy.size.width * fraction))
+                    .fill(tint)
+                    .frame(width: max(5, proxy.size.width * fraction))
             }
         }
-        .frame(height: 8)
+        .frame(height: 6)
         .accessibilityLabel(CNL10n.format("磁盘已使用 %d 百分比", Int(fraction * 100)))
     }
 }
 
+/// Calibrated micro-dot telemetry badge:
+/// Normal & healthy states stay calm on neutral graphite with a 5.5pt indicator dot;
+/// warning & danger states tint softly so real risks immediately stand out.
 struct StatusPill: View {
     enum Style { case neutral, success, warning, danger }
 
@@ -295,7 +549,7 @@ struct StatusPill: View {
     let symbol: String?
     var style: Style = .neutral
 
-    private var tint: Color {
+    private var dotColor: Color {
         switch style {
         case .neutral: return CNTheme.accent
         case .success: return CNTheme.success
@@ -304,20 +558,35 @@ struct StatusPill: View {
         }
     }
 
+    private var isAlert: Bool {
+        style == .warning || style == .danger
+    }
+
     var body: some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol) }
+            if isAlert, let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(dotColor)
+            } else {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 5.5, height: 5.5)
+            }
             Text(CNL10n.string(text))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isAlert ? dotColor : .secondary)
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(tint)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background {
-            Capsule().fill(.ultraThinMaterial)
-            Capsule().fill(tint.opacity(0.105))
-        }
-        .overlay(Capsule().stroke(tint.opacity(0.18), lineWidth: 0.65))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(
+            isAlert ? dotColor.opacity(0.11) : CNTheme.surfaceSubtle,
+            in: Capsule()
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(isAlert ? dotColor.opacity(0.26) : CNTheme.hairline, lineWidth: 0.65)
+        )
     }
 }
 
@@ -372,9 +641,13 @@ struct InlineBanner: View {
         }
     }
 
+    private var isAlert: Bool {
+        kind == .warning || kind == .error
+    }
+
     private var symbol: String {
         switch kind {
-        case .info: return "info.circle.fill"
+        case .info: return "info.circle"
         case .success: return "checkmark.circle.fill"
         case .warning: return "exclamationmark.triangle.fill"
         case .error: return "xmark.octagon.fill"
@@ -382,17 +655,17 @@ struct InlineBanner: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
-                .font(.system(size: 17))
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(CNL10n.string(title))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(CNL10n.string(detail))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -403,9 +676,16 @@ struct InlineBanner: View {
                     .fixedSize()
             }
         }
-        .padding(13)
-        .background(tint.opacity(0.075), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.2), lineWidth: 0.7))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            isAlert ? tint.opacity(0.075) : CNTheme.surfaceSubtle,
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(isAlert ? tint.opacity(0.24) : CNTheme.hairline, lineWidth: 0.7)
+        )
     }
 }
 
@@ -425,43 +705,35 @@ struct EmptyPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             ZStack {
-                Circle()
-                    .fill(CNTheme.accent.opacity(0.13))
-                    .frame(width: 96, height: 96)
-                    .blur(radius: 18)
-                Circle()
-                    .stroke(CNTheme.accent.opacity(0.16), lineWidth: 1)
-                    .frame(width: 82, height: 82)
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .frame(width: 62, height: 62)
-                    .overlay(Circle().stroke(Color.white.opacity(0.13), lineWidth: 0.7))
-                Image(systemName: symbol)
-                    .font(.system(size: 28, weight: .medium))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [CNTheme.cyan, CNTheme.accent],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(CNTheme.surfaceSubtle)
+                    .frame(width: 48, height: 48)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
                     )
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(CNTheme.accent)
             }
             Text(CNL10n.string(title))
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 15.5, weight: .semibold))
+                .tracking(-0.2)
             Text(CNL10n.string(detail))
-                .font(.subheadline)
+                .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             if let actionTitle, let action {
                 Button(action: action) { Text(CNL10n.string(actionTitle)) }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
                     .padding(.top, 4)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 310)
+        .frame(maxWidth: .infinity, minHeight: 224)
         .cnCard()
     }
 }
@@ -487,32 +759,29 @@ struct OperationBanner: View {
                     Image(systemName: store.phase == .success(message) ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .foregroundStyle(tint)
                 }
-                Text(message).font(.subheadline.weight(.medium))
+                Text(message).font(.system(size: 12.5, weight: .medium))
                 Spacer()
                 if !store.lastTechnicalDetail.isEmpty && !store.phase.isBusy {
                     Button("详情") { store.showTechnicalDetail() }
                         .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(CNTheme.accent)
                 }
                 if !store.phase.isBusy {
                     Button { store.dismissPhase() } label: {
                         Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("关闭提示")
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Rectangle().fill(tint.opacity(0.075))
-                }
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(CNTheme.surfaceElevated)
             .overlay(alignment: .top) {
-                Rectangle().fill(tint.opacity(0.22)).frame(height: 0.7)
+                Rectangle().fill(CNTheme.hairline).frame(height: 0.75)
             }
         }
     }
@@ -529,10 +798,12 @@ struct ReviewBar: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(CNL10n.format("已选 %d 项", count))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
                 Text(CNL10n.format("预计可释放 %@ · 移到废纸篓", CleanNestFormatting.bytes(bytes)))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
             Spacer()
             Button(action: action) { Text(CNL10n.string(actionTitle)) }
@@ -540,8 +811,10 @@ struct ReviewBar: View {
                 .disabled(disabled)
         }
         .padding(.horizontal, CNTheme.pagePadding)
-        .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.vertical, 11)
+        .background(CNTheme.surfaceElevated)
+        .overlay(alignment: .top) {
+            Rectangle().fill(CNTheme.hairline).frame(height: 0.75)
+        }
     }
 }

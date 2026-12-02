@@ -276,7 +276,8 @@ struct LocalModelsView: View {
             if let runtime = store.primaryLocalModelRuntime {
                 HStack(spacing: 8) {
                     Text(CNL10n.string(store.localModelRuntimeStatusTitle))
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(-0.25)
                     StatusPill(
                         text: runtime.platform.shortName,
                         symbol: "server.rack",
@@ -284,7 +285,7 @@ struct LocalModelsView: View {
                     )
                 }
                 Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
-                    .font(.system(size: 27, weight: .semibold, design: .rounded))
+                    .font(.system(size: 24, weight: .semibold))
                     .tracking(-0.45)
                     .lineLimit(2)
                     .textSelection(.enabled)
@@ -294,7 +295,7 @@ struct LocalModelsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(CNL10n.string(store.localModelRuntimeStatusTitle))
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: 23, weight: .semibold))
                     .tracking(-0.4)
                 Text(CNL10n.string("支持自动发现 oMLX、Ollama、LM Studio 与 MLX-LM；未运行服务时不会占用后台资源。"))
                     .font(.caption)
@@ -603,7 +604,8 @@ struct LocalModelsView: View {
                         )
                     }
                     Text(runtime.primaryModelID ?? CNL10n.string("模型短 ID 尚未确认"))
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(-0.25)
                         .textSelection(.enabled)
                     Text(CNL10n.string(runtime.diagnostic))
                         .font(.caption)
@@ -1167,7 +1169,8 @@ struct LocalModelsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(CNL10n.string(value))
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
                 .font(.caption2)

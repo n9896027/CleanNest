@@ -49,7 +49,7 @@ struct RuntimeProcessTreeView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 15) {
                     PageHeader(
                         title: "孤儿与进程树",
                         subtitle: "区分活跃宿主挂载、受管守护与残留孤儿 MCP / 无头浏览器，全程四元组复核。",
@@ -69,7 +69,7 @@ struct RuntimeProcessTreeView: View {
                         }
                     }
 
-                    summaryMetrics
+                    telemetryRibbon
 
                     if let message = store.orphanProcessReapMessage {
                         InlineBanner(
@@ -103,7 +103,7 @@ struct RuntimeProcessTreeView: View {
                         }
                     } else if snapshot.nodes.isEmpty && !store.agentProcessTopologyIsScanning {
                         EmptyPanel(
-                            symbol: "checkmark.shield.fill",
+                            symbol: "checkmark.shield",
                             title: "未发现 AI / MCP 相关后台进程",
                             detail: snapshot.diagnostic,
                             actionTitle: "再次扫描"
@@ -111,13 +111,16 @@ struct RuntimeProcessTreeView: View {
                             Task { await store.refreshAgentProcessTopology(force: true) }
                         }
                     } else {
-                        if filter == .all || filter == .orphaned {
+                        if filter == .all && orphanedNodes.isEmpty {
+                            calmNoOrphanStrip
+                        } else if filter == .all || filter == .orphaned {
                             orphanedSection
                         }
+
                         if filter == .all || filter == .active {
                             activeAttachedSection
                         }
-                        if filter == .all || filter == .managed {
+                        if (filter == .all && !managedNodes.isEmpty) || filter == .managed {
                             managedServicesSection
                         }
                     }
@@ -172,82 +175,87 @@ struct RuntimeProcessTreeView: View {
         }
     }
 
-    private var summaryMetrics: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { summaryMetricCards }
-            VStack(spacing: 10) { summaryMetricCards }
-        }
-    }
-
-    @ViewBuilder
-    private var summaryMetricCards: some View {
-        MetricCard(
-            label: "孤儿候选",
-            value: "\(orphanedNodes.count)",
-            detail: orphanedNodes.isEmpty
-                ? "当前无孤儿进程"
-                : CNL10n.format("可回收约 %@", CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes)),
-            symbol: "exclamationmark.triangle",
-            tint: orphanedNodes.isEmpty ? CNTheme.success : CNTheme.warning
-        )
-        MetricCard(
-            label: "活跃挂载",
-            value: "\(snapshot.activeAttachedNodes.count)",
-            detail: CNL10n.format("%d 个活跃宿主分组（锁定保护）", activeGroups.count),
-            symbol: "link.circle",
-            tint: CNTheme.success
-        )
-        MetricCard(
-            label: "受管守护",
-            value: "\(managedNodes.count)",
-            detail: "由 launchd 托管，不作孤儿回收",
-            symbol: "gearshape.2",
-            tint: CNTheme.accent
-        )
-        MetricCard(
-            label: "扫描覆盖",
-            value: "\(snapshot.totalScannedProcessCount)",
-            detail: CleanNestFormatting.memoryBytes(snapshot.totalPhysicalFootprintBytes),
-            symbol: "cpu",
-            tint: CNTheme.cyan
-        )
+    private var telemetryRibbon: some View {
+        CNTelemetryRibbon(cells: [
+            CNTelemetryCellData(
+                id: "orphaned",
+                label: "孤儿候选",
+                value: "\(orphanedNodes.count)",
+                detail: orphanedNodes.isEmpty
+                    ? "当前无孤儿进程"
+                    : CNL10n.format("可回收约 %@", CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes)),
+                statusDot: orphanedNodes.isEmpty ? CNTheme.success : CNTheme.warning,
+                valueTint: orphanedNodes.isEmpty ? nil : CNTheme.warning,
+                isSelected: filter == .orphaned,
+                action: { filter = filter == .orphaned ? .all : .orphaned }
+            ),
+            CNTelemetryCellData(
+                id: "active",
+                label: "活跃挂载",
+                value: "\(snapshot.activeAttachedNodes.count)",
+                detail: CNL10n.format("%d 个活跃宿主分组（锁定保护）", activeGroups.count),
+                statusDot: CNTheme.accent,
+                isSelected: filter == .active,
+                action: { filter = filter == .active ? .all : .active }
+            ),
+            CNTelemetryCellData(
+                id: "managed",
+                label: "受管守护",
+                value: "\(managedNodes.count)",
+                detail: "由 launchd 托管，不作孤儿回收",
+                symbol: "gearshape.2",
+                isSelected: filter == .managed,
+                action: { filter = filter == .managed ? .all : .managed }
+            ),
+            CNTelemetryCellData(
+                id: "total",
+                label: "扫描覆盖",
+                value: "\(snapshot.totalScannedProcessCount)",
+                detail: CleanNestFormatting.memoryBytes(snapshot.totalPhysicalFootprintBytes),
+                symbol: "cpu",
+                isSelected: filter == .all,
+                action: { filter = .all }
+            )
+        ])
     }
 
     private var filterBar: some View {
-        HStack(spacing: 8) {
-            ForEach(DispositionFilter.allCases) { item in
-                let isSelected = filter == item
-                Button {
-                    filter = item
-                } label: {
-                    Text(filterTitle(for: item))
-                        .font(.caption.weight(isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
-                        .background(
-                            isSelected ? CNTheme.accent.opacity(0.14) : CNTheme.surfaceSubtle.opacity(0.65),
-                            in: Capsule()
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
-            }
+        HStack {
+            CNSegmentedFilterBar(
+                items: [
+                    CNSegmentedFilterItem(id: DispositionFilter.all, title: CNL10n.string("全部进程"), badgeCount: snapshot.nodes.count),
+                    CNSegmentedFilterItem(id: DispositionFilter.orphaned, title: CNL10n.string("孤儿候选"), badgeCount: orphanedNodes.count, isAlert: !orphanedNodes.isEmpty),
+                    CNSegmentedFilterItem(id: DispositionFilter.active, title: CNL10n.string("活跃挂载"), badgeCount: snapshot.activeAttachedNodes.count),
+                    CNSegmentedFilterItem(id: DispositionFilter.managed, title: CNL10n.string("受管守护"), badgeCount: managedNodes.count)
+                ],
+                selection: $filter
+            )
             Spacer()
         }
     }
 
-    private func filterTitle(for item: DispositionFilter) -> String {
-        switch item {
-        case .all:
-            return CNL10n.format("全部进程（%d）", snapshot.nodes.count)
-        case .orphaned:
-            return CNL10n.format("孤儿候选（%d）", orphanedNodes.count)
-        case .active:
-            return CNL10n.format("活跃挂载（%d）", snapshot.activeAttachedNodes.count)
-        case .managed:
-            return CNL10n.format("受管守护（%d）", managedNodes.count)
+    private var calmNoOrphanStrip: some View {
+        HStack(spacing: 9) {
+            Circle()
+                .fill(CNTheme.success)
+                .frame(width: 6, height: 6)
+            Text(CNL10n.string("没有需要回收的孤儿进程"))
+                .font(.system(size: 12, weight: .semibold))
+            Text("·")
+                .foregroundStyle(.tertiary)
+            Text(CNL10n.string("所有正在运行的 MCP Server、子代理与无头浏览器均处于活跃挂载或受管守护状态。"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.7)
+        )
     }
 
     private var orphanedSection: some View {
@@ -264,10 +272,10 @@ struct RuntimeProcessTreeView: View {
                     kind: .success
                 )
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
                         Text("仅勾选你确认不再需要的残留进程；回收前会逐一核对四元组与 ppid=1。")
-                            .font(.caption)
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("全选可回收") { store.selectAllReapableOrphans() }
@@ -279,11 +287,14 @@ struct RuntimeProcessTreeView: View {
                                 .disabled(store.orphanProcessReapIsRunning)
                         }
                     }
+                    .padding(.bottom, 10)
+
+                    Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
                     ForEach(Array(orphanedNodes.enumerated()), id: \.element.id) { index, node in
                         orphanRow(node)
                         if index < orphanedNodes.count - 1 {
-                            Divider().padding(.leading, 34)
+                            Rectangle().fill(CNTheme.divider).frame(height: 0.75).padding(.leading, 30)
                         }
                     }
                 }
@@ -293,27 +304,27 @@ struct RuntimeProcessTreeView: View {
 
     private func orphanRow(_ node: AgentProcessNode) -> some View {
         let isSelected = store.selectedOrphanProcessIDs.contains(node.id)
-        return HStack(alignment: .top, spacing: 11) {
+        return HStack(alignment: .top, spacing: 10) {
             Button {
                 store.toggleOrphanProcessSelection(node)
             } label: {
                 Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
                     .foregroundStyle(node.isReapableOrphan ? (isSelected ? CNTheme.warning : .secondary) : Color.secondary.opacity(0.4))
-                    .frame(width: 22, height: 22)
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
             .disabled(!node.isReapableOrphan || store.orphanProcessReapIsRunning)
             .accessibilityLabel(CNL10n.format("选择孤儿进程 %@", node.displayName))
             .accessibilityValue(CNL10n.string(isSelected ? "已选中" : "未选中"))
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
                     Text(node.displayName)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
                     StatusPill(text: node.role.displayName, symbol: nil, style: .warning)
                     Text(verbatim: "PID \(node.pid)")
-                        .font(.caption.monospacedDigit())
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
                     if !node.isReapableOrphan {
                         StatusPill(text: "受保护", symbol: "lock.fill", style: .neutral)
@@ -321,79 +332,59 @@ struct RuntimeProcessTreeView: View {
                 }
                 if !node.redactedCommandSummary.isEmpty {
                     Text(node.redactedCommandSummary)
-                        .font(.caption.monospaced())
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 Text(node.reason)
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 10)
 
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: 2) {
                 Text(node.formattedMemory)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 Text(CNL10n.format("已运行 %@", node.formattedAge))
-                    .font(.caption2.monospacedDigit())
+                    .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.tertiary)
                 if let cpu = node.cpuPercent {
                     Text(String(format: "CPU %.1f%%", cpu))
-                        .font(.caption2.monospacedDigit())
+                        .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 9)
     }
 
     private var activeAttachedSection: some View {
         SurfaceCard(
             title: "活跃挂载（锁定保护）",
-            symbol: "link.circle.fill",
-            tint: CNTheme.success
+            symbol: "link",
+            tint: CNTheme.accent
         ) {
             if activeGroups.isEmpty && ungroupedActiveNodes.isEmpty {
                 Text("当前未检测到活跃挂载的 Agent 宿主或子进程。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(activeGroups) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                CNIconTile(symbol: "desktopcomputer", tint: CNTheme.success, size: 28)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(group.title)
-                                        .font(.subheadline.weight(.semibold))
-                                    if let hostPID = group.hostPID {
-                                        Text(CNL10n.format("宿主 PID %@ · %d 个进程", String(hostPID), group.nodes.count))
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(CleanNestFormatting.memoryBytes(group.totalPhysicalFootprintBytes))
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                StatusPill(text: "锁定保护", symbol: "lock.fill", style: .success)
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(group.nodes) { node in
-                                    attachedNodeRow(node)
-                                }
-                            }
-                            .padding(.leading, 18)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(activeGroups.enumerated()), id: \.element.id) { index, group in
+                        hostGroupLedgerRow(group)
+                        if index < activeGroups.count - 1 || !ungroupedActiveNodes.isEmpty {
+                            Rectangle()
+                                .fill(CNTheme.divider)
+                                .frame(height: 0.75)
+                                .padding(.vertical, 10)
                         }
-                        .padding(12)
-                        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
                     }
 
                     if !ungroupedActiveNodes.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 5) {
                             ForEach(ungroupedActiveNodes) { node in
                                 attachedNodeRow(node)
                             }
@@ -404,35 +395,85 @@ struct RuntimeProcessTreeView: View {
         }
     }
 
+    private func hostGroupLedgerRow(_ group: AgentProcessTopologyGroup) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .center, spacing: 9) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(CNTheme.accent)
+                    .frame(width: 22, height: 22)
+                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                            .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                    )
+
+                Text(group.title)
+                    .font(.system(size: 13, weight: .semibold))
+
+                if let hostPID = group.hostPID {
+                    Text(CNL10n.format("宿主 PID %@ · %d 个进程", String(hostPID), group.nodes.count))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Text(CleanNestFormatting.memoryBytes(group.totalPhysicalFootprintBytes))
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+
+                StatusPill(text: "锁定保护", symbol: "lock.fill", style: .success)
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                Rectangle()
+                    .fill(CNTheme.divider)
+                    .frame(width: 1.5)
+                    .padding(.leading, 10)
+                    .padding(.vertical, 2)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(group.nodes) { node in
+                        attachedNodeRow(node)
+                    }
+                }
+            }
+        }
+    }
+
     private func attachedNodeRow(_ node: AgentProcessNode) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: node.role == .agentHost ? "circle.inset.filled" : "arrow.turn.down.right")
-                .font(.caption)
-                .foregroundStyle(CNTheme.success)
-                .frame(width: 16)
-                .padding(.top, 2)
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(node.role == .agentHost ? CNTheme.accent : Color.secondary.opacity(0.45))
+                .frame(width: 5, height: 5)
+                .padding(.top, 5)
+
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(node.displayName)
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 12, weight: .medium))
                     Text(CNL10n.string(node.role.displayName))
-                        .font(.caption2)
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     Text(verbatim: "PID \(node.pid)")
-                        .font(.caption2.monospacedDigit())
+                        .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
                 }
                 if !node.ancestorChain.isEmpty {
                     let chain = node.ancestorChain.map(\.name).joined(separator: " → ")
                     Text(CNL10n.format("挂载链：%@", chain))
-                        .font(.caption2)
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if !node.redactedCommandSummary.isEmpty {
                     Text(node.redactedCommandSummary)
-                        .font(.caption2.monospaced())
+                        .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -440,16 +481,16 @@ struct RuntimeProcessTreeView: View {
             }
             Spacer(minLength: 8)
             Text(node.formattedMemory)
-                .font(.caption.monospacedDigit())
+                .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
     }
 
     private var managedServicesSection: some View {
         SurfaceCard(
             title: "受管守护（只读）",
-            symbol: "gearshape.2.fill",
+            symbol: "gearshape.2",
             tint: CNTheme.accent
         ) {
             if managedNodes.isEmpty {
@@ -457,45 +498,43 @@ struct RuntimeProcessTreeView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(managedNodes.enumerated()), id: \.element.id) { index, node in
-                        HStack(alignment: .top, spacing: 10) {
-                            CNIconTile(symbol: "shield.lefthalf.filled", tint: CNTheme.accent, size: 30)
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 8) {
+                        HStack(alignment: .center, spacing: 10) {
+                            CNIconTile(symbol: "shield.lefthalf.filled", tint: CNTheme.accent, size: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 7) {
                                     Text(node.displayName)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.system(size: 13, weight: .semibold))
                                     Text(verbatim: "PID \(node.pid)")
-                                        .font(.caption.monospacedDigit())
+                                        .font(.system(size: 11, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                     if let label = node.launchAgentLabel {
                                         Text(label)
-                                            .font(.caption2.monospaced())
+                                            .font(.system(size: 10.5, design: .monospaced))
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(CNTheme.accent.opacity(0.10), in: Capsule())
+                                            .padding(.vertical, 1.5)
+                                            .background(CNTheme.surfaceSubtle, in: Capsule())
                                     }
                                 }
                                 Text(node.reason)
-                                    .font(.caption)
+                                    .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 10)
-                            VStack(alignment: .trailing, spacing: 6) {
-                                Text(node.formattedMemory)
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                HStack(spacing: 6) {
-                                    Button("本地模型") { store.selection = .models }
-                                        .controlSize(.small)
-                                    Button("启动项审计") { store.selection = .devDoctor }
-                                        .controlSize(.small)
-                                }
+                            Text(node.formattedMemory)
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            HStack(spacing: 6) {
+                                Button("本地模型") { store.selection = .models }
+                                    .controlSize(.small)
+                                Button("启动项审计") { store.selection = .devDoctor }
+                                    .controlSize(.small)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 8)
                         if index < managedNodes.count - 1 {
-                            Divider()
+                            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
                         }
                     }
                 }
@@ -507,13 +546,15 @@ struct RuntimeProcessTreeView: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(CNL10n.format("已选 %d 个孤儿进程", selectedNodes.count))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
                 Text(CNL10n.format(
                     "预计释放约 %@ · 先发 SIGTERM 优雅退出，绝不静默强杀",
                     CleanNestFormatting.memoryBytes(selectedBytes)
                 ))
-                .font(.caption)
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .monospacedDigit()
             }
             Spacer()
             Button("回收选中孤儿进程…") {
@@ -524,9 +565,11 @@ struct RuntimeProcessTreeView: View {
             .disabled(selectedNodes.isEmpty || store.orphanProcessReapIsRunning)
         }
         .padding(.horizontal, CNTheme.pagePadding)
-        .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.vertical, 11)
+        .background(CNTheme.surfaceElevated)
+        .overlay(alignment: .top) {
+            Rectangle().fill(CNTheme.hairline).frame(height: 0.75)
+        }
     }
 }
 
@@ -541,7 +584,7 @@ private struct OrphanReapConfirmationSheet: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("确认回收孤儿进程")
-                        .font(.title2.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                     Text("执行前会逐个复核 (PID, 启动时间, UID, 可执行路径) 四元组且确认 ppid=1 仍成立。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -567,7 +610,7 @@ private struct OrphanReapConfirmationSheet: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text(item.node.displayName)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.system(size: 13, weight: .semibold))
                                     Text(verbatim: "PID \(item.node.pid)")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
@@ -586,7 +629,11 @@ private struct OrphanReapConfirmationSheet: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
+                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9)
+                                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                        )
                     }
                 }
             }

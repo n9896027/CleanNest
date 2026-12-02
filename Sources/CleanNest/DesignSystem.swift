@@ -3,28 +3,102 @@ import SwiftUI
 import CleanNestCore
 
 enum CNTheme {
-    static let accent = Color(red: 0.30, green: 0.55, blue: 0.98)
-    static let accentStrong = Color(red: 0.20, green: 0.39, blue: 0.91)
-    static let cyan = Color(red: 0.16, green: 0.76, blue: 0.86)
-    static let mint = Color(red: 0.20, green: 0.72, blue: 0.53)
-    static let violet = Color(red: 0.57, green: 0.43, blue: 0.96)
-    static let success = Color(red: 0.20, green: 0.67, blue: 0.46)
-    static let warning = Color(red: 0.82, green: 0.53, blue: 0.10)
-    static let danger = Color(red: 0.83, green: 0.31, blue: 0.30)
+    private static func dynamicColor(
+        light: (CGFloat, CGFloat, CGFloat, CGFloat),
+        dark: (CGFloat, CGFloat, CGFloat, CGFloat)
+    ) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                let rgba = isDark ? dark : light
+                return NSColor(srgbRed: rgba.0, green: rgba.1, blue: rgba.2, alpha: rgba.3)
+            }
+        )
+    }
 
-    static let canvas = Color(nsColor: .windowBackgroundColor)
+    // Primary Brand & Interactive Focus — CleanNest Precision Jade / Forest Emerald
+    static let accent = dynamicColor(
+        light: (0.055, 0.486, 0.357, 1.0),
+        dark: (0.192, 0.816, 0.624, 1.0)
+    )
+    static let accentStrong = dynamicColor(
+        light: (0.047, 0.451, 0.329, 1.0),
+        dark: (0.075, 0.495, 0.355, 1.0)
+    )
+
+    // Restrained Technical Categorical Palette
+    static let cyan = dynamicColor(
+        light: (0.067, 0.435, 0.522, 1.0),
+        dark: (0.310, 0.757, 0.835, 1.0)
+    )
+    static let mint = dynamicColor(
+        light: (0.071, 0.475, 0.322, 1.0),
+        dark: (0.227, 0.792, 0.569, 1.0)
+    )
+    static let violet = dynamicColor(
+        light: (0.310, 0.278, 0.706, 1.0),
+        dark: (0.569, 0.533, 0.941, 1.0)
+    )
+
+    // Semantic Telemetry States
+    static let success = dynamicColor(
+        light: (0.075, 0.478, 0.298, 1.0),
+        dark: (0.216, 0.788, 0.533, 1.0)
+    )
+    static let warning = dynamicColor(
+        light: (0.690, 0.392, 0.008, 1.0),
+        dark: (0.945, 0.682, 0.243, 1.0)
+    )
+    static let danger = dynamicColor(
+        light: (0.765, 0.173, 0.180, 1.0),
+        dark: (0.937, 0.369, 0.376, 1.0)
+    )
+
+    // Tonal Graphite (Dark) & Warm Alabaster Paper (Light) Surface Hierarchy
+    static let canvas = dynamicColor(
+        light: (0.957, 0.965, 0.961, 1.0),
+        dark: (0.067, 0.078, 0.082, 1.0)
+    )
     static let sidebar = Color.clear
-    static let surface = Color(nsColor: .controlBackgroundColor).opacity(0.72)
-    static let surfaceElevated = Color(nsColor: .textBackgroundColor).opacity(0.66)
-    static let surfaceSubtle = Color(nsColor: .underPageBackgroundColor)
-    static let divider = Color(nsColor: .separatorColor).opacity(0.54)
+    static let surface = dynamicColor(
+        light: (1.000, 1.000, 1.000, 0.96),
+        dark: (0.094, 0.110, 0.118, 0.95)
+    )
+    static let surfaceElevated = dynamicColor(
+        light: (1.000, 1.000, 1.000, 1.00),
+        dark: (0.122, 0.141, 0.153, 0.98)
+    )
+    static let surfaceSubtle = dynamicColor(
+        light: (0.922, 0.933, 0.929, 0.92),
+        dark: (0.075, 0.090, 0.098, 0.92)
+    )
+    static let rowHover = dynamicColor(
+        light: (0.04, 0.09, 0.07, 0.035),
+        dark: (1.00, 1.00, 1.00, 0.032)
+    )
+    static let divider = dynamicColor(
+        light: (0.05, 0.08, 0.07, 0.085),
+        dark: (1.00, 1.00, 1.00, 0.072)
+    )
+    static let hairline = dynamicColor(
+        light: (0.05, 0.08, 0.07, 0.095),
+        dark: (1.00, 1.00, 1.00, 0.082)
+    )
+    static let specularHighlight = dynamicColor(
+        light: (1.00, 1.00, 1.00, 0.85),
+        dark: (1.00, 1.00, 1.00, 0.115)
+    )
     static let secondaryText = Color(nsColor: .secondaryLabelColor)
 
-    static let pagePadding: CGFloat = 24
-    static let cardPadding: CGFloat = 16
-    static let cardRadius: CGFloat = 16
-    static let controlRadius: CGFloat = 11
+    static let pagePadding: CGFloat = 22
+    static let cardPadding: CGFloat = 15
+    static let cardRadius: CGFloat = 12
+    static let controlRadius: CGFloat = 8
     static let contentMaxWidth: CGFloat = 1_280
+
+    static func isAlert(_ color: Color) -> Bool {
+        color == warning || color == danger || color == .orange || color == .red
+    }
 }
 
 enum AppMetadata {
@@ -63,20 +137,18 @@ struct AppCanvas: View {
 
     var body: some View {
         ZStack {
-            if reduceTransparency {
-                Color(nsColor: .windowBackgroundColor)
-            } else {
-                CNVisualEffectBackground(material: .underWindowBackground, blendingMode: .behindWindow)
+            CNTheme.canvas
+
+            if !reduceTransparency {
+                LinearGradient(
+                    colors: [
+                        CNTheme.accent.opacity(colorScheme == .dark ? 0.028 : 0.020),
+                        Color.clear
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: UnitPoint(x: 0.5, y: 0.36)
+                )
             }
-
-            Color(nsColor: .windowBackgroundColor)
-                .opacity(colorScheme == .dark ? 0.55 : 0.30)
-
-            LinearGradient(
-                colors: [CNTheme.cyan.opacity(reduceTransparency ? 0 : 0.045), Color.clear],
-                startPoint: .top,
-                endPoint: .center
-            )
         }
         .ignoresSafeArea()
     }
@@ -124,38 +196,30 @@ struct CNWindowChromeConfigurator: NSViewRepresentable {
     }
 }
 
+/// Restrained technical glyph frame — replaces saturated rainbow glass tiles
+/// with a low-noise hardware micro-badge that only tints strongly on alerts.
 struct CNIconTile: View {
     let symbol: String
     var tint: Color = CNTheme.accent
-    var size: CGFloat = 34
+    var size: CGFloat = 28
+
+    private var isAlertTint: Bool {
+        CNTheme.isAlert(tint)
+    }
 
     var body: some View {
+        let radius = max(6, size * 0.24)
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(0.19), tint.opacity(0.07)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(isAlertTint ? tint.opacity(0.11) : CNTheme.surfaceSubtle)
             Image(systemName: symbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(tint)
+                .font(.system(size: size * 0.44, weight: .medium))
+                .foregroundStyle(isAlertTint ? tint : .secondary)
         }
         .frame(width: size, height: size)
         .overlay(
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.24), tint.opacity(0.15), Color.clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.7
-                )
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .stroke(isAlertTint ? tint.opacity(0.24) : CNTheme.hairline, lineWidth: 0.7)
         )
     }
 }
@@ -173,57 +237,65 @@ private struct CNGlassSurfaceModifier: ViewModifier {
     let tint: Color
 
     private var radius: CGFloat {
-        prominence == .prominent ? 20 : CNTheme.cardRadius
+        prominence == .prominent ? 14 : CNTheme.cardRadius
     }
 
     private var shadowOpacity: Double {
-        switch prominence {
-        case .prominent: return 0.07
-        case .standard: return 0.025
-        case .quiet: return 0
+        if colorScheme == .dark {
+            switch prominence {
+            case .prominent: return 0.22
+            case .standard: return 0.12
+            case .quiet: return 0
+            }
+        } else {
+            switch prominence {
+            case .prominent: return 0.055
+            case .standard: return 0.032
+            case .quiet: return 0
+            }
         }
     }
 
     func body(content: Content) -> some View {
         content
-            .padding(prominence == .prominent ? 20 : CNTheme.cardPadding)
+            .padding(prominence == .prominent ? 17 : CNTheme.cardPadding)
             .background {
                 ZStack {
-                    if reduceTransparency {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(Color(nsColor: .controlBackgroundColor))
-                    } else {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(prominence == .quiet ? .ultraThinMaterial : .thinMaterial)
-                    }
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: prominence == .prominent
-                                    ? [tint.opacity(0.09), tint.opacity(0.025), Color.clear]
-                                    : [Color.white.opacity(colorScheme == .dark ? 0.045 : 0.22), tint.opacity(0.018), Color.clear],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                        .fill(prominence == .quiet ? CNTheme.surfaceSubtle : CNTheme.surface)
+
+                    if prominence == .prominent && !reduceTransparency {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        tint.opacity(colorScheme == .dark ? 0.065 : 0.045),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: UnitPoint(x: 0.65, y: 0.75)
+                                )
                             )
-                        )
+                    }
                 }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(
+                    .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(colorScheme == .dark ? 0.17 : 0.50),
-                                tint.opacity(prominence == .prominent ? 0.24 : 0.08),
-                                Color.primary.opacity(0.035)
+                                prominence == .prominent
+                                    ? tint.opacity(colorScheme == .dark ? 0.28 : 0.22)
+                                    : CNTheme.specularHighlight,
+                                CNTheme.hairline
                             ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            startPoint: .top,
+                            endPoint: .bottom
                         ),
                         lineWidth: 0.75
                     )
             }
-            .shadow(color: Color.black.opacity(shadowOpacity), radius: 8, y: 3)
+            .shadow(color: Color.black.opacity(shadowOpacity), radius: prominence == .prominent ? 10 : 5, y: 2)
     }
 }
 
@@ -241,11 +313,11 @@ extension View {
 
     func cnInsetPanel() -> some View {
         self
-            .padding(16)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(13)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 0.65)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
             )
     }
 

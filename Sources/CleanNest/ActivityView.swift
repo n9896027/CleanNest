@@ -436,8 +436,8 @@ private struct ActivityStatisticTile: View {
                     .foregroundStyle(.secondary)
             }
             Text(value)
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                .tracking(-0.2)
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.35)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
                 .font(.caption2)

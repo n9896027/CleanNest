@@ -320,7 +320,7 @@ struct SystemStatusView: View {
                     metric,
                     temperatureUnit: store.menuBarConfiguration.temperatureUnit
                 ),
-                font: .system(size: 17, weight: .semibold, design: .rounded)
+                font: .system(size: 16, weight: .semibold)
             )
             .foregroundStyle(healthLevel.highlightColor ?? Color.primary)
             Text(realtimeMetricSubtitle(for: metric, sample: sample))
@@ -1305,7 +1305,8 @@ struct SystemStatusView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(bytes.map(CleanNestFormatting.memoryBytes) ?? "—")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold))
+                .tracking(-0.2)
                 .monospacedMetric()
             Text(CNL10n.string(detail ?? (bytes == nil ? "未能读取" : "当前采样")))
                 .font(.caption2)
@@ -1385,7 +1386,8 @@ struct SystemStatusView: View {
                     CNIconTile(symbol: "desktopcomputer", tint: CNTheme.accent, size: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(hardware.chipModel)
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                         Text("\(snapshot.host) · \(hardware.hardwareModel) · \(hardware.osVersion)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1499,7 +1501,8 @@ private struct ResourceCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(tint)
                     Text(CleanNestFormatting.percent(value))
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .font(.system(size: 25, weight: .semibold))
+                        .tracking(-0.45)
                         .monospacedMetric()
                     Text(CNL10n.string(detail))
                         .font(.caption)
@@ -1561,7 +1564,8 @@ private struct BatteryDiagnosticCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(tint)
                     Text(level.map { CleanNestFormatting.percent($0) } ?? "—")
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .font(.system(size: 25, weight: .semibold))
+                        .tracking(-0.45)
                         .monospacedMetric()
                     Text(title)
                         .font(.caption.weight(.medium))
@@ -1702,7 +1706,8 @@ struct MaintenanceView: View {
     private var scopeText: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("这不是加速器")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
             Text("只重建预览缓存，或重启出现异常的 macOS 界面服务。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

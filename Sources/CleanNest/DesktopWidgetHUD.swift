@@ -584,7 +584,8 @@ private struct DesktopWidgetHUDCardView: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.4)
                     .monospacedDigit()
                 Text(CNL10n.format("安全余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
                     .font(.caption2.monospacedDigit())
@@ -641,7 +642,8 @@ private struct DesktopWidgetHUDCardView: View {
                         ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
                         : CNL10n.string("等待读取")
                 )
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 21, weight: .semibold))
+                .tracking(-0.4)
                 .monospacedDigit()
                 Spacer()
                 Button {
@@ -685,7 +687,8 @@ private struct DesktopWidgetHUDCardView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedDigit()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? readableWarningTint : readableSuccessTint)
                     }
@@ -702,7 +705,8 @@ private struct DesktopWidgetHUDCardView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                     }

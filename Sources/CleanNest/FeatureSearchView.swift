@@ -82,117 +82,73 @@ struct FeatureSearchView: View {
     var body: some View {
         let currentResults = results
         let safeIndex = CommandPaletteSelection.clamped(selectedIndex, count: currentResults.count)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("命令面板").font(.title2.weight(.semibold))
-                    if entityIndex.loadedEntityCount > 0 {
-                        Text(CNL10n.format("已索引功能页与 %d 个已载入对象（应用、模型、Agent、系统数据）", entityIndex.loadedEntityCount))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("搜索功能页；进入应用、模型、Agent 或系统数据后也将即时支持搜索")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(CNTheme.accent)
+                TextField("搜索功能页、已载入 App、模型、Agent 或系统数据…", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14.5))
+                    .focused($searchFocused)
+                    .accessibilityLabel("搜索功能与已载入对象")
+                    .onSubmit {
+                        guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else {
+                            return
+                        }
+                        openSelected(from: currentResults)
                     }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        selectedIndex = 0
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
                 }
-                Spacer()
-                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button {
+                    dismiss()
+                } label: {
+                    CNKeycapBadge(text: "ESC")
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("关闭")
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(CNTheme.surfaceElevated)
 
-            TextField("搜索功能页、已载入 App、模型、Agent 或系统数据…", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
-                .focused($searchFocused)
-                .accessibilityLabel("搜索功能与已载入对象")
-                .onSubmit {
-                    guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else {
-                        return
-                    }
-                    openSelected(from: currentResults)
-                }
+            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 2) {
                         ForEach(Array(currentResults.enumerated()), id: \.element.id) { index, item in
-                            let isSelected = index == safeIndex
-                            Button {
-                                open(item)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: item.symbol)
-                                        .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                                        .frame(width: 24)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 6) {
-                                            Text(displayTitle(for: item))
-                                                .font(.headline)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            if item.kind != .featurePage {
-                                                Text(CNL10n.string(item.kind.displayName))
-                                                    .font(.caption2.weight(.medium))
-                                                    .foregroundStyle(.secondary)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(Color.secondary.opacity(0.12), in: Capsule())
-                                            }
-                                        }
-                                        Text(displaySubtitle(for: item))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                    }
-                                    Spacer(minLength: 8)
-                                    if let badge = item.trailingBadge {
-                                        Text(badge)
-                                            .font(.caption.weight(.medium))
-                                            .monospacedDigit()
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Image(systemName: "arrow.right")
-                                        .font(.caption)
-                                        .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                                }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 9)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    isSelected ? CNTheme.accent.opacity(0.14) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .stroke(isSelected ? CNTheme.accent.opacity(0.35) : Color.clear, lineWidth: 0.8)
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .id(item.id)
-                            .buttonStyle(.plain)
-                            .onHover { hovering in
-                                if hovering { selectedIndex = index }
-                            }
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
-                            .accessibilityLabel(displayTitle(for: item))
-                            .accessibilityHint(displaySubtitle(for: item))
+                            paletteRow(item, index: index, isSelected: index == safeIndex)
                         }
 
                         if currentResults.isEmpty {
-                            VStack(spacing: 10) {
-                                Text("没有找到相关功能或对象").font(.headline)
-                                Text("换个关键词，或清空搜索查看全部功能。").foregroundStyle(.secondary)
+                            VStack(spacing: 8) {
+                                Text("没有找到相关功能或对象").font(.subheadline.weight(.semibold))
+                                Text("换个关键词，或清空搜索查看全部功能。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                                 Button("显示全部功能") {
                                     query = ""
                                     selectedIndex = 0
                                     searchFocused = true
                                 }
+                                .controlSize(.small)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(30)
+                            .padding(32)
                         }
                     }
+                    .padding(8)
                 }
                 .onChange(of: selectedIndex) { _, newValue in
                     let clamped = CommandPaletteSelection.clamped(newValue, count: results.count)
@@ -202,12 +158,29 @@ struct FeatureSearchView: View {
                 }
             }
 
-            Text("↑↓ 选择 · 回车打开 · 这里只导航，不执行清理或启停操作")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+
+            HStack(spacing: 10) {
+                Text("↑↓ 选择 · 回车打开 · 这里只导航，不执行清理或启停操作")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                if entityIndex.loadedEntityCount > 0 {
+                    Text(CNL10n.format("已索引功能页与 %d 个已载入对象（应用、模型、Agent、系统数据）", entityIndex.loadedEntityCount))
+                        .font(.system(size: 10.5).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(CNTheme.surfaceSubtle)
         }
-        .padding(20)
-        .frame(width: 620, height: 560)
+        .background(CNTheme.surface)
+        .frame(width: 656, height: 500)
         .onChange(of: query) { _, _ in
             selectedIndex = 0
         }
@@ -236,6 +209,75 @@ struct FeatureSearchView: View {
         .onDisappear {
             keyMonitor.stop()
         }
+    }
+
+    private func paletteRow(_ item: CommandPaletteItem, index: Int, isSelected: Bool) -> some View {
+        let titleText = displayTitle(for: item)
+        let subtitleText = displaySubtitle(for: item)
+        return Button {
+            open(item)
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? CNTheme.accent : Color.secondary)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(titleText)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if item.kind != .featurePage {
+                            Text(CNL10n.string(item.kind.displayName))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 1.5)
+                                .background(CNTheme.surfaceSubtle, in: Capsule())
+                        }
+                    }
+                    Text(subtitleText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                if let badge = item.trailingBadge {
+                    Text(badge)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "return")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isSelected ? CNTheme.accent : Color(nsColor: .quaternaryLabelColor))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected ? CNTheme.accent.opacity(0.09) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+            )
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    Capsule()
+                        .fill(CNTheme.accent)
+                        .frame(width: 2.5, height: 18)
+                        .offset(x: 2)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .id(item.id)
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering { selectedIndex = index }
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityLabel(titleText)
+        .accessibilityHint(subtitleText)
     }
 
     private func displayTitle(for item: CommandPaletteItem) -> String {

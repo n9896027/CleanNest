@@ -1030,7 +1030,8 @@ private struct MenuBarMonitorPopover: View {
                     CNNestMark(size: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("CleanNest 实时监测")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold))
+                            .tracking(-0.2)
                         Text(store.nativeMonitorDiagnostic)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -1333,7 +1334,7 @@ private struct MenuBarMonitorPopover: View {
                         metric,
                         temperatureUnit: store.menuBarConfiguration.temperatureUnit
                     ),
-                    font: .system(size: 13, weight: .semibold, design: .rounded),
+                    font: .system(size: 13, weight: .semibold),
                     spacing: 6
                 )
                 .foregroundStyle(healthLevel.highlightColor ?? Color.primary)

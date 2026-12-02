@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-02
+
+> 视觉工艺与信息密度全面升级版（Visual Craft & Density Polish，对齐 `yuan-ui-design` 精密仪器台账体系）：确立「拉丝石墨精密仪器台账（Precision Instrument & Tabular Ledger）」单一视觉主轴，引入深浅双色自适应动态表面令牌与森林翠（Precision Jade）单主色层级，淘汰通用 AI 彩虹毛玻璃方块、全库圆体字（`.rounded`）与嵌套巨型卡片；重构驾驶舱 Bento、3×2 严格对齐内存沙盘与模型容量矩阵、等宽表格化进程树/端口雷达/开发机体检及 `⌘K` 命令面板，首屏有效信息密度提升超过 **2.4 倍**；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.1（Build 61）。
+
+### Changed
+
+- **双色自适应设计令牌与低噪点表面系统（`DesignSystem` 2.0 & `Components`）**：以动态 `NSColor(name: nil)` 重构 `CNTheme` 深色（拉丝石墨 `#111415` / `#181C1E`）与浅色（温润雪花石纸感 `#F4F6F5` / `#FFFFFF`）表面阶梯、0.75pt 顶部高光细线边框（`hairline` / `specularHighlight`）与 CleanNest 品牌森林翠（`accent` / `accentStrong`）单主色体系；重构 `CNIconTile` 与 `StatusPill`，常规健康态收敛为微圆点中性石墨标签，仅真实告警/风险态（`.warning` / `.danger`）启用琥珀/珊瑚红高饱和提示；全仓彻底清除圆体字（`design: .rounded` 归零），统一采用紧凑负字距几何 SF Pro Semibold 与 `.monospacedDigit()` 等宽数字排版。
+- **窗口骨架、侧栏导轨、内凹分段顶栏与 `⌘K` 命令面板精修（`RootView`、`WorkspaceContainerViews`、`FeatureSearchView`）**：侧边栏新增内凹 `⌘K` 快速查找胶囊，将 5 大工作台压缩为 `33pt` 单行高密度导航并配 `2.5pt` 翠绿左侧激活竖条与紧凑引擎状态底栏；工作台二级导航升级为内凹轨道分段切换器（`WorkspaceSubTabBar`）；`⌘K` 命令面板升级为无边框搜索头、`ESC` 实体键帽徽章、`38pt` 导轨列表与单行不折行状态底栏。
+- **驾驶舱一体式指令台账与严格 `3×2` 内存/模型矩阵（`OverviewView`、`UnifiedMemorySandboxCard`）**：将首要待办与次级跟进项整合进同一细线分隔的 `priorityCommandLedger`，以单条四格可交互遥测条（`CNTelemetryRibbon`：可用空间 / 清理扫描 / 监听端口与孤儿 MCP / 内存压力）消除重复卡片；将统一内存 6 桶归因与 6 档本地模型试算（`3B`–`120B Q4`）升级为严格 `3×2` 网格（窄屏自动回退 `2×3`），彻底消除 `5+1` 孤行折行，实现 `1298×1124` 默认窗口首屏完整容纳全部核心状态与常用任务。
+- **运行控制与开发机体检全面等宽表格台账化（`RuntimeProcessTreeView`、`LocalPortRadarView`、`MacDevDoctorView`、`DesktopWidgetHUD`、`CleanNestWidgets`）**：引入 `CNTelemetryRibbon` 与 `CNSegmentedFilterBar`；进程树无孤儿时收敛为单行平静状态条，活跃宿主以 `1.5pt` 纵向导轨串联挂载链；端口雷达重构为 `48pt` 单行无缝细线表格（同尺寸窗口首屏可见监听端点由 4.5 条提升至 **11 条**，并保留右键菜单与单行操作簇）；开发机体检引入 `54pt` 环形精度计分表、电池与 NVMe S.M.A.R.T. 键值仪器参数表及高密度启动项/工具链审计行；桌面轻卡片 HUD 与 `WidgetKit` 扩展同步切换为负字距几何无衬线等宽数字。
+
+### Fixed
+
+- **深浅双模式快照巡检增强（`SnapshotCapture`）**：支持 `CLEANNEST_SNAPSHOT_LIVE=1`、`CLEANNEST_SNAPSHOT_APPEARANCE=light|dark` 与 `CLEANNEST_SNAPSHOT_PALETTE=1` 零副作用自动抓拍及模态 Sheet 安全收尾，快照运行期间自动跳过状态栏与桌面轻卡片常驻挂载，不干扰本机正在运行的已安装 CleanNest 实例。
+
 ## [0.13.0] - 2026-12-02
 
 > 运行控制平面（Runtime Control Plane）大版本（按四波次工程落地，并经 Wave 4 两轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `89.5` 提升至 `95.5 / 100`，`P0 = 0`、`P1 = 0`）：新增孤儿 MCP 与 Agent 进程树实时治理、原生 Socket 本机端口与 Git Worktree 雷达、Apple Silicon 统一内存五维沙盘与异常时刻黑匣子、新机与开发环境深度体检（含 IOKit 电池与 NVMe S.M.A.R.T. 只读探针）、双轨桌面轻卡片 HUD / 条件化官方 `WidgetKit` 扩展、内置只读 `cleannest` CLI 与 MCP 3.0（13 项只读工具），并将一级侧边栏由 11 栏重构为任务导向的 5 大工作台；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.0（Build 60）。

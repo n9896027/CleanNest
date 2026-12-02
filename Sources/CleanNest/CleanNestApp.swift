@@ -23,7 +23,7 @@ struct CleanNestApp: App {
                     idealHeight: 760,
                     maxHeight: .infinity
                 )
-                .tint(CNTheme.accent)
+                .tint(CNTheme.accentStrong)
                 .onAppear {
                     appDelegate.connect(store: store)
                     appDelegate.onWillTerminate = { store.shutdownForTermination() }
@@ -104,18 +104,21 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceNotificationsConnected = false
 
     func connect(store: AppStore) {
-        if menuBarMonitorController == nil {
-            menuBarMonitorController = MenuBarMonitorController()
+        let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
+        if !isSnapshotRun {
+            if menuBarMonitorController == nil {
+                menuBarMonitorController = MenuBarMonitorController()
+            }
+            if localModelMenuBarController == nil {
+                localModelMenuBarController = LocalModelMenuBarController()
+            }
+            if desktopWidgetHUDController == nil {
+                desktopWidgetHUDController = DesktopWidgetHUDController()
+            }
+            menuBarMonitorController?.connect(store: store)
+            localModelMenuBarController?.connect(store: store)
+            desktopWidgetHUDController?.connect(store: store)
         }
-        if localModelMenuBarController == nil {
-            localModelMenuBarController = LocalModelMenuBarController()
-        }
-        if desktopWidgetHUDController == nil {
-            desktopWidgetHUDController = DesktopWidgetHUDController()
-        }
-        menuBarMonitorController?.connect(store: store)
-        localModelMenuBarController?.connect(store: store)
-        desktopWidgetHUDController?.connect(store: store)
         if !workspaceNotificationsConnected {
             let notifications = NSWorkspace.shared.notificationCenter
             notifications.addObserver(

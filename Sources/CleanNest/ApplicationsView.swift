@@ -686,7 +686,8 @@ struct ApplicationsView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
                                 Text(application.name)
-                                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .tracking(-0.4)
                                 if isRunning {
                                     StatusPill(text: "正在运行", symbol: "play.fill", style: .warning)
                                 }

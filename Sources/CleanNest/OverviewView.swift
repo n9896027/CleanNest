@@ -48,13 +48,13 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
                 PageHeader(
                     title: "总览",
                     subtitle: "你的 Mac，今天怎么样？",
                     eyebrow: "驾驶舱"
                 ) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button {
                             store.setDesktopWidgetsEnabled(!store.desktopWidgetsEnabled)
                         } label: {
@@ -62,11 +62,11 @@ struct OverviewView: View {
                                 CNL10n.string(store.desktopWidgetsEnabled ? "桌面轻卡片已开" : "桌面轻卡片"),
                                 systemImage: store.desktopWidgetsEnabled ? "rectangle.3.group.fill" : "rectangle.3.group"
                             )
-                            .font(.caption.weight(.medium))
+                            .font(.system(size: 11.5, weight: .medium))
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(store.desktopWidgetsEnabled ? CNTheme.cyan : .secondary)
+                        .tint(store.desktopWidgetsEnabled ? CNTheme.accent : nil)
                         .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
                         .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
 
@@ -78,10 +78,10 @@ struct OverviewView: View {
                     }
                 }
 
-                priorityTaskQueue
+                priorityCommandLedger
+                cockpitTelemetryRibbon
                 UnifiedMemorySandboxCard()
                 CockpitIncidentStrip()
-                readOnlySnapshot
                 commonTasks
                 CNDetailSection(title: "最近操作与累计成果", summary: "查看处理结果、统计与恢复入口", symbol: "clock.arrow.circlepath") {
                     recentResults
@@ -244,64 +244,55 @@ struct OverviewView: View {
         return tasks.filter { seen.insert($0.id).inserted }.prefix(3).map { $0 }
     }
 
-    private var priorityTaskQueue: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            ContentSectionHeader(
-                "接下来",
-                symbol: "list.bullet.rectangle.portrait",
-                tint: CNTheme.accent
-            ) {
-                EmptyView()
-            }
+    /// Unified Bento command ledger combining primary focus action and secondary follow-ups
+    /// inside a single hairline-divided instrument container.
+    private var priorityCommandLedger: some View {
+        let tasks = priorityTasks
+        let hero = tasks.first
+        let rest = Array(tasks.dropFirst())
+        let heroTint = hero?.tint ?? CNTheme.accent
 
-            if let hero = priorityTasks.first {
-                heroTaskCard(hero)
+        return VStack(spacing: 0) {
+            if let hero {
+                heroTaskRow(hero)
             }
-
-            let rest = Array(priorityTasks.dropFirst())
-            if !rest.isEmpty {
-                VStack(spacing: 8) {
-                    ForEach(rest) { task in
-                        compactTaskRow(task)
-                    }
-                }
+            ForEach(rest) { task in
+                Rectangle()
+                    .fill(CNTheme.divider)
+                    .frame(height: 0.75)
+                compactTaskRow(task)
             }
         }
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(
+                    (heroTint == CNTheme.warning || heroTint == CNTheme.danger)
+                        ? heroTint.opacity(0.30)
+                        : CNTheme.hairline,
+                    lineWidth: 0.75
+                )
+        )
     }
 
-    private func heroTaskCard(_ task: PriorityTask) -> some View {
+    private func heroTaskRow(_ task: PriorityTask) -> some View {
         Button { perform(task.action) } label: {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 15) {
+                HStack(alignment: .center, spacing: 14) {
                     heroTaskContent(task)
                     Spacer(minLength: 14)
                     heroTaskAction(task)
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     heroTaskContent(task)
                     heroTaskAction(task)
                 }
             }
-            .padding(18)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [task.tint.opacity(0.16), Color.clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(task.tint.opacity(0.28), lineWidth: 0.9)
-        )
         .accessibilityLabel(
             CNL10n.format(
                 "%@。%@。下一步：%@",
@@ -314,17 +305,18 @@ struct OverviewView: View {
     }
 
     private func heroTaskContent(_ task: PriorityTask) -> some View {
-        HStack(alignment: .center, spacing: 13) {
-            CNIconTile(symbol: task.symbol, tint: task.tint, size: 46)
-            VStack(alignment: .leading, spacing: 5) {
+        HStack(alignment: .center, spacing: 12) {
+            CNIconTile(symbol: task.symbol, tint: task.tint, size: 36)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(CNL10n.string(task.title))
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.2)
                         .foregroundStyle(.primary)
                     StatusPill(text: task.pillText, symbol: nil, style: task.pillStyle)
                 }
                 Text(CNL10n.string(task.detail))
-                    .font(.subheadline)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -332,33 +324,42 @@ struct OverviewView: View {
     }
 
     private func heroTaskAction(_ task: PriorityTask) -> some View {
-        Label(CNL10n.string(task.actionTitle), systemImage: "arrow.right.circle.fill")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(task.tint, in: Capsule())
+        HStack(spacing: 6) {
+            Text(CNL10n.string(task.actionTitle))
+                .font(.system(size: 12.5, weight: .semibold))
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .bold))
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(
+            task.tint == CNTheme.accent ? CNTheme.accentStrong : task.tint,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
     }
 
     private func compactTaskRow(_ task: PriorityTask) -> some View {
         Button { perform(task.action) } label: {
-            HStack(spacing: 11) {
-                CNIconTile(symbol: task.symbol, tint: task.tint, size: 30)
+            HStack(spacing: 10) {
+                Image(systemName: task.symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(task.tint == CNTheme.warning ? CNTheme.warning : .secondary)
+                    .frame(width: 20)
                 Text(CNL10n.string(task.title))
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 StatusPill(text: task.pillText, symbol: nil, style: task.pillStyle)
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 11)
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .accessibilityLabel(
             CNL10n.format(
                 "%@。下一步：%@",
@@ -369,113 +370,64 @@ struct OverviewView: View {
         .accessibilityHint("打开对应栏目；不会直接执行清理或修改设置")
     }
 
-    private var readOnlySnapshot: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            ContentSectionHeader(
-                "状态",
-                symbol: "gauge.with.dots.needle.67percent",
-                tint: CNTheme.cyan
-            ) {
-                EmptyView()
-            }
-            summaryMetrics
-        }
-    }
-
-    private var summaryMetrics: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { summaryMetricTiles }
-            VStack(spacing: 10) { summaryMetricTiles }
-        }
-    }
-
-    @ViewBuilder
-    private var summaryMetricTiles: some View {
-        summaryMetric(
-            title: "可用空间",
-            value: store.diskTotalBytes > 0 ? CleanNestFormatting.bytes(store.diskFreeBytes) : "等待读取",
-            detail: diskUsedFraction.map { CNL10n.format("已使用 %@", CleanNestFormatting.percent($0 * 100)) } ?? "启动磁盘",
-            symbol: "internaldrive",
-            tint: diskUsedFraction.map { $0 >= 0.90 ? CNTheme.warning : CNTheme.cyan } ?? CNTheme.cyan,
-            destination: .analyze
-        )
-        summaryMetric(
-            title: "清理扫描",
-            value: store.cleanupHasScanned ? CNL10n.format("%d 项待查看", store.cleanupCandidates.count) : "尚未扫描",
-            detail: store.cleanupHasScanned ? CNL10n.format("候选内容合计 %@", CleanNestFormatting.bytes(store.cleanupPotentialBytes)) : "扫描不会删除文件",
-            symbol: "checklist",
-            tint: CNTheme.accent,
-            destination: .cleanup
-        )
-        summaryMetric(
-            title: "内存压力",
-            value: memoryPressureLabel,
-            detail: memoryUsageDetail,
-            symbol: "memorychip",
-            tint: memoryPressureTint,
-            destination: .status
-        )
-    }
-
-    private func summaryMetric(
-        title: String,
-        value: String,
-        detail: String,
-        symbol: String,
-        tint: Color,
-        destination: SidebarItem
-    ) -> some View {
-        Button { store.selection = destination } label: {
-          HStack(alignment: .top, spacing: 11) {
-            CNIconTile(symbol: symbol, tint: tint, size: 32)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(CNL10n.string(title))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(CNL10n.string(value))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .monospacedMetric()
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(CNL10n.string(detail))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
-        .padding(13)
-        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(tint.opacity(0.14), lineWidth: 0.65)
-        )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            CNL10n.format(
-                "%@：%@。%@",
-                CNL10n.string(title),
-                CNL10n.string(value),
-                CNL10n.string(detail)
+    /// 4-cell precision instrument ribbon replacing bloated status cards.
+    private var cockpitTelemetryRibbon: some View {
+        let diskWarn = (diskUsedFraction ?? 0) >= 0.90
+        let orphans = store.effectiveOrphanMCPCount
+        let ports = store.effectiveListeningPortCount
+        return CNTelemetryRibbon(cells: [
+            CNTelemetryCellData(
+                id: "disk",
+                label: "可用空间",
+                value: store.diskTotalBytes > 0 ? CleanNestFormatting.bytes(store.diskFreeBytes) : CNL10n.string("等待读取"),
+                detail: diskUsedFraction.map { CNL10n.format("已使用 %@", CleanNestFormatting.percent($0 * 100)) } ?? CNL10n.string("启动磁盘"),
+                statusDot: diskWarn ? CNTheme.warning : CNTheme.mint,
+                valueTint: diskWarn ? CNTheme.warning : nil,
+                action: { store.selection = .analyze }
+            ),
+            CNTelemetryCellData(
+                id: "cleanup",
+                label: "清理扫描",
+                value: store.cleanupHasScanned
+                    ? CNL10n.format("%d 项待查看", store.cleanupCandidates.count)
+                    : CNL10n.string("尚未扫描"),
+                detail: store.cleanupHasScanned
+                    ? CNL10n.format("候选内容合计 %@", CleanNestFormatting.bytes(store.cleanupPotentialBytes))
+                    : CNL10n.string("扫描不会删除文件"),
+                symbol: "checklist",
+                action: { store.selection = .cleanup }
+            ),
+            CNTelemetryCellData(
+                id: "ports",
+                label: "监听端口",
+                value: "\(ports)",
+                detail: CNL10n.format("孤儿 MCP %d", orphans),
+                statusDot: orphans > 0 ? CNTheme.warning : CNTheme.success,
+                valueTint: orphans > 0 ? CNTheme.warning : nil,
+                action: { store.selection = orphans > 0 ? .runtimeProcesses : .portRadar }
+            ),
+            CNTelemetryCellData(
+                id: "pressure",
+                label: "内存压力",
+                value: memoryPressureLabel,
+                detail: memoryUsageDetail,
+                statusDot: memoryPressureTint,
+                valueTint: (realtimeMemory.pressureLevel == .warning || realtimeMemory.pressureLevel == .critical) ? memoryPressureTint : nil,
+                action: { store.selection = .status }
             )
-        )
-        .accessibilityHint(CNL10n.format("打开 %@", destination.displayName))
+        ])
     }
 
     private var commonTasks: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 9) {
             ContentSectionHeader(
                 "常用任务",
-                symbol: "square.grid.2x2",
-                tint: CNTheme.accent
-            ) {
-                EmptyView()
-            }
+                symbol: "square.grid.2x2"
+            )
 
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { taskTiles }
-                VStack(spacing: 10) { taskTiles }
+                HStack(spacing: 10) { taskTiles }
+                VStack(spacing: 8) { taskTiles }
             }
         }
     }
@@ -528,12 +480,14 @@ struct OverviewView: View {
         let totals = store.activityLifetimeTotals
         return SurfaceCard(title: "最近结果", symbol: "clock.arrow.circlepath", prominence: .quiet, tint: CNTheme.mint) {
             if store.activities.isEmpty, totals.productiveOperations == 0 {
-                HStack(alignment: .top, spacing: 11) {
-                    CNIconTile(symbol: "clock", tint: Color(nsColor: .secondaryLabelColor), size: 31)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("还没有操作记录").font(.subheadline.weight(.medium))
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("还没有操作记录").font(.system(size: 12.5, weight: .medium))
                         Text("完成一次清理或维护后，这里会显示结果和恢复方式。")
-                            .font(.caption)
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -543,13 +497,13 @@ struct OverviewView: View {
                     HStack(alignment: .top, spacing: 18) {
                         resultStatistics(totals)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Divider().frame(height: 76)
+                        Rectangle().fill(CNTheme.divider).frame(width: 0.75, height: 68)
                         recentActivity
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
                         resultStatistics(totals)
-                        Divider()
+                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
                         recentActivity
                     }
                 }
@@ -562,6 +516,7 @@ struct OverviewView: View {
                     store.selection = .activity
                 } label: {
                     Label("查看全部记录", systemImage: "arrow.right")
+                        .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(.borderless)
             }
@@ -569,7 +524,7 @@ struct OverviewView: View {
     }
 
     private func resultStatistics(_ totals: ActivityLifetimeTotals) -> some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 18) {
             resultStatistic(
                 label: "累计处理空间",
                 value: CleanNestFormatting.bytes(totals.processedBytes),
@@ -589,15 +544,16 @@ struct OverviewView: View {
     }
 
     private func resultStatistic(label: String, value: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(CNL10n.string(label))
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .font(.system(size: 18, weight: .semibold))
+                .tracking(-0.35)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
-                .font(.caption2)
+                .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -613,11 +569,11 @@ struct OverviewView: View {
             let cleanedDetail = CleanNestFormatting.strippingTrailingSentencePunctuation(localizedDetail)
             let relativeTime = CleanNestFormatting.relativePastTime(from: recent.date)
             Button { store.openActivityDetail(recent.id) } label: {
-                HStack(alignment: .top, spacing: 11) {
-                    CNIconTile(symbol: recent.outcome.symbol, tint: Color.outcome(recent.outcome), size: 31)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(CNL10n.string(recent.title)).font(.subheadline.weight(.medium))
-                        Text(localizedDetail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                HStack(alignment: .top, spacing: 10) {
+                    CNIconTile(symbol: recent.outcome.symbol, tint: Color.outcome(recent.outcome), size: 26)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(CNL10n.string(recent.title)).font(.system(size: 12.5, weight: .medium))
+                        Text(localizedDetail).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
                         TimelineView(.periodic(from: .now, by: 60)) { context in
                             Text(CleanNestFormatting.relativePastTime(from: recent.date, relativeTo: context.date))
                                 .font(.caption2)
@@ -626,7 +582,7 @@ struct OverviewView: View {
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -694,7 +650,6 @@ struct OverviewView: View {
 }
 
 private struct OverviewActionTile: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     let title: String
@@ -705,47 +660,36 @@ private struct OverviewActionTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                    CNIconTile(symbol: symbol, tint: tint, size: 38)
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isHovered ? tint : Color(nsColor: .tertiaryLabelColor))
-                }
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 11) {
+                CNIconTile(symbol: symbol, tint: tint, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(CNL10n.string(title))
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
                     Text(CNL10n.string(detail))
-                        .font(.caption)
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
                 }
+                Spacer(minLength: 6)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(isHovered ? CNTheme.accent : Color(nsColor: .tertiaryLabelColor))
             }
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
-            .padding(16)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .contentShape(RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(isHovered ? 0.16 : 0.10), Color.clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(isHovered ? tint.opacity(0.30) : Color.white.opacity(0.08), lineWidth: 0.7)
+        .background(
+            isHovered ? CNTheme.surfaceElevated : CNTheme.surface,
+            in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
         )
-        .shadow(color: tint.opacity(isHovered ? 0.16 : 0.06), radius: isHovered ? 16 : 8, y: isHovered ? 8 : 4)
-        .offset(y: reduceMotion ? 0 : (isHovered ? -2 : 0))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isHovered)
+        .overlay(
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(isHovered ? CNTheme.accent.opacity(0.32) : CNTheme.hairline, lineWidth: 0.75)
+        )
         .onHover { isHovered = $0 }
         .accessibilityLabel(
             CNL10n.format(

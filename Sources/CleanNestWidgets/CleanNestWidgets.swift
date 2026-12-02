@@ -210,7 +210,8 @@ private struct MemoryModelsWidgetView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 23, weight: .semibold))
+                    .tracking(-0.4)
                     .monospacedDigit()
                 Text("Headroom \(CleanNestFormatting.memoryBytes(entry.snapshot.safeModelHeadroomBytes))")
                     .font(.caption2.monospacedDigit())
@@ -259,7 +260,8 @@ private struct SpaceWorkspaceWidgetView: View {
                     ? CleanNestFormatting.bytes(entry.snapshot.apfsAvailableBytes)
                     : "—"
             )
-            .font(.system(size: 24, weight: .bold, design: .rounded))
+            .font(.system(size: 23, weight: .semibold))
+            .tracking(-0.4)
             .monospacedDigit()
 
             Text("APFS available · Candidates \(CleanNestFormatting.bytes(entry.snapshot.reclaimableCandidateBytes))")
@@ -299,7 +301,8 @@ private struct RuntimeGuardWidgetView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.snapshot.orphanMCPCount)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold))
+                        .tracking(-0.35)
                         .monospacedDigit()
                         .foregroundStyle(entry.snapshot.orphanMCPCount > 0 ? WidgetPalette.warning : WidgetPalette.success)
                 }
@@ -311,7 +314,8 @@ private struct RuntimeGuardWidgetView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.snapshot.listeningPortCount)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold))
+                        .tracking(-0.35)
                         .monospacedDigit()
                 }
                 Spacer()

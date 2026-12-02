@@ -9,7 +9,7 @@ extension MemorySandboxBucketKind {
         case .agentAndMCPStack: return CNTheme.accent
         case .containersAndVMs: return CNTheme.warning
         case .generalApps: return CNTheme.mint
-        case .freeAndReclaimable: return Color.secondary.opacity(0.24)
+        case .freeAndReclaimable: return Color.secondary.opacity(0.32)
         }
     }
 }
@@ -29,19 +29,23 @@ struct UnifiedMemorySandboxBar: View {
             let totalWidth = proxy.size.width
             let validSegments = computeSegments(totalWidth: totalWidth)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.secondary.opacity(0.14))
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(CNTheme.surfaceSubtle)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                    )
                 HStack(spacing: 1.5) {
                     ForEach(validSegments) { segment in
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                             .fill(segment.kind.themeColor)
                             .frame(width: segment.width)
                     }
                 }
-                .clipShape(Capsule())
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
         }
-        .frame(height: 12)
+        .frame(height: 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CNL10n.string("统一内存五维分布条"))
     }
@@ -76,22 +80,27 @@ struct UnifiedMemorySandboxCard: View {
     @EnvironmentObject private var store: AppStore
     @State private var simulateModelsUnloaded = false
 
+    private let threeColumnGrid = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+    private let twoColumnGrid = Array(repeating: GridItem(.flexible(), spacing: 8), count: 2)
+
     var body: some View {
         SurfaceCard(
             title: "统一内存沙盘与模型容量试算",
-            symbol: "memorychip.fill",
+            symbol: "memorychip",
             prominence: .prominent,
-            tint: CNTheme.cyan
+            tint: CNTheme.accent
         ) {
             if let sandbox = store.unifiedMemorySandbox {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     headerRow(sandbox)
                     UnifiedMemorySandboxBar(
                         totalPhysicalBytes: sandbox.totalPhysicalBytes,
                         segments: sandbox.buckets.map { ($0.kind, $0.bytes) }
                     )
                     bucketLegendGrid(sandbox)
-                    Divider()
+                    Rectangle()
+                        .fill(CNTheme.divider)
+                        .frame(height: 0.75)
                     modelFitSection(sandbox)
                 }
             } else {
@@ -99,11 +108,11 @@ struct UnifiedMemorySandboxCard: View {
                     if store.unifiedMemorySandboxIsRefreshing {
                         ProgressView().controlSize(.small)
                         Text("正在读取统一内存五维分布…")
-                            .font(.subheadline)
+                            .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     } else {
                         Text("点击刷新计算当前统一内存五维归因与本地模型安全装载余量。")
-                            .font(.subheadline)
+                            .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("读取内存沙盘") {
@@ -139,14 +148,14 @@ struct UnifiedMemorySandboxCard: View {
                 CleanNestFormatting.memoryBytes(sandbox.totalPhysicalBytes),
                 CleanNestFormatting.percent(sandbox.usedPercent)
             ))
-            .font(.subheadline.weight(.semibold))
+            .font(.system(size: 13, weight: .semibold))
             .monospacedDigit()
             Text(CNL10n.format(
                 "空闲与可回收缓存 %@ · 安全保留余量 %@",
                 CleanNestFormatting.memoryBytes(sandbox.freeAndReclaimableBytes),
                 CleanNestFormatting.memoryBytes(sandbox.safetyReserveBytes)
             ))
-            .font(.caption)
+            .font(.system(size: 11.5))
             .foregroundStyle(.secondary)
             .monospacedDigit()
         }
@@ -170,6 +179,7 @@ struct UnifiedMemorySandboxCard: View {
                 Task { await store.refreshUnifiedMemorySandbox(force: true) }
             } label: {
                 Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -178,45 +188,60 @@ struct UnifiedMemorySandboxCard: View {
         }
     }
 
+    /// Strict 3×2 (or 2×3 on narrow viewports) balanced grid — eliminates 5+1 orphan wrapping.
     private func bucketLegendGrid(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 175), spacing: 8)],
-            spacing: 8
-        ) {
-            ForEach(sandbox.buckets) { bucket in
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(bucket.kind.themeColor)
-                        .frame(width: 8, height: 8)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(CNL10n.string(bucket.kind.displayName))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        HStack(spacing: 4) {
-                            Text(CleanNestFormatting.memoryBytes(bucket.bytes))
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                            if bucket.processCount > 0 {
-                                Text(CNL10n.format("(%d)", bucket.processCount))
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
+        ViewThatFits(in: .horizontal) {
+            LazyVGrid(columns: threeColumnGrid, spacing: 7) {
+                ForEach(sandbox.buckets) { bucket in
+                    bucketCell(bucket)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(CNTheme.surfaceSubtle.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            }
+            .frame(minWidth: 540)
+
+            LazyVGrid(columns: twoColumnGrid, spacing: 7) {
+                ForEach(sandbox.buckets) { bucket in
+                    bucketCell(bucket)
+                }
             }
         }
+    }
+
+    private func bucketCell(_ bucket: MemorySandboxBucket) -> some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(bucket.kind.themeColor)
+                .frame(width: 3.5, height: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(CNL10n.string(bucket.kind.displayName))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(CleanNestFormatting.memoryBytes(bucket.bytes))
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    if bucket.processCount > 0 {
+                        Text(CNL10n.format("(%d)", bucket.processCount))
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+        )
     }
 
     private func modelFitSection(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
         let activeHeadroom = simulateModelsUnloaded
             ? sandbox.headroomIfModelsUnloadedBytes
             : sandbox.safeModelHeadroomBytes
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 9) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     modelFitSummary(activeHeadroom: activeHeadroom)
@@ -229,60 +254,79 @@ struct UnifiedMemorySandboxCard: View {
                 }
             }
 
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 155), spacing: 8)],
-                spacing: 8
-            ) {
-                ForEach(sandbox.modelFitAssessments) { assessment in
-                    let verdict = assessment.verdict(unloadingCurrentModels: simulateModelsUnloaded)
-                    let tint = verdictColor(verdict)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(assessment.tier.displayName)
-                                .font(.caption.weight(.semibold))
-                            Spacer()
-                            Text(CleanNestFormatting.memoryBytes(assessment.requiredBytes))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(tint)
-                                .frame(width: 6, height: 6)
-                            Text(CNL10n.string(shortVerdictLabel(verdict)))
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(tint)
-                                .lineLimit(1)
-                        }
+            ViewThatFits(in: .horizontal) {
+                LazyVGrid(columns: threeColumnGrid, spacing: 7) {
+                    ForEach(sandbox.modelFitAssessments) { assessment in
+                        modelFitCell(assessment)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .stroke(tint.opacity(0.22), lineWidth: 0.7)
-                    )
+                }
+                .frame(minWidth: 540)
+
+                LazyVGrid(columns: twoColumnGrid, spacing: 7) {
+                    ForEach(sandbox.modelFitAssessments) { assessment in
+                        modelFitCell(assessment)
+                    }
                 }
             }
         }
     }
 
+    /// Calibrated hardware tier cell: comfortable tiers stay calm on neutral graphite with
+    /// an emerald micro-dot; tight/insufficient tiers surface subtle amber/coral framing.
+    private func modelFitCell(_ assessment: ModelFitAssessment) -> some View {
+        let verdict = assessment.verdict(unloadingCurrentModels: simulateModelsUnloaded)
+        let tint = verdictColor(verdict)
+        let isConstrained = verdict != .comfortable
+
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 5.5, height: 5.5)
+                    Text(assessment.tier.displayName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                }
+                Text(CNL10n.string(shortVerdictLabel(verdict)))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(isConstrained ? tint : .secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(CleanNestFormatting.memoryBytes(assessment.requiredBytes))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            isConstrained ? tint.opacity(0.065) : CNTheme.surfaceSubtle,
+            in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .strokeBorder(isConstrained ? tint.opacity(0.24) : CNTheme.hairline, lineWidth: 0.65)
+        )
+    }
+
     private func modelFitSummary(activeHeadroom: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1.5) {
             Text(CNL10n.format(
                 "本地模型安全装载余量：%@",
                 CleanNestFormatting.memoryBytes(activeHeadroom)
             ))
-            .font(.caption.weight(.semibold))
+            .font(.system(size: 12.5, weight: .semibold))
             .monospacedDigit()
             Text("扣除系统保留余量后估算 Q4 量化模型 + KV 缓存可装载档位（二进制 GiB 口径）。")
-                .font(.caption2)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
     }
 
     private var unloadSimulationToggle: some View {
         Toggle("假设先卸载当前驻留模型", isOn: $simulateModelsUnloaded)
+            .font(.system(size: 11.5))
             .toggleStyle(.switch)
             .controlSize(.small)
             .accessibilityLabel(CNL10n.string("假设先卸载当前驻留模型"))
@@ -337,13 +381,13 @@ struct CockpitIncidentStrip: View {
     @State private var inspectedIncident: IncidentSnapshot?
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
             if let latest = store.incidentSnapshots.last {
-                CNIconTile(symbol: "waveform.badge.exclamationmark", tint: CNTheme.warning, size: 32)
+                CNIconTile(symbol: "waveform.badge.exclamationmark", tint: CNTheme.warning, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("最近异常黑匣子")
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                         StatusPill(text: latest.trigger.displayName, symbol: nil, style: .warning)
                     }
                     Text(CNL10n.format(
@@ -351,7 +395,7 @@ struct CockpitIncidentStrip: View {
                         latest.capturedAt.formatted(date: .abbreviated, time: .shortened),
                         latest.triggerSummary
                     ))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 }
@@ -364,29 +408,33 @@ struct CockpitIncidentStrip: View {
                     store.openSystemStatusTrends()
                 }
                 .buttonStyle(.borderless)
-                .font(.caption)
+                .font(.system(size: 12, weight: .medium))
             } else {
-                CNIconTile(symbol: "checkmark.shield", tint: CNTheme.success, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("异常时刻黑匣子待命中")
-                        .font(.caption.weight(.semibold))
-                    Text("仅在内存压力跃升、5 分钟 Swap 净增 ≥ 4 GiB 或高温告警时自动抓拍 Top 6 脱敏快照。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                Circle()
+                    .fill(CNTheme.success)
+                    .frame(width: 6, height: 6)
+                Text("异常时刻黑匣子待命中")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text("仅在内存压力跃升、5 分钟 Swap 净增 ≥ 4 GiB 或高温告警时自动抓拍 Top 6 脱敏快照。")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer(minLength: 8)
                 Button("趋势时间线") {
                     store.openSystemStatusTrends()
                 }
+                .buttonStyle(.bordered)
                 .controlSize(.small)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 9)
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.07), lineWidth: 0.7)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.7)
         )
         .sheet(item: $inspectedIncident) { snapshot in
             IncidentFlightRecorderDetailSheet(snapshot: snapshot)
@@ -404,7 +452,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text("异常黑匣子回放")
-                            .font(.title2.weight(.semibold))
+                            .font(.title3.weight(.semibold))
                         StatusPill(text: snapshot.trigger.displayName, symbol: "waveform.badge.exclamationmark", style: .warning)
                     }
                     Text(CNL10n.format(
@@ -435,7 +483,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                                 ]
                             )
 
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 8)], spacing: 8) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                                 incidentStat("内核与压缩", CleanNestFormatting.memoryBytes(snapshot.memoryBreakdown.kernelWiredAndCompressedBytes))
                                 incidentStat("本地模型", CleanNestFormatting.memoryBytes(snapshot.memoryBreakdown.localModelRuntimeBytes))
                                 incidentStat("Agent 与 MCP", CleanNestFormatting.memoryBytes(snapshot.memoryBreakdown.agentAndMCPBytes))
@@ -470,7 +518,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                                 .font(.caption.monospaced())
                                 .padding(9)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                                .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
 
@@ -485,10 +533,10 @@ struct IncidentFlightRecorderDetailSheet: View {
                                     HStack(spacing: 10) {
                                         Circle()
                                             .fill(culprit.category.themeColor)
-                                            .frame(width: 8, height: 8)
+                                            .frame(width: 7, height: 7)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(culprit.displayName)
-                                                .font(.subheadline.weight(.medium))
+                                                .font(.system(size: 12.5, weight: .medium))
                                             Text(CNL10n.format("PID %@ · %@", String(culprit.pid), CNL10n.string(culprit.category.displayName)))
                                                 .font(.caption2.monospacedDigit())
                                                 .foregroundStyle(.secondary)
@@ -496,7 +544,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                                         Spacer()
                                         VStack(alignment: .trailing, spacing: 2) {
                                             Text(CleanNestFormatting.memoryBytes(culprit.physicalFootprintBytes))
-                                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                                             if let cpu = culprit.cpuPercent {
                                                 Text(String(format: "CPU %.1f%%", cpu))
                                                     .font(.caption2.monospacedDigit())
@@ -506,7 +554,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                                     }
                                     .padding(.vertical, 6)
                                     if index < snapshot.topCulprits.count - 1 {
-                                        Divider()
+                                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
                                     }
                                 }
                             }
@@ -529,10 +577,14 @@ struct IncidentFlightRecorderDetailSheet: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(9)
-        .background(CNTheme.surfaceSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+        )
     }
 }

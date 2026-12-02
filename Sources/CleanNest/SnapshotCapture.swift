@@ -6,7 +6,9 @@ enum SnapshotCapture {
     @MainActor
     static func captureIfRequested(store: AppStore) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["CLEANNEST_DEMO"] == "1",
+        let isDemo = environment["CLEANNEST_DEMO"] == "1"
+        let isLive = environment["CLEANNEST_SNAPSHOT_LIVE"] == "1"
+        guard (isDemo || isLive),
               let requestedPath = environment["CLEANNEST_SNAPSHOT"],
               requestedPath.hasSuffix(".png") else {
             return
@@ -26,21 +28,38 @@ enum SnapshotCapture {
         }
 
         let size = snapshotSize(environment: environment)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-            guard let window = NSApp.windows.first(where: \.isVisible) else {
+        let appearanceName: NSAppearance.Name =
+            environment["CLEANNEST_SNAPSHOT_APPEARANCE"]?.lowercased() == "light" ? .aqua : .darkAqua
+        let initialDelay = environment["CLEANNEST_SNAPSHOT_WAIT"]
+            .flatMap(Double.init)
+            .map { min(12.0, max(0.4, $0)) } ?? (isLive ? 2.4 : 0.8)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if let window = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) ?? NSApp.windows.first {
+                window.appearance = NSAppearance(named: appearanceName)
+                window.setContentSize(size)
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + initialDelay) {
+            guard let window = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) ?? NSApp.windows.first(where: \.isVisible) else {
                 fputs("CleanNest snapshot failed: no visible app window\n", stderr)
-                NSApp.terminate(nil)
-                return
+                fflush(stderr)
+                exit(1)
             }
 
             NSApp.activate(ignoringOtherApps: true)
-            window.appearance = NSAppearance(named: .darkAqua)
+            let appearance = NSAppearance(named: appearanceName)
+            window.appearance = appearance
+            window.attachedSheet?.appearance = appearance
             window.setContentSize(size)
             window.makeKeyAndOrderFront(nil)
             window.layoutIfNeeded()
             window.contentView?.layoutSubtreeIfNeeded()
+            window.attachedSheet?.layoutIfNeeded()
+            window.attachedSheet?.contentView?.layoutSubtreeIfNeeded()
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 do {
                     try FileManager.default.createDirectory(
                         at: outputURL.deletingLastPathComponent(),
@@ -61,7 +80,15 @@ enum SnapshotCapture {
                 } catch {
                     fputs("CleanNest snapshot failed: \(error.localizedDescription)\n", stderr)
                 }
+                if let sheet = window.attachedSheet {
+                    window.endSheet(sheet)
+                }
+                fflush(stdout)
+                fflush(stderr)
                 NSApp.terminate(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    exit(0)
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ struct LocalPortRadarView: View {
     @EnvironmentObject private var store: AppStore
     @State private var searchQuery = ""
     @State private var copiedEntryID: String?
+    @State private var hoveredEntryID: String?
 
     private var snapshot: LocalPortRadarSnapshot {
         store.localPortRadar
@@ -30,7 +31,7 @@ struct LocalPortRadarView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
                     title: "端口与 Worktree",
                     subtitle: "纯原生 Darwin 监听端口雷达，反向映射进程工作目录、Git Worktree 与局域网暴露风险。",
@@ -50,7 +51,7 @@ struct LocalPortRadarView: View {
                     }
                 }
 
-                summaryMetrics
+                telemetryRibbon
 
                 if !snapshot.conflictGroups.isEmpty {
                     conflictBannerSection
@@ -92,7 +93,7 @@ struct LocalPortRadarView: View {
                         }
                     }
                 } else {
-                    portListCard
+                    portLedgerContainer
                 }
 
                 CNDetailSection(
@@ -111,43 +112,52 @@ struct LocalPortRadarView: View {
         }
     }
 
-    private var summaryMetrics: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { summaryMetricCards }
-            VStack(spacing: 10) { summaryMetricCards }
-        }
-    }
-
-    @ViewBuilder
-    private var summaryMetricCards: some View {
-        MetricCard(
-            label: "监听端口",
-            value: "\(snapshot.uniquePortCount)",
-            detail: CNL10n.format("共 %d 条监听端点", snapshot.entries.count),
-            symbol: "dot.radiowaves.left.and.right",
-            tint: CNTheme.accent
-        )
-        MetricCard(
-            label: "常用开发端口",
-            value: "\(snapshot.commonDevPortCount)",
-            detail: "3000 / 5173 / 8000 / 8080 / 11434 等",
-            symbol: "hammer",
-            tint: CNTheme.cyan
-        )
-        MetricCard(
-            label: "Git Worktree",
-            value: "\(snapshot.gitWorktreeCount)",
-            detail: "已反向归属到 Worktree 分支",
-            symbol: "arrow.triangle.branch",
-            tint: CNTheme.violet
-        )
-        MetricCard(
-            label: "局域网暴露",
-            value: "\(snapshot.lanExposedCount)",
-            detail: snapshot.lanExposedCount == 0 ? "全部仅限本机回环" : "绑定 0.0.0.0 / :: 或网卡",
-            symbol: "network",
-            tint: snapshot.lanExposedCount == 0 ? CNTheme.success : CNTheme.warning
-        )
+    private var telemetryRibbon: some View {
+        CNTelemetryRibbon(cells: [
+            CNTelemetryCellData(
+                id: "all",
+                label: "监听端口",
+                value: "\(snapshot.uniquePortCount)",
+                detail: CNL10n.format("共 %d 条监听端点", snapshot.entries.count),
+                statusDot: CNTheme.accent,
+                isSelected: store.localPortRadarFilter == .all,
+                action: { store.localPortRadarFilter = .all }
+            ),
+            CNTelemetryCellData(
+                id: "dev",
+                label: "常用开发端口",
+                value: "\(snapshot.commonDevPortCount)",
+                detail: "3000 / 5173 / 8000 / 8080 / 11434 等",
+                symbol: "hammer",
+                isSelected: store.localPortRadarFilter == .commonDevPorts,
+                action: {
+                    store.localPortRadarFilter = store.localPortRadarFilter == .commonDevPorts ? .all : .commonDevPorts
+                }
+            ),
+            CNTelemetryCellData(
+                id: "worktree",
+                label: "Git Worktree",
+                value: "\(snapshot.gitWorktreeCount)",
+                detail: "已反向归属到 Worktree 分支",
+                symbol: "arrow.triangle.branch",
+                isSelected: store.localPortRadarFilter == .gitWorktrees,
+                action: {
+                    store.localPortRadarFilter = store.localPortRadarFilter == .gitWorktrees ? .all : .gitWorktrees
+                }
+            ),
+            CNTelemetryCellData(
+                id: "lan",
+                label: "局域网暴露",
+                value: "\(snapshot.lanExposedCount)",
+                detail: snapshot.lanExposedCount == 0 ? "全部仅限本机回环" : "绑定 0.0.0.0 / :: 或网卡",
+                statusDot: snapshot.lanExposedCount == 0 ? CNTheme.success : CNTheme.warning,
+                valueTint: snapshot.lanExposedCount == 0 ? nil : CNTheme.warning,
+                isSelected: store.localPortRadarFilter == .lanExposed,
+                action: {
+                    store.localPortRadarFilter = store.localPortRadarFilter == .lanExposed ? .all : .lanExposed
+                }
+            )
+        ])
     }
 
     private var conflictBannerSection: some View {
@@ -160,16 +170,16 @@ struct LocalPortRadarView: View {
                 ForEach(snapshot.conflictGroups) { group in
                     HStack(alignment: .top, spacing: 10) {
                         Text(verbatim: ":\(group.port)")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(CNTheme.warning)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(CNTheme.warning.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
-                        VStack(alignment: .leading, spacing: 3) {
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(CNTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(group.summary)
-                                .font(.subheadline.weight(.medium))
+                                .font(.system(size: 12.5, weight: .medium))
                             Text(verbatim: group.entries.map { "\($0.processName) (PID \($0.pid) · \($0.displayAddress))" }.joined(separator: "  |  "))
-                                .font(.caption.monospaced())
+                                .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -182,203 +192,256 @@ struct LocalPortRadarView: View {
     private var filterAndSearchBar: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                filterChips
+                segmentedFilter
                 Spacer(minLength: 10)
-                searchField.frame(width: 240)
+                searchField.frame(width: 260)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                filterChips
+            VStack(alignment: .leading, spacing: 8) {
+                segmentedFilter
                 searchField
             }
         }
     }
 
-    private var filterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(LocalPortRadarFilter.allCases) { filter in
-                    let isSelected = store.localPortRadarFilter == filter
-                    Button {
-                        store.localPortRadarFilter = filter
-                    } label: {
-                        Text(filterLabel(filter))
-                            .font(.caption.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                isSelected ? CNTheme.accent.opacity(0.14) : CNTheme.surfaceSubtle.opacity(0.65),
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
-                }
-            }
-        }
-    }
-
-    private func filterLabel(_ filter: LocalPortRadarFilter) -> String {
-        switch filter {
-        case .all:
-            return CNL10n.format("全部监听（%d）", snapshot.entries.count)
-        case .commonDevPorts:
-            return CNL10n.format("常用开发端口（%d）", snapshot.commonDevPortCount)
-        case .gitWorktrees:
-            return CNL10n.format("Git Worktree 进程（%d）", snapshot.gitWorktreeCount)
-        case .lanExposed:
-            return CNL10n.format("局域网暴露端口（%d）", snapshot.lanExposedCount)
-        }
+    private var segmentedFilter: some View {
+        CNSegmentedFilterBar(
+            items: [
+                CNSegmentedFilterItem(id: LocalPortRadarFilter.all, title: CNL10n.string("全部监听"), badgeCount: snapshot.entries.count),
+                CNSegmentedFilterItem(id: LocalPortRadarFilter.commonDevPorts, title: CNL10n.string("常用开发端口"), badgeCount: snapshot.commonDevPortCount),
+                CNSegmentedFilterItem(id: LocalPortRadarFilter.gitWorktrees, title: CNL10n.string("Git Worktree"), badgeCount: snapshot.gitWorktreeCount),
+                CNSegmentedFilterItem(id: LocalPortRadarFilter.lanExposed, title: CNL10n.string("局域网暴露"), badgeCount: snapshot.lanExposedCount, isAlert: snapshot.lanExposedCount > 0)
+            ],
+            selection: $store.localPortRadarFilter
+        )
     }
 
     private var searchField: some View {
-        TextField("搜索端口、进程、仓库或分支…", text: $searchQuery)
-            .textFieldStyle(.roundedBorder)
-            .controlSize(.small)
-            .accessibilityLabel(CNL10n.string("搜索监听端口与 Worktree"))
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField("搜索端口、进程、仓库或分支…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .accessibilityLabel(CNL10n.string("搜索监听端口与 Worktree"))
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+        )
     }
 
-    private var portListCard: some View {
-        SurfaceCard(
-            title: "当前监听端点",
-            symbol: "list.bullet.rectangle",
-            tint: CNTheme.accent
-        ) {
+    /// Seamless tabular ledger container for high-density port scanning.
+    private var portLedgerContainer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "list.bullet.rectangle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(CNL10n.string("当前监听端点"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text(verbatim: "\(filteredEntries.count)")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(CNTheme.surfaceSubtle, in: Capsule())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+
             LazyVStack(spacing: 0) {
                 ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, entry in
                     portRow(entry)
                     if index < filteredEntries.count - 1 {
-                        Divider().padding(.vertical, 6)
+                        Rectangle()
+                            .fill(CNTheme.divider)
+                            .frame(height: 0.75)
+                            .padding(.leading, 94)
                     }
                 }
             }
         }
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
+        )
     }
 
     private func portRow(_ entry: ListeningPortEntry) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .center, spacing: 3) {
-                Text(verbatim: ":\(entry.port)")
-                    .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent)
-                Text(entry.addressFamily.displayName)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.tertiary)
+        let isHovered = hoveredEntryID == entry.id
+        return HStack(alignment: .center, spacing: 12) {
+            // Column 1: Calibrated fixed-width port badge
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(verbatim: ":\(entry.port)")
+                        .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent)
+                    Text(entry.addressFamily.displayName)
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
             }
             .frame(width: 68)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
             .background(
-                (entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent).opacity(0.11),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                entry.isExposedToLAN ? CNTheme.warning.opacity(0.09) : CNTheme.surfaceSubtle,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        entry.isExposedToLAN ? CNTheme.warning.opacity(0.26) : CNTheme.hairline,
+                        lineWidth: 0.65
+                    )
             )
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
+            // Column 2: Process identity, socket address, Git worktree & working directory
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
                     Text(entry.processName)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
                     Text(verbatim: "PID \(entry.pid)")
-                        .font(.caption.monospacedDigit())
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                     Text(entry.displayAddress)
-                        .font(.caption.monospaced())
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    StatusPill(
-                        text: entry.isExposedToLAN ? "局域网暴露" : "仅本机回环",
-                        symbol: entry.isExposedToLAN ? "exclamationmark.triangle" : "lock.shield",
-                        style: entry.isExposedToLAN ? .warning : .success
-                    )
-                }
+                        .lineLimit(1)
 
-                if let hint = entry.serviceHint {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let git = entry.gitAttribution {
-                    HStack(spacing: 6) {
-                        Image(systemName: git.isWorktree ? "arrow.triangle.branch" : "folder")
-                            .font(.caption2)
-                            .foregroundStyle(git.isWorktree ? CNTheme.violet : CNTheme.cyan)
-                        Text(git.repoName)
-                            .font(.caption.weight(.semibold))
-                        if git.isWorktree, let worktreeName = git.worktreeName {
-                            Text(worktreeName)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(CNTheme.violet)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(CNTheme.violet.opacity(0.12), in: Capsule())
+                    if let git = entry.gitAttribution {
+                        HStack(spacing: 4) {
+                            Image(systemName: git.isWorktree ? "arrow.triangle.branch" : "folder")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(git.isWorktree ? CNTheme.violet : CNTheme.cyan)
+                            Text(git.repoName)
+                                .font(.system(size: 10.5, weight: .medium))
+                            if let branch = git.displayBranchLabel {
+                                Text("·")
+                                    .foregroundStyle(.tertiary)
+                                Text(branch)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        if let branch = git.displayBranchLabel {
-                            Text(branch)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(CNTheme.surfaceSubtle, in: Capsule())
-                        }
-                        if let agentHint = git.agentHint {
-                            Text(agentHint)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(CNTheme.accent)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(CNTheme.accent.opacity(0.12), in: Capsule())
-                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(CNTheme.surfaceSubtle, in: Capsule())
+                        .overlay(Capsule().strokeBorder(CNTheme.hairline, lineWidth: 0.55))
                     }
-                    Text(git.redactedRootPath)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                } else if let cwd = entry.redactedWorkingDirectory {
-                    Text(cwd)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                }
+
+                HStack(spacing: 6) {
+                    if let hint = entry.serviceHint {
+                        Text(hint)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text("·")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.quaternary)
+                    }
+                    if let pathText = entry.gitAttribution?.redactedRootPath ?? entry.redactedWorkingDirectory {
+                        Text(pathText)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
             }
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 6) {
-                    if let loopbackURL = entry.loopbackURLString {
-                        Button {
-                            copyLoopbackURL(loopbackURL, entryID: entry.id)
-                        } label: {
-                            Label(
-                                copiedEntryID == entry.id ? "已复制" : "复制地址",
-                                systemImage: copiedEntryID == entry.id ? "checkmark" : "doc.on.doc"
-                            )
-                        }
-                        .controlSize(.small)
-                    }
+            // Column 3: Exposure badge & compact single-row action cluster
+            HStack(spacing: 6) {
+                StatusPill(
+                    text: entry.isExposedToLAN ? "局域网暴露" : "仅本机回环",
+                    symbol: entry.isExposedToLAN ? "exclamationmark.triangle" : "lock.shield",
+                    style: entry.isExposedToLAN ? .warning : .success
+                )
 
-                    if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
-                        Button {
-                            store.revealInFinder(URL(fileURLWithPath: revealPath))
-                        } label: {
-                            Label("Finder", systemImage: "folder")
-                        }
-                        .controlSize(.small)
-                        .help("在 Finder 中打开所属目录或 Worktree")
+                if let loopbackURL = entry.loopbackURLString {
+                    Button {
+                        copyLoopbackURL(loopbackURL, entryID: entry.id)
+                    } label: {
+                        Label(
+                            copiedEntryID == entry.id ? "已复制" : "复制地址",
+                            systemImage: copiedEntryID == entry.id ? "checkmark" : "doc.on.doc"
+                        )
+                        .font(.system(size: 11, weight: .medium))
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
+                    Button {
+                        store.revealInFinder(URL(fileURLWithPath: revealPath))
+                    } label: {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("在 Finder 中打开所属目录或 Worktree")
+                    .accessibilityLabel("Finder")
                 }
 
                 Button {
                     store.openPortProcessForTermination(entry)
                 } label: {
-                    Label("进程退出确认…", systemImage: "arrow.up.right.square")
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 11, weight: .medium))
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(CNL10n.string("进程退出确认…"))
+                .accessibilityLabel(CNL10n.string("进程退出确认…"))
             }
         }
-        .padding(.vertical, 5)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(isHovered ? CNTheme.rowHover : Color.clear)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            hoveredEntryID = hovering ? entry.id : (hoveredEntryID == entry.id ? nil : hoveredEntryID)
+        }
+        .contextMenu {
+            if let loopbackURL = entry.loopbackURLString {
+                Button(CNL10n.string("复制地址")) {
+                    copyLoopbackURL(loopbackURL, entryID: entry.id)
+                }
+            }
+            if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
+                Button("Finder") {
+                    store.revealInFinder(URL(fileURLWithPath: revealPath))
+                }
+            }
+            Divider()
+            Button(CNL10n.string("进程退出确认…")) {
+                store.openPortProcessForTermination(entry)
+            }
+        }
     }
 
     private func copyLoopbackURL(_ urlString: String, entryID: String) {
