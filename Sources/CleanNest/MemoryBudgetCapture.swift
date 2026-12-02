@@ -64,7 +64,7 @@ enum MemoryBudgetCapture {
 
         case "tour":
             let pages: [SidebarItem] = [
-                .overview, .cleanup, .applications, .analyze, .status,
+                .overview, .cleanup, .containersAndSimulators, .applications, .analyze, .status,
                 .maintenance, .agentWorkspace, .models, .evolution,
                 .activity, .settings
             ]

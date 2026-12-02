@@ -5,6 +5,7 @@ public enum CleanNestCLICommand: Equatable, Sendable {
     case ports(port: Int?, worktreesOnly: Bool, lanOnly: Bool, json: Bool)
     case orphans(json: Bool)
     case doctor(json: Bool)
+    case containers(json: Bool)
     case scan(dryRun: Bool, json: Bool)
     case version(json: Bool)
     case help(topic: String?)
@@ -153,6 +154,21 @@ public enum CleanNestCLIParser {
             }
             return .doctor(json: json)
 
+        case "containers":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "containers")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "containers", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "containers", argument: arg)
+                }
+            }
+            return .containers(json: json)
+
         case "scan":
             var dryRun = false
             var json = false
@@ -213,6 +229,15 @@ public enum CleanNestCLIParser {
             Run read-only Mac Dev Doctor: battery & NVMe S.M.A.R.T. longevity, Mach-O / Rosetta 2
             architecture audit, LaunchAgents health, Xcode CLT, PATH order shadows, and broken symlinks.
             """
+        case "containers":
+            return """
+            Usage: cleannest containers [--json]
+
+            Audit container virtual disks (Docker Desktop, OrbStack, Colima, Lima) reconciling physical
+            APFS block allocation vs sparse logical size, Docker daemon storage breakdown (with read-only
+            volume protection), and Xcode CoreSimulator devices, runtimes, and shared caches.
+            Strictly read-only: never prunes images, deletes simulators, or modifies files.
+            """
         case "scan":
             return """
             Usage: cleannest scan [--dry-run] [--json]
@@ -232,6 +257,7 @@ public enum CleanNestCLIParser {
               ports [--port <N>] [--worktrees-only] [--json]   Listening TCP ports & Git worktree attribution
               orphans [--json]                                 Orphaned MCP & Agent process topology audit
               doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
+              containers [--json]                              Container virtual disks & Xcode Simulator audit
               scan [--dry-run] [--json]                        Read-only cleanup candidate summary
               version [--json]                                 Print CleanNest version and build number
               help                                             Show this help message
@@ -281,6 +307,7 @@ public struct CleanNestCLIRunner: Sendable {
     public typealias PortsProvider = @Sendable () async -> LocalPortRadarSnapshot
     public typealias OrphansProvider = @Sendable () async -> AgentProcessTopologySnapshot
     public typealias DoctorProvider = @Sendable () async -> MacDevDoctorReport
+    public typealias ContainersProvider = @Sendable () async -> ContainerSimulatorSnapshot
     public typealias ScanProvider = @Sendable (_ dryRun: Bool) async -> CleanNestCLIScanResult
 
     private let homeDirectory: URL
@@ -288,6 +315,7 @@ public struct CleanNestCLIRunner: Sendable {
     private let portsProvider: PortsProvider
     private let orphansProvider: OrphansProvider
     private let doctorProvider: DoctorProvider
+    private let containersProvider: ContainersProvider
     private let scanProvider: ScanProvider
 
     public init(
@@ -296,6 +324,7 @@ public struct CleanNestCLIRunner: Sendable {
         portsProvider: PortsProvider? = nil,
         orphansProvider: OrphansProvider? = nil,
         doctorProvider: DoctorProvider? = nil,
+        containersProvider: ContainersProvider? = nil,
         scanProvider: ScanProvider? = nil,
         cleanupPreviewURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot()
     ) {
@@ -315,6 +344,9 @@ public struct CleanNestCLIRunner: Sendable {
             await MacDevDoctorScanner(
                 configuration: MacDevDoctorScanner.Configuration(homeDirectory: standardizedHome)
             ).scan()
+        }
+        self.containersProvider = containersProvider ?? {
+            await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
         }
         self.scanProvider = scanProvider ?? { dryRun in
             await Self.captureLiveScan(
@@ -413,6 +445,14 @@ public struct CleanNestCLIRunner: Sendable {
                 return jsonResult(doctorJSON(report))
             }
             return CleanNestCLIResult(exitCode: 0, stdout: renderDoctorHuman(report))
+
+        case .containers(let json):
+            let raw = await containersProvider()
+            let snapshot = raw.redactedForExternalExport(homeDirectory: homeDirectory)
+            if json {
+                return jsonResult(containersJSON(snapshot))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderContainersHuman(snapshot))
 
         case .scan(let dryRun, let json):
             let scan = await scanProvider(dryRun)
@@ -805,6 +845,88 @@ public struct CleanNestCLIRunner: Sendable {
         ])
     }
 
+    private func containersJSON(_ snapshot: ContainerSimulatorSnapshot) -> JSONValue {
+        let sim = snapshot.simulator
+        let docker = snapshot.dockerDaemon
+        return .object([
+            "schema_version": .number(1),
+            "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+            "read_only": .bool(true),
+            "total_virtual_disk_allocated_bytes": .number(Double(snapshot.totalVirtualDiskAllocatedBytes)),
+            "total_virtual_disk_logical_bytes": .number(Double(snapshot.totalVirtualDiskLogicalBytes)),
+            "total_safe_reclaimable_bytes": .number(Double(snapshot.totalSafeReclaimableBytes)),
+            "virtual_disks": .array(snapshot.virtualDisks.map { disk in
+                .object([
+                    "engine": .string(disk.engine.rawValue),
+                    "display_name": .string(disk.engine.displayName),
+                    "path": .string(redact(disk.path)),
+                    "exists": .bool(disk.exists),
+                    "allocated_bytes": .number(Double(disk.allocatedBytes)),
+                    "logical_bytes": .number(Double(disk.logicalBytes)),
+                    "sparse_overhead_bytes": .number(Double(disk.sparseOverheadBytes)),
+                    "file_count": .number(Double(disk.fileCount))
+                ])
+            }),
+            "docker_daemon": .object([
+                "status": .string(docker.status.rawValue),
+                "executable_path": docker.executablePath.map { .string(redact($0)) } ?? .null,
+                "running_container_count": .number(Double(docker.runningContainerCount)),
+                "dangling_image_count": .number(Double(docker.danglingImageCount)),
+                "dangling_image_bytes": .number(Double(docker.danglingImageBytes)),
+                "build_cache_reclaimable_bytes": .number(Double(docker.buildCacheReclaimableBytes)),
+                "diagnostic": .string(redact(docker.diagnostic)),
+                "categories": .array(docker.categories.map { cat in
+                    .object([
+                        "kind": .string(cat.kind),
+                        "total_count": .number(Double(cat.totalCount)),
+                        "active_count": .number(Double(cat.activeCount)),
+                        "size_text": .string(cat.sizeText),
+                        "reclaimable_text": .string(cat.reclaimableText),
+                        "estimated_reclaimable_bytes": .number(Double(cat.estimatedReclaimableBytes)),
+                        "is_read_only_protected": .bool(cat.isReadOnlyProtected)
+                    ])
+                })
+            ]),
+            "simulator": .object([
+                "simctl_executable_path": sim.simctlExecutablePath.map { .string(redact($0)) } ?? .null,
+                "total_device_count": .number(Double(sim.totalDeviceCount)),
+                "booted_device_count": .number(Double(sim.bootedDeviceCount)),
+                "unavailable_device_count": .number(Double(sim.unavailableDeviceCount)),
+                "unavailable_shutdown_count": .number(Double(sim.unavailableShutdownCount)),
+                "unavailable_bytes": .number(Double(sim.unavailableBytes)),
+                "available_devices_bytes": .number(Double(sim.availableDevicesBytes)),
+                "core_simulator_cache_path": .string(redact(sim.coreSimulatorCachePath)),
+                "core_simulator_cache_bytes": .number(Double(sim.coreSimulatorCacheBytes)),
+                "can_delete_unavailable_devices": .bool(sim.canDeleteUnavailableDevices),
+                "can_trash_core_simulator_caches": .bool(sim.canTrashCoreSimulatorCaches),
+                "runtime_total_bytes": .number(Double(sim.runtimeTotalBytes)),
+                "runtime_deletable_bytes": .number(Double(sim.runtimeDeletableBytes)),
+                "diagnostic": .string(redact(sim.diagnostic)),
+                "top_devices": .array(sim.topDevices.map { dev in
+                    .object([
+                        "id": .string(dev.id),
+                        "name": .string(dev.name),
+                        "runtime": .string(dev.runtimeDisplayName),
+                        "state": .string(dev.state),
+                        "is_available": .bool(dev.isAvailable),
+                        "data_bytes": .number(Double(dev.dataBytes)),
+                        "data_path": dev.dataPath.map { .string(redact($0)) } ?? .null
+                    ])
+                }),
+                "runtimes": .array(sim.runtimes.map { rt in
+                    .object([
+                        "identifier": .string(rt.identifier),
+                        "name": .string(rt.name),
+                        "build": .string(rt.build),
+                        "size_bytes": .number(Double(rt.sizeBytes)),
+                        "state": .string(rt.state),
+                        "deletable": .bool(rt.deletable)
+                    ])
+                })
+            ])
+        ])
+    }
+
     private func scanJSON(_ scan: CleanNestCLIScanResult, dryRun: Bool) -> JSONValue {
         let items = scan.snapshot.items
         let totalBytes = items.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
@@ -995,6 +1117,67 @@ public struct CleanNestCLIRunner: Sendable {
                 lines.append("  - \(redact(item))")
             }
         }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func renderContainersHuman(_ snapshot: ContainerSimulatorSnapshot) -> String {
+        var lines: [String] = []
+        lines.append("CleanNest Containers & Xcode Simulators — read-only")
+        lines.append(String(repeating: "-", count: 72))
+        lines.append("Virtual Disks Physical : \(CleanNestFormatting.bytes(snapshot.totalVirtualDiskAllocatedBytes)) (apparent sparse logical: \(CleanNestFormatting.bytes(snapshot.totalVirtualDiskLogicalBytes)))")
+        lines.append("Safe Reclaimable Est.  : \(CleanNestFormatting.bytes(snapshot.totalSafeReclaimableBytes))")
+        lines.append("")
+        lines.append("Container Virtual Disks:")
+        lines.append(formatTable(
+            headers: ["ENGINE", "PRESENT", "APFS ALLOCATED", "SPARSE LOGICAL", "PATH"],
+            rows: snapshot.virtualDisks.map { disk in
+                [
+                    disk.engine.displayName,
+                    disk.exists ? "yes" : "no",
+                    disk.exists ? CleanNestFormatting.bytes(disk.allocatedBytes) : "-",
+                    disk.exists ? CleanNestFormatting.bytes(disk.logicalBytes) : "-",
+                    redact(disk.path)
+                ]
+            }
+        ))
+        lines.append("")
+        lines.append("Docker Daemon (\(snapshot.dockerDaemon.status.rawValue)):")
+        if snapshot.dockerDaemon.categories.isEmpty {
+            lines.append("  \(redact(snapshot.dockerDaemon.diagnostic))")
+        } else {
+            lines.append(formatTable(
+                headers: ["CATEGORY", "TOTAL", "ACTIVE", "SIZE", "RECLAIMABLE", "GUARD"],
+                rows: snapshot.dockerDaemon.categories.map { cat in
+                    [
+                        cat.kind,
+                        "\(cat.totalCount)",
+                        "\(cat.activeCount)",
+                        cat.sizeText,
+                        cat.reclaimableText,
+                        cat.isReadOnlyProtected ? "READ-ONLY" : "scoped"
+                    ]
+                }
+            ))
+        }
+        lines.append("")
+        let sim = snapshot.simulator
+        lines.append("Xcode CoreSimulator: \(sim.totalDeviceCount) devices (\(sim.bootedDeviceCount) booted, \(sim.unavailableDeviceCount) unavailable = \(CleanNestFormatting.bytes(sim.unavailableBytes))) | Shared Cache \(CleanNestFormatting.bytes(sim.coreSimulatorCacheBytes)) | Runtimes \(sim.runtimes.count) (\(CleanNestFormatting.bytes(sim.runtimeTotalBytes)))")
+        if !sim.topDevices.isEmpty {
+            lines.append(formatTable(
+                headers: ["DEVICE", "RUNTIME", "STATE", "AVAIL", "DATA SIZE"],
+                rows: sim.topDevices.prefix(8).map { dev in
+                    [
+                        dev.name,
+                        dev.runtimeDisplayName,
+                        dev.state,
+                        dev.isAvailable ? "yes" : "no",
+                        CleanNestFormatting.bytes(dev.dataBytes)
+                    ]
+                }
+            ))
+        }
+        lines.append("")
+        lines.append("Note: cleannest containers is strictly read-only. Use CleanNest GUI -> Space Governance -> Containers & Simulators to prune safely.")
         return lines.joined(separator: "\n") + "\n"
     }
 

@@ -76,8 +76,21 @@ rm -f -- "$PKG_PATH" "$NOTARY_ZIP" "$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER.dm
 
 step "1/6 用 Developer ID 重新构建并签名 App"
 EMBED_WIDGETS=0
-if [[ -n "${CLEANNEST_APP_PROVISION_PROFILE:-}" || -n "${CLEANNEST_WIDGET_PROVISION_PROFILE:-}" ]]; then
-    [[ -n "${CLEANNEST_APP_PROVISION_PROFILE:-}" && -n "${CLEANNEST_WIDGET_PROVISION_PROFILE:-}" ]] \
+APP_PROVISION_PROFILE="${CLEANNEST_APP_PROVISION_PROFILE:-}"
+WIDGET_PROVISION_PROFILE="${CLEANNEST_WIDGET_PROVISION_PROFILE:-}"
+if [[ -z "$APP_PROVISION_PROFILE" && -z "$WIDGET_PROVISION_PROFILE" && "${CLEANNEST_DISABLE_WIDGET_AUTODISCOVERY:-0}" != "1" ]]; then
+    if [[ -x "$PROJECT_DIR/scripts/discover-widget-profiles.sh" ]]; then
+        if DISCOVERED_PROFILES="$("$PROJECT_DIR/scripts/discover-widget-profiles.sh" --require-developer-id 2>/dev/null)"; then
+            APP_PROVISION_PROFILE="$(printf '%s\n' "$DISCOVERED_PROFILES" | sed -n 's/^APP_PROFILE=//p' | head -n 1)"
+            WIDGET_PROVISION_PROFILE="$(printf '%s\n' "$DISCOVERED_PROFILES" | sed -n 's/^WIDGET_PROFILE=//p' | head -n 1)"
+            export CLEANNEST_APP_PROVISION_PROFILE="$APP_PROVISION_PROFILE"
+            export CLEANNEST_WIDGET_PROVISION_PROFILE="$WIDGET_PROVISION_PROFILE"
+            echo "已自动发现通过校验的 Developer ID 双端 Provisioning Profile，自动启用 CleanNestWidgets.appex Universal 2 打包。"
+        fi
+    fi
+fi
+if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
+    [[ -n "$APP_PROVISION_PROFILE" && -n "$WIDGET_PROVISION_PROFILE" ]] \
         || fail "启用 WidgetKit 扩展必须同时提供 CLEANNEST_APP_PROVISION_PROFILE 与 CLEANNEST_WIDGET_PROVISION_PROFILE"
     EMBED_WIDGETS=1
 fi

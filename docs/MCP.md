@@ -18,13 +18,13 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 }
 ```
 
-设置页可以复制当前 App 的实际路径和配置片段。
+设置页（`设置 → 高级 → 只读 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Claude Code** 与 **Codex** 执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可手动复制当前 App 的实际路径和配置片段。
 
-## 可读取工具
+## 可读取工具（共 14 项）
 
 | 工具 | 返回内容 |
 | --- | --- |
-| `cleannest.server_status` | 哪些 CleanNest 本机数据源已存在 |
+| `cleannest.server_status` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（14 项） |
 | `cleannest.latest_snapshot` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
 | `cleannest.metric_history` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
 | `cleannest.top_processes` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |
@@ -37,6 +37,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
 | `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估 |
 | `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
+| `cleannest.container_simulator_audit` | 容器虚拟磁盘（Docker Desktop / OrbStack / Colima / Lima）APFS 物理块与稀疏逻辑体积对账、Docker 守护分类账本与 Xcode CoreSimulator 设备/运行时/共享缓存只读审计 |
 
 所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。
 

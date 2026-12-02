@@ -22,9 +22,14 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertFalse(workloads.contains(.unifiedMemorySandbox))
         XCTAssertFalse(workloads.contains(.macDevDoctor))
         XCTAssertFalse(workloads.contains(.hardwareLongevity))
+        XCTAssertFalse(workloads.contains(.containerSimulatorAudit))
     }
 
     func testAgentAndSystemWorkloadsAreBoundToTheirOwnPages() {
+        XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .containersAndSimulators),
+            [.containerSimulatorAudit]
+        )
         XCTAssertEqual(
             AppLifecyclePolicy.foregroundWorkloads(for: .agentWorkspace),
             [.agentWorkspaceScan, .agentDependencyGraph, .nativeDeveloperStorage]

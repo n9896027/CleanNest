@@ -16,6 +16,11 @@ enum SnapshotCapture {
 
         let outputURL = URL(fileURLWithPath: requestedPath).standardizedFileURL
         store.selection = snapshotPage(environment["CLEANNEST_SNAPSHOT_PAGE"])
+        if store.selection == .settings,
+           let rawSection = environment["CLEANNEST_SNAPSHOT_SETTINGS_SECTION"],
+           let parsedSection = CleanNestSettingsSection(rawValue: rawSection) {
+            store.selectedSettingsSection = parsedSection
+        }
         if store.selection == .agentWorkspace {
             if let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],
                let provider = AgentWorkspaceProvider(rawValue: rawProvider) {
@@ -99,6 +104,7 @@ enum SnapshotCapture {
         case "runtime", "processes", "orphans": return .runtimeProcesses
         case "ports", "radar", "worktrees": return .portRadar
         case "cleanup": return .cleanup
+        case "containers", "simulators", "docker": return .containersAndSimulators
         case "applications": return .applications
         case "disk", "analyze": return .analyze
         case "doctor", "devdoctor": return .devDoctor

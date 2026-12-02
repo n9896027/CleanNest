@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 검증 기록](docs/VERIFICATION-0.13.2.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 검증 기록](docs/VERIFICATION-0.14.0.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -35,14 +35,12 @@
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## 0.13.2(Build 62) 주요 업데이트
+## 0.14.0(Build 63) 주요 업데이트
 
-**0.13.2(Build 62)**는 **0.13.0 AI 런타임 제어 평면** 위에 듀얼 모드 광학 디자인 개편과 자유 이동·자석 스냅 데스크톱 HUD를 결합했습니다. **495개 자동화 테스트**, 3개 언어(3,621개 키) 엄격 소스 감사 및 자체 검사를 모두 통과했습니다([0.13.2 검증 기록](docs/VERIFICATION-0.13.2.md) / [0.13.0 검증 기록](docs/VERIFICATION-0.13.0.md)).
+**0.14.0(Build 63)**은 **컨테이너 가상 디스크(Docker Desktop / OrbStack / Colima / Lima) 및 Xcode 시뮬레이터 심층 거버넌스**, 앱 내 **CLI 심볼릭 링크 및 읽기 전용 MCP 제어 등록 도우미**, 그리고 **공식 Homebrew Tap**(`brew install --cask n9896027/tap/cleannest`)을 추가했습니다. **504개 자동화 테스트**, 3개 언어(3,743개 키) 엄격 소스 감사 및 자체 검사를 모두 통과했습니다([0.14.0 검증 기록](docs/VERIFICATION-0.14.0.md)).
 
-- **티타늄 라이트 & 옵시디언 다크 듀얼 팔레트**: 기존 녹색 포인트를 제거하고 티타늄 실버·일렉트릭 코발트(기본 라이트)와 스페이스 블랙·글레이셜 시안(다크) 팔레트 및 새로운 정밀 광학 링 `AppIcon`을 적용했습니다.
-- **네이티브 Apple Liquid Glass 및 버니어 스케일**: `macOS 26+` 네이티브 `.glassEffect`(`macOS 14–15`는 `0kzh/glisse` 굴절 글래스 폴백), 44눈금 APFS 용량 버니어 게이지, `3B–120B` 로컬 양자화 모델 적합도 수직 스케일을 도입했습니다.
-- **자유 드래그 및 자석 스냅 데스크톱 HUD**: 잠금 해제 시 첫 클릭으로 즉시 드래그할 수 있으며, 인접 위젯 가장자리에 **7pt 자석 스냅**(`⌥ Option` 키로 일시 해제) 및 다중 모니터 간 자유 이동을 지원합니다.
-- **0.13.0 핵심 제어 평면 전체 포함**: 고아 MCP 프로세스 트리 안전 회수(`SIGTERM`), 서브프로세스 없는 Darwin 소켓 포트 & Git Worktree 레이더, Apple Silicon 5분할 통합 메모리 샌드박스, `IOKit` 배터리/NVMe S.M.A.R.T. 개발 환경 진단, `< 8 KB` 블랙박스 스냅샷, 읽기 전용 `cleannest` CLI 및 **13개 도구의 읽기 전용 MCP 3.0**.
+- **컨테이너 가상 디스크 APFS 대조 및 시뮬레이터 거버넌스**: 볼륨을 100% 읽기 전용으로 잠근 상태에서 실제 APFS 할당 블록과 스파스 크기를 대조하고 BuildKit 캐시, `<none>` 레이어, 구형 시뮬레이터 및 공유 캐시(휴지통 우선)를 안전하게 정리합니다.
+- **7개 명령 CLI & 14개 도구 MCP 3.0**: `cleannest containers [--json]` 및 `cleannest.container_simulator_audit`가 추가되었습니다.
 
 ## 6대 핵심 기능
 
@@ -78,15 +76,20 @@
       <sub>독립 서명 XPC 스캐너 격리, 활성 파일 사전 재검증, 전체 SHA-256 중복 확인을 수행하며 모든 정리는 macOS 휴지통과 항목별 복구 원장을 거칩니다.</sub>
     </td>
     <td width="50%">
-      <br><strong>6. 자석 데스크톱 HUD · 읽기 전용 CLI · 13도구 MCP 3.0</strong><br><br>
-      <sub>• <strong>데스크톱 HUD & WidgetKit</strong>: 자유 드래그·7pt 자석 정렬·멀티 모니터 지원.<br>• <strong><code>cleannest</code> CLI</strong>: <code>status</code> / <code>ports</code> / <code>orphans</code> / <code>doctor</code> / <code>scan --dry-run --json</code> (삭제 경로 없음).<br>• <strong><code>CleanNestMCP</code></strong>: 13개 읽기 전용 stdio 진단 도구 제공.</sub>
+      <img src="docs/images/readme/containers-simulators.png" alt="컨테이너 가상 디스크 및 Xcode 시뮬레이터 거버넌스">
+      <br><strong>6. 컨테이너 & 시뮬레이터 · 7명령 CLI · 14도구 MCP 3.0</strong><br>
+      <sub>Docker / OrbStack 가상 디스크 APFS 블록 대조 및 휴지통 우선 시뮬레이터 정리. 7명령 읽기 전용 <code>cleannest</code> CLI와 14개 도구 <code>CleanNestMCP</code>를 제공합니다.</sub>
     </td>
   </tr>
 </table>
 
 ## 다운로드 및 설치
 
-1. [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest) 또는 [cleannest.si](https://cleannest.si/)에서 **`CleanNest-0.13.2-62.pkg`**(또는 `CleanNest-0.13.2-62.zip`)를 다운로드합니다.
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+1. 또는 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest) 및 [cleannest.si](https://cleannest.si/)에서 **`CleanNest-0.14.0-63.pkg`**(또는 `CleanNest-0.14.0-63.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 

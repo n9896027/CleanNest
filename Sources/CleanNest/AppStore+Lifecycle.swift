@@ -77,6 +77,10 @@ extension AppStore {
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
             }
+        case .containersAndSimulators:
+            if workloads.contains(.containerSimulatorAudit) {
+                await refreshContainerSimulatorGovernance()
+            }
         case .applications:
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
@@ -162,6 +166,8 @@ extension AppStore {
               selectedSettingsSection == section else { return }
         if section == .historyAndStorage {
             await loadIncidentSnapshotsIfNeeded()
+        } else if section == .advanced {
+            refreshCLIMCPIntegrationStatus()
         }
     }
 
@@ -421,6 +427,7 @@ extension AppStore {
         memorySandboxRefreshID = UUID()
         devDoctorRefreshID = UUID()
         hardwareLongevityRefreshID = UUID()
+        containerSimulatorRefreshID = UUID()
         systemAlertPersistenceTask?.cancel()
         systemAlertPersistenceTask = nil
         if !demoMode {

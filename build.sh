@@ -131,6 +131,15 @@ cd "$PROJECT_DIR"
 EMBED_WIDGETS=0
 APP_PROVISION_PROFILE="${CLEANNEST_APP_PROVISION_PROFILE:-}"
 WIDGET_PROVISION_PROFILE="${CLEANNEST_WIDGET_PROVISION_PROFILE:-}"
+if [[ -z "$APP_PROVISION_PROFILE" && -z "$WIDGET_PROVISION_PROFILE" && "${CLEANNEST_DISABLE_WIDGET_AUTODISCOVERY:-0}" != "1" ]]; then
+    if [[ "${CLEANNEST_CODESIGN_IDENTITY:-}" == "Developer ID Application:"* && -x "$PROJECT_DIR/scripts/discover-widget-profiles.sh" ]]; then
+        if DISCOVERED_PROFILES="$("$PROJECT_DIR/scripts/discover-widget-profiles.sh" --require-developer-id 2>/dev/null)"; then
+            APP_PROVISION_PROFILE="$(printf '%s\n' "$DISCOVERED_PROFILES" | sed -n 's/^APP_PROFILE=//p' | head -n 1)"
+            WIDGET_PROVISION_PROFILE="$(printf '%s\n' "$DISCOVERED_PROFILES" | sed -n 's/^WIDGET_PROFILE=//p' | head -n 1)"
+            echo "    已自动发现 Developer ID 双端 Provisioning Profile，将启用 WidgetKit 扩展打包。"
+        fi
+    fi
+fi
 if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
     if [[ -z "$APP_PROVISION_PROFILE" || -z "$WIDGET_PROVISION_PROFILE" ]]; then
         echo "AMFI 保护：必须同时提供 CLEANNEST_APP_PROVISION_PROFILE 与 CLEANNEST_WIDGET_PROVISION_PROFILE 才能嵌入 CleanNestWidgets.appex。" >&2

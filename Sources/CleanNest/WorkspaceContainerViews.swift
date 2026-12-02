@@ -20,6 +20,8 @@ struct WorkspaceDetailContainerView: View {
                 LocalPortRadarView()
             case .cleanup:
                 CleanupView()
+            case .containersAndSimulators:
+                ContainerSimulatorView()
             case .applications:
                 ApplicationsView()
             case .analyze:
@@ -479,9 +481,23 @@ struct DesktopWidgetsSettingsView: View {
         }
     }
 
+    private var isWidgetKitExtensionEmbedded: Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
+        let appexURL = plugInsURL.appendingPathComponent("CleanNestWidgets.appex", isDirectory: true)
+        return FileManager.default.fileExists(atPath: appexURL.path)
+    }
+
+    private var embeddedAppGroupID: String? {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw, !raw.isEmpty else { return nil }
+        return raw
+    }
+
     private var snapshotAndWidgetKitCard: some View {
-        SurfaceCard(title: "快照账本与官方 WidgetKit 扩展", symbol: "doc.text.magnifyingglass", tint: CNTheme.accent) {
-            VStack(alignment: .leading, spacing: 10) {
+        let hasAppex = isWidgetKitExtensionEmbedded
+        return SurfaceCard(title: "快照账本与官方 WidgetKit 扩展", symbol: "doc.text.magnifyingglass", tint: CNTheme.accent) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("共享脱敏快照（widget-snapshot.json）")
@@ -501,11 +517,33 @@ struct DesktopWidgetsSettingsView: View {
                     StatusPill(text: "只读 · 零路径", symbol: "lock.shield", style: .success)
                 }
 
-                InlineBanner(
-                    title: "官方 WidgetKit 扩展说明",
-                    detail: "系统桌面小组件（WidgetKit .appex）仅在具备 Apple Developer 签名与双端 Provisioning Profile 的正式发行包中启用；默认构建优先提供零权限桌面轻卡片方案，不触碰系统沙盒限制。",
-                    kind: .info
-                )
+                Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("macOS 系统通知中心 WidgetKit 扩展（CleanNestWidgets.appex）")
+                            .font(.system(size: 12.5, weight: .medium))
+                        if hasAppex {
+                            Text(CNL10n.format(
+                                "当前应用包已内嵌签名扩展%@，可直接在 macOS 桌面「编辑小组件」中添加 CleanNest。",
+                                embeddedAppGroupID.map { "（App Group: \($0)）" } ?? ""
+                            ))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                        } else {
+                            Text("当前安装包运行于零权限桌面轻卡片 HUD 模式（未内嵌 .appex）。构建脚本已接入双端 Developer ID Provisioning Profile 自动发现：将 com.zone.cleannest 与 com.zone.cleannest.widgets 描述文件放入 Xcode Provisioning Profiles 目录后重新打包即可自动启用。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 10)
+                    StatusPill(
+                        text: hasAppex ? "已内嵌 .appex" : "轻卡片 HUD 模式",
+                        symbol: hasAppex ? "checkmark.seal.fill" : "macwindow.on.rectangle",
+                        style: hasAppex ? .success : .neutral
+                    )
+                }
             }
         }
     }

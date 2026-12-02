@@ -96,6 +96,13 @@ struct SettingsView: View {
         } message: {
             Text("会关闭由 CleanNest 启动的本机模型并重置模型连接、扫描开关和指标保留期限；不会清除活动、扫描结果、学习规则、历史指标或 macOS 授权。")
         }
+        .sheet(item: $store.pendingMCPConfigPreview) { preview in
+            MCPConfigPreviewSheet(preview: preview) {
+                store.confirmPendingMCPConfigPreview()
+            } onCancel: {
+                store.pendingMCPConfigPreview = nil
+            }
+        }
     }
 
     private var sectionNavigation: some View {
@@ -1353,13 +1360,15 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("随 App 内置的只读终端诊断工具")
                             .font(.subheadline.weight(.semibold))
-                        Text("支持 status、ports、orphans、doctor、scan 与 --json 输出；100% 只读，不含任何删除文件或结束进程的子命令。")
+                        Text("支持 status、ports、orphans、doctor、containers、scan 与 --json 输出；100% 只读，不含任何删除文件或结束进程的子命令。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     StatusPill(text: "100% 只读", symbol: "lock.shield", style: .success)
                 }
+
+                cliSymlinkAssistantRow
 
                 HStack(spacing: 8) {
                     Text(cliExecutablePath)
@@ -1372,21 +1381,28 @@ struct SettingsView: View {
                         copyToPasteboard(cliExecutablePath)
                         cliCopyFeedback = CNL10n.string("已复制 cleannest 可执行文件路径")
                     }
+                    Button("刷新状态") {
+                        store.refreshCLIMCPIntegrationStatus()
+                    }
                 }
                 .padding(10)
                 .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Text("一键创建用户目录软链（免 sudo）")
+                        Text("手动创建软链或通过 Homebrew 安装")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
+                        Button("复制 Homebrew 命令") {
+                            copyToPasteboard("brew install --cask n9896027/tap/cleannest")
+                            cliCopyFeedback = CNL10n.string("已复制 Homebrew 安装命令")
+                        }
+                        .controlSize(.small)
                         Button("复制软链命令") {
                             copyToPasteboard(cliSymlinkCommand)
                             cliCopyFeedback = CNL10n.string("已复制 cleannest 软链命令")
                         }
-                        .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
 
@@ -1405,21 +1421,130 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("常用命令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest orphans --json · cleannest doctor --json · cleannest scan --dry-run --json")
+                Text("常用命令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest containers --json · cleannest orphans --json · cleannest doctor --json")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
     }
 
+    @ViewBuilder
+    private var cliSymlinkAssistantRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("用户目录快捷软链（~/.local/bin/cleannest · 免 sudo）")
+                        .font(.caption.weight(.semibold))
+                    Text(cliSymlinkDetailText)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                cliSymlinkStatusPill
+                cliSymlinkActionButtons
+            }
+            if let pathHint = cliPathExportHint {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(CNTheme.warning)
+                    Text(pathHint)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("复制 PATH 配置") {
+                        copyToPasteboard("export PATH=\"$HOME/.local/bin:$PATH\"")
+                        cliCopyFeedback = CNL10n.string("已复制 PATH 导出语句")
+                    }
+                    .controlSize(.mini)
+                }
+            }
+        }
+        .padding(11)
+        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private var cliSymlinkStatusPill: some View {
+        switch store.cliSymlinkState {
+        case .linkedToCurrentApp:
+            StatusPill(text: "已关联当前应用", symbol: "checkmark.circle", style: .success)
+        case .linkedToOtherCleanNest:
+            StatusPill(text: "指向旧副本", symbol: "exclamationmark.triangle", style: .warning)
+        case .conflictNonCleanNest:
+            StatusPill(text: "同名冲突保护", symbol: "hand.raised", style: .warning)
+        case .notLinked(_, _, let hb):
+            if hb != nil {
+                StatusPill(text: "Homebrew 已就绪", symbol: "checkmark.circle", style: .success)
+            } else {
+                StatusPill(text: "尚未创建软链", symbol: "link", style: .neutral)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cliSymlinkActionButtons: some View {
+        switch store.cliSymlinkState {
+        case .linkedToCurrentApp:
+            Button("移除软链") {
+                store.removeCLISymlink()
+            }
+            .controlSize(.small)
+        case .linkedToOtherCleanNest:
+            HStack(spacing: 6) {
+                Button("更新到当前版本") {
+                    store.installCLISymlink()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                Button("移除软链") {
+                    store.removeCLISymlink()
+                }
+                .controlSize(.small)
+            }
+        case .conflictNonCleanNest:
+            EmptyView()
+        case .notLinked:
+            Button("一键创建软链") {
+                store.installCLISymlink()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+    }
+
+    private var cliSymlinkDetailText: String {
+        switch store.cliSymlinkState {
+        case .linkedToCurrentApp(_, let target, _):
+            return CNL10n.format("当前已指向：%@", target)
+        case .linkedToOtherCleanNest(_, let target, _):
+            return CNL10n.format("当前指向另一份 CleanNest：%@", target)
+        case .conflictNonCleanNest(_, let detail):
+            return detail
+        case .notLinked(_, _, let hb):
+            if let hb {
+                return CNL10n.format("已检测到系统路径 %@；也可额外绑定 ~/.local/bin/cleannest。", hb)
+            }
+            return CNL10n.string("在 ~/.local/bin 下创建指向当前 App 内置只读 CLI 的符号链接；若存在非 CleanNest 同名文件会自动中止。")
+        }
+    }
+
+    private var cliPathExportHint: String? {
+        switch store.cliSymlinkState {
+        case .linkedToCurrentApp(_, _, let inPATH), .linkedToOtherCleanNest(_, _, let inPATH):
+            return inPATH ? nil : CNL10n.string("当前环境变量 PATH 尚未包含 ~/.local/bin，可将导出语句加入 ~/.zshrc。")
+        case .conflictNonCleanNest, .notLinked:
+            return nil
+        }
+    }
+
     private var cliExecutablePath: String {
-        Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Helpers/cleannest", isDirectory: false)
-            .path
+        store.bundledCLIExecutablePath
     }
 
     private var cliSymlinkCommand: String {
-        "ln -sf /Applications/CleanNest.app/Contents/Helpers/cleannest ~/.local/bin/cleannest"
+        "mkdir -p ~/.local/bin && ln -sf \"\(cliExecutablePath)\" ~/.local/bin/cleannest"
     }
 
     private var mcpCard: some View {
@@ -1429,12 +1554,42 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("把 CleanNest 的本机证据交给你的 AI 客户端读取")
                             .font(.subheadline.weight(.semibold))
-                        Text("仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具，也不会主动改写外部客户端配置。")
+                        Text("仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具。支持预览变更并备份原配置后受控接入。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    StatusPill(text: "13 项只读工具", symbol: "lock.shield", style: .success)
+                    StatusPill(text: "14 项只读工具", symbol: "lock.shield", style: .success)
+                }
+
+                if let msg = store.cliMCPIntegrationMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: store.cliMCPIntegrationIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success)
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundStyle(store.cliMCPIntegrationIsWarning ? CNTheme.warning : .primary)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(
+                        (store.cliMCPIntegrationIsWarning ? CNTheme.warning : CNTheme.success).opacity(0.09),
+                        in: RoundedRectangle(cornerRadius: 9)
+                    )
+                }
+
+                if !store.mcpClientStatuses.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("本机 AI 客户端受控接入（先预览脱敏 Diff + 原文件备份，绝不静默改写）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+
+                        VStack(spacing: 6) {
+                            ForEach(store.mcpClientStatuses) { summary in
+                                mcpClientStatusRow(summary)
+                            }
+                        }
+                    }
                 }
 
                 HStack(spacing: 8) {
@@ -1454,7 +1609,7 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Text("一键生成接入片段")
+                        Text("手动复制接入片段")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -1469,7 +1624,6 @@ struct SettingsView: View {
                             copyToPasteboard(mcpConfiguration)
                             mcpCopyFeedback = CNL10n.format("已复制 %@ 配置", selectedMCPSnippetTarget.displayName)
                         }
-                        .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
 
@@ -1488,17 +1642,110 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
+                Text("可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、容器虚拟盘与模拟器审计、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
     }
 
+    @ViewBuilder
+    private func mcpClientStatusRow(_ summary: MCPClientStatusSummary) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(summary.client.displayName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text(summary.configPath)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Text(mcpClientDetailText(summary.state))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            mcpClientBadge(summary.state)
+            mcpClientButtons(summary)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8.5)
+        .background(CNTheme.surfaceSubtle.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    @ViewBuilder
+    private func mcpClientBadge(_ state: MCPClientRegistrationState) -> some View {
+        switch state {
+        case .registeredCurrent:
+            StatusPill(text: "已接入", symbol: "checkmark.circle", style: .success)
+        case .registeredDifferentPath:
+            StatusPill(text: "路径待同步", symbol: "arrow.triangle.2.circlepath", style: .warning)
+        case .notRegistered(_, let detected, _):
+            StatusPill(
+                text: detected ? "未接入" : "未检测到目录",
+                symbol: detected ? "plus.circle" : "circle.dashed",
+                style: .neutral
+            )
+        case .malformedConfig:
+            StatusPill(text: "只读保护", symbol: "exclamationmark.shield", style: .warning)
+        }
+    }
+
+    @ViewBuilder
+    private func mcpClientButtons(_ summary: MCPClientStatusSummary) -> some View {
+        switch summary.state {
+        case .registeredCurrent:
+            Button("预览移除…") {
+                store.requestMCPConfigPreview(client: summary.client, action: .remove)
+            }
+            .controlSize(.small)
+        case .registeredDifferentPath:
+            HStack(spacing: 6) {
+                Button("预览更新…") {
+                    store.requestMCPConfigPreview(client: summary.client, action: .installOrUpdate)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                Button("预览移除…") {
+                    store.requestMCPConfigPreview(client: summary.client, action: .remove)
+                }
+                .controlSize(.small)
+            }
+        case .notRegistered:
+            Button("预览并接入…") {
+                store.requestMCPConfigPreview(client: summary.client, action: .installOrUpdate)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        case .malformedConfig:
+            EmptyView()
+        }
+    }
+
+    private func mcpClientDetailText(_ state: MCPClientRegistrationState) -> String {
+        switch state {
+        case .registeredCurrent(_, let siblings):
+            return siblings > 0
+                ? CNL10n.format("已指向当前 CleanNestMCP · 同文件其余 %lld 项服务保持原样", Int64(siblings))
+                : CNL10n.string("已指向当前 CleanNestMCP")
+        case .registeredDifferentPath(let cmd, _):
+            return CNL10n.format("当前指向旧路径：%@", cmd)
+        case .notRegistered(let exists, _, let siblings):
+            if exists {
+                return siblings > 0
+                    ? CNL10n.format("配置文件存在（含 %lld 项既有 MCP 服务，写入时无损保留）", Int64(siblings))
+                    : CNL10n.string("配置文件存在，尚未注册 cleannest")
+            }
+            return CNL10n.string("配置文件尚未创建；确认接入后将以 0600 权限新建")
+        case .malformedConfig(let reason):
+            return reason
+        }
+    }
+
     private var mcpExecutablePath: String {
-        Bundle.main.bundleURL
-            .appendingPathComponent("Contents/MacOS/CleanNestMCP", isDirectory: false)
-            .path
+        store.bundledMCPExecutablePath
     }
 
     private var mcpConfiguration: String {
@@ -1755,5 +2002,64 @@ private extension CleanNestSettingsSection {
         case .advanced: return "slider.horizontal.3"
         case .about: return "info.circle"
         }
+    }
+}
+
+private struct MCPConfigPreviewSheet: View {
+    let preview: MCPConfigChangePreview
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                CNIconTile(symbol: "terminal", tint: CNTheme.accent, size: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(
+                        preview.action == .installOrUpdate
+                            ? CNL10n.format("预览接入只读 MCP · %@", preview.client.displayName)
+                            : CNL10n.format("预览移除只读 MCP · %@", preview.client.displayName)
+                    )
+                    .font(.headline)
+                    Text(preview.configDisplayPath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            Text("安全承诺：写入前会在同一目录下自动生成 0600 权限的原文件时间戳备份；仅变更 cleannest 条目，绝不读取、展示或修改你其他 MCP 服务的环境变量与密钥。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ScrollView {
+                Text(preview.redactedPreviewText)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .frame(minHeight: 150, maxHeight: 240)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+            )
+
+            HStack {
+                Button("取消", role: .cancel, action: onCancel)
+                Spacer()
+                Button(
+                    preview.action == .installOrUpdate ? "备份原文件并写入" : "备份原文件并移除"
+                ) {
+                    onConfirm()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(22)
+        .frame(width: 540)
     }
 }

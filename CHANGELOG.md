@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+> 容器虚拟磁盘与 Xcode 模拟器深层治理 + CLI/MCP 受控一键接入助手 + 官方 Homebrew Tap 版：在「空间治理」工作台新增「容器与模拟器」子页，离线直接对账 Docker Desktop / OrbStack / Colima / Lima 虚拟磁盘 APFS 物理块与稀疏逻辑体积差额，提供数据卷（Volumes）100% 硬只读锁下的受控 BuildKit / `<none>` 悬空层清理与带运行态锁定的 Xcode CoreSimulator 旧设备及共享 `dyld` 缓存废纸篓治理；在「设置 → 高级」上线免 `sudo` `~/.local/bin/cleannest` 软链管理与先预览脱敏 Diff + 同目录 `0600` 原配置备份的 Claude Desktop / Cursor / Claude Code / Codex 一键只读 MCP 接入助手；扩展只读 CLI 至 7 项命令（新增 `cleannest containers`）、只读 MCP 至 14 项工具（新增 `cleannest.container_simulator_audit`），接入 `WidgetKit` 双端描述文件自动发现脚本，并同步上线官方 `brew install --cask n9896027/tap/cleannest` 分发；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.0（Build 63）。
+
+### Added
+
+- **容器虚拟磁盘稀疏对账与受控清理（`ContainerSimulatorGovernance` & `ContainerSimulatorMutator`）**：新增「空间治理 → 容器与模拟器」，无需启动守护进程即可直接核验 Docker Desktop、OrbStack、Colima 与 Lima 虚拟磁盘的真实 APFS 物理分配块（`totalFileAllocatedSizeKey`）与表观稀疏逻辑体积差额；在线时读取 `docker system df` 分类账本，对 `Local Volumes` 与运行中容器实施 100% 硬编码只读锁，仅对 BuildKit 悬空缓存（`docker builder prune -f`）与无标签 `<none>` 悬空镜像层（`docker image prune -f`，绝不传 `-a`）提供二次确认与执行前后 APFS 可用空间复验。
+- **Xcode CoreSimulator 深层治理与废纸篓恢复**：只读汇总本机模拟器设备（区分 `Booted` 运行锁、`Available` 只读与 `Unavailable` 旧版设备）、系统级 Cryptex 运行时镜像与 `~/Library/Developer/CoreSimulator/Caches` 共享缓存；只要存在任意 `Booted` 模拟器或缓存目录内检出符号链接即失败关闭拒绝清理，闲置确认后将共享缓存子项安全移入 macOS 废纸篓。
+- **应用内 CLI 软链与 AI 客户端只读 MCP 受控一键接入助手（`CLIMCPIntegration`）**：在「设置 → 高级」支持免 `sudo` 一键创建/更新/移除 `~/.local/bin/cleannest`（遇非 CleanNest 同名文件自动失败关闭保护），并支持对 Claude Desktop、Cursor、Claude Code 与 Codex 执行「脱敏 Diff 预览（严禁读取或展示兄弟服务密钥）+ 同目录 `0600` 毫秒级防撞名备份 + `mtime`/体积 TOCTOU 复核」的无损 JSON/TOML 接入与移除。
+- **只读 CLI 第 7 命令与只读 MCP 第 14 工具**：新增 `cleannest containers [--json]` 与 `cleannest.container_simulator_audit`，输出全部经主目录路径与设备 UDID 脱敏。
+- **`WidgetKit` 双端 Developer ID 描述文件自动发现（`scripts/discover-widget-profiles.sh`）**：自动扫描校验本机 Xcode / MobileDevice 目录下的 `NC33STD88A` 双端未过期描述文件及 App Group 一致性，并在「桌面小组件」页面实时披露 `.appex` 内嵌状态。
+
+### Fixed
+
+- **磁盘扫描异步取消单测确定性收敛（`NativeDiskAnalyzerTests`）**：引入零忙等 `CancellationBarrier` 取代固定休眠竞争窗口，彻底消除高负载 CI Runner 上 `testCancellationPropagatesIntoDetachedScanner` 的偶发调度竞态。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **504 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（`Localizable.xcstrings` 简/英/繁各 **3,743** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）。详见 `docs/VERIFICATION-0.14.0.md`。
+
 ## [0.13.2] - 2026-12-02
 
 > 钛银光学与深空黑钛棱镜全面焕新版（Titanium Optical & Space Black Obsidian Prism，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 液态玻璃规范）：彻底告别旧版草本绿与泛黄纸底，确立「阳极氧化亮银电光钴蓝（默认浅色）+ 深空黑钛冰川青棱镜（暗色）」双态精密硬件美学；升级 `BrandMark` 与全套 `AppIcon.icns` 为精密光学遥测环徽标，新增 44 刻线 APFS 光栅游标尺、实时硬件遥测胶囊与垂直刻度模型容量标尺，结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 斜向高光回退，全量统一 5 大工作台、设置、全域自由拖拽磁吸桌面轻卡片 HUD 与 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.2（Build 62）。

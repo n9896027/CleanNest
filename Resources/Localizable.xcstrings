@@ -2769,6 +2769,22 @@
         }
       }
     },
+    "%d 台模拟器运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Simulator(s) Booted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 台模擬器執行中"
+          }
+        }
+      }
+    },
     "%d 天": {
       "localizations": {
         "en": {
@@ -3121,6 +3137,22 @@
         }
       }
     },
+    "0 台模拟器运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 Simulators Booted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 台模擬器執行中"
+          }
+        }
+      }
+    },
     "0.5.3 只允许直接启动 oMLX 或 mlx_lm.server": {
       "localizations": {
         "en": {
@@ -3277,6 +3309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "13 項唯讀工具"
+          }
+        }
+      }
+    },
+    "14 项只读工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 Read-Only Tools"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 項唯讀工具"
           }
         }
       }
@@ -5841,6 +5889,38 @@
         }
       }
     },
+    "Docker / OrbStack 守护分类账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker / OrbStack Daemon Storage Breakdown"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker / OrbStack 守護分類帳本"
+          }
+        }
+      }
+    },
+    "Docker / OrbStack 虚拟磁盘真实块对账与 Xcode 模拟器深层治理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS physical vs sparse virtual disk reconciliation & Xcode Simulator governance"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker / OrbStack 虛擬磁碟真實區塊對帳與 Xcode 模擬器深層治理"
+          }
+        }
+      }
+    },
     "Docker 磁盘账本已读取": {
       "localizations": {
         "en": {
@@ -6253,6 +6333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Homebrew 下載緩存"
+          }
+        }
+      }
+    },
+    "Homebrew 已就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew Ready"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew 已就緒"
           }
         }
       }
@@ -6961,6 +7057,22 @@
         }
       }
     },
+    "Volumes 100% 只读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumes 100% Read-Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumes 100% 唯讀"
+          }
+        }
+      }
+    },
     "Xcode CLT 已安装": {
       "localizations": {
         "en": {
@@ -6989,6 +7101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Xcode CLT 缺失"
+          }
+        }
+      }
+    },
+    "Xcode CoreSimulator 深层治理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode CoreSimulator Deep Governance"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode CoreSimulator 深層治理"
           }
         }
       }
@@ -7629,6 +7757,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 窗口與顯示服務。"
+          }
+        }
+      }
+    },
+    "macOS 系统通知中心 WidgetKit 扩展（CleanNestWidgets.appex）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Notification Center WidgetKit Extension (CleanNestWidgets.appex)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 系統通知中心 WidgetKit 延伸功能（CleanNestWidgets.appex）"
           }
         }
       }
@@ -8317,6 +8461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "一鍵建立使用者目錄軟連結（免 sudo）"
+          }
+        }
+      }
+    },
+    "一键创建软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Symlink"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵建立軟連結"
           }
         }
       }
@@ -9105,6 +9265,22 @@
         }
       }
     },
+    "不可用旧设备 %d 台（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Unavailable (%@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用舊裝置 %d 台（%@）"
+          }
+        }
+      }
+    },
     "不含文件路径": {
       "localizations": {
         "en": {
@@ -9357,6 +9533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "與可刪除的安裝套件分開管理；不會把 /Volumes 內容加入清理清單。"
+          }
+        }
+      }
+    },
+    "严格只清理无仓库名且无标签的 <none> 悬空中间层（绝不传 -a）；所有带标签基础镜像与数据卷不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes only untagged <none> intermediate layers (never passes -a); all tagged base images and volumes remain untouched."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "嚴格只清理無倉庫名且無標籤的 <none> 懸空中間層（絕不傳 -a）；所有帶標籤基礎映像檔與資料卷不受影響。"
           }
         }
       }
@@ -10369,6 +10561,22 @@
         }
       }
     },
+    "仅清理未被当前构建引用的 BuildKit 缓存层；运行中容器、已命名镜像与所有数据卷（Volumes）100% 保持不变。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prunes only unreferenced BuildKit cache layers; running containers, tagged images, and all volumes remain 100% untouched."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅清理未被目前建置引用的 BuildKit 快取層；執行中容器、已命名映像檔與所有資料卷（Volumes）100% 保持不變。"
+          }
+        }
+      }
+    },
     "仅移动 ~/Library/LaunchAgents 下经复核目标已不存在的 %d 个 .plist 文件，不触碰 /Library/LaunchAgents。移入后可通过「清理执行账本」按身份复核一键恢复。": {
       "localizations": {
         "en": {
@@ -10417,6 +10625,22 @@
         }
       }
     },
+    "仅计入 BuildKit 悬空缓存、<none> 悬空镜像层、旧版不可用模拟器与未锁定的共享缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counts only dangling BuildKit cache, untagged <none> layers, shutdown unavailable simulators, and unlocked shared caches."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅計入 BuildKit 懸空快取、<none> 懸空映像檔層、舊版不可用模擬器與未鎖定的共享快取。"
+          }
+        }
+      }
+    },
     "仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具。": {
       "localizations": {
         "en": {
@@ -10429,6 +10653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅透過本機標準輸入／輸出執行；沒有 HTTP 連接埠，也沒有刪除、結束程序或修改設定的工具。"
+          }
+        }
+      }
+    },
+    "仅通过本机标准输入/输出运行；没有 HTTP 端口，没有删除、结束进程或修改设置的工具。支持预览变更并备份原配置后受控接入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs strictly over local stdio with zero HTTP ports and zero destructive tools. Supports redacted diff preview and automatic timestamped backup before updating client configs."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅透過本機標準輸入/輸出執行；沒有 HTTP 連接埠，沒有刪除、結束行程或修改設定的工具。支援預覽變更並備份原設定後受控接入。"
           }
         }
       }
@@ -13214,6 +13454,22 @@
         }
       }
     },
+    "共享缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Cache %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享快取 %@"
+          }
+        }
+      }
+    },
     "共享脱敏快照（widget-snapshot.json）": {
       "localizations": {
         "en": {
@@ -14657,6 +14913,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新整理垃圾桶狀態"
+          }
+        }
+      }
+    },
+    "刷新状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Status"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理狀態"
           }
         }
       }
@@ -16661,6 +16933,38 @@
         }
       }
     },
+    "受控安全治理动作（执行前后重测 APFS 空间）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoped Safe Governance Actions (Before/After APFS Verification)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受控安全治理動作（執行前後重測 APFS 空間）"
+          }
+        }
+      }
+    },
+    "受控预演": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoped Prune"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受控預演"
+          }
+        }
+      }
+    },
     "受管守护": {
       "localizations": {
         "en": {
@@ -17557,6 +17861,22 @@
         }
       }
     },
+    "只读保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-Only Guard"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀保護"
+          }
+        }
+      }
+    },
     "只读元数据分析": {
       "localizations": {
         "en": {
@@ -17931,6 +18251,22 @@
         }
       }
     },
+    "只读锁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-Only Lock"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀鎖"
+          }
+        }
+      }
+    },
     "只读，不提供卸载": {
       "localizations": {
         "en": {
@@ -18119,6 +18455,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "可發現 · 確認後可關閉"
+          }
+        }
+      }
+    },
+    "可回收 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaimable %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可回收 %@"
           }
         }
       }
@@ -18443,6 +18795,22 @@
         }
       }
     },
+    "可用 · 只读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available · Read-Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用 · 唯讀"
+          }
+        }
+      }
+    },
     "可用余量有限，长上下文或同时运行多个重型 App 时应观察内存压力": {
       "localizations": {
         "en": {
@@ -18626,6 +18994,22 @@
         }
       }
     },
+    "可读取：最新状态、历史趋势、统一内存五维沙盘、Agent/MCP 进程树、监听端口与 Worktree、新机与开发体检、容器虚拟盘与模拟器审计、内存进程、磁盘证据、系统数据摘要、本地模型磁盘账本、清理预览和活动记录。所有路径均在输出前脱敏为用户目录相对形式。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exposes latest snapshot, metric history, unified memory 5-bucket sandbox, Agent/MCP process topology, listening ports & worktrees, Mac Dev Doctor, container virtual disks & simulator audit, top processes, disk evidence, system data summary, local model ledger, cleanup preview, and activity log. All home paths are redacted before output."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可讀取：最新狀態、歷史趨勢、統一記憶體五維沙盤、Agent/MCP 行程樹、監聽連接埠與 Worktree、新機與開發體檢、容器虛擬磁碟與模擬器審計、記憶體行程、磁碟證據、系統資料摘要、本機模型磁碟帳本、清理預覽與活動記錄。所有路徑均在輸出前去識別化為使用者目錄相對形式。"
+          }
+        }
+      }
+    },
     "可逐项复核": {
       "localizations": {
         "en": {
@@ -18798,6 +19182,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一檔案可能同時屬於下載／媒體與完全重複，因此上方數量不能直接相加；清單保留原始類型，並以「位元組完全相同」標記重疊項目。"
+          }
+        }
+      }
+    },
+    "同名冲突保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict Protected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同名衝突保護"
           }
         }
       }
@@ -19538,6 +19938,22 @@
         }
       }
     },
+    "响应超时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed Out"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回應逾時"
+          }
+        }
+      }
+    },
     "唤醒后重新核对模型服务": {
       "localizations": {
         "en": {
@@ -19554,6 +19970,22 @@
         }
       }
     },
+    "回收 BuildKit 悬空构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prune Dangling BuildKit Cache"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回收 BuildKit 懸空建置快取"
+          }
+        }
+      }
+    },
     "回收已完成": {
       "localizations": {
         "en": {
@@ -19566,6 +19998,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "回收已完成"
+          }
+        }
+      }
+    },
+    "回收无标签悬空镜像层（<none>）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prune Untagged Dangling Image Layers (<none>)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回收無標籤懸空映像檔層（<none>）"
           }
         }
       }
@@ -19954,6 +20402,22 @@
         }
       }
     },
+    "在 ~/.local/bin 下创建指向当前 App 内置只读 CLI 的符号链接；若存在非 CleanNest 同名文件会自动中止。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates a symlink in ~/.local/bin pointing to this app's bundled read-only CLI; aborts fail-closed if a non-CleanNest file exists."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 ~/.local/bin 下建立指向目前 App 內建唯讀 CLI 的符號連結；若存在非 CleanNest 同名檔案會自動中止。"
+          }
+        }
+      }
+    },
     "在「体检与状态 → 系统状态 → 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。": {
       "localizations": {
         "en": {
@@ -20338,6 +20802,22 @@
         }
       }
     },
+    "在访达中定位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal in Finder"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中顯示"
+          }
+        }
+      }
+    },
     "地址": {
       "localizations": {
         "en": {
@@ -20578,6 +21058,38 @@
         }
       }
     },
+    "备份原文件并写入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup & Write"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份原檔案並寫入"
+          }
+        }
+      }
+    },
+    "备份原文件并移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup & Remove"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份原檔案並移除"
+          }
+        }
+      }
+    },
     "复制": {
       "localizations": {
         "en": {
@@ -20590,6 +21102,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "複製"
+          }
+        }
+      }
+    },
+    "复制 Homebrew 命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Homebrew Command"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製 Homebrew 指令"
+          }
+        }
+      }
+    },
+    "复制 PATH 配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy PATH Snippet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製 PATH 設定"
           }
         }
       }
@@ -21641,6 +22185,38 @@
         }
       }
     },
+    "守护进程在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon Online"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "守護行程在線"
+          }
+        }
+      }
+    },
+    "守护进程未启动（离线模式）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon Offline (Read-Only Disk Mode)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "守護行程未啟動（離線模式）"
+          }
+        }
+      }
+    },
     "守护配置": {
       "localizations": {
         "en": {
@@ -21737,6 +22313,22 @@
         }
       }
     },
+    "安全可回收预估": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe Reclaimable Estimate"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全可回收預估"
+          }
+        }
+      }
+    },
     "安全处理已开启": {
       "localizations": {
         "en": {
@@ -21797,6 +22389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "安全處置需要注意"
+          }
+        }
+      }
+    },
+    "安全承诺：写入前会在同一目录下自动生成 0600 权限的原文件时间戳备份；仅变更 cleannest 条目，绝不读取、展示或修改你其他 MCP 服务的环境变量与密钥。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safety guarantee: creates a 0600 timestamped backup in the same folder before writing; updates only the cleannest entry and never reads, displays, or modifies sibling MCP server secrets."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全承諾：寫入前會在同一目錄下自動產生 0600 權限的原檔案時間戳記備份；僅變更 cleannest 項目，絕不讀取、展示或修改你其他 MCP 服務的環境變數與金鑰。"
           }
         }
       }
@@ -22777,6 +23385,22 @@
         }
       }
     },
+    "实际分配 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實際分配 %@"
+          }
+        }
+      }
+    },
     "实际废纸篓目标：%@": {
       "localizations": {
         "en": {
@@ -22841,6 +23465,22 @@
         }
       }
     },
+    "容器与模拟器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Containers & Simulators"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器與模擬器"
+          }
+        }
+      }
+    },
     "容器与虚拟机": {
       "localizations": {
         "en": {
@@ -22869,6 +23509,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "容器生命週期由 macOS 管理，CleanNest 唯讀"
+          }
+        }
+      }
+    },
+    "容器虚拟磁盘 APFS 物理块与稀疏逻辑体积对账，以及 Docker / OrbStack 与 Xcode CoreSimulator 受控治理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconcile physical APFS blocks against sparse virtual disk size, with scoped Docker / OrbStack and Xcode CoreSimulator governance."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器虛擬磁碟 APFS 實體區塊與稀疏邏輯體積對帳，以及 Docker / OrbStack 與 Xcode CoreSimulator 受控治理。"
+          }
+        }
+      }
+    },
+    "容器虚拟磁盘与守护进程账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container Virtual Disks & Daemon Ledger"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器虛擬磁碟與守護行程帳本"
           }
         }
       }
@@ -23113,6 +23785,22 @@
         }
       }
     },
+    "将 CoreSimulator 共享缓存移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move CoreSimulator Shared Caches to Trash"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 CoreSimulator 共享快取移入垃圾桶"
+          }
+        }
+      }
+    },
     "将 Ollama 中断块移到废纸篓？": {
       "localizations": {
         "en": {
@@ -23177,6 +23865,22 @@
         }
       }
     },
+    "将执行的命令 / 动作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command / Operation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將執行的指令 / 動作"
+          }
+        }
+      }
+    },
     "将数值与短标签上下叠放，节省刘海屏菜单栏空间。": {
       "localizations": {
         "en": {
@@ -23237,6 +23941,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚無變化基線"
+          }
+        }
+      }
+    },
+    "尚未创建软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Linked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未建立軟連結"
+          }
+        }
+      }
+    },
+    "尚未加载容器与模拟器账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container & Simulator Ledger Not Loaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未載入容器與模擬器帳本"
           }
         }
       }
@@ -23785,6 +24521,22 @@
         }
       }
     },
+    "展开查看系统级模拟器运行时镜像（%d 个 · 共 %@，只读指引）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show system simulator runtime images (%d · %@ total, read-only guide)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開查看系統級模擬器執行環境映像檔（%d 個 · 共 %@，唯讀指引）"
+          }
+        }
+      }
+    },
     "展开空间地图": {
       "localizations": {
         "en": {
@@ -24133,6 +24885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "已全部復原"
+          }
+        }
+      }
+    },
+    "已关联当前应用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked to Current App"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關聯目前應用"
+          }
+        }
+      }
+    },
+    "已内嵌 .appex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".appex Embedded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已內嵌 .appex"
           }
         }
       }
@@ -24527,6 +25311,38 @@
         }
       }
     },
+    "已复制 Homebrew 安装命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied Homebrew install command"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製 Homebrew 安裝指令"
+          }
+        }
+      }
+    },
+    "已复制 PATH 导出语句": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied PATH export snippet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製 PATH 匯出語句"
+          }
+        }
+      }
+    },
     "已复制 cleannest 可执行文件路径": {
       "localizations": {
         "en": {
@@ -24795,6 +25611,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成檔案掃描，但沒有讀到已掛載的安裝媒體：%@"
+          }
+        }
+      }
+    },
+    "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audited 11 simulator devices and 2 system runtimes; 0 devices currently booted."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已審計 11 台模擬器裝置與 2 個系統執行環境；目前 0 台處於執行中。"
           }
         }
       }
@@ -25503,6 +26335,38 @@
         }
       }
     },
+    "已指向当前 CleanNestMCP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked to current CleanNestMCP"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已指向目前 CleanNestMCP"
+          }
+        }
+      }
+    },
+    "已指向当前 CleanNestMCP · 同文件其余 %lld 项服务保持原样": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked to current CleanNestMCP · %lld sibling server(s) preserved"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已指向目前 CleanNestMCP · 同檔案其餘 %lld 項服務保持原樣"
+          }
+        }
+      }
+    },
     "已按 HF_HUB_OFFLINE=1 完成离线预演": {
       "localizations": {
         "en": {
@@ -25563,6 +26427,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已探測 %d 個程序"
+          }
+        }
+      }
+    },
+    "已接入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registered"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已接入"
           }
         }
       }
@@ -25727,6 +26607,22 @@
         }
       }
     },
+    "已检出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢出"
+          }
+        }
+      }
+    },
     "已检查": {
       "localizations": {
         "en": {
@@ -25771,6 +26667,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已偵測到的模擬器執行階段（唯讀）"
+          }
+        }
+      }
+    },
+    "已检测到系统路径 %@；也可额外绑定 ~/.local/bin/cleannest。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected system binary at %@; you can also link ~/.local/bin/cleannest."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已偵測到系統路徑 %@；也可額外綁定 ~/.local/bin/cleannest。"
           }
         }
       }
@@ -26415,6 +27327,22 @@
         }
       }
     },
+    "已连接容器守护进程；数据卷（Volumes）与运行中容器全程硬编码只读保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to container daemon; local volumes and running containers are strictly read-only protected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連接容器守護行程；資料卷（Volumes）與執行中容器全程硬編碼唯讀保護。"
+          }
+        }
+      }
+    },
     "已连接本地模型": {
       "localizations": {
         "en": {
@@ -26795,6 +27723,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "常用任務"
+          }
+        }
+      }
+    },
+    "常用命令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest containers --json · cleannest orphans --json · cleannest doctor --json": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Common commands: cleannest status --json · cleannest ports --worktrees-only --json · cleannest containers --json · cleannest orphans --json · cleannest doctor --json"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用指令：cleannest status --json · cleannest ports --worktrees-only --json · cleannest containers --json · cleannest orphans --json · cleannest doctor --json"
           }
         }
       }
@@ -27919,6 +28863,22 @@
         }
       }
     },
+    "当前不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前不可用"
+          }
+        }
+      }
+    },
     "当前不可读": {
       "localizations": {
         "en": {
@@ -28111,6 +29071,22 @@
         }
       }
     },
+    "当前安装包运行于零权限桌面轻卡片 HUD 模式（未内嵌 .appex）。构建脚本已接入双端 Developer ID Provisioning Profile 自动发现：将 com.zone.cleannest 与 com.zone.cleannest.widgets 描述文件放入 Xcode Provisioning Profiles 目录后重新打包即可自动启用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running in zero-permission Desktop Light-Card HUD mode (.appex not embedded). Dual Developer ID Provisioning Profile auto-discovery is wired into build scripts: drop com.zone.cleannest and com.zone.cleannest.widgets profiles into Xcode's Provisioning Profiles folder and rebuild to embed automatically."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前安裝包執行於零權限桌面輕卡片 HUD 模式（未內嵌 .appex）。建置腳本已接入雙端 Developer ID Provisioning Profile 自動發現：將 com.zone.cleannest 與 com.zone.cleannest.widgets 描述檔放入 Xcode Provisioning Profiles 目錄後重新打包即可自動啟用。"
+          }
+        }
+      }
+    },
     "当前层级": {
       "localizations": {
         "en": {
@@ -28123,6 +29099,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前層級"
+          }
+        }
+      }
+    },
+    "当前已指向：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently linked to: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前已指向：%@"
           }
         }
       }
@@ -28155,6 +29147,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前已是最新的簽名識別規則。"
+          }
+        }
+      }
+    },
+    "当前应用包已内嵌签名扩展%@，可直接在 macOS 桌面「编辑小组件」中添加 CleanNest。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed WidgetKit extension is embedded%@; add CleanNest directly via macOS \"Edit Widgets\"."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前應用程式套件已內嵌簽章延伸功能%@，可直接在 macOS 桌面「編輯小工具」中加入 CleanNest。"
           }
         }
       }
@@ -28219,6 +29227,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前掃描範圍內尚未記錄獨立大檔案；深入具體目錄或執行深度重新整理後即可查看。"
+          }
+        }
+      }
+    },
+    "当前指向另一份 CleanNest：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently points to another CleanNest copy: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前指向另一份 CleanNest：%@"
+          }
+        }
+      }
+    },
+    "当前指向旧路径：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently points to older path: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前指向舊路徑：%@"
           }
         }
       }
@@ -28699,6 +29739,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前狀態"
+          }
+        }
+      }
+    },
+    "当前环境变量 PATH 尚未包含 ~/.local/bin，可将导出语句加入 ~/.zshrc。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/.local/bin is not yet in your PATH; add the export line to ~/.zshrc."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前環境變數 PATH 尚未包含 ~/.local/bin，可將匯出語句加入 ~/.zshrc。"
           }
         }
       }
@@ -29462,6 +30518,22 @@
         }
       }
     },
+    "总数 %d · 活跃 %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total %d · Active %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "總數 %d · 活躍 %d"
+          }
+        }
+      }
+    },
     "总览": {
       "localizations": {
         "en": {
@@ -29810,6 +30882,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢復預設設定"
+          }
+        }
+      }
+    },
+    "悬空 <none> 镜像 %d 个（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d dangling <none> image(s) (%@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "懸空 <none> 映像檔 %d 個（%@）"
           }
         }
       }
@@ -30274,6 +31362,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "手動決定保留、稍後或待復核。"
+          }
+        }
+      }
+    },
+    "手动创建软链或通过 Homebrew 安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual Symlink or Homebrew Installation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動建立軟連結或透過 Homebrew 安裝"
+          }
+        }
+      }
+    },
+    "手动复制接入片段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual Configuration Snippets"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動複製接入片段"
           }
         }
       }
@@ -31042,6 +32162,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行前會重新複核執行態與清單摘要"
+          }
+        }
+      }
+    },
+    "执行前再次核验全部目标处于 Shutdown 且当前无已启动模拟器；可用模拟器及其沙盒数据保持只读。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-verifies before execution that all targets are Shutdown and zero simulators are Booted; available simulators remain read-only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前再次核驗全部目標處於 Shutdown 且目前無已啟動模擬器；可用模擬器及其沙盒資料保持唯讀。"
+          }
+        }
+      }
+    },
+    "执行前强制确认 0 台模拟器处于 Booted 且 Simulator.app 未运行；所有缓存子项移入 macOS 废纸篓，下次启动模拟器按需重建 dyld 缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires 0 Booted simulators before moving cache subdirectories to macOS Trash; dyld caches rebuild automatically on next simulator boot."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前強制確認 0 台模擬器處於 Booted 且 Simulator.app 未執行；所有快取子項移入 macOS 垃圾桶，下次啟動模擬器按需重建 dyld 快取。"
           }
         }
       }
@@ -32054,6 +33206,22 @@
         }
       }
     },
+    "指向旧副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Points to Another Copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指向舊副本"
+          }
+        }
+      }
+    },
     "指向目录外目标": {
       "localizations": {
         "en": {
@@ -32370,6 +33538,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "按視角找大目錄，點一行繼續查看。"
+          }
+        }
+      }
+    },
+    "按设备运行态锁定保护，区分不可用旧设备、共享 dyld 缓存与系统级 Cryptex 运行时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locks active booted devices while separating unavailable legacy simulators, shared dyld caches, and system Cryptex runtimes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按裝置執行態鎖定保護，區分不可用舊裝置、共享 dyld 快取與系統級 Cryptex 執行環境"
           }
         }
       }
@@ -33094,6 +34278,22 @@
         }
       }
     },
+    "操作已拦截或未完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action Blocked or Incomplete"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作已攔截或未完成"
+          }
+        }
+      }
+    },
     "操作时 APFS 变化": {
       "localizations": {
         "en": {
@@ -33170,6 +34370,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "操作記錄保存在本機"
+          }
+        }
+      }
+    },
+    "支持 status、ports、orphans、doctor、containers、scan 与 --json 输出；100% 只读，不含任何删除文件或结束进程的子命令。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports status, ports, orphans, doctor, containers, scan, and --json output; 100% read-only with zero file-deletion or process-termination subcommands."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援 status、ports、orphans、doctor、containers、scan 與 --json 輸出；100% 唯讀，不含任何刪除檔案或結束行程的子指令。"
           }
         }
       }
@@ -34070,6 +35286,22 @@
         }
       }
     },
+    "无需处理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to Reclaim"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需處理"
+          }
+        }
+      }
+    },
     "无需额外安装": {
       "localizations": {
         "en": {
@@ -34162,6 +35394,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "舊模型進程未能及時停止，設定尚未更改"
+          }
+        }
+      }
+    },
+    "旧版不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable Legacy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版不可用"
           }
         }
       }
@@ -34889,6 +36137,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新於 %@"
+          }
+        }
+      }
+    },
+    "更新到当前版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update to Current App"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新到目前版本"
           }
         }
       }
@@ -36061,6 +37325,38 @@
         }
       }
     },
+    "未安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Installed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安裝"
+          }
+        }
+      }
+    },
+    "未安装 Docker CLI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker CLI Not Installed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安裝 Docker CLI"
+          }
+        }
+      }
+    },
     "未完成": {
       "localizations": {
         "en": {
@@ -36221,6 +37517,22 @@
         }
       }
     },
+    "未接入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Registered"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未接入"
+          }
+        }
+      }
+    },
     "未提供 Bundle ID": {
       "localizations": {
         "en": {
@@ -36281,6 +37593,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未偵測到所屬 Git 儲存庫。"
+          }
+        }
+      }
+    },
+    "未检测到目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client Not Detected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到目錄"
           }
         }
       }
@@ -37152,6 +38480,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本機 AI 分析未完成"
+          }
+        }
+      }
+    },
+    "本机 AI 客户端受控接入（先预览脱敏 Diff + 原文件备份，绝不静默改写）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlled AI Client Registration (Redacted Diff Preview + Timestamped Backup)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機 AI 用戶端受控接入（先預覽去識別化 Diff + 原檔案備份，絕不靜默改寫）"
           }
         }
       }
@@ -40120,6 +41464,22 @@
         }
       }
     },
+    "模拟器设备与共享缓存账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator Devices & Shared Cache Ledger"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器裝置與共享快取帳本"
+          }
+        }
+      }
+    },
     "模拟器运行时镜像受系统级权限保护，CleanNest 绝不执行提权删除或触碰 /Library/Developer/CoreSimulator/Images，仅提供只读审计与 Xcode 设置指引。": {
       "localizations": {
         "en": {
@@ -40632,6 +41992,22 @@
         }
       }
     },
+    "正在审计容器虚拟磁盘与 Xcode 模拟器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auditing Container Virtual Disks & Xcode Simulators"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在審計容器虛擬磁碟與 Xcode 模擬器"
+          }
+        }
+      }
+    },
     "正在对全部维护项执行只读诊断…": {
       "localizations": {
         "en": {
@@ -40644,6 +42020,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在對全部維護項目執行唯讀診斷…"
+          }
+        }
+      }
+    },
+    "正在对比 APFS 实际分配块、Docker 守护账本与 CoreSimulator 设备状态…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparing physical APFS allocations, Docker daemon ledger, and CoreSimulator device states…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在對比 APFS 實際分配區塊、Docker 守護帳本與 CoreSimulator 裝置狀態…"
           }
         }
       }
@@ -42792,6 +44184,22 @@
         }
       }
     },
+    "治理执行结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Governance Outcome"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "治理執行結果"
+          }
+        }
+      }
+    },
     "注意事项（%@）": {
       "localizations": {
         "en": {
@@ -44486,6 +45894,22 @@
         }
       }
     },
+    "演示模式不会修改本机 ~/.local/bin 目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode never modifies ~/.local/bin on this Mac."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式不會修改本機 ~/.local/bin 目錄。"
+          }
+        }
+      }
+    },
     "演示模式不会停用任何守护服务。": {
       "localizations": {
         "en": {
@@ -44838,6 +46262,22 @@
         }
       }
     },
+    "演示模式：已完成预览演练，未修改真实客户端配置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: preview dry-run completed; real client configuration was not modified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已完成預覽演練，未修改真實用戶端設定。"
+          }
+        }
+      }
+    },
     "演示模式：已更新内存态预览快照，不写入磁盘。": {
       "localizations": {
         "en": {
@@ -44850,6 +46290,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "示範模式：已更新記憶體態預覽快照，不寫入磁碟。"
+          }
+        }
+      }
+    },
+    "演示模式：已模拟执行「%@」，本机容器与模拟器未做任何修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: simulated \"%@\"; local containers and simulators were not modified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已模擬執行「%@」，本機容器與模擬器未做任何修改。"
           }
         }
       }
@@ -45010,6 +46466,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "點擊刷新讀取一次當前狀態。"
+          }
+        }
+      }
+    },
+    "点击右上角「重新审计」，只读扫描 Docker Desktop / OrbStack / Colima / Lima 虚拟磁盘实际占用及 Xcode 模拟器设备账本。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click \"Re-audit\" in the top right to perform a read-only scan of Docker Desktop, OrbStack, Colima, and Lima virtual disks and Xcode Simulator devices."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊右上角「重新審計」，唯讀掃描 Docker Desktop / OrbStack / Colima / Lima 虛擬磁碟實際佔用及 Xcode 模擬器裝置帳本。"
           }
         }
       }
@@ -45746,6 +47218,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用者的視頻、照片、截圖或創作素材。"
+          }
+        }
+      }
+    },
+    "用户目录快捷软链（~/.local/bin/cleannest · 免 sudo）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User-Directory CLI Symlink (~/.local/bin/cleannest · No sudo)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用者目錄捷徑軟連結（~/.local/bin/cleannest · 免 sudo）"
           }
         }
       }
@@ -46893,6 +48381,22 @@
         }
       }
     },
+    "硬保护锁状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard Protection Locks"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬保護鎖狀態"
+          }
+        }
+      }
+    },
     "确认 Agent 安全处置": {
       "localizations": {
         "en": {
@@ -46985,6 +48489,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認強制結束"
+          }
+        }
+      }
+    },
+    "确认执行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm & Run"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認執行"
+          }
+        }
+      }
+    },
+    "确认执行受控治理动作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Scoped Governance Action"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認執行受控治理動作"
           }
         }
       }
@@ -47421,6 +48957,22 @@
         }
       }
     },
+    "离线亦可直接核验 APFS 真实物理块分配与稀疏文件表观体积": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directly reconciles physical APFS block allocation against sparse apparent size even when daemons are offline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線亦可直接核驗 APFS 真實實體區塊分配與稀疏檔案表觀體積"
+          }
+        }
+      }
+    },
     "离线预演未报告可删除项": {
       "localizations": {
         "en": {
@@ -47661,6 +49213,22 @@
         }
       }
     },
+    "移除旧版 Xcode 不可用模拟器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Unavailable Legacy Xcode Simulators"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除舊版 Xcode 不可用模擬器"
+          }
+        }
+      }
+    },
     "移除此工作区目录（不改动磁盘文件）": {
       "localizations": {
         "en": {
@@ -47693,6 +49261,22 @@
         }
       }
     },
+    "移除软链": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Symlink"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除軟連結"
+          }
+        }
+      }
+    },
     "移除闲置本地模型": {
       "localizations": {
         "en": {
@@ -47721,6 +49305,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "稀疏差額不是可直接釋放的實體空間；磁碟佔用應以實際配置區塊解釋。"
+          }
+        }
+      }
+    },
+    "稀疏表观 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparse %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "稀疏表觀 %@"
           }
         }
       }
@@ -47949,6 +49549,22 @@
         }
       }
     },
+    "空间治理 · 容器与模拟器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space Governance · Containers & Simulators"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間治理 · 容器與模擬器"
+          }
+        }
+      }
+    },
     "空间结构图": {
       "localizations": {
         "en": {
@@ -48025,6 +49641,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即重新整理快照"
+          }
+        }
+      }
+    },
+    "立即开始只读审计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Read-Only Audit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即開始唯讀審計"
           }
         }
       }
@@ -49161,6 +50793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "系統級 · 唯讀"
+          }
+        }
+      }
+    },
+    "系统级模拟器运行时镜像由 macOS Cryptex 与 Xcode 统一签名管理，CleanNest 严守零提权边界，绝不直接删除系统目录；如需移除旧版镜像，请前往 Xcode → Settings → Components。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System simulator runtime images are managed by macOS Cryptex and Xcode. CleanNest never elevates privileges or deletes system directories; remove legacy runtimes via Xcode → Settings → Components."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統級模擬器執行環境映像檔由 macOS Cryptex 與 Xcode 統一簽章管理，CleanNest 嚴守零提權邊界，絕不直接刪除系統目錄；如需移除舊版映像檔，請前往 Xcode → Settings → Components。"
           }
         }
       }
@@ -50587,6 +52235,54 @@
         }
       }
     },
+    "虚拟磁盘物理块对账（APFS Allocated vs Sparse Logical）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual Disk Block Reconciliation (APFS Allocated vs Sparse Logical)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "虛擬磁碟實體區塊對帳（APFS Allocated vs Sparse Logical）"
+          }
+        }
+      }
+    },
+    "虚拟磁盘真实物理占用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual Disk Physical Footprint"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "虛擬磁碟真實實體佔用"
+          }
+        }
+      }
+    },
+    "表观稀疏逻辑体积 %@（虚高差额 %@ 不占物理块）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparent sparse logical size %@ (%@ unallocated sparse overhead)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表觀稀疏邏輯體積 %@（虛高差額 %@ 不佔實體區塊）"
+          }
+        }
+      }
+    },
     "被遮蔽：%@": {
       "localizations": {
         "en": {
@@ -51175,6 +52871,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "裝置"
+          }
+        }
+      }
+    },
+    "设备 %d 台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Device(s)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裝置 %d 台"
           }
         }
       }
@@ -52386,6 +54098,22 @@
         }
       }
     },
+    "路径待同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path Outdated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路徑待同步"
+          }
+        }
+      }
+    },
     "路径未知": {
       "localizations": {
         "en": {
@@ -52658,6 +54386,22 @@
         }
       }
     },
+    "轻卡片 HUD 模式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light-Card HUD Mode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輕卡片 HUD 模式"
+          }
+        }
+      }
+    },
     "较上次 %@%@": {
       "localizations": {
         "en": {
@@ -52866,6 +54610,22 @@
         }
       }
     },
+    "运行中 · 已锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Booted · Locked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中 · 已鎖定"
+          }
+        }
+      }
+    },
     "运行中 · 未观察到模型连接": {
       "localizations": {
         "en": {
@@ -52878,6 +54638,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行中 · 未觀察到模型連線"
+          }
+        }
+      }
+    },
+    "运行中容器 %d 个 · 已命名基础镜像与可用模拟器沙盒全部只读保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d running container(s) · Tagged images and available simulator sandboxes are strictly read-only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中容器 %d 個 · 已命名基礎映像檔與可用模擬器沙盒全部唯讀保護。"
           }
         }
       }
@@ -55762,6 +57538,54 @@
         }
       }
     },
+    "配置文件存在（含 %lld 项既有 MCP 服务，写入时无损保留）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config file exists (%lld sibling MCP server(s) preserved losslessly)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定檔存在（含 %lld 項既有 MCP 服務，寫入時無損保留）"
+          }
+        }
+      }
+    },
+    "配置文件存在，尚未注册 cleannest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config file exists; cleannest is not registered yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定檔存在，尚未註冊 cleannest"
+          }
+        }
+      }
+    },
+    "配置文件尚未创建；确认接入后将以 0600 权限新建": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config file not yet created; will be created with 0600 permissions upon confirmation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定檔尚未建立；確認接入後將以 0600 權限新建"
+          }
+        }
+      }
+    },
     "配置无法解析": {
       "localizations": {
         "en": {
@@ -56142,6 +57966,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新啟用守護…"
+          }
+        }
+      }
+    },
+    "重新审计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-audit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新審計"
           }
         }
       }
@@ -57349,6 +59189,70 @@
         }
       }
     },
+    "预览并执行…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview & Run…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽並執行…"
+          }
+        }
+      }
+    },
+    "预览并接入…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview & Register…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽並接入…"
+          }
+        }
+      }
+    },
+    "预览接入只读 MCP · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Read-Only MCP Registration · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽接入唯讀 MCP · %@"
+          }
+        }
+      }
+    },
+    "预览更新…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Update…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽更新…"
+          }
+        }
+      }
+    },
     "预览本体与精确匹配的相关文件": {
       "localizations": {
         "en": {
@@ -57361,6 +59265,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "預覽本體與精確配對的相關檔案"
+          }
+        }
+      }
+    },
+    "预览移除…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Removal…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽移除…"
+          }
+        }
+      }
+    },
+    "预览移除只读 MCP · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Read-Only MCP Removal · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽移除唯讀 MCP · %@"
           }
         }
       }
@@ -57393,6 +59329,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "預計剩餘 %@"
+          }
+        }
+      }
+    },
+    "预计可回收空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated Reclaimable Space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計可回收空間"
           }
         }
       }
