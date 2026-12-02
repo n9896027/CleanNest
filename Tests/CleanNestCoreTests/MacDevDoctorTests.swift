@@ -611,6 +611,7 @@ final class MacDevDoctorTests: XCTestCase {
                 systemLaunchAgentsDirectory: systemAgents,
                 brokenSymlinkDirectories: [localBin],
                 pathEnvironment: "/usr/local/bin:/opt/homebrew/bin:/usr/bin",
+                auditedCommands: [],
                 hostIsAppleSilicon: true,
                 inspectCodeSigning: false
             ),
