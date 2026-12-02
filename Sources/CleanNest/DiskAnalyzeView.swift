@@ -47,13 +47,14 @@ struct DiskAnalyzeView: View {
                         } label: {
                             Label("选择文件夹", systemImage: "folder.badge.plus")
                         }
-                        Button {
+                        .cnGlassButton()
+                        CNCeramicActionButton(
+                            title: store.diskHasScanned ? "刷新变化" : "开始分析",
+                            symbol: "arrow.clockwise",
+                            disabled: store.isWorking
+                        ) {
                             Task { await store.analyze() }
-                        } label: {
-                            Label(CNL10n.string(store.diskHasScanned ? "刷新变化" : "开始分析"), systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking)
                         Menu {
                             Button {
                                 Task { await store.analyze(deepRefresh: true) }
@@ -282,13 +283,12 @@ struct DiskAnalyzeView: View {
     }
 
     private var taskPicker: some View {
-        Picker("当前任务", selection: $taskSection) {
-            ForEach(DiskTaskSection.allCases) { section in
-                Text(CNL10n.string(section.rawValue)).tag(section)
-            }
+        CNSegmentedFilterBar(
+            items: DiskTaskSection.allCases,
+            selection: $taskSection
+        ) { section in
+            CNL10n.string(section.rawValue)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
         .accessibilityHint("切换不会重新扫描或处理任何文件")
     }
 
@@ -1148,13 +1148,12 @@ private struct DiskDecisionCenter: View {
     }
 
     private var decisionFilter: some View {
-        Picker("决策筛选", selection: $filter) {
-            ForEach(DiskDecisionFilter.allCases) { value in
-                Text(CNL10n.string(value.rawValue)).tag(value)
-            }
+        CNSegmentedFilterBar(
+            items: DiskDecisionFilter.allCases,
+            selection: $filter
+        ) { value in
+            CNL10n.string(value.rawValue)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
         .accessibilityLabel("决策筛选")
     }
 
@@ -1355,6 +1354,7 @@ private struct DiskDecisionCenter: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
 
             Text(CNL10n.string(canReview
                 ? "“待清理复核”会把它保留在待复核列表，但不会自动勾选或删除；实际处理仍需进入安全清理页再次确认。"
@@ -1505,15 +1505,12 @@ private struct DiskTreemapView: View {
                     Spacer(minLength: 10)
 
                     if isExpanded {
-                        Picker("空间地图配色模式", selection: $colorMode) {
-                            ForEach(TreemapColorMode.allCases) { mode in
-                                Text(CNL10n.string(mode.rawValue)).tag(mode)
-                            }
+                        CNSegmentedFilterBar(
+                            items: TreemapColorMode.allCases,
+                            selection: $colorMode
+                        ) { mode in
+                            CNL10n.string(mode.rawValue)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .controlSize(.small)
-                        .frame(width: 210)
                     }
 
                     StatusPill(text: "只读浏览", symbol: "lock.shield", style: .success)
@@ -1551,10 +1548,10 @@ private struct DiskTreemapView: View {
 
                     if colorMode == .category {
                         HStack(spacing: 12) {
-                            legend("可再生成", color: CNTheme.success)
+                            legend("可再生成", color: CNTheme.accent)
                             legend("需逐项确认", color: CNTheme.warning)
-                            legend("用户内容", color: CNTheme.accent)
-                            legend("受保护/未知", color: CNTheme.danger)
+                            legend("用户内容", color: CNTheme.cyan)
+                            legend("受保护/未知", color: Color(red: 0.24, green: 0.31, blue: 0.42))
                         }
                     } else {
                         HStack(spacing: 12) {
@@ -1703,13 +1700,13 @@ private struct DiskTreemapView: View {
             ).category
         switch category {
         case .cache, .developerArtifacts, .packageManagerData:
-            return CNTheme.success
+            return CNTheme.accent
         case .logs, .installerOrArchive:
             return CNTheme.warning
         case .userContent, .cloudDocuments:
-            return CNTheme.accent
+            return CNTheme.cyan
         case .appSandboxData, .appSupportData, .systemData, .unknown:
-            return CNTheme.danger
+            return Color(red: 0.24, green: 0.31, blue: 0.42)
         }
     }
 
@@ -2265,26 +2262,21 @@ private struct DiskPerspectiveLedgerPanel: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     largeFileSearchField
-                    Picker("大文件排序", selection: $largeFileSortOrder) {
-                        ForEach(DiskLargeFileSortOrder.allCases) { order in
-                            Text(CNL10n.string(order.rawValue)).tag(order)
-                        }
+                    CNSegmentedFilterBar(
+                        items: DiskLargeFileSortOrder.allCases,
+                        selection: $largeFileSortOrder
+                    ) { order in
+                        CNL10n.string(order.rawValue)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .frame(width: 180)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     largeFileSearchField
-                    Picker("大文件排序", selection: $largeFileSortOrder) {
-                        ForEach(DiskLargeFileSortOrder.allCases) { order in
-                            Text(CNL10n.string(order.rawValue)).tag(order)
-                        }
+                    CNSegmentedFilterBar(
+                        items: DiskLargeFileSortOrder.allCases,
+                        selection: $largeFileSortOrder
+                    ) { order in
+                        CNL10n.string(order.rawValue)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
                 }
             }
 
@@ -2378,14 +2370,12 @@ private struct DiskPerspectiveLedgerPanel: View {
     }
 
     private var perspectivePicker: some View {
-        Picker("磁盘占用视角", selection: $perspective) {
-            ForEach(DiskLedgerPerspective.allCases) { item in
-                Text(perspectiveLabel(item)).tag(item)
-            }
+        CNSegmentedFilterBar(
+            items: DiskLedgerPerspective.allCases,
+            selection: $perspective
+        ) { item in
+            perspectiveLabel(item)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .frame(width: 448)
         .help("同一份扫描结果按目录、所属软件、功能用途或大文件与旧文件重新排列")
     }
 

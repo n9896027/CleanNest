@@ -104,7 +104,9 @@ struct SystemDataView: View {
                     Text("找到大项，看懂用途，再决定怎么处理。").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("关闭") { state.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+                Button("关闭") { state.cancel(); dismiss() }
+                    .cnGlassButton()
+                    .keyboardShortcut(.cancelAction)
             }
 
             if let report = state.report {
@@ -116,8 +118,19 @@ struct SystemDataView: View {
             }
 
             HStack(spacing: 12) {
-                TextField("搜索软件、用途或路径", text: $query).textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("搜索系统数据")
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("搜索软件、用途或路径", text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
+                        .accessibilityLabel("搜索系统数据")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .cnLiquidGlassCapsule()
+
                 Picker("筛选", selection: $filter) {
                     Text("全部").tag(SystemDataFilter.all)
                     Text("可重建").tag(SystemDataFilter.rebuildable)
@@ -125,11 +138,15 @@ struct SystemDataView: View {
                     Text("扫描缺口").tag(SystemDataFilter.gaps)
                 }
                 .frame(width: 185)
-                Button(state.report == nil ? "开始扫描" : "重新扫描") {
+                CNCeramicActionButton(
+                    title: state.report == nil ? "开始扫描" : "重新扫描",
+                    symbol: "arrow.clockwise",
+                    disabled: state.isScanning || store.isWorking
+                ) {
                     selectedID = nil
                     state.scan(protectedAccess: store.fullDiskAccessProbePassed, demoMode: store.demoMode)
-                }.buttonStyle(.borderedProminent).disabled(state.isScanning || store.isWorking)
-                    .keyboardShortcut("r", modifiers: .command)
+                }
+                .keyboardShortcut("r", modifiers: .command)
             }
 
             if state.isScanning {
@@ -168,6 +185,7 @@ struct SystemDataView: View {
             }
         }
         .padding(24)
+        .background(CNTheme.stage)
         .frame(minWidth: 700, idealWidth: 880, maxWidth: 1100, minHeight: 560, idealHeight: 740)
         .onDisappear { state.cancel() }
         .onAppear {

@@ -146,7 +146,8 @@ struct ExternalLocalModelStopConfirmation: View {
             )
             VStack(alignment: .leading, spacing: 5) {
                 Text(CNL10n.string(headerTitle))
-                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .font(.system(size: 19, weight: .semibold))
+                    .tracking(-0.3)
                 Text(CNL10n.string(headerDetail))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

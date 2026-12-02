@@ -28,7 +28,8 @@ struct UpdateCheckView: View {
                 statusIcon
                 VStack(alignment: .leading, spacing: 8) {
                     Text(statusTitle)
-                        .font(.system(size: 21, weight: .semibold, design: .rounded))
+                        .font(.system(size: 19, weight: .semibold))
+                        .tracking(-0.3)
                     Text(statusDetail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

@@ -32,16 +32,13 @@ struct LocalModelsView: View {
                         .controlSize(.small)
                         .accessibilityLabel(CNL10n.string("菜单栏状态"))
 
-                        Button {
+                        CNCeramicActionButton(
+                            title: "重新发现",
+                            symbol: "arrow.clockwise",
+                            disabled: store.localModelDiscoveryIsRunning
+                        ) {
                             Task { await store.refreshLocalModelRuntimes() }
-                        } label: {
-                            if store.localModelDiscoveryIsRunning {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Label("重新发现", systemImage: "arrow.clockwise")
-                            }
                         }
-                        .disabled(store.localModelDiscoveryIsRunning)
                     }
                 }
 
@@ -194,25 +191,22 @@ struct LocalModelsView: View {
     }
 
     private var runtimeSignalDeck: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 16) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 22) {
+                HStack(alignment: .center, spacing: 20) {
                     signalGlyph
                     signalSummary
                     Spacer(minLength: 20)
                     primaryAction
                 }
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .center, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .center, spacing: 16) {
                         signalGlyph
                         signalSummary
                     }
                     primaryAction
                 }
             }
-            .padding(24)
-
-            Divider().opacity(0.65)
 
             CNDetailSection(
                 title: "为什么这样判断",
@@ -223,50 +217,19 @@ struct LocalModelsView: View {
                 evidenceRail
                     .padding(.top, 8)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 13)
         }
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 27, style: .continuous)
-                    .fill(.thinMaterial)
-                RoundedRectangle(cornerRadius: 27, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [tint.opacity(0.22), tint.opacity(0.055), Color.clear],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                .stroke(tint.opacity(0.25), lineWidth: 0.8)
-        )
-        .shadow(color: tint.opacity(0.12), radius: 18, y: 8)
+        .cnCard(prominence: .prominent, tint: tint)
         .accessibilityElement(children: .contain)
     }
 
     private var signalGlyph: some View {
         ZStack {
             Circle()
-                .stroke(tint.opacity(0.12), lineWidth: 1)
-                .frame(width: 82, height: 82)
-            Circle()
-                .fill(.ultraThinMaterial)
-                .frame(width: 64, height: 64)
-            Circle()
-                .fill(tint.opacity(0.16))
-                .frame(width: 48, height: 48)
+                .fill(tint.opacity(0.11))
+                .frame(width: 56, height: 56)
             Image(systemName: phase.symbol)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(tint)
-            Circle()
-                .fill(tint)
-                .frame(width: 11, height: 11)
-                .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
-                .offset(x: 27, y: -25)
         }
         .accessibilityLabel(phase.accessibilityLabel)
     }
@@ -276,7 +239,8 @@ struct LocalModelsView: View {
             if let runtime = store.primaryLocalModelRuntime {
                 HStack(spacing: 8) {
                     Text(CNL10n.string(store.localModelRuntimeStatusTitle))
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(-0.25)
                     StatusPill(
                         text: runtime.platform.shortName,
                         symbol: "server.rack",
@@ -284,7 +248,7 @@ struct LocalModelsView: View {
                     )
                 }
                 Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
-                    .font(.system(size: 27, weight: .semibold, design: .rounded))
+                    .font(.system(size: 24, weight: .semibold))
                     .tracking(-0.45)
                     .lineLimit(2)
                     .textSelection(.enabled)
@@ -294,7 +258,7 @@ struct LocalModelsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(CNL10n.string(store.localModelRuntimeStatusTitle))
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: 23, weight: .semibold))
                     .tracking(-0.4)
                 Text(CNL10n.string("支持自动发现 oMLX、Ollama、LM Studio 与 MLX-LM；未运行服务时不会占用后台资源。"))
                     .font(.caption)
@@ -603,7 +567,8 @@ struct LocalModelsView: View {
                         )
                     }
                     Text(runtime.primaryModelID ?? CNL10n.string("模型短 ID 尚未确认"))
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(-0.25)
                         .textSelection(.enabled)
                     Text(CNL10n.string(runtime.diagnostic))
                         .font(.caption)
@@ -1167,7 +1132,8 @@ struct LocalModelsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(CNL10n.string(value))
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
                 .font(.caption2)
@@ -1518,15 +1484,12 @@ struct LocalModelsView: View {
             Text("排序")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Picker("模型排序", selection: $storageSortOrder) {
-                ForEach(LocalModelStorageSortOrder.allCases) { order in
-                    Text(CNL10n.string(order.rawValue)).tag(order)
-                }
+            CNSegmentedFilterBar(
+                items: LocalModelStorageSortOrder.allCases,
+                selection: $storageSortOrder
+            ) { order in
+                CNL10n.string(order.rawValue)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-            .frame(width: 248)
         }
     }
 

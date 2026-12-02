@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-02
+
+> 钛银光学与深空黑钛棱镜全面焕新版（Titanium Optical & Space Black Obsidian Prism，对齐 `yuan-ui-design` v2.7 与 `0kzh/glisse` 液态玻璃规范）：彻底告别旧版草本绿与泛黄纸底，确立「阳极氧化亮银电光钴蓝（默认浅色）+ 深空黑钛冰川青棱镜（暗色）」双态精密硬件美学；升级 `BrandMark` 与全套 `AppIcon.icns` 为精密光学遥测环徽标，新增 44 刻线 APFS 光栅游标尺、实时硬件遥测胶囊与垂直刻度模型容量标尺，结合 `macOS 26+` 原生 `.glassEffect` / `.buttonStyle(.glass)` 与 `glisse` 斜向高光回退，全量统一 5 大工作台、设置、全域自由拖拽磁吸桌面轻卡片 HUD 与 `⌘K` 命令面板；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.2（Build 62）。
+
+### Added
+
+- **钛银浅色 / 黑钛深色 / 跟随系统三态外观持久化（`AppAppearancePreference`）**：默认启用冷冽钛银浅色（`#E5EBF3` 外壳 + `#F9FBFF` 光学舞台），支持在侧边栏底栏单点切换或在「设置 → 常规 → 界面外观」分段胶囊中实时切换为深空黑钛棱镜暗色（`#090C13` 底盘 + `#0F1521` 暗舱）或跟随 macOS 系统外观。
+- **精密硬件遥测仪表组件与 Apple Liquid Glass 光学层（`CNVernierAllocationBar`、`CNTelemetryTag`、`CNLiquidGlassModifier`）**：驾驶舱新增 44 刻线 APFS 空间光栅游标尺、实时 `Darwin.sysctlbyname` 芯片/机型标识与 `CPU / 温度 / 监听端口` 液态玻璃遥测胶囊；在 `macOS 26+`（`#if compiler(>=6.2)`）启用系统原生 `.glassEffect` 与 `.buttonStyle(.glass)`，并为 `macOS 14–15` 及“降低透明度”提供 `0kzh/glisse` 斜向高光边缘回退。
+
+### Changed
+
+- **全源统一精密光学环品牌徽标（`BrandMark` & `CleanNestIconGenerator`）**：将侧边栏、关于页、状态栏弹窗与 `AppIcon.icns`（16px–1024px 全尺寸）统一升级为阳极氧化钛黑电光钴蓝底盘 + 双轨分段光学遥测弧 + 冰川青发光核心，彻底移除旧版绿叶符号。
+- **驾驶舱 `7:5` 精密硬件双主卡与工程矩阵台账（`OverviewView`、`UnifiedMemorySandboxCard`）**：左侧空间主卡整合 44 刻线光栅游标尺、钛黑/钛白阳极氧化主操作按钮（`CNCeramicActionButton`）与液态玻璃次级入口；右侧统一内存沙盘采用电光钴蓝/光学青/超群蓝频谱条与 6 档垂直刻度标尺（`3B–120B`，高亮峰值可装档位）；下半屏升级为带协议徽章（`0.0.0.0`、`TCC`、`< 8KB`、`MCP`、`IOKit`）的无外框双栏矩阵台账。
+- **全量 5 大工作台、磁盘空间地图、桌面轻卡片与小组件零绿统一**：重映射磁盘空间地图受保护目录为冷调钛钢灰（消除根目录大面积警示红棕块），升级空间治理底部操作栏为悬浮液态玻璃容器，并通过次级玻璃按钮 `.tint(nil)` 隔离彻底消除控制栏染色污染；`DesktopWidgetHUD` 与 `CleanNestWidgets` 同步切换至电光钴蓝与冰川青光谱。
+
+### Fixed
+
+- **桌面轻卡片 HUD 全域自由拖拽、多屏穿越与磁吸对齐修复（`DesktopWidgetHUD`）**：修复非激活桌面层 `NSPanel`（`canBecomeKey = false`）仅依赖 `isMovableByWindowBackground` 时被 `NSHostingView` 手势与右键菜单吞噬事件、在 Finder/桌面或后台状态下无法直接拖移卡片的根因；在 `DesktopWidgetPanel.sendEvent` 实现 `3.5pt` 阈值事件级屏幕坐标拖拽拦截、`acceptsFirstMouse` 首次点击直通、拖移松手越界取消防误触、兄弟卡片 `7pt` 边缘磁吸对齐（按住 `⌥` 可跳过）及跨多显示器无缝拖放，并同步跟随应用三态外观偏好。
+- **深浅双模式与实机快照巡检增强（`SnapshotCapture`）**：支持 `CLEANNEST_SNAPSHOT_LIVE=1`、`CLEANNEST_SNAPSHOT_APPEARANCE=light|dark`（默认 `light`）与 `CLEANNEST_SNAPSHOT_PALETTE=1` 零副作用自动抓拍及模态 Sheet 安全收尾，快照运行期间自动跳过状态栏与桌面轻卡片常驻挂载，不干扰本机已安装运行实例。
+
 ## [0.13.0] - 2026-12-02
 
 > 运行控制平面（Runtime Control Plane）大版本（按四波次工程落地，并经 Wave 4 两轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `89.5` 提升至 `95.5 / 100`，`P0 = 0`、`P1 = 0`）：新增孤儿 MCP 与 Agent 进程树实时治理、原生 Socket 本机端口与 Git Worktree 雷达、Apple Silicon 统一内存五维沙盘与异常时刻黑匣子、新机与开发环境深度体检（含 IOKit 电池与 NVMe S.M.A.R.T. 只读探针）、双轨桌面轻卡片 HUD / 条件化官方 `WidgetKit` 扩展、内置只读 `cleannest` CLI 与 MCP 3.0（13 项只读工具），并将一级侧边栏由 11 栏重构为任务导向的 5 大工作台；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.13.0（Build 60）。

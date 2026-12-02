@@ -186,7 +186,8 @@ private struct LocalModelMenuBarPopover: View {
                     CNIconTile(symbol: "rectangle.stack.badge.play", tint: tint, size: 35)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("本地模型运行中心")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold))
+                            .tracking(-0.2)
                         Text(store.localModelRuntimeStatusTitle)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -203,7 +204,8 @@ private struct LocalModelMenuBarPopover: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let runtime {
                         Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
-                            .font(.system(size: 19, weight: .semibold, design: .rounded))
+                            .font(.system(size: 17, weight: .semibold))
+                            .tracking(-0.25)
                             .lineLimit(2)
                             .textSelection(.enabled)
 
@@ -249,7 +251,8 @@ private struct LocalModelMenuBarPopover: View {
                         }
                     } else {
                         Text("未发现正在运行的本机模型服务")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.system(size: 15, weight: .semibold))
+                            .tracking(-0.2)
                         Text("仅在启动 oMLX、Ollama、LM Studio 或 MLX-LM 后显示端口、进程与客户端连接。")
                             .font(.caption)
                             .foregroundStyle(.secondary)

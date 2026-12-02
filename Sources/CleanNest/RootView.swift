@@ -4,7 +4,8 @@ import CleanNestCore
 
 struct RootView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var showingFeatureSearch = false
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showingFeatureSearch = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1")
     @State private var navigation = PageNavigationHistory(initial: SidebarItem.overview.rawValue)
 
     private var activeSelection: SidebarItem {
@@ -12,49 +13,40 @@ struct RootView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 206, ideal: 228, max: 266)
-        } detail: {
-            ZStack {
-                AppCanvas()
-                VStack(spacing: 0) {
+        ZStack {
+            CNShellBackdrop()
+
+            HStack(spacing: 0) {
+                SidebarView(onOpenSearch: { showingFeatureSearch = true })
+                    .frame(width: 226)
+
+                ZStack(alignment: .bottom) {
+                    AppCanvas()
+
                     WorkspaceDetailContainerView(activeItem: activeSelection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     OperationBanner()
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
+                )
+                .shadow(
+                    color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.045),
+                    radius: 10,
+                    y: 2
+                )
+                .padding(.top, 10)
+                .padding(.bottom, 10)
+                .padding(.trailing, 10)
             }
         }
         .tint(CNTheme.accent)
-        .navigationSplitViewStyle(.balanced)
-        .background(CNWindowChromeConfigurator())
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
         .background { workspaceKeyboardShortcuts }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                Button {
-                    if let page = navigation.back(), let item = SidebarItem(rawValue: page) {
-                        store.selection = item
-                    }
-                } label: { Label("返回", systemImage: "chevron.left") }
-                .disabled(!navigation.canGoBack).help("返回上一栏目")
-                .keyboardShortcut("[", modifiers: .command)
-                Button {
-                    if let page = navigation.forward(), let item = SidebarItem(rawValue: page) {
-                        store.selection = item
-                    }
-                } label: { Label("前进", systemImage: "chevron.right") }
-                .disabled(!navigation.canGoForward).help("前进到下一栏目")
-                .keyboardShortcut("]", modifiers: .command)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showingFeatureSearch = true } label: {
-                    Label("查找功能", systemImage: "magnifyingglass")
-                }
-                .keyboardShortcut("k", modifiers: .command)
-                .help("命令面板与快速跳转（⌘K）")
-            }
-        }
         .onAppear {
             let initial = activeSelection
             store.recordWorkspaceSubItem(initial)
@@ -65,13 +57,19 @@ struct RootView: View {
             store.recordWorkspaceSubItem(next)
             navigation.visit(next.rawValue)
         }
-        .sheet(isPresented: $showingFeatureSearch) { FeatureSearchView().environmentObject(store) }
+        .sheet(isPresented: $showingFeatureSearch) {
+            FeatureSearchView()
+                .environmentObject(store)
+                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
+                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         }
         .sheet(isPresented: $store.showingUpdateChecker) {
             UpdateCheckView()
                 .environmentObject(store)
+                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         }
         .task(id: activeSelection) {
             await store.activatePage(activeSelection)
@@ -91,6 +89,24 @@ struct RootView: View {
                 store.selectWorkspace(.settings)
             }
             .keyboardShortcut(",", modifiers: .command)
+            Button("查找功能") {
+                showingFeatureSearch = true
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            Button("返回") {
+                if let page = navigation.back(), let item = SidebarItem(rawValue: page) {
+                    store.selection = item
+                }
+            }
+            .disabled(!navigation.canGoBack)
+            .keyboardShortcut("[", modifiers: .command)
+            Button("前进") {
+                if let page = navigation.forward(), let item = SidebarItem(rawValue: page) {
+                    store.selection = item
+                }
+            }
+            .disabled(!navigation.canGoForward)
+            .keyboardShortcut("]", modifiers: .command)
         }
         .frame(width: 0, height: 0)
         .opacity(0.001)
@@ -100,82 +116,56 @@ struct RootView: View {
 
 private struct SidebarView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hoveredWorkspace: PrimaryWorkspace?
+    let onOpenSearch: () -> Void
 
     private var activeWorkspace: PrimaryWorkspace {
         (store.selection ?? .overview).workspace
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             brand
+                .padding(.top, 38)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(CNL10n.string("工作台").uppercased())
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, 11)
-                        .padding(.bottom, 2)
-
-                    ForEach(PrimaryWorkspace.primaryWorkspaces) { workspace in
-                        workspaceRow(workspace)
-                    }
+            VStack(alignment: .leading, spacing: 3.5) {
+                ForEach(PrimaryWorkspace.primaryWorkspaces) { workspace in
+                    workspaceRow(workspace)
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 10)
             }
+            .padding(.horizontal, 13)
 
-            Divider()
-                .opacity(0.45)
+            Spacer(minLength: 16)
+
+            sidebarBottomBar
                 .padding(.horizontal, 14)
-
-            VStack(spacing: 4) {
-                workspaceRow(.settings)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-
-            appFooter
-        }
-        .background {
-            ZStack {
-                CNVisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.055),
-                        CNTheme.accent.opacity(0.025),
-                        Color.black.opacity(0.035)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-            .ignoresSafeArea()
-        }
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(width: 0.5)
+                .padding(.bottom, 14)
         }
     }
 
     private var brand: some View {
-        HStack(spacing: 11) {
-            CNNestMark(size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("CleanNest")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                Text("本地 Mac 管家")
-                    .font(.caption2)
+        HStack(spacing: 10) {
+            CNNestMark(size: 30, castsShadow: false)
+            Text("CleanNest")
+                .font(.system(size: 15, weight: .semibold))
+                .tracking(-0.25)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 4)
+            Button(action: onOpenSearch) {
+                Text("⌘K")
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .cnLiquidGlassCapsule(interactive: true)
             }
-            Spacer()
+            .buttonStyle(.plain)
+            .help("命令面板与快速跳转（⌘K）")
+            .accessibilityLabel(CNL10n.string("查找功能"))
         }
-        .padding(.horizontal, 15)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
     }
 
     private func workspaceBadge(for workspace: PrimaryWorkspace) -> (text: String, tint: Color)? {
@@ -198,152 +188,131 @@ private struct SidebarView: View {
 
     private func workspaceRow(_ workspace: PrimaryWorkspace) -> some View {
         let isSelected = activeWorkspace == workspace
+        let isHovered = hoveredWorkspace == workspace
         let badge = workspaceBadge(for: workspace)
         return Button {
-            store.selectWorkspace(workspace)
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                store.selectWorkspace(workspace)
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: workspace.symbol)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        isSelected ? CNTheme.accent.opacity(0.13) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(workspace.displayName)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .lineLimit(1)
-                    if workspace != .settings {
-                        Text(workspace.subtitle)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? CNTheme.accent : Color.secondary)
+                    .frame(width: 20, alignment: .center)
+
+                Text(workspace.displayName)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+
                 Spacer(minLength: 4)
+
                 if let badge {
                     Text(badge.text)
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(badge.tint)
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 1.5)
                         .background(badge.tint.opacity(0.14), in: Capsule())
-                } else if !workspace.shortcutHintText.isEmpty {
-                    Text(workspace.shortcutHintText)
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.quaternary)
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: workspace == .settings ? 36 : 44)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 11)
+            .frame(height: 36)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
         .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .opacity(isSelected ? 1 : (hoveredWorkspace == workspace ? 0.52 : 0))
             if isSelected {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [CNTheme.accent.opacity(0.18), CNTheme.cyan.opacity(0.055)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(CNTheme.glassActiveFill)
+                    .shadow(
+                        color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.06),
+                        radius: 6,
+                        y: 2
                     )
+            } else if isHovered {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(CNTheme.rowHover)
             }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(Color.white.opacity(0.085), lineWidth: 0.65)
-            }
-        }
-        .overlay(alignment: .leading) {
-            if isSelected {
-                Capsule()
-                    .fill(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
                         LinearGradient(
-                            colors: [CNTheme.cyan, CNTheme.accent],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                            colors: [CNTheme.glassRimTop, CNTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
                     )
-                    .frame(width: 3, height: 22)
-                    .shadow(color: CNTheme.accent.opacity(0.5), radius: 4)
-                    .offset(x: -2)
             }
         }
         .onHover { hovering in
             hoveredWorkspace = hovering ? workspace : (hoveredWorkspace == workspace ? nil : hoveredWorkspace)
         }
         .help(
-            workspace.shortcutNumber.map { CNL10n.format("%@（⌘%d）", workspace.displayName, $0) }
+            workspace.shortcutNumber.map { CNL10n.format("%@ · %@（⌘%d）", workspace.displayName, workspace.subtitle, $0) }
                 ?? (workspace == .settings ? CNL10n.format("%@（⌘,）", workspace.displayName) : workspace.displayName)
         )
         .accessibilityLabel(workspace.displayName)
         .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
     }
 
-    private var appFooter: some View {
-        Button {
-            store.selectWorkspace(.settings)
-        } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(AppMetadata.compactDisplayVersion)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .layoutPriority(1)
-
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(CNTheme.success)
-                        .frame(width: 7, height: 7)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(store.builtInEngineStatusText)
-                            .font(.caption.weight(.medium))
-                        Text(store.builtInEngineDetailText)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+    private var sidebarBottomBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                store.selectWorkspace(.settings)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: activeWorkspace == .settings ? "gearshape.fill" : "gearshape")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(activeWorkspace == .settings ? CNTheme.accent : .secondary)
+                    Text(PrimaryWorkspace.settings.displayName)
+                        .font(.system(size: 12.5, weight: activeWorkspace == .settings ? .semibold : .regular))
+                        .foregroundStyle(activeWorkspace == .settings ? .primary : .secondary)
                 }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 6)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(
-                    colors: [Color.white.opacity(0.045), CNTheme.accent.opacity(0.025)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+            .buttonStyle(.plain)
+            .accessibilityLabel(PrimaryWorkspace.settings.displayName)
+
+            Spacer(minLength: 4)
+
+            Button {
+                let next: AppAppearancePreference
+                switch store.appearancePreference {
+                case .light: next = .dark
+                case .dark: next = .system
+                case .system: next = .light
+                }
+                store.setAppearancePreference(next)
+            } label: {
+                Image(systemName: appearanceSymbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .cnLiquidGlassCapsule(interactive: true)
             }
+            .buttonStyle(.plain)
+            .help(CNL10n.string(store.appearancePreference.displayName))
+            .accessibilityLabel(CNL10n.string(store.appearancePreference.displayName))
+
+            Text(AppMetadata.shortVersion.map { "v\($0)" } ?? "dev")
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(.tertiary)
         }
-        .overlay(alignment: .top) {
-            LinearGradient(
-                colors: [Color.clear, Color.white.opacity(0.11), Color.clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: 0.7)
+    }
+
+    private var appearanceSymbol: String {
+        switch store.appearancePreference {
+        case .light: return "sun.max"
+        case .dark: return "moon"
+        case .system: return "circle.lefthalf.filled"
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(CNL10n.format("%@，%@，%@", String(describing: AppMetadata.displayVersion), String(describing: store.builtInEngineStatusText), String(describing: store.builtInEngineDetailText)))
     }
 }
 
@@ -355,13 +324,14 @@ private struct TechnicalDetailSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("诊断详情").font(.title2.weight(.semibold))
+                    Text("诊断详情").font(.title3.weight(.semibold))
                     Text("这些信息只来自本机，可复制后用于排查问题。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("完成") { dismiss() }
+                    .cnGlassButton(prominent: true)
                     .keyboardShortcut(.defaultAction)
             }
 
@@ -372,7 +342,11 @@ private struct TechnicalDetailSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9))
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+            )
 
             HStack {
                 Spacer()
@@ -380,9 +354,11 @@ private struct TechnicalDetailSheet: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(detail, forType: .string)
                 }
+                .cnGlassButton()
             }
         }
         .padding(22)
+        .background(CNTheme.stage)
         .frame(width: 620, height: 420)
     }
 }

@@ -14,14 +14,18 @@ struct HardwareLongevityCard: View {
         ) {
             if let snapshot {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 18) {
                         batteryColumn(snapshot.battery)
-                        Divider()
+                        Rectangle()
+                            .fill(CNTheme.divider)
+                            .frame(width: 0.75)
                         storageColumn(snapshot.storage)
                     }
                     VStack(alignment: .leading, spacing: 14) {
                         batteryColumn(snapshot.battery)
-                        Divider()
+                        Rectangle()
+                            .fill(CNTheme.divider)
+                            .frame(height: 0.75)
                         storageColumn(snapshot.storage)
                     }
                 }
@@ -30,11 +34,11 @@ struct HardwareLongevityCard: View {
                     if isRefreshing {
                         ProgressView().controlSize(.small)
                         Text("正在通过 IOKit 读取电池循环、健康度与 NVMe S.M.A.R.T. 状态…")
-                            .font(.subheadline)
+                            .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     } else {
                         Text("尚未读取硬件寿命探针；点击右侧按钮按需采集。")
-                            .font(.subheadline)
+                            .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("读取硬件寿命", action: onRefresh)
@@ -46,13 +50,13 @@ struct HardwareLongevityCard: View {
     }
 
     private func batteryColumn(_ battery: BatteryLongevitySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(
                     "电池健康",
                     systemImage: battery.availability == .noInternalBattery ? "desktopcomputer" : "battery.75percent"
                 )
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
                 StatusPill(
                     text: batteryAvailabilityLabel(battery.availability),
@@ -63,41 +67,52 @@ struct HardwareLongevityCard: View {
 
             if battery.availability == .noInternalBattery {
                 Text("当前为无内置电池设备（台式 Mac），不伪造电池循环或健康度数值。")
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if battery.availability == .unreadable {
                 Text(battery.sourceDetail)
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    longevityTile(
+                VStack(spacing: 0) {
+                    specLedgerRow(
                         label: "最大容量健康度",
-                        value: battery.healthPercent.map { String(format: "%.1f%%", $0) } ?? "—"
+                        value: battery.healthPercent.map { String(format: "%.1f%%", $0) } ?? "—",
+                        highlight: battery.healthPercent.map { $0 < 80 ? CNTheme.warning : nil } ?? nil
                     )
-                    longevityTile(
+                    specDivider
+                    specLedgerRow(
                         label: "循环计数",
                         value: battery.cycleCount.map { CNL10n.format("%d 次", $0) } ?? "—"
                     )
-                    longevityTile(
+                    specDivider
+                    specLedgerRow(
                         label: "实测 / 设计容量",
                         value: capacityRatioText(maxMAh: battery.maxCapacityMAh, designMAh: battery.designCapacityMAh)
                     )
-                    longevityTile(
+                    specDivider
+                    specLedgerRow(
                         label: battery.isCharging == true ? "实时充电功率" : "实时充放电功率",
                         value: battery.powerWatts.map { String(format: "%.2f W", $0) } ?? "—"
                     )
                 }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 4)
+                .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                        .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                )
 
                 if let temp = battery.temperatureCelsius {
                     Text(CNL10n.format("电池温度：%@ · %@", String(format: "%.1f°C", temp), battery.sourceDetail))
-                        .font(.caption2)
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 } else {
                     Text(battery.sourceDetail)
-                        .font(.caption2)
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -106,10 +121,10 @@ struct HardwareLongevityCard: View {
     }
 
     private func storageColumn(_ storage: StorageLongevitySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("NVMe SSD 寿命", systemImage: "internaldrive.fill")
-                    .font(.subheadline.weight(.semibold))
+                Label("NVMe SSD 寿命", systemImage: "internaldrive")
+                    .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
                 StatusPill(
                     text: smartStatusLabel(storage.status),
@@ -118,46 +133,63 @@ struct HardwareLongevityCard: View {
                 )
             }
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                longevityTile(
+            VStack(spacing: 0) {
+                specLedgerRow(
                     label: "控制器磨损百分比",
                     value: storage.percentageUsed.map { "\($0)%" } ?? CNL10n.string("未公开")
                 )
-                longevityTile(
+                specDivider
+                specLedgerRow(
                     label: "存储介质",
                     value: storage.mediaName ?? "—"
                 )
-                longevityTile(
+                specDivider
+                specLedgerRow(
                     label: "累计读取量",
                     value: storage.dataReadBytes.map(CleanNestFormatting.bytes) ?? "—"
                 )
-                longevityTile(
+                specDivider
+                specLedgerRow(
                     label: "累计写入量",
                     value: storage.dataWrittenBytes.map(CleanNestFormatting.bytes) ?? "—"
                 )
             }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                )
 
             Text(storage.sourceDetail)
-                .font(.caption2)
+                .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func longevityTile(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private var specDivider: some View {
+        Rectangle()
+            .fill(CNTheme.divider)
+            .frame(height: 0.65)
+    }
+
+    private func specLedgerRow(label: String, value: String, highlight: Color? = nil) -> some View {
+        HStack(spacing: 8) {
             Text(CNL10n.string(label))
-                .font(.caption2)
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
             Text(value)
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(highlight ?? .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(CNTheme.surfaceSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.vertical, 6)
     }
 
     private func capacityRatioText(maxMAh: Int?, designMAh: Int?) -> String {
@@ -210,7 +242,7 @@ struct MacDevDoctorView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
                     title: "新机与开发体检",
                     subtitle: "零子进程 Mach-O 架构筛查、LaunchAgents 审计、PATH 冲突诊断与 IOKit 硬件寿命。",
@@ -220,13 +252,13 @@ struct MacDevDoctorView: View {
                         if store.macDevDoctorIsScanning {
                             ProgressView().controlSize(.small)
                         }
-                        Button {
+                        CNCeramicActionButton(
+                            title: "重新体检",
+                            symbol: "arrow.clockwise",
+                            disabled: store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents
+                        ) {
                             Task { await store.refreshMacDevDoctor(force: true) }
-                        } label: {
-                            Label("重新体检", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents)
                     }
                 }
 
@@ -260,13 +292,13 @@ struct MacDevDoctorView: View {
                             ProgressView()
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("正在执行新机与开发环境体检…")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.system(size: 13, weight: .semibold))
                                 Text("正在读取应用与 CLI Mach-O 头、LaunchAgents 配置、PATH 链与 IOKit 电池/NVMe 指标。")
-                                    .font(.caption)
+                                    .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 10)
                     }
                 } else {
                     EmptyPanel(
@@ -303,40 +335,69 @@ struct MacDevDoctorView: View {
         let tint: Color = report.healthScore >= 85
             ? CNTheme.success
             : (report.healthScore >= 65 ? CNTheme.warning : CNTheme.danger)
+        let fraction = min(1, max(0, Double(report.healthScore) / 100.0))
+
         return SurfaceCard(
             title: "环境体检总评",
-            symbol: "checkmark.seal.fill",
+            symbol: "checkmark.seal",
             prominence: .prominent,
             tint: tint
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 18) {
+                HStack(spacing: 13) {
+                    ZStack {
+                        Circle()
+                            .stroke(CNTheme.surfaceSubtle, lineWidth: 5)
+                        Circle()
+                            .trim(from: 0, to: fraction)
+                            .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
                         Text("\(report.healthScore)")
-                            .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .bold))
+                            .tracking(-0.4)
                             .foregroundStyle(tint)
                             .monospacedMetric()
-                        Text("综合健康分（满分 100）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
-                    Divider().frame(height: 48)
-                    VStack(alignment: .leading, spacing: 6) {
-                        if report.recommendations.isEmpty {
-                            Label("未发现需要处理的开发环境或硬件异常项。", systemImage: "checkmark.circle.fill")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(CNTheme.success)
-                        } else {
-                            ForEach(Array(report.recommendations.prefix(4).enumerated()), id: \.offset) { _, tip in
-                                Label(tip, systemImage: "arrow.right.circle")
-                                    .font(.caption)
+                    .frame(width: 54, height: 54)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("综合健康分（满分 100）")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: "\(report.recommendations.count)")
+                            .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                            + Text(" ")
+                            + Text(CNL10n.string(report.recommendations.isEmpty ? "正常" : "需要处理"))
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Rectangle()
+                    .fill(CNTheme.divider)
+                    .frame(width: 0.75, height: 54)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    if report.recommendations.isEmpty {
+                        Label("未发现需要处理的开发环境或硬件异常项。", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(CNTheme.success)
+                    } else {
+                        ForEach(Array(report.recommendations.prefix(4).enumerated()), id: \.offset) { _, tip in
+                            HStack(alignment: .top, spacing: 7) {
+                                Circle()
+                                    .fill(tint)
+                                    .frame(width: 5, height: 5)
+                                    .padding(.top, 5)
+                                Text(tip)
+                                    .font(.system(size: 12))
                                     .foregroundStyle(.primary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
-                    Spacer()
                 }
+                Spacer(minLength: 0)
             }
         }
     }
@@ -347,7 +408,7 @@ struct MacDevDoctorView: View {
             symbol: "cpu",
             tint: CNTheme.accent
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     StatusPill(
                         text: audit.hostIsAppleSilicon ? "Apple Silicon 宿主机" : "Intel 宿主机",
@@ -362,8 +423,9 @@ struct MacDevDoctorView: View {
                         audit.universal2Count,
                         audit.intelOnlyApps.count + audit.intelOnlyCLIBinaries.count
                     ))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
                 }
 
                 if !audit.runningRosettaProcesses.isEmpty {
@@ -384,7 +446,7 @@ struct MacDevDoctorView: View {
                     if !audit.intelOnlyApps.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(CNL10n.format("仅 Intel 架构的应用（%d）", audit.intelOnlyApps.count))
-                                .font(.caption.weight(.semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.secondary)
                             ForEach(audit.intelOnlyApps.prefix(12)) { finding in
                                 binaryFindingRow(finding)
@@ -394,7 +456,7 @@ struct MacDevDoctorView: View {
                     if !audit.intelOnlyCLIBinaries.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(CNL10n.format("仅 Intel 架构的 CLI 工具（%d）", audit.intelOnlyCLIBinaries.count))
-                                .font(.caption.weight(.semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.secondary)
                             ForEach(audit.intelOnlyCLIBinaries.prefix(12)) { finding in
                                 binaryFindingRow(finding)
@@ -405,7 +467,7 @@ struct MacDevDoctorView: View {
 
                 if audit.cliBinaryScanTruncated {
                     Text("说明：CLI 二进制扫描单次上限为 500 项，以保证亚秒级零卡顿体验。")
-                        .font(.caption2)
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -415,13 +477,14 @@ struct MacDevDoctorView: View {
     private func binaryFindingRow(_ finding: BinaryArchitectureFinding) -> some View {
         HStack(spacing: 10) {
             Image(systemName: finding.source == .applicationBundle ? "app.dashed" : "terminal")
+                .font(.system(size: 12))
                 .foregroundStyle(CNTheme.warning)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1.5) {
                 Text(finding.name)
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 12, weight: .semibold))
                 Text(CleanNestDisplayPath.abbreviatingCurrentHome(finding.path))
-                    .font(.caption2.monospaced())
+                    .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -437,6 +500,7 @@ struct MacDevDoctorView: View {
     }
 
     private func launchAgentsAuditCard(_ report: MacDevDoctorReport) -> some View {
+        let sysCount = report.launchAgents.filter { $0.scope == .systemAgent }.count
         let filtered: [LaunchAgentAuditEntry] = {
             switch launchAgentFilter {
             case .all: return report.launchAgents
@@ -447,28 +511,19 @@ struct MacDevDoctorView: View {
 
         return SurfaceCard(
             title: "LaunchAgents 启动项审计",
-            symbol: "gearshape.2.fill",
+            symbol: "gearshape.2",
             tint: CNTheme.violet
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
-                    ForEach(LaunchAgentFilter.allCases) { item in
-                        let isSelected = launchAgentFilter == item
-                        Button {
-                            launchAgentFilter = item
-                        } label: {
-                            Text(launchAgentFilterTitle(item, report: report))
-                                .font(.caption.weight(isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    isSelected ? CNTheme.accent.opacity(0.14) : CNTheme.surfaceSubtle.opacity(0.65),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    CNSegmentedFilterBar(
+                        items: [
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.all, title: CNL10n.string("全部启动项"), badgeCount: report.launchAgents.count),
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.brokenUser, title: CNL10n.string("失效用户项"), badgeCount: report.orphanedUserLaunchAgents.count, isAlert: !report.orphanedUserLaunchAgents.isEmpty),
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.systemOnly, title: CNL10n.string("系统项只读"), badgeCount: sysCount)
+                        ],
+                        selection: $launchAgentFilter
+                    )
                     Spacer()
                     if !store.selectedBrokenLaunchAgents.isEmpty {
                         Button {
@@ -487,7 +542,7 @@ struct MacDevDoctorView: View {
                 }
 
                 Text("安全边界：仅允许手动勾选 ~/Library/LaunchAgents 中已核实目标程序不存在的单个失效 .plist 移入废纸篓（默认全不勾选，支持执行账本恢复）；/Library/LaunchAgents 始终 100% 只读。")
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -500,7 +555,10 @@ struct MacDevDoctorView: View {
                         ForEach(Array(filtered.prefix(40).enumerated()), id: \.element.id) { index, entry in
                             launchAgentRow(entry)
                             if index < min(filtered.count, 40) - 1 {
-                                Divider().padding(.vertical, 4)
+                                Rectangle()
+                                    .fill(CNTheme.divider)
+                                    .frame(height: 0.75)
+                                    .padding(.leading, 30)
                             }
                         }
                     }
@@ -509,21 +567,9 @@ struct MacDevDoctorView: View {
         }
     }
 
-    private func launchAgentFilterTitle(_ item: LaunchAgentFilter, report: MacDevDoctorReport) -> String {
-        switch item {
-        case .all:
-            return CNL10n.format("全部启动项（%d）", report.launchAgents.count)
-        case .brokenUser:
-            return CNL10n.format("失效用户项（%d）", report.orphanedUserLaunchAgents.count)
-        case .systemOnly:
-            let sysCount = report.launchAgents.filter { $0.scope == .systemAgent }.count
-            return CNL10n.format("系统项只读（%d）", sysCount)
-        }
-    }
-
     private func launchAgentRow(_ entry: LaunchAgentAuditEntry) -> some View {
         let isSelected = store.selectedBrokenLaunchAgentIDs.contains(entry.id)
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .center, spacing: 10) {
             if entry.canSafelyMoveToTrash {
                 Button {
                     store.toggleBrokenLaunchAgentSelection(entry)
@@ -531,22 +577,23 @@ struct MacDevDoctorView: View {
                     Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                         .font(.system(size: 15))
                         .foregroundStyle(isSelected ? CNTheme.warning : .secondary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(CNL10n.format("选择失效启动项 %@", entry.label))
                 .accessibilityValue(CNL10n.string(isSelected ? "已选中" : "未选中"))
             } else {
                 Image(systemName: entry.scope == .systemAgent ? "lock.fill" : "checkmark.circle")
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(entry.status == .healthy ? CNTheme.success : .secondary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 20, height: 20)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text(entry.label)
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
                     StatusPill(
                         text: entry.scope == .systemAgent ? "系统级 · 只读" : "用户级",
                         symbol: entry.scope == .systemAgent ? "lock.shield" : nil,
@@ -559,16 +606,16 @@ struct MacDevDoctorView: View {
                     )
                     if let team = entry.signingTeamID {
                         Text(team)
-                            .font(.caption2.monospaced())
+                            .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.tertiary)
                     }
                 }
                 Text(entry.detail)
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(CleanNestDisplayPath.abbreviatingCurrentHome(entry.plistPath))
-                    .font(.caption2.monospaced())
+                    .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -579,7 +626,7 @@ struct MacDevDoctorView: View {
             }
             .controlSize(.small)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 7)
     }
 
     private func launchAgentStatusLabel(_ status: LaunchAgentAuditStatus) -> String {
@@ -601,10 +648,10 @@ struct MacDevDoctorView: View {
     private func toolchainDoctorCard(_ toolchain: ToolchainHealthCheck) -> some View {
         SurfaceCard(
             title: "工具链与 PATH 体检（只读诊断）",
-            symbol: "wrench.and.screwdriver.fill",
+            symbol: "wrench.and.screwdriver",
             tint: CNTheme.cyan
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     StatusPill(
                         text: toolchain.isXcodeCLTInstalled ? "Xcode CLT 已安装" : "Xcode CLT 缺失",
@@ -613,7 +660,7 @@ struct MacDevDoctorView: View {
                     )
                     if let cltPath = toolchain.xcodeCLTPath {
                         Text(cltPath)
-                            .font(.caption.monospaced())
+                            .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -632,22 +679,22 @@ struct MacDevDoctorView: View {
                 if !toolchain.commandShadows.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(CNL10n.format("多版本命令遮蔽（%d）", toolchain.commandShadows.count))
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         ForEach(toolchain.commandShadows) { shadow in
                             HStack(alignment: .top, spacing: 10) {
                                 Text(shadow.command)
-                                    .font(.caption.weight(.bold).monospaced())
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                     .frame(width: 72, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(CleanNestDisplayPath.abbreviatingCurrentHome(shadow.activePath))
-                                        .font(.caption.monospaced())
+                                        .font(.system(size: 11.5, design: .monospaced))
                                         .foregroundStyle(shadow.isSuspiciousOrder ? CNTheme.warning : .primary)
                                     Text(CNL10n.format(
                                         "被遮蔽：%@",
                                         shadow.shadowedPaths.map(CleanNestDisplayPath.abbreviatingCurrentHome).joined(separator: ", ")
                                     ))
-                                    .font(.caption2.monospaced())
+                                    .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.tertiary)
                                     .lineLimit(2)
                                 }
@@ -664,15 +711,15 @@ struct MacDevDoctorView: View {
                 if !toolchain.brokenSymlinks.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(CNL10n.format("失效软链接（%d，仅只读展示与定位）", toolchain.brokenSymlinks.count))
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         ForEach(toolchain.brokenSymlinks.prefix(20)) { link in
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(CleanNestDisplayPath.abbreviatingCurrentHome(link.symlinkPath))
-                                        .font(.caption.monospaced())
+                                        .font(.system(size: 11.5, design: .monospaced))
                                     Text(CNL10n.format("指向缺失目标：%@", CleanNestDisplayPath.abbreviatingCurrentHome(link.targetPath)))
-                                        .font(.caption2.monospaced())
+                                        .font(.system(size: 10.5, design: .monospaced))
                                         .foregroundStyle(.tertiary)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -688,7 +735,7 @@ struct MacDevDoctorView: View {
                     }
                 } else {
                     Text("在 /opt/homebrew/bin 与 ~/.local/bin 中未发现失效软链接。")
-                        .font(.caption)
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
             }

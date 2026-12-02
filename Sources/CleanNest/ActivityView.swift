@@ -217,9 +217,13 @@ struct ActivityView: View {
     private func filterBar(filteredCount: Int) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.cyan) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
                     TextField("搜索标题或说明", text: $searchText)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5))
                         .accessibilityHint("搜索只改变当前显示，不会删除或修改记录")
                     if !searchText.isEmpty {
                         Button {
@@ -232,6 +236,9 @@ struct ActivityView: View {
                         .accessibilityLabel("清除搜索")
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .cnLiquidGlassCapsule()
 
                 CNDetailSection(
                     title: "筛选记录",
@@ -436,8 +443,8 @@ private struct ActivityStatisticTile: View {
                     .foregroundStyle(.secondary)
             }
             Text(value)
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                .tracking(-0.2)
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.35)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
                 .font(.caption2)

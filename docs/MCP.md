@@ -33,6 +33,10 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.activity_log` | 有界的活动记录，主目录路径替换为 `~` |
 | `cleannest.local_models` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本、共享层与锁定状态（路径脱敏为 `~`） |
 | `cleannest.system_data_summary` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
+| `cleannest.agent_process_tree` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
+| `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
+| `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估 |
+| `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
 
 所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。
 

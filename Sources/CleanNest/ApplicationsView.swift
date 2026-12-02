@@ -45,31 +45,32 @@ struct ApplicationsView: View {
                     : "仅检查 4 个安全目录中带精确反向 DNS、超过 30 天且经六重未安装核验的残留。"
             ) {
                 HStack(spacing: 10) {
-                    Picker("应用管理分栏", selection: $selectedTab) {
-                        ForEach(ApplicationsTabSection.allCases) { tab in
-                            Text(tabLabel(for: tab)).tag(tab)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 210)
+                    CNSegmentedFilterBar(
+                        items: ApplicationsTabSection.allCases.map { tab in
+                            CNSegmentedFilterItem(
+                                id: tab,
+                                title: tabLabel(for: tab)
+                            )
+                        },
+                        selection: $selectedTab
+                    )
 
                     if selectedTab == .installed {
-                        Button {
+                        CNCeramicActionButton(
+                            title: store.applicationsHaveScanned ? "重新扫描" : "扫描 App",
+                            symbol: "arrow.clockwise",
+                            disabled: store.isWorking
+                        ) {
                             Task { await store.scanApplications() }
-                        } label: {
-                            Label(store.applicationsHaveScanned ? "重新扫描" : "扫描 App", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking)
                     } else {
-                        Button {
+                        CNCeramicActionButton(
+                            title: store.orphanedLeftoversHaveScanned ? "重新扫描残留" : "扫描孤立残留",
+                            symbol: "arrow.clockwise",
+                            disabled: store.isWorking || store.orphanedLeftoversIsScanning
+                        ) {
                             Task { await store.scanOrphanedLeftovers() }
-                        } label: {
-                            Label(store.orphanedLeftoversHaveScanned ? "重新扫描残留" : "扫描孤立残留", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking || store.orphanedLeftoversIsScanning)
                     }
                 }
             }
@@ -424,30 +425,33 @@ struct ApplicationsView: View {
             }
 
             if !store.orphanedLeftovers.isEmpty {
-                HStack {
+                HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.format("已选 %d 项孤立残留", store.selectedOrphanedLeftoverIDs.count))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
                         Text(CleanNestFormatting.bytes(store.selectedOrphanedLeftoverBytes))
-                            .font(.caption.monospacedDigit())
+                            .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("清空选择") {
                         store.clearOrphanedLeftoverSelection()
                     }
+                    .cnGlassButton()
                     .disabled(store.selectedOrphanedLeftoverIDs.isEmpty)
-                    Button("移到废纸篓…", role: .destructive) {
+                    CNCeramicActionButton(
+                        title: CNL10n.string("移到废纸篓…"),
+                        disabled: store.selectedOrphanedLeftoverIDs.isEmpty || store.isWorking
+                    ) {
                         confirmingOrphanedTrash = true
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CNTheme.danger)
-                    .disabled(store.selectedOrphanedLeftoverIDs.isEmpty || store.isWorking)
                 }
-                .padding(.horizontal, CNTheme.pagePadding)
+                .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-                .background(.bar)
-                .overlay(alignment: .top) { Divider() }
+                .cnLiquidGlass(cornerRadius: 16, interactive: true)
+                .padding(.horizontal, CNTheme.pagePadding)
+                .padding(.bottom, 14)
             }
         }
     }
@@ -570,14 +574,12 @@ struct ApplicationsView: View {
                 .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(CNTheme.divider, lineWidth: 0.7))
 
-                Picker("应用排序", selection: $sortOrder) {
-                    ForEach(ApplicationSortOrder.allCases) { order in
-                        Text(CNL10n.string(order.rawValue)).tag(order)
-                    }
+                CNSegmentedFilterBar(
+                    items: ApplicationSortOrder.allCases,
+                    selection: $sortOrder
+                ) { order in
+                    CNL10n.string(order.rawValue)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -686,7 +688,8 @@ struct ApplicationsView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
                                 Text(application.name)
-                                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .tracking(-0.4)
                                 if isRunning {
                                     StatusPill(text: "正在运行", symbol: "play.fill", style: .warning)
                                 }
@@ -709,6 +712,7 @@ struct ApplicationsView: View {
                         } label: {
                             Label("Finder", systemImage: "folder")
                         }
+                        .cnGlassButton()
                     }
 
                     if isRunning {
@@ -802,37 +806,34 @@ struct ApplicationsView: View {
                 .padding(.bottom, 88)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack {
+                HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.format("预计处理 %d 项", 1 + (includeLeftovers ? selectedRelatedCount : 0)))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
                         Text(CNL10n.string(needsAdminAuth ? "先由 macOS 完成管理员认证，再移到废纸篓" : "全部移到废纸篓"))
-                            .font(.caption)
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(
-                        CNL10n.format(
+                    CNCeramicActionButton(
+                        title: CNL10n.format(
                             needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
                             application.name
                         ),
-                        role: .destructive
-                    ) {
-                        confirmingUninstall = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CNTheme.danger)
-                    .disabled(
-                        isRunning
+                        disabled: isRunning
                             || store.isWorking
                             || removalRequirement == nil
                             || store.selectedApplicationDependencyGraph?.applicationID != application.id
-                    )
+                    ) {
+                        confirmingUninstall = true
+                    }
                 }
-                .padding(.horizontal, CNTheme.pagePadding)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .background(.bar)
-                .overlay(alignment: .top) { Divider() }
+                .cnLiquidGlass(cornerRadius: 16, interactive: true)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 12)
             }
         } else {
             EmptyPanel(

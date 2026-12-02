@@ -100,24 +100,40 @@ struct SettingsView: View {
 
     private var sectionNavigation: some View {
         ScrollView {
-            VStack(spacing: 4) {
+            VStack(spacing: 3.5) {
                 ForEach(CleanNestSettingsSection.allCases) { section in
+                    let isSelected = store.selectedSettingsSection == section
                     Button {
-                        store.selectedSettingsSection = section
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                            store.selectedSettingsSection = section
+                        }
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: section.symbol).frame(width: 20)
-                            Text(CNL10n.string(section.title)).font(.subheadline)
+                        HStack(spacing: 9) {
+                            Image(systemName: section.symbol)
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                                .frame(width: 20)
+                            Text(CNL10n.string(section.title))
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(store.selectedSettingsSection == section ? CNTheme.accent : Color.primary)
-                        .padding(.horizontal, 9).padding(.vertical, 11)
-                        .background(store.selectedSettingsSection == section ? CNTheme.accent.opacity(0.10) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9.5)
+                        .background(
+                            isSelected ? CNTheme.surface : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        )
+                        .overlay {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(store.selectedSettingsSection == section ? CNL10n.string("已选中") : "")
+                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
                 }
             }
         }
@@ -129,6 +145,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             switch store.selectedSettingsSection {
             case .general:
+                appearanceCard
                 engineCard
                 CNDetailSection(title: "连接状态", summary: "引擎、AI 与文件访问", symbol: "checkmark.shield") {
                     readinessDeck
@@ -227,13 +244,48 @@ struct SettingsView: View {
             .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         }
         .buttonStyle(.plain)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .stroke(Color.white.opacity(0.085), lineWidth: 0.65)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
         )
         .accessibilityLabel(CNL10n.format("%@：%@。%@", title, status, detail))
         .accessibilityHint("打开" + section.title + "设置")
+    }
+
+    private var appearanceCard: some View {
+        SurfaceCard(
+            title: "界面外观",
+            symbol: "sun.max",
+            prominence: .prominent,
+            tint: CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("钛银光学与黑钛棱镜双态")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text("默认采用冷冽钛银光学浅色与原生液态玻璃控件，也可一键切换为深空黑钛棱镜暗色或跟随 macOS 系统外观。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    CNSegmentedFilterBar(
+                        items: AppAppearancePreference.allCases.map { pref in
+                            CNSegmentedFilterItem(
+                                id: pref,
+                                title: CNL10n.string(pref.displayName)
+                            )
+                        },
+                        selection: Binding(
+                            get: { store.appearancePreference },
+                            set: { store.setAppearancePreference($0) }
+                        )
+                    )
+                }
+            }
+        }
     }
 
     private var engineCard: some View {
@@ -320,6 +372,7 @@ struct SettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
+                        .tint(nil)
                     }
 
                     menuBarChoice(title: "刷新频率", detail: "越快越灵敏，也会略增加后台开销。") {
@@ -333,6 +386,7 @@ struct SettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
+                        .tint(nil)
                     }
 
                     menuBarChoice(title: "温度单位", detail: "只改变显示，不改变传感器原始值。") {
@@ -345,6 +399,7 @@ struct SettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
+                        .tint(nil)
                     }
 
                     menuBarChoice(title: "网络口径", detail: networkModeDetail) {
@@ -712,6 +767,7 @@ struct SettingsView: View {
                 Text("曲线").tag(MenuBarMetricStyle.graph)
             }
             .pickerStyle(.segmented)
+            .tint(nil)
             .labelsHidden()
             .disabled(!preference.isEnabled)
         }

@@ -56,9 +56,96 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     }
 }
 
+private final class DesktopWidgetHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
 private final class DesktopWidgetPanel: NSPanel {
+    var allowsCardDrag: Bool = true
+    var resolveDraggedOrigin: ((NSPoint, NSSize, Bool) -> NSPoint)?
+    var onDragStateChanged: ((Bool) -> Void)?
+
+    private var dragStartScreenPoint: NSPoint?
+    private var dragStartWindowOrigin: NSPoint?
+    private var isDraggingCard = false
+    private let dragThreshold: CGFloat = 3.5
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            if allowsCardDrag && !event.modifierFlags.contains(.control) {
+                dragStartScreenPoint = NSEvent.mouseLocation
+                dragStartWindowOrigin = frame.origin
+                isDraggingCard = false
+            } else {
+                dragStartScreenPoint = nil
+                dragStartWindowOrigin = nil
+                isDraggingCard = false
+            }
+            super.sendEvent(event)
+
+        case .leftMouseDragged:
+            guard allowsCardDrag,
+                  let startScreen = dragStartScreenPoint,
+                  let startOrigin = dragStartWindowOrigin else {
+                super.sendEvent(event)
+                return
+            }
+            let currentScreen = NSEvent.mouseLocation
+            let dx = currentScreen.x - startScreen.x
+            let dy = currentScreen.y - startScreen.y
+
+            if !isDraggingCard {
+                guard hypot(dx, dy) >= dragThreshold else {
+                    super.sendEvent(event)
+                    return
+                }
+                isDraggingCard = true
+                NSCursor.closedHand.push()
+                onDragStateChanged?(true)
+            }
+
+            let rawOrigin = NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy)
+            let disableSnap = event.modifierFlags.contains(.option)
+            let nextOrigin = resolveDraggedOrigin?(rawOrigin, frame.size, !disableSnap) ?? rawOrigin
+            setFrameOrigin(nextOrigin)
+
+        case .leftMouseUp:
+            let wasDragging = isDraggingCard
+            dragStartScreenPoint = nil
+            dragStartWindowOrigin = nil
+            isDraggingCard = false
+
+            if wasDragging {
+                NSCursor.pop()
+                onDragStateChanged?(false)
+                // Send an out-of-bounds mouseUp so any pressed SwiftUI control cancels cleanly without firing its action.
+                if let cancelEvent = NSEvent.mouseEvent(
+                    with: .leftMouseUp,
+                    location: NSPoint(x: -10_000, y: -10_000),
+                    modifierFlags: event.modifierFlags,
+                    timestamp: event.timestamp,
+                    windowNumber: windowNumber,
+                    context: nil,
+                    eventNumber: event.eventNumber,
+                    clickCount: 0,
+                    pressure: 0
+                ) {
+                    super.sendEvent(cancelEvent)
+                }
+            } else {
+                super.sendEvent(event)
+            }
+
+        default:
+            super.sendEvent(event)
+        }
+    }
 }
 
 @MainActor
@@ -66,6 +153,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private weak var store: AppStore?
     private var panels: [DesktopWidgetCardKind: DesktopWidgetPanel] = [:]
     private var hoveredCards = Set<DesktopWidgetCardKind>()
+    private var draggingCards = Set<DesktopWidgetCardKind>()
     private var cancellables = Set<AnyCancellable>()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var appObservers: [NSObjectProtocol] = []
@@ -83,9 +171,10 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             store.$desktopWidgetShowStorageCard,
             store.$desktopWidgetShowGuardCard
         )
-        let behaviorStream = Publishers.CombineLatest(
+        let behaviorStream = Publishers.CombineLatest3(
             store.$desktopWidgetAutoDimWhenCovered,
-            store.$desktopWidgetLockPosition
+            store.$desktopWidgetLockPosition,
+            store.$appearancePreference
         )
 
         Publishers.CombineLatest(visibilityStream, behaviorStream)
@@ -97,7 +186,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                     showStorage: visibility.2,
                     showGuard: visibility.3,
                     autoDim: behavior.0,
-                    locked: behavior.1
+                    locked: behavior.1,
+                    appearancePreference: behavior.2
                 )
             }
             .store(in: &cancellables)
@@ -184,7 +274,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         showStorage: Bool,
         showGuard: Bool,
         autoDim: Bool,
-        locked: Bool
+        locked: Bool,
+        appearancePreference: AppAppearancePreference
     ) {
         guard enabled, let store else {
             hasRequestedInitialHUDRefresh = false
@@ -212,7 +303,9 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         for (index, kind) in activeKinds.enumerated() {
             let panel = panels[kind] ?? makePanel(for: kind, stackIndex: index, store: store)
-            panel.isMovableByWindowBackground = !locked
+            panel.allowsCardDrag = !locked
+            panel.isMovableByWindowBackground = false
+            panel.appearance = appearancePreference.nsAppearance
             if !panel.isVisible {
                 panel.orderFrontRegardless()
             }
@@ -244,8 +337,19 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = !store.desktopWidgetLockPosition
+        panel.allowsCardDrag = !store.desktopWidgetLockPosition
+        panel.isMovableByWindowBackground = false
         panel.delegate = self
+        panel.resolveDraggedOrigin = { [weak self] rawOrigin, size, allowMagneticSnap in
+            guard let self else { return rawOrigin }
+            return allowMagneticSnap
+                ? self.magneticallySnappedOrigin(rawOrigin, size: size, excluding: kind)
+                : rawOrigin
+        }
+        panel.onDragStateChanged = { [weak self] isDragging in
+            self?.setDragging(isDragging, for: kind)
+        }
+        panel.appearance = store.appearancePreference.nsAppearance
 
         let rootView = DesktopWidgetHUDCardView(
             kind: kind,
@@ -261,7 +365,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         )
         .environmentObject(store)
 
-        let hostingView = NSHostingView(rootView: rootView)
+        let hostingView = DesktopWidgetHostingView(rootView: rootView)
         hostingView.frame = NSRect(origin: .zero, size: size)
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
@@ -272,8 +376,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     private func removePanel(for kind: DesktopWidgetCardKind) {
         hoveredCards.remove(kind)
+        draggingCards.remove(kind)
         guard let panel = panels.removeValue(forKey: kind) else { return }
         panel.delegate = nil
+        panel.resolveDraggedOrigin = nil
+        panel.onDragStateChanged = nil
         panel.orderOut(nil)
         panel.contentView = nil
         panel.close()
@@ -294,6 +401,27 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         updatePanelOpacity(animated: true)
     }
 
+    private func setDragging(_ isDragging: Bool, for kind: DesktopWidgetCardKind) {
+        if isDragging {
+            draggingCards.insert(kind)
+            if let panel = panels[kind] {
+                panel.orderFrontRegardless()
+            }
+        } else {
+            draggingCards.remove(kind)
+            if let panel = panels[kind] {
+                let settled = clampedOrigin(panel.frame.origin, size: panel.frame.size)
+                if settled != panel.frame.origin {
+                    isRestoringFrames = true
+                    panel.setFrameOrigin(settled)
+                    isRestoringFrames = false
+                }
+                persistOrigin(settled, for: kind)
+            }
+        }
+        updatePanelOpacity(animated: true)
+    }
+
     private func updatePanelOpacity(animated: Bool) {
         guard let store else { return }
         let autoDim = store.desktopWidgetAutoDimWhenCovered
@@ -307,7 +435,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         for (kind, panel) in panels {
             let targetAlpha: CGFloat
-            if !autoDim || hoveredCards.contains(kind) || isDesktopFrontmost {
+            if !autoDim || hoveredCards.contains(kind) || draggingCards.contains(kind) || isDesktopFrontmost {
                 targetAlpha = 1.0
             } else if isCleanNestFrontmost {
                 let coveredByCleanNest = visibleCleanNestFrames.contains { $0.intersects(panel.frame) }
@@ -362,14 +490,20 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func windowDidMove(_ notification: Notification) {
         guard !isRestoringFrames,
-              let store,
-              !store.demoMode,
               let movedPanel = notification.object as? DesktopWidgetPanel,
               let kind = panels.first(where: { $0.value === movedPanel })?.key else {
             return
         }
-        let origin = movedPanel.frame.origin
-        guard origin.x.isFinite, origin.y.isFinite else { return }
+        persistOrigin(movedPanel.frame.origin, for: kind)
+    }
+
+    private func persistOrigin(_ origin: NSPoint, for kind: DesktopWidgetCardKind) {
+        guard let store,
+              !store.demoMode,
+              origin.x.isFinite,
+              origin.y.isFinite else {
+            return
+        }
         let encoded: [Double] = [Double(origin.x), Double(origin.y)]
         UserDefaults.standard.set(encoded, forKey: kind.defaultsOriginKey)
     }
@@ -408,12 +542,49 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         return clampedOrigin(NSPoint(x: x, y: y), size: size)
     }
 
+    private func magneticallySnappedOrigin(
+        _ raw: NSPoint,
+        size: NSSize,
+        excluding currentKind: DesktopWidgetCardKind
+    ) -> NSPoint {
+        let snapDistance: CGFloat = 7
+        let verticalGap: CGFloat = 12
+        var snappedX = raw.x
+        var snappedY = raw.y
+
+        for (otherKind, otherPanel) in panels where otherKind != currentKind && otherPanel.isVisible {
+            let other = otherPanel.frame
+            if abs(raw.x - other.minX) <= snapDistance {
+                snappedX = other.minX
+            } else if abs((raw.x + size.width) - other.maxX) <= snapDistance {
+                snappedX = other.maxX - size.width
+            }
+
+            if abs(raw.y - other.minY) <= snapDistance {
+                snappedY = other.minY
+            } else if abs((raw.y + size.height) - (other.minY - verticalGap)) <= snapDistance {
+                snappedY = other.minY - verticalGap - size.height
+            } else if abs(raw.y - (other.maxY + verticalGap)) <= snapDistance {
+                snappedY = other.maxY + verticalGap
+            }
+        }
+        return NSPoint(x: snappedX, y: snappedY)
+    }
+
     private func clampedOrigin(_ raw: NSPoint, size: NSSize) -> NSPoint {
         let screens = NSScreen.screens
-        let matchingScreen = screens.first { screen in
-            let rect = NSRect(origin: raw, size: size)
-            return screen.visibleFrame.intersects(rect)
-        } ?? NSScreen.main ?? screens.first
+        let candidateRect = NSRect(origin: raw, size: size)
+        let center = NSPoint(x: candidateRect.midX, y: candidateRect.midY)
+        let matchingScreen = screens.first(where: { $0.visibleFrame.contains(center) })
+            ?? screens.max(by: { lhs, rhs in
+                let lhsIntersection = lhs.visibleFrame.intersection(candidateRect)
+                let rhsIntersection = rhs.visibleFrame.intersection(candidateRect)
+                let lhsArea = lhsIntersection.isNull ? 0 : lhsIntersection.width * lhsIntersection.height
+                let rhsArea = rhsIntersection.isNull ? 0 : rhsIntersection.width * rhsIntersection.height
+                return lhsArea < rhsArea
+            })
+            ?? NSScreen.main
+            ?? screens.first
         let visible = matchingScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let safeWidth = max(1, size.width)
         let safeHeight = max(1, size.height)
@@ -444,20 +615,20 @@ private struct DesktopWidgetHUDCardView: View {
 
     private var readableSuccessTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.36, green: 0.88, blue: 0.64)
-            : Color(red: 0.08, green: 0.48, blue: 0.31)
+            ? Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8 Glacial Cyan
+            : Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB Electric Cobalt
     }
 
     private var readableWarningTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.98, green: 0.75, blue: 0.28)
-            : Color(red: 0.68, green: 0.40, blue: 0.02)
+            ? Color(red: 0.984, green: 0.749, blue: 0.141)
+            : Color(red: 0.851, green: 0.467, blue: 0.024)
     }
 
     private var readableMintTint: Color {
         colorScheme == .dark
-            ? Color(red: 0.34, green: 0.88, blue: 0.72)
-            : Color(red: 0.07, green: 0.48, blue: 0.36)
+            ? Color(red: 0.490, green: 0.827, blue: 0.988) // #7DD3FC Ice Cyan
+            : Color(red: 0.008, green: 0.518, blue: 0.780) // #0284C7 Telemetry Cerulean
     }
 
     var body: some View {
@@ -469,34 +640,11 @@ private struct DesktopWidgetHUDCardView: View {
         }
         .padding(14)
         .frame(width: kind.panelSize.width, height: kind.panelSize.height, alignment: .topLeading)
-        .background {
-            ZStack {
-                if reduceTransparency {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color(nsColor: .windowBackgroundColor))
-                } else {
-                    CNVisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color(nsColor: .windowBackgroundColor).opacity(colorScheme == .dark ? 0.34 : 0.28))
-                }
-                LinearGradient(
-                    colors: [
-                        kind.tint.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                        Color.clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-        }
+        .cnLiquidGlass(cornerRadius: 18, interactive: false)
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    isHovering
-                        ? kind.tint.opacity(0.45)
-                        : Color.white.opacity(colorScheme == .dark ? 0.16 : 0.32),
+                .strokeBorder(
+                    isHovering ? kind.tint.opacity(0.38) : Color.clear,
                     lineWidth: 0.85
                 )
         )
@@ -504,6 +652,7 @@ private struct DesktopWidgetHUDCardView: View {
             isHovering = hovering
             onHoverChanged(hovering)
         }
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         .contextMenu {
             Button(CNL10n.string("打开对应工作台")) {
                 onOpenDestination(kind.defaultDestination)
@@ -584,7 +733,8 @@ private struct DesktopWidgetHUDCardView: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.4)
                     .monospacedDigit()
                 Text(CNL10n.format("安全余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
                     .font(.caption2.monospacedDigit())
@@ -641,7 +791,8 @@ private struct DesktopWidgetHUDCardView: View {
                         ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
                         : CNL10n.string("等待读取")
                 )
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 21, weight: .semibold))
+                .tracking(-0.4)
                 .monospacedDigit()
                 Spacer()
                 Button {
@@ -685,7 +836,8 @@ private struct DesktopWidgetHUDCardView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedDigit()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? readableWarningTint : readableSuccessTint)
                     }
@@ -702,7 +854,8 @@ private struct DesktopWidgetHUDCardView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                     }

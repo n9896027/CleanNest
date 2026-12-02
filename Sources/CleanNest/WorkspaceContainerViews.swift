@@ -10,67 +10,68 @@ struct WorkspaceDetailContainerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
+            switch activeItem {
+            case .overview:
+                OverviewView()
+            case .runtimeProcesses:
+                RuntimeProcessTreeView()
+            case .portRadar:
+                LocalPortRadarView()
+            case .cleanup:
+                CleanupView()
+            case .applications:
+                ApplicationsView()
+            case .analyze:
+                DiskAnalyzeView()
+            case .devDoctor:
+                MacDevDoctorView()
+            case .status:
+                SystemStatusView()
+            case .maintenance:
+                MaintenanceView()
+            case .agentWorkspace:
+                AgentWorkspaceView(presentation: store.agentWorkspaceState)
+            case .models:
+                LocalModelsView()
+            case .evolution:
+                EvolutionView()
+            case .activity:
+                ActivityView()
+            case .desktopWidgets:
+                DesktopWidgetsSettingsView()
+            case .settings:
+                SettingsView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
             if activeWorkspace.subItems.count > 1 {
                 WorkspaceSubTabBar(
                     workspace: activeWorkspace,
                     activeItem: activeItem
                 )
             }
-
-            Group {
-                switch activeItem {
-                case .overview:
-                    OverviewView()
-                case .runtimeProcesses:
-                    RuntimeProcessTreeView()
-                case .portRadar:
-                    LocalPortRadarView()
-                case .cleanup:
-                    CleanupView()
-                case .applications:
-                    ApplicationsView()
-                case .analyze:
-                    DiskAnalyzeView()
-                case .devDoctor:
-                    MacDevDoctorView()
-                case .status:
-                    SystemStatusView()
-                case .maintenance:
-                    MaintenanceView()
-                case .agentWorkspace:
-                    AgentWorkspaceView(presentation: store.agentWorkspaceState)
-                case .models:
-                    LocalModelsView()
-                case .evolution:
-                    EvolutionView()
-                case .activity:
-                    ActivityView()
-                case .desktopWidgets:
-                    DesktopWidgetsSettingsView()
-                case .settings:
-                    SettingsView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
 private struct WorkspaceSubTabBar: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     let workspace: PrimaryWorkspace
     let activeItem: SidebarItem
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 3) {
                     ForEach(workspace.subItems) { item in
                         subTabButton(for: item)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(3.5)
+                .cnLiquidGlassCapsule()
             }
 
             Spacer(minLength: 8)
@@ -80,21 +81,25 @@ private struct WorkspaceSubTabBar: View {
                     store.requestedShowSystemDataSheet = true
                     store.selection = .analyze
                 } label: {
-                    Label("系统数据", systemImage: "internaldrive.fill")
-                        .font(.caption.weight(.medium))
+                    HStack(spacing: 5) {
+                        Image(systemName: "internaldrive")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Text("系统数据")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .cnLiquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
                 .help("打开系统数据占用清单（只读）")
                 .accessibilityLabel(CNL10n.string("打开系统数据占用清单"))
             }
         }
         .padding(.horizontal, CNTheme.pagePadding)
-        .padding(.vertical, 9)
-        .background(.bar)
-        .overlay(alignment: .bottom) {
-            Divider().opacity(0.65)
-        }
+        .padding(.top, 14)
+        .padding(.bottom, 6)
     }
 
     private func badgeText(for item: SidebarItem) -> (text: String, tint: Color)? {
@@ -119,41 +124,45 @@ private struct WorkspaceSubTabBar: View {
         let isSelected = activeItem == item
         let badge = badgeText(for: item)
         return Button {
-            store.selection = item
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                store.selection = item
+            }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5.5) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
                 Text(item.displayName)
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
                 if let badge {
                     Text(badge.text)
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(isSelected ? .white : badge.tint)
-                        .padding(.horizontal, 5)
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(badge.tint)
+                        .padding(.horizontal, 5.5)
                         .padding(.vertical, 1)
-                        .background(
-                            isSelected ? badge.tint : badge.tint.opacity(0.16),
-                            in: Capsule()
-                        )
+                        .background(badge.tint.opacity(0.14), in: Capsule())
                 }
             }
-            .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5.5)
             .background {
                 if isSelected {
                     Capsule()
-                        .fill(CNTheme.accent.opacity(0.14))
-                } else {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.035))
+                        .fill(CNTheme.glassActiveFill)
+                        .shadow(
+                            color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07),
+                            radius: 4,
+                            y: 1
+                        )
                 }
             }
             .overlay {
-                Capsule()
-                    .stroke(isSelected ? CNTheme.accent.opacity(0.32) : Color.primary.opacity(0.06), lineWidth: 0.7)
+                if isSelected {
+                    Capsule()
+                        .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
+                }
             }
             .contentShape(Capsule())
         }
@@ -173,7 +182,7 @@ struct DesktopWidgetsSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
                     title: "桌面小组件",
                     subtitle: "零权限桌面轻卡片配置与 WidgetKit 脱敏快照源。",
@@ -183,13 +192,13 @@ struct DesktopWidgetsSettingsView: View {
                         if store.widgetSnapshotIsRefreshing {
                             ProgressView().controlSize(.small)
                         }
-                        Button {
+                        CNCeramicActionButton(
+                            title: "立即刷新快照",
+                            symbol: "arrow.clockwise",
+                            disabled: store.isWorking || store.widgetSnapshotIsRefreshing
+                        ) {
                             Task { await store.refreshWidgetSnapshotNow() }
-                        } label: {
-                            Label("立即刷新快照", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking || store.widgetSnapshotIsRefreshing)
                     }
                 }
 
@@ -212,13 +221,13 @@ struct DesktopWidgetsSettingsView: View {
             prominence: .prominent,
             tint: CNTheme.accent
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("启用桌面轻卡片 HUD")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 13, weight: .semibold))
                         Text("使用桌面层非抢焦轻面板呈现关键只读状态；无需屏幕录制、辅助功能权限或沙盒配置。")
-                            .font(.caption)
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -237,9 +246,9 @@ struct DesktopWidgetsSettingsView: View {
                     .accessibilityLabel(CNL10n.string("启用桌面轻卡片 HUD"))
                 }
 
-                Divider()
+                Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
-                VStack(spacing: 10) {
+                VStack(spacing: 9) {
                     widgetToggleRow(
                         title: "AI 内存与模型卡",
                         detail: "显示统一内存五维占比、当前驻留模型与安全可装载档位。",
@@ -249,17 +258,17 @@ struct DesktopWidgetsSettingsView: View {
                             set: { store.setDesktopWidgetCardEnabled(.memoryAndModels, enabled: $0) }
                         )
                     )
-                    Divider().padding(.leading, 36)
+                    Rectangle().fill(CNTheme.divider).frame(height: 0.75).padding(.leading, 28)
                     widgetToggleRow(
                         title: "空间与工作区卡",
-                        detail: "显示 APFS 可用空间与已扫描的可安全回收体积速览。",
+                        detail: "显示 APFS 可用空间、待复核清理候选与直达空间治理快捷入口。",
                         symbol: "internaldrive",
                         isOn: Binding(
                             get: { store.desktopWidgetShowStorageCard },
                             set: { store.setDesktopWidgetCardEnabled(.spaceAndWorkspace, enabled: $0) }
                         )
                     )
-                    Divider().padding(.leading, 36)
+                    Rectangle().fill(CNTheme.divider).frame(height: 0.75).padding(.leading, 28)
                     widgetToggleRow(
                         title: "运行守卫卡",
                         detail: "显示孤儿 MCP 计数、本机监听端口数与最近异常黑匣子状态。",
@@ -271,7 +280,7 @@ struct DesktopWidgetsSettingsView: View {
                     )
                 }
 
-                Divider()
+                Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 20) {
@@ -322,12 +331,15 @@ struct DesktopWidgetsSettingsView: View {
         isOn: Binding<Bool>
     ) -> some View {
         HStack(spacing: 10) {
-            CNIconTile(symbol: symbol, tint: CNTheme.cyan, size: 28)
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(CNL10n.string(title))
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 12.5, weight: .medium))
                 Text(CNL10n.string(detail))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -345,13 +357,12 @@ struct DesktopWidgetsSettingsView: View {
             ContentSectionHeader(
                 "实时脱敏卡片预览",
                 detail: "数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）",
-                symbol: "sparkles.rectangle.stack",
-                tint: CNTheme.cyan
+                symbol: "sparkles.rectangle.stack"
             )
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 270), spacing: 14)],
-                spacing: 14
+                columns: [GridItem(.adaptive(minimum: 270), spacing: 12)],
+                spacing: 12
             ) {
                 if store.desktopWidgetShowMemoryCard {
                     memoryWidgetPreview(snapshot)
@@ -368,10 +379,11 @@ struct DesktopWidgetsSettingsView: View {
 
     private func memoryWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
         SurfaceCard(title: "AI 内存与模型卡", symbol: "memorychip", prominence: .quiet, tint: CNTheme.cyan) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(CleanNestFormatting.percent(snapshot.memorySandbox.usedPercent))
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold))
+                        .tracking(-0.4)
                         .monospacedMetric()
                     Spacer()
                     StatusPill(
@@ -385,16 +397,16 @@ struct DesktopWidgetsSettingsView: View {
                     CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes),
                     CleanNestFormatting.memoryBytes(snapshot.memorySandbox.totalPhysicalBytes)
                 ))
-                .font(.caption)
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 if snapshot.activeLocalModelNames.isEmpty {
                     Text("当前未检出驻留本地模型")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 } else {
                     Text(snapshot.activeLocalModelNames.joined(separator: " · "))
-                        .font(.caption2.monospaced())
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -404,61 +416,64 @@ struct DesktopWidgetsSettingsView: View {
 
     private func storageWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
         SurfaceCard(title: "空间与工作区卡", symbol: "internaldrive", prominence: .quiet, tint: CNTheme.mint) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(snapshot.apfsAvailableBytes > 0
                      ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
                      : CNL10n.string("等待读取"))
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: 21, weight: .semibold))
+                    .tracking(-0.4)
                     .monospacedMetric()
                 Text(CNL10n.format(
                     "APFS 可用空间 · 待复核清理候选 %@",
                     CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes)
                 ))
-                .font(.caption)
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 Button("前往空间治理") {
                     store.selectWorkspace(.storage)
                 }
                 .buttonStyle(.borderless)
-                .font(.caption)
+                .font(.system(size: 11.5, weight: .medium))
             }
         }
     }
 
     private func guardWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
         SurfaceCard(title: "运行守卫卡", symbol: "shield.lefthalf.filled", prominence: .quiet, tint: CNTheme.violet) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("孤儿 MCP")
-                            .font(.caption2)
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: 20, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedMetric()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? CNTheme.warning : CNTheme.success)
                     }
-                    Divider().frame(height: 28)
+                    Rectangle().fill(CNTheme.divider).frame(width: 0.75, height: 26)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("监听端口")
-                            .font(.caption2)
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: 20, weight: .semibold))
+                            .tracking(-0.35)
                             .monospacedMetric()
                     }
                     Spacer()
                 }
                 if let incident = snapshot.latestIncidentSummary {
                     Text(CNL10n.format("最近黑匣子：%@", incident))
-                        .font(.caption2)
+                        .font(.system(size: 11))
                         .foregroundStyle(CNTheme.warning)
                         .lineLimit(2)
                 } else {
                     Text("最近黑匣子：暂无异常抓拍")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -470,15 +485,15 @@ struct DesktopWidgetsSettingsView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("共享脱敏快照（widget-snapshot.json）")
-                            .font(.subheadline.weight(.medium))
+                            .font(.system(size: 12.5, weight: .medium))
                         if let diagnostic = store.widgetSnapshotDiagnostic {
                             Text(diagnostic)
-                                .font(.caption)
+                                .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text("每隔 60 秒或手动刷新时原子写入本机 Application Support 目录，体积严格小于 4 KB。")
-                                .font(.caption)
+                                .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                         }
                     }

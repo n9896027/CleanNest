@@ -74,8 +74,8 @@ struct EvolutionView: View {
     private var firstLearningNarrative: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text("它还不了解你的取舍")
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-                .tracking(-0.35)
+                .font(.system(size: 24, weight: .semibold))
+                .tracking(-0.45)
             Text("在清理列表里对某类项目点“以后优先清理”或“以后优先保留”，这里就会攒出一条习惯。你启用后，下次扫描时这类文件自动排前或排后——只改顺序，不会替你勾选，更不会删文件。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -106,7 +106,8 @@ struct EvolutionView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("先处理待确认的习惯")
-                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                    .font(.system(size: 22, weight: .semibold))
+                    .tracking(-0.4)
                 Text("你可以启用、先试 7 天、暂停或撤销。所有习惯只改变下次清理列表的排序，不会替你勾选或删除文件。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -149,7 +150,8 @@ struct EvolutionView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.string(title)).font(.caption).foregroundStyle(.secondary)
             Text(value)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
                 .monospacedMetric()
             Text(CNL10n.string(detail))
                 .font(.caption2)

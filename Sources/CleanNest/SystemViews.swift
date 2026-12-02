@@ -49,24 +49,30 @@ struct SystemStatusView: View {
                     title: "系统状态",
                     subtitle: "实时用量、占用进程与异常记录。"
                 ) {
-                    Button {
+                    CNCeramicActionButton(
+                        title: "刷新",
+                        symbol: "arrow.clockwise",
+                        disabled: store.isWorking
+                    ) {
                         pinnedProcessGroupOrder = []
                         pinnedProcessOrderByGroup = [:]
                         Task { await store.refreshSystemStatus() }
-                    } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(store.isWorking)
                 }
 
-                Picker("系统状态分栏", selection: $selectedSection) {
-                    ForEach(["实时监测", "内存进程", "趋势与告警", "设备信息"], id: \.self) { title in
-                        Text(CNL10n.string(title)).tag(title)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
+                CNSegmentedFilterBar(
+                    items: ["实时监测", "内存进程", "趋势与告警", "设备信息"].map { title in
+                        CNSegmentedFilterItem(
+                            id: title,
+                            title: CNL10n.string(title),
+                            badgeCount: title == "趋势与告警" && store.systemAlertEvents.contains(where: \.isActive)
+                                ? store.systemAlertEvents.filter(\.isActive).count
+                                : nil,
+                            isAlert: title == "趋势与告警" && store.systemAlertEvents.contains(where: \.isActive)
+                        )
+                    },
+                    selection: $selectedSection
+                )
 
                 if selectedSection != "趋势与告警", store.systemAlertEvents.contains(where: \.isActive) {
                     InlineBanner(title: "有持续异常", detail: "查看原因、峰值和持续时间。", kind: .warning,
@@ -320,7 +326,7 @@ struct SystemStatusView: View {
                     metric,
                     temperatureUnit: store.menuBarConfiguration.temperatureUnit
                 ),
-                font: .system(size: 17, weight: .semibold, design: .rounded)
+                font: .system(size: 16, weight: .semibold)
             )
             .foregroundStyle(healthLevel.highlightColor ?? Color.primary)
             Text(realtimeMetricSubtitle(for: metric, sample: sample))
@@ -634,6 +640,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 164)
             Picker("时间范围", selection: Binding(
                 get: { store.metricHistoryRange },
@@ -651,6 +658,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 260)
         }
     }
@@ -1055,6 +1063,7 @@ struct SystemStatusView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
+            .tint(nil)
             .frame(width: 152)
 
             if let count = snapshot?.processCount {
@@ -1305,7 +1314,8 @@ struct SystemStatusView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(bytes.map(CleanNestFormatting.memoryBytes) ?? "—")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold))
+                .tracking(-0.2)
                 .monospacedMetric()
             Text(CNL10n.string(detail ?? (bytes == nil ? "未能读取" : "当前采样")))
                 .font(.caption2)
@@ -1385,7 +1395,8 @@ struct SystemStatusView: View {
                     CNIconTile(symbol: "desktopcomputer", tint: CNTheme.accent, size: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(hardware.chipModel)
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .font(.system(size: 19, weight: .semibold))
+                            .tracking(-0.35)
                         Text("\(snapshot.host) · \(hardware.hardwareModel) · \(hardware.osVersion)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1499,7 +1510,8 @@ private struct ResourceCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(tint)
                     Text(CleanNestFormatting.percent(value))
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .font(.system(size: 25, weight: .semibold))
+                        .tracking(-0.45)
                         .monospacedMetric()
                     Text(CNL10n.string(detail))
                         .font(.caption)
@@ -1561,7 +1573,8 @@ private struct BatteryDiagnosticCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(tint)
                     Text(level.map { CleanNestFormatting.percent($0) } ?? "—")
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .font(.system(size: 25, weight: .semibold))
+                        .tracking(-0.45)
                         .monospacedMetric()
                     Text(title)
                         .font(.caption.weight(.medium))
@@ -1702,7 +1715,8 @@ struct MaintenanceView: View {
     private var scopeText: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("这不是加速器")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
             Text("只重建预览缓存，或重启出现异常的 macOS 界面服务。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

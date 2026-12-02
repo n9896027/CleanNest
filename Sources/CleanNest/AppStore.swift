@@ -334,6 +334,7 @@ final class AppStore: ObservableObject {
     @Published var lastTechnicalDetail = ""
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
+    @Published var appearancePreference: AppAppearancePreference = .light
     @Published var appUpdateState: AppUpdateState = .idle
     @Published var appUpdateDownloadState: AppUpdateDownloadState = .idle
     @Published var automaticallyChecksForUpdates = true
@@ -499,6 +500,10 @@ final class AppStore: ObservableObject {
         agentRuleCatalogDiagnostic = "正在使用随 App 发布并经过测试的内置规则。"
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")
+        }
+        if let savedAppearance = settings.string(forKey: "appearancePreference"),
+           let parsedAppearance = AppAppearancePreference(rawValue: savedAppearance) {
+            appearancePreference = parsedAppearance
         }
         if !demoMode {
             let savedPaths = settings.stringArray(forKey: "optedInWorkspaceRoots") ?? []
