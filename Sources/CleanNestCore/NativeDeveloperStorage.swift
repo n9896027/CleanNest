@@ -139,6 +139,9 @@ public struct SimulatorRuntimeRecord: Identifiable, Codable, Equatable, Sendable
         self.kind = kind
         self.lastUsedAt = lastUsedAt
     }
+
+    public var identifier: String { runtimeIdentifier }
+    public var name: String { version.isEmpty ? platformName : "\(platformName) \(version)" }
 }
 
 public struct SimulatorRuntimeAudit: Equatable, Sendable {

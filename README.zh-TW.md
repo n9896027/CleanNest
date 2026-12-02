@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [下載正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [下載正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 驗證記錄](docs/VERIFICATION-0.14.0.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
 
@@ -37,14 +37,14 @@
 
 CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執行 Claude Code、Codex、Cursor、多分支 Git Worktree、oMLX / Ollama 本機模型與開發工具鏈的 Mac 打造：看清誰在佔用空間、哪個孤兒 MCP 仍在消耗記憶體、連接埠綁在哪個 Worktree、統一記憶體還能載入多大模型、電池與 NVMe 健康是否退化，以及哪些項目能安全移入垃圾桶並逐項復原。
 
-## 0.13.2（Build 62）：冷冽鈦銀 · 深空黑鈦雙模光學升級與磁吸桌面 HUD
+## 0.14.0（Build 63）：容器虛擬磁碟稀疏對帳、Xcode 模擬器深層治理與 CLI/MCP 一鍵助手
 
-**0.13.2（Build 62）** 在 **0.13.0 AI 執行控制面** 基礎上完成全介面光學重構與桌面懸浮窗互動升級，495 項自動化測試、三語 3,621 鍵嚴格原始碼審計與內建自檢全部通過（詳見 [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md) 與 [0.13.0 驗證記錄](docs/VERIFICATION-0.13.0.md)）：
+**0.14.0（Build 63）** 在 **0.13.2 鈦銀/黑曜石雙模光學設計** 與 **0.13.0 AI 執行控制面** 基礎上，新增容器虛擬磁碟與 Xcode 模擬器深層治理、App 內受控 CLI/MCP 配置助手與官方 Homebrew Tap，**504 項自動化測試**、三語 **3,743 鍵**嚴格原始碼審計與內建自檢全部通過（詳見 [0.14.0 驗證記錄](docs/VERIFICATION-0.14.0.md) 與 [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md)）：
 
-- **雙模精密儀器視覺與全新光學圓環標誌**：移除舊版綠色葉片元素，預設採用「冷冽鈦銀 · 電光鈷藍」淺色（`#E5EBF3` 畫布、`#F9FBFF` 卡片、`#0F172A` 鈦黑主按鈕、`#2563EB` 電光鈷藍），深色模式採用「深空黑鈦 · 冰川青」（`#090C13` 基底、`#38BDF8` 冰川青），並換上多層折射光學圓環 `AppIcon` 與側欄徽標。
-- **macOS 原生 Liquid Glass 與游標刻度體系**：於 `macOS 26+` 啟用原生 `.glassEffect` 與 `.buttonStyle(.glass)`（次級按鈕去色偏校準），於 `macOS 14–15` 自動回退 `0kzh/glisse` 折射層；駕駛艙導入 **44 格 APFS 容量游標光柵尺**，本機模型頁升級 **`3B–120B` 縱向游標模型適配標尺**。
-- **桌面小工具自由拖曳與邊緣磁吸**：修復 `NSHostingView` 選單與互動玻璃攔截拖曳事件的問題。未鎖定時首次點擊即可直接拖曳，支援 **7pt 兄弟小工具邊緣磁吸對齊**（按住 `⌥ Option` 可暫時關閉磁吸）與跨多螢幕平滑移動。
-- **完整包含 0.13.0 核心執行控制面**：五大任務工作區、孤兒 MCP 程序溫和回收、零子程序 Darwin 連接埠與 Git Worktree 雷達、Apple Silicon 5 路統一記憶體沙箱、`IOKit` 電池與 NVMe S.M.A.R.T. 開發體檢、`< 8 KB` 事故黑盒子、唯讀 `cleannest` CLI 與 **13 工具唯讀 MCP 3.0**。
+- **容器虛擬磁碟 APFS 實體區塊對帳與受控回收**：新增「空間治理 → 容器與模擬器」，離線亦可核對 Docker Desktop、OrbStack、Colima 與 Lima 虛擬磁碟真實 APFS 區塊與稀疏體積差額；對 `Local Volumes` 與執行中容器實施 **100% 硬唯讀保護鎖**。
+- **Xcode CoreSimulator 深層治理**：統整本機模擬器裝置（區分 `Booted` 鎖定、`Available` 唯讀與 `Unavailable` 舊裝置）、系統級 Cryptex 執行環境與共享快取，確認閒置後將共享快取安全移入 macOS 垃圾桶。
+- **官方 Homebrew Tap 與受控 CLI/MCP 接入助手**：支援 `brew install --cask n9896027/tap/cleannest`，並於「設定 → 進階」提供免 `sudo` `~/.local/bin/cleannest` 軟連結與去識別化 Diff 預覽 + `0600` 原檔案備份的 Claude Desktop / Cursor / Claude Code / Codex 一鍵接入。
+- **7 指令唯讀 CLI 與 14 工具唯讀 MCP 3.0**：新增 `cleannest containers [--json]` 與 `cleannest.container_simulator_audit`。
 
 ## 六大核心能力
 
@@ -80,15 +80,21 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
       <sub>內嵌獨立簽章 XPC 掃描隔離、執行前二進位索引複核活躍檔案、完整 SHA-256 重複校驗；個人檔案絕不預選，所有清理移入 macOS 垃圾桶並寫入可單項復原的執行帳本。</sub>
     </td>
     <td width="50%">
-      <br><strong>6. 磁吸桌面 HUD · 唯讀 CLI · 13 工具 MCP 3.0</strong><br><br>
-      <sub>• <strong>雙軌小工具</strong>：自由拖曳、7pt 磁吸對齊、跨螢幕 Liquid Glass 桌面懸浮窗，搭配原生 <code>WidgetKit</code> 小工具。<br>• <strong>唯讀 CLI（<code>cleannest</code>）</strong>：支援 <code>status</code>、<code>ports</code>、<code>orphans</code>、<code>doctor</code>、<code>scan --dry-run --json</code>，零刪除路徑。<br>• <strong>唯讀 MCP 3.0（<code>CleanNestMCP</code>）</strong>：透過 stdio 暴露 13 個有界脫敏診斷工具，零網路監聽。</sub>
+      <img src="docs/images/readme/containers-simulators.png" alt="容器虛擬磁碟與 Xcode 模擬器深層治理">
+      <br><strong>6. 容器與模擬器治理 · 7 指令 CLI · 14 工具 MCP 3.0</strong><br>
+      <sub>對帳 Docker / OrbStack 虛擬磁碟真實 APFS 實體區塊與稀疏體積，資料卷 100% 唯讀鎖保護；內建 7 指令唯讀 <code>cleannest</code> CLI 與 14 工具唯讀 stdio <code>CleanNestMCP</code>。</sub>
     </td>
   </tr>
 </table>
 
 ## 下載與安裝
 
-1. 開啟 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 或官網 [cleannest.si](https://cleannest.si/)，下載 **`CleanNest-0.13.2-62.pkg`**（備用壓縮檔為 `CleanNest-0.13.2-62.zip`）。
+```bash
+# 方式一：官方 Homebrew Tap（自動就緒 cleannest 唯讀 CLI）
+brew install --cask n9896027/tap/cleannest
+```
+
+1. 或開啟 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 及官網 [cleannest.si](https://cleannest.si/)，下載 **`CleanNest-0.14.0-63.pkg`**（備用壓縮檔為 `CleanNest-0.14.0-63.zip`）。
 2. 依同頁 `SHA256SUMS` 核對雜湊值，開啟 PKG 於 macOS 安裝器確認安裝至 `/Applications/CleanNest.app`。
 3. 一般安裝、日常使用與 App 內更新校驗皆使用 macOS 內建 `pkgutil` 與 `spctl`，**不需要安裝 Xcode、Command Line Tools、Homebrew 或終端機工具**。
 
@@ -96,9 +102,10 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
 
 ```bash
 # 安裝後可直接呼叫內建唯讀診斷 CLI
-/Applications/CleanNest.app/Contents/Helpers/cleannest status
-/Applications/CleanNest.app/Contents/Helpers/cleannest ports --worktrees
-/Applications/CleanNest.app/Contents/Helpers/cleannest doctor
+cleannest status
+cleannest ports --worktrees-only
+cleannest containers --json
+cleannest doctor
 ```
 
 ## 安全與隱私邊界
@@ -115,9 +122,10 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
 
 | 文件 | 內容 |
 | --- | --- |
+| [0.14.0 驗證記錄](docs/VERIFICATION-0.14.0.md) | 容器虛擬磁碟對帳、Xcode 模擬器治理、CLI/MCP 助手與 504 項測試證據 |
 | [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md) | 鈦銀/黑曜石雙模視覺、Liquid Glass、44 格游標尺、自由拖曳磁吸 HUD 與 495 項測試證據 |
 | [0.13.0 驗證記錄](docs/VERIFICATION-0.13.0.md) | 五大工作區、孤兒程序樹、Darwin 連接埠雷達、5 路記憶體沙箱、IOKit 體檢、CLI 與 MCP 3.0 |
-| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、13 個唯讀診斷工具與信任邊界 |
+| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、14 個唯讀診斷工具與信任邊界 |
 | [架構說明](docs/ARCHITECTURE.md) | 模組邊界、XPC 隔離、資料流與失敗關閉控制 |
 | [權限說明](docs/PERMISSIONS.md) | 完全磁碟存取、資料夾授權與 Developer ID 簽章身分影響 |
 | [更新記錄](CHANGELOG.md) | 歷次發佈版本與架構變更記錄 |
@@ -130,4 +138,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前正式版本為 **0.13.2（Build 62）**，原始碼採用 [MIT License](LICENSE)。English、简体中文與繁體中文共 3,621 鍵 String Catalog 與嚴格原始碼審計已全部通過；自動化測試與 Apple Silicon 公證建置不等同於實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於驗證記錄中據實揭露。
+目前正式版本為 **0.14.0（Build 63）**，原始碼採用 [MIT License](LICENSE)。English、简体中文與繁體中文共 3,743 鍵 String Catalog 與嚴格原始碼審計已全部通過；自動化測試與 Apple Silicon 公證建置不等同於實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於驗證記錄中據實揭露。

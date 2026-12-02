@@ -578,4 +578,158 @@ extension AppStore {
     func dismissPhase() {
         if !phase.isBusy { phase = .idle }
     }
+
+    var bundledCLIExecutablePath: String {
+        if demoMode {
+            return "/Applications/CleanNest.app/Contents/Helpers/cleannest"
+        }
+        return Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/cleannest", isDirectory: false)
+            .path
+    }
+
+    var bundledMCPExecutablePath: String {
+        if demoMode {
+            return "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP"
+        }
+        return Bundle.main.bundleURL
+            .appendingPathComponent("Contents/MacOS/CleanNestMCP", isDirectory: false)
+            .path
+    }
+
+    func refreshCLIMCPIntegrationStatus() {
+        if demoMode {
+            cliSymlinkState = .linkedToCurrentApp(
+                symlinkPath: "/Users/demo/.local/bin/cleannest",
+                targetPath: "/Applications/CleanNest.app/Contents/Helpers/cleannest",
+                inPATH: true
+            )
+            mcpClientStatuses = [
+                MCPClientStatusSummary(
+                    client: .claudeDesktop,
+                    configPath: ManagedMCPClientKind.claudeDesktop.relativeConfigDisplayPath,
+                    state: .registeredCurrent(
+                        commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
+                        siblingServerCount: 2
+                    )
+                ),
+                MCPClientStatusSummary(
+                    client: .cursor,
+                    configPath: ManagedMCPClientKind.cursor.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
+                ),
+                MCPClientStatusSummary(
+                    client: .claudeCode,
+                    configPath: ManagedMCPClientKind.claudeCode.relativeConfigDisplayPath,
+                    state: .registeredCurrent(
+                        commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
+                        siblingServerCount: 3
+                    )
+                ),
+                MCPClientStatusSummary(
+                    client: .codex,
+                    configPath: ManagedMCPClientKind.codex.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
+                )
+            ]
+            return
+        }
+        let inspector = CLIMCPIntegrationInspector()
+        cliSymlinkState = inspector.inspectCLISymlink(bundledCLIPath: bundledCLIExecutablePath)
+        mcpClientStatuses = inspector.inspectAllMCPClients(bundledMCPPath: bundledMCPExecutablePath)
+    }
+
+    func installCLISymlink() {
+        guard !demoMode else {
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = CNL10n.string("演示模式不会修改本机 ~/.local/bin 目录。")
+            return
+        }
+        do {
+            let outcome = try CLIMCPIntegrationMutator().installCLISymlink(bundledCLIPath: bundledCLIExecutablePath)
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = CNL10n.string(outcome.summary)
+            refreshCLIMCPIntegrationStatus()
+        } catch {
+            cliMCPIntegrationIsWarning = true
+            cliMCPIntegrationMessage = error.localizedDescription
+            refreshCLIMCPIntegrationStatus()
+        }
+    }
+
+    func removeCLISymlink() {
+        guard !demoMode else {
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = CNL10n.string("演示模式不会修改本机 ~/.local/bin 目录。")
+            return
+        }
+        do {
+            let outcome = try CLIMCPIntegrationMutator().removeCLISymlink(bundledCLIPath: bundledCLIExecutablePath)
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = CNL10n.string(outcome.summary)
+            refreshCLIMCPIntegrationStatus()
+        } catch {
+            cliMCPIntegrationIsWarning = true
+            cliMCPIntegrationMessage = error.localizedDescription
+            refreshCLIMCPIntegrationStatus()
+        }
+    }
+
+    func requestMCPConfigPreview(client: ManagedMCPClientKind, action: MCPConfigChangeAction) {
+        if demoMode {
+            let demoPath = "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP"
+            let samplePreview = """
+            // Target: \(client.relativeConfigDisplayPath) (demo preview)
+            // Existing sibling servers preserved: 1 (redacted)
+            + "cleannest": {
+            +   "command": "\(demoPath)"
+            + }
+            """
+            pendingMCPConfigPreview = MCPConfigChangePreview(
+                client: client,
+                action: action,
+                configURL: URL(fileURLWithPath: "/Users/demo/mcp-demo.json"),
+                configDisplayPath: client.relativeConfigDisplayPath,
+                targetExecutablePath: demoPath,
+                existingFilePresent: true,
+                expectedModificationDate: nil,
+                expectedFileSize: nil,
+                siblingServerNames: ["github"],
+                redactedPreviewText: samplePreview
+            )
+            return
+        }
+        do {
+            pendingMCPConfigPreview = try CLIMCPIntegrationInspector().buildMCPChangePreview(
+                client: client,
+                action: action,
+                bundledMCPPath: bundledMCPExecutablePath
+            )
+            cliMCPIntegrationMessage = nil
+            cliMCPIntegrationIsWarning = false
+        } catch {
+            cliMCPIntegrationIsWarning = true
+            cliMCPIntegrationMessage = error.localizedDescription
+        }
+    }
+
+    func confirmPendingMCPConfigPreview() {
+        guard let preview = pendingMCPConfigPreview else { return }
+        pendingMCPConfigPreview = nil
+        guard !demoMode else {
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = CNL10n.string("演示模式：已完成预览演练，未修改真实客户端配置。")
+            return
+        }
+        do {
+            let outcome = try CLIMCPIntegrationMutator().applyMCPChange(preview)
+            cliMCPIntegrationIsWarning = false
+            cliMCPIntegrationMessage = outcome.summary
+            refreshCLIMCPIntegrationStatus()
+        } catch {
+            cliMCPIntegrationIsWarning = true
+            cliMCPIntegrationMessage = error.localizedDescription
+            refreshCLIMCPIntegrationStatus()
+        }
+    }
 }

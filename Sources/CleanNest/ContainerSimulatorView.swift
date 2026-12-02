@@ -1,0 +1,512 @@
+import AppKit
+import SwiftUI
+import CleanNestCore
+
+struct ContainerSimulatorView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showSystemRuntimes = false
+
+    private var snapshot: ContainerSimulatorSnapshot? {
+        store.containerSimulatorSnapshot
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                PageHeader(
+                    title: "容器与模拟器",
+                    subtitle: "容器虚拟磁盘 APFS 物理块与稀疏逻辑体积对账，以及 Docker / OrbStack 与 Xcode CoreSimulator 受控治理。",
+                    eyebrow: "空间治理 · 容器与模拟器"
+                ) {
+                    HStack(spacing: 8) {
+                        if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        CNCeramicActionButton(
+                            title: "重新审计",
+                            symbol: "arrow.clockwise",
+                            disabled: store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil
+                        ) {
+                            Task { await store.refreshContainerSimulatorGovernance() }
+                        }
+                    }
+                }
+
+                if let message = store.containerSimulatorMessage {
+                    InlineBanner(
+                        title: store.containerSimulatorMessageIsWarning ? "操作已拦截或未完成" : "治理执行结果",
+                        detail: message,
+                        kind: store.containerSimulatorMessageIsWarning ? .warning : .info
+                    )
+                }
+
+                if let snapshot {
+                    telemetrySummaryRow(snapshot)
+                    scopedGovernanceActionsCard(snapshot)
+                    virtualDisksAndDockerSection(snapshot)
+                    simulatorGovernanceSection(snapshot.simulator)
+                } else if store.containerSimulatorIsScanning {
+                    SurfaceCard(title: "正在审计容器虚拟磁盘与 Xcode 模拟器", symbol: "shippingbox") {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small)
+                            Text("正在对比 APFS 实际分配块、Docker 守护账本与 CoreSimulator 设备状态…")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } else {
+                    SurfaceCard(title: "尚未加载容器与模拟器账本", symbol: "shippingbox") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("点击右上角「重新审计」，只读扫描 Docker Desktop / OrbStack / Colima / Lima 虚拟磁盘实际占用及 Xcode 模拟器设备账本。")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.secondary)
+                            CNCeramicActionButton(title: "立即开始只读审计", symbol: "magnifyingglass") {
+                                Task { await store.refreshContainerSimulatorGovernance() }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+            .padding(CNTheme.pagePadding)
+        }
+        .sheet(item: Binding(
+            get: { store.containerSimulatorPendingAction },
+            set: { store.containerSimulatorPendingAction = $0 }
+        )) { action in
+            ContainerActionConfirmationSheet(
+                action: action,
+                estimatedBytes: snapshot?.estimatedBytes(for: action) ?? 0,
+                onCancel: { store.cancelContainerSimulatorAction() },
+                onConfirm: {
+                    Task { await store.confirmContainerSimulatorAction(action) }
+                }
+            )
+        }
+    }
+
+    private func telemetrySummaryRow(_ snapshot: ContainerSimulatorSnapshot) -> some View {
+        let sparseDelta = max(0, snapshot.totalVirtualDiskLogicalBytes - snapshot.totalVirtualDiskAllocatedBytes)
+        return LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+            spacing: 12
+        ) {
+            SurfaceCard(title: "虚拟磁盘真实物理占用", symbol: "externaldrive.badge.timemachine", prominence: .prominent, tint: CNTheme.accent) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CleanNestFormatting.bytes(snapshot.totalVirtualDiskAllocatedBytes))
+                        .font(.system(size: 23, weight: .semibold))
+                        .tracking(-0.45)
+                        .monospacedMetric()
+                    Text(CNL10n.format(
+                        "表观稀疏逻辑体积 %@（虚高差额 %@ 不占物理块）",
+                        CleanNestFormatting.bytes(snapshot.totalVirtualDiskLogicalBytes),
+                        CleanNestFormatting.bytes(sparseDelta)
+                    ))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
+            }
+
+            SurfaceCard(title: "安全可回收预估", symbol: "sparkles", prominence: .quiet, tint: CNTheme.cyan) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CleanNestFormatting.bytes(snapshot.totalSafeReclaimableBytes))
+                        .font(.system(size: 23, weight: .semibold))
+                        .tracking(-0.45)
+                        .monospacedMetric()
+                        .foregroundStyle(snapshot.totalSafeReclaimableBytes > 0 ? CNTheme.accent : .primary)
+                    Text("仅计入 BuildKit 悬空缓存、<none> 悬空镜像层、旧版不可用模拟器与未锁定的共享缓存。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            SurfaceCard(title: "硬保护锁状态", symbol: "lock.shield", prominence: .quiet, tint: CNTheme.success) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        StatusPill(
+                            text: "Volumes 100% 只读",
+                            symbol: "lock.fill",
+                            style: .success
+                        )
+                        StatusPill(
+                            text: snapshot.simulator.bootedDeviceCount > 0
+                                ? CNL10n.format("%d 台模拟器运行中", snapshot.simulator.bootedDeviceCount)
+                                : "0 台模拟器运行中",
+                            symbol: snapshot.simulator.bootedDeviceCount > 0 ? "iphone.radiowaves.left.and.right" : "checkmark.circle",
+                            style: snapshot.simulator.bootedDeviceCount > 0 ? .warning : .neutral
+                        )
+                    }
+                    Text(CNL10n.format(
+                        "运行中容器 %d 个 · 已命名基础镜像与可用模拟器沙盒全部只读保护。",
+                        snapshot.dockerDaemon.runningContainerCount
+                    ))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
+            }
+        }
+    }
+
+    private func scopedGovernanceActionsCard(_ snapshot: ContainerSimulatorSnapshot) -> some View {
+        SurfaceCard(
+            title: "受控安全治理动作（执行前后重测 APFS 空间）",
+            symbol: "slider.horizontal.below.square.and.square.filled",
+            tint: CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(ContainerSimulatorActionKind.allCases.enumerated()), id: \.element.id) { idx, action in
+                    if idx > 0 {
+                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                    }
+                    actionRow(action, snapshot: snapshot)
+                }
+            }
+        }
+    }
+
+    private func actionRow(_ action: ContainerSimulatorActionKind, snapshot: ContainerSimulatorSnapshot) -> some View {
+        let eligible = snapshot.isActionEligible(action)
+        let bytes = snapshot.estimatedBytes(for: action)
+        let isRunningThis = store.containerSimulatorRunningAction == action
+
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(CNL10n.string(action.title))
+                        .font(.system(size: 13, weight: .semibold))
+                    CNTelemetryTag(text: action.commandPreview)
+                }
+                Text(CNL10n.string(action.safetyBoundaryNote))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 10)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(eligible ? CleanNestFormatting.bytes(bytes) : CNL10n.string("无需处理"))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(eligible ? .primary : .secondary)
+
+                Button {
+                    store.requestContainerSimulatorAction(action)
+                } label: {
+                    HStack(spacing: 5) {
+                        if isRunningThis {
+                            ProgressView().controlSize(.mini)
+                        }
+                        Text(CNL10n.string(eligible ? "预览并执行…" : "当前不可用"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                }
+                .controlSize(.small)
+                .disabled(!eligible || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsScanning)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func virtualDisksAndDockerSection(_ snapshot: ContainerSimulatorSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ContentSectionHeader(
+                "容器虚拟磁盘与守护进程账本",
+                detail: "离线亦可直接核验 APFS 真实物理块分配与稀疏文件表观体积",
+                symbol: "cylinder.split.1x2"
+            )
+
+            SurfaceCard(title: "虚拟磁盘物理块对账（APFS Allocated vs Sparse Logical）", symbol: "internaldrive") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(snapshot.virtualDisks.enumerated()), id: \.element.id) { idx, disk in
+                        if idx > 0 {
+                            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                        }
+                        virtualDiskRow(disk)
+                    }
+                }
+            }
+
+            SurfaceCard(title: "Docker / OrbStack 守护分类账本", symbol: "shippingbox.circle") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        StatusPill(
+                            text: dockerStatusTitle(snapshot.dockerDaemon.status),
+                            symbol: snapshot.dockerDaemon.status == .running ? "checkmark.circle" : "pause.circle",
+                            style: snapshot.dockerDaemon.status == .running ? .success : .neutral
+                        )
+                        if let exe = snapshot.dockerDaemon.executablePath {
+                            CNTelemetryTag(text: exe)
+                        }
+                        Spacer()
+                        if snapshot.dockerDaemon.status == .running {
+                            Text(CNL10n.format("悬空 <none> 镜像 %d 个（%@）", snapshot.dockerDaemon.danglingImageCount, CleanNestFormatting.bytes(snapshot.dockerDaemon.danglingImageBytes)))
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Text(snapshot.dockerDaemon.diagnostic)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+
+                    if !snapshot.dockerDaemon.categories.isEmpty {
+                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                        ForEach(snapshot.dockerDaemon.categories) { cat in
+                            HStack(spacing: 10) {
+                                Text(cat.kind)
+                                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                    .frame(width: 128, alignment: .leading)
+                                Text(CNL10n.format("总数 %d · 活跃 %d", cat.totalCount, cat.activeCount))
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(cat.sizeText)
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                Text(CNL10n.format("可回收 %@", cat.reclaimableText))
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 128, alignment: .trailing)
+                                StatusPill(
+                                    text: cat.isReadOnlyProtected ? "只读锁" : "受控预演",
+                                    symbol: cat.isReadOnlyProtected ? "lock.fill" : "checkmark.shield",
+                                    style: cat.isReadOnlyProtected ? .success : .neutral
+                                )
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func virtualDiskRow(_ disk: ContainerVirtualDiskFootprint) -> some View {
+        let ratio: Double = disk.logicalBytes > 0
+            ? min(1.0, max(0.02, Double(disk.allocatedBytes) / Double(disk.logicalBytes)))
+            : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(disk.engine.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                StatusPill(
+                    text: disk.exists ? "已检出" : "未安装",
+                    symbol: disk.exists ? "checkmark.circle" : "minus.circle",
+                    style: disk.exists ? .success : .neutral
+                )
+                Text(disk.path)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                if disk.exists {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(CNL10n.format("实际分配 %@", CleanNestFormatting.bytes(disk.allocatedBytes)))
+                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        Text(CNL10n.format("稀疏表观 %@", CleanNestFormatting.bytes(disk.logicalBytes)))
+                            .font(.system(size: 11).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    if !store.demoMode {
+                        Button {
+                            store.revealContainerOrSimulatorPath(disk.path)
+                        } label: {
+                            Image(systemName: "folder")
+                                .font(.system(size: 11.5))
+                        }
+                        .buttonStyle(.borderless)
+                        .help(CNL10n.string("在访达中定位"))
+                    }
+                }
+            }
+
+            if disk.exists && disk.logicalBytes > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(CNTheme.surfaceSubtle)
+                        Capsule()
+                            .fill(CNTheme.accent)
+                            .frame(width: max(6, geo.size.width * ratio))
+                    }
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func simulatorGovernanceSection(_ sim: SimulatorDeepAudit) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ContentSectionHeader(
+                "Xcode CoreSimulator 深层治理",
+                detail: "按设备运行态锁定保护，区分不可用旧设备、共享 dyld 缓存与系统级 Cryptex 运行时",
+                symbol: "iphone.gen3"
+            )
+
+            SurfaceCard(title: "模拟器设备与共享缓存账本", symbol: "ipad.and.iphone") {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack(spacing: 8) {
+                        StatusPill(
+                            text: CNL10n.format("设备 %d 台", sim.totalDeviceCount),
+                            symbol: "iphone",
+                            style: .neutral
+                        )
+                        StatusPill(
+                            text: CNL10n.format("不可用旧设备 %d 台（%@）", sim.unavailableDeviceCount, CleanNestFormatting.bytes(sim.unavailableBytes)),
+                            symbol: sim.unavailableDeviceCount > 0 ? "exclamationmark.triangle" : "checkmark.circle",
+                            style: sim.unavailableDeviceCount > 0 ? .warning : .success
+                        )
+                        StatusPill(
+                            text: CNL10n.format("共享缓存 %@", CleanNestFormatting.bytes(sim.coreSimulatorCacheBytes)),
+                            symbol: "internaldrive",
+                            style: .neutral
+                        )
+                        Spacer()
+                    }
+
+                    Text(sim.diagnostic)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+
+                    if !sim.topDevices.isEmpty {
+                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                        ForEach(sim.topDevices) { dev in
+                            HStack(spacing: 10) {
+                                Image(systemName: dev.isBooted ? "iphone.radiowaves.left.and.right" : "iphone")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(dev.isBooted ? CNTheme.accent : .secondary)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(dev.name)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                    Text(dev.runtimeDisplayName)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                StatusPill(
+                                    text: dev.isBooted ? "运行中 · 已锁定" : (dev.isAvailable ? "可用 · 只读" : "旧版不可用"),
+                                    symbol: dev.isBooted ? "lock.fill" : (dev.isAvailable ? "checkmark.shield" : "archivebox"),
+                                    style: dev.isBooted ? .success : (dev.isAvailable ? .neutral : .warning)
+                                )
+                                Text(CleanNestFormatting.bytes(dev.dataBytes))
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .frame(minWidth: 76, alignment: .trailing)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+
+                    if !sim.runtimes.isEmpty {
+                        Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+                        DisclosureGroup(
+                            isExpanded: $showSystemRuntimes,
+                            content: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("系统级模拟器运行时镜像由 macOS Cryptex 与 Xcode 统一签名管理，CleanNest 严守零提权边界，绝不直接删除系统目录；如需移除旧版镜像，请前往 Xcode → Settings → Components。")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 4)
+                                    ForEach(sim.runtimes, id: \.identifier) { rt in
+                                        HStack {
+                                            Text("\(rt.name) (\(rt.build))")
+                                                .font(.system(size: 12, weight: .medium))
+                                            Spacer()
+                                            CNTelemetryTag(text: rt.state)
+                                            Text(CleanNestFormatting.bytes(rt.sizeBytes))
+                                                .font(.system(size: 12, design: .monospaced))
+                                        }
+                                        .padding(.vertical, 2)
+                                    }
+                                }
+                            },
+                            label: {
+                                HStack {
+                                    Text(CNL10n.format("展开查看系统级模拟器运行时镜像（%d 个 · 共 %@，只读指引）", sim.runtimes.count, CleanNestFormatting.bytes(sim.runtimeTotalBytes)))
+                                        .font(.system(size: 12, weight: .medium))
+                                    Spacer()
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func dockerStatusTitle(_ status: DockerDaemonStatus) -> String {
+        switch status {
+        case .running: return "守护进程在线"
+        case .offline: return "守护进程未启动（离线模式）"
+        case .cliNotInstalled: return "未安装 Docker CLI"
+        case .unreadable: return "响应超时"
+        }
+    }
+}
+
+private struct ContainerActionConfirmationSheet: View {
+    let action: ContainerSimulatorActionKind
+    let estimatedBytes: Int64
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "shield.checkered")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(CNTheme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CNL10n.string("确认执行受控治理动作"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(CNL10n.string(action.title))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(CNL10n.string("将执行的命令 / 动作"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    CNTelemetryTag(text: action.commandPreview)
+                }
+                HStack {
+                    Text(CNL10n.string("预计可回收空间"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(CleanNestFormatting.bytes(estimatedBytes))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                }
+            }
+            .padding(12)
+            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Text(CNL10n.string(action.safetyBoundaryNote))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button(CNL10n.string("取消"), action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                CNCeramicActionButton(title: "确认执行", symbol: "play.fill", action: onConfirm)
+            }
+        }
+        .padding(22)
+        .frame(width: 460)
+        .background(CNTheme.stage)
+    }
+}

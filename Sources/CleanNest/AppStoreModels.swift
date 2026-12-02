@@ -41,7 +41,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         case .runtime:
             return [.runtimeProcesses, .portRadar, .models, .agentWorkspace]
         case .storage:
-            return [.cleanup, .analyze, .applications]
+            return [.cleanup, .containersAndSimulators, .analyze, .applications]
         case .health:
             return [.devDoctor, .status, .maintenance]
         case .ledger:
@@ -81,6 +81,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case runtimeProcesses = "孤儿与进程树"
     case portRadar = "端口与 Worktree"
     case cleanup = "清理空间"
+    case containersAndSimulators = "容器与模拟器"
     case applications = "应用卸载"
     case analyze = "磁盘浏览"
     case devDoctor = "新机与开发体检"
@@ -102,7 +103,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
             return .cockpit
         case .runtimeProcesses, .portRadar, .models, .agentWorkspace:
             return .runtime
-        case .cleanup, .analyze, .applications:
+        case .cleanup, .containersAndSimulators, .analyze, .applications:
             return .storage
         case .devDoctor, .status, .maintenance:
             return .health
@@ -119,6 +120,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .runtimeProcesses: return "point.3.connected.trianglepath.dotted"
         case .portRadar: return "dot.radiowaves.left.and.right"
         case .cleanup: return "sparkles"
+        case .containersAndSimulators: return "shippingbox"
         case .applications: return "app.dashed"
         case .analyze: return "chart.pie"
         case .devDoctor: return "stethoscope"
@@ -133,7 +135,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
-    static let spaceItems: [SidebarItem] = [.cleanup, .analyze, .applications]
+    static let spaceItems: [SidebarItem] = [.cleanup, .containersAndSimulators, .analyze, .applications]
     static let workshopItems: [SidebarItem] = [.runtimeProcesses, .portRadar, .models, .agentWorkspace, .devDoctor, .status, .maintenance, .evolution]
 
     var lifecycleSurface: CleanNestSurface {
@@ -142,6 +144,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .runtimeProcesses: return .runtimeProcesses
         case .portRadar: return .portRadar
         case .cleanup: return .cleanup
+        case .containersAndSimulators: return .containersAndSimulators
         case .applications: return .applications
         case .analyze: return .disk
         case .devDoctor: return .devDoctor

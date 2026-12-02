@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[公式サイト cleannest.si](https://cleannest.si/) · [最新リリース](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 検証記録](docs/VERIFICATION-0.13.2.md) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [最新リリース](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 検証記録](docs/VERIFICATION-0.14.0.md) · [セキュリティ](SECURITY.md)
 
 </div>
 
@@ -35,14 +35,12 @@
 
 <p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
-## 0.13.2（Build 62）の主な更新
+## 0.14.0（Build 63）の主な更新
 
-**0.13.2（Build 62）** は **0.13.0 AI 実行制御プレーン** を基盤に、デュアルモードの光学デザイン刷新と自由移動・磁気スナップ対応デスクトップ HUD を統合しました。**495 件の自動テスト**、3 言語 3,621 キーの厳格監査、組み込み自己検査すべてに合格しています（[0.13.2 検証記録](docs/VERIFICATION-0.13.2.md) / [0.13.0 検証記録](docs/VERIFICATION-0.13.0.md)）。
+**0.14.0（Build 63）** は **0.13.2 の光学デュアルモード UI** と **0.13.0 AI 実行制御プレーン** を基盤に、コンテナ仮想ディスク＆ Xcode シミュレータ深層ガバナンス、アプリ内 CLI/MCP 接続アシスタント、公式 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）を追加しました。**504 件の自動テスト**、3 言語 3,743 キーの厳格監査、組み込み自己検査すべてに合格しています（[0.14.0 検証記録](docs/VERIFICATION-0.14.0.md) / [0.13.2 検証記録](docs/VERIFICATION-0.13.2.md)）。
 
-- **チタニウム・ライト ＆ オブシディアン・ダーク**：従来の緑色アクセントを廃止し、クールチタニウムシルバー＋エレクトリックコバルト（既定ライト）とスペースブラック＋グレイシャルシアン（ダーク）へ刷新。多層光学リングの新しい `AppIcon` とサイドバーエンブレムを採用しました。
-- **macOS ネイティブ Liquid Glass とバーニア目盛り**：`macOS 26+` ではネイティブ `.glassEffect`、`macOS 14–15` では `0kzh/glisse` 屈折ガラスを使用。44 目盛り APFS 容量ゲージと、ローカルモデルの `3B–120B` 縦型バーニア適合スケールを搭載しています。
-- **自由ドラッグ＆磁気スナップ対応デスクトップ HUD**：アンロック時は初回クリックから即座にドラッグでき、他のウィジェット端へ **7pt で磁気スナップ**（`⌥ Option` キー押下で一時解除）、マルチディスプレイ間もシームレスに移動可能です。
-- **0.13.0 実行制御プレーンを完全搭載**：孤児 MCP プロセスツリーの安全な `SIGTERM` 回収、サブプロセス不要の Darwin ソケットポート＆ Git Worktree レーダー、Apple Silicon 5 区分統合メモリサンドボックス、`IOKit` バッテリー／NVMe S.M.A.R.T. 開発診断、`< 8 KB` フライトレコーダー、読み取り専用 `cleannest` CLI、**13 ツールの読み取り専用 MCP 3.0**。
+- **コンテナ仮想ディスク APFS 照合＆ Xcode シミュレータ整理**：Docker Desktop / OrbStack / Colima / Lima の APFS 実物理ブロックとスパース論理サイズを照合し、`Local Volumes` を 100% 読み取り専用ロックしたまま BuildKit キャッシュや `<none>` レイヤー、未使用シミュレータ、共有 `dyld` キャッシュ（ゴミ箱優先）を安全に整理します。
+- **公式 Homebrew Tap ＆ 7 コマンド CLI ＆ 14 ツール MCP 3.0**：`cleannest containers [--json]` と `cleannest.container_simulator_audit` を追加し、設定画面から差分プレビュー＆ `0600` 自動バックアップ付きで Claude Desktop / Cursor / Claude Code / Codex に登録できます。
 
 ## 6 つのコア機能
 
@@ -78,15 +76,20 @@
       <sub>独立署名 XPC スキャナ、実行前の稼働中ファイル照合、完全 SHA-256 重複確認を実行。すべての整理は macOS のゴミ箱を経由し、項目単位で復元できます。</sub>
     </td>
     <td width="50%">
-      <br><strong>6. 磁気スナップ HUD · 読み取り専用 CLI · 13 ツール MCP 3.0</strong><br><br>
-      <sub>• <strong>デスクトップ HUD ＆ WidgetKit</strong>：自由配置・磁気スナップ対応。<br>• <strong><code>cleannest</code> CLI</strong>：<code>status</code> / <code>ports</code> / <code>orphans</code> / <code>doctor</code> / <code>scan --dry-run --json</code>（削除権限なし）。<br>• <strong><code>CleanNestMCP</code></strong>：13 個の読み取り専用 stdio 診断ツールを提供。</sub>
+      <img src="docs/images/readme/containers-simulators.png" alt="コンテナ仮想ディスクと Xcode シミュレータ管理">
+      <br><strong>6. コンテナ＆シミュレータ · 7 コマンド CLI · 14 ツール MCP 3.0</strong><br>
+      <sub>Docker / OrbStack 仮想ディスク実ブロック照合とゴミ箱優先シミュレータ整理。7 コマンド読み取り専用 <code>cleannest</code> CLI と 14 ツール <code>CleanNestMCP</code> を内蔵。</sub>
     </td>
   </tr>
 </table>
 
 ## ダウンロードとインストール
 
-1. [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) または [cleannest.si](https://cleannest.si/) から **`CleanNest-0.13.2-62.pkg`**（または `CleanNest-0.13.2-62.zip`）をダウンロードします。
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+1. または [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) や [cleannest.si](https://cleannest.si/) から **`CleanNest-0.14.0-63.pkg`**（または `CleanNest-0.14.0-63.zip`）をダウンロードします。
 2. `SHA256SUMS` でチェックサムを確認し、macOS インストーラで `/Applications/CleanNest.app` へインストールします。
 3. 通常の利用やアップデート確認は macOS 標準の `pkgutil` / `spctl` のみを使用し、**Xcode・Command Line Tools・Homebrew は不要**です（対応 OS：macOS 14 Sonoma 以降、Universal 2）。
 

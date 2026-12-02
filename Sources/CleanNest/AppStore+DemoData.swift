@@ -1451,5 +1451,182 @@ extension AppStore {
         runtimeGuardSummary.record(processTopology: agentProcessTopology)
         hasLoadedWidgetSnapshot = true
         widgetSnapshotDiagnostic = "演示模式：展示合成脱敏小组件快照。"
+
+        cliSymlinkState = .linkedToCurrentApp(
+            symlinkPath: "~/.local/bin/cleannest",
+            targetPath: "/Applications/CleanNest.app/Contents/Helpers/cleannest",
+            inPATH: true
+        )
+        mcpClientStatuses = ManagedMCPClientKind.allCases.map { client in
+            MCPClientStatusSummary(
+                client: client,
+                configPath: client.relativeConfigDisplayPath,
+                state: client == .claudeDesktop || client == .codex
+                    ? .registeredCurrent(
+                        commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
+                        siblingServerCount: 2
+                    )
+                    : .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
+            )
+        }
+
+        containerSimulatorSnapshot = ContainerSimulatorSnapshot(
+            capturedAt: now,
+            virtualDisks: [
+                ContainerVirtualDiskFootprint(
+                    engine: .orbStack,
+                    path: "~/.orbstack/data",
+                    exists: true,
+                    allocatedBytes: 14_820_000_000,
+                    logicalBytes: 64_000_000_000,
+                    fileCount: 42
+                ),
+                ContainerVirtualDiskFootprint(
+                    engine: .dockerDesktop,
+                    path: "~/Library/Containers/com.docker.docker/Data/vms",
+                    exists: true,
+                    allocatedBytes: 9_640_000_000,
+                    logicalBytes: 68_719_476_736,
+                    fileCount: 18
+                ),
+                ContainerVirtualDiskFootprint(
+                    engine: .colima,
+                    path: "~/.colima",
+                    exists: false,
+                    allocatedBytes: 0,
+                    logicalBytes: 0,
+                    fileCount: 0
+                ),
+                ContainerVirtualDiskFootprint(
+                    engine: .lima,
+                    path: "~/.lima",
+                    exists: false,
+                    allocatedBytes: 0,
+                    logicalBytes: 0,
+                    fileCount: 0
+                )
+            ],
+            dockerDaemon: DockerDaemonAudit(
+                status: .running,
+                executablePath: "/Applications/OrbStack.app/Contents/MacOS/xbin/docker",
+                categories: [
+                    DockerStorageCategory(
+                        kind: "Images",
+                        totalCount: 14,
+                        activeCount: 4,
+                        sizeText: "11.8GB",
+                        reclaimableText: "1.94GB (16%)",
+                        estimatedReclaimableBytes: 1_940_000_000,
+                        isReadOnlyProtected: false
+                    ),
+                    DockerStorageCategory(
+                        kind: "Containers",
+                        totalCount: 6,
+                        activeCount: 3,
+                        sizeText: "412MB",
+                        reclaimableText: "84MB (20%)",
+                        estimatedReclaimableBytes: 84_000_000,
+                        isReadOnlyProtected: true
+                    ),
+                    DockerStorageCategory(
+                        kind: "Local Volumes",
+                        totalCount: 9,
+                        activeCount: 5,
+                        sizeText: "6.42GB",
+                        reclaimableText: "0B (0%)",
+                        estimatedReclaimableBytes: 0,
+                        isReadOnlyProtected: true
+                    ),
+                    DockerStorageCategory(
+                        kind: "Build Cache",
+                        totalCount: 48,
+                        activeCount: 0,
+                        sizeText: "3.68GB",
+                        reclaimableText: "3.68GB",
+                        estimatedReclaimableBytes: 3_680_000_000,
+                        isReadOnlyProtected: false
+                    )
+                ],
+                danglingImageCount: 5,
+                danglingImageBytes: 1_940_000_000,
+                buildCacheReclaimableBytes: 3_680_000_000,
+                runningContainerCount: 3,
+                diagnostic: "已连接容器守护进程；数据卷（Volumes）与运行中容器全程硬编码只读保护。"
+            ),
+            simulator: SimulatorDeepAudit(
+                simctlExecutablePath: "/Applications/Xcode.app/Contents/Developer/usr/bin/simctl",
+                totalDeviceCount: 11,
+                bootedDeviceCount: 0,
+                unavailableDeviceCount: 3,
+                unavailableShutdownCount: 3,
+                unavailableBytes: 4_860_000_000,
+                availableDevicesBytes: 8_120_000_000,
+                coreSimulatorCachePath: "~/Library/Developer/CoreSimulator/Caches",
+                coreSimulatorCacheBytes: 2_740_000_000,
+                topDevices: [
+                    SimulatorDeviceRecord(
+                        id: "D170A81E-1001",
+                        name: "iPhone 16 Pro",
+                        runtimeDisplayName: "iOS 18 2",
+                        state: "Shutdown",
+                        isAvailable: true,
+                        dataBytes: 3_420_000_000,
+                        dataPath: "~/Library/Developer/CoreSimulator/Devices/D170A81E"
+                    ),
+                    SimulatorDeviceRecord(
+                        id: "98B4C201-1002",
+                        name: "iPhone 14 Pro",
+                        runtimeDisplayName: "iOS 16 4",
+                        state: "Shutdown",
+                        isAvailable: false,
+                        dataBytes: 2_580_000_000,
+                        dataPath: "~/Library/Developer/CoreSimulator/Devices/98B4C201"
+                    ),
+                    SimulatorDeviceRecord(
+                        id: "74E1F902-1003",
+                        name: "iPad Pro (11-inch)",
+                        runtimeDisplayName: "iOS 17 2",
+                        state: "Shutdown",
+                        isAvailable: false,
+                        dataBytes: 2_280_000_000,
+                        dataPath: "~/Library/Developer/CoreSimulator/Devices/74E1F902"
+                    ),
+                    SimulatorDeviceRecord(
+                        id: "52C9A440-1004",
+                        name: "iPhone 16",
+                        runtimeDisplayName: "iOS 18 2",
+                        state: "Shutdown",
+                        isAvailable: true,
+                        dataBytes: 1_960_000_000,
+                        dataPath: "~/Library/Developer/CoreSimulator/Devices/52C9A440"
+                    )
+                ],
+                runtimes: [
+                    SimulatorRuntimeRecord(
+                        id: "com.apple.CoreSimulator.SimRuntime.iOS-18-2",
+                        runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-18-2",
+                        platformName: "iOS",
+                        version: "18.2",
+                        build: "22C150",
+                        sizeBytes: 8_420_000_000,
+                        state: "Ready",
+                        deletable: true
+                    ),
+                    SimulatorRuntimeRecord(
+                        id: "com.apple.CoreSimulator.SimRuntime.iOS-17-5",
+                        runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-17-5",
+                        platformName: "iOS",
+                        version: "17.5",
+                        build: "21F79",
+                        sizeBytes: 7_890_000_000,
+                        state: "Ready",
+                        deletable: true
+                    )
+                ],
+                runtimeTotalBytes: 16_310_000_000,
+                runtimeDeletableBytes: 16_310_000_000,
+                diagnostic: "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。"
+            )
+        )
     }
 }

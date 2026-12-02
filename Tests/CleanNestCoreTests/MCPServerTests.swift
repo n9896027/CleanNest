@@ -38,9 +38,10 @@ final class MCPServerTests: XCTestCase {
             "cleannest.agent_process_tree",
             "cleannest.listening_ports",
             "cleannest.memory_sandbox",
-            "cleannest.dev_doctor"
+            "cleannest.dev_doctor",
+            "cleannest.container_simulator_audit"
         ]
-        XCTAssertEqual(names.count, 13)
+        XCTAssertEqual(names.count, 14)
         XCTAssertEqual(names, expectedNames)
         XCTAssertFalse(names.contains {
             $0.contains("delete") || $0.contains("trash") || $0.contains("terminate") || $0.contains("write") || $0.contains("kill") || $0.contains("reap")
@@ -102,8 +103,8 @@ final class MCPServerTests: XCTestCase {
     }
 
     func testVersionMatchesDistributionPropertyLists() throws {
-        XCTAssertEqual(CleanNestVersion.current, "0.13.2")
-        XCTAssertEqual(CleanNestVersion.build, "62")
+        XCTAssertEqual(CleanNestVersion.current, "0.14.0")
+        XCTAssertEqual(CleanNestVersion.build, "63")
 
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -207,7 +208,7 @@ final class MCPServerTests: XCTestCase {
         // 1. server_status
         let statusContent = try await callTool(server, name: "cleannest.server_status")
         XCTAssertEqual(statusContent["read_only"], .bool(true))
-        XCTAssertEqual(statusContent["tool_count"], .number(13))
+        XCTAssertEqual(statusContent["tool_count"], .number(14))
         XCTAssertEqual(statusContent["version"], .string(CleanNestVersion.current))
 
         // 2. latest_snapshot
@@ -296,6 +297,13 @@ final class MCPServerTests: XCTestCase {
         XCTAssertFalse(doctorJSONText.contains(root.path), "dev_doctor MCP response must redact home directory paths")
         XCTAssertEqual(doctorContent["launch_agents"]?.objectValue?["orphaned_user_count"], .number(1))
         XCTAssertEqual(doctorContent["architecture_audit"]?.objectValue?["intel_only_app_count"], .number(1))
+
+        // 14. cleannest.container_simulator_audit (redacts home directory across virtual disks & simulator paths)
+        let containerContent = try await callTool(server, name: "cleannest.container_simulator_audit", arguments: #"{"limit":5}"#)
+        XCTAssertEqual(containerContent["read_only"], .bool(true))
+        let containerJSONText = String(data: try JSONEncoder().encode(JSONValue.object(containerContent)), encoding: .utf8) ?? ""
+        XCTAssertFalse(containerJSONText.contains(root.path), "container_simulator_audit must redact home directory")
+        XCTAssertEqual(containerContent["virtual_disks"]?.arrayValue?.count, ContainerEngineKind.allCases.count)
 
         for target in MCPClientSnippetTarget.allCases {
             let snippet = target.snippet(executablePath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP")
@@ -510,7 +518,48 @@ final class MCPServerTests: XCTestCase {
             agentProcessTreeProvider: { topologySnapshot },
             listeningPortsProvider: { portSnapshot },
             memorySandboxProvider: { sandboxSnapshot },
-            devDoctorProvider: { doctorReport }
+            devDoctorProvider: { doctorReport },
+            containerSimulatorProvider: {
+                ContainerSimulatorSnapshot(
+                    capturedAt: Date(),
+                    virtualDisks: ContainerEngineKind.allCases.map { engine in
+                        ContainerVirtualDiskFootprint(
+                            engine: engine,
+                            path: engine.defaultStorageURL(homeDirectory: root).path,
+                            exists: engine == .orbStack,
+                            allocatedBytes: engine == .orbStack ? 4_000_000_000 : 0,
+                            logicalBytes: engine == .orbStack ? 16_000_000_000 : 0,
+                            fileCount: engine == .orbStack ? 2 : 0
+                        )
+                    },
+                    dockerDaemon: DockerDaemonAudit(
+                        status: .running,
+                        executablePath: root.appendingPathComponent(".local/bin/docker").path,
+                        categories: [],
+                        danglingImageCount: 1,
+                        danglingImageBytes: 250_000_000,
+                        buildCacheReclaimableBytes: 500_000_000,
+                        runningContainerCount: 1,
+                        diagnostic: "Running in \(root.path)"
+                    ),
+                    simulator: SimulatorDeepAudit(
+                        simctlExecutablePath: "/usr/bin/xcrun",
+                        totalDeviceCount: 1,
+                        bootedDeviceCount: 0,
+                        unavailableDeviceCount: 1,
+                        unavailableShutdownCount: 1,
+                        unavailableBytes: 900_000_000,
+                        availableDevicesBytes: 0,
+                        coreSimulatorCachePath: root.appendingPathComponent("Library/Developer/CoreSimulator/Caches").path,
+                        coreSimulatorCacheBytes: 300_000_000,
+                        topDevices: [],
+                        runtimes: [],
+                        runtimeTotalBytes: 0,
+                        runtimeDeletableBytes: 0,
+                        diagnostic: "Checked \(root.path)"
+                    )
+                )
+            }
         )
     }
 

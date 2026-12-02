@@ -16,7 +16,7 @@ Unify orphan MCP process trees, listening ports and Git worktrees, Apple Silicon
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [Latest Release](https://github.com/n9896027/CleanNest/releases/latest) · [0.13.2 Verification](docs/VERIFICATION-0.13.2.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [Latest Release](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 Verification](docs/VERIFICATION-0.14.0.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
 
@@ -37,21 +37,21 @@ Unify orphan MCP process trees, listening ports and Git worktrees, Apple Silicon
 
 CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engineered for Macs running Claude Code, Codex, Cursor, parallel Git worktrees, local LLM servers (oMLX, MLX-LM, Ollama, LM Studio), and heavy developer toolchains — showing what is growing, which orphan MCP helper is leaking memory, which Git worktree owns a port, how large a quantized model fits into unified memory, whether battery/NVMe health is degrading, and what can be moved safely to the macOS Trash with per-item recovery.
 
-| Cockpit & Desktop HUD | AI Runtime Control | Unified Memory & Local LLMs | Evidence-Led Storage | Dev Doctor & Read-Only Automation |
+| Cockpit & Desktop HUD | AI Runtime Control | Unified Memory & Local LLMs | Containers, Simulators & Storage | Dev Doctor & Read-Only Automation |
 | --- | --- | --- | --- | --- |
-| 44-tick APFS vernier gauge, live telemetry, free-drag magnetic HUD | Orphan MCP process reaper, zero-subprocess port & worktree radar | 5-bucket unified memory sandbox, `3B–120B` vernier scale, weight dedup | Signed XPC scanner, active-file guard, SHA-256 dedup, Trash ledger | IOKit battery/NVMe S.M.A.R.T., `< 8 KB` flight recorder, CLI & 13-tool MCP |
+| 44-tick APFS vernier gauge, live telemetry, free-drag magnetic HUD | Orphan MCP process reaper, zero-subprocess port & worktree radar | 5-bucket unified memory sandbox, `3B–120B` vernier scale, weight dedup | Docker/OrbStack sparse disk audit, Xcode Simulators, SHA-256 Trash ledger | IOKit battery/NVMe S.M.A.R.T., Homebrew Cask, 7-cmd CLI & 14-tool MCP |
 
 > [!IMPORTANT]
-> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Download official builds only from [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest) or [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
-## What's New in 0.13.2 (Build 62)
+## What's New in 0.14.0 (Build 63)
 
-**Version 0.13.2 (Build 62)** pairs the **0.13.0 AI Runtime Control Plane** with a precision dual-mode optical redesign and a freely movable, magnetically snapping desktop widget HUD. All **495 automated tests**, the strict 3,621-key trilingual source audit, and `CleanNestSelfTest` pass (see [0.13.2 verification](docs/VERIFICATION-0.13.2.md) and [0.13.0 verification](docs/VERIFICATION-0.13.0.md)):
+**Version 0.14.0 (Build 63)** adds **Container Virtual Disk & Xcode Simulator Deep Governance**, an in-app **CLI Symlink & Controlled Read-Only MCP Assistant**, and an **Official Homebrew Cask Tap** on top of the 0.13.2 Titanium/Obsidian optical design and 0.13.0 AI Runtime Control Plane. All **504 automated tests**, the strict **3,743-key** trilingual source audit, and `CleanNestSelfTest` pass (see [0.14.0 verification](docs/VERIFICATION-0.14.0.md) and [0.13.2 verification](docs/VERIFICATION-0.13.2.md)):
 
-- **Titanium Optical Light & Space Black Obsidian Dark**: Replaces legacy green accents with a calibrated dual-mode instrument palette — cool titanium silver (`#E5EBF3` / `#F9FBFF`) with titanium-black primary CTAs (`#0F172A`) and electric cobalt (`#2563EB`) by default, paired with deep obsidian dark (`#090C13`) and glacial cyan (`#38BDF8`) — alongside a new multi-ring optical `AppIcon` and sidebar emblem.
-- **Native Apple Liquid Glass & Vernier Telemetry Scales**: Adopts native `.glassEffect` and `.buttonStyle(.glass)` on `macOS 26+` (with neutral secondary tint calibration) and `0kzh/glisse` refractive glass fallback on `macOS 14–15`. Introduces a **44-tick APFS allocation vernier gauge** on Cockpit and a vertical **`3B–120B` quantized model-fit vernier scale** in Local Models.
-- **Free-Dragging, Magnetically Snapping Desktop HUD**: Fixes `NSHostingView` context-menu and interactive-glass event interception so unlocked desktop HUD cards drag immediately on first click, snap cleanly within **7pt** of sibling widget edges (hold `⌥ Option` to bypass snapping), and cross multiple displays seamlessly.
-- **Complete 0.13.0 Runtime Control Plane Included**: Five task-first workspaces, orphan MCP / subprocess tree reaper, zero-subprocess Darwin socket port & Git worktree radar, 5-bucket Apple Silicon unified-memory sandbox, native `IOKit` battery & NVMe S.M.A.R.T. Dev Doctor, `< 8 KB` incident flight recorder, read-only `cleannest` CLI, and **13-tool read-only stdio MCP 3.0**.
+- **Container Virtual Disk APFS Reconciliation & Scoped Prune**: Reconciles physical APFS allocated blocks against apparent sparse logical sizes across **Docker Desktop, OrbStack, Colima, and Lima** even offline; inspects live Docker storage breakdown with **100% hard read-only locks on Local Volumes** and running containers, offering confirmation-gated BuildKit cache and `<none>` dangling layer pruning.
+- **Xcode CoreSimulator Deep Governance**: Audits simulator devices (`Booted` lockouts, `Available` read-only sandboxes, and `Unavailable` legacy devices), system Cryptex runtimes, and `CoreSimulator/Caches`, moving unlocked shared `dyld` caches to macOS Trash while failing closed if any simulator is running.
+- **Official Homebrew Tap & Controlled CLI/MCP Assistant**: Install with `brew install --cask n9896027/tap/cleannest` to wire `cleannest` onto `PATH` automatically, or use **Settings → Advanced** for no-`sudo` `~/.local/bin/cleannest` symlinking and diff-previewed, `0600`-backed-up registration across **Claude Desktop, Cursor, Claude Code, and Codex**.
+- **7-Command Read-Only CLI & 14-Tool Read-Only MCP 3.0**: Adds `cleannest containers [--json]` and `cleannest.container_simulator_audit`, plus automatic dual-profile Developer ID `WidgetKit` discovery (`scripts/discover-widget-profiles.sh`).
 
 ## Six Core Pillars in Action
 
@@ -87,8 +87,9 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
       <sub>Runs inside an independently signed XPC scanner with binary-indexed active-file preflight checks and full SHA-256 duplicate verification. Personal files are never preselected; every action moves items to macOS Trash with a persistent recovery ledger.</sub>
     </td>
     <td width="50%">
-      <br><strong>6. Magnetic Desktop HUD · Read-Only CLI · 13-Tool MCP 3.0</strong><br><br>
-      <sub>• <strong>Dual Widget System</strong>: Free-dragging, 7pt magnetically snapping, multi-display Liquid Glass desktop HUD plus native macOS <code>WidgetKit</code> widgets.<br>• <strong>Read-Only CLI (<code>cleannest</code>)</strong>: Bundled <code>status</code>, <code>ports</code>, <code>orphans</code>, <code>doctor</code>, and <code>scan --dry-run --json</code> commands with zero mutation paths.<br>• <strong>Read-Only MCP 3.0 (<code>CleanNestMCP</code>)</strong>: Exposes 13 bounded, redacted local diagnostic tools over stdio to Claude Desktop, Cursor, or Codex with zero network listeners.</sub>
+      <img src="docs/images/readme/containers-simulators.png" alt="Container Virtual Disks and Xcode Simulator Deep Governance">
+      <br><strong>6. Containers & Simulators · 7-Cmd CLI · 14-Tool MCP 3.0</strong><br>
+      <sub>Reconciles physical APFS blocks vs sparse virtual disks across Docker Desktop & OrbStack with 100% read-only volume locks and Trash-first CoreSimulator cache governance; includes the read-only <code>cleannest</code> CLI and 14-tool stdio <code>CleanNestMCP</code> with diff-previewed client registration.</sub>
     </td>
   </tr>
 </table>
@@ -103,21 +104,30 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
 | Multiple AI coding agents keep growing on disk, but blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal media; agent sessions, credentials, and memory stores stay read-only |
 | A stopped local model service immediately restarts in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
 | Cleanup totals do not match Finder's free disk space | Reconciles physical APFS container capacity, classified files, sparse files, and reclaimable candidates on a 44-tick vernier gauge |
-| You want scripts or AI agents to inspect machine health without granting delete access | Ships a strictly read-only `cleannest --json` CLI and 13-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill capabilities |
+| You want scripts or AI agents to inspect machine health without granting delete access | Ships a strictly read-only 7-command `cleannest --json` CLI and 14-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill capabilities |
 
 ## Download & Quick Start
 
-1. Open the [latest official GitHub Release](https://github.com/n9896027/CleanNest/releases/latest) or [cleannest.si](https://cleannest.si/) and download **`CleanNest-0.13.2-62.pkg`**.
-2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app` (`CleanNest-0.13.2-62.zip` is also provided).
-3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl` — **no Xcode, Command Line Tools, Homebrew, or Terminal required**.
-
-Bundled read-only CLI (available immediately after installation):
+**Option 1: Official Homebrew Tap (Recommended for developers — links `cleannest` CLI automatically)**
 
 ```bash
-/Applications/CleanNest.app/Contents/Helpers/cleannest status
-/Applications/CleanNest.app/Contents/Helpers/cleannest ports --worktrees
-/Applications/CleanNest.app/Contents/Helpers/cleannest orphans --json
-/Applications/CleanNest.app/Contents/Helpers/cleannest doctor
+brew install --cask n9896027/tap/cleannest
+```
+
+**Option 2: Direct Apple-Notarized Installer**
+
+1. Open the [latest official GitHub Release](https://github.com/n9896027/CleanNest/releases/latest) or [cleannest.si](https://cleannest.si/) and download **`CleanNest-0.14.0-63.pkg`**.
+2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app` (`CleanNest-0.14.0-63.zip` is also provided).
+3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl` — **no Xcode, Command Line Tools, Homebrew, or Terminal required**.
+
+Bundled read-only CLI:
+
+```bash
+cleannest status
+cleannest ports --worktrees-only
+cleannest containers --json
+cleannest orphans --json
+cleannest doctor
 ```
 
 System requirements & building from source:
@@ -149,10 +159,11 @@ Detailed engineering and verification documents (primarily written in Simplified
 
 | Document | Scope |
 | --- | --- |
+| [0.14.0 Verification Record](docs/VERIFICATION-0.14.0.md) | Container virtual disk reconciliation, Simulator governance, CLI/MCP assistant, and 504-test evidence |
 | [0.13.2 Verification Record](docs/VERIFICATION-0.13.2.md) | Titanium/Obsidian dual-mode UI, Liquid Glass, 44-tick vernier gauge, magnetic desktop HUD, and 495-test evidence |
 | [0.13.0 Verification Record](docs/VERIFICATION-0.13.0.md) | Five workspaces, orphan process tree, Darwin port radar, 5-bucket memory sandbox, IOKit Dev Doctor, CLI, and MCP 3.0 |
 | [Architecture](docs/ARCHITECTURE.md) | Module boundaries, XPC isolation, data flow, and fail-closed mutation gates |
-| [Read-Only MCP 3.0](docs/MCP.md) | Local stdio setup, all 13 read-only diagnostic tools, and protocol compatibility |
+| [Read-Only MCP 3.0](docs/MCP.md) | Local stdio setup, all 14 read-only diagnostic tools, and protocol compatibility |
 | [Agent Workspace](docs/AGENT_WORKSPACE.md) | Bounded multi-Agent ledgers, runtime topology evidence, backup-first rules, and read-only scopes |
 | [Desktop Agent Inventory](docs/AGENT_DESKTOP_INVENTORY.md) | 23 classified local apps, cryptographic signature anchors, protected paths, and acceptance limits |
 | [Permissions](docs/PERMISSIONS.md) | Full Disk Access, folder grants, and how Developer ID code identity governs macOS TCC |

@@ -1,0 +1,235 @@
+import Foundation
+import XCTest
+@testable import CleanNestCore
+@testable import CleanNestMutation
+
+final class CLIMCPIntegrationTests: XCTestCase {
+    private var tempHome: URL!
+    private var fakeAppDir: URL!
+    private var bundledCLI: URL!
+    private var bundledMCP: URL!
+
+    override func setUpWithError() throws {
+        tempHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestCLIMCPTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempHome, withIntermediateDirectories: true)
+
+        fakeAppDir = tempHome.appendingPathComponent("Applications/CleanNest.app/Contents", isDirectory: true)
+        let helpersDir = fakeAppDir.appendingPathComponent("Helpers", isDirectory: true)
+        let macosDir = fakeAppDir.appendingPathComponent("MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: macosDir, withIntermediateDirectories: true)
+
+        bundledCLI = helpersDir.appendingPathComponent("cleannest", isDirectory: false)
+        bundledMCP = macosDir.appendingPathComponent("CleanNestMCP", isDirectory: false)
+        try Data("#!/bin/sh\necho ok\n".utf8).write(to: bundledCLI)
+        try Data("#!/bin/sh\necho mcp\n".utf8).write(to: bundledMCP)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundledCLI.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundledMCP.path)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempHome {
+            try? FileManager.default.removeItem(at: tempHome)
+        }
+    }
+
+    func testCLISymlinkInstallInspectAndRemoveLifecycle() throws {
+        let localBin = tempHome.appendingPathComponent(".local/bin").path
+        let inspector = CLIMCPIntegrationInspector(
+            homeDirectory: tempHome,
+            pathEnvironment: "/usr/bin:\(localBin)"
+        )
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+
+        let initial = inspector.inspectCLISymlink(bundledCLIPath: bundledCLI.path)
+        XCTAssertEqual(
+            initial,
+            .notLinked(
+                recommendedPath: inspector.defaultCLISymlinkURL.path,
+                inPATH: true,
+                homebrewBinaryPath: inspector.inspectCLISymlink(bundledCLIPath: bundledCLI.path).homebrewDetectedPathForTest
+            )
+        )
+
+        let outcome = try mutator.installCLISymlink(bundledCLIPath: bundledCLI.path)
+        XCTAssertEqual(outcome.targetPath, inspector.defaultCLISymlinkURL.path)
+
+        let linked = inspector.inspectCLISymlink(bundledCLIPath: bundledCLI.path)
+        XCTAssertEqual(
+            linked,
+            .linkedToCurrentApp(
+                symlinkPath: inspector.defaultCLISymlinkURL.path,
+                targetPath: bundledCLI.standardizedFileURL.path,
+                inPATH: true
+            )
+        )
+
+        _ = try mutator.removeCLISymlink(bundledCLIPath: bundledCLI.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inspector.defaultCLISymlinkURL.path))
+    }
+
+    func testCLISymlinkRefusesToOverwriteRegularFileOrForeignSymlink() throws {
+        let inspector = CLIMCPIntegrationInspector(homeDirectory: tempHome, pathEnvironment: "/usr/bin")
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+        try FileManager.default.createDirectory(at: inspector.defaultUserBinDirectory, withIntermediateDirectories: true)
+
+        // Regular file conflict
+        try Data("foreign binary".utf8).write(to: inspector.defaultCLISymlinkURL)
+        XCTAssertThrowsError(try mutator.installCLISymlink(bundledCLIPath: bundledCLI.path)) { error in
+            guard case CLIMCPIntegrationError.conflictingTargetExists = error else {
+                return XCTFail("Expected conflictingTargetExists, got \(error)")
+            }
+        }
+        try FileManager.default.removeItem(at: inspector.defaultCLISymlinkURL)
+
+        // Foreign symlink conflict
+        try FileManager.default.createSymbolicLink(
+            atPath: inspector.defaultCLISymlinkURL.path,
+            withDestinationPath: "/usr/bin/true"
+        )
+        XCTAssertThrowsError(try mutator.installCLISymlink(bundledCLIPath: bundledCLI.path))
+        XCTAssertThrowsError(try mutator.removeCLISymlink(bundledCLIPath: bundledCLI.path))
+    }
+
+    func testJSONMCPInstallPreservesSiblingServersRedactsPreviewAndCreatesRestrictedBackup() throws {
+        let inspector = CLIMCPIntegrationInspector(homeDirectory: tempHome)
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+        let cursorURL = ManagedMCPClientKind.cursor.configFileURL(homeDirectory: tempHome)
+        try FileManager.default.createDirectory(at: cursorURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let sentinelSecret = "sk-test-never-show-in-preview-99182"
+        let existingJSON = """
+        {
+          "theme": "obsidian",
+          "mcpServers": {
+            "github": {
+              "command": "npx",
+              "env": {
+                "GITHUB_PERSONAL_ACCESS_TOKEN": "\(sentinelSecret)"
+              }
+            }
+          }
+        }
+        """
+        try Data(existingJSON.utf8).write(to: cursorURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cursorURL.path)
+
+        let preview = try inspector.buildMCPChangePreview(
+            client: .cursor,
+            action: .installOrUpdate,
+            bundledMCPPath: bundledMCP.path
+        )
+        XCTAssertEqual(preview.siblingServerNames, ["github"])
+        XCTAssertFalse(preview.redactedPreviewText.contains(sentinelSecret), "Preview must never expose sibling secret values")
+
+        let applied = try mutator.applyMCPChange(preview)
+        let backupPath = try XCTUnwrap(applied.backupPath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupPath))
+        let backupPerms = (try FileManager.default.attributesOfItem(atPath: backupPath)[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual((backupPerms ?? 0) & 0o777, 0o600)
+
+        let status = inspector.inspectMCPClient(.cursor, bundledMCPPath: bundledMCP.path)
+        XCTAssertEqual(status.state, .registeredCurrent(commandPath: bundledMCP.path, siblingServerCount: 1))
+
+        let savedObj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: cursorURL)) as? [String: Any])
+        XCTAssertEqual(savedObj["theme"] as? String, "obsidian")
+        let servers = try XCTUnwrap(savedObj["mcpServers"] as? [String: Any])
+        let github = try XCTUnwrap(servers["github"] as? [String: Any])
+        let env = try XCTUnwrap(github["env"] as? [String: String])
+        XCTAssertEqual(env["GITHUB_PERSONAL_ACCESS_TOKEN"], sentinelSecret)
+
+        // Controlled removal keeps sibling server intact
+        let removePreview = try inspector.buildMCPChangePreview(
+            client: .cursor,
+            action: .remove,
+            bundledMCPPath: bundledMCP.path
+        )
+        _ = try mutator.applyMCPChange(removePreview)
+        let afterRemove = inspector.inspectMCPClient(.cursor, bundledMCPPath: bundledMCP.path)
+        XCTAssertEqual(afterRemove.state, .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1))
+    }
+
+    func testCodexTOMLInstallUpdateAndRemovePreservesUnrelatedSections() throws {
+        let inspector = CLIMCPIntegrationInspector(homeDirectory: tempHome)
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+        let codexURL = ManagedMCPClientKind.codex.configFileURL(homeDirectory: tempHome)
+        try FileManager.default.createDirectory(at: codexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let initialTOML = """
+        model = "gpt-5"
+
+        [mcp_servers.playwright]
+        command = "npx"
+        """
+        try Data(initialTOML.utf8).write(to: codexURL)
+
+        let installPreview = try inspector.buildMCPChangePreview(
+            client: .codex,
+            action: .installOrUpdate,
+            bundledMCPPath: bundledMCP.path
+        )
+        _ = try mutator.applyMCPChange(installPreview)
+
+        let inspected = inspector.inspectMCPClient(.codex, bundledMCPPath: bundledMCP.path)
+        XCTAssertEqual(inspected.state, .registeredCurrent(commandPath: bundledMCP.path, siblingServerCount: 1))
+
+        let written = try String(contentsOf: codexURL, encoding: .utf8)
+        XCTAssertTrue(written.contains("model = \"gpt-5\""))
+        XCTAssertTrue(written.contains("[mcp_servers.playwright]"))
+        XCTAssertTrue(written.contains("[mcp_servers.cleannest]"))
+
+        // Remove cleannest section cleanly
+        let removePreview = try inspector.buildMCPChangePreview(
+            client: .codex,
+            action: .remove,
+            bundledMCPPath: bundledMCP.path
+        )
+        _ = try mutator.applyMCPChange(removePreview)
+        let afterRemove = try String(contentsOf: codexURL, encoding: .utf8)
+        XCTAssertFalse(afterRemove.contains("cleannest"))
+        XCTAssertTrue(afterRemove.contains("[mcp_servers.playwright]"))
+    }
+
+    func testMalformedJSONAndTOCTOUMutationAreRejectedFailClosed() throws {
+        let inspector = CLIMCPIntegrationInspector(homeDirectory: tempHome)
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+        let claudeURL = ManagedMCPClientKind.claudeCode.configFileURL(homeDirectory: tempHome)
+
+        try Data("{ invalid json".utf8).write(to: claudeURL)
+        let malformedStatus = inspector.inspectMCPClient(.claudeCode, bundledMCPPath: bundledMCP.path)
+        if case .malformedConfig = malformedStatus.state {
+            // Expected.
+        } else {
+            XCTFail("Expected malformedConfig, got \(malformedStatus.state)")
+        }
+        XCTAssertThrowsError(
+            try inspector.buildMCPChangePreview(
+                client: .claudeCode,
+                action: .installOrUpdate,
+                bundledMCPPath: bundledMCP.path
+            )
+        )
+
+        // Valid JSON followed by external edit before apply (TOCTOU check)
+        try Data("{\"mcpServers\":{}}".utf8).write(to: claudeURL)
+        let preview = try inspector.buildMCPChangePreview(
+            client: .claudeCode,
+            action: .installOrUpdate,
+            bundledMCPPath: bundledMCP.path
+        )
+        try Data("{\"mcpServers\":{}, \"extra\": true}".utf8).write(to: claudeURL)
+        XCTAssertThrowsError(try mutator.applyMCPChange(preview)) { error in
+            guard case CLIMCPIntegrationError.configurationChangedSincePreview = error else {
+                return XCTFail("Expected configurationChangedSincePreview, got \(error)")
+            }
+        }
+    }
+}
+
+private extension CLISymlinkState {
+    var homebrewDetectedPathForTest: String? {
+        if case .notLinked(_, _, let hb) = self { return hb }
+        return nil
+    }
+}

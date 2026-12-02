@@ -9,6 +9,7 @@ final class FeatureNavigationTests: XCTestCase {
             "孤儿与进程树",
             "端口与 Worktree",
             "清理空间",
+            "容器与模拟器",
             "应用卸载",
             "磁盘浏览",
             "新机与开发体检",
@@ -35,7 +36,9 @@ final class FeatureNavigationTests: XCTestCase {
             ("孤儿", "runtime-processes"),
             ("worktree", "port-radar"),
             ("rosetta", "dev-doctor"),
-            ("小组件", "desktop-widgets")
+            ("小组件", "desktop-widgets"),
+            ("OrbStack", "containers"),
+            ("模拟器", "containers")
         ] {
             XCTAssertTrue(FeatureDirectory.search(query).contains { $0.id == expected }, query)
         }

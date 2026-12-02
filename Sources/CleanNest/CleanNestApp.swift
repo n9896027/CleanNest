@@ -69,6 +69,7 @@ struct CleanNestApp: App {
                         case .runtimeProcesses: await store.refreshAgentProcessTopology()
                         case .portRadar: await store.refreshLocalPortRadar()
                         case .cleanup: await store.scanCleanup()
+                        case .containersAndSimulators: await store.refreshContainerSimulatorGovernance()
                         case .applications: await store.scanApplications()
                         case .analyze: await store.analyze()
                         case .devDoctor: await store.refreshMacDevDoctor()

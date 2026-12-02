@@ -74,23 +74,69 @@ final class NativeDiskAnalyzerTests: XCTestCase {
     }
 
     func testCancellationPropagatesIntoDetachedScanner() async throws {
+        final class CancellationBarrier: @unchecked Sendable {
+            private let lock = NSLock()
+            private let releaseSemaphore = DispatchSemaphore(value: 0)
+            private var didEnter = false
+            private var enteredContinuation: CheckedContinuation<Void, Never>?
+
+            func onProgress() {
+                let shouldWait: Bool = {
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !didEnter else { return false }
+                    didEnter = true
+                    let continuation = enteredContinuation
+                    enteredContinuation = nil
+                    continuation?.resume()
+                    return true
+                }()
+                if shouldWait {
+                    _ = releaseSemaphore.wait(timeout: .now() + 3)
+                }
+            }
+
+            func waitForEntry() async {
+                await withCheckedContinuation { continuation in
+                    lock.lock()
+                    if didEnter {
+                        lock.unlock()
+                        continuation.resume()
+                    } else {
+                        enteredContinuation = continuation
+                        lock.unlock()
+                    }
+                }
+            }
+
+            func release() {
+                releaseSemaphore.signal()
+            }
+        }
+
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CleanNestCancellationTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        for index in 0..<80 {
+        for index in 0..<8 {
             let directory = root.appendingPathComponent("directory-\(index)", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            for fileIndex in 0..<20 {
-                try Data(repeating: UInt8(fileIndex), count: 32)
-                    .write(to: directory.appendingPathComponent("file-\(fileIndex)"))
+            try Data(repeating: UInt8(index), count: 32)
+                .write(to: directory.appendingPathComponent("file-0"))
+        }
+
+        let barrier = CancellationBarrier()
+        let task = Task {
+            try await NativeDiskAnalyzer().analyze(root: root) { _ in
+                barrier.onProgress()
             }
         }
 
-        let task = Task {
-            try await NativeDiskAnalyzer().analyze(root: root, progress: nil)
-        }
+        await barrier.waitForEntry()
         task.cancel()
+        try? await Task.sleep(nanoseconds: 5_000_000)
+        barrier.release()
+
         do {
             _ = try await task.value
             XCTFail("Cancelled disk analysis must not return a completed report")

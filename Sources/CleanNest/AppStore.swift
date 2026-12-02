@@ -223,6 +223,15 @@ final class AppStore: ObservableObject {
     @Published var requestedShowSystemDataSheet = false
     @Published var requestedSystemDataQuery: String?
     @Published var selectedSettingsSection: CleanNestSettingsSection = .general
+    @Published var cliSymlinkState: CLISymlinkState = .notLinked(
+        recommendedPath: "~/.local/bin/cleannest",
+        inPATH: false,
+        homebrewBinaryPath: nil
+    )
+    @Published var mcpClientStatuses: [MCPClientStatusSummary] = []
+    @Published var pendingMCPConfigPreview: MCPConfigChangePreview?
+    @Published var cliMCPIntegrationMessage: String?
+    @Published var cliMCPIntegrationIsWarning = false
     @Published var evolutionMemory = EvolutionMemory()
     let agentWorkspaceState = AgentWorkspacePresentationState()
 
@@ -383,6 +392,15 @@ final class AppStore: ObservableObject {
     @Published var widgetSnapshotDiagnostic: String?
     @Published var widgetSnapshotIsRefreshing = false
     @Published var runtimeGuardSummary = RuntimeGuardSummaryCache()
+
+    // MARK: - 0.14.0 Container Virtual Disks & Xcode Simulator Deep Governance
+    @Published var containerSimulatorSnapshot: ContainerSimulatorSnapshot?
+    @Published var containerSimulatorIsScanning = false
+    @Published var containerSimulatorRunningAction: ContainerSimulatorActionKind?
+    @Published var containerSimulatorPendingAction: ContainerSimulatorActionKind?
+    @Published var containerSimulatorMessage: String?
+    @Published var containerSimulatorMessageIsWarning = false
+    var containerSimulatorRefreshID = UUID()
 
     let demoMode: Bool
 

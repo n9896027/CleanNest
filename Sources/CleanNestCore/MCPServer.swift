@@ -86,6 +86,7 @@ public actor ReadOnlyMCPServer {
     public typealias ListeningPortsProvider = @Sendable () async -> LocalPortRadarSnapshot
     public typealias MemorySandboxProvider = @Sendable () async -> UnifiedMemorySandboxSnapshot
     public typealias DevDoctorProvider = @Sendable () async -> MacDevDoctorReport
+    public typealias ContainerSimulatorProvider = @Sendable () async -> ContainerSimulatorSnapshot
 
     private let metrics: MetricsStore
     private let metricsURL: URL
@@ -102,6 +103,7 @@ public actor ReadOnlyMCPServer {
     private let listeningPortsProvider: ListeningPortsProvider
     private let memorySandboxProvider: MemorySandboxProvider
     private let devDoctorProvider: DevDoctorProvider
+    private let containerSimulatorProvider: ContainerSimulatorProvider
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -117,7 +119,8 @@ public actor ReadOnlyMCPServer {
         agentProcessTreeProvider: AgentProcessTreeProvider? = nil,
         listeningPortsProvider: ListeningPortsProvider? = nil,
         memorySandboxProvider: MemorySandboxProvider? = nil,
-        devDoctorProvider: DevDoctorProvider? = nil
+        devDoctorProvider: DevDoctorProvider? = nil,
+        containerSimulatorProvider: ContainerSimulatorProvider? = nil
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
         let inspector = ProcessMemoryInspector()
@@ -147,6 +150,9 @@ public actor ReadOnlyMCPServer {
             await MacDevDoctorScanner(
                 configuration: MacDevDoctorScanner.Configuration(homeDirectory: standardizedHome)
             ).scan()
+        }
+        self.containerSimulatorProvider = containerSimulatorProvider ?? {
+            await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
         }
     }
 
@@ -733,6 +739,90 @@ public actor ReadOnlyMCPServer {
                 ])
             ])
 
+        case "cleannest.container_simulator_audit":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 12, range: 1...25)
+            let raw = await containerSimulatorProvider()
+            let snapshot = raw.redactedForExternalExport(homeDirectory: homeDirectory)
+            let docker = snapshot.dockerDaemon
+            let sim = snapshot.simulator
+            return .object([
+                "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
+                "read_only": .bool(true),
+                "total_virtual_disk_allocated_bytes": .number(Double(snapshot.totalVirtualDiskAllocatedBytes)),
+                "total_virtual_disk_logical_bytes": .number(Double(snapshot.totalVirtualDiskLogicalBytes)),
+                "total_safe_reclaimable_bytes": .number(Double(snapshot.totalSafeReclaimableBytes)),
+                "virtual_disks": .array(snapshot.virtualDisks.map { disk in
+                    .object([
+                        "engine": .string(disk.engine.rawValue),
+                        "display_name": .string(disk.engine.displayName),
+                        "path": .string(redact(disk.path, maximumLength: 260)),
+                        "exists": .bool(disk.exists),
+                        "allocated_bytes": .number(Double(disk.allocatedBytes)),
+                        "logical_bytes": .number(Double(disk.logicalBytes)),
+                        "sparse_overhead_bytes": .number(Double(disk.sparseOverheadBytes)),
+                        "file_count": .number(Double(disk.fileCount))
+                    ])
+                }),
+                "docker_daemon": .object([
+                    "status": .string(docker.status.rawValue),
+                    "executable_path": docker.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                    "running_container_count": .number(Double(docker.runningContainerCount)),
+                    "dangling_image_count": .number(Double(docker.danglingImageCount)),
+                    "dangling_image_bytes": .number(Double(docker.danglingImageBytes)),
+                    "build_cache_reclaimable_bytes": .number(Double(docker.buildCacheReclaimableBytes)),
+                    "diagnostic": .string(redact(docker.diagnostic, maximumLength: 280)),
+                    "categories": .array(docker.categories.map { cat in
+                        .object([
+                            "kind": .string(Self.sanitize(cat.kind, maximumLength: 80)),
+                            "total_count": .number(Double(cat.totalCount)),
+                            "active_count": .number(Double(cat.activeCount)),
+                            "size_text": .string(Self.sanitize(cat.sizeText, maximumLength: 60)),
+                            "reclaimable_text": .string(Self.sanitize(cat.reclaimableText, maximumLength: 80)),
+                            "estimated_reclaimable_bytes": .number(Double(cat.estimatedReclaimableBytes)),
+                            "is_read_only_protected": .bool(cat.isReadOnlyProtected)
+                        ])
+                    })
+                ]),
+                "simulator": .object([
+                    "simctl_executable_path": sim.simctlExecutablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                    "total_device_count": .number(Double(sim.totalDeviceCount)),
+                    "booted_device_count": .number(Double(sim.bootedDeviceCount)),
+                    "unavailable_device_count": .number(Double(sim.unavailableDeviceCount)),
+                    "unavailable_shutdown_count": .number(Double(sim.unavailableShutdownCount)),
+                    "unavailable_bytes": .number(Double(sim.unavailableBytes)),
+                    "available_devices_bytes": .number(Double(sim.availableDevicesBytes)),
+                    "core_simulator_cache_path": .string(redact(sim.coreSimulatorCachePath, maximumLength: 260)),
+                    "core_simulator_cache_bytes": .number(Double(sim.coreSimulatorCacheBytes)),
+                    "can_delete_unavailable_devices": .bool(sim.canDeleteUnavailableDevices),
+                    "can_trash_core_simulator_caches": .bool(sim.canTrashCoreSimulatorCaches),
+                    "runtime_total_bytes": .number(Double(sim.runtimeTotalBytes)),
+                    "runtime_deletable_bytes": .number(Double(sim.runtimeDeletableBytes)),
+                    "diagnostic": .string(redact(sim.diagnostic, maximumLength: 280)),
+                    "top_devices": .array(sim.topDevices.prefix(limit).map { dev in
+                        .object([
+                            "id": .string(Self.sanitize(dev.id, maximumLength: 40)),
+                            "name": .string(Self.sanitize(dev.name, maximumLength: 160)),
+                            "runtime": .string(Self.sanitize(dev.runtimeDisplayName, maximumLength: 120)),
+                            "state": .string(Self.sanitize(dev.state, maximumLength: 40)),
+                            "is_available": .bool(dev.isAvailable),
+                            "data_bytes": .number(Double(dev.dataBytes)),
+                            "data_path": dev.dataPath.map { .string(redact($0, maximumLength: 260)) } ?? .null
+                        ])
+                    }),
+                    "runtimes": .array(sim.runtimes.prefix(limit).map { rt in
+                        .object([
+                            "identifier": .string(Self.sanitize(rt.identifier, maximumLength: 160)),
+                            "name": .string(Self.sanitize(rt.name, maximumLength: 120)),
+                            "build": .string(Self.sanitize(rt.build, maximumLength: 60)),
+                            "size_bytes": .number(Double(rt.sizeBytes)),
+                            "state": .string(Self.sanitize(rt.state, maximumLength: 60)),
+                            "deletable": .bool(rt.deletable)
+                        ])
+                    })
+                ])
+            ])
+
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
@@ -946,7 +1036,7 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes 13 local read-only tools for Mac health, unified memory sandbox, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
+    private static let instructions = "CleanNest exposes 14 local read-only tools for Mac health, unified memory sandbox, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
 
     private static let toolNames: Set<String> = Set([
         "cleannest.server_status",
@@ -961,7 +1051,8 @@ public actor ReadOnlyMCPServer {
         "cleannest.agent_process_tree",
         "cleannest.listening_ports",
         "cleannest.memory_sandbox",
-        "cleannest.dev_doctor"
+        "cleannest.dev_doctor",
+        "cleannest.container_simulator_audit"
     ])
 
     private static let tools: [JSONValue] = [
@@ -1054,6 +1145,14 @@ public actor ReadOnlyMCPServer {
             description: "Returns redacted read-only battery and NVMe S.M.A.R.T. longevity, Mach-O Rosetta 2 architecture audit, LaunchAgents status, Xcode CLT, PATH order shadows, and broken symlinks.",
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
+            ]
+        ),
+        tool(
+            name: "cleannest.container_simulator_audit",
+            title: "Container virtual disks and Xcode Simulator audit",
+            description: "Returns redacted read-only container virtual disk footprints (APFS physical blocks vs sparse logical size across Docker Desktop, OrbStack, Colima, and Lima), Docker daemon storage breakdown with volume read-only protection, and Xcode CoreSimulator device/runtime/cache metrics.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])
             ]
         )
     ]

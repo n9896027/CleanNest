@@ -20,6 +20,8 @@ final class CleanNestCLITests: XCTestCase {
         )
         XCTAssertEqual(try CleanNestCLIParser.parse(["orphans", "--json"]), .orphans(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["doctor", "--json"]), .doctor(json: true))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["containers"]), .containers(json: false))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["containers", "--json"]), .containers(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--dry-run", "--json"]), .scan(dryRun: true, json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--json"]), .scan(dryRun: false, json: true))
 
@@ -125,6 +127,15 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(scanJSON["requested_dry_run"], .bool(true))
         XCTAssertEqual(scanJSON["candidate_count"], .number(1))
 
+        // 6b. containers --json
+        let containersRes = await runner.run(arguments: ["containers", "--json"])
+        XCTAssertEqual(containersRes.exitCode, 0)
+        XCTAssertTrue(containersRes.stderr.isEmpty)
+        XCTAssertFalse(containersRes.stdout.contains(root.path))
+        let containersJSON = try decodeJSONObject(containersRes.stdout)
+        XCTAssertEqual(containersJSON["read_only"], .bool(true))
+        XCTAssertEqual(containersJSON["virtual_disks"]?.arrayValue?.count, ContainerEngineKind.allCases.count)
+
         // 7. Unknown command returns exit code 64 and writes to stderr
         let invalidRes = await runner.run(arguments: ["delete"])
         XCTAssertEqual(invalidRes.exitCode, 64)
@@ -148,7 +159,7 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(helpOut.exitCode, 0)
         XCTAssertTrue(helpOut.stdout.contains("100% read-only"))
 
-        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["scan", "--dry-run"]] {
+        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["containers"], ["scan", "--dry-run"]] {
             let result = await runner.run(arguments: cmd)
             XCTAssertEqual(result.exitCode, 0, "Command \(cmd) failed")
             XCTAssertTrue(result.stderr.isEmpty, "Command \(cmd) wrote unexpected stderr: \(result.stderr)")
@@ -373,6 +384,47 @@ final class CleanNestCLITests: XCTestCase {
             portsProvider: { portSnapshot },
             orphansProvider: { topology },
             doctorProvider: { doctor },
+            containersProvider: {
+                ContainerSimulatorSnapshot(
+                    capturedAt: Date(),
+                    virtualDisks: ContainerEngineKind.allCases.map { engine in
+                        ContainerVirtualDiskFootprint(
+                            engine: engine,
+                            path: engine.defaultStorageURL(homeDirectory: home).path,
+                            exists: engine == .orbStack,
+                            allocatedBytes: engine == .orbStack ? 6_000_000_000 : 0,
+                            logicalBytes: engine == .orbStack ? 32_000_000_000 : 0,
+                            fileCount: engine == .orbStack ? 3 : 0
+                        )
+                    },
+                    dockerDaemon: DockerDaemonAudit(
+                        status: .running,
+                        executablePath: home.appendingPathComponent(".local/bin/docker").path,
+                        categories: [],
+                        danglingImageCount: 1,
+                        danglingImageBytes: 300_000_000,
+                        buildCacheReclaimableBytes: 700_000_000,
+                        runningContainerCount: 1,
+                        diagnostic: "Daemon in \(home.path)"
+                    ),
+                    simulator: SimulatorDeepAudit(
+                        simctlExecutablePath: "/usr/bin/xcrun",
+                        totalDeviceCount: 2,
+                        bootedDeviceCount: 0,
+                        unavailableDeviceCount: 1,
+                        unavailableShutdownCount: 1,
+                        unavailableBytes: 1_200_000_000,
+                        availableDevicesBytes: 2_000_000_000,
+                        coreSimulatorCachePath: home.appendingPathComponent("Library/Developer/CoreSimulator/Caches").path,
+                        coreSimulatorCacheBytes: 400_000_000,
+                        topDevices: [],
+                        runtimes: [],
+                        runtimeTotalBytes: 0,
+                        runtimeDeletableBytes: 0,
+                        diagnostic: "Simulators in \(home.path)"
+                    )
+                )
+            },
             scanProvider: { dryRun in
                 CleanNestCLIScanResult(
                     source: dryRun ? "live_bounded_dry_run" : "persisted_preview_snapshot",

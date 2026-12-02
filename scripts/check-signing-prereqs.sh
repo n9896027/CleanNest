@@ -59,6 +59,14 @@ else
     report ok "CleanNest 未运行"
 fi
 
+# 6. Optional: Developer ID Provisioning Profiles for WidgetKit (.appex).
+if [[ -x "$PROJECT_DIR/scripts/discover-widget-profiles.sh" ]] && DISCOVERED="$("$PROJECT_DIR/scripts/discover-widget-profiles.sh" --require-developer-id 2>/dev/null)"; then
+    DISC_GROUP="$(printf '%s\n' "$DISCOVERED" | sed -n 's/^APP_GROUP=//p' | head -n 1)"
+    printf '  [OK]   WidgetKit Developer ID 双端描述文件已自动就绪（App Group: %s）\n' "${DISC_GROUP:-未声明}"
+else
+    printf '  [OPT]  未在本机发现 com.zone.cleannest(.widgets) 的 Developer ID Provisioning Profile（当前将以零权限桌面轻卡片 HUD 模式公证打包；放入 ~/Library/Developer/Xcode/UserData/Provisioning Profiles 后脚本会自动内嵌 CleanNestWidgets.appex）\n'
+fi
+
 printf '\n统计：%d 项就绪，%d 项待办\n' "$ok" "$bad"
 if [[ "$bad" -eq 0 ]]; then
     printf '\n全部就绪，可直接运行：\n\n'
