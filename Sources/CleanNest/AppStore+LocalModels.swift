@@ -108,22 +108,33 @@ extension AppStore {
         let discoveryID = UUID()
         localModelDiscoveryID = discoveryID
         localModelDiscoveryIsRunning = true
-        localModelDiscoveryPhase = .discovering
-        localModelRuntimeDiagnostic = "正在交叉检查进程、监听端口与平台 API…"
+        let isInitialCheck = localModelRuntimeSnapshot.capturedAt == .distantPast
+        if force || isInitialCheck {
+            localModelDiscoveryPhase = .discovering
+            localModelRuntimeDiagnostic = "正在交叉检查进程、监听端口与平台 API…"
+        }
         let discovery = localModelRuntimeDiscovery
         let endpoint = localAIEndpoint
         let configuredModelID = localAIServiceModelID
         let previousSnapshot = localModelRuntimeSnapshot
+        let canUseFastIdleGate = !force && !isInitialCheck && selection != .models
         let snapshot = await Task.detached(priority: .utility) {
             await discovery.discover(
                 configuredEndpoint: endpoint,
-                configuredModelID: configuredModelID
+                configuredModelID: configuredModelID,
+                allowFastIdleReturn: canUseFastIdleGate,
+                retainedStoppedInstances: previousSnapshot.instances
             )
         }.value
         guard localModelDiscoveryID == discoveryID else { return }
         let verified = snapshot.markingOwned(processID: localAIRuntime.ownedProcessIdentifier)
-        if localModelRuntimeSnapshot != verified {
+        let topologyChanged = previousSnapshot.instances != verified.instances
+            || previousSnapshot.diagnostic != verified.diagnostic
+            || isInitialCheck
+        if topologyChanged || force || selection == .models {
             localModelRuntimeSnapshot = verified
+        }
+        if topologyChanged {
             scheduleWidgetSnapshotSync()
         }
         if localModelDiscoveryPhase != verified.phase {

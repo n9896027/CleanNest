@@ -83,6 +83,16 @@ public enum MenuBarPresentationMode: String, CaseIterable, Codable, Sendable {
     case separate
 }
 
+public enum MenuBarGroupingMode: String, CaseIterable, Codable, Sendable {
+    case unified
+    case individual
+}
+
+public enum MenuBarDiskDisplayMode: String, CaseIterable, Codable, Sendable {
+    case freeSpace
+    case usedPercent
+}
+
 public enum MenuBarTemperatureUnit: String, CaseIterable, Codable, Sendable {
     case celsius
     case fahrenheit
@@ -193,6 +203,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
     public var isEnabled: Bool
     public var metrics: [MenuBarMetricPreference]
     public var presentationMode: MenuBarPresentationMode
+    public var groupingMode: MenuBarGroupingMode
+    public var autoHideIdleMetrics: Bool
+    public var showLoadMicroBars: Bool
+    public var showRuntimeGuardBadge: Bool
+    public var diskDisplayMode: MenuBarDiskDisplayMode
     public var compactMetric: MenuBarMetric
     public var temperatureUnit: MenuBarTemperatureUnit
     public var refreshInterval: MenuBarRefreshInterval
@@ -205,6 +220,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         isEnabled: Bool,
         metrics: [MenuBarMetricPreference],
         presentationMode: MenuBarPresentationMode = .compact,
+        groupingMode: MenuBarGroupingMode = .unified,
+        autoHideIdleMetrics: Bool = true,
+        showLoadMicroBars: Bool = true,
+        showRuntimeGuardBadge: Bool = true,
+        diskDisplayMode: MenuBarDiskDisplayMode = .freeSpace,
         compactMetric: MenuBarMetric = .cpu,
         temperatureUnit: MenuBarTemperatureUnit = .celsius,
         refreshInterval: MenuBarRefreshInterval = .twoSeconds,
@@ -216,6 +236,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         self.isEnabled = isEnabled
         self.metrics = metrics
         self.presentationMode = presentationMode
+        self.groupingMode = groupingMode
+        self.autoHideIdleMetrics = autoHideIdleMetrics
+        self.showLoadMicroBars = showLoadMicroBars
+        self.showRuntimeGuardBadge = showRuntimeGuardBadge
+        self.diskDisplayMode = diskDisplayMode
         self.compactMetric = compactMetric
         self.temperatureUnit = temperatureUnit
         self.refreshInterval = refreshInterval
@@ -238,6 +263,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
             MenuBarMetricPreference(metric: .battery, isEnabled: false, style: .text)
         ],
         presentationMode: .compact,
+        groupingMode: .unified,
+        autoHideIdleMetrics: true,
+        showLoadMicroBars: true,
+        showRuntimeGuardBadge: true,
+        diskDisplayMode: .freeSpace,
         compactMetric: .cpu,
         temperatureUnit: .celsius,
         refreshInterval: .twoSeconds,
@@ -262,6 +292,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
             isEnabled: isEnabled,
             metrics: completed,
             presentationMode: presentationMode,
+            groupingMode: groupingMode,
+            autoHideIdleMetrics: autoHideIdleMetrics,
+            showLoadMicroBars: showLoadMicroBars,
+            showRuntimeGuardBadge: showRuntimeGuardBadge,
+            diskDisplayMode: diskDisplayMode,
             compactMetric: validCompactMetric,
             temperatureUnit: temperatureUnit,
             refreshInterval: refreshInterval,
@@ -278,6 +313,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         case isEnabled
         case metrics
         case presentationMode
+        case groupingMode
+        case autoHideIdleMetrics
+        case showLoadMicroBars
+        case showRuntimeGuardBadge
+        case diskDisplayMode
         case compactMetric
         case temperatureUnit
         case refreshInterval
@@ -297,6 +337,26 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
             MenuBarPresentationMode.self,
             forKey: .presentationMode
         ) ?? Self.defaults.presentationMode
+        groupingMode = try values.decodeIfPresent(
+            MenuBarGroupingMode.self,
+            forKey: .groupingMode
+        ) ?? Self.defaults.groupingMode
+        autoHideIdleMetrics = try values.decodeIfPresent(
+            Bool.self,
+            forKey: .autoHideIdleMetrics
+        ) ?? Self.defaults.autoHideIdleMetrics
+        showLoadMicroBars = try values.decodeIfPresent(
+            Bool.self,
+            forKey: .showLoadMicroBars
+        ) ?? Self.defaults.showLoadMicroBars
+        showRuntimeGuardBadge = try values.decodeIfPresent(
+            Bool.self,
+            forKey: .showRuntimeGuardBadge
+        ) ?? Self.defaults.showRuntimeGuardBadge
+        diskDisplayMode = try values.decodeIfPresent(
+            MenuBarDiskDisplayMode.self,
+            forKey: .diskDisplayMode
+        ) ?? Self.defaults.diskDisplayMode
         compactMetric = try values.decodeIfPresent(MenuBarMetric.self, forKey: .compactMetric)
             ?? Self.defaults.compactMetric
         temperatureUnit = try values.decodeIfPresent(
@@ -340,6 +400,16 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         guard source != destination else { return }
         let value = metrics.remove(at: source)
         metrics.insert(value, at: destination)
+    }
+
+    public mutating func moveMetric(_ sourceMetric: MenuBarMetric, to destinationMetric: MenuBarMetric) {
+        guard sourceMetric != destinationMetric,
+              let sourceIndex = metrics.firstIndex(where: { $0.metric == sourceMetric }),
+              let destIndex = metrics.firstIndex(where: { $0.metric == destinationMetric }) else {
+            return
+        }
+        let item = metrics.remove(at: sourceIndex)
+        metrics.insert(item, at: destIndex)
     }
 
     private mutating func update(
@@ -705,6 +775,79 @@ public struct NativeMonitorSample: Equatable, Sendable {
         case .cpu, .network, .gpu:
             // High utilization or throughput is workload, not evidence of a hardware problem.
             return nil
+        }
+    }
+
+    public func shouldAutoHideWhenIdle(
+        _ metric: MenuBarMetric,
+        thresholds: NativeAlertThresholds = .defaults
+    ) -> Bool {
+        switch metric {
+        case .fan:
+            guard let fanRPM, fanRPM <= 0 else { return false }
+            return healthLevel(for: .fan, thresholds: thresholds) == .normal
+                && healthLevel(for: .temperature, thresholds: thresholds) == .normal
+        default:
+            return false
+        }
+    }
+
+    public func normalizedLoadFraction(
+        for metric: MenuBarMetric
+    ) -> Double? {
+        switch metric {
+        case .cpu:
+            return cpuUsage.map { ($0 / 100).clamped(to: 0...1) }
+        case .memory:
+            switch memoryPressureLevel {
+            case .critical:
+                return 1.0
+            case .warning:
+                return max(0.76, (memoryUsedPercent ?? 76) / 100).clamped(to: 0...1)
+            case .normal, .unknown:
+                return memoryUsedPercent.map { ($0 / 100).clamped(to: 0...1) }
+            }
+        case .disk:
+            return diskUsedPercent.map { ($0 / 100).clamped(to: 0...1) }
+        case .gpu:
+            return gpuUsage.map { ($0 / 100).clamped(to: 0...1) }
+        case .battery:
+            return batteryLevel.map { ($0 / 100).clamped(to: 0...1) }
+        case .temperature:
+            guard let celsius = temperatureCelsius ?? batteryTemperatureCelsius else { return nil }
+            return ((celsius - 30) / 70).clamped(to: 0.08...1)
+        case .fan:
+            if let fanLoadPercent {
+                return (fanLoadPercent / 100).clamped(to: 0...1)
+            }
+            if let fanRPM, fanRPM > 0 {
+                return (fanRPM / 5_500).clamped(to: 0.10...1)
+            }
+            return nil
+        case .network:
+            return nil
+        }
+    }
+
+    public func compactDiskText(mode: MenuBarDiskDisplayMode) -> String {
+        switch mode {
+        case .freeSpace:
+            if let free = diskFreeBytes {
+                let bytes = max(0, Double(free))
+                if bytes >= 1_000_000_000_000 {
+                    return String(format: "%.1fT", bytes / 1_000_000_000_000)
+                }
+                if bytes >= 10_000_000_000 {
+                    return String(format: "%.0fG", bytes / 1_000_000_000)
+                }
+                if bytes >= 1_000_000_000 {
+                    return String(format: "%.1fG", bytes / 1_000_000_000)
+                }
+                return String(format: "%.0fM", bytes / 1_000_000)
+            }
+            return diskUsedPercent.map { String(Int($0.rounded())) + "%" } ?? "—"
+        case .usedPercent:
+            return diskUsedPercent.map { String(Int($0.rounded())) + "%" } ?? "—"
         }
     }
 

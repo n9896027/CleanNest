@@ -5,6 +5,8 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
     case orbStack = "orbstack"
     case colima = "colima"
     case lima = "lima"
+    case podmanMachine = "podman_machine"
+    case appleContainer = "apple_container"
 
     public var id: String { rawValue }
 
@@ -14,6 +16,8 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
         case .orbStack: return "OrbStack"
         case .colima: return "Colima"
         case .lima: return "Lima"
+        case .podmanMachine: return "Podman Machine"
+        case .appleContainer: return "Apple Container"
         }
     }
 
@@ -27,6 +31,10 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
             return homeDirectory.appendingPathComponent(".colima", isDirectory: true)
         case .lima:
             return homeDirectory.appendingPathComponent(".lima", isDirectory: true)
+        case .podmanMachine:
+            return homeDirectory.appendingPathComponent(".local/share/containers/podman/machine", isDirectory: true)
+        case .appleContainer:
+            return homeDirectory.appendingPathComponent("Library/Application Support/com.apple.container", isDirectory: true)
         }
     }
 }
@@ -174,6 +182,7 @@ public struct SimulatorDeepAudit: Codable, Equatable, Sendable {
     public let coreSimulatorCachePath: String
     public let coreSimulatorCacheBytes: Int64
     public let topDevices: [SimulatorDeviceRecord]
+    public let unavailableDevices: [SimulatorDeviceRecord]
     public let runtimes: [SimulatorRuntimeRecord]
     public let runtimeTotalBytes: Int64
     public let runtimeDeletableBytes: Int64
@@ -198,6 +207,7 @@ public struct SimulatorDeepAudit: Codable, Equatable, Sendable {
         coreSimulatorCachePath: String,
         coreSimulatorCacheBytes: Int64,
         topDevices: [SimulatorDeviceRecord],
+        unavailableDevices: [SimulatorDeviceRecord] = [],
         runtimes: [SimulatorRuntimeRecord],
         runtimeTotalBytes: Int64,
         runtimeDeletableBytes: Int64,
@@ -213,6 +223,7 @@ public struct SimulatorDeepAudit: Codable, Equatable, Sendable {
         self.coreSimulatorCachePath = coreSimulatorCachePath
         self.coreSimulatorCacheBytes = max(0, coreSimulatorCacheBytes)
         self.topDevices = topDevices
+        self.unavailableDevices = unavailableDevices
         self.runtimes = runtimes
         self.runtimeTotalBytes = max(0, runtimeTotalBytes)
         self.runtimeDeletableBytes = max(0, runtimeDeletableBytes)
@@ -354,6 +365,17 @@ public struct ContainerSimulatorSnapshot: Codable, Equatable, Sendable {
                 dataPath: dev.dataPath.map(redact)
             )
         }
+        let redactedUnavailableDevices = simulator.unavailableDevices.map { dev in
+            SimulatorDeviceRecord(
+                id: String(dev.id.prefix(8)),
+                name: dev.name,
+                runtimeDisplayName: dev.runtimeDisplayName,
+                state: dev.state,
+                isAvailable: dev.isAvailable,
+                dataBytes: dev.dataBytes,
+                dataPath: dev.dataPath.map(redact)
+            )
+        }
         let redactedSim = SimulatorDeepAudit(
             simctlExecutablePath: simulator.simctlExecutablePath.map(redact),
             totalDeviceCount: simulator.totalDeviceCount,
@@ -365,6 +387,7 @@ public struct ContainerSimulatorSnapshot: Codable, Equatable, Sendable {
             coreSimulatorCachePath: redact(simulator.coreSimulatorCachePath),
             coreSimulatorCacheBytes: simulator.coreSimulatorCacheBytes,
             topDevices: redactedDevices,
+            unavailableDevices: redactedUnavailableDevices,
             runtimes: simulator.runtimes,
             runtimeTotalBytes: simulator.runtimeTotalBytes,
             runtimeDeletableBytes: simulator.runtimeDeletableBytes,
@@ -787,10 +810,23 @@ public struct ContainerSimulatorAuditor: Sendable {
         )
 
         let (devOut, rtOut) = await (devicesRes, runtimesRes)
-        let parsedDevices = devOut.flatMap { res -> (Int, Int, Int, Int, Int64, Int64, [SimulatorDeviceRecord])? in
+        let parsedDevices = devOut.flatMap { res -> (
+            total: Int,
+            booted: Int,
+            unavailable: Int,
+            unavailableShutdown: Int,
+            unavailableBytes: Int64,
+            availableBytes: Int64,
+            topDevices: [SimulatorDeviceRecord]
+        )? in
             guard res.exitCode == 0, let data = res.standardOutput.data(using: .utf8) else { return nil }
             return Self.parseSimulatorDevices(jsonData: data)
         }
+        let unavailableList: [SimulatorDeviceRecord] = devOut.flatMap { res in
+            guard res.exitCode == 0,
+                  let data = res.standardOutput.data(using: .utf8) else { return nil }
+            return Self.parseUnavailableSimulatorDevices(jsonData: data)
+        } ?? []
         let parsedRuntimes = rtOut.flatMap { res -> SimulatorRuntimeAudit? in
             guard res.exitCode == 0, let data = res.standardOutput.data(using: .utf8) else { return nil }
             return NativeDeveloperStorageInspector.parseSimulatorRuntimes(jsonData: data)
@@ -798,21 +834,61 @@ public struct ContainerSimulatorAuditor: Sendable {
 
         return SimulatorDeepAudit(
             simctlExecutablePath: simctl.executable.path,
-            totalDeviceCount: parsedDevices?.0 ?? 0,
-            bootedDeviceCount: parsedDevices?.1 ?? 0,
-            unavailableDeviceCount: parsedDevices?.2 ?? 0,
-            unavailableShutdownCount: parsedDevices?.3 ?? 0,
-            unavailableBytes: parsedDevices?.4 ?? 0,
-            availableDevicesBytes: parsedDevices?.5 ?? 0,
+            totalDeviceCount: parsedDevices?.total ?? 0,
+            bootedDeviceCount: parsedDevices?.booted ?? 0,
+            unavailableDeviceCount: parsedDevices?.unavailable ?? 0,
+            unavailableShutdownCount: parsedDevices?.unavailableShutdown ?? 0,
+            unavailableBytes: parsedDevices?.unavailableBytes ?? 0,
+            availableDevicesBytes: parsedDevices?.availableBytes ?? 0,
             coreSimulatorCachePath: cacheRoot.path,
             coreSimulatorCacheBytes: cacheBytes,
-            topDevices: parsedDevices?.6 ?? [],
+            topDevices: parsedDevices?.topDevices ?? [],
+            unavailableDevices: unavailableList,
             runtimes: parsedRuntimes?.runtimes ?? [],
             runtimeTotalBytes: parsedRuntimes?.totalBytes ?? 0,
             runtimeDeletableBytes: parsedRuntimes?.deletableBytes ?? 0,
-            diagnostic: (parsedDevices?.1 ?? 0) > 0
+            diagnostic: (parsedDevices?.booted ?? 0) > 0
                 ? "检测到运行中的模拟器，CoreSimulator 共享缓存与设备回收已自动加锁。"
                 : "当前所有模拟器均处于关机态，可安全复核失效设备与 dyld 共享缓存。"
         )
+    }
+
+    public static func parseUnavailableSimulatorDevices(jsonData: Data) -> [SimulatorDeviceRecord] {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+              let devicesByRuntime = root["devices"] as? [String: Any] else {
+            return []
+        }
+        var unavailableRecords: [SimulatorDeviceRecord] = []
+        for runtimeKey in devicesByRuntime.keys.sorted() {
+            guard let list = devicesByRuntime[runtimeKey] as? [[String: Any]] else { continue }
+            let runtimeLabel = runtimeKey
+                .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.", with: "")
+                .replacingOccurrences(of: "-", with: " ")
+            for item in list {
+                let isAvailable = (item["isAvailable"] as? Bool) ?? true
+                guard !isAvailable else { continue }
+                let udid = (item["udid"] as? String) ?? UUID().uuidString
+                let name = (item["name"] as? String) ?? "Simulator"
+                let state = (item["state"] as? String) ?? "Shutdown"
+                let size = max(0, (item["dataPathSize"] as? NSNumber)?.int64Value ?? 0)
+                let dataPath = item["dataPath"] as? String
+                unavailableRecords.append(
+                    SimulatorDeviceRecord(
+                        id: udid,
+                        name: name,
+                        runtimeDisplayName: runtimeLabel,
+                        state: state,
+                        isAvailable: false,
+                        dataBytes: size,
+                        dataPath: dataPath
+                    )
+                )
+            }
+        }
+        unavailableRecords.sort { lhs, rhs in
+            if lhs.dataBytes != rhs.dataBytes { return lhs.dataBytes > rhs.dataBytes }
+            return lhs.name < rhs.name
+        }
+        return Array(unavailableRecords.prefix(24))
     }
 }

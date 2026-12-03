@@ -511,7 +511,7 @@ extension AppStore {
     func runNativeDeveloperStorageCleanup(_ requestedTool: NativeDeveloperStorageTool) async {
         guard !demoMode,
               nativeDeveloperStorageActionTool == nil,
-              [.gitWorktree, .uv, .pnpm, .xcodeSimulator, .huggingFace].contains(requestedTool) else { return }
+              [.gitWorktree, .homebrew, .uv, .pnpm, .xcodeSimulator, .huggingFace].contains(requestedTool) else { return }
         nativeDeveloperStorageActionTool = requestedTool
         nativeDeveloperStorageMessage = "正在重新生成原生预演与安全检查，执行范围不会沿用过期预览。"
         nativeDeveloperStorageMessageIsWarning = false
@@ -549,6 +549,16 @@ extension AppStore {
                     guard result.exitCode == 0 else {
                         throw CommandRunnerError.nonZeroExit(result)
                     }
+                }
+            case .homebrew:
+                let result = try await commandRunner.run(
+                    executable: executableURL,
+                    arguments: ["cleanup", "-s"],
+                    environment: NativeDeveloperStorageInspector.homebrewSafeEnvironment,
+                    timeout: 120
+                )
+                guard result.exitCode == 0 else {
+                    throw CommandRunnerError.nonZeroExit(result)
                 }
             case .uv:
                 let result = try await commandRunner.run(

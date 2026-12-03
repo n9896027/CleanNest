@@ -35,6 +35,32 @@ final class SystemStatusPolicyTests: XCTestCase {
         XCTAssertEqual(result.collapsed, [.disk])
     }
 
+    func testUnifiedStripLayoutComputesCompactWidthAndAccurateHitTesting() throws {
+        let layout = MenuBarUnifiedStripLayout(
+            metrics: [
+                (.cpu, 30),
+                (.memory, 30),
+                (.temperature, 30),
+                (.network, 46),
+                (.disk, 32),
+                (.gpu, 30)
+            ],
+            horizontalPadding: 3,
+            interItemSpacing: 5
+        )
+        XCTAssertEqual(layout.segments.count, 6)
+        XCTAssertEqual(layout.dividerPositionsX.count, 5)
+        XCTAssertEqual(layout.totalWidth, 229)
+
+        XCTAssertEqual(layout.segment(atX: 10)?.metric, .cpu)
+        XCTAssertEqual(layout.segment(atX: 50)?.metric, .memory)
+        XCTAssertEqual(layout.segment(atX: 130)?.metric, .network)
+        XCTAssertEqual(layout.segment(atX: 215)?.metric, .gpu)
+        // Clicking near leading/trailing padding snaps cleanly to nearest segment
+        XCTAssertEqual(layout.segment(atX: 0.5)?.metric, .cpu)
+        XCTAssertEqual(layout.segment(atX: 228.5)?.metric, .gpu)
+    }
+
     func testAlertTimelineOpensPeaksRecoversAndBreaksAcrossSleepGap() throws {
         let start = Date(timeIntervalSince1970: 1_000)
         var timeline = SystemAlertTimeline(maximumEventCount: 20, maximumContinuousSampleGap: 60)

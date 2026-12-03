@@ -225,6 +225,56 @@ final class CLIMCPIntegrationTests: XCTestCase {
             }
         }
     }
+
+    func testWindsurfGeminiCLIAndZedContextServersIntegrationAndJSONCProtection() throws {
+        let inspector = CLIMCPIntegrationInspector(homeDirectory: tempHome)
+        let mutator = CLIMCPIntegrationMutator(inspector: inspector)
+
+        // 1. Windsurf & Gemini CLI standard mcpServers JSON
+        for client in [ManagedMCPClientKind.windsurf, .geminiCLI] {
+            let preview = try inspector.buildMCPChangePreview(
+                client: client,
+                action: .installOrUpdate,
+                bundledMCPPath: bundledMCP.path
+            )
+            _ = try mutator.applyMCPChange(preview)
+            let status = inspector.inspectMCPClient(client, bundledMCPPath: bundledMCP.path)
+            XCTAssertEqual(status.state, .registeredCurrent(commandPath: bundledMCP.path, siblingServerCount: 0))
+        }
+
+        // 2. Zed JSONC comment file is refused fail-closed so user comments are never stripped
+        let zedURL = ManagedMCPClientKind.zed.configFileURL(homeDirectory: tempHome)
+        try FileManager.default.createDirectory(at: zedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("// user comment\n{\n  \"theme\": \"One Dark\"\n}\n".utf8).write(to: zedURL)
+        let jsoncStatus = inspector.inspectMCPClient(.zed, bundledMCPPath: bundledMCP.path)
+        if case .malformedConfig = jsoncStatus.state {
+            // Expected fail-closed protection for JSONC comments.
+        } else {
+            XCTFail("Expected fail-closed malformedConfig on JSONC comments, got \(jsoncStatus.state)")
+        }
+
+        // 3. Valid Zed settings.json merges context_servers.cleannest.command.path losslessly
+        try Data("{\"theme\":\"One Dark\",\"context_servers\":{\"github\":{\"command\":{\"path\":\"gh-mcp\",\"args\":[]}}}}".utf8)
+            .write(to: zedURL)
+        let zedPreview = try inspector.buildMCPChangePreview(
+            client: .zed,
+            action: .installOrUpdate,
+            bundledMCPPath: bundledMCP.path
+        )
+        XCTAssertFalse(zedPreview.redactedPreviewText.contains("gh-mcp") && zedPreview.redactedPreviewText.contains("token"))
+        _ = try mutator.applyMCPChange(zedPreview)
+        let zedStatus = inspector.inspectMCPClient(.zed, bundledMCPPath: bundledMCP.path)
+        XCTAssertEqual(zedStatus.state, .registeredCurrent(commandPath: bundledMCP.path, siblingServerCount: 1))
+
+        let zedRemove = try inspector.buildMCPChangePreview(
+            client: .zed,
+            action: .remove,
+            bundledMCPPath: bundledMCP.path
+        )
+        _ = try mutator.applyMCPChange(zedRemove)
+        let zedAfterRemove = inspector.inspectMCPClient(.zed, bundledMCPPath: bundledMCP.path)
+        XCTAssertEqual(zedAfterRemove.state, .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1))
+    }
 }
 
 private extension CLISymlinkState {

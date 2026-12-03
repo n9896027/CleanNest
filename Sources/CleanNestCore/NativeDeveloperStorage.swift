@@ -2,6 +2,7 @@ import Foundation
 
 public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifiable, Sendable {
     case gitWorktree
+    case homebrew
     case uv
     case pnpm
     case xcodeSimulator
@@ -16,6 +17,7 @@ public enum NativeDeveloperStorageTool: String, CaseIterable, Codable, Identifia
     public var displayName: String {
         switch self {
         case .gitWorktree: return "Git worktree"
+        case .homebrew: return "Homebrew"
         case .uv: return "uv"
         case .pnpm: return "pnpm"
         case .xcodeSimulator: return "Xcode 模拟器"
@@ -226,10 +228,53 @@ public struct NativeDeveloperStorageInspector: Sendable {
         "DO_NOT_TRACK": "1"
     ]
 
+    public static let homebrewSafeEnvironment = [
+        "HOMEBREW_NO_AUTO_UPDATE": "1",
+        "HOMEBREW_NO_ANALYTICS": "1",
+        "HOMEBREW_NO_ENV_HINTS": "1",
+        "CI": "1"
+    ]
+
+    public struct HomebrewCleanupPreview: Equatable, Sendable {
+        public let candidateCount: Int
+        public let summaryLine: String?
+        public let previewLines: [String]
+
+        public init(candidateCount: Int, summaryLine: String?, previewLines: [String]) {
+            self.candidateCount = max(0, candidateCount)
+            self.summaryLine = summaryLine
+            self.previewLines = previewLines
+        }
+    }
+
+    public static func parseHomebrewCleanupDryRun(output: String) -> HomebrewCleanupPreview {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var candidates: [String] = []
+        var summaryLine: String?
+        for rawLine in output.components(separatedBy: .newlines) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if trimmed.hasPrefix("Would remove:") {
+                let item = String(trimmed.dropFirst("Would remove:".count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: home, with: "~")
+                if !item.isEmpty { candidates.append(item) }
+            } else if trimmed.lowercased().contains("would free approximately") {
+                summaryLine = trimmed
+            }
+        }
+        return HomebrewCleanupPreview(
+            candidateCount: candidates.count,
+            summaryLine: summaryLine,
+            previewLines: Array(candidates.prefix(18))
+        )
+    }
+
     public init() {}
 
     public func inspect(gitRepository: URL? = nil) async -> NativeDeveloperStorageSnapshot {
         async let git = inspectGit(repository: gitRepository)
+        async let homebrew = inspectHomebrew()
         async let uv = inspectUV()
         async let pnpm = inspectPNPM()
         async let simulator = inspectXcodeSimulator()
@@ -240,7 +285,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
         async let pip = inspectPIP()
         return await NativeDeveloperStorageSnapshot(
             capturedAt: Date(),
-            entries: [git, uv, pnpm, simulator, simRuntime, huggingFace, docker, npm, pip]
+            entries: [git, homebrew, uv, pnpm, simulator, simRuntime, huggingFace, docker, npm, pip]
         )
     }
 
@@ -547,6 +592,70 @@ public struct NativeDeveloperStorageInspector: Sendable {
             supportsNativeCleanup: true,
             cleanupRisk: "prune 只清理缺失工作树的 Git 管理信息，绝不删除磁盘上仍存在的工作树目录；便携盘工作树应先用 Git lock 保护。"
         )
+    }
+
+    private func inspectHomebrew() async -> NativeDeveloperStorageEntry {
+        guard let executable = Self.locateExecutable(
+            names: ["brew"],
+            additionalPaths: ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+        ) else {
+            return missing(.homebrew)
+        }
+
+        let cacheScope = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Caches/Homebrew", isDirectory: true)
+        do {
+            let runner = CommandRunner()
+            let dryRun = try await runner.run(
+                executable: executable,
+                arguments: ["cleanup", "--dry-run", "-s"],
+                environment: Self.homebrewSafeEnvironment,
+                timeout: 25
+            )
+            guard dryRun.exitCode == 0 else {
+                return unavailable(
+                    .homebrew,
+                    executable: executable,
+                    scope: cacheScope,
+                    summary: "Homebrew 缓存预演读取失败",
+                    result: dryRun,
+                    risk: "无法确认 brew cleanup 预演清单时不开放自动清理。"
+                )
+            }
+            let parsed = Self.parseHomebrewCleanupDryRun(output: dryRun.standardOutput)
+            let canClean = parsed.candidateCount > 0
+            let summaryText: String
+            if canClean {
+                summaryText = parsed.summaryLine.map {
+                    "预演可移除 \(parsed.candidateCount) 项旧包与源码缓存（\($0)）"
+                } ?? "预演发现 \(parsed.candidateCount) 项可回收旧版本与下载缓存"
+            } else {
+                summaryText = "当前没有过期旧版本或悬空安装包缓存"
+            }
+            let previewText = parsed.previewLines.isEmpty
+                ? nil
+                : parsed.previewLines.joined(separator: "\n")
+            return NativeDeveloperStorageEntry(
+                tool: .homebrew,
+                state: .ready,
+                executablePath: executable.path,
+                scopePath: cacheScope.path,
+                summary: summaryText,
+                detail: "来自 brew cleanup --dry-run -s；当前已激活的新版软件包与配置文件保持不变。",
+                preview: previewText,
+                supportsNativeCleanup: canClean,
+                cleanupRisk: "只调用 brew cleanup -s 移除旧版本残留与已安装归档包，不触发自动升级或卸载在用软件。"
+            )
+        } catch {
+            return unavailable(
+                .homebrew,
+                executable: executable,
+                scope: cacheScope,
+                summary: "Homebrew 缓存预演检查没有完成",
+                error: error,
+                risk: "预演失败时不执行 brew cleanup。"
+            )
+        }
     }
 
     private func inspectUV() async -> NativeDeveloperStorageEntry {

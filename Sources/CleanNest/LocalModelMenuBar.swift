@@ -9,6 +9,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         let topValue: String
         let phase: LocalModelRuntimePhase
         let description: String
+        let isDarkBar: Bool
     }
 
     private weak var store: AppStore?
@@ -26,14 +27,20 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.delegate = self
         popover.contentSize = NSSize(width: 380, height: 430)
 
-        Publishers.CombineLatest3(
+        Publishers.CombineLatest4(
             store.$localModelRuntimeSnapshot,
             store.$localModelDiscoveryPhase,
-            store.$localModelMenuBarEnabled
+            store.$localModelMenuBarEnabled,
+            store.$menuBarConfiguration
         )
         .receive(on: RunLoop.main)
-        .sink { [weak self] snapshot, phase, enabled in
-            self?.update(snapshot: snapshot, phase: phase, enabled: enabled)
+        .sink { [weak self] snapshot, phase, enabled, menuBarConfig in
+            self?.update(
+                snapshot: snapshot,
+                phase: phase,
+                enabled: enabled,
+                autoHideIdle: menuBarConfig.autoHideIdleMetrics
+            )
         }
         .store(in: &cancellables)
     }
@@ -41,9 +48,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     private func update(
         snapshot: LocalModelRuntimeSnapshot,
         phase: LocalModelRuntimePhase,
-        enabled: Bool
+        enabled: Bool,
+        autoHideIdle: Bool
     ) {
-        guard enabled else {
+        let isIdlePhase = (phase == .stopped || phase == .unknown)
+        guard enabled, !(autoHideIdle && isIdlePhase) else {
             removeStatusItem()
             return
         }
@@ -59,24 +68,32 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         case .unknown, .stopped: topValue = "—"
         }
         let description = statusDescription(snapshot: snapshot, phase: phase)
-        let signature = RenderSignature(topValue: topValue, phase: phase, description: description)
+        let isDarkBar = button.effectiveAppearance.bestMatch(
+            from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight]
+        ).map { $0 == .darkAqua || $0 == .vibrantDark } ?? true
+        let signature = RenderSignature(
+            topValue: topValue,
+            phase: phase,
+            description: description,
+            isDarkBar: isDarkBar
+        )
         guard signature != lastRenderSignature || button.image == nil else { return }
         lastRenderSignature = signature
 
-        let image = statusImage(topValue: topValue, phase: phase)
-        item.length = image.size.width + 4
+        let image = statusImage(topValue: topValue, phase: phase, isDarkBar: isDarkBar)
+        item.length = image.size.width + 2
         button.title = ""
         button.imagePosition = .imageOnly
         button.image = image
         button.target = self
         button.action = #selector(statusItemPressed(_:))
-        button.sendAction(on: [.leftMouseUp])
-        button.toolTip = "本地模型 · " + description
-        button.setAccessibilityLabel("本地模型，" + description)
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.toolTip = CNL10n.string("本地模型") + " · " + CNL10n.string(description)
+        button.setAccessibilityLabel(CNL10n.string("本地模型") + CNL10n.string("，") + CNL10n.string(description))
     }
 
     private func makeStatusItem() -> NSStatusItem {
-        let item = NSStatusBar.system.statusItem(withLength: 44)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "CleanNest.LocalModelRuntime"
         statusItem = item
         return item
@@ -91,6 +108,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func statusItemPressed(_ sender: NSStatusBarButton) {
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            presentContextMenu(from: sender)
+            return
+        }
         if popover.isShown {
             popover.performClose(nil)
             return
@@ -104,32 +126,95 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    private func statusImage(topValue: String, phase: LocalModelRuntimePhase) -> NSImage {
-        let size = NSSize(width: 39, height: 22)
+    private func presentContextMenu(from sender: NSStatusBarButton) {
+        guard let store else { return }
+        let menu = NSMenu()
+        let autoHideItem = NSMenuItem(
+            title: CNL10n.string("未运行模型时自动隐藏"),
+            action: #selector(toggleIdleAutoHide),
+            keyEquivalent: ""
+        )
+        autoHideItem.target = self
+        autoHideItem.state = store.menuBarConfiguration.autoHideIdleMetrics ? .on : .off
+        menu.addItem(autoHideItem)
+
+        let refreshItem = NSMenuItem(
+            title: CNL10n.string("重新扫描本地模型"),
+            action: #selector(refreshLocalModelsNow),
+            keyEquivalent: ""
+        )
+        refreshItem.target = self
+        menu.addItem(refreshItem)
+
+        menu.addItem(.separator())
+        let openItem = NSMenuItem(
+            title: CNL10n.string("打开模型运行中心"),
+            action: #selector(openModelsWorkspace),
+            keyEquivalent: ""
+        )
+        openItem.target = self
+        menu.addItem(openItem)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func toggleIdleAutoHide() {
+        guard let store else { return }
+        store.setMenuBarAutoHideIdleMetrics(!store.menuBarConfiguration.autoHideIdleMetrics)
+    }
+
+    @objc private func refreshLocalModelsNow() {
+        guard let store else { return }
+        Task { await store.refreshLocalModelRuntimes(force: true) }
+    }
+
+    @objc private func openModelsWorkspace() {
+        popover.performClose(nil)
+        store?.showMainWindow(selection: .models)
+    }
+
+    private func statusImage(topValue: String, phase: LocalModelRuntimePhase, isDarkBar: Bool) -> NSImage {
+        let size = NSSize(width: 36, height: 22)
         let usesTemplate = phase == .stopped || phase == .unknown
         let image = NSImage(size: size, flipped: false) { rect in
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
-            let stateColor = usesTemplate ? NSColor.labelColor : phase.nsColor
-            let labelColor = NSColor.labelColor
-            let dot = NSBezierPath(ovalIn: NSRect(x: 4, y: 14, width: 5, height: 5))
+            let primaryColor = usesTemplate
+                ? NSColor.black
+                : (isDarkBar ? NSColor.white : NSColor.black.withAlphaComponent(0.88))
+            let secondaryColor = primaryColor.withAlphaComponent(0.56)
+            let stateColor = usesTemplate ? primaryColor.withAlphaComponent(0.72) : phase.nsColor
+
+            let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .semibold)
+            let valueAttributes: [NSAttributedString.Key: Any] = [
+                .font: valueFont,
+                .foregroundColor: primaryColor
+            ]
+            let valueSize = (topValue as NSString).size(withAttributes: valueAttributes)
+            let dotSize: CGFloat = 4.6
+            let dotGap: CGFloat = 3.2
+            let groupWidth = dotSize + dotGap + valueSize.width
+            let groupOriginX = max(2, floor((rect.width - groupWidth) / 2 * 2) / 2)
+            let textOriginY: CGFloat = 9.6
+            let dotOriginY = textOriginY + (valueSize.height - dotSize) / 2 - 0.3
+
+            let dot = NSBezierPath(
+                ovalIn: NSRect(x: groupOriginX, y: dotOriginY, width: dotSize, height: dotSize)
+            )
             stateColor.setFill()
             dot.fill()
+
             (topValue as NSString).draw(
-                in: NSRect(x: 8, y: 9, width: rect.width - 10, height: 12),
-                withAttributes: [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 10.2, weight: .semibold),
-                    .foregroundColor: labelColor,
-                    .paragraphStyle: paragraph
-                ]
+                at: NSPoint(x: groupOriginX + dotSize + dotGap, y: textOriginY),
+                withAttributes: valueAttributes
             )
+
             ("MODEL" as NSString).draw(
-                in: NSRect(x: 0, y: 0, width: rect.width, height: 9),
+                in: NSRect(x: 0, y: 1.4, width: rect.width, height: 8.5),
                 withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 6.5, weight: .medium),
-                    .foregroundColor: labelColor,
+                    .font: NSFont.systemFont(ofSize: 6.3, weight: .semibold),
+                    .foregroundColor: secondaryColor,
                     .paragraphStyle: paragraph,
-                    .kern: 0.18
+                    .kern: 0.30
                 ]
             )
             return true

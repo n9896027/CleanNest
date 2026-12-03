@@ -331,12 +331,132 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         let engineMemoryBytes: Int64?
     }
 
+    public struct FastActivityGateResult: Equatable, Sendable {
+        public let hasModelProcessCandidate: Bool
+        public let openCandidatePorts: Set<Int>
+
+        public var isCompletelyIdle: Bool {
+            !hasModelProcessCandidate && openCandidatePorts.isEmpty
+        }
+
+        public init(hasModelProcessCandidate: Bool, openCandidatePorts: Set<Int>) {
+            self.hasModelProcessCandidate = hasModelProcessCandidate
+            self.openCandidatePorts = openCandidatePorts
+        }
+    }
+
     public init() {}
+
+    /// Zero-subprocess `< 1 ms` Darwin kernel + POSIX loopback gate.
+    /// Avoids spawning `lsof`, `ps`, `launchctl`, or `URLSession` when no local model
+    /// process or candidate TCP port is active on this Mac.
+    public static func fastActivityGate(configuredPort: Int? = nil) -> FastActivityGateResult {
+        var watchPorts = Set(LocalModelPlatformAdapterRegistry.defaultPorts)
+        if let configuredPort, (1...65_535).contains(configuredPort) {
+            watchPorts.insert(configuredPort)
+        }
+
+        let currentUID = UInt32(getuid())
+        let pids = LocalPortRadarScanner.allProcessIDs()
+        var hasModelProcess = false
+        var openPorts = Set<Int>()
+
+        for pid in pids where pid > 0 {
+            guard let bsd = LocalPortRadarScanner.bsdInfo(pid: pid) else { continue }
+            let execPath = LocalPortRadarScanner.executablePath(pid: pid)
+            let procName = LocalPortRadarScanner.processName(pid: pid, executablePath: execPath)
+
+            if !hasModelProcess {
+                if classifyPlatform(text: procName) != nil
+                    || (execPath.flatMap { classifyPlatform(text: $0) } != nil) {
+                    hasModelProcess = true
+                }
+            }
+
+            if UInt32(bsd.pbi_uid) == currentUID {
+                let sockets = LocalPortRadarScanner.listeningSockets(forPID: pid)
+                for socket in sockets {
+                    if watchPorts.contains(socket.port)
+                        || classifyPlatform(text: procName) != nil
+                        || (execPath.flatMap { classifyPlatform(text: $0) } != nil) {
+                        openPorts.insert(socket.port)
+                    }
+                }
+            }
+        }
+
+        for port in watchPorts where !openPorts.contains(port) {
+            if canConnectLoopbackTCP(port: port) {
+                openPorts.insert(port)
+            }
+        }
+
+        return FastActivityGateResult(
+            hasModelProcessCandidate: hasModelProcess,
+            openCandidatePorts: openPorts
+        )
+    }
+
+    private static func canConnectLoopbackTCP(port: Int) -> Bool {
+        guard (1...65_535).contains(port) else { return false }
+        let sock = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard sock >= 0 else { return false }
+        defer { Darwin.close(sock) }
+
+        let flags = Darwin.fcntl(sock, F_GETFL, 0)
+        if flags >= 0 {
+            _ = Darwin.fcntl(sock, F_SETFL, flags | O_NONBLOCK)
+        }
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = UInt16(port).bigEndian
+        addr.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian // 127.0.0.1
+
+        let connectResult = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                Darwin.connect(sock, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if connectResult == 0 { return true }
+        guard errno == EINPROGRESS else { return false }
+
+        var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
+        let pollRes = Darwin.poll(&pfd, 1, 25)
+        guard pollRes > 0, (pfd.revents & Int16(POLLOUT)) != 0 else { return false }
+
+        var socketError: Int32 = 0
+        var errorLen = socklen_t(MemoryLayout<Int32>.size)
+        guard Darwin.getsockopt(sock, SOL_SOCKET, SO_ERROR, &socketError, &errorLen) == 0 else {
+            return false
+        }
+        return socketError == 0
+    }
 
     public func discover(
         configuredEndpoint: String? = nil,
-        configuredModelID: String? = nil
+        configuredModelID: String? = nil,
+        allowFastIdleReturn: Bool = false,
+        retainedStoppedInstances: [LocalModelRuntimeInstance] = []
     ) async -> LocalModelRuntimeSnapshot {
+        let configuredPort = configuredEndpoint.flatMap { rawValue in
+            (try? LocalAIEndpoint(rawValue: rawValue))?.port
+        }
+        let fastGate = Self.fastActivityGate(configuredPort: configuredPort)
+        if allowFastIdleReturn && fastGate.isCompletelyIdle {
+            let preservedSupervisors = retainedStoppedInstances.filter {
+                $0.phase == .stopped && $0.evidence == [.supervisor]
+            }
+            let diagnostic = preservedSupervisors.isEmpty
+                ? "当前没有发现正在运行的本地模型服务。"
+                : "当前没有发现正在运行的本地模型服务；已识别未启动的守护配置。"
+            return LocalModelRuntimeSnapshot(
+                instances: preservedSupervisors,
+                diagnostic: diagnostic
+            )
+        }
+
         let lsofResult = Self.runSystemCommand(
             executable: "/usr/sbin/lsof",
             arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"]
@@ -356,9 +476,8 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         let supervisorsByProcessID = supervisorInventory.byProcessID
         let localAddresses = Self.localIPv4Addresses()
 
-        let configuredPort = configuredEndpoint.flatMap { rawValue in
-            (try? LocalAIEndpoint(rawValue: rawValue))?.port
-        }
+        let activeListenerPorts = Set(listenerRecords.map { $0.listener.port })
+            .union(fastGate.openCandidatePorts)
         var candidatesByPort: [Int: Candidate] = [:]
         func registerCandidate(
             port: Int,
@@ -388,7 +507,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             )
         }
 
-        for port in LocalModelPlatformAdapterRegistry.defaultPorts {
+        for port in LocalModelPlatformAdapterRegistry.defaultPorts where activeListenerPorts.contains(port) {
             registerCandidate(
                 port: port,
                 processID: listenerRecords.first(where: { $0.listener.port == port })?.pid,
@@ -396,7 +515,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 isConfigured: port == configuredPort
             )
         }
-        if let configuredPort {
+        if let configuredPort, activeListenerPorts.contains(configuredPort) {
             registerCandidate(
                 port: configuredPort,
                 processID: listenerRecords.first(where: { $0.listener.port == configuredPort })?.pid,

@@ -2945,6 +2945,22 @@
         }
       }
     },
+    "%d 端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d ports"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 連接埠"
+          }
+        }
+      }
+    },
     "%d 类 · %@ 个文件 · %@": {
       "localizations": {
         "en": {
@@ -6945,6 +6961,22 @@
         }
       }
     },
+    "SSD 显示剩余可用容量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Free SSD Space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSD 顯示剩餘可用容量"
+          }
+        }
+      }
+    },
     "Swap 激增": {
       "localizations": {
         "en": {
@@ -8413,6 +8445,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "。展開“本次掃描詳情”可查看範圍；未掃描內容不會被處理。"
+          }
+        }
+      }
+    },
+    "一体式紧凑条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Compact Strip"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一體式緊湊條"
+          }
+        }
+      }
+    },
+    "一体式紧凑条（省刘海空间）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Compact Strip (Saves Notch Space)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一體式緊湊條（省瀏海空間）"
+          }
+        }
+      }
+    },
+    "一体式紧凑条：%@ 项共占约 %@ pt，远离刘海遮挡。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified strip: %@ items use ~%@ pt total, well clear of the notch."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一體式緊湊條：%@ 項共佔約 %@ pt，遠離瀏海遮擋。"
+          }
+        }
+      }
+    },
+    "一体紧凑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Strip"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一體緊湊"
           }
         }
       }
@@ -15077,6 +15173,22 @@
         }
       }
     },
+    "剩余容量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free Space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘容量"
+          }
+        }
+      }
+    },
     "剩余比例低于阈值时提醒。": {
       "localizations": {
         "en": {
@@ -16325,6 +16437,22 @@
         }
       }
     },
+    "去回收": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaim"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去回收"
+          }
+        }
+      }
+    },
     "去本地模型管理": {
       "localizations": {
         "en": {
@@ -16481,6 +16609,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "發現 %@ 個可用的 MLX 模型。"
+          }
+        }
+      }
+    },
+    "发现 %d 个孤儿 MCP / Agent 进程候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d orphaned MCP / Agent process candidate(s) found"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發現 %d 個孤兒 MCP / Agent 行程候選"
           }
         }
       }
@@ -18752,7 +18896,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Available"
+            "value": "Free"
           }
         },
         "zh-Hant": {
@@ -19102,6 +19246,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "右側會顯示應用本體、相關檔案、預計大小和恢復方式。"
+          }
+        }
+      }
+    },
+    "合并为单一紧凑条，砍掉多项系统间距，远离刘海遮挡。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine metrics into one strip to eliminate per-item menu bar padding around the notch."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合併為單一緊湊條，省去多項系統間距，遠離瀏海遮擋。"
           }
         }
       }
@@ -20466,6 +20626,22 @@
         }
       }
     },
+    "在双层紧凑模式下显示水位微条，内存微条优先反映真实内存压力。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show subtle 1.5pt load bars in compact mode, with memory prioritizing macOS Memory Pressure."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在雙層緊湊模式下顯示水位微條，記憶體微條優先反映真實記憶體壓力。"
+          }
+        }
+      }
+    },
     "在已授权工作区 %@ 下匹配 %@ 清单 %@ 与同级构建目录 %@。CleanNest 仅处理此构建目录，绝不触碰项目源码或 .git。": {
       "localizations": {
         "en": {
@@ -21166,6 +21342,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "複製接入設定"
+          }
+        }
+      }
+    },
+    "复制本机回环访问地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Loopback URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製本機迴路存取位址"
           }
         }
       }
@@ -22101,6 +22293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "它還不了解你的取捨"
+          }
+        }
+      }
+    },
+    "守卫": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guard"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "守衛"
           }
         }
       }
@@ -23993,6 +24201,22 @@
         }
       }
     },
+    "尚未开启任何菜单栏指标，请在下方卡片中打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No menu bar metrics enabled yet; turn on metrics in the cards below."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未開啟任何選單列指標，請在下方卡片中打開。"
+          }
+        }
+      }
+    },
     "尚未影响任何排序": {
       "localizations": {
         "en": {
@@ -24693,6 +24917,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "工具鏈與 PATH 體檢（唯讀診斷）"
+          }
+        }
+      }
+    },
+    "左键查看单项详情 · 右键快速调整菜单栏样式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left-click for metric details · Right-click to customize menu bar style"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左鍵查看單項詳情 · 右鍵快速調整選單列樣式"
           }
         }
       }
@@ -26831,6 +27071,22 @@
         }
       }
     },
+    "已用比例": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used %"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用比例"
+          }
+        }
+      }
+    },
     "已用／可用": {
       "localizations": {
         "en": {
@@ -27647,6 +27903,22 @@
         }
       }
     },
+    "已静默收起": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quietly Tucked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已靜默收起"
+          }
+        }
+      }
+    },
     "已验签 · 团队 %@": {
       "localizations": {
         "en": {
@@ -27867,6 +28139,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "平台覆蓋"
+          }
+        }
+      }
+    },
+    "平时完全隐身不占宽度；仅在检出孤儿 MCP 进程或 0.0.0.0 局域网暴露端口时浮现提醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zero width when clear; surfaces only when orphaned MCP processes or 0.0.0.0 LAN-exposed ports are detected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平時完全隱身不佔寬度；僅在檢出孤兒 MCP 行程或 0.0.0.0 區域網路暴露連接埠時浮現提醒。"
           }
         }
       }
@@ -29291,6 +29579,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "當前無異常"
+          }
+        }
+      }
+    },
+    "当前无活跃的用户态 TCP 监听端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active user-space TCP listening ports"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前無活躍的使用者態 TCP 監聽連接埠"
+          }
+        }
+      }
+    },
+    "当前无运行中的本机模型服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No local model runtime is currently active"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前無執行中的本機模型服務"
           }
         }
       }
@@ -31746,6 +32066,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "打開權限設定"
+          }
+        }
+      }
+    },
+    "打开模型运行中心": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Model Runtime Hub"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開模型執行中心"
           }
         }
       }
@@ -35773,6 +36109,22 @@
         }
       }
     },
+    "显示底部负载微条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Bottom Load Micro-Bars"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示底部負載微條"
+          }
+        }
+      }
+    },
     "显示方式": {
       "localizations": {
         "en": {
@@ -35897,6 +36249,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "智慧工具"
+          }
+        }
+      }
+    },
+    "智能隐藏停转风扇与空置模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Hide Idle Fan & Inactive Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧隱藏停轉風扇與閒置模型"
+          }
+        }
+      }
+    },
+    "智能隐藏闲置项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Hide Idle Items"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧隱藏閒置項"
           }
         }
       }
@@ -38009,6 +38393,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未運行"
+          }
+        }
+      }
+    },
+    "未运行模型时自动隐藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Hide When No Model Is Running"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未執行模型時自動隱藏"
           }
         }
       }
@@ -42888,6 +43288,22 @@
         }
       }
     },
+    "正在读取本机监听端口…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading local listening ports…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在讀取本機監聽連接埠…"
+          }
+        }
+      }
+    },
     "正在读取登录启动状态…": {
       "localizations": {
         "en": {
@@ -46934,6 +47350,22 @@
         }
       }
     },
+    "独立分项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate Items"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立分項"
+          }
+        }
+      }
+    },
     "独立扫描服务已完成 %@ 项结果，耗时 %@ 秒；高成本文件遍历未在 CleanNest 主进程内执行。": {
       "localizations": {
         "en": {
@@ -48109,6 +48541,22 @@
         }
       }
     },
+    "直接显示启动卷剩余可用空间，底部微条同步展示已用比例。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show free boot-volume capacity while the bottom micro-bar reflects used percentage."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接顯示啟動卷宗剩餘可用空間，底部微條同步展示已用比例。"
+          }
+        }
+      }
+    },
     "直接进入功能，不执行自动删除": {
       "localizations": {
         "en": {
@@ -48941,6 +49389,22 @@
         }
       }
     },
+    "磁盘读数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk Reading"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁碟讀數"
+          }
+        }
+      }
+    },
     "示例：%@": {
       "localizations": {
         "en": {
@@ -49641,6 +50105,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即重新整理快照"
+          }
+        }
+      }
+    },
+    "立即刷新样本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Sample Now"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即重新整理樣本"
           }
         }
       }
@@ -51197,6 +51677,22 @@
         }
       }
     },
+    "组合方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouping"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "組合方式"
+          }
+        }
+      }
+    },
     "绑定 0.0.0.0 / :: 或网卡": {
       "localizations": {
         "en": {
@@ -52139,6 +52635,22 @@
         }
       }
     },
+    "菜单栏排布预览（可拖拽调整顺序）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar Layout Preview (Drag to Reorder)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單列排佈預覽（可拖曳調整順序）"
+          }
+        }
+      }
+    },
     "菜单栏服务已重新启动并恢复运行。": {
       "localizations": {
         "en": {
@@ -52199,6 +52711,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "選單列監測已關閉；CleanNest 不再進行 2 秒採樣。"
+          }
+        }
+      }
+    },
+    "菜单栏监测设置…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar Monitor Settings…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單列監測設定…"
           }
         }
       }
@@ -54674,6 +55202,22 @@
         }
       }
     },
+    "运行守卫与活跃端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Guard & Active Ports"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行守衛與活躍連接埠"
+          }
+        }
+      }
+    },
     "运行守卫卡": {
       "localizations": {
         "en": {
@@ -54686,6 +55230,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行守衛卡"
+          }
+        }
+      }
+    },
+    "运行守卫，%d 项提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Guard, %d alert(s)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行守衛，%d 項提醒"
+          }
+        }
+      }
+    },
+    "运行守卫：发现 %d 项孤儿进程或局域网暴露端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Guard: %d orphan process or LAN-exposed port alert(s)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行守衛：發現 %d 項孤兒行程或區域網路暴露連接埠"
           }
         }
       }
@@ -54910,6 +55486,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "運行診斷"
+          }
+        }
+      }
+    },
+    "运行风险守卫角标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Risk Guard Badge"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行風險守衛角標"
+          }
+        }
+      }
+    },
+    "运行风险守卫角标（孤儿/局域网暴露）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Guard Badge (Orphans / LAN Exposure)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行風險守衛角標（孤兒/區域網路暴露）"
           }
         }
       }
@@ -58050,6 +58658,22 @@
         }
       }
     },
+    "重新扫描本地模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan Local Models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新掃描本機模型"
+          }
+        }
+      }
+    },
     "重新扫描残留": {
       "localizations": {
         "en": {
@@ -59157,6 +59781,22 @@
         }
       }
     },
+    "预演移除清单（%d 项）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dry-Run Removal List (%d items)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預演移除清單（%d 項）"
+          }
+        }
+      }
+    },
     "预览 App 本体与精确匹配的相关文件": {
       "localizations": {
         "en": {
@@ -59489,6 +60129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "風扇轉速"
+          }
+        }
+      }
+    },
+    "风扇静音停转（0 RPM）或无运行中的本地模型时自动收起，起转或异常时立即浮现。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically tuck away silent 0 RPM fans and inactive local models; surface immediately on activity or alert."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "風扇靜音停轉（0 RPM）或無執行中的本機模型時自動收起，起轉或異常時立即浮現。"
           }
         }
       }
@@ -59896,6 +60552,22 @@
         }
       }
     },
+    "（已静默收起闲置项：%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (Quietly tucked idle items: %@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（已靜默收起閒置項：%@）"
+          }
+        }
+      }
+    },
     "（达到安全上限）": {
       "localizations": {
         "en": {
@@ -60052,6 +60724,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "；可刷新後觀察是否持續增長。"
+          }
+        }
+      }
+    },
+    "；建议切换为“一体式紧凑条”或开启静息自动折叠。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "; switch to Unified Compact Strip or enable Auto-Hide Idle Items."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "；建議切換為「一體式緊湊條」或開啟靜息自動收合。"
           }
         }
       }

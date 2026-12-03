@@ -73,6 +73,76 @@ public enum MenuBarWidthPolicy {
     }
 }
 
+public struct MenuBarUnifiedStripSegment: Equatable, Sendable {
+    public let metric: MenuBarMetric
+    public let originX: Double
+    public let width: Double
+
+    public var maxX: Double { originX + width }
+    public var midX: Double { originX + width / 2 }
+
+    public init(metric: MenuBarMetric, originX: Double, width: Double) {
+        self.metric = metric
+        self.originX = originX
+        self.width = max(1, width)
+    }
+}
+
+public struct MenuBarUnifiedStripLayout: Equatable, Sendable {
+    public let segments: [MenuBarUnifiedStripSegment]
+    public let totalWidth: Double
+    public let dividerPositionsX: [Double]
+
+    public init(
+        metrics: [(metric: MenuBarMetric, width: Double)],
+        horizontalPadding: Double = 3,
+        interItemSpacing: Double = 5
+    ) {
+        guard !metrics.isEmpty else {
+            self.segments = []
+            self.totalWidth = 0
+            self.dividerPositionsX = []
+            return
+        }
+        var cursor = horizontalPadding
+        var builtSegments: [MenuBarUnifiedStripSegment] = []
+        var dividers: [Double] = []
+        builtSegments.reserveCapacity(metrics.count)
+
+        for (index, entry) in metrics.enumerated() {
+            if index > 0 {
+                dividers.append(cursor + interItemSpacing / 2)
+                cursor += interItemSpacing
+            }
+            let safeWidth = max(24, entry.width)
+            builtSegments.append(
+                MenuBarUnifiedStripSegment(
+                    metric: entry.metric,
+                    originX: cursor,
+                    width: safeWidth
+                )
+            )
+            cursor += safeWidth
+        }
+
+        self.segments = builtSegments
+        self.totalWidth = ceil(cursor + horizontalPadding)
+        self.dividerPositionsX = dividers
+    }
+
+    public func segment(atX x: Double) -> MenuBarUnifiedStripSegment? {
+        guard !segments.isEmpty else { return nil }
+        if let direct = segments.first(where: { x >= $0.originX && x <= $0.maxX }) {
+            return direct
+        }
+        return segments.min(by: { abs($0.midX - x) < abs($1.midX - x) })
+    }
+
+    public func segment(for metric: MenuBarMetric) -> MenuBarUnifiedStripSegment? {
+        segments.first(where: { $0.metric == metric })
+    }
+}
+
 public enum ProcessSortMode: String, CaseIterable, Identifiable, Sendable {
     case memory
     case cpu

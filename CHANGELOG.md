@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-03
+
+> 后台零子进程超低功耗引擎 + 菜单栏一体式光学与运行守卫升级 + 容器/Homebrew/MCP 生态扩面版：基于真机长稳采样实证，为本地模型发现接入 `< 1 ms` 原生 Darwin 端口/进程前置门禁并为异常黑匣子引入两段式惰性边沿判定，彻底消除后台静置期的 `lsof`/`ps` 子进程与 4,096 进程全量轮询；重构菜单栏为远离刘海遮挡的「一体式紧凑条 + 双层光学对比 + 固定槽宽双行网速 + 静息闲置自动折叠 + 按需浮现 `GUARD` 风险守卫角标」，下拉面板内嵌活跃监听端口与 Git Worktree 速览并支持右键快捷菜单与设置页拖拽排序；扩充容器虚拟盘对账至 Podman Machine 与 Apple Container，补齐旧版不可用模拟器逐台预演明细与 Homebrew `brew cleanup --dry-run -s` 原生预演瘦身闭环，并将只读 MCP 受控一键接入扩展至 7 款 AI 客户端（新增 Windsurf、Gemini CLI 与 Zed `context_servers`）；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.2（Build 65）。
+
+### Added
+
+- **菜单栏一体式光学紧凑条、运行守卫角标与右键交互（`MenuBarMonitor` & `LocalModelMenuBar`）**：默认启用单一 `NSStatusItem` 一体式紧凑条（横向占宽缩减约 38%）与 `1.0 / 0.56` Alpha 双层光学对比；新增固定槽宽双行上下对齐网速、静音停转风扇与空置模型智能静默折叠、`SSD` 剩余容量直显与底部 `1.5pt` 内存压力优先微条；新增平时零占宽、仅在检出孤儿 MCP 或 `0.0.0.0` 局域网暴露端口时浮现的 `GUARD` 角标、下拉面板「运行守卫与活跃端口」速览、跨指标丝滑重锚定、右键快捷菜单及设置页拖拽排序预览条。
+- **Podman / Apple Container 对账、旧模拟器预演清单与 Homebrew 原生瘦身（`ContainerSimulatorGovernance` & `NativeDeveloperStorage`）**：容器虚拟磁盘物理块 vs 稀疏逻辑体积对账新增 Podman Machine 与 Apple Container（共 6 类容器栈）；`xcrun simctl delete unavailable` 确认弹窗展示逐台失效设备与体积预演清单；开发工具存储治理新增基于 `brew cleanup --dry-run -s` 的预演与 `brew cleanup -s` 受控执行闭环。
+- **只读 MCP 受控一键接入扩展至 7 款客户端（`CLIMCPIntegration`）**：新增支持 Windsurf（`~/.codeium/windsurf/mcp_config.json`）、Gemini CLI（`~/.gemini/settings.json`）与 Zed（`~/.config/zed/settings.json` `context_servers`，含 JSONC 注释文件失败关闭保护）。
+
+### Performance & Fixed
+
+- **后台零子进程静默轮询优化（`LocalModelRuntimeDiscovery` & `IncidentFlightRecorder`）**：引入原生 `proc_pidinfo` + 回环非阻塞探针前置门禁（闲置态 `< 1 ms` 直接返回，零 `lsof`/`ps`/`launchctl` 子进程，零关闭端口 HTTP 请求）并修复后台静默轮询触发 `.discovering` 闪烁及时间戳变动引发的冗余快照重写；为异常黑匣子 60 秒轮询引入内核态 `SystemMemoryProbe` 两段式惰性边沿判定，大幅降低 `--menubar-only` 常驻 CPU 尖峰。
+- **本地模型状态栏圆点与读数光学居中修复**：修正 `LocalModelMenuBarController` 状态圆点硬编码左上偏移导致的基线与水平重心歪斜。
+
 ## [0.14.0] - 2026-12-03
 
 > 容器虚拟磁盘与 Xcode 模拟器深层治理 + CLI/MCP 受控一键接入助手 + 官方 Homebrew Tap 版：在「空间治理」工作台新增「容器与模拟器」子页，离线直接对账 Docker Desktop / OrbStack / Colima / Lima 虚拟磁盘 APFS 物理块与稀疏逻辑体积差额，提供数据卷（Volumes）100% 硬只读锁下的受控 BuildKit / `<none>` 悬空层清理与带运行态锁定的 Xcode CoreSimulator 旧设备及共享 `dyld` 缓存废纸篓治理；在「设置 → 高级」上线免 `sudo` `~/.local/bin/cleannest` 软链管理与先预览脱敏 Diff + 同目录 `0600` 原配置备份的 Claude Desktop / Cursor / Claude Code / Codex 一键只读 MCP 接入助手；扩展只读 CLI 至 7 项命令（新增 `cleannest containers`）、只读 MCP 至 14 项工具（新增 `cleannest.container_simulator_audit`），接入 `WidgetKit` 双端描述文件自动发现脚本，并同步上线官方 `brew install --cask n9896027/tap/cleannest` 分发；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.0（Build 63）。
