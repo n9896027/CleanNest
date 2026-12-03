@@ -206,6 +206,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
     public var groupingMode: MenuBarGroupingMode
     public var autoHideIdleMetrics: Bool
     public var showLoadMicroBars: Bool
+    public var showRuntimeGuardBadge: Bool
     public var diskDisplayMode: MenuBarDiskDisplayMode
     public var compactMetric: MenuBarMetric
     public var temperatureUnit: MenuBarTemperatureUnit
@@ -222,6 +223,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         groupingMode: MenuBarGroupingMode = .unified,
         autoHideIdleMetrics: Bool = true,
         showLoadMicroBars: Bool = true,
+        showRuntimeGuardBadge: Bool = true,
         diskDisplayMode: MenuBarDiskDisplayMode = .freeSpace,
         compactMetric: MenuBarMetric = .cpu,
         temperatureUnit: MenuBarTemperatureUnit = .celsius,
@@ -237,6 +239,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         self.groupingMode = groupingMode
         self.autoHideIdleMetrics = autoHideIdleMetrics
         self.showLoadMicroBars = showLoadMicroBars
+        self.showRuntimeGuardBadge = showRuntimeGuardBadge
         self.diskDisplayMode = diskDisplayMode
         self.compactMetric = compactMetric
         self.temperatureUnit = temperatureUnit
@@ -263,6 +266,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         groupingMode: .unified,
         autoHideIdleMetrics: true,
         showLoadMicroBars: true,
+        showRuntimeGuardBadge: true,
         diskDisplayMode: .freeSpace,
         compactMetric: .cpu,
         temperatureUnit: .celsius,
@@ -291,6 +295,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
             groupingMode: groupingMode,
             autoHideIdleMetrics: autoHideIdleMetrics,
             showLoadMicroBars: showLoadMicroBars,
+            showRuntimeGuardBadge: showRuntimeGuardBadge,
             diskDisplayMode: diskDisplayMode,
             compactMetric: validCompactMetric,
             temperatureUnit: temperatureUnit,
@@ -311,6 +316,7 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         case groupingMode
         case autoHideIdleMetrics
         case showLoadMicroBars
+        case showRuntimeGuardBadge
         case diskDisplayMode
         case compactMetric
         case temperatureUnit
@@ -343,6 +349,10 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
             Bool.self,
             forKey: .showLoadMicroBars
         ) ?? Self.defaults.showLoadMicroBars
+        showRuntimeGuardBadge = try values.decodeIfPresent(
+            Bool.self,
+            forKey: .showRuntimeGuardBadge
+        ) ?? Self.defaults.showRuntimeGuardBadge
         diskDisplayMode = try values.decodeIfPresent(
             MenuBarDiskDisplayMode.self,
             forKey: .diskDisplayMode
@@ -390,6 +400,16 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
         guard source != destination else { return }
         let value = metrics.remove(at: source)
         metrics.insert(value, at: destination)
+    }
+
+    public mutating func moveMetric(_ sourceMetric: MenuBarMetric, to destinationMetric: MenuBarMetric) {
+        guard sourceMetric != destinationMetric,
+              let sourceIndex = metrics.firstIndex(where: { $0.metric == sourceMetric }),
+              let destIndex = metrics.firstIndex(where: { $0.metric == destinationMetric }) else {
+            return
+        }
+        let item = metrics.remove(at: sourceIndex)
+        metrics.insert(item, at: destIndex)
     }
 
     private mutating func update(

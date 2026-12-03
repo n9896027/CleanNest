@@ -604,34 +604,19 @@ extension AppStore {
                 targetPath: "/Applications/CleanNest.app/Contents/Helpers/cleannest",
                 inPATH: true
             )
-            mcpClientStatuses = [
-                MCPClientStatusSummary(
-                    client: .claudeDesktop,
-                    configPath: ManagedMCPClientKind.claudeDesktop.relativeConfigDisplayPath,
-                    state: .registeredCurrent(
-                        commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
-                        siblingServerCount: 2
-                    )
-                ),
-                MCPClientStatusSummary(
-                    client: .cursor,
-                    configPath: ManagedMCPClientKind.cursor.relativeConfigDisplayPath,
-                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
-                ),
-                MCPClientStatusSummary(
-                    client: .claudeCode,
-                    configPath: ManagedMCPClientKind.claudeCode.relativeConfigDisplayPath,
-                    state: .registeredCurrent(
-                        commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
-                        siblingServerCount: 3
-                    )
-                ),
-                MCPClientStatusSummary(
-                    client: .codex,
-                    configPath: ManagedMCPClientKind.codex.relativeConfigDisplayPath,
-                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
+            mcpClientStatuses = ManagedMCPClientKind.allCases.map { client in
+                let isRegistered = client == .claudeDesktop || client == .claudeCode
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: isRegistered
+                        ? .registeredCurrent(
+                            commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
+                            siblingServerCount: 2
+                        )
+                        : .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1)
                 )
-            ]
+            }
             return
         }
         let inspector = CLIMCPIntegrationInspector()

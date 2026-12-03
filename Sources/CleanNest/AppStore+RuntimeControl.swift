@@ -331,9 +331,13 @@ extension AppStore {
         let activeModelNames = activeLocalModelDisplayNames()
         let orphanCount = effectiveOrphanMCPCount
         let retainedListeningPortCount = effectiveListeningPortCount
-        let shouldProbePortsInTick = desktopWidgetsEnabled
-            && desktopWidgetShowGuardCard
-            && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
+        let shouldProbePortsInTick = (
+            (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || menuBarConfiguration.isEnabled
+        ) && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
+        let needsFullSandboxUpdate = desktopWidgetsEnabled
+            || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
+            || unifiedMemorySandbox == nil
         let portScanner = localPortRadarScanner
         let freeDiskBytes = diskFreeBytes > 0 ? diskFreeBytes : (systemSnapshot.diskFreeBytes ?? 0)
         let reclaimableBytes = cleanupPotentialBytes
@@ -346,15 +350,33 @@ extension AppStore {
         let sampledAt = systemSnapshot.sampledAt
 
         let result = await Task.detached(priority: .utility) { () -> (
-            sandbox: UnifiedMemorySandboxSnapshot,
+            sandbox: UnifiedMemorySandboxSnapshot?,
             incidents: [IncidentSnapshot]?,
             widgetSnapshot: CleanNestWidgetSnapshot?,
             widgetBytes: Int?,
             portSummary: LocalPortRadarScanner.ListeningPortSummary?
         ) in
+            let memProbe = SystemMemoryProbe.sample()
+            let refreshedPortSummary: LocalPortRadarScanner.ListeningPortSummary? = shouldProbePortsInTick
+                ? portScanner.scanListeningSummary(currentUserOnly: true)
+                : nil
+            let listeningPortCount = refreshedPortSummary?.uniquePortCount ?? retainedListeningPortCount
+
+            if !needsFullSandboxUpdate {
+                let triggerWouldFire = await recorder.recordQuietSampleIfNoTrigger(
+                    sampledAt: sampledAt,
+                    pressureLevel: memProbe.pressureLevel,
+                    swapUsedBytes: memProbe.swapUsedBytes ?? 0,
+                    cpuTemperatureCelsius: cpuTemp,
+                    thermalState: thermalState
+                )
+                if !triggerWouldFire {
+                    return (nil, nil, nil, nil, refreshedPortSummary)
+                }
+            }
+
             let totalPhysical = UnifiedMemorySandboxCalculator.physicalMemoryBytes()
             let vmBytes = UnifiedMemorySandboxCalculator.vmWiredAndCompressedBytes()
-            let memProbe = SystemMemoryProbe.sample()
             let processes = inspector.topProcesses(limit: 4_096)
             let sandbox = UnifiedMemorySandboxCalculator.calculate(
                 totalPhysicalBytes: totalPhysical,
@@ -368,11 +390,6 @@ extension AppStore {
                 pressureLevel: memProbe.pressureLevel,
                 capturedAt: sampledAt
             )
-
-            let refreshedPortSummary: LocalPortRadarScanner.ListeningPortSummary? = shouldProbePortsInTick
-                ? portScanner.scanListeningSummary(currentUserOnly: true)
-                : nil
-            let listeningPortCount = refreshedPortSummary?.uniquePortCount ?? retainedListeningPortCount
 
             let culprits = IncidentCulpritProcess.topCulprits(
                 from: processes,
@@ -409,7 +426,9 @@ extension AppStore {
         if let portSummary = result.portSummary {
             runtimeGuardSummary.record(portSummary: portSummary)
         }
-        unifiedMemorySandbox = result.sandbox
+        if let updatedSandbox = result.sandbox {
+            unifiedMemorySandbox = updatedSandbox
+        }
         if let updatedIncidents = result.incidents {
             hasLoadedIncidentSnapshots = true
             if incidentSnapshots != updatedIncidents {

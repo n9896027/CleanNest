@@ -778,6 +778,75 @@ public actor IncidentFlightRecorder {
         return created
     }
 
+    /// Lightweight pre-gate for quiet background ticks: checks whether any edge-triggered
+    /// anomaly rule would fire right now using kernel-level memory/swap/thermal readings.
+    /// - If NO trigger fires: updates internal edge & 5-minute swap window state in O(1)
+    ///   and returns `false` so the caller can skip enumerating 4,096 PIDs.
+    /// - If ANY trigger WOULD fire: leaves internal state untouched and returns `true` so
+    ///   the caller can capture full culprit processes and call `evaluate(_:persist:)`.
+    public func recordQuietSampleIfNoTrigger(
+        sampledAt now: Date,
+        pressureLevel currentPressure: MemoryPressureLevel,
+        swapUsedBytes rawSwap: Int64,
+        cpuTemperatureCelsius rawCPUTemp: Double?,
+        thermalState: NativeThermalState,
+        persistLoadIfNeeded: Bool = true
+    ) -> Bool {
+        if persistLoadIfNeeded && !hasLoadedPersistedSnapshots {
+            if let existing = try? Self.load(from: storageURL, maximumSnapshots: maximumSnapshots) {
+                snapshots = existing
+            }
+            hasLoadedPersistedSnapshots = true
+        }
+
+        let currentSwap = max(0, rawSwap)
+        let finiteCPUTemp = RuntimeTelemetryRedactor.sanitizeFinite(
+            rawCPUTemp,
+            minimum: -40,
+            maximum: 160
+        )
+
+        let memoryPressureEdge: Bool
+        switch (previousPressureLevel, currentPressure) {
+        case (.normal, .warning), (.normal, .critical), (.warning, .critical):
+            memoryPressureEdge = true
+        default:
+            memoryPressureEdge = false
+        }
+
+        let window = swapSpikeWindow
+        let validHistorySwapMin = swapHistory
+            .filter { $0.sampledAt <= now && now.timeIntervalSince($0.sampledAt) <= window }
+            .map(\.swapUsedBytes)
+            .min()
+        let swapDelta5Min = validHistorySwapMin.map { max(0, currentSwap - $0) }
+        let swapSpikeDetected = (swapDelta5Min ?? 0) >= swapSpikeDeltaBytes
+
+        let hotCPU = finiteCPUTemp.map { $0 >= cpuTemperatureThresholdCelsius } ?? false
+        let severeThermal = thermalState == .serious || thermalState == .critical
+        let isThermalElevated = hotCPU || severeThermal
+        let thermalEdge = !wasThermalElevated && isThermalElevated
+
+        let wouldFire = (memoryPressureEdge && isCooldownElapsed(for: .memoryPressureEscalation, at: now))
+            || (swapSpikeDetected && isCooldownElapsed(for: .swapSpike, at: now))
+            || (thermalEdge && isCooldownElapsed(for: .thermalEscalation, at: now))
+
+        guard !wouldFire else {
+            return true
+        }
+
+        previousPressureLevel = currentPressure
+        wasThermalElevated = isThermalElevated
+        swapHistory.removeAll { reading in
+            reading.sampledAt > now || now.timeIntervalSince(reading.sampledAt) > swapSpikeWindow
+        }
+        swapHistory.append(SwapReading(sampledAt: now, swapUsedBytes: currentSwap))
+        if swapHistory.count > 600 {
+            swapHistory.removeFirst(swapHistory.count - 600)
+        }
+        return false
+    }
+
     public func load() throws -> [IncidentSnapshot] {
         let loaded = try Self.load(from: storageURL, maximumSnapshots: maximumSnapshots)
         snapshots = loaded

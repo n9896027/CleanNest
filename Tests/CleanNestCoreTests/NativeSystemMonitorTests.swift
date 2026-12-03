@@ -313,6 +313,19 @@ final class NativeSystemMonitorTests: XCTestCase {
         XCTAssertEqual(normalMem.compactDiskText(mode: .usedPercent), "60%")
         XCTAssertNil(normalMem.normalizedLoadFraction(for: .network))
     }
+
+    func testRuntimeGuardBadgeDefaultAndDragReorderPersistence() throws {
+        var config = MenuBarMonitorConfiguration.defaults
+        XCTAssertTrue(config.showRuntimeGuardBadge)
+        config.moveMetric(.disk, to: .cpu)
+        XCTAssertEqual(config.metrics.first?.metric, .disk)
+
+        config.showRuntimeGuardBadge = false
+        let encoded = try JSONEncoder().encode(config)
+        let decoded = try JSONDecoder().decode(MenuBarMonitorConfiguration.self, from: encoded)
+        XCTAssertFalse(decoded.showRuntimeGuardBadge)
+        XCTAssertEqual(decoded.metrics.first?.metric, .disk)
+    }
 }
 
 private func makeHealthSample(

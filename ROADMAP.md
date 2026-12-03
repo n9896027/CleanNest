@@ -27,6 +27,10 @@
   - **Xcode Simulator 与 CoreSimulator 深度治理**：逐设备盘点 Booted 锁定态、可用关机设备沙盒体积、旧版失效 `unavailable` 设备回收、CoreSimulator `dyld` 共享缓存审计及 `deletable` 运行时非提权安全移除指引
   - **应用内 CLI 软链与 MCP 客户端受控一键助手**：支持一键创建/解绑 `~/.local/bin/cleannest`，并对 Claude Desktop、Claude Code、Cursor、Codex 提供变更 Diff 预览、原配置时间戳备份与原子写入/移除
   - **生态分发与 `WidgetKit` 双端签名自检**：上线官方 `n9896027/homebrew-tap`（`brew install --cask`），补齐 `WidgetKit` 双端 `Developer ID` Provisioning Profile 自动探测门禁，启动真机 48 小时常驻耐久采样
+- **0.14.2：后台零子进程超低功耗引擎、菜单栏一体式运行守卫与工具链/MCP 扩面**：
+  - 本地模型发现接入 `< 1 ms` 原生 Darwin 端口/进程前置门禁，异常黑匣子接入两段式惰性边沿判定，消除 `--menubar-only` 静置期后台子进程开销
+  - 菜单栏升级为一体式光学紧凑条、固定槽宽双行网速、闲置风扇/模型自动折叠、按需浮现 `GUARD` 风险角标、下拉端口/Worktree 速览、右键菜单与拖拽排序
+  - 容器虚拟盘扩充 Podman Machine 与 Apple Container 对账，补齐旧模拟器预演清单与 Homebrew `brew cleanup --dry-run -s` 受控瘦身，只读 MCP 助手扩展至 Windsurf、Gemini CLI 与 Zed（共 7 款客户端）
 
 ## 近期重点
 

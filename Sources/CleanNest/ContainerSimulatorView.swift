@@ -79,6 +79,7 @@ struct ContainerSimulatorView: View {
             ContainerActionConfirmationSheet(
                 action: action,
                 estimatedBytes: snapshot?.estimatedBytes(for: action) ?? 0,
+                previewLines: previewLines(for: action, snapshot: snapshot),
                 onCancel: { store.cancelContainerSimulatorAction() },
                 onConfirm: {
                     Task { await store.confirmContainerSimulatorAction(action) }
@@ -449,11 +450,27 @@ struct ContainerSimulatorView: View {
         case .unreadable: return "响应超时"
         }
     }
+
+    private func previewLines(
+        for action: ContainerSimulatorActionKind,
+        snapshot: ContainerSimulatorSnapshot?
+    ) -> [String] {
+        guard let snapshot else { return [] }
+        switch action {
+        case .deleteUnavailableSimulators:
+            return snapshot.simulator.unavailableDevices.map { dev in
+                "\(dev.name) · \(dev.runtimeDisplayName) · \(CleanNestFormatting.bytes(dev.dataBytes))"
+            }
+        case .pruneDockerBuildCache, .pruneDockerDanglingImages, .trashCoreSimulatorCaches:
+            return []
+        }
+    }
 }
 
 private struct ContainerActionConfirmationSheet: View {
     let action: ContainerSimulatorActionKind
     let estimatedBytes: Int64
+    let previewLines: [String]
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -492,6 +509,27 @@ private struct ContainerActionConfirmationSheet: View {
             }
             .padding(12)
             .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            if !previewLines.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CNL10n.format("预演移除清单（%d 项）", previewLines.count))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(previewLines.enumerated()), id: \.offset) { _, line in
+                                Text(verbatim: line)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .padding(9)
+                    }
+                    .frame(maxHeight: 130)
+                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+            }
 
             Text(CNL10n.string(action.safetyBoundaryNote))
                 .font(.system(size: 12))

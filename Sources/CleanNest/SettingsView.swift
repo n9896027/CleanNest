@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import CleanNestCore
 
 struct SettingsView: View {
@@ -10,6 +11,7 @@ struct SettingsView: View {
     @State private var localAIExecutablePathDraft = ""
     @State private var showsClearMetricsConfirmation = false
     @State private var showsClearIncidentsConfirmation = false
+    @State private var draggedMenuBarMetric: MenuBarMetric? = nil
     @State private var showsResetPreferencesConfirmation = false
     @State private var localAIAdvancedExpanded = false
     @State private var alertThresholdsExpanded = false
@@ -484,6 +486,20 @@ struct SettingsView: View {
                         .disabled(store.menuBarConfiguration.presentationMode != .compact)
                         .accessibilityLabel(CNL10n.string("显示底部负载微条"))
                     }
+                    Divider().padding(.leading, 43)
+                    settingsRow(
+                        symbol: "shield.lefthalf.filled",
+                        title: "运行风险守卫角标",
+                        detail: "平时完全隐身不占宽度；仅在检出孤儿 MCP 进程或 0.0.0.0 局域网暴露端口时浮现提醒。"
+                    ) {
+                        Toggle("运行风险守卫角标", isOn: Binding(
+                            get: { store.menuBarConfiguration.showRuntimeGuardBadge },
+                            set: { store.setMenuBarShowRuntimeGuardBadge($0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(CNL10n.string("运行风险守卫角标"))
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
@@ -534,11 +550,13 @@ struct SettingsView: View {
 
                 alertThresholdSettings
 
+                menuBarOrderPreviewStrip
+
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 230), spacing: 10, alignment: .top)],
                     spacing: 10
                 ) {
-                    ForEach(MenuBarMetric.allCases) { metric in
+                    ForEach(store.menuBarConfiguration.metrics.map(\.metric)) { metric in
                         menuBarMetricTile(metric)
                     }
                 }
@@ -791,6 +809,90 @@ struct SettingsView: View {
         case .specific:
             return "只计算你指定的一个活动接口。"
         }
+    }
+
+    private var menuBarOrderPreviewStrip: some View {
+        let enabledMetrics = store.menuBarConfiguration.metrics
+            .filter(\.isEnabled)
+            .map(\.metric)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.left.and.right.square")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CNTheme.cyan)
+                Text("菜单栏排布预览（可拖拽调整顺序）")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text(store.menuBarConfiguration.groupingMode == .unified ? "一体式紧凑条" : "独立分项")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            if enabledMetrics.isEmpty {
+                Text("尚未开启任何菜单栏指标，请在下方卡片中打开。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: store.menuBarConfiguration.groupingMode == .unified ? 6 : 10) {
+                        ForEach(enabledMetrics) { metric in
+                            let sampleValue = nativeMonitorSample?.compactTopValue(
+                                metric,
+                                temperatureUnit: store.menuBarConfiguration.temperatureUnit,
+                                diskDisplayMode: store.menuBarConfiguration.diskDisplayMode
+                            ) ?? "—"
+                            HStack(spacing: 5) {
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                                VStack(spacing: 1) {
+                                    Text(verbatim: metric == .network ? "↑↓" : sampleValue)
+                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(.primary)
+                                    Text(verbatim: metric.compactLabel)
+                                        .font(.system(size: 7.5, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(
+                                        draggedMenuBarMetric == metric
+                                            ? CNTheme.cyan
+                                            : CNTheme.hairline,
+                                        lineWidth: draggedMenuBarMetric == metric ? 1.1 : 0.65
+                                    )
+                            )
+                            .onDrag {
+                                draggedMenuBarMetric = metric
+                                return NSItemProvider(object: metric.rawValue as NSString)
+                            }
+                            .onDrop(
+                                of: [UTType.plainText],
+                                delegate: MenuBarMetricDropDelegate(
+                                    targetMetric: metric,
+                                    draggedMetric: $draggedMenuBarMetric,
+                                    onReorder: { source, dest in
+                                        withAnimation(.snappy(duration: 0.2)) {
+                                            store.reorderMenuBarMetric(source, to: dest)
+                                        }
+                                    }
+                                )
+                            )
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+        .padding(12)
+        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .disabled(!store.menuBarConfiguration.isEnabled)
     }
 
     private func menuBarMetricTile(_ metric: MenuBarMetric) -> some View {
@@ -2128,5 +2230,25 @@ private struct MCPConfigPreviewSheet: View {
         }
         .padding(22)
         .frame(width: 540)
+    }
+}
+
+private struct MenuBarMetricDropDelegate: DropDelegate {
+    let targetMetric: MenuBarMetric
+    @Binding var draggedMetric: MenuBarMetric?
+    let onReorder: (MenuBarMetric, MenuBarMetric) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let source = draggedMetric, source != targetMetric else { return }
+        onReorder(source, targetMetric)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedMetric = nil
+        return true
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
     }
 }

@@ -116,8 +116,15 @@ public struct CLIMCPIntegrationMutator: Sendable {
 
         let updatedData: Data
         switch preview.client {
-        case .claudeDesktop, .cursor, .claudeCode:
+        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
             updatedData = try Self.updatedJSONData(
+                existingURL: currentlyExists ? configURL : nil,
+                action: preview.action,
+                executablePath: preview.targetExecutablePath,
+                displayPath: preview.configDisplayPath
+            )
+        case .zed:
+            updatedData = try Self.updatedZedJSONData(
                 existingURL: currentlyExists ? configURL : nil,
                 action: preview.action,
                 executablePath: preview.targetExecutablePath,
@@ -209,6 +216,59 @@ public struct CLIMCPIntegrationMutator: Sendable {
                 rootDict["mcpServers"] = [String: Any]()
             } else {
                 rootDict["mcpServers"] = servers
+            }
+        }
+
+        var formatted = try JSONSerialization.data(
+            withJSONObject: rootDict,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
+        formatted.append(0x0A)
+        return formatted
+    }
+
+    private static func updatedZedJSONData(
+        existingURL: URL?,
+        action: MCPConfigChangeAction,
+        executablePath: String,
+        displayPath: String
+    ) throws -> Data {
+        var rootDict: [String: Any] = [:]
+        if let existingURL {
+            let raw = try Data(contentsOf: existingURL)
+            if !raw.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                guard let parsed = try? JSONSerialization.jsonObject(with: raw, options: []),
+                      let dict = parsed as? [String: Any] else {
+                    throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                        "\(displayPath) 含 JSONC 注释或非标准 JSON，为保护你的原注释已拒绝写入。"
+                    )
+                }
+                rootDict = dict
+            }
+        }
+
+        if let rawServers = rootDict["context_servers"], !(rawServers is [String: Any]) {
+            throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                "\(displayPath) 中的 context_servers 不是对象，已拒绝写入。"
+            )
+        }
+
+        var servers = (rootDict["context_servers"] as? [String: Any]) ?? [:]
+        switch action {
+        case .installOrUpdate:
+            servers["cleannest"] = [
+                "command": [
+                    "path": executablePath,
+                    "args": [String]()
+                ]
+            ]
+            rootDict["context_servers"] = servers
+        case .remove:
+            servers.removeValue(forKey: "cleannest")
+            if servers.isEmpty && rootDict.keys.count == 1 && rootDict["context_servers"] != nil {
+                rootDict["context_servers"] = [String: Any]()
+            } else {
+                rootDict["context_servers"] = servers
             }
         }
 

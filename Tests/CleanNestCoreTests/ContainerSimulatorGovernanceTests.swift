@@ -235,4 +235,31 @@ final class ContainerSimulatorGovernanceTests: XCTestCase {
         XCTAssertEqual(outcome.trashedItemCount, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: dyldSubdir.path))
     }
+
+    func testPodmanAppleContainerAndHomebrewDryRunParsing() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestContainerExtTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let podmanDir = ContainerEngineKind.podmanMachine.defaultStorageURL(homeDirectory: root)
+        let appleContainerDir = ContainerEngineKind.appleContainer.defaultStorageURL(homeDirectory: root)
+        try FileManager.default.createDirectory(at: podmanDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: appleContainerDir, withIntermediateDirectories: true)
+        try Data(repeating: 0x11, count: 8192).write(to: podmanDir.appendingPathComponent("podman.raw"))
+        try Data(repeating: 0x22, count: 4096).write(to: appleContainerDir.appendingPathComponent("rootfs.img"))
+
+        let disks = ContainerSimulatorAuditor.measureVirtualDisks(homeDirectory: root)
+        XCTAssertEqual(disks.count, 6)
+        XCTAssertTrue(disks.first(where: { $0.engine == .podmanMachine })?.exists == true)
+        XCTAssertTrue(disks.first(where: { $0.engine == .appleContainer })?.exists == true)
+
+        let brewOutput = """
+        Would remove: /Users/demo/Library/Caches/Homebrew/downloads/abc--ripgrep-14.1.tar.gz (5.4MB)
+        Would remove: /Users/demo/Library/Caches/Homebrew/downloads/def--jq-1.7.tar.gz (1.2MB)
+        ==> This operation would free approximately 6.6MB of disk space.
+        """
+        let parsedBrew = NativeDeveloperStorageInspector.parseHomebrewCleanupDryRun(output: brewOutput)
+        XCTAssertEqual(parsedBrew.candidateCount, 2)
+        XCTAssertEqual(parsedBrew.summaryLine, "==> This operation would free approximately 6.6MB of disk space.")
+    }
 }

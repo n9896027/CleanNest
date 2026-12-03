@@ -509,4 +509,42 @@ final class IncidentFlightRecorderTests: XCTestCase {
             "incident-snapshots.json"
         )
     }
+
+    func testQuietBackgroundPreGateTracksSwapAndTriggersExactEscalationEdge() async throws {
+        let fileURL = makeTemporaryFileURL()
+        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+        let recorder = IncidentFlightRecorder(storageURL: fileURL)
+        let t0 = Date(timeIntervalSince1970: 1_700_100_000)
+
+        let fire0 = await recorder.recordQuietSampleIfNoTrigger(
+            sampledAt: t0,
+            pressureLevel: .normal,
+            swapUsedBytes: 1 * giB,
+            cpuTemperatureCelsius: 48,
+            thermalState: .nominal
+        )
+        XCTAssertFalse(fire0)
+
+        // Quiet 4.5 GiB swap jump within 5m returns true without consuming the edge
+        let t1 = t0.addingTimeInterval(60)
+        let fire1 = await recorder.recordQuietSampleIfNoTrigger(
+            sampledAt: t1,
+            pressureLevel: .warning,
+            swapUsedBytes: 6 * giB,
+            cpuTemperatureCelsius: 52,
+            thermalState: .nominal
+        )
+        XCTAssertTrue(fire1)
+
+        // Subsequent full evaluate captures both memoryPressureEscalation & swapSpike
+        let captured = try await recorder.evaluate(
+            IncidentTelemetrySample(
+                sampledAt: t1,
+                memorySandbox: makeSandbox(pressure: .warning, swapUsedBytes: 6 * giB, capturedAt: t1),
+                cpuTemperatureCelsius: 52,
+                thermalState: .nominal
+            )
+        )
+        XCTAssertEqual(Set(captured.map(\.trigger)), [.memoryPressureEscalation, .swapSpike])
+    }
 }

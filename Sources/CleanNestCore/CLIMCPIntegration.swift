@@ -15,8 +15,11 @@ public enum CLISymlinkState: Equatable, Sendable {
 public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case claudeDesktop
     case cursor
+    case windsurf
     case claudeCode
     case codex
+    case geminiCLI
+    case zed
 
     public var id: String { rawValue }
 
@@ -24,8 +27,11 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
         switch self {
         case .claudeDesktop: return "Claude Desktop"
         case .cursor: return "Cursor"
+        case .windsurf: return "Windsurf"
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
+        case .geminiCLI: return "Gemini CLI"
+        case .zed: return "Zed"
         }
     }
 
@@ -35,10 +41,16 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
             return "~/Library/Application Support/Claude/claude_desktop_config.json"
         case .cursor:
             return "~/.cursor/mcp.json"
+        case .windsurf:
+            return "~/.codeium/windsurf/mcp_config.json"
         case .claudeCode:
             return "~/.claude.json"
         case .codex:
             return "~/.codex/config.toml"
+        case .geminiCLI:
+            return "~/.gemini/settings.json"
+        case .zed:
+            return "~/.config/zed/settings.json"
         }
     }
 
@@ -50,12 +62,21 @@ public enum ManagedMCPClientKind: String, CaseIterable, Identifiable, Codable, S
         case .cursor:
             return homeDirectory
                 .appendingPathComponent(".cursor/mcp.json", isDirectory: false)
+        case .windsurf:
+            return homeDirectory
+                .appendingPathComponent(".codeium/windsurf/mcp_config.json", isDirectory: false)
         case .claudeCode:
             return homeDirectory
                 .appendingPathComponent(".claude.json", isDirectory: false)
         case .codex:
             return homeDirectory
                 .appendingPathComponent(".codex/config.toml", isDirectory: false)
+        case .geminiCLI:
+            return homeDirectory
+                .appendingPathComponent(".gemini/settings.json", isDirectory: false)
+        case .zed:
+            return homeDirectory
+                .appendingPathComponent(".config/zed/settings.json", isDirectory: false)
         }
     }
 }
@@ -278,7 +299,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
         }
 
         switch client {
-        case .claudeDesktop, .cursor, .claudeCode:
+        case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
             guard let data = try? Data(contentsOf: configURL) else {
                 return MCPClientStatusSummary(
                     client: client,
@@ -312,6 +333,60 @@ public struct CLIMCPIntegrationInspector: Sendable {
             let siblingCount = servers.keys.filter { $0 != "cleannest" }.count
             guard let entry = servers["cleannest"] as? [String: Any],
                   let cmd = entry["command"] as? String else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: siblingCount)
+                )
+            }
+            let normalizedCmd = URL(fileURLWithPath: cmd).standardizedFileURL.path
+            if normalizedCmd == normalizedBundled {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .registeredCurrent(commandPath: cmd, siblingServerCount: siblingCount)
+                )
+            }
+            return MCPClientStatusSummary(
+                client: client,
+                configPath: client.relativeConfigDisplayPath,
+                state: .registeredDifferentPath(commandPath: cmd, siblingServerCount: siblingCount)
+            )
+
+        case .zed:
+            guard let data = try? Data(contentsOf: configURL) else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "无法读取 Zed settings.json 字节。")
+                )
+            }
+            if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 0)
+                )
+            }
+            guard let rootObj = try? JSONSerialization.jsonObject(with: data, options: []),
+                  let rootDict = rootObj as? [String: Any] else {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "现有 Zed settings.json 含 JSONC 注释或非标准 JSON，为保护你的原注释不丢失已拒绝自动改写。")
+                )
+            }
+            if let rawServers = rootDict["context_servers"], !(rawServers is [String: Any]) {
+                return MCPClientStatusSummary(
+                    client: client,
+                    configPath: client.relativeConfigDisplayPath,
+                    state: .malformedConfig(reason: "现有 context_servers 字段不是对象，拒绝修改。")
+                )
+            }
+            let servers = (rootDict["context_servers"] as? [String: Any]) ?? [:]
+            let siblingCount = servers.keys.filter { $0 != "cleannest" }.count
+            guard let entry = servers["cleannest"] as? [String: Any],
+                  let cmd = Self.extractZedCommandPath(from: entry) else {
                 return MCPClientStatusSummary(
                     client: client,
                     configPath: client.relativeConfigDisplayPath,
@@ -397,7 +472,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
         var siblingNames: [String] = []
         if exists {
             switch client {
-            case .claudeDesktop, .cursor, .claudeCode:
+            case .claudeDesktop, .cursor, .windsurf, .claudeCode, .geminiCLI:
                 let data = try Data(contentsOf: configURL)
                 if !data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
                     guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
@@ -412,6 +487,23 @@ public struct CLIMCPIntegrationInspector: Sendable {
                         )
                     }
                     let servers = (dict["mcpServers"] as? [String: Any]) ?? [:]
+                    siblingNames = servers.keys.filter { $0 != "cleannest" }.sorted()
+                }
+            case .zed:
+                let data = try Data(contentsOf: configURL)
+                if !data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) {
+                    guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
+                          let dict = obj as? [String: Any] else {
+                        throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                            "\(client.relativeConfigDisplayPath) 含 JSONC 注释或非标准 JSON，为保护你的原注释已中止自动改写。"
+                        )
+                    }
+                    if let rawServers = dict["context_servers"], !(rawServers is [String: Any]) {
+                        throw CLIMCPIntegrationError.malformedExistingConfiguration(
+                            "\(client.relativeConfigDisplayPath) 中的 context_servers 不是对象，已中止预览。"
+                        )
+                    }
+                    let servers = (dict["context_servers"] as? [String: Any]) ?? [:]
                     siblingNames = servers.keys.filter { $0 != "cleannest" }.sorted()
                 }
             case .codex:
@@ -514,6 +606,17 @@ public struct CLIMCPIntegrationInspector: Sendable {
         ))
     }
 
+    public static func extractZedCommandPath(from entry: [String: Any]) -> String? {
+        if let direct = entry["command"] as? String {
+            return direct
+        }
+        if let cmdObj = entry["command"] as? [String: Any],
+           let path = cmdObj["path"] as? String {
+            return path
+        }
+        return nil
+    }
+
     private static func renderRedactedPreview(
         client: ManagedMCPClientKind,
         action: MCPConfigChangeAction,
@@ -538,6 +641,28 @@ public struct CLIMCPIntegrationInspector: Sendable {
             # 既有服务：\(siblingSummary)
             - [mcp_servers.cleannest]
             - command = "\(executablePath)"
+            """
+        case (.zed, .installOrUpdate):
+            return """
+            // 目标文件：\(client.relativeConfigDisplayPath)（\(existingFilePresent ? "备份原文件后无损合并" : "新建 0600 权限文件")）
+            // 既有服务：\(siblingSummary)
+            {
+              "context_servers": {
+            +   "cleannest": {
+            +     "command": { "path": "\(executablePath)", "args": [] }
+            +   }
+              }
+            }
+            """
+        case (.zed, .remove):
+            return """
+            // 目标文件：\(client.relativeConfigDisplayPath)（备份原文件后仅移除 context_servers.cleannest）
+            // 既有服务：\(siblingSummary)
+            {
+              "context_servers": {
+            -   "cleannest": { ... }
+              }
+            }
             """
         case (_, .installOrUpdate):
             return """

@@ -156,8 +156,16 @@ extension AppStore {
         updateMenuBarConfiguration { $0.showLoadMicroBars = enabled }
     }
 
+    func setMenuBarShowRuntimeGuardBadge(_ enabled: Bool) {
+        updateMenuBarConfiguration { $0.showRuntimeGuardBadge = enabled }
+    }
+
     func setMenuBarDiskDisplayMode(_ mode: MenuBarDiskDisplayMode) {
         updateMenuBarConfiguration { $0.diskDisplayMode = mode }
+    }
+
+    func reorderMenuBarMetric(_ source: MenuBarMetric, to destination: MenuBarMetric) {
+        updateMenuBarConfiguration { $0.moveMetric(source, to: destination) }
     }
 
     func setMenuBarCompactMetric(_ metric: MenuBarMetric) {

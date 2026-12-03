@@ -1359,7 +1359,7 @@ public struct LocalPortRadarScanner: Sendable {
         return nil
     }
 
-    private static func allProcessIDs() -> [Int32] {
+    static func allProcessIDs() -> [Int32] {
         let estimatedCount = proc_listallpids(nil, 0)
         guard estimatedCount > 0 else { return [] }
 
@@ -1385,7 +1385,7 @@ public struct LocalPortRadarScanner: Sendable {
         return []
     }
 
-    private static func bsdInfo(pid: Int32) -> proc_bsdinfo? {
+    static func bsdInfo(pid: Int32) -> proc_bsdinfo? {
         var info = proc_bsdinfo()
         let expectedSize = Int32(MemoryLayout<proc_bsdinfo>.size)
         let copied = withUnsafeMutablePointer(to: &info) { pointer in
@@ -1395,7 +1395,7 @@ public struct LocalPortRadarScanner: Sendable {
         return info
     }
 
-    private static func executablePath(pid: Int32) -> String? {
+    static func executablePath(pid: Int32) -> String? {
         withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN) * 4) { buffer in
             guard let baseAddress = buffer.baseAddress else { return nil }
             let length = proc_pidpath(pid, baseAddress, UInt32(buffer.count))
@@ -1406,7 +1406,7 @@ public struct LocalPortRadarScanner: Sendable {
         }
     }
 
-    private static func processName(pid: Int32, executablePath: String?) -> String {
+    static func processName(pid: Int32, executablePath: String?) -> String {
         let reportedName: String? = withUnsafeTemporaryAllocation(of: CChar.self, capacity: 1_024) { buffer in
             guard let baseAddress = buffer.baseAddress else { return nil }
             let length = proc_name(pid, baseAddress, UInt32(buffer.count))

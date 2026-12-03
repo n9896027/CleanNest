@@ -1723,6 +1723,7 @@ private struct NativeDeveloperStorageRow: View {
     private var symbol: String {
         switch entry.tool {
         case .gitWorktree: return "arrow.triangle.branch"
+        case .homebrew: return "mug"
         case .uv: return "bolt.horizontal.circle"
         case .pnpm: return "shippingbox.and.arrow.backward"
         case .xcodeSimulator: return "iphone.slash"

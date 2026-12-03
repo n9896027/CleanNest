@@ -487,12 +487,22 @@ struct NativeMetricReadingView: View {
     }
 }
 
+enum MenuBarPopoverFocusTarget: Hashable {
+    case metric(MenuBarMetric)
+    case runtimeGuard
+}
+
 @MainActor
 final class MenuBarPopoverViewModel: ObservableObject {
-    @Published var focusedMetric: MenuBarMetric
+    @Published var focusTarget: MenuBarPopoverFocusTarget
 
-    init(focusedMetric: MenuBarMetric) {
-        self.focusedMetric = focusedMetric
+    var focusedMetric: MenuBarMetric? {
+        if case .metric(let m) = focusTarget { return m }
+        return nil
+    }
+
+    init(focusTarget: MenuBarPopoverFocusTarget = .metric(.cpu)) {
+        self.focusTarget = focusTarget
     }
 }
 
@@ -513,6 +523,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
 
     private struct UnifiedRenderKey: Equatable {
         let specs: [CellRenderSpec]
+        let guardAlertCount: Int
         let isDarkBar: Bool
     }
 
@@ -524,12 +535,16 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     private weak var store: AppStore?
     private var unifiedStatusItem: NSStatusItem?
     private var currentUnifiedLayout: MenuBarUnifiedStripLayout?
+    private var currentUnifiedGuardOriginX: Double?
+    private var currentUnifiedGuardWidth: Double = 0
     private var lastUnifiedRenderKey: UnifiedRenderKey?
+    private var guardStatusItem: NSStatusItem?
+    private var lastGuardIndividualCount: Int = 0
     private var statusItems: [MenuBarMetric: NSStatusItem] = [:]
     private var lastIndividualRenderKeys: [MenuBarMetric: IndividualRenderKey] = [:]
     private var cancellables = Set<AnyCancellable>()
     private let popover = NSPopover()
-    private let popoverViewModel = MenuBarPopoverViewModel(focusedMetric: .cpu)
+    private let popoverViewModel = MenuBarPopoverViewModel()
     private weak var activePopoverAnchorButton: NSStatusBarButton?
     private var lastMetricOrder: [MenuBarMetric] = []
     private var hotKeyController: GlobalHotKeyController?
@@ -556,12 +571,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             }
             .store(in: &cancellables)
 
-        Publishers.CombineLatest(
+        Publishers.CombineLatest3(
             store.$menuBarConfiguration,
-            store.nativeMonitorSamplePublisher
+            store.nativeMonitorSamplePublisher,
+            store.$runtimeGuardSummary
         )
         .receive(on: RunLoop.main)
-        .sink { [weak self, weak store] configuration, sample in
+        .sink { [weak self, weak store] configuration, sample, _ in
             self?.updateStatusItems(
                 configuration: configuration,
                 sample: sample,
@@ -575,6 +591,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             .sink { [weak self, weak store] _ in
                 guard let store else { return }
                 self?.lastUnifiedRenderKey = nil
+                self?.lastGuardIndividualCount = 0
                 self?.lastIndividualRenderKeys.removeAll(keepingCapacity: true)
                 self?.updateStatusItems(
                     configuration: store.menuBarConfiguration,
@@ -720,8 +737,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         button.action = #selector(statusItemPressed(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
+        let guardAlertCount: Int = {
+            guard configuration.showRuntimeGuardBadge, let store else { return 0 }
+            return store.effectiveOrphanMCPCount + store.effectiveLANExposedPortCount
+        }()
+
         if configuration.presentationMode == .separate {
-            let segments = desiredOrder.map { metric -> (metric: MenuBarMetric, text: String, width: Double) in
+            var segments = desiredOrder.map { metric -> (metric: MenuBarMetric?, text: String, width: Double) in
                 let health = sample.healthLevel(for: metric, thresholds: configuration.alertThresholds)
                 let part = sample.menuBarValue(
                     metric,
@@ -734,15 +756,30 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 return (metric, part, Double(ceil(w) + 6))
             }
             let layout = MenuBarUnifiedStripLayout(
-                metrics: segments.map { ($0.metric, $0.width) },
+                metrics: segments.compactMap { entry in
+                    entry.metric.map { ($0, entry.width) }
+                },
                 horizontalPadding: 4,
                 interItemSpacing: 8
             )
             currentUnifiedLayout = layout
+            if guardAlertCount > 0 {
+                let guardText = CNL10n.string("守卫") + " " + String(guardAlertCount) + " !"
+                let gw = (guardText as NSString).size(
+                    withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)]
+                ).width
+                currentUnifiedGuardOriginX = layout.totalWidth
+                currentUnifiedGuardWidth = Double(ceil(gw) + 8)
+                segments.append((nil, guardText, currentUnifiedGuardWidth))
+            } else {
+                currentUnifiedGuardOriginX = nil
+                currentUnifiedGuardWidth = 0
+            }
             let combinedTitle = segments.map(\.text).joined(separator: "  ·  ")
-            let worstHealth = desiredOrder
-                .map { sample.healthLevel(for: $0, thresholds: configuration.alertThresholds) }
-                .max() ?? .normal
+            let worstHealth = max(
+                desiredOrder.map { sample.healthLevel(for: $0, thresholds: configuration.alertThresholds) }.max() ?? .normal,
+                guardAlertCount > 0 ? .warning : .normal
+            )
             lastUnifiedRenderKey = nil
             item.length = NSStatusItem.variableLength
             button.image = nil
@@ -772,13 +809,25 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 interItemSpacing: 5
             )
             currentUnifiedLayout = layout
+            if guardAlertCount > 0 {
+                currentUnifiedGuardOriginX = layout.totalWidth + 2
+                currentUnifiedGuardWidth = 36
+            } else {
+                currentUnifiedGuardOriginX = nil
+                currentUnifiedGuardWidth = 0
+            }
             let isDarkBar = isDarkMenuBar(button: button)
-            let renderKey = UnifiedRenderKey(specs: specs, isDarkBar: isDarkBar)
+            let renderKey = UnifiedRenderKey(
+                specs: specs,
+                guardAlertCount: guardAlertCount,
+                isDarkBar: isDarkBar
+            )
             if lastUnifiedRenderKey != renderKey || button.image == nil {
                 lastUnifiedRenderKey = renderKey
                 let image = renderUnifiedStripImage(
                     specs: specs,
                     layout: layout,
+                    guardAlertCount: guardAlertCount,
                     isDarkBar: isDarkBar
                 )
                 item.length = image.size.width + 2
@@ -908,6 +957,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 }
             }
         }
+        updateIndividualGuardItem(configuration: configuration)
     }
 
     private func buildCellRenderSpec(
@@ -1047,10 +1097,12 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     private func renderUnifiedStripImage(
         specs: [CellRenderSpec],
         layout: MenuBarUnifiedStripLayout,
+        guardAlertCount: Int,
         isDarkBar: Bool
     ) -> NSImage {
-        let usesTemplate = specs.allSatisfy { $0.healthLevel == .normal }
-        let size = NSSize(width: CGFloat(layout.totalWidth), height: 22)
+        let usesTemplate = guardAlertCount == 0 && specs.allSatisfy { $0.healthLevel == .normal }
+        let extraGuardWidth: CGFloat = guardAlertCount > 0 ? 41 : 0
+        let size = NSSize(width: CGFloat(layout.totalWidth) + extraGuardWidth, height: 22)
         let image = NSImage(size: size, flipped: false) { rect in
             let dividerBaseColor = usesTemplate
                 ? NSColor.black
@@ -1082,10 +1134,64 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                     isDarkBar: isDarkBar
                 )
             }
+
+            if guardAlertCount > 0 {
+                let dividerX = floor(CGFloat(layout.totalWidth) * 2) / 2
+                let tick = NSBezierPath(
+                    roundedRect: NSRect(x: dividerX - 0.35, y: 5.0, width: 0.7, height: 12.0),
+                    xRadius: 0.35,
+                    yRadius: 0.35
+                )
+                dividerBaseColor.withAlphaComponent(0.18).setFill()
+                tick.fill()
+
+                let guardRect = NSRect(
+                    x: CGFloat(layout.totalWidth) + 2.5,
+                    y: 0,
+                    width: 36,
+                    height: rect.height
+                )
+                self.drawGuardCell(in: guardRect, count: guardAlertCount)
+            }
             return true
         }
         image.isTemplate = usesTemplate
         return image
+    }
+
+    private func drawGuardCell(in cellRect: NSRect, count: Int) {
+        let centerParagraph = NSMutableParagraphStyle()
+        centerParagraph.alignment = .center
+        NSColor.systemOrange.setFill()
+        NSBezierPath(
+            roundedRect: NSRect(
+                x: cellRect.minX + 1,
+                y: 9.2,
+                width: cellRect.width - 2,
+                height: 12.0
+            ),
+            xRadius: 4.0,
+            yRadius: 4.0
+        ).fill()
+
+        (String(count) as NSString).draw(
+            in: NSRect(x: cellRect.minX, y: 9.4, width: cellRect.width, height: 11.8),
+            withAttributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .bold),
+                .foregroundColor: NSColor.white,
+                .paragraphStyle: centerParagraph
+            ]
+        )
+
+        ("GUARD!" as NSString).draw(
+            in: NSRect(x: cellRect.minX, y: 1.0, width: cellRect.width, height: 8.0),
+            withAttributes: [
+                .font: NSFont.systemFont(ofSize: 6.1, weight: .bold),
+                .foregroundColor: NSColor.systemOrange,
+                .paragraphStyle: centerParagraph,
+                .kern: 0.25
+            ]
+        )
     }
 
     private func drawMetricCell(
@@ -1304,9 +1410,53 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     private func removeUnifiedStatusItem() {
         lastUnifiedRenderKey = nil
         currentUnifiedLayout = nil
+        currentUnifiedGuardOriginX = nil
+        currentUnifiedGuardWidth = 0
         guard let item = unifiedStatusItem else { return }
         NSStatusBar.system.removeStatusItem(item)
         unifiedStatusItem = nil
+    }
+
+    private func removeGuardStatusItem() {
+        lastGuardIndividualCount = 0
+        guard let item = guardStatusItem else { return }
+        NSStatusBar.system.removeStatusItem(item)
+        guardStatusItem = nil
+    }
+
+    private func updateIndividualGuardItem(configuration: MenuBarMonitorConfiguration) {
+        let count: Int = {
+            guard configuration.showRuntimeGuardBadge, let store else { return 0 }
+            return store.effectiveOrphanMCPCount + store.effectiveLANExposedPortCount
+        }()
+        guard count > 0 else {
+            removeGuardStatusItem()
+            return
+        }
+        let item = guardStatusItem ?? {
+            let created = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            created.autosaveName = "CleanNest.MenuBar.Guard"
+            guardStatusItem = created
+            return created
+        }()
+        guard let button = item.button else { return }
+        button.target = self
+        button.action = #selector(statusItemPressed(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        if lastGuardIndividualCount != count || button.image == nil {
+            lastGuardIndividualCount = count
+            let image = NSImage(size: NSSize(width: 38, height: 22), flipped: false) { rect in
+                self.drawGuardCell(in: rect, count: count)
+                return true
+            }
+            image.isTemplate = false
+            item.length = image.size.width + 2
+            button.title = ""
+            button.imagePosition = .imageOnly
+            button.image = image
+        }
+        button.toolTip = CNL10n.format("运行守卫：发现 %d 项孤儿进程或局域网暴露端口", count)
+        button.setAccessibilityLabel(CNL10n.format("运行守卫，%d 项提醒", count))
     }
 
     private func makeStatusItem(_ metric: MenuBarMetric) -> NSStatusItem {
@@ -1323,6 +1473,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 
     private func removeIndividualStatusItems() {
+        removeGuardStatusItem()
         for metric in Array(statusItems.keys) { removeStatusItem(metric) }
         lastIndividualRenderKeys.removeAll(keepingCapacity: true)
         lastMetricOrder = []
@@ -1351,7 +1502,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 ? preferred
                 : (visibleSegments.first?.metric ?? order.first ?? .cpu)
             let anchorRect = anchorRectInUnifiedButton(for: metric, button: button)
-            presentOrSwitchPopover(metric: metric, relativeTo: anchorRect, of: button)
+            presentOrSwitchPopover(target: .metric(metric), relativeTo: anchorRect, of: button)
             return
         }
 
@@ -1362,7 +1513,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             store.showMainWindow(selection: .status)
             return
         }
-        presentOrSwitchPopover(metric: metric, relativeTo: button.bounds, of: button)
+        presentOrSwitchPopover(target: .metric(metric), relativeTo: button.bounds, of: button)
     }
 
     @objc private func statusItemPressed(_ sender: NSStatusBarButton) {
@@ -1373,6 +1524,11 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             return
         }
 
+        if sender === guardStatusItem?.button {
+            handleTargetClick(target: .runtimeGuard, anchorRect: sender.bounds, button: sender)
+            return
+        }
+
         if sender === unifiedStatusItem?.button {
             let localX: Double
             if let event = NSApp.currentEvent {
@@ -1380,15 +1536,27 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             } else {
                 localX = Double(sender.bounds.midX)
             }
+            if let guardX = currentUnifiedGuardOriginX,
+               currentUnifiedGuardWidth > 0,
+               localX >= guardX - 2 {
+                let guardRect = NSRect(
+                    x: CGFloat(guardX),
+                    y: 0,
+                    width: CGFloat(currentUnifiedGuardWidth),
+                    height: sender.bounds.height
+                )
+                handleTargetClick(target: .runtimeGuard, anchorRect: guardRect, button: sender)
+                return
+            }
             let metric = currentUnifiedLayout?.segment(atX: localX)?.metric
                 ?? store.menuBarConfiguration.compactMetric
             let anchorRect = anchorRectInUnifiedButton(for: metric, button: sender)
-            handleMetricClick(metric: metric, anchorRect: anchorRect, button: sender)
+            handleTargetClick(target: .metric(metric), anchorRect: anchorRect, button: sender)
             return
         }
 
         guard let metric = statusItems.first(where: { $0.value.button === sender })?.key else { return }
-        handleMetricClick(metric: metric, anchorRect: sender.bounds, button: sender)
+        handleTargetClick(target: .metric(metric), anchorRect: sender.bounds, button: sender)
     }
 
     private func anchorRectInUnifiedButton(
@@ -1406,27 +1574,27 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         )
     }
 
-    private func handleMetricClick(
-        metric: MenuBarMetric,
+    private func handleTargetClick(
+        target: MenuBarPopoverFocusTarget,
         anchorRect: NSRect,
         button: NSStatusBarButton
     ) {
         if popover.isShown,
            activePopoverAnchorButton === button,
-           popoverViewModel.focusedMetric == metric {
+           popoverViewModel.focusTarget == target {
             popover.performClose(nil)
             return
         }
-        presentOrSwitchPopover(metric: metric, relativeTo: anchorRect, of: button)
+        presentOrSwitchPopover(target: target, relativeTo: anchorRect, of: button)
     }
 
     private func presentOrSwitchPopover(
-        metric: MenuBarMetric,
+        target: MenuBarPopoverFocusTarget,
         relativeTo anchorRect: NSRect,
         of sender: NSStatusBarButton
     ) {
         guard let store else { return }
-        popoverViewModel.focusedMetric = metric
+        popoverViewModel.focusTarget = target
 
         if popover.isShown {
             if activePopoverAnchorButton === sender {
@@ -1505,6 +1673,15 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         diskModeItem.state = config.diskDisplayMode == .freeSpace ? .on : .off
         menu.addItem(diskModeItem)
 
+        let guardBadgeItem = NSMenuItem(
+            title: CNL10n.string("运行风险守卫角标（孤儿/局域网暴露）"),
+            action: #selector(toggleRuntimeGuardBadge),
+            keyEquivalent: ""
+        )
+        guardBadgeItem.target = self
+        guardBadgeItem.state = config.showRuntimeGuardBadge ? .on : .off
+        menu.addItem(guardBadgeItem)
+
         menu.addItem(.separator())
 
         let refreshItem = NSMenuItem(
@@ -1558,6 +1735,11 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             ? .usedPercent
             : .freeSpace
         store.setMenuBarDiskDisplayMode(next)
+    }
+
+    @objc private func toggleRuntimeGuardBadge() {
+        guard let store else { return }
+        store.setMenuBarShowRuntimeGuardBadge(!store.menuBarConfiguration.showRuntimeGuardBadge)
     }
 
     @objc private func refreshSampleFromMenu() {
@@ -1646,6 +1828,7 @@ private struct MenuBarMonitorPopover: View {
     @ObservedObject var viewModel: MenuBarPopoverViewModel
     @State private var liveSample: NativeMonitorSample? = nil
     @State private var showingOtherMetrics = false
+    @State private var copiedPortNumber: Int? = nil
     let onClosePopover: () -> Void
 
     private var enabledMetrics: [MenuBarMetric] {
@@ -1703,8 +1886,11 @@ private struct MenuBarMonitorPopover: View {
                                 }
                                 ForEach(enabledMetrics, id: \.self) { metric in
                                     metricRow(metric, sample: sample)
-                                        .id(metric)
+                                        .id(MenuBarPopoverFocusTarget.metric(metric))
                                 }
+                                Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                runtimeGuardAndPortsSection
+                                    .id(MenuBarPopoverFocusTarget.runtimeGuard)
                                 Divider().padding(.vertical, 6).padding(.horizontal, 8)
                                 topApplicationsSection
                                 if !hiddenMetrics.isEmpty {
@@ -1731,7 +1917,7 @@ private struct MenuBarMonitorPopover: View {
                                     if showingOtherMetrics {
                                         ForEach(hiddenMetrics, id: \.self) { metric in
                                             metricRow(metric, sample: sample)
-                                                .id(metric)
+                                                .id(MenuBarPopoverFocusTarget.metric(metric))
                                         }
                                     }
                                 }
@@ -1740,11 +1926,18 @@ private struct MenuBarMonitorPopover: View {
                             .padding(.vertical, 8)
                         }
                         .onAppear {
-                            scrollProxy.scrollTo(viewModel.focusedMetric, anchor: .center)
+                            scrollProxy.scrollTo(viewModel.focusTarget, anchor: .center)
+                            Task {
+                                await store.refreshLocalPortRadar()
+                                if store.effectiveOrphanMCPCount > 0
+                                    || store.menuBarConfiguration.showRuntimeGuardBadge {
+                                    await store.refreshAgentProcessTopology()
+                                }
+                            }
                         }
-                        .onChange(of: viewModel.focusedMetric) { _, newMetric in
+                        .onChange(of: viewModel.focusTarget) { _, newTarget in
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                scrollProxy.scrollTo(newMetric, anchor: .center)
+                                scrollProxy.scrollTo(newTarget, anchor: .center)
                             }
                         }
                     }
@@ -1847,6 +2040,192 @@ private struct MenuBarMonitorPopover: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var runtimeGuardAndPortsSection: some View {
+        let orphanCount = store.effectiveOrphanMCPCount
+        let lanPortCount = store.effectiveLANExposedPortCount
+        let allEntries = store.localPortRadar.entries
+        let prioritizedPorts: [ListeningPortEntry] = {
+            var seenPorts = Set<Int>()
+            let sorted = allEntries.sorted { lhs, rhs in
+                if lhs.isExposedToLAN != rhs.isExposedToLAN {
+                    return lhs.isExposedToLAN && !rhs.isExposedToLAN
+                }
+                if lhs.isGitWorktree != rhs.isGitWorktree {
+                    return lhs.isGitWorktree && !rhs.isGitWorktree
+                }
+                if lhs.isCommonDevPort != rhs.isCommonDevPort {
+                    return lhs.isCommonDevPort && !rhs.isCommonDevPort
+                }
+                return lhs.port < rhs.port
+            }
+            var deduped: [ListeningPortEntry] = []
+            for entry in sorted where seenPorts.insert(entry.port).inserted {
+                deduped.append(entry)
+                if deduped.count >= 5 { break }
+            }
+            return deduped
+        }()
+        let isGuardFocused = viewModel.focusTarget == .runtimeGuard
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle((orphanCount + lanPortCount) > 0 ? CNTheme.warning : CNTheme.cyan)
+                Text("运行守卫与活跃端口")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Button {
+                    onClosePopover()
+                    store.showMainWindow(selection: .portRadar)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(CNL10n.format("%d 端口", store.effectiveListeningPortCount))
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 6)
+
+            if orphanCount > 0 {
+                Button {
+                    onClosePopover()
+                    store.showMainWindow(selection: .runtimeProcesses)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(CNTheme.warning)
+                        Text(CNL10n.format("发现 %d 个孤儿 MCP / Agent 进程候选", orphanCount))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("去回收")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CNTheme.warning)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6.5)
+                    .background(CNTheme.warning.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(CNTheme.warning.opacity(0.28), lineWidth: 0.65)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            if prioritizedPorts.isEmpty {
+                HStack(spacing: 8) {
+                    if store.localPortRadarIsScanning {
+                        ProgressView().controlSize(.mini)
+                        Text("正在读取本机监听端口…")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("当前无活跃的用户态 TCP 监听端口")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 1) {
+                    ForEach(prioritizedPorts) { entry in
+                        HStack(spacing: 7) {
+                            Button {
+                                onClosePopover()
+                                store.showMainWindow(selection: .portRadar)
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Text(verbatim: ":\(entry.port)")
+                                        .font(.caption.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.cyan)
+                                        .frame(width: 48, alignment: .leading)
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 5) {
+                                            Text(entry.processName)
+                                                .font(.caption.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            if entry.isExposedToLAN {
+                                                Text(verbatim: "0.0.0.0")
+                                                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                                                    .foregroundStyle(CNTheme.warning)
+                                                    .padding(.horizontal, 4)
+                                                    .padding(.vertical, 0.5)
+                                                    .background(CNTheme.warning.opacity(0.14), in: Capsule())
+                                            }
+                                        }
+                                        if let git = entry.gitAttribution {
+                                            Text(
+                                                git.repoName + (git.branchName.map { " · " + $0 } ?? "")
+                                            )
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        }
+                                    }
+                                    Spacer(minLength: 4)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                let urlText = "http://127.0.0.1:\(entry.port)"
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(urlText, forType: .string)
+                                copiedPortNumber = entry.port
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                                    if copiedPortNumber == entry.port {
+                                        copiedPortNumber = nil
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: copiedPortNumber == entry.port ? "checkmark" : "doc.on.doc")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(copiedPortNumber == entry.port ? CNTheme.success : .secondary)
+                                    .frame(width: 22, height: 22)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(CNL10n.string("复制本机回环访问地址"))
+                            .accessibilityLabel(CNL10n.string("复制本机回环访问地址"))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4.5)
+                    }
+                }
+                .padding(.vertical, 3)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(
+                            isGuardFocused
+                                ? CNTheme.warning.opacity(0.38)
+                                : CNTheme.cyan.opacity(0.14),
+                            lineWidth: 0.65
+                        )
+                )
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private var topApplicationsSection: some View {
