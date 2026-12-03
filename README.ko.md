@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 검증 기록](docs/VERIFICATION-0.14.0.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.2 검증 기록](docs/VERIFICATION-0.14.2.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -35,12 +35,12 @@
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## 0.14.0(Build 63) 주요 업데이트
+## 0.14.2(Build 65) 주요 업데이트
 
-**0.14.0(Build 63)**은 **컨테이너 가상 디스크(Docker Desktop / OrbStack / Colima / Lima) 및 Xcode 시뮬레이터 심층 거버넌스**, 앱 내 **CLI 심볼릭 링크 및 읽기 전용 MCP 제어 등록 도우미**, 그리고 **공식 Homebrew Tap**(`brew install --cask n9896027/tap/cleannest`)을 추가했습니다. **504개 자동화 테스트**, 3개 언어(3,743개 키) 엄격 소스 감사 및 자체 검사를 모두 통과했습니다([0.14.0 검증 기록](docs/VERIFICATION-0.14.0.md)).
+**0.14.2(Build 65)**는 **제로 서브프로세스 백그라운드 초저전력 엔진**, **노치 안전 통합 옵티컬 메뉴바 및 `GUARD` 배지**, **6종 컨테이너 가상 디스크(Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container) 및 Homebrew 캐시 거버넌스**, 그리고 **7개 클라이언트 지원 읽기 전용 MCP 제어 등록 도우미**와 **공식 Homebrew Tap**(`brew install --cask n9896027/tap/cleannest`)을 제공합니다. **512개 자동화 테스트**, 3개 언어(3,786개 키) 엄격 소스 감사 및 자체 검사를 모두 통과했습니다([0.14.2 검증 기록](docs/VERIFICATION-0.14.2.md)).
 
-- **컨테이너 가상 디스크 APFS 대조 및 시뮬레이터 거버넌스**: 볼륨을 100% 읽기 전용으로 잠근 상태에서 실제 APFS 할당 블록과 스파스 크기를 대조하고 BuildKit 캐시, `<none>` 레이어, 구형 시뮬레이터 및 공유 캐시(휴지통 우선)를 안전하게 정리합니다.
-- **7개 명령 CLI & 14개 도구 MCP 3.0**: `cleannest containers [--json]` 및 `cleannest.container_simulator_audit`가 추가되었습니다.
+- **제로 서브프로세스 대기 게이트 & `GUARD` 메뉴바**: `< 1 ms` Darwin `proc_pidinfo` 사전 게이트로 유휴 시 `lsof`/`ps` 실행을 제거하고, 폭을 약 38% 줄인 통합 메뉴바와 고아 MCP·`0.0.0.0` LAN 노출 경고 배지를 제공합니다.
+- **6종 컨테이너·시뮬레이터·Homebrew 거버넌스 & 7클라이언트 MCP**: 볼륨 100% 읽기 전용 잠금, `brew cleanup --dry-run -s` 사전 검증, Claude Desktop / Cursor / Claude Code / Codex / Windsurf / Gemini CLI / Zed(`context_servers`) `0600` 백업 등록을 지원합니다.
 
 ## 6대 핵심 기능
 
@@ -89,7 +89,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest) 및 [cleannest.si](https://cleannest.si/)에서 **`CleanNest-0.14.0-63.pkg`**(또는 `CleanNest-0.14.0-63.zip`)를 다운로드합니다.
+1. 또는 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest) 및 [cleannest.si](https://cleannest.si/)에서 **`CleanNest-0.14.2-65.pkg`**(또는 `CleanNest-0.14.2-65.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 

@@ -1461,7 +1461,7 @@ extension AppStore {
             MCPClientStatusSummary(
                 client: client,
                 configPath: client.relativeConfigDisplayPath,
-                state: client == .claudeDesktop || client == .codex
+                state: client == .claudeDesktop || client == .codex || client == .windsurf
                     ? .registeredCurrent(
                         commandPath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP",
                         siblingServerCount: 2
@@ -1490,6 +1490,14 @@ extension AppStore {
                     fileCount: 18
                 ),
                 ContainerVirtualDiskFootprint(
+                    engine: .podmanMachine,
+                    path: "~/.local/share/containers/podman/machine",
+                    exists: true,
+                    allocatedBytes: 4_180_000_000,
+                    logicalBytes: 34_359_738_368,
+                    fileCount: 12
+                ),
+                ContainerVirtualDiskFootprint(
                     engine: .colima,
                     path: "~/.colima",
                     exists: false,
@@ -1500,6 +1508,14 @@ extension AppStore {
                 ContainerVirtualDiskFootprint(
                     engine: .lima,
                     path: "~/.lima",
+                    exists: false,
+                    allocatedBytes: 0,
+                    logicalBytes: 0,
+                    fileCount: 0
+                ),
+                ContainerVirtualDiskFootprint(
+                    engine: .appleContainer,
+                    path: "~/Library/Application Support/com.apple.container",
                     exists: false,
                     allocatedBytes: 0,
                     logicalBytes: 0,

@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[官方网站 cleannest.si](https://cleannest.si/) · [下载正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.0 验证记录](docs/VERIFICATION-0.14.0.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
+[官方网站 cleannest.si](https://cleannest.si/) · [下载正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.2 验证记录](docs/VERIFICATION-0.14.2.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
 
 </div>
 
@@ -39,19 +39,19 @@ CleanNest 不是套上 AI 文案的传统清理器。它专为同时运行 Claud
 
 | 驾驶舱与桌面 HUD | AI 运行控制面 | 统一内存与本地模型 | 容器、模拟器与空间治理 | 开发体检与自动化 |
 | --- | --- | --- | --- | --- |
-| 44 格 APFS 游标尺、实时遥测、自由拖拽磁吸悬浮窗 | 孤儿 MCP 进程树清理、Darwin 端口与 Worktree 雷达 | 5 路统一内存沙箱、`3B–120B` 游标标尺、跨库权重去重 | Docker/OrbStack 稀疏盘对账、模拟器治理、SHA-256 废纸篓账本 | IOKit 电池/NVMe 寿命、黑匣子、Homebrew Cask、CLI 与 14 工具 MCP |
+| 44 格 APFS 游标尺、一体式防刘海菜单栏与 `GUARD` 角标、磁吸悬浮窗 | 孤儿 MCP 进程树清理、零子进程端口与 Worktree 雷达 | 5 路统一内存沙箱、`3B–120B` 游标标尺、跨库权重去重 | 6 类容器稀疏盘对账、模拟器与 Homebrew 瘦身、SHA-256 废纸篓账本 | IOKit 电池/NVMe 寿命、黑匣子、Homebrew Cask、CLI 与 7 客户端 MCP |
 
 > [!IMPORTANT]
 > 官方安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据（Universal 2：`arm64 + x86_64`），请认准 [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest)、官网 [cleannest.si](https://cleannest.si/) 或官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）。CI 产出的 ad-hoc 构建仅用于自动化验证，不属于用户安装包。
 
-## 0.14.0（Build 63）：容器虚拟磁盘稀疏对账、Xcode 模拟器深层治理与 CLI/MCP 一键助手
+## 0.14.2（Build 65）：零子进程超低功耗引擎、一体式防刘海菜单栏与 `GUARD` 守卫、6 类容器/Homebrew 及 7 客户端 MCP
 
-**0.14.0（Build 63）** 在 **0.13.2 钛银/黑曜石双模视觉** 与 **0.13.0 AI 运行控制面** 基础上，新增容器虚拟磁盘与 Xcode 模拟器深层治理、应用内 CLI/MCP 受控一键配置助手及官方 Homebrew Tap，**504 项自动化测试**、三语 **3,743 键**严格源码审计与内置自检全部通过（详见 [0.14.0 验证记录](docs/VERIFICATION-0.14.0.md) 与 [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md)）：
+**0.14.2（Build 65）** 在 **0.14.0 容器/模拟器深层治理与 Homebrew Tap** 及 **0.13.2 钛银/黑曜石双模视觉** 基础上，落地后台零子进程静默轮询优化、一体式光学菜单栏与运行守卫角标、6 类容器虚拟盘与 Homebrew 原生瘦身闭环，以及 7 款 AI 客户端只读 MCP 一键接入；**512 项自动化测试**、三语 **3,786 键**严格源码审计与内置自检全部通过（详见 [0.14.2 验证记录](docs/VERIFICATION-0.14.2.md) 与 [0.14.0 验证记录](docs/VERIFICATION-0.14.0.md)）：
 
-- **容器虚拟磁盘 APFS 物理块对账与受控回收**：新增「空间治理 → 容器与模拟器」，离线亦可直接对账 Docker Desktop、OrbStack、Colima 与 Lima 虚拟磁盘的真实 APFS 物理分配块与稀疏表观体积差额；在线读取 `docker system df` 账本，对 `Local Volumes` 与运行中容器实施 **100% 硬只读保护锁**，仅支持二次确认下的 BuildKit 悬空缓存与 `<none>` 无标签镜像层回收。
-- **Xcode CoreSimulator 深层治理**：统一审计本机模拟器设备（区分 `Booted` 锁定、`Available` 只读与 `Unavailable` 旧设备）、系统级 Cryptex 运行时镜像与 `CoreSimulator/Caches` 共享缓存；检测到任意运行中模拟器自动失败关闭锁定，闲置确认后将共享缓存移入 macOS 废纸篓。
-- **应用内 CLI 软链与只读 MCP 一键接入助手 + 官方 Homebrew Tap**：支持 `brew install --cask n9896027/tap/cleannest` 一键安装公证版并自动就绪终端 `cleannest`；「设置 → 高级」内置免 `sudo` `~/.local/bin/cleannest` 软链管理，以及带**脱敏 Diff 预览 + 同目录 `0600` 原配置备份 + TOCTOU 校验**的 Claude Desktop / Cursor / Claude Code / Codex 一键只读 MCP 接入助手。
-- **只读 CLI（7 命令）与只读 MCP 3.0（14 工具）**：新增 `cleannest containers [--json]` 与 `cleannest.container_simulator_audit`，并接入 `WidgetKit` 双端 Developer ID 描述文件自动发现脚本。
+- **后台零子进程超低功耗引擎**：为本地模型发现接入 `< 1 ms` 原生 Darwin `proc_pidinfo` + 回环非阻塞前置门禁（闲置态零 `lsof`/`ps`/`launchctl` 子进程、零关闭端口 HTTP 探测），并为异常黑匣子 60 秒轮询引入内核态 `SystemMemoryProbe` 两段式惰性边沿判定，跳过无异常时的 4,096 进程全量扫描。
+- **远离刘海遮挡的一体式光学菜单栏与 `GUARD` 角标**：默认启用单一 `NSStatusItem` 一体式紧凑条（横向占宽缩减约 38%）与 `1.0 / 0.56` 双层光学对比；支持固定槽宽双行网速、停转风扇与空置模型自动静默折叠、`SSD` 剩余容量直显与 `1.5pt` 内存压力优先微条；新增平时零占宽、检出孤儿 MCP 或 `0.0.0.0` 局域网暴露端口时按需浮现的 `GUARD` 角标、下拉面板「运行守卫与活跃端口」速览、右键快捷菜单与拖拽排序。
+- **6 类容器稀疏盘对账、旧模拟器逐台预演与 Homebrew 原生瘦身**：容器虚拟磁盘 APFS 物理块 vs 稀疏逻辑体积离线对账扩展至 **Docker Desktop、OrbStack、Podman Machine、Colima、Lima 与 Apple Container**（`Local Volumes` 与运行中容器 100% 硬只读锁）；旧版不可用模拟器清理展示逐台预演清单；新增基于 `brew cleanup --dry-run -s` 预演与 `brew cleanup -s` 受控执行的 Homebrew 缓存治理。
+- **7 款 AI 客户端受控只读 MCP 接入助手 + 官方 Homebrew Tap**：支持 `brew install --cask n9896027/tap/cleannest` 一键安装公证版；「设置 → 高级」带**脱敏 Diff 预览 + 同目录 `0600` 原配置备份 + TOCTOU 校验**的一键接入扩展至 **Claude Desktop、Cursor、Claude Code、Codex、Windsurf、Gemini CLI 与 Zed（`context_servers`）**。
 
 ## 六大核心能力与真实界面
 
@@ -89,7 +89,7 @@ CleanNest 不是套上 AI 文案的传统清理器。它专为同时运行 Claud
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="容器虚拟磁盘与 Xcode 模拟器深层治理（冷冽钛银模式）">
       <br><strong>6. 容器与模拟器深层治理 · 只读 CLI · 14 工具 MCP 3.0</strong><br>
-      <sub>对账 Docker / OrbStack 虚拟磁盘真实 APFS 物理块与稀疏体积，在数据卷 100% 硬只读锁下受控清理悬空缓存与旧版模拟器；内置 7 命令只读 <code>cleannest</code> CLI 与 14 工具只读 stdio <code>CleanNestMCP</code>，支持应用内脱敏预览一键接入。</sub>
+      <sub>对账 Docker / OrbStack / Podman 等 6 类虚拟磁盘真实 APFS 物理块与稀疏体积，在数据卷 100% 硬只读锁下受控清理悬空缓存、旧版模拟器与 Homebrew 缓存；内置 7 命令只读 <code>cleannest</code> CLI 与 14 工具只读 stdio <code>CleanNestMCP</code>，支持 7 款客户端脱敏预览一键接入。</sub>
     </td>
   </tr>
 </table>
@@ -116,8 +116,8 @@ brew install --cask n9896027/tap/cleannest
 
 **方式二：直接下载 Apple 公证安装包**
 
-1. 前往 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 或官网 [cleannest.si](https://cleannest.si/) 下载 **`CleanNest-0.14.0-63.pkg`**。
-2. 对照同页 `SHA256SUMS` 校验文件摘要，双击打开 macOS 安装器确认安装至 `/Applications/CleanNest.app`（备用免安装归档为 `CleanNest-0.14.0-63.zip`）。
+1. 前往 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 或官网 [cleannest.si](https://cleannest.si/) 下载 **`CleanNest-0.14.2-65.pkg`**。
+2. 对照同页 `SHA256SUMS` 校验文件摘要，双击打开 macOS 安装器确认安装至 `/Applications/CleanNest.app`（备用免安装归档为 `CleanNest-0.14.2-65.zip`）。
 3. 普通安装、运行与应用内更新校验均使用 macOS 自带的 `pkgutil` 与 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或终端工具**。
 
 命令行只读诊断（Homebrew 安装后直接运行 `cleannest`，或在「设置 → 高级」一键创建 `~/.local/bin/cleannest` 软链）：
@@ -157,6 +157,7 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
+| [0.14.2 验证记录](docs/VERIFICATION-0.14.2.md) | 零子进程静默门禁、一体式菜单栏与 `GUARD` 角标、6 类容器/Homebrew 治理、7 客户端 MCP 与 512 项测试证据 |
 | [0.14.0 验证记录](docs/VERIFICATION-0.14.0.md) | 容器虚拟磁盘对账、Xcode 模拟器深层治理、CLI/MCP 受控接入助手与 504 项测试证据 |
 | [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md) | 钛银/黑曜石双模视觉、Liquid Glass、44 格游标尺、自由拖拽磁吸 HUD 与 495 项测试证据 |
 | [0.13.0 验证记录](docs/VERIFICATION-0.13.0.md) | 五大工作区、孤儿进程树、Darwin 端口雷达、5 路内存沙箱、IOKit 体检、只读 CLI 与 MCP 3.0 |
@@ -169,7 +170,7 @@ open build/CleanNest.app
 | [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
 | [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
 | [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 3,621 键 String Catalog 与严格源码门禁 |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 3,786 键 String Catalog 与严格源码门禁 |
 | [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
 | [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
@@ -182,4 +183,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **0.13.2（Build 62）**，开源代码采用 [MIT License](LICENSE)（第三方依赖与参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 String Catalog、格式化占位符及严格源码审计已全部通过；日本語、Español 与 한국어 README 用于准确说明项目范围，不代表应用内完整界面已翻译为对应语种。自动化测试与 Apple Silicon 签名公证构建不等同于物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在各版本验证记录中如实披露。
+当前正式版本为 **0.14.2（Build 65）**，开源代码采用 [MIT License](LICENSE)（第三方依赖与参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 String Catalog、格式化占位符及严格源码审计已全部通过；日本語、Español 与 한국어 README 用于准确说明项目范围，不代表应用内完整界面已翻译为对应语种。自动化测试与 Apple Silicon 签名公证构建不等同于物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在各版本验证记录中如实披露。

@@ -16,7 +16,7 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación 0.14.0](docs/VERIFICATION-0.14.0.md) · [Seguridad](SECURITY.md)
+[Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación 0.14.2](docs/VERIFICATION-0.14.2.md) · [Seguridad](SECURITY.md)
 
 </div>
 
@@ -35,12 +35,12 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 
 <p align="center"><sub>Datos sintéticos de demostración (<code>CLEANNEST_DEMO=1</code>) · Interfaz nativa real en macOS · Sin archivos ni procesos privados</sub></p>
 
-## Novedades de 0.14.0 (Build 63)
+## Novedades de 0.14.2 (Build 65)
 
-**La versión 0.14.0 (Build 63)** añade **gobernanza profunda de discos virtuales de contenedores (Docker Desktop / OrbStack / Colima / Lima) y simuladores de Xcode**, un **asistente integrado para CLI y MCP de solo lectura** (con vista previa de diff y copia de seguridad `0600`) y el **Homebrew Tap oficial** (`brew install --cask n9896027/tap/cleannest`). Supera **504 pruebas automatizadas**, la auditoría trilingüe estricta de **3,743 claves** y `CleanNestSelfTest` ([verificación 0.14.0](docs/VERIFICATION-0.14.0.md)):
+**La versión 0.14.2 (Build 65)** incorpora un **motor de segundo plano sin subprocesos** (`< 1 ms` mediante Darwin `proc_pidinfo`), una **barra de menús óptica unificada libre del notch con insignia `GUARD`**, **conciliación APFS en 6 pilas de contenedores (Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container) y limpieza de Homebrew**, además del **asistente integrado de MCP de solo lectura para 7 clientes** (Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI y Zed) y el **Homebrew Tap oficial** (`brew install --cask n9896027/tap/cleannest`). Supera **512 pruebas automatizadas**, la auditoría trilingüe estricta de **3,786 claves** y `CleanNestSelfTest` ([verificación 0.14.2](docs/VERIFICATION-0.14.2.md)):
 
-- **Contenedores y Xcode CoreSimulator**: concilia bloques físicos APFS frente al tamaño disperso aparente con bloqueo de solo lectura en volúmenes y limpieza en Papelera de cachés de simulador.
-- **CLI de 7 comandos y MCP 3.0 de 14 herramientas**: incorpora `cleannest containers [--json]` y `cleannest.container_simulator_audit`.
+- **Motor ultrabajo consumo y barra de menús `GUARD`**: elimina `lsof`/`ps` en reposo y muestra alertas instantáneas ante procesos MCP huérfanos o puertos `0.0.0.0` expuestos en LAN.
+- **6 pilas de contenedores, Homebrew, CLI de 7 comandos y MCP 3.0 de 14 herramientas**: bloquea volúmenes en modo 100% solo lectura, previsualiza `brew cleanup --dry-run -s` e integra copia de seguridad `0600` antes de registrar MCP.
 
 ## Descargar e instalar
 
@@ -48,7 +48,7 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. O abre la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) o [cleannest.si](https://cleannest.si/) y descarga **`CleanNest-0.14.0-63.pkg`** (o el archivo alternativo `CleanNest-0.14.0-63.zip`).
+1. O abre la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) o [cleannest.si](https://cleannest.si/) y descarga **`CleanNest-0.14.2-65.pkg`** (o el archivo alternativo `CleanNest-0.14.2-65.zip`).
 2. Comprueba el hash SHA-256 con `SHA256SUMS` y confirma la instalación en `/Applications/CleanNest.app`.
 3. No requiere Xcode, Command Line Tools, Homebrew ni Terminal; las actualizaciones verifican firmas mediante `pkgutil` y `spctl` integrados en macOS (requiere macOS 14 Sonoma o posterior, Universal 2 `arm64 + x86_64`).
 
