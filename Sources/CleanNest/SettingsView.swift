@@ -367,6 +367,22 @@ struct SettingsView: View {
                     spacing: 12
                 ) {
                     menuBarChoice(
+                        title: "组合方式",
+                        detail: "合并为单一紧凑条，砍掉多项系统间距，远离刘海遮挡。"
+                    ) {
+                        Picker("", selection: Binding(
+                            get: { store.menuBarConfiguration.groupingMode },
+                            set: { store.setMenuBarGroupingMode($0) }
+                        )) {
+                            Text("一体紧凑").tag(MenuBarGroupingMode.unified)
+                            Text("独立分项").tag(MenuBarGroupingMode.individual)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .tint(nil)
+                    }
+
+                    menuBarChoice(
                         title: "排版",
                         detail: "将数值与短标签上下叠放，节省刘海屏菜单栏空间。"
                     ) {
@@ -376,6 +392,22 @@ struct SettingsView: View {
                         )) {
                             Text("双层紧凑").tag(MenuBarPresentationMode.compact)
                             Text("展开文字").tag(MenuBarPresentationMode.separate)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .tint(nil)
+                    }
+
+                    menuBarChoice(
+                        title: "磁盘读数",
+                        detail: "直接显示启动卷剩余可用空间，底部微条同步展示已用比例。"
+                    ) {
+                        Picker("", selection: Binding(
+                            get: { store.menuBarConfiguration.diskDisplayMode },
+                            set: { store.setMenuBarDiskDisplayMode($0) }
+                        )) {
+                            Text("剩余容量").tag(MenuBarDiskDisplayMode.freeSpace)
+                            Text("已用比例").tag(MenuBarDiskDisplayMode.usedPercent)
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
@@ -421,6 +453,41 @@ struct SettingsView: View {
                         .labelsHidden()
                     }
                 }
+                .disabled(!store.menuBarConfiguration.isEnabled)
+
+                VStack(spacing: 0) {
+                    settingsRow(
+                        symbol: "eye.slash",
+                        title: "智能隐藏闲置项",
+                        detail: "风扇静音停转（0 RPM）或无运行中的本地模型时自动收起，起转或异常时立即浮现。"
+                    ) {
+                        Toggle("智能隐藏闲置项", isOn: Binding(
+                            get: { store.menuBarConfiguration.autoHideIdleMetrics },
+                            set: { store.setMenuBarAutoHideIdleMetrics($0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(CNL10n.string("智能隐藏闲置项"))
+                    }
+                    Divider().padding(.leading, 43)
+                    settingsRow(
+                        symbol: "chart.bar.xaxis",
+                        title: "显示底部负载微条",
+                        detail: "在双层紧凑模式下显示水位微条，内存微条优先反映真实内存压力。"
+                    ) {
+                        Toggle("显示底部负载微条", isOn: Binding(
+                            get: { store.menuBarConfiguration.showLoadMicroBars },
+                            set: { store.setMenuBarShowLoadMicroBars($0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .disabled(store.menuBarConfiguration.presentationMode != .compact)
+                        .accessibilityLabel(CNL10n.string("显示底部负载微条"))
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 13))
                 .disabled(!store.menuBarConfiguration.isEnabled)
 
                 if store.menuBarConfiguration.networkMode == .specific {

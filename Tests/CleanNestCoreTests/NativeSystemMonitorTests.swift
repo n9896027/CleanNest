@@ -257,6 +257,62 @@ final class NativeSystemMonitorTests: XCTestCase {
             .warning
         )
     }
+
+    func testTelemetryUpgradeDefaultsDecodeLegacyJSONAndPersistExplicitChoices() throws {
+        let legacyJSON = try XCTUnwrap(
+            #"{"isEnabled":true,"metrics":[{"metric":"cpu","isEnabled":true,"style":"text"}]}"#
+                .data(using: .utf8)
+        )
+        let decoded = try JSONDecoder().decode(MenuBarMonitorConfiguration.self, from: legacyJSON)
+        XCTAssertEqual(decoded.groupingMode, .unified)
+        XCTAssertTrue(decoded.autoHideIdleMetrics)
+        XCTAssertTrue(decoded.showLoadMicroBars)
+        XCTAssertEqual(decoded.diskDisplayMode, .freeSpace)
+
+        var customized = decoded.normalized
+        customized.groupingMode = .individual
+        customized.autoHideIdleMetrics = false
+        customized.showLoadMicroBars = false
+        customized.diskDisplayMode = .usedPercent
+        let roundTripData = try JSONEncoder().encode(customized)
+        let reloaded = try JSONDecoder().decode(MenuBarMonitorConfiguration.self, from: roundTripData)
+        XCTAssertEqual(reloaded.groupingMode, .individual)
+        XCTAssertFalse(reloaded.autoHideIdleMetrics)
+        XCTAssertFalse(reloaded.showLoadMicroBars)
+        XCTAssertEqual(reloaded.diskDisplayMode, .usedPercent)
+    }
+
+    func testIdleFanAutoHidesOnlyWhenSilentAndThermallyNormal() {
+        let silentNormal = makeHealthSample(temperatureCelsius: 48, fanRPM: 0, fanLoadPercent: 0)
+        XCTAssertTrue(silentNormal.shouldAutoHideWhenIdle(.fan))
+        XCTAssertFalse(silentNormal.shouldAutoHideWhenIdle(.cpu))
+
+        let spinning = makeHealthSample(temperatureCelsius: 52, fanRPM: 1_850, fanLoadPercent: 30)
+        XCTAssertFalse(spinning.shouldAutoHideWhenIdle(.fan))
+
+        let silentHot = makeHealthSample(
+            temperatureCelsius: 89,
+            fanRPM: 0,
+            fanLoadPercent: 0,
+            thermalState: .fair
+        )
+        XCTAssertFalse(silentHot.shouldAutoHideWhenIdle(.fan))
+    }
+
+    func testLoadMicroBarPrioritizesMemoryPressureAndFormatsCompactDiskSpace() throws {
+        let normalMem = makeHealthSample(memoryPressureLevel: .normal)
+        XCTAssertEqual(try XCTUnwrap(normalMem.normalizedLoadFraction(for: .memory)), 0.50, accuracy: 0.001)
+
+        let warningMem = makeHealthSample(memoryPressureLevel: .warning)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(warningMem.normalizedLoadFraction(for: .memory)), 0.76)
+
+        let criticalMem = makeHealthSample(memoryPressureLevel: .critical)
+        XCTAssertEqual(try XCTUnwrap(criticalMem.normalizedLoadFraction(for: .memory)), 1.0, accuracy: 0.001)
+
+        XCTAssertEqual(normalMem.compactDiskText(mode: .freeSpace), "150G")
+        XCTAssertEqual(normalMem.compactDiskText(mode: .usedPercent), "60%")
+        XCTAssertNil(normalMem.normalizedLoadFraction(for: .network))
+    }
 }
 
 private func makeHealthSample(

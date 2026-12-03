@@ -144,6 +144,22 @@ extension AppStore {
         updateMenuBarConfiguration { $0.presentationMode = mode }
     }
 
+    func setMenuBarGroupingMode(_ mode: MenuBarGroupingMode) {
+        updateMenuBarConfiguration { $0.groupingMode = mode }
+    }
+
+    func setMenuBarAutoHideIdleMetrics(_ enabled: Bool) {
+        updateMenuBarConfiguration { $0.autoHideIdleMetrics = enabled }
+    }
+
+    func setMenuBarShowLoadMicroBars(_ enabled: Bool) {
+        updateMenuBarConfiguration { $0.showLoadMicroBars = enabled }
+    }
+
+    func setMenuBarDiskDisplayMode(_ mode: MenuBarDiskDisplayMode) {
+        updateMenuBarConfiguration { $0.diskDisplayMode = mode }
+    }
+
     func setMenuBarCompactMetric(_ metric: MenuBarMetric) {
         updateMenuBarConfiguration { $0.compactMetric = metric }
     }

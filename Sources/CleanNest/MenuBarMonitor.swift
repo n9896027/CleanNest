@@ -157,32 +157,39 @@ extension NativeMonitorSample {
 
     func menuBarValue(
         _ metric: MenuBarMetric,
-        temperatureUnit: MenuBarTemperatureUnit = .celsius
+        temperatureUnit: MenuBarTemperatureUnit = .celsius,
+        diskDisplayMode: MenuBarDiskDisplayMode = .freeSpace
     ) -> String {
         switch metric {
         case .cpu:
             return "CPU " + compactPercent(cpuUsage)
         case .memory:
-            return "内存 " + compactPercent(memoryUsedPercent)
+            return CNL10n.string("内存") + " " + compactPercent(memoryUsedPercent)
         case .temperature:
-            return "温度 " + compactTemperature(temperatureUnit)
+            return CNL10n.string("温度") + " " + compactTemperature(temperatureUnit)
         case .network:
             return "↓" + compactRate(networkDownloadBytesPerSecond)
                 + " ↑" + compactRate(networkUploadBytesPerSecond)
         case .disk:
-            return "磁盘 " + compactPercent(diskUsedPercent)
+            let diskText = compactDiskText(mode: diskDisplayMode)
+            if diskDisplayMode == .freeSpace, diskFreeBytes != nil {
+                return CNL10n.string("可用") + " " + diskText
+            }
+            return CNL10n.string("磁盘") + " " + diskText
         case .gpu:
             return "GPU " + compactPercent(gpuUsage)
         case .fan:
-            return fanRPM.map { "风扇 " + String(Int($0.rounded())) } ?? "风扇 —"
+            return fanRPM.map { CNL10n.string("风扇") + " " + String(Int($0.rounded())) }
+                ?? (CNL10n.string("风扇") + " —")
         case .battery:
-            return "电池 " + compactPercent(batteryLevel)
+            return CNL10n.string("电池") + " " + compactPercent(batteryLevel)
         }
     }
 
     func compactTopValue(
         _ metric: MenuBarMetric,
-        temperatureUnit: MenuBarTemperatureUnit
+        temperatureUnit: MenuBarTemperatureUnit,
+        diskDisplayMode: MenuBarDiskDisplayMode = .freeSpace
     ) -> String {
         switch metric {
         case .cpu: return compactPercent(cpuUsage)
@@ -191,11 +198,18 @@ extension NativeMonitorSample {
         case .network:
             return "↓" + compactRate(networkDownloadBytesPerSecond)
                 + " ↑" + compactRate(networkUploadBytesPerSecond)
-        case .disk: return compactPercent(diskUsedPercent)
+        case .disk: return compactDiskText(mode: diskDisplayMode)
         case .gpu: return compactPercent(gpuUsage)
         case .fan: return fanRPM.map { String(Int($0.rounded())) } ?? "—"
         case .battery: return compactPercent(batteryLevel)
         }
+    }
+
+    func compactNetworkRateTexts() -> (upload: String, download: String) {
+        (
+            upload: compactRatePerSecond(networkUploadBytesPerSecond),
+            download: compactRatePerSecond(networkDownloadBytesPerSecond)
+        )
     }
 
     func detailedValue(
@@ -408,6 +422,16 @@ extension NativeMonitorSample {
         return String(Int(max(0, value))) + "B"
     }
 
+    private func compactRatePerSecond(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        let clamped = max(0, value)
+        if clamped >= 1_000_000_000 { return String(format: "%.1fG/s", clamped / 1_000_000_000) }
+        if clamped >= 100_000_000 { return String(format: "%.0fM/s", clamped / 1_000_000) }
+        if clamped >= 1_000_000 { return String(format: "%.1fM/s", clamped / 1_000_000) }
+        if clamped >= 1_000 { return String(format: "%.0fK/s", clamped / 1_000) }
+        return String(Int(clamped)) + "B/s"
+    }
+
     private func compactTemperature(_ unit: MenuBarTemperatureUnit) -> String {
         guard let value = temperatureCelsius ?? batteryTemperatureCelsius else { return "—" }
         let converted = unit == .celsius ? value : value * 9 / 5 + 32
@@ -464,19 +488,49 @@ struct NativeMetricReadingView: View {
 }
 
 @MainActor
+final class MenuBarPopoverViewModel: ObservableObject {
+    @Published var focusedMetric: MenuBarMetric
+
+    init(focusedMetric: MenuBarMetric) {
+        self.focusedMetric = focusedMetric
+    }
+}
+
+@MainActor
 final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
-    private struct TextRenderKey: Equatable {
+    private struct CellRenderSpec: Equatable {
+        let metric: MenuBarMetric
+        let style: MenuBarMetricStyle
         let presentationMode: MenuBarPresentationMode
         let primaryText: String
+        let uploadText: String
+        let downloadText: String
         let secondaryLabel: String
         let healthLevel: NativeMetricHealthLevel
+        let loadFractionRounded: Int?
+        let sparklineQuantized: [Int]
+    }
+
+    private struct UnifiedRenderKey: Equatable {
+        let specs: [CellRenderSpec]
+        let isDarkBar: Bool
+    }
+
+    private struct IndividualRenderKey: Equatable {
+        let spec: CellRenderSpec
+        let isDarkBar: Bool
     }
 
     private weak var store: AppStore?
+    private var unifiedStatusItem: NSStatusItem?
+    private var currentUnifiedLayout: MenuBarUnifiedStripLayout?
+    private var lastUnifiedRenderKey: UnifiedRenderKey?
     private var statusItems: [MenuBarMetric: NSStatusItem] = [:]
-    private var lastTextRenderKeys: [MenuBarMetric: TextRenderKey] = [:]
+    private var lastIndividualRenderKeys: [MenuBarMetric: IndividualRenderKey] = [:]
     private var cancellables = Set<AnyCancellable>()
     private let popover = NSPopover()
+    private let popoverViewModel = MenuBarPopoverViewModel(focusedMetric: .cpu)
+    private weak var activePopoverAnchorButton: NSStatusBarButton?
     private var lastMetricOrder: [MenuBarMetric] = []
     private var hotKeyController: GlobalHotKeyController?
 
@@ -520,7 +574,8 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] _ in
                 guard let store else { return }
-                self?.lastTextRenderKeys.removeAll(keepingCapacity: true)
+                self?.lastUnifiedRenderKey = nil
+                self?.lastIndividualRenderKeys.removeAll(keepingCapacity: true)
                 self?.updateStatusItems(
                     configuration: store.menuBarConfiguration,
                     sample: store.nativeMonitorSample,
@@ -561,9 +616,29 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             guard preference.isEnabled, sample?.isAvailable(preference.metric) == true else { return nil }
             return preference.metric
         }
+        let idleHiddenMetrics: [MenuBarMetric]
+        let activeCandidatesOrder: [MenuBarMetric]
+        if let sample, configuration.autoHideIdleMetrics {
+            let candidateList = availableOrder.filter {
+                !sample.shouldAutoHideWhenIdle($0, thresholds: configuration.alertThresholds)
+            }
+            if candidateList.isEmpty, let fallback = availableOrder.first {
+                activeCandidatesOrder = [fallback]
+                idleHiddenMetrics = Array(availableOrder.dropFirst())
+            } else {
+                activeCandidatesOrder = candidateList
+                let activeSet = Set(candidateList)
+                idleHiddenMetrics = availableOrder.filter { !activeSet.contains($0) }
+            }
+        } else {
+            activeCandidatesOrder = availableOrder
+            idleHiddenMetrics = []
+        }
+
+        let budget = automaticWidthBudget(groupingMode: configuration.groupingMode)
         let widthSelection: MenuBarWidthSelection
         if let sample {
-            let candidates = availableOrder.map { metric in
+            let candidates = activeCandidatesOrder.map { metric in
                 MenuBarWidthCandidate(
                     metric: metric,
                     width: estimatedStatusItemWidth(
@@ -579,26 +654,168 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             }
             widthSelection = MenuBarWidthPolicy.select(
                 candidates: candidates,
-                budget: automaticWidthBudget(),
+                budget: budget,
                 preferredMetric: configuration.compactMetric
             )
         } else {
             widthSelection = MenuBarWidthSelection(
                 visible: [],
-                collapsed: availableOrder,
+                collapsed: activeCandidatesOrder,
                 usedWidth: 0,
-                budget: automaticWidthBudget()
+                budget: budget
             )
         }
+
         let desiredOrder = widthSelection.visible
+        switch configuration.groupingMode {
+        case .unified:
+            removeIndividualStatusItems()
+            updateUnifiedStatusItem(
+                desiredOrder: desiredOrder,
+                configuration: configuration,
+                sample: sample,
+                history: history
+            )
+        case .individual:
+            removeUnifiedStatusItem()
+            updateIndividualStatusItems(
+                desiredOrder: desiredOrder,
+                configuration: configuration,
+                sample: sample,
+                history: history
+            )
+        }
+
+        let actualUsedWidth = configuration.groupingMode == .unified
+            ? (currentUnifiedLayout?.totalWidth ?? widthSelection.usedWidth)
+            : widthSelection.usedWidth
+
+        DispatchQueue.main.async { [weak self] in
+            self?.publishVisibilityDiagnostic(
+                configuration: configuration,
+                order: desiredOrder,
+                collapsed: widthSelection.collapsed,
+                idleHidden: idleHiddenMetrics,
+                usedWidth: actualUsedWidth,
+                budget: widthSelection.budget
+            )
+        }
+    }
+
+    private func updateUnifiedStatusItem(
+        desiredOrder: [MenuBarMetric],
+        configuration: MenuBarMonitorConfiguration,
+        sample: NativeMonitorSample?,
+        history: [NativeMonitorSample]
+    ) {
+        guard let sample, !desiredOrder.isEmpty else {
+            removeUnifiedStatusItem()
+            return
+        }
+
+        let item = unifiedStatusItem ?? makeUnifiedStatusItem()
+        guard let button = item.button else { return }
+
+        button.target = self
+        button.action = #selector(statusItemPressed(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+
+        if configuration.presentationMode == .separate {
+            let segments = desiredOrder.map { metric -> (metric: MenuBarMetric, text: String, width: Double) in
+                let health = sample.healthLevel(for: metric, thresholds: configuration.alertThresholds)
+                let part = sample.menuBarValue(
+                    metric,
+                    temperatureUnit: configuration.temperatureUnit,
+                    diskDisplayMode: configuration.diskDisplayMode
+                ) + (health.menuBarMarker.isEmpty ? "" : " " + health.menuBarMarker)
+                let w = (part as NSString).size(
+                    withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)]
+                ).width
+                return (metric, part, Double(ceil(w) + 6))
+            }
+            let layout = MenuBarUnifiedStripLayout(
+                metrics: segments.map { ($0.metric, $0.width) },
+                horizontalPadding: 4,
+                interItemSpacing: 8
+            )
+            currentUnifiedLayout = layout
+            let combinedTitle = segments.map(\.text).joined(separator: "  ·  ")
+            let worstHealth = desiredOrder
+                .map { sample.healthLevel(for: $0, thresholds: configuration.alertThresholds) }
+                .max() ?? .normal
+            lastUnifiedRenderKey = nil
+            item.length = NSStatusItem.variableLength
+            button.image = nil
+            button.imagePosition = .noImage
+            button.attributedTitle = NSAttributedString(
+                string: combinedTitle,
+                attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                    .foregroundColor: worstHealth.highlightNSColor ?? NSColor.labelColor
+                ]
+            )
+        } else {
+            let specs = desiredOrder.map {
+                buildCellRenderSpec(
+                    metric: $0,
+                    configuration: configuration,
+                    sample: sample,
+                    history: history
+                )
+            }
+            let metricsWithWidth = specs.map { spec in
+                (metric: spec.metric, width: Double(cellWidth(for: spec, unified: true)))
+            }
+            let layout = MenuBarUnifiedStripLayout(
+                metrics: metricsWithWidth,
+                horizontalPadding: 3,
+                interItemSpacing: 5
+            )
+            currentUnifiedLayout = layout
+            let isDarkBar = isDarkMenuBar(button: button)
+            let renderKey = UnifiedRenderKey(specs: specs, isDarkBar: isDarkBar)
+            if lastUnifiedRenderKey != renderKey || button.image == nil {
+                lastUnifiedRenderKey = renderKey
+                let image = renderUnifiedStripImage(
+                    specs: specs,
+                    layout: layout,
+                    isDarkBar: isDarkBar
+                )
+                item.length = image.size.width + 2
+                button.title = ""
+                button.attributedTitle = NSAttributedString(string: "")
+                button.imagePosition = .imageOnly
+                button.image = image
+            }
+        }
+
+        let summaryLines = desiredOrder.map { metric in
+            let detail = sample.detailedValue(
+                metric,
+                temperatureUnit: configuration.temperatureUnit
+            )
+            return metric.displayName + " · " + detail
+        }
+        button.toolTip = summaryLines.joined(separator: "\n")
+            + "\n" + CNL10n.string("左键查看单项详情 · 右键快速调整菜单栏样式")
+        button.setAccessibilityLabel(
+            CNL10n.string("CleanNest 实时监测") + CNL10n.string("，")
+                + summaryLines.joined(separator: CNL10n.string("；"))
+        )
+    }
+
+    private func updateIndividualStatusItems(
+        desiredOrder: [MenuBarMetric],
+        configuration: MenuBarMonitorConfiguration,
+        sample: NativeMonitorSample?,
+        history: [NativeMonitorSample]
+    ) {
         let desired = Set(desiredOrder)
         if desiredOrder != lastMetricOrder {
-            // Only recreate all status items when adding items or changing relative order;
-            // simple removals can remove just the dropped items without flickering the bar.
             let survivingPreviousOrder = lastMetricOrder.filter { desired.contains($0) }
             let needsFullRebuild = survivingPreviousOrder != desiredOrder
             if needsFullRebuild {
-                removeAllStatusItems()
+                removeIndividualStatusItems()
             } else {
                 for metric in statusItems.keys where !desired.contains(metric) {
                     removeStatusItem(metric)
@@ -610,8 +827,6 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             removeStatusItem(metric)
         }
 
-        // NSStatusBar inserts newly created items from right to left. Creating
-        // them in reverse preserves the order shown in Settings from left to right.
         for metric in desiredOrder.reversed() {
             let item = statusItems[metric] ?? makeStatusItem(metric)
             guard let button = item.button, let sample else { continue }
@@ -634,98 +849,131 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             )
             button.target = self
             button.action = #selector(statusItemPressed(_:))
-            button.sendAction(on: [.leftMouseUp])
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.toolTip = metric.displayName + " · " + detailedValue
                 + (healthSummary.map { "\n" + $0 } ?? "")
                 + (healthReason.map { "\n" + $0 } ?? "")
                 + "\n" + sample.sourceDescription(metric)
             button.setAccessibilityLabel(
                 metric.displayName + " " + detailedValue
-                    + (healthSummary.map { "，" + $0 } ?? "")
-                    + (healthReason.map { "，" + $0 } ?? "")
+                    + (healthSummary.map { CNL10n.string("，") + $0 } ?? "")
+                    + (healthReason.map { CNL10n.string("，") + $0 } ?? "")
             )
 
-            switch preference.style {
-            case .text:
-                switch configuration.presentationMode {
-                case .compact:
-                    let topValue = sample.compactTopValue(
-                        metric,
-                        temperatureUnit: configuration.temperatureUnit
-                    )
-                    let renderKey = TextRenderKey(
-                        presentationMode: .compact,
-                        primaryText: topValue,
-                        secondaryLabel: metric.compactLabel,
-                        healthLevel: healthLevel
-                    )
-                    if lastTextRenderKeys[metric] != renderKey || button.image == nil {
-                        lastTextRenderKeys[metric] = renderKey
-                        let image = compactMetricImage(
-                            topValue: topValue,
-                            bottomLabel: metric.compactLabel,
-                            healthLevel: healthLevel
-                        )
-                        item.length = image.size.width + 4
-                        button.title = ""
-                        button.attributedTitle = NSAttributedString(string: "")
-                        button.imagePosition = .imageOnly
-                        button.image = image
-                    }
-                case .separate:
-                    let title = sample.menuBarValue(
-                        metric,
-                        temperatureUnit: configuration.temperatureUnit
-                    ) + (healthLevel.menuBarMarker.isEmpty ? "" : " " + healthLevel.menuBarMarker)
-                    let renderKey = TextRenderKey(
-                        presentationMode: .separate,
-                        primaryText: title,
-                        secondaryLabel: "",
-                        healthLevel: healthLevel
-                    )
-                    if lastTextRenderKeys[metric] != renderKey || button.image != nil {
-                        lastTextRenderKeys[metric] = renderKey
-                        item.length = NSStatusItem.variableLength
-                        button.image = nil
-                        button.imagePosition = .noImage
-                        button.attributedTitle = NSAttributedString(
-                            string: title,
-                            attributes: [
-                                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-                                .foregroundColor: healthLevel.highlightNSColor ?? NSColor.labelColor
-                            ]
-                        )
-                    }
-                }
-            case .graph:
-                lastTextRenderKeys.removeValue(forKey: metric)
-                item.length = configuration.presentationMode == .compact ? 44 : 42
-                button.title = ""
-                button.attributedTitle = NSAttributedString(string: "")
-                button.imagePosition = .imageOnly
-                button.image = sparklineImage(
-                    values: history.compactMap { $0.value(for: metric) },
-                    range: metric.normalizedGraphRange,
-                    label: configuration.presentationMode == .compact ? metric.compactLabel : nil,
-                    healthLevel: healthLevel
+            if preference.style == .text && configuration.presentationMode == .separate {
+                let title = sample.menuBarValue(
+                    metric,
+                    temperatureUnit: configuration.temperatureUnit,
+                    diskDisplayMode: configuration.diskDisplayMode
+                ) + (healthLevel.menuBarMarker.isEmpty ? "" : " " + healthLevel.menuBarMarker)
+                lastIndividualRenderKeys.removeValue(forKey: metric)
+                item.length = NSStatusItem.variableLength
+                button.image = nil
+                button.imagePosition = .noImage
+                button.attributedTitle = NSAttributedString(
+                    string: title,
+                    attributes: [
+                        .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                        .foregroundColor: healthLevel.highlightNSColor ?? NSColor.labelColor
+                    ]
                 )
+            } else {
+                let spec = buildCellRenderSpec(
+                    metric: metric,
+                    configuration: configuration,
+                    sample: sample,
+                    history: history
+                )
+                let isDarkBar = isDarkMenuBar(button: button)
+                let renderKey = IndividualRenderKey(spec: spec, isDarkBar: isDarkBar)
+                if lastIndividualRenderKeys[metric] != renderKey || button.image == nil {
+                    lastIndividualRenderKeys[metric] = renderKey
+                    let width = cellWidth(for: spec, unified: false)
+                    let usesTemplate = spec.healthLevel == .normal
+                    let image = NSImage(size: NSSize(width: width, height: 22), flipped: false) { rect in
+                        self.drawMetricCell(
+                            in: rect,
+                            spec: spec,
+                            usesTemplate: usesTemplate,
+                            isDarkBar: isDarkBar
+                        )
+                        return true
+                    }
+                    image.isTemplate = usesTemplate
+                    item.length = image.size.width + 3
+                    button.title = ""
+                    button.attributedTitle = NSAttributedString(string: "")
+                    button.imagePosition = .imageOnly
+                    button.image = image
+                }
             }
-        }
-
-        DispatchQueue.main.async { [weak self] in
-            self?.publishVisibilityDiagnostic(
-                configuration: configuration,
-                order: desiredOrder,
-                collapsed: widthSelection.collapsed,
-                usedWidth: widthSelection.usedWidth,
-                budget: widthSelection.budget
-            )
         }
     }
 
-    private func automaticWidthBudget() -> Double {
+    private func buildCellRenderSpec(
+        metric: MenuBarMetric,
+        configuration: MenuBarMonitorConfiguration,
+        sample: NativeMonitorSample,
+        history: [NativeMonitorSample]
+    ) -> CellRenderSpec {
+        let preference = configuration.preference(for: metric)
+        let health = sample.healthLevel(
+            for: metric,
+            thresholds: configuration.alertThresholds
+        )
+        let topValue = sample.compactTopValue(
+            metric,
+            temperatureUnit: configuration.temperatureUnit,
+            diskDisplayMode: configuration.diskDisplayMode
+        )
+        let netRates = metric == .network
+            ? sample.compactNetworkRateTexts()
+            : (upload: "", download: "")
+        let loadFraction: Int?
+        if configuration.showLoadMicroBars,
+           preference.style == .text,
+           configuration.presentationMode == .compact,
+           let fraction = sample.normalizedLoadFraction(for: metric) {
+            loadFraction = Int((fraction * 100).rounded())
+        } else {
+            loadFraction = nil
+        }
+        let sparklineQuantized: [Int]
+        if preference.style == .graph {
+            let values = Array(history.compactMap { $0.value(for: metric) }.suffix(36))
+            let lower = metric.normalizedGraphRange?.lowerBound ?? values.min() ?? 0
+            let upperCandidate = metric.normalizedGraphRange?.upperBound ?? values.max() ?? 1
+            let upper = upperCandidate > lower ? upperCandidate : lower + 1
+            sparklineQuantized = values.map {
+                Int((min(1, max(0, ($0 - lower) / (upper - lower))) * 100).rounded())
+            }
+        } else {
+            sparklineQuantized = []
+        }
+        return CellRenderSpec(
+            metric: metric,
+            style: preference.style,
+            presentationMode: configuration.presentationMode,
+            primaryText: topValue,
+            uploadText: netRates.upload,
+            downloadText: netRates.download,
+            secondaryLabel: metric.compactLabel,
+            healthLevel: health,
+            loadFractionRounded: loadFraction,
+            sparklineQuantized: sparklineQuantized
+        )
+    }
+
+    private func isDarkMenuBar(button: NSStatusBarButton) -> Bool {
+        button.effectiveAppearance.bestMatch(
+            from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight]
+        ).map { $0 == .darkAqua || $0 == .vibrantDark } ?? true
+    }
+
+    private func automaticWidthBudget(groupingMode: MenuBarGroupingMode) -> Double {
         let screenWidth = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.width ?? 1_440
-        return min(460, max(210, Double(screenWidth) * 0.24))
+        let multiplier = groupingMode == .unified ? 0.27 : 0.24
+        return min(480, max(220, Double(screenWidth) * multiplier))
     }
 
     private func estimatedStatusItemWidth(
@@ -734,36 +982,331 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         configuration: MenuBarMonitorConfiguration
     ) -> Double {
         let preference = configuration.preference(for: metric)
-        switch preference.style {
+        let isUnified = configuration.groupingMode == .unified
+        if preference.style == .text && configuration.presentationMode == .separate {
+            let title = sample.menuBarValue(
+                metric,
+                temperatureUnit: configuration.temperatureUnit,
+                diskDisplayMode: configuration.diskDisplayMode
+            )
+            let width = (title as NSString).size(
+                withAttributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+                ]
+            ).width
+            return Double(ceil(width) + (isUnified ? 12 : 16))
+        }
+        let spec = buildCellRenderSpec(
+            metric: metric,
+            configuration: configuration,
+            sample: sample,
+            history: []
+        )
+        let base = Double(cellWidth(for: spec, unified: isUnified))
+        return isUnified ? base + 5 : base + 4
+    }
+
+    private func cellWidth(for spec: CellRenderSpec, unified: Bool) -> CGFloat {
+        switch spec.style {
         case .graph:
-            return configuration.presentationMode == .compact ? 44 : 42
+            return spec.presentationMode == .compact ? 36 : 34
         case .text:
-            switch configuration.presentationMode {
-            case .compact:
-                let health = sample.healthLevel(
-                    for: metric,
-                    thresholds: configuration.alertThresholds
+            if spec.metric == .network && spec.presentationMode == .compact {
+                let rateFont = NSFont.monospacedDigitSystemFont(ofSize: 8.4, weight: .semibold)
+                let maxRateWidth = max(
+                    (spec.uploadText as NSString).size(withAttributes: [.font: rateFont]).width,
+                    (spec.downloadText as NSString).size(withAttributes: [.font: rateFont]).width
                 )
-                return Double(compactMetricWidth(
-                    topValue: sample.compactTopValue(
-                        metric,
-                        temperatureUnit: configuration.temperatureUnit
-                    ),
-                    bottomLabel: metric.compactLabel + health.menuBarMarker
-                ) + 4)
-            case .separate:
-                let title = sample.menuBarValue(
-                    metric,
-                    temperatureUnit: configuration.temperatureUnit
+                let minSlot: CGFloat = unified ? 46 : 48
+                return max(minSlot, ceil(maxRateWidth + 13))
+            }
+            let displayedLabel = spec.secondaryLabel + spec.healthLevel.menuBarMarker
+            let topWidth = (spec.primaryText as NSString).size(
+                withAttributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .semibold)
+                ]
+            ).width
+            let labelWidth = (displayedLabel as NSString).size(
+                withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 6.3, weight: .bold),
+                    .kern: 0.30
+                ]
+            ).width
+            let minSlot: CGFloat
+            switch spec.metric {
+            case .disk: minSlot = unified ? 32 : 34
+            case .fan: minSlot = unified ? 34 : 36
+            case .network: minSlot = unified ? 46 : 48
+            default: minSlot = unified ? 29 : 31
+            }
+            let sidePadding: CGFloat = unified ? 5 : 7
+            return max(minSlot, ceil(max(topWidth, labelWidth)) + sidePadding)
+        }
+    }
+
+    private func renderUnifiedStripImage(
+        specs: [CellRenderSpec],
+        layout: MenuBarUnifiedStripLayout,
+        isDarkBar: Bool
+    ) -> NSImage {
+        let usesTemplate = specs.allSatisfy { $0.healthLevel == .normal }
+        let size = NSSize(width: CGFloat(layout.totalWidth), height: 22)
+        let image = NSImage(size: size, flipped: false) { rect in
+            let dividerBaseColor = usesTemplate
+                ? NSColor.black
+                : (isDarkBar ? NSColor.white : NSColor.black)
+
+            for dividerX in layout.dividerPositionsX {
+                let alignedX = floor(CGFloat(dividerX) * 2) / 2
+                let tick = NSBezierPath(
+                    roundedRect: NSRect(x: alignedX - 0.35, y: 5.0, width: 0.7, height: 12.0),
+                    xRadius: 0.35,
+                    yRadius: 0.35
                 )
-                let width = (title as NSString).size(
-                    withAttributes: [
-                        .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-                    ]
-                ).width
-                return Double(ceil(width) + 16)
+                dividerBaseColor.withAlphaComponent(0.15).setFill()
+                tick.fill()
+            }
+
+            for (index, spec) in specs.enumerated() where index < layout.segments.count {
+                let seg = layout.segments[index]
+                let cellRect = NSRect(
+                    x: CGFloat(seg.originX),
+                    y: 0,
+                    width: CGFloat(seg.width),
+                    height: rect.height
+                )
+                self.drawMetricCell(
+                    in: cellRect,
+                    spec: spec,
+                    usesTemplate: usesTemplate,
+                    isDarkBar: isDarkBar
+                )
+            }
+            return true
+        }
+        image.isTemplate = usesTemplate
+        return image
+    }
+
+    private func drawMetricCell(
+        in cellRect: NSRect,
+        spec: CellRenderSpec,
+        usesTemplate: Bool,
+        isDarkBar: Bool
+    ) {
+        let baseForeground = usesTemplate
+            ? NSColor.black
+            : (isDarkBar ? NSColor.white : NSColor.black.withAlphaComponent(0.88))
+        let secondaryForeground = baseForeground.withAlphaComponent(0.56)
+        let stateColor = spec.healthLevel.highlightNSColor
+
+        if spec.style == .graph {
+            drawSparklineCell(
+                in: cellRect,
+                spec: spec,
+                baseForeground: baseForeground,
+                secondaryForeground: secondaryForeground,
+                stateColor: stateColor
+            )
+            return
+        }
+
+        if spec.metric == .network && spec.presentationMode == .compact {
+            drawStackedNetworkCell(
+                in: cellRect,
+                spec: spec,
+                baseForeground: baseForeground
+            )
+            return
+        }
+
+        let centerParagraph = NSMutableParagraphStyle()
+        centerParagraph.alignment = .center
+        let displayedLabel = spec.secondaryLabel + spec.healthLevel.menuBarMarker
+        let hasMicroBar = spec.loadFractionRounded != nil
+
+        if let stateColor {
+            stateColor.setFill()
+            NSBezierPath(
+                roundedRect: NSRect(
+                    x: cellRect.minX + 0.5,
+                    y: hasMicroBar ? 10.0 : 8.8,
+                    width: cellRect.width - 1,
+                    height: hasMicroBar ? 11.4 : 12.4
+                ),
+                xRadius: 4.0,
+                yRadius: 4.0
+            ).fill()
+        }
+
+        let topRect = NSRect(
+            x: cellRect.minX,
+            y: hasMicroBar ? 9.8 : 9.0,
+            width: cellRect.width,
+            height: 11.8
+        )
+        (spec.primaryText as NSString).draw(
+            in: topRect,
+            withAttributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .semibold),
+                .foregroundColor: stateColor == nil ? baseForeground : NSColor.white,
+                .paragraphStyle: centerParagraph
+            ]
+        )
+
+        let labelRect = NSRect(
+            x: cellRect.minX,
+            y: hasMicroBar ? 2.3 : 1.0,
+            width: cellRect.width,
+            height: 7.6
+        )
+        (displayedLabel as NSString).draw(
+            in: labelRect,
+            withAttributes: [
+                .font: NSFont.systemFont(
+                    ofSize: 6.2,
+                    weight: spec.healthLevel == .normal ? .semibold : .bold
+                ),
+                .foregroundColor: stateColor ?? secondaryForeground,
+                .paragraphStyle: centerParagraph,
+                .kern: 0.30
+            ]
+        )
+
+        if let fractionInt = spec.loadFractionRounded {
+            let fraction = CGFloat(min(100, max(0, fractionInt))) / 100
+            let barWidth = max(16, cellRect.width - 6)
+            let barX = cellRect.midX - barWidth / 2
+            let trackRect = NSRect(x: barX, y: 0.6, width: barWidth, height: 1.5)
+            baseForeground.withAlphaComponent(0.17).setFill()
+            NSBezierPath(roundedRect: trackRect, xRadius: 0.75, yRadius: 0.75).fill()
+
+            if fraction > 0.01 {
+                let fillWidth = max(2.0, barWidth * fraction)
+                let fillRect = NSRect(x: barX, y: 0.6, width: fillWidth, height: 1.5)
+                (stateColor ?? baseForeground.withAlphaComponent(0.84)).setFill()
+                NSBezierPath(roundedRect: fillRect, xRadius: 0.75, yRadius: 0.75).fill()
             }
         }
+    }
+
+    private func drawStackedNetworkCell(
+        in cellRect: NSRect,
+        spec: CellRenderSpec,
+        baseForeground: NSColor
+    ) {
+        let innerRect = cellRect.insetBy(dx: 2.0, dy: 0)
+        let rightParagraph = NSMutableParagraphStyle()
+        rightParagraph.alignment = .right
+
+        let uploadColor = baseForeground.withAlphaComponent(0.64)
+        let downloadColor = baseForeground
+
+        let arrowUpFont = NSFont.systemFont(ofSize: 7.6, weight: .semibold)
+        let arrowDownFont = NSFont.systemFont(ofSize: 7.8, weight: .bold)
+        let uploadRateFont = NSFont.monospacedDigitSystemFont(ofSize: 8.2, weight: .medium)
+        let downloadRateFont = NSFont.monospacedDigitSystemFont(ofSize: 8.6, weight: .semibold)
+
+        ("↑" as NSString).draw(
+            at: NSPoint(x: innerRect.minX, y: 11.4),
+            withAttributes: [
+                .font: arrowUpFont,
+                .foregroundColor: uploadColor
+            ]
+        )
+        (spec.uploadText as NSString).draw(
+            in: NSRect(x: innerRect.minX + 7, y: 11.0, width: max(12, innerRect.width - 7), height: 10.0),
+            withAttributes: [
+                .font: uploadRateFont,
+                .foregroundColor: uploadColor,
+                .paragraphStyle: rightParagraph
+            ]
+        )
+
+        ("↓" as NSString).draw(
+            at: NSPoint(x: innerRect.minX, y: 1.8),
+            withAttributes: [
+                .font: arrowDownFont,
+                .foregroundColor: downloadColor
+            ]
+        )
+        (spec.downloadText as NSString).draw(
+            in: NSRect(x: innerRect.minX + 7, y: 1.3, width: max(12, innerRect.width - 7), height: 10.2),
+            withAttributes: [
+                .font: downloadRateFont,
+                .foregroundColor: downloadColor,
+                .paragraphStyle: rightParagraph
+            ]
+        )
+    }
+
+    private func drawSparklineCell(
+        in cellRect: NSRect,
+        spec: CellRenderSpec,
+        baseForeground: NSColor,
+        secondaryForeground: NSColor,
+        stateColor: NSColor?
+    ) {
+        let hasLabel = spec.presentationMode == .compact
+        let graphBottom: CGFloat = hasLabel ? 8.2 : 2.0
+        let graphTop: CGFloat = cellRect.height - 1.5
+        let points = spec.sparklineQuantized
+        if points.count <= 1 {
+            (stateColor ?? baseForeground.withAlphaComponent(0.45)).setStroke()
+            let line = NSBezierPath()
+            line.move(to: NSPoint(x: cellRect.minX + 2, y: (graphBottom + graphTop) / 2))
+            line.line(to: NSPoint(x: cellRect.maxX - 2, y: (graphBottom + graphTop) / 2))
+            line.lineWidth = 1
+            line.stroke()
+        } else {
+            let path = NSBezierPath()
+            for (index, pct) in points.enumerated() {
+                let fractionX = CGFloat(index) / CGFloat(max(1, points.count - 1))
+                let normalizedY = CGFloat(min(100, max(0, pct))) / 100
+                let point = NSPoint(
+                    x: cellRect.minX + 1.5 + fractionX * max(1, cellRect.width - 3),
+                    y: graphBottom + normalizedY * max(1, graphTop - graphBottom)
+                )
+                index == 0 ? path.move(to: point) : path.line(to: point)
+            }
+            (stateColor ?? baseForeground).setStroke()
+            path.lineWidth = 1.45
+            path.lineJoinStyle = .round
+            path.lineCapStyle = .round
+            path.stroke()
+        }
+        if hasLabel {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let displayed = spec.secondaryLabel + spec.healthLevel.menuBarMarker
+            (displayed as NSString).draw(
+                in: NSRect(x: cellRect.minX, y: 0.8, width: cellRect.width, height: 7.4),
+                withAttributes: [
+                    .font: NSFont.systemFont(
+                        ofSize: 6.2,
+                        weight: spec.healthLevel == .normal ? .semibold : .bold
+                    ),
+                    .foregroundColor: stateColor ?? secondaryForeground,
+                    .paragraphStyle: paragraph,
+                    .kern: 0.30
+                ]
+            )
+        }
+    }
+
+    private func makeUnifiedStatusItem() -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "CleanNest.MenuBar.Unified"
+        unifiedStatusItem = item
+        return item
+    }
+
+    private func removeUnifiedStatusItem() {
+        lastUnifiedRenderKey = nil
+        currentUnifiedLayout = nil
+        guard let item = unifiedStatusItem else { return }
+        NSStatusBar.system.removeStatusItem(item)
+        unifiedStatusItem = nil
     }
 
     private func makeStatusItem(_ metric: MenuBarMetric) -> NSStatusItem {
@@ -774,14 +1317,20 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 
     private func removeStatusItem(_ metric: MenuBarMetric) {
-        lastTextRenderKeys.removeValue(forKey: metric)
+        lastIndividualRenderKeys.removeValue(forKey: metric)
         guard let item = statusItems.removeValue(forKey: metric) else { return }
         NSStatusBar.system.removeStatusItem(item)
     }
 
-    private func removeAllStatusItems() {
+    private func removeIndividualStatusItems() {
         for metric in Array(statusItems.keys) { removeStatusItem(metric) }
-        lastTextRenderKeys.removeAll(keepingCapacity: true)
+        lastIndividualRenderKeys.removeAll(keepingCapacity: true)
+        lastMetricOrder = []
+    }
+
+    private func removeAllStatusItems() {
+        removeUnifiedStatusItem()
+        removeIndividualStatusItems()
         popover.performClose(nil)
         store?.setMenuBarPopoverVisible(false)
     }
@@ -794,6 +1343,18 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         }
         let order = store.menuBarConfiguration.metrics.filter(\.isEnabled).map(\.metric)
         let preferred = store.menuBarConfiguration.compactMetric
+
+        if store.menuBarConfiguration.groupingMode == .unified,
+           let button = unifiedStatusItem?.button {
+            let visibleSegments = currentUnifiedLayout?.segments ?? []
+            let metric = visibleSegments.contains(where: { $0.metric == preferred })
+                ? preferred
+                : (visibleSegments.first?.metric ?? order.first ?? .cpu)
+            let anchorRect = anchorRectInUnifiedButton(for: metric, button: button)
+            presentOrSwitchPopover(metric: metric, relativeTo: anchorRect, of: button)
+            return
+        }
+
         let metric = statusItems[preferred] != nil
             ? preferred
             : (order.first(where: { statusItems[$0] != nil }) ?? .cpu)
@@ -801,36 +1362,222 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             store.showMainWindow(selection: .status)
             return
         }
-        showPopover(metric: metric, relativeTo: button)
+        presentOrSwitchPopover(metric: metric, relativeTo: button.bounds, of: button)
     }
 
     @objc private func statusItemPressed(_ sender: NSStatusBarButton) {
-        guard store != nil,
-              let metric = statusItems.first(where: { $0.value.button === sender })?.key else { return }
-        if popover.isShown {
+        guard let store else { return }
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            presentContextMenu(from: sender)
+            return
+        }
+
+        if sender === unifiedStatusItem?.button {
+            let localX: Double
+            if let event = NSApp.currentEvent {
+                localX = Double(sender.convert(event.locationInWindow, from: nil).x)
+            } else {
+                localX = Double(sender.bounds.midX)
+            }
+            let metric = currentUnifiedLayout?.segment(atX: localX)?.metric
+                ?? store.menuBarConfiguration.compactMetric
+            let anchorRect = anchorRectInUnifiedButton(for: metric, button: sender)
+            handleMetricClick(metric: metric, anchorRect: anchorRect, button: sender)
+            return
+        }
+
+        guard let metric = statusItems.first(where: { $0.value.button === sender })?.key else { return }
+        handleMetricClick(metric: metric, anchorRect: sender.bounds, button: sender)
+    }
+
+    private func anchorRectInUnifiedButton(
+        for metric: MenuBarMetric,
+        button: NSStatusBarButton
+    ) -> NSRect {
+        guard let segment = currentUnifiedLayout?.segment(for: metric) else {
+            return button.bounds
+        }
+        return NSRect(
+            x: CGFloat(segment.originX),
+            y: 0,
+            width: CGFloat(segment.width),
+            height: button.bounds.height
+        )
+    }
+
+    private func handleMetricClick(
+        metric: MenuBarMetric,
+        anchorRect: NSRect,
+        button: NSStatusBarButton
+    ) {
+        if popover.isShown,
+           activePopoverAnchorButton === button,
+           popoverViewModel.focusedMetric == metric {
             popover.performClose(nil)
             return
         }
-        showPopover(metric: metric, relativeTo: sender)
+        presentOrSwitchPopover(metric: metric, relativeTo: anchorRect, of: button)
     }
 
-    private func showPopover(metric: MenuBarMetric, relativeTo sender: NSStatusBarButton) {
+    private func presentOrSwitchPopover(
+        metric: MenuBarMetric,
+        relativeTo anchorRect: NSRect,
+        of sender: NSStatusBarButton
+    ) {
         guard let store else { return }
+        popoverViewModel.focusedMetric = metric
+
+        if popover.isShown {
+            if activePopoverAnchorButton === sender {
+                popover.positioningRect = anchorRect
+            } else {
+                activePopoverAnchorButton = sender
+                popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
+            }
+            popover.contentViewController?.view.window?.makeKey()
+            return
+        }
+
+        activePopoverAnchorButton = sender
         store.setMenuBarPopoverVisible(true)
         popover.contentViewController = NSHostingController(
             rootView: MenuBarMonitorPopover(
-                focusedMetric: metric,
+                viewModel: popoverViewModel,
                 onClosePopover: { [weak self] in
                     self?.popover.performClose(nil)
                 }
             )
             .environmentObject(store)
         )
-        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
 
+    private func presentContextMenu(from sender: NSStatusBarButton) {
+        guard let store else { return }
+        let config = store.menuBarConfiguration
+        let menu = NSMenu()
+
+        let header = NSMenuItem(
+            title: CNL10n.string("CleanNest 实时监测"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+
+        let unifiedItem = NSMenuItem(
+            title: CNL10n.string("一体式紧凑条（省刘海空间）"),
+            action: #selector(toggleGroupingMode),
+            keyEquivalent: ""
+        )
+        unifiedItem.target = self
+        unifiedItem.state = config.groupingMode == .unified ? .on : .off
+        menu.addItem(unifiedItem)
+
+        let autoHideItem = NSMenuItem(
+            title: CNL10n.string("智能隐藏停转风扇与空置模型"),
+            action: #selector(toggleAutoHideIdle),
+            keyEquivalent: ""
+        )
+        autoHideItem.target = self
+        autoHideItem.state = config.autoHideIdleMetrics ? .on : .off
+        menu.addItem(autoHideItem)
+
+        let microBarItem = NSMenuItem(
+            title: CNL10n.string("显示底部负载微条"),
+            action: #selector(toggleLoadMicroBars),
+            keyEquivalent: ""
+        )
+        microBarItem.target = self
+        microBarItem.state = config.showLoadMicroBars ? .on : .off
+        microBarItem.isEnabled = config.presentationMode == .compact
+        menu.addItem(microBarItem)
+
+        let diskModeItem = NSMenuItem(
+            title: CNL10n.string("SSD 显示剩余可用容量"),
+            action: #selector(toggleDiskDisplayMode),
+            keyEquivalent: ""
+        )
+        diskModeItem.target = self
+        diskModeItem.state = config.diskDisplayMode == .freeSpace ? .on : .off
+        menu.addItem(diskModeItem)
+
+        menu.addItem(.separator())
+
+        let refreshItem = NSMenuItem(
+            title: CNL10n.string("立即刷新样本"),
+            action: #selector(refreshSampleFromMenu),
+            keyEquivalent: ""
+        )
+        refreshItem.target = self
+        menu.addItem(refreshItem)
+
+        let statusWindowItem = NSMenuItem(
+            title: CNL10n.string("打开系统状态"),
+            action: #selector(openSystemStatusFromMenu),
+            keyEquivalent: ""
+        )
+        statusWindowItem.target = self
+        menu.addItem(statusWindowItem)
+
+        let settingsItem = NSMenuItem(
+            title: CNL10n.string("菜单栏监测设置…"),
+            action: #selector(openMenuBarSettingsFromMenu),
+            keyEquivalent: ""
+        )
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func toggleGroupingMode() {
+        guard let store else { return }
+        let next: MenuBarGroupingMode = store.menuBarConfiguration.groupingMode == .unified
+            ? .individual
+            : .unified
+        store.setMenuBarGroupingMode(next)
+    }
+
+    @objc private func toggleAutoHideIdle() {
+        guard let store else { return }
+        store.setMenuBarAutoHideIdleMetrics(!store.menuBarConfiguration.autoHideIdleMetrics)
+    }
+
+    @objc private func toggleLoadMicroBars() {
+        guard let store else { return }
+        store.setMenuBarShowLoadMicroBars(!store.menuBarConfiguration.showLoadMicroBars)
+    }
+
+    @objc private func toggleDiskDisplayMode() {
+        guard let store else { return }
+        let next: MenuBarDiskDisplayMode = store.menuBarConfiguration.diskDisplayMode == .freeSpace
+            ? .usedPercent
+            : .freeSpace
+        store.setMenuBarDiskDisplayMode(next)
+    }
+
+    @objc private func refreshSampleFromMenu() {
+        guard let store else { return }
+        Task { await store.refreshNativeMonitorNow() }
+    }
+
+    @objc private func openSystemStatusFromMenu() {
+        popover.performClose(nil)
+        store?.showMainWindow(selection: .status)
+    }
+
+    @objc private func openMenuBarSettingsFromMenu() {
+        popover.performClose(nil)
+        store?.openSettings(.menuBar)
+        store?.showMainWindow(selection: .settings)
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        activePopoverAnchorButton = nil
         store?.setMenuBarPopoverVisible(false)
         popover.contentViewController = nil
     }
@@ -839,169 +1586,66 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         configuration: MenuBarMonitorConfiguration,
         order: [MenuBarMetric],
         collapsed: [MenuBarMetric],
+        idleHidden: [MenuBarMetric],
         usedWidth: Double,
         budget: Double
     ) {
         guard let store else { return }
-        let hidden = order.filter { statusItems[$0]?.isVisible == false }
+        let hidden: [MenuBarMetric]
+        if configuration.groupingMode == .unified {
+            hidden = unifiedStatusItem?.isVisible == false ? order : []
+        } else {
+            hidden = order.filter { statusItems[$0]?.isVisible == false }
+        }
+        let idleSuffix = idleHidden.isEmpty
+            ? ""
+            : CNL10n.format(
+                "（已静默收起闲置项：%@）",
+                idleHidden.map(\.displayName).joined(separator: "、")
+            )
+
         if !hidden.isEmpty {
             store.setMenuBarVisibilityDiagnostic(
-                "macOS 已隐藏 " + hidden.map(\.displayName).joined(separator: "、")
-                    + "；可关闭部分项目，或保持“双层紧凑”。"
+                CNL10n.string("macOS 已隐藏 ")
+                    + hidden.map(\.displayName).joined(separator: "、")
+                    + CNL10n.string("；建议切换为“一体式紧凑条”或开启静息自动折叠。")
             )
         } else if !collapsed.isEmpty {
             store.setMenuBarVisibilityDiagnostic(
                 CNL10n.format("自动宽度预算约 %@ pt；已保留异常项和首选项，将 ", String(describing: Int(budget.rounded())))
                     + collapsed.map(\.displayName).joined(separator: "、")
-                    + " 收进点开后的面板。数值没有被截断。"
+                    + CNL10n.string(" 收进点开后的面板。数值没有被截断。")
+                    + idleSuffix
+            )
+        } else if configuration.groupingMode == .unified && configuration.presentationMode == .compact {
+            store.setMenuBarVisibilityDiagnostic(
+                CNL10n.format(
+                    "一体式紧凑条：%@ 项共占约 %@ pt，远离刘海遮挡。",
+                    String(describing: order.count),
+                    String(describing: Int(usedWidth.rounded()))
+                ) + idleSuffix
             )
         } else if configuration.presentationMode == .compact {
             store.setMenuBarVisibilityDiagnostic(
-                CNL10n.format("%@ 项占用约 %@ pt，均以完整双层数值显示。", String(describing: order.count), String(describing: Int(usedWidth.rounded())))
+                CNL10n.format(
+                    "%@ 项占用约 %@ pt，均以完整双层数值显示。",
+                    String(describing: order.count),
+                    String(describing: Int(usedWidth.rounded()))
+                ) + idleSuffix
             )
         } else {
-            store.setMenuBarVisibilityDiagnostic(CNL10n.format("%@ 项已以展开文字显示。", String(describing: order.count)))
-        }
-    }
-
-    private func compactMetricImage(
-        topValue: String,
-        bottomLabel: String,
-        healthLevel: NativeMetricHealthLevel
-    ) -> NSImage {
-        let displayedLabel = bottomLabel + healthLevel.menuBarMarker
-        let width = compactMetricWidth(topValue: topValue, bottomLabel: displayedLabel)
-        let size = NSSize(width: width, height: 22)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .center
-            let stateColor = healthLevel.highlightNSColor
-            if let stateColor {
-                stateColor.setFill()
-                NSBezierPath(
-                    roundedRect: NSRect(x: 1, y: 8.5, width: rect.width - 2, height: 13),
-                    xRadius: 4.5,
-                    yRadius: 4.5
-                ).fill()
-            }
-            (topValue as NSString).draw(
-                in: NSRect(x: 0, y: 9, width: rect.width, height: 12),
-                withAttributes: [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 10.2, weight: .semibold),
-                    .foregroundColor: stateColor == nil ? NSColor.labelColor : NSColor.white,
-                    .paragraphStyle: paragraph
-                ]
+            store.setMenuBarVisibilityDiagnostic(
+                CNL10n.format("%@ 项已以展开文字显示。", String(describing: order.count)) + idleSuffix
             )
-            (displayedLabel as NSString).draw(
-                in: NSRect(x: 0, y: 0, width: rect.width, height: 9),
-                withAttributes: [
-                    .font: NSFont.systemFont(
-                        ofSize: 6.8,
-                        weight: healthLevel == .normal ? .medium : .bold
-                    ),
-                    .foregroundColor: stateColor ?? NSColor.labelColor,
-                    .paragraphStyle: paragraph,
-                    .kern: 0.25
-                ]
-            )
-            return true
         }
-        image.isTemplate = healthLevel == .normal
-        return image
-    }
-
-    private func compactMetricWidth(topValue: String, bottomLabel: String) -> CGFloat {
-        let topWidth = (topValue as NSString).size(
-            withAttributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 10.2, weight: .semibold)
-            ]
-        ).width
-        let labelWidth = (bottomLabel as NSString).size(
-            withAttributes: [
-                .font: NSFont.systemFont(ofSize: 6.8, weight: .bold),
-                .kern: 0.25
-            ]
-        ).width
-        return max(30, ceil(max(topWidth, labelWidth)) + 8)
-    }
-
-    private func sparklineImage(
-        values: [Double],
-        range fixedRange: ClosedRange<Double>?,
-        label: String? = nil,
-        healthLevel: NativeMetricHealthLevel
-    ) -> NSImage {
-        let size = NSSize(width: 38, height: label == nil ? 16 : 22)
-        let recent = Array(values.suffix(36))
-        let image = NSImage(size: size, flipped: false) { rect in
-            let graphBottom: CGFloat = label == nil ? 1 : 8
-            guard recent.count > 1 else {
-                (healthLevel.highlightNSColor ?? NSColor.secondaryLabelColor).setStroke()
-                let line = NSBezierPath()
-                line.move(to: NSPoint(x: 2, y: graphBottom + 5))
-                line.line(to: NSPoint(x: rect.maxX - 2, y: graphBottom + 5))
-                line.lineWidth = 1
-                line.stroke()
-                if let label {
-                    self.drawCompactLabel(
-                        label + healthLevel.menuBarMarker,
-                        in: rect,
-                        color: healthLevel.highlightNSColor
-                    )
-                }
-                return true
-            }
-            let lower = fixedRange?.lowerBound ?? recent.min() ?? 0
-            let upperCandidate = fixedRange?.upperBound ?? recent.max() ?? 1
-            let upper = upperCandidate > lower ? upperCandidate : lower + 1
-            let path = NSBezierPath()
-            for (index, value) in recent.enumerated() {
-                let fraction = CGFloat(index) / CGFloat(max(1, recent.count - 1))
-                let normalized = CGFloat(min(1, max(0, (value - lower) / (upper - lower))))
-                let point = NSPoint(
-                    x: 1 + fraction * (rect.width - 2),
-                    y: graphBottom + normalized * (rect.height - graphBottom - 1)
-                )
-                index == 0 ? path.move(to: point) : path.line(to: point)
-            }
-            (healthLevel.highlightNSColor ?? NSColor.labelColor).setStroke()
-            path.lineWidth = 1.45
-            path.lineJoinStyle = .round
-            path.lineCapStyle = .round
-            path.stroke()
-            if let label {
-                self.drawCompactLabel(
-                    label + healthLevel.menuBarMarker,
-                    in: rect,
-                    color: healthLevel.highlightNSColor
-                )
-            }
-            return true
-        }
-        image.isTemplate = healthLevel == .normal
-        return image
-    }
-
-    private func drawCompactLabel(_ label: String, in rect: NSRect, color: NSColor?) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        (label as NSString).draw(
-            in: NSRect(x: 0, y: 0, width: rect.width, height: 8),
-            withAttributes: [
-                .font: NSFont.systemFont(ofSize: 6.6, weight: .medium),
-                .foregroundColor: color ?? NSColor.labelColor,
-                .paragraphStyle: paragraph,
-                .kern: 0.2
-            ]
-        )
     }
 }
 
 private struct MenuBarMonitorPopover: View {
     @EnvironmentObject private var store: AppStore
+    @ObservedObject var viewModel: MenuBarPopoverViewModel
     @State private var liveSample: NativeMonitorSample? = nil
     @State private var showingOtherMetrics = false
-    let focusedMetric: MenuBarMetric
     let onClosePopover: () -> Void
 
     private var enabledMetrics: [MenuBarMetric] {
@@ -1049,43 +1693,60 @@ private struct MenuBarMonitorPopover: View {
                 Divider()
 
                 if let sample = liveSample ?? store.nativeMonitorSample {
-                    ScrollView {
-                        VStack(spacing: 2) {
-                            ForEach(enabledMetrics, id: \.self) { metric in
-                                metricRow(metric, sample: sample)
-                            }
-                            Divider().padding(.vertical, 6).padding(.horizontal, 8)
-                            topApplicationsSection
-                            if !hiddenMetrics.isEmpty {
+                    ScrollViewReader { scrollProxy in
+                        ScrollView {
+                            VStack(spacing: 2) {
+                                if store.localModelMenuBarEnabled {
+                                    localModelQuickCard
+                                        .padding(.horizontal, 4)
+                                        .padding(.bottom, 4)
+                                }
+                                ForEach(enabledMetrics, id: \.self) { metric in
+                                    metricRow(metric, sample: sample)
+                                        .id(metric)
+                                }
                                 Divider().padding(.vertical, 6).padding(.horizontal, 8)
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                        showingOtherMetrics.toggle()
+                                topApplicationsSection
+                                if !hiddenMetrics.isEmpty {
+                                    Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                            showingOtherMetrics.toggle()
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Text(CNL10n.format("其他本机指标（%d）", hiddenMetrics.count))
+                                                .font(.caption.weight(.medium))
+                                                .foregroundStyle(.secondary)
+                                            Spacer()
+                                            Image(systemName: showingOtherMetrics ? "chevron.up" : "chevron.down")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .contentShape(Rectangle())
                                     }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Text(CNL10n.format("其他本机指标（%d）", hiddenMetrics.count))
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(.secondary)
-                                        Spacer()
-                                        Image(systemName: showingOtherMetrics ? "chevron.up" : "chevron.down")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.tertiary)
+                                    .buttonStyle(.plain)
+                                    if showingOtherMetrics {
+                                        ForEach(hiddenMetrics, id: \.self) { metric in
+                                            metricRow(metric, sample: sample)
+                                                .id(metric)
+                                        }
                                     }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
-                                if showingOtherMetrics {
-                                    ForEach(hiddenMetrics, id: \.self) { metric in
-                                        metricRow(metric, sample: sample)
-                                    }
-                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 8)
+                        }
+                        .onAppear {
+                            scrollProxy.scrollTo(viewModel.focusedMetric, anchor: .center)
+                        }
+                        .onChange(of: viewModel.focusedMetric) { _, newMetric in
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                scrollProxy.scrollTo(newMetric, anchor: .center)
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
                     }
                 } else {
                     VStack(spacing: 10) {
@@ -1122,6 +1783,70 @@ private struct MenuBarMonitorPopover: View {
         }
         .frame(width: 400, height: 560)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
+    }
+
+    private var localModelQuickCard: some View {
+        let runtime = store.localModelRuntimeSnapshot.primaryInstance
+        let isRunning = runtime != nil || store.localModelDiscoveryPhase == .runningHealthy
+        let tint: Color = {
+            switch store.localModelDiscoveryPhase {
+            case .runningHealthy: return CNTheme.success
+            case .runningUnverified: return CNTheme.warning
+            case .failed: return CNTheme.danger
+            case .discovering: return CNTheme.cyan
+            case .unknown, .stopped: return .secondary
+            }
+        }()
+
+        return Button {
+            onClosePopover()
+            store.showMainWindow(selection: .models)
+        } label: {
+            HStack(spacing: 10) {
+                CNIconTile(symbol: "rectangle.stack.badge.play", tint: tint, size: 28)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    HStack(spacing: 6) {
+                        Text("本地模型")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        if !isRunning && store.menuBarConfiguration.autoHideIdleMetrics {
+                            Text("已静默收起")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    Text(
+                        runtime.map {
+                            ($0.primaryModelID ?? $0.platform.displayName)
+                                + ($0.primaryAddress.map { " · " + $0 } ?? "")
+                        } ?? CNL10n.string("当前无运行中的本机模型服务")
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                Color.primary.opacity(0.035),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(tint.opacity(isRunning ? 0.28 : 0.12), lineWidth: 0.65)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var topApplicationsSection: some View {
@@ -1297,6 +2022,11 @@ private struct MenuBarMonitorPopover: View {
             for: metric,
             thresholds: store.menuBarConfiguration.alertThresholds
         )
+        let isIdleHidden = store.menuBarConfiguration.autoHideIdleMetrics
+            && sample.shouldAutoHideWhenIdle(
+                metric,
+                thresholds: store.menuBarConfiguration.alertThresholds
+            )
         let tint = healthLevel.highlightColor ?? metric.tint
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -1312,6 +2042,14 @@ private struct MenuBarMonitorPopover: View {
                             style: healthLevel.badgeStyle
                         )
                         .controlSize(.mini)
+                    }
+                    if isIdleHidden {
+                        Text("已静默收起")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
                     }
                     if !sample.isAvailable(metric) {
                         Text("暂不可用")
@@ -1343,7 +2081,7 @@ private struct MenuBarMonitorPopover: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let assessment, assessment.level != .normal {
-                    Text(assessment.reason)
+                    Text(CNL10n.string(assessment.reason))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(tint)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1356,13 +2094,15 @@ private struct MenuBarMonitorPopover: View {
         .background(
             healthLevel != .normal
                 ? tint.opacity(0.12)
-                : (focusedMetric == metric ? metric.tint.opacity(0.10) : Color.clear),
+                : (viewModel.focusedMetric == metric ? metric.tint.opacity(0.10) : Color.clear),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(
-                    healthLevel == .normal ? Color.clear : tint.opacity(0.34),
+                    healthLevel == .normal
+                        ? (viewModel.focusedMetric == metric ? metric.tint.opacity(0.24) : Color.clear)
+                        : tint.opacity(0.34),
                     lineWidth: 0.7
                 )
         )
