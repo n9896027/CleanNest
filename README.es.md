@@ -14,7 +14,7 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 [![CodeQL](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-0F172A?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
-[![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
+[![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
 [Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación 0.14.6](docs/VERIFICATION-0.14.6.md) · [Seguridad](SECURITY.md)
 
@@ -56,4 +56,4 @@ brew install --cask n9896027/tap/cleannest
 
 Sin cuentas, anuncios ni telemetría en la nube. `/System`, `/Library`, la raíz del directorio personal, `/Volumes` y los enlaces simbólicos nunca pueden limpiarse, y jamás se usa `rm -rf`. La IA opcional solo acepta `http://127.0.0.1:<port>/v1` con metadatos acotados y carece de permisos de eliminación o control de procesos ([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-La interfaz de la app ofrece inglés, chino simplificado y chino tradicional auditados estrictamente; este README en español describe el alcance del proyecto sin afirmar traducción completa de la interfaz al español ni sustituir pruebas físicas en Mac Intel o instalaciones limpias en macOS 14. Código disponible bajo [licencia MIT](LICENSE).
+La interfaz de la app ofrece inglés, chino simplificado y chino tradicional auditados estrictamente; este README en español describe el alcance del proyecto sin afirmar traducción completa de la interfaz al español ni sustituir pruebas físicas en Mac Intel o instalaciones limpias en macOS 14. Código disponible bajo [licencia GPL-3.0](LICENSE) (véase [CLA.md](CLA.md)).

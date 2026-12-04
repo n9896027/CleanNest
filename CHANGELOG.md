@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **开源协议切换为 `GPL-3.0` 并新增贡献者许可协议（`LICENSE`、`CLA.md` & `Tools/SBOMGenerator.swift`）**：自 2026-12-05 起仓库开源许可证由 `MIT` 切换为 **GNU General Public License v3.0（`GPL-3.0`）**（`v0.14.6` 及此前历史已发布标签仍适用发布当时的许可证），同步新增中英双语 [CLA.md](CLA.md) 贡献者许可协议并更新 SPDX SBOM 许可证元数据。
+
 ## [0.14.6] - 2026-12-05
 
 > 桌面轻卡片 HUD 22pt 连续超椭圆毛玻璃重铸 + 全仓状态/本地化/去重深度精修正式版：根治透明桌面 `NSPanel` 直角外框阴影溢出与切出应用时误降 `0.42` 半透明问题，重构为原生 `NSVisualEffectView(.behindWindow)` `22pt` 连续超椭圆（Squircle）蒙版、双材质光学边框与 `CGWindowListCopyWindowInfo` 真实窗口遮挡检测；同步完成黑匣子英文热状态自动归一化治愈、省空间 7 步扫描模型账本联动、嵌套编译缓存与系统数据动态路径去重、`<org>` 组织容器拒删门禁、单主窗口 `⌘W` 重开一致性及 `900pt` 窄窗口布局精修；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.6（Build 71）。

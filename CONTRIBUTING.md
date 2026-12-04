@@ -43,6 +43,11 @@ CLEANNEST_DEMO=1 swift run CleanNest
 
 更改这些边界时，请同时增加单元测试和 `CleanNestSelfTest` 的回归检查。
 
+## 开源许可证与贡献者许可协议（CLA）
+
+- 本仓库采用 [GNU General Public License v3.0（GPL-3.0）](LICENSE) 开源发布。
+- 提交 Pull Request 前请阅读 [CLA.md](CLA.md)：你保留自己所贡献代码的著作权，同时授予项目维护者以开源或商业双许可方式再许可与分发的权利，以保障项目长期演进与跨渠道合规分发。
+
 ## Pull Request 要求
 
 - 一个 PR 解决一个清晰问题，说明用户可见变化和风险。
