@@ -9,13 +9,28 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     case spaceAndWorkspace
     case runtimeGuard
 
+    /// Transparent outer padding around each HUD card so soft drop shadows and
+    /// hover thin-film / mother-of-pearl rims never clip at the NSPanel edge.
+    static let shadowOutset: CGFloat = 12
+    static let cornerRadius: CGFloat = 22
+
     var id: String { rawValue }
 
+    /// Full title used in Settings toggles.
     var title: String {
         switch self {
         case .memoryAndModels: return "AI 内存与模型卡"
         case .spaceAndWorkspace: return "空间与工作区卡"
         case .runtimeGuard: return "运行守卫卡"
+        }
+    }
+
+    /// Concise macOS widget-style header title shown on the card itself.
+    var headerTitle: String {
+        switch self {
+        case .memoryAndModels: return "AI 内存与模型"
+        case .spaceAndWorkspace: return "可用空间与减负"
+        case .runtimeGuard: return "运行守卫"
         }
     }
 
@@ -38,17 +53,24 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     var defaultDestination: SidebarItem {
         switch self {
         case .memoryAndModels: return .overview
-        case .spaceAndWorkspace: return .cleanup
+        case .spaceAndWorkspace: return .status
         case .runtimeGuard: return .runtimeProcesses
         }
     }
 
-    var panelSize: NSSize {
+    /// Visible squircle card size (aligned with macOS Sonoma/Sequoia desktop widget proportions).
+    var cardSize: NSSize {
         switch self {
-        case .memoryAndModels: return NSSize(width: 300, height: 158)
-        case .spaceAndWorkspace: return NSSize(width: 300, height: 138)
-        case .runtimeGuard: return NSSize(width: 300, height: 146)
+        case .memoryAndModels: return NSSize(width: 316, height: 158)
+        case .spaceAndWorkspace: return NSSize(width: 316, height: 154)
+        case .runtimeGuard: return NSSize(width: 316, height: 154)
         }
+    }
+
+    /// Backing NSPanel content size including transparent shadow margin on all 4 sides.
+    var panelSize: NSSize {
+        let inset = Self.shadowOutset * 2
+        return NSSize(width: cardSize.width + inset, height: cardSize.height + inset)
     }
 
     var defaultsOriginKey: String {
@@ -56,9 +78,99 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Masked Wallpaper Blur Backdrop (Zero Rectangular Bleed)
+
+/// Wraps `NSVisualEffectView` with `.behindWindow` blending and `.active` state,
+/// strictly masked to a continuous squircle so `CABackdropLayer` never bleeds
+/// sharp 90-degree corners on the desktop wallpaper.
+struct CNHudFrostedBackdrop: NSViewRepresentable {
+    let cornerRadius: CGFloat
+    let isDark: Bool
+
+    func makeNSView(context: Context) -> MaskedVisualEffectView {
+        let view = MaskedVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.isEmphasized = false
+        view.configure(cornerRadius: cornerRadius, isDark: isDark)
+        return view
+    }
+
+    func updateNSView(_ nsView: MaskedVisualEffectView, context: Context) {
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
+        nsView.configure(cornerRadius: cornerRadius, isDark: isDark)
+    }
+
+    final class MaskedVisualEffectView: NSVisualEffectView {
+        private var currentRadius: CGFloat = 22
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            layer?.backgroundColor = NSColor.clear.cgColor
+            layer?.masksToBounds = true
+            layer?.cornerCurve = .continuous
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        func configure(cornerRadius: CGFloat, isDark: Bool) {
+            let targetMaterial: NSVisualEffectView.Material = isDark ? .hudWindow : .popover
+            if material != targetMaterial {
+                material = targetMaterial
+            }
+            if abs(currentRadius - cornerRadius) > 0.1 || maskImage == nil {
+                currentRadius = cornerRadius
+                layer?.cornerRadius = cornerRadius
+                layer?.cornerCurve = .continuous
+                layer?.masksToBounds = true
+                maskImage = Self.makeResizableMaskImage(radius: cornerRadius)
+            }
+        }
+
+        private static func makeResizableMaskImage(radius: CGFloat) -> NSImage {
+            let r = max(4, radius)
+            let edge = r * 2 + 4
+            let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+                NSColor.clear.setFill()
+                rect.fill()
+                let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
+                NSColor.black.setFill()
+                path.fill()
+                return true
+            }
+            image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+            image.resizingMode = .stretch
+            return image
+        }
+    }
+}
+
+// MARK: - Non-Activating Transparent Panel & Hit-Test Guarded Hosting View
+
 private final class DesktopWidgetHostingView<Content: View>: NSHostingView<Content> {
+    var hitInset: CGFloat = DesktopWidgetCardKind.shadowOutset
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        wantsLayer = true
+        layer?.isOpaque = false
+        layer?.backgroundColor = NSColor.clear.cgColor
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let cardRect = bounds.insetBy(dx: hitInset, dy: hitInset)
+        guard cardRect.contains(point) else {
+            return nil
+        }
+        return super.hitTest(point)
     }
 }
 
@@ -148,6 +260,84 @@ private final class DesktopWidgetPanel: NSPanel {
     }
 }
 
+// MARK: - Window-Server Occlusion Geometry Helper
+
+enum DesktopWidgetOcclusionProbe {
+    /// Converts a CoreGraphics global window bounds dictionary (origin at top-left of primary screen)
+    /// into AppKit global screen coordinates (origin at bottom-left of primary screen).
+    static func appKitRect(fromCGWindowBounds boundsDict: NSDictionary, primaryScreenHeight: CGFloat) -> NSRect? {
+        var cgRect = CGRect.zero
+        guard CGRectMakeWithDictionaryRepresentation(boundsDict as CFDictionary, &cgRect),
+              cgRect.width.isFinite,
+              cgRect.height.isFinite,
+              cgRect.width >= 36,
+              cgRect.height >= 36 else {
+            return nil
+        }
+        let appKitY = primaryScreenHeight - cgRect.origin.y - cgRect.height
+        return NSRect(x: cgRect.origin.x, y: appKitY, width: cgRect.width, height: cgRect.height)
+    }
+
+    /// Returns all currently visible normal-layer (`kCGWindowLayer == 0`) application window rects
+    /// in AppKit screen coordinates without requiring Screen Recording permissions.
+    static func visibleNormalWindowRects(excludingWindowNumbers excluded: Set<Int>) -> [NSRect] {
+        guard let primaryHeight = NSScreen.screens.first?.frame.height,
+              primaryHeight > 0,
+              let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return []
+        }
+
+        var rects: [NSRect] = []
+        rects.reserveCapacity(16)
+        for entry in infoList {
+            guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else {
+                continue
+            }
+            if let winNum = entry[kCGWindowNumber as String] as? Int, excluded.contains(winNum) {
+                continue
+            }
+            if let alpha = entry[kCGWindowAlpha as String] as? Double, alpha <= 0.05 {
+                continue
+            }
+            guard let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let appKitRect = appKitRect(fromCGWindowBounds: boundsDict, primaryScreenHeight: primaryHeight) else {
+                continue
+            }
+            rects.append(appKitRect)
+        }
+        return rects
+    }
+
+    /// Returns true when at least `minimumCoverageRatio` of `cardRect` is covered by the largest
+    /// intersecting normal window (or cumulative overlap).
+    static func isCardOccluded(
+        cardRect: NSRect,
+        by windowRects: [NSRect],
+        minimumCoverageRatio: CGFloat = 0.12
+    ) -> Bool {
+        let cardArea = cardRect.width * cardRect.height
+        guard cardArea > 1 else { return false }
+        var accumulatedOverlap: CGFloat = 0
+        for winRect in windowRects {
+            let intersection = cardRect.intersection(winRect)
+            guard !intersection.isNull, intersection.width > 0, intersection.height > 0 else {
+                continue
+            }
+            let area = intersection.width * intersection.height
+            if area / cardArea >= minimumCoverageRatio {
+                return true
+            }
+            accumulatedOverlap += area
+            if accumulatedOverlap / cardArea >= minimumCoverageRatio {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+// MARK: - Desktop HUD Controller
+
 @MainActor
 final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private weak var store: AppStore?
@@ -157,6 +347,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var appObservers: [NSObjectProtocol] = []
+    private var occlusionTimer: Timer?
+    private var isSystemSleeping = false
     private var isRestoringFrames = false
     private var hasRequestedInitialHUDRefresh = false
 
@@ -205,6 +397,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func disconnect() {
         cancellables.removeAll()
+        stopOcclusionPollingTimer()
+
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
             wsCenter.removeObserver(observer)
@@ -239,15 +433,32 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             workspaceObservers.append(token)
         }
 
+        let sleepToken = wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isSystemSleeping = true
+                self?.stopOcclusionPollingTimer()
+            }
+        }
+        workspaceObservers.append(sleepToken)
+
+        let wakeToken = wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isSystemSleeping = false
+                self.syncOcclusionPollingTimer()
+                self.updatePanelOpacity(animated: false)
+            }
+        }
+        workspaceObservers.append(wakeToken)
+
         let appCenter = NotificationCenter.default
-        let appOpacityNames: [NSNotification.Name] = [
+        let immediateNames: [NSNotification.Name] = [
             NSApplication.didBecomeActiveNotification,
             NSApplication.didResignActiveNotification,
             NSWindow.didMoveNotification,
-            NSWindow.didResizeNotification,
-            NSWindow.willCloseNotification
+            NSWindow.didResizeNotification
         ]
-        for name in appOpacityNames {
+        for name in immediateNames {
             let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.updatePanelOpacity(animated: true)
@@ -256,6 +467,15 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             appObservers.append(token)
         }
 
+        // Defer close notification slightly so the closing window is already ordered out
+        // when WindowServer geometry is sampled.
+        let closeToken = appCenter.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                self?.updatePanelOpacity(animated: true)
+            }
+        }
+        appObservers.append(closeToken)
+
         let screenToken = appCenter.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -263,9 +483,34 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.clampAllPanelsToVisibleScreen()
+                self?.updatePanelOpacity(animated: false)
             }
         }
         appObservers.append(screenToken)
+    }
+
+    private func syncOcclusionPollingTimer() {
+        let shouldPoll = !isSystemSleeping
+            && !panels.isEmpty
+            && (store?.desktopWidgetAutoDimWhenCovered == true)
+        if shouldPoll {
+            guard occlusionTimer == nil else { return }
+            let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.updatePanelOpacity(animated: true)
+                }
+            }
+            timer.tolerance = 0.4
+            RunLoop.main.add(timer, forMode: .common)
+            occlusionTimer = timer
+        } else {
+            stopOcclusionPollingTimer()
+        }
+    }
+
+    private func stopOcclusionPollingTimer() {
+        occlusionTimer?.invalidate()
+        occlusionTimer = nil
     }
 
     private func syncPanels(
@@ -279,6 +524,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     ) {
         guard enabled, let store else {
             hasRequestedInitialHUDRefresh = false
+            stopOcclusionPollingTimer()
             closeAllPanels()
             return
         }
@@ -303,6 +549,12 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         for (index, kind) in activeKinds.enumerated() {
             let panel = panels[kind] ?? makePanel(for: kind, stackIndex: index, store: store)
+            if panel.frame.size != kind.panelSize {
+                isRestoringFrames = true
+                let resizedOrigin = clampedOrigin(panel.frame.origin, size: kind.panelSize)
+                panel.setFrame(NSRect(origin: resizedOrigin, size: kind.panelSize), display: true)
+                isRestoringFrames = false
+            }
             panel.allowsCardDrag = !locked
             panel.isMovableByWindowBackground = false
             panel.appearance = appearancePreference.nsAppearance
@@ -312,6 +564,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         }
 
         _ = autoDim
+        syncOcclusionPollingTimer()
         updatePanelOpacity(animated: false)
     }
 
@@ -334,7 +587,9 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // Disable AppKit's window-level rectangular backing shadow; the card draws its own
+        // continuous squircle shadow & halo inside `DesktopWidgetCardKind.shadowOutset`.
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.allowsCardDrag = !store.desktopWidgetLockPosition
@@ -357,7 +612,19 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 self?.setHovered(hovered, for: kind)
             },
             onOpenDestination: { [weak store] destination in
-                store?.showMainWindow(selection: destination)
+                guard let store else { return }
+                if destination == .status && (store.spaceAdvisorReport?.totalActionableBytes ?? 0) > 0 {
+                    store.requestedSystemStatusSection = "省空间推荐"
+                }
+                store.showMainWindow(selection: destination)
+            },
+            onOpenSpaceAdvisor: { [weak store] in
+                guard let store else { return }
+                store.requestedSystemStatusSection = "省空间推荐"
+                store.showMainWindow(selection: .status)
+                if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                    Task { await store.runSpaceSavingAdvisorScan() }
+                }
             },
             onHideCard: { [weak store] in
                 store?.setDesktopWidgetCardEnabled(kind, enabled: false)
@@ -423,25 +690,26 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     }
 
     private func updatePanelOpacity(animated: Bool) {
-        guard let store else { return }
+        guard let store, !panels.isEmpty else { return }
         let autoDim = store.desktopWidgetAutoDimWhenCovered
-        let frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let ownBundleID = Bundle.main.bundleIdentifier
-        let isDesktopFrontmost = frontmostBundleID == "com.apple.finder" || frontmostBundleID == "com.apple.dock"
-        let isCleanNestFrontmost = ownBundleID != nil && frontmostBundleID == ownBundleID
-        let visibleCleanNestFrames: [NSRect] = NSApp.windows
-            .filter { !($0 is NSPanel) && $0.isVisible && !$0.isMiniaturized }
-            .map(\.frame)
+        let ownPanelNumbers = Set(panels.values.map(\.windowNumber))
+        let onScreenWindowRects: [NSRect] = autoDim
+            ? DesktopWidgetOcclusionProbe.visibleNormalWindowRects(excludingWindowNumbers: ownPanelNumbers)
+            : []
 
+        let outset = DesktopWidgetCardKind.shadowOutset
         for (kind, panel) in panels {
             let targetAlpha: CGFloat
-            if !autoDim || hoveredCards.contains(kind) || draggingCards.contains(kind) || isDesktopFrontmost {
+            if !autoDim || hoveredCards.contains(kind) || draggingCards.contains(kind) {
                 targetAlpha = 1.0
-            } else if isCleanNestFrontmost {
-                let coveredByCleanNest = visibleCleanNestFrames.contains { $0.intersects(panel.frame) }
-                targetAlpha = coveredByCleanNest ? 0.42 : 1.0
             } else {
-                targetAlpha = 0.42
+                let visualCardRect = panel.frame.insetBy(dx: outset, dy: outset)
+                let isCovered = DesktopWidgetOcclusionProbe.isCardOccluded(
+                    cardRect: visualCardRect,
+                    by: onScreenWindowRects,
+                    minimumCoverageRatio: 0.12
+                )
+                targetAlpha = isCovered ? 0.56 : 1.0
             }
 
             if abs(panel.alphaValue - targetAlpha) < 0.01 {
@@ -475,6 +743,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             let origin = defaultOrigin(for: kind, stackIndex: index, size: kind.panelSize)
             panel.setFrameOrigin(origin)
         }
+        updatePanelOpacity(animated: true)
     }
 
     private func clampAllPanelsToVisibleScreen() {
@@ -531,14 +800,16 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     ) -> NSPoint {
         let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let margin: CGFloat = 20
-        let verticalGap: CGFloat = 12
-        var accumulatedHeight: CGFloat = 0
+        let visualEdgeMargin: CGFloat = 20
+        let visualVerticalGap: CGFloat = 14
+        let outset = DesktopWidgetCardKind.shadowOutset
+
+        var accumulatedVisualHeight: CGFloat = 0
         for previous in DesktopWidgetCardKind.allCases.prefix(stackIndex) {
-            accumulatedHeight += previous.panelSize.height + verticalGap
+            accumulatedVisualHeight += previous.cardSize.height + visualVerticalGap
         }
-        let x = visible.maxX - size.width - margin
-        let y = visible.maxY - size.height - margin - accumulatedHeight
+        let x = visible.maxX - kind.cardSize.width - visualEdgeMargin - outset
+        let y = visible.maxY - kind.cardSize.height - visualEdgeMargin - accumulatedVisualHeight - outset
         return clampedOrigin(NSPoint(x: x, y: y), size: size)
     }
 
@@ -547,8 +818,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         size: NSSize,
         excluding currentKind: DesktopWidgetCardKind
     ) -> NSPoint {
-        let snapDistance: CGFloat = 7
-        let verticalGap: CGFloat = 12
+        let snapDistance: CGFloat = 8
+        let visualGap: CGFloat = 14
+        let outset = DesktopWidgetCardKind.shadowOutset
+        let panelGap = visualGap - outset * 2 // Accounts for shadow margins on both panels
+
         var snappedX = raw.x
         var snappedY = raw.y
 
@@ -562,10 +836,10 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
             if abs(raw.y - other.minY) <= snapDistance {
                 snappedY = other.minY
-            } else if abs((raw.y + size.height) - (other.minY - verticalGap)) <= snapDistance {
-                snappedY = other.minY - verticalGap - size.height
-            } else if abs(raw.y - (other.maxY + verticalGap)) <= snapDistance {
-                snappedY = other.maxY + verticalGap
+            } else if abs((raw.y + size.height) - (other.minY - panelGap)) <= snapDistance {
+                snappedY = other.minY - panelGap - size.height
+            } else if abs(raw.y - (other.maxY + panelGap)) <= snapDistance {
+                snappedY = other.maxY + panelGap
             }
         }
         return NSPoint(x: snappedX, y: snappedY)
@@ -586,129 +860,292 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             ?? NSScreen.main
             ?? screens.first
         let visible = matchingScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let safeWidth = max(1, size.width)
-        let safeHeight = max(1, size.height)
-        let minX = visible.minX + 8
-        let maxX = max(minX, visible.maxX - safeWidth - 8)
-        let minY = visible.minY + 8
-        let maxY = max(minY, visible.maxY - safeHeight - 8)
+        let outset = DesktopWidgetCardKind.shadowOutset
+        let minX = visible.minX + 8 - outset
+        let maxX = max(minX, visible.maxX - size.width - 8 + outset)
+        let minY = visible.minY + 8 - outset
+        let maxY = max(minY, visible.maxY - size.height - 8 + outset)
         let clampedX = min(maxX, max(minX, raw.x.isFinite ? raw.x : maxX))
         let clampedY = min(maxY, max(minY, raw.y.isFinite ? raw.y : maxY))
         return NSPoint(x: clampedX, y: clampedY)
     }
 }
 
-private struct DesktopWidgetHUDCardView: View {
+// MARK: - Dual-Material Desktop HUD Card View (Obsidian Halo & Dehua Nacre Porcelain)
+
+struct DesktopWidgetHUDCardSurface: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     let kind: DesktopWidgetCardKind
-    let onHoverChanged: (Bool) -> Void
+    var snapshotOverride: CleanNestWidgetSnapshot? = nil
+    var useBehindWindowBlur: Bool = true
+    var showsLockControl: Bool = true
+    var onHoverChanged: ((Bool) -> Void)? = nil
     let onOpenDestination: (SidebarItem) -> Void
-    let onHideCard: () -> Void
+    let onOpenSpaceAdvisor: () -> Void
+    var onHideCard: (() -> Void)? = nil
 
     private var snapshot: CleanNestWidgetSnapshot {
-        store.currentWidgetPreviewSnapshot()
+        snapshotOverride ?? store.currentWidgetPreviewSnapshot()
+    }
+
+    private var isDark: Bool {
+        colorScheme == .dark
+    }
+
+    private var primaryTextColor: Color {
+        isDark ? Color.white : Color(red: 0.086, green: 0.094, blue: 0.118)
+    }
+
+    private var secondaryTextColor: Color {
+        isDark ? Color.white.opacity(0.68) : Color(red: 0.25, green: 0.27, blue: 0.32).opacity(0.82)
+    }
+
+    private var tertiaryTextColor: Color {
+        isDark ? Color.white.opacity(0.46) : Color(red: 0.34, green: 0.35, blue: 0.39).opacity(0.72)
     }
 
     private var readableSuccessTint: Color {
-        colorScheme == .dark
-            ? Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8 Glacial Cyan
-            : Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB Electric Cobalt
+        isDark
+            ? Color(red: 0.290, green: 0.784, blue: 0.988) // Luminous Ice Cyan
+            : Color(red: 0.145, green: 0.435, blue: 0.592) // Deep Celadon Ink
     }
 
     private var readableWarningTint: Color {
-        colorScheme == .dark
-            ? Color(red: 0.984, green: 0.749, blue: 0.141)
-            : Color(red: 0.851, green: 0.467, blue: 0.024)
-    }
-
-    private var readableMintTint: Color {
-        colorScheme == .dark
-            ? Color(red: 0.490, green: 0.827, blue: 0.988) // #7DD3FC Ice Cyan
-            : Color(red: 0.008, green: 0.518, blue: 0.780) // #0284C7 Telemetry Cerulean
+        isDark
+            ? Color(red: 0.992, green: 0.769, blue: 0.220) // Luminous Amber
+            : Color(red: 0.745, green: 0.412, blue: 0.075) // Kiln Amber Ink
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let radius = DesktopWidgetCardKind.cornerRadius
+        let cardShape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 8) {
             cardHeader
             cardContent
             Spacer(minLength: 0)
             cardFooter
         }
-        .padding(14)
-        .frame(width: kind.panelSize.width, height: kind.panelSize.height, alignment: .topLeading)
-        .cnLiquidGlass(cornerRadius: 18, interactive: false)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(
-                    isHovering ? kind.tint.opacity(0.38) : Color.clear,
-                    lineWidth: 0.85
-                )
-        )
-        .onHover { hovering in
-            isHovering = hovering
-            onHoverChanged(hovering)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13.5)
+        .frame(width: kind.cardSize.width, height: kind.cardSize.height, alignment: .topLeading)
+        .background {
+            cardBackdrop(shape: cardShape, radius: radius)
         }
-        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
-        .contextMenu {
-            Button(CNL10n.string("打开对应工作台")) {
+        .clipShape(cardShape)
+        .overlay {
+            cardRimOverlay(shape: cardShape)
+        }
+        .shadow(
+            color: isDark
+                ? (isHovering ? CNTheme.haloCyan.opacity(0.22) : Color.clear)
+                : (isHovering ? Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22) : Color.clear),
+            radius: 7,
+            x: isHovering ? 2 : 0,
+            y: 1
+        )
+        .shadow(
+            color: isDark
+                ? Color.black.opacity(0.46)
+                : Color(red: 0.26, green: 0.23, blue: 0.20).opacity(0.14),
+            radius: 7.5,
+            y: 3
+        )
+        .contentShape(cardShape)
+        .onTapGesture {
+            if kind == .spaceAndWorkspace {
+                onOpenSpaceAdvisor()
+            } else {
                 onOpenDestination(kind.defaultDestination)
             }
-            Button(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置")) {
-                store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+        }
+        .animation(.easeOut(duration: 0.16), value: isHovering)
+        .onHover { hovering in
+            isHovering = hovering
+            onHoverChanged?(hovering)
+        }
+    }
+
+    @ViewBuilder
+    private func cardBackdrop(shape: RoundedRectangle, radius: CGFloat) -> some View {
+        ZStack {
+            if useBehindWindowBlur && !reduceTransparency {
+                CNHudFrostedBackdrop(cornerRadius: radius, isDark: isDark)
             }
-            Button(CNL10n.string("立即刷新快照")) {
-                Task { await store.refreshWidgetSnapshotNow() }
-            }
-            Divider()
-            Button(CNL10n.string("隐藏此卡片")) {
-                onHideCard()
-            }
-            Button(CNL10n.string("桌面小组件设置…")) {
-                onOpenDestination(.desktopWidgets)
+
+            if isDark {
+                // Smoked Optical Obsidian Glaze — lets desktop wallpaper tones softly breathe through
+                // while keeping white numerals razor-sharp, matching macOS Sonoma/Sequoia widgets.
+                shape.fill(
+                    LinearGradient(
+                        colors: reduceTransparency
+                            ? [Color(red: 0.063, green: 0.075, blue: 0.110), Color(red: 0.039, green: 0.047, blue: 0.071)]
+                            : [
+                                Color(red: 0.055, green: 0.067, blue: 0.106).opacity(useBehindWindowBlur ? 0.56 : 0.94),
+                                Color(red: 0.031, green: 0.039, blue: 0.063).opacity(useBehindWindowBlur ? 0.68 : 0.97)
+                            ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                if !reduceTransparency {
+                    shape.fill(
+                        RadialGradient(
+                            colors: [kind.tint.opacity(isHovering ? 0.13 : 0.07), .clear],
+                            center: .topLeading,
+                            startRadius: 4,
+                            endRadius: 190
+                        )
+                    )
+                    shape.fill(
+                        RadialGradient(
+                            colors: [CNTheme.haloCoral.opacity(isHovering ? 0.08 : 0.035), .clear],
+                            center: .bottomTrailing,
+                            startRadius: 4,
+                            endRadius: 170
+                        )
+                    )
+                }
+            } else {
+                // Translucent Dehua Glazed Porcelain + Subsurface Akoya Mother-of-Pearl Blush
+                shape.fill(
+                    LinearGradient(
+                        colors: reduceTransparency
+                            ? [Color.white, Color(red: 0.961, green: 0.949, blue: 0.929)]
+                            : [
+                                Color.white.opacity(useBehindWindowBlur ? 0.84 : 0.98),
+                                Color(red: 0.988, green: 0.980, blue: 0.969).opacity(useBehindWindowBlur ? 0.78 : 0.97),
+                                Color(red: 0.953, green: 0.941, blue: 0.918).opacity(useBehindWindowBlur ? 0.82 : 0.96)
+                            ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(.inner(color: .white.opacity(0.96), radius: 1.0, x: 0, y: 1.8))
+                    .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.68).opacity(0.22), radius: 2.5, x: 0, y: -1.5))
+                )
+                if !reduceTransparency {
+                    shape.fill(
+                        RadialGradient(
+                            colors: [Color(red: 0.988, green: 0.847, blue: 0.886).opacity(0.30), .clear],
+                            center: UnitPoint(x: 0.08, y: 0.12),
+                            startRadius: 4,
+                            endRadius: 180
+                        )
+                    )
+                    shape.fill(
+                        RadialGradient(
+                            colors: [Color(red: 0.784, green: 0.933, blue: 0.976).opacity(0.32), .clear],
+                            center: UnitPoint(x: 0.92, y: 0.88),
+                            startRadius: 4,
+                            endRadius: 185
+                        )
+                    )
+                }
             }
         }
     }
 
-    private var cardHeader: some View {
-        HStack(spacing: 8) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(kind.tint)
-                .frame(width: 22, height: 22)
-                .background(kind.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    @ViewBuilder
+    private func cardRimOverlay(shape: RoundedRectangle) -> some View {
+        if isHovering && !reduceTransparency {
+            shape.strokeBorder(
+                CNTheme.thinFilmRimGradient(isDark: isDark),
+                lineWidth: isDark ? 1.25 : 1.4
+            )
+        } else if isDark {
+            // Crisp specular glass rim matching native macOS Sonoma/Sequoia desktop widgets
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.24),
+                        Color.white.opacity(0.08),
+                        kind.tint.opacity(0.20)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.95
+            )
+        } else {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.96),
+                        Color(red: 0.949, green: 0.733, blue: 0.776).opacity(0.50),
+                        Color(red: 0.522, green: 0.812, blue: 0.902).opacity(0.52)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.05
+            )
+        }
+    }
 
-            Text(CNL10n.string(kind.title))
+    private var cardHeader: some View {
+        HStack(spacing: 7.5) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isDark
+                                ? [kind.tint.opacity(0.22), CNTheme.haloViolet.opacity(0.14)]
+                                : [Color.white.opacity(0.92), kind.tint.opacity(0.14)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Image(systemName: kind.symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isDark ? Color.white.opacity(0.92) : kind.tint)
+            }
+            .frame(width: 21, height: 21)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .strokeBorder(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.95), lineWidth: 0.65)
+            )
+
+            Text(CNL10n.string(kind.headerTitle))
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(primaryTextColor.opacity(0.92))
                 .lineLimit(1)
 
             Spacer(minLength: 4)
 
-            Button {
-                store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
-            } label: {
-                Image(systemName: store.desktopWidgetLockPosition ? "lock.fill" : "lock.open")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(store.desktopWidgetLockPosition ? kind.tint : .secondary)
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+            if showsLockControl {
+                Button {
+                    store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+                } label: {
+                    Image(systemName: store.desktopWidgetLockPosition ? "lock.fill" : "lock.open")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(store.desktopWidgetLockPosition ? readableSuccessTint : tertiaryTextColor)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(CNL10n.string(store.desktopWidgetLockPosition ? "已锁定位置（点击解锁拖动）" : "可拖动位置（点击锁定）"))
+                .accessibilityLabel(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置"))
             }
-            .buttonStyle(.plain)
-            .help(CNL10n.string(store.desktopWidgetLockPosition ? "已锁定位置（点击解锁拖动）" : "可拖动位置（点击锁定）"))
-            .accessibilityLabel(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置"))
 
             Button {
-                onOpenDestination(kind.defaultDestination)
+                if kind == .spaceAndWorkspace {
+                    onOpenSpaceAdvisor()
+                } else {
+                    onOpenDestination(kind.defaultDestination)
+                }
             } label: {
-                Image(systemName: "arrow.up.right.square")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(secondaryTextColor)
                     .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+                    .background(
+                        Circle().fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.045))
+                    )
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .help(CNL10n.string("打开对应工作台"))
@@ -731,52 +1168,44 @@ private struct DesktopWidgetHUDCardView: View {
     private var memoryCardBody: some View {
         let mem = snapshot.memorySandbox
         return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 20, weight: .semibold))
-                    .tracking(-0.4)
+                    .font(.system(size: 25, weight: .light))
+                    .tracking(-0.8)
                     .monospacedDigit()
+                    .foregroundStyle(primaryTextColor)
+
                 Text(CNL10n.format("安全余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
+
                 Spacer(minLength: 4)
-                Text(mem.highestComfortableTier?.displayName ?? CNL10n.string("受限"))
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .background(
-                        (mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
-                            .opacity(colorScheme == .dark ? 0.22 : 0.16),
-                        in: Capsule()
-                    )
-                    .overlay(
-                        Capsule()
-                            .stroke(
-                                (mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint)
-                                    .opacity(colorScheme == .dark ? 0.38 : 0.28),
-                                lineWidth: 0.6
-                            )
-                    )
+
+                hudCapsuleBadge(
+                    text: mem.highestComfortableTier?.displayName ?? CNL10n.string("受限"),
+                    tint: mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint
+                )
             }
 
-            DesktopWidgetMemoryBar(summary: mem)
+            DesktopWidgetMemoryBar(summary: mem, isDark: isDark)
 
             if snapshot.activeLocalModelNames.isEmpty {
                 Text(CNL10n.string("当前未检出驻留本地模型"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
             } else {
                 Button {
                     onOpenDestination(.models)
                 } label: {
                     Text(snapshot.activeLocalModelNames.joined(separator: " · "))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(secondaryTextColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -784,81 +1213,97 @@ private struct DesktopWidgetHUDCardView: View {
     }
 
     private var storageCardBody: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
+        let totalBytes = max(store.diskTotalBytes, snapshot.apfsAvailableBytes + snapshot.reclaimableCandidateBytes)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(
                     snapshot.apfsAvailableBytes > 0
                         ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
                         : CNL10n.string("等待读取")
                 )
-                .font(.system(size: 21, weight: .semibold))
-                .tracking(-0.4)
+                .font(.system(size: 25, weight: .light))
+                .tracking(-0.8)
                 .monospacedDigit()
-                Spacer()
+                .foregroundStyle(primaryTextColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+
+                Spacer(minLength: 4)
+
                 Button {
-                    onOpenDestination(.analyze)
+                    onOpenSpaceAdvisor()
                 } label: {
-                    Text(CNL10n.string("磁盘空间图"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(readableMintTint)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            readableMintTint.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(readableMintTint.opacity(colorScheme == .dark ? 0.34 : 0.24), lineWidth: 0.6)
-                        )
+                    hudCapsuleBadge(
+                        text: snapshot.reclaimableCandidateBytes > 0
+                            ? CNL10n.string("一键省空间")
+                            : CNL10n.string("省空间诊断"),
+                        tint: readableSuccessTint
+                    )
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
 
-            Text(CNL10n.format(
-                "APFS 可用空间 · 待复核清理候选 %@",
-                CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes)
-            ))
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
+            if totalBytes > 0 {
+                CNSpectrumAllocationBar(
+                    totalBytes: totalBytes,
+                    freeBytes: snapshot.apfsAvailableBytes,
+                    candidateBytes: snapshot.reclaimableCandidateBytes,
+                    showBoundaryOrb: true
+                )
+                .scaleEffect(y: 0.88)
+                .frame(height: 16)
+            }
+
+            Text(
+                snapshot.reclaimableCandidateBytes > 0
+                    ? CNL10n.format("APFS 可用 · 可减负候选 %@", CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes))
+                    : CNL10n.string("APFS 实时可用空间 · 点击可运行 7 维省空间诊断")
+            )
+            .font(.system(size: 11).monospacedDigit())
+            .foregroundStyle(secondaryTextColor)
+            .lineLimit(1)
         }
     }
 
     private var guardCardBody: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
                 Button {
                     onOpenDestination(.runtimeProcesses)
                 } label: {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1.5) {
                         Text(CNL10n.string("孤儿 MCP"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(secondaryTextColor)
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 19, weight: .semibold))
-                            .tracking(-0.35)
+                            .font(.system(size: 23, weight: .light))
+                            .tracking(-0.5)
                             .monospacedDigit()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? readableWarningTint : readableSuccessTint)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                Divider().frame(height: 26)
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08))
+                    .frame(width: 0.75, height: 28)
 
                 Button {
                     onOpenDestination(.portRadar)
                 } label: {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1.5) {
                         Text(CNL10n.string("监听端口"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(secondaryTextColor)
                         Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 19, weight: .semibold))
-                            .tracking(-0.35)
+                            .font(.system(size: 23, weight: .light))
+                            .tracking(-0.5)
                             .monospacedDigit()
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(primaryTextColor)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -866,35 +1311,115 @@ private struct DesktopWidgetHUDCardView: View {
             }
 
             if let incident = snapshot.latestIncidentSummary {
-                Text(CNL10n.format("最近黑匣子：%@", incident))
-                    .font(.caption2.weight(.medium))
+                Text(CNL10n.format("最近黑匣子：%@", IncidentSummaryNormalizer.humanized(incident)))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(readableWarningTint)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
-                Text(CNL10n.string("最近黑匣子：暂无异常抓拍"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(CNL10n.string("最近黑匣子：运行平稳，无异常抓拍"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
             }
         }
+    }
+
+    private func hudCapsuleBadge(text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(isDark ? tint : primaryTextColor)
+            .lineLimit(1)
+            .padding(.horizontal, 8.5)
+            .padding(.vertical, 3)
+            .background {
+                if isDark {
+                    Capsule().fill(tint.opacity(0.16))
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white, Color(red: 0.96, green: 0.95, blue: 0.98)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
+            }
+            .overlay(
+                Capsule().strokeBorder(
+                    isDark ? tint.opacity(0.38) : tint.opacity(0.32),
+                    lineWidth: 0.7
+                )
+            )
     }
 
     private var cardFooter: some View {
         HStack(spacing: 6) {
             Text(CNL10n.format("更新于 %@", snapshot.generatedAt.formatted(date: .omitted, time: .shortened)))
                 .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(tertiaryTextColor)
             Spacer()
-            Text(CNL10n.string("CleanNest · 只读"))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                CNAkoyaPearlOrb(diameter: 7, isEnergized: true)
+                Text(CNL10n.string("CleanNest · 只读"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(tertiaryTextColor)
+            }
+        }
+    }
+}
+
+private struct DesktopWidgetHUDCardView: View {
+    @EnvironmentObject private var store: AppStore
+
+    let kind: DesktopWidgetCardKind
+    let onHoverChanged: (Bool) -> Void
+    let onOpenDestination: (SidebarItem) -> Void
+    let onOpenSpaceAdvisor: () -> Void
+    let onHideCard: () -> Void
+
+    var body: some View {
+        DesktopWidgetHUDCardSurface(
+            kind: kind,
+            useBehindWindowBlur: true,
+            showsLockControl: true,
+            onHoverChanged: onHoverChanged,
+            onOpenDestination: onOpenDestination,
+            onOpenSpaceAdvisor: onOpenSpaceAdvisor,
+            onHideCard: onHideCard
+        )
+        .padding(DesktopWidgetCardKind.shadowOutset)
+        .frame(width: kind.panelSize.width, height: kind.panelSize.height)
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        .contextMenu {
+            Button(CNL10n.string("打开对应工作台")) {
+                if kind == .spaceAndWorkspace {
+                    onOpenSpaceAdvisor()
+                } else {
+                    onOpenDestination(kind.defaultDestination)
+                }
+            }
+            Button(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置")) {
+                store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+            }
+            Button(CNL10n.string("立即刷新快照")) {
+                Task { await store.refreshWidgetSnapshotNow() }
+            }
+            Divider()
+            Button(CNL10n.string("隐藏此卡片")) {
+                onHideCard()
+            }
+            Button(CNL10n.string("桌面小组件设置…")) {
+                onOpenDestination(.desktopWidgets)
+            }
         }
     }
 }
 
 private struct DesktopWidgetMemoryBar: View {
     let summary: WidgetMemorySandboxSummary
+    let isDark: Bool
 
     private struct Segment: Identifiable {
         let id: MemorySandboxBucketKind
@@ -903,22 +1428,48 @@ private struct DesktopWidgetMemoryBar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let totalWidth = proxy.size.width
+            let inset: CGFloat = isDark ? 0 : 1.0
+            let totalWidth = max(0, proxy.size.width - inset * 2)
             let segments = computeSegments(totalWidth: totalWidth)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.secondary.opacity(0.16))
+                if isDark {
+                    Capsule()
+                        .fill(Color.white.opacity(0.11))
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.871, green: 0.851, blue: 0.816),
+                                    Color(red: 0.929, green: 0.914, blue: 0.886)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.18), radius: 2, x: 0, y: 1.2))
+                        )
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.6))
+                }
+
                 HStack(spacing: 1.5) {
                     ForEach(segments) { segment in
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(segment.id.themeColor)
-                            .frame(width: segment.width)
+                            .overlay(alignment: .top) {
+                                if !isDark {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.45))
+                                        .frame(height: 2.5)
+                                }
+                            }
+                            .frame(width: segment.width, height: isDark ? 7.5 : 7)
                     }
                 }
                 .clipShape(Capsule())
+                .padding(.horizontal, inset)
             }
         }
-        .frame(height: 8)
+        .frame(height: isDark ? 7.5 : 9)
         .accessibilityHidden(true)
     }
 

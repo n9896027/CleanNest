@@ -84,34 +84,53 @@ struct OverviewView: View {
     // MARK: - Top Header
 
     private var stageTopHeader: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 11) {
-                Text("总览")
-                    .font(.system(size: 24, weight: .semibold))
-                    .tracking(-0.5)
-
-                let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
-                if !hardwareLabel.isEmpty {
-                    Text(verbatim: hardwareLabel)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                stageTitleBlock
+                Spacer(minLength: 12)
+                stageHeaderCapsules
             }
+            VStack(alignment: .leading, spacing: 10) {
+                stageTitleBlock
+                stageHeaderCapsules
+            }
+        }
+    }
 
-            Spacer(minLength: 12)
+    private var stageTitleBlock: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 11) {
+            Text("总览")
+                .font(.system(size: 24, weight: .semibold))
+                .tracking(-0.5)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
+            let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
+            if !hardwareLabel.isEmpty {
+                Text(verbatim: hardwareLabel)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+    }
+
+    private var stageHeaderCapsules: some View {
+        HStack(spacing: 8) {
             Button {
                 store.selection = .status
             } label: {
                 Text(verbatim: liveTelemetryReadout)
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("查看实时系统状态与传感器曲线"))
 
             Button {
@@ -124,12 +143,14 @@ struct OverviewView: View {
                     Text(CNL10n.string(store.desktopWidgetsEnabled ? "桌面轻卡片已开" : "桌面轻卡片"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
             .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
 
@@ -144,10 +165,12 @@ struct OverviewView: View {
                 Text(headerPulseText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.primary.opacity(0.88))
+                    .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .cnLiquidGlassCapsule()
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -159,7 +182,7 @@ struct OverviewView: View {
         if let temp = realtimeHardware.roundedTempCelsius {
             parts.append(String(format: "%.1f°C", temp))
         }
-        parts.append("\(store.effectiveListeningPortCount) PORTS")
+        parts.append(CNL10n.format("%d 端口", store.effectiveListeningPortCount))
         return parts.joined(separator: " · ")
     }
 
@@ -343,7 +366,7 @@ struct OverviewView: View {
                 CNOpenPaperRow(
                     indicator: .warning,
                     title: CNL10n.string("查看最近未完成的操作"),
-                    badge: "RETRY",
+                    badge: "待重试",
                     note: failed.title,
                     trailingText: CNL10n.string("待复核")
                 ) {
@@ -463,7 +486,7 @@ struct OverviewView: View {
         if let report = store.spaceAdvisorReport, report.totalActionableBytes > 0 {
             return CleanNestFormatting.bytes(report.totalActionableBytes)
         }
-        return CNL10n.string("6 维扫描")
+        return CNL10n.string("7 维扫描")
     }
 
     // MARK: - Focus State

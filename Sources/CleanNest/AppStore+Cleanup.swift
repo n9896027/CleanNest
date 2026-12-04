@@ -64,6 +64,11 @@ extension AppStore {
             cleanupScanCompletedAt = response.session.completedAt
             await refreshMountedInstallerVolumes(reportFailure: true)
             persistCleanupPreview()
+        if spaceAdvisorReport != nil {
+            recomputeSpaceSavingAdvisorReport()
+        } else {
+            scheduleWidgetSnapshotSync()
+        }
             lastTechnicalDetail = CNL10n.format("独立扫描服务已完成 %@ 项结果，耗时 %@ 秒；高成本文件遍历未在 CleanNest 主进程内执行。", String(describing: response.candidates.count), String(describing: String(format: "%.2f", response.elapsedSeconds)))
             phase = .idle
         } catch is CancellationError {
@@ -205,6 +210,7 @@ extension AppStore {
             phase = .success("演示模式不会更改任何文件")
             return
         }
+        guard !cleanupScanIsActive else { return }
         let currentIDs = Set(cleanupCandidates.map(\.id))
         let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
         let selected = cleanupCandidates.filter { effectiveIDs.contains($0.id) }
@@ -254,6 +260,11 @@ extension AppStore {
             apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
         )
         persistCleanupPreview()
+        if spaceAdvisorReport != nil {
+            recomputeSpaceSavingAdvisorReport()
+        } else {
+            scheduleWidgetSnapshotSync()
+        }
 
         if failedItems.isEmpty {
             phase = .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
@@ -353,6 +364,11 @@ extension AppStore {
             apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
         )
         persistCleanupPreview()
+        if spaceAdvisorReport != nil {
+            recomputeSpaceSavingAdvisorReport()
+        } else {
+            scheduleWidgetSnapshotSync()
+        }
         phase = .success("复核通过，已把 1 项移到废纸篓")
         lastTechnicalDetail = CNL10n.format("执行 %@；路径、身份、活跃和废纸篓结果均已复核。", execution.id)
         addActivity(

@@ -1,5 +1,33 @@
 import Foundation
 
+public enum IncidentSummaryNormalizer {
+    /// Normalizes legacy raw-English thermal state suffixes (e.g. `(热状态: nominal)`)
+    /// into clear, localized plain-language Chinese without losing temperature readings.
+    public static func humanized(_ raw: String) -> String {
+        var result = raw
+        let replacements: [(String, String)] = [
+            ("（热状态：nominal）", "（未触发系统降频）"),
+            ("(热状态: nominal)", "（未触发系统降频）"),
+            ("（热状态：unknown）", "（未触发系统降频）"),
+            ("(热状态: unknown)", "（未触发系统降频）"),
+            ("（热状态：fair）", "（热状态：温升）"),
+            ("(热状态: fair)", "（热状态：温升）"),
+            ("（热状态：serious）", "（热状态：高温降频）"),
+            ("(热状态: serious)", "（热状态：高温降频）"),
+            ("（热状态：critical）", "（热状态：严重过热）"),
+            ("(热状态: critical)", "（热状态：严重过热）"),
+            ("系统热状态进入 nominal", "系统散热正常（未触发降频）"),
+            ("系统热状态进入 fair", "系统热状态：温升"),
+            ("系统热状态进入 serious", "系统热状态：高温降频"),
+            ("系统热状态进入 critical", "系统热状态：严重过热")
+        ]
+        for (target, replacement) in replacements where result.contains(target) {
+            result = result.replacingOccurrences(of: target, with: replacement)
+        }
+        return result
+    }
+}
+
 public enum IncidentTriggerKind: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case memoryPressureEscalation
     case swapSpike
@@ -524,7 +552,7 @@ public struct IncidentSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.capturedAt = capturedAt
         self.trigger = trigger
         let cleanedSummary = RuntimeTelemetryRedactor.sanitizeSummaryText(
-            triggerSummary,
+            IncidentSummaryNormalizer.humanized(triggerSummary),
             maxLength: Self.maximumSummaryLength
         )
         self.triggerSummary = cleanedSummary.isEmpty ? trigger.displayName : cleanedSummary
@@ -903,13 +931,19 @@ public actor IncidentFlightRecorder {
             return "5 分钟内 Swap 净增 +\(CleanNestFormatting.memoryBytes(delta))（当前 \(CleanNestFormatting.memoryBytes(swapUsedBytes))）"
         case .thermalEscalation:
             if let cpuTemperatureCelsius {
+                if thermalState == .nominal || thermalState == .unknown {
+                    return String(
+                        format: "CPU 瞬时峰值 %.1f°C（未触发系统降频）",
+                        cpuTemperatureCelsius
+                    )
+                }
                 return String(
                     format: "CPU 温度达 %.1f°C（热状态：%@）",
                     cpuTemperatureCelsius,
-                    thermalState.rawValue
+                    thermalState.displayName
                 )
             }
-            return "系统热状态进入 \(thermalState.rawValue)"
+            return "系统热状态：\(thermalState.displayName)"
         }
     }
 

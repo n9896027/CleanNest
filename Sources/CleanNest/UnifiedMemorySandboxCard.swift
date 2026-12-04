@@ -176,6 +176,7 @@ struct UnifiedMemorySandboxCard: View {
             .accessibilityLabel(CNL10n.string("查看内存都被谁占了"))
             .popover(isPresented: $showingBreakdownPopover, arrowEdge: .bottom) {
                 breakdownPopover(sandbox)
+                    .cnModalAppearance(store.appearancePreference)
             }
 
             Button {
@@ -373,7 +374,7 @@ struct CockpitIncidentStrip: View {
                     indicator: .warning,
                     title: CNL10n.string("最近一次电脑卡顿/高内存记录"),
                     badge: "自动记录",
-                    note: latest.triggerSummary,
+                    note: IncidentSummaryNormalizer.humanized(latest.triggerSummary),
                     trailingText: CNL10n.string("看看是谁占的"),
                     showsDivider: false
                 ) {
@@ -394,6 +395,7 @@ struct CockpitIncidentStrip: View {
         }
         .sheet(item: $inspectedIncident) { snapshot in
             IncidentFlightRecorderDetailSheet(snapshot: snapshot)
+                .cnModalAppearance(store.appearancePreference)
         }
     }
 }
@@ -414,7 +416,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                     Text(CNL10n.format(
                         "抓拍时间：%@ · %@",
                         snapshot.capturedAt.formatted(date: .abbreviated, time: .standard),
-                        snapshot.triggerSummary
+                        IncidentSummaryNormalizer.humanized(snapshot.triggerSummary)
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)

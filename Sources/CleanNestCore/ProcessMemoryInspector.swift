@@ -19,6 +19,15 @@ public enum MemoryPressureLevel: String, Codable, Equatable, Sendable {
             self = .unknown
         }
     }
+
+    public var displayName: String {
+        switch self {
+        case .normal: return "正常"
+        case .warning: return "警告"
+        case .critical: return "严重"
+        case .unknown: return "未知"
+        }
+    }
 }
 
 public struct SystemMemoryProbeSnapshot: Equatable, Sendable {

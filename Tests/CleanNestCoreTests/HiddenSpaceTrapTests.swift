@@ -284,6 +284,79 @@ final class HiddenSpaceTrapTests: XCTestCase {
         })
     }
 
+    func testMutatorRejectsOrgNamespaceModelDirectoryAndProtectsActiveSubtreeBuildCache() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestTrapSafety-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let now = Date()
+        let oldDate = now.addingTimeInterval(-7 * 86_400)
+        let recentDate = now.addingTimeInterval(-30)
+
+        // 1. Create an `<org>` parent folder (`~/.mlx-serve/models/mlx-community/ModelA/weights.safetensors`)
+        let orgDir = tempRoot.appendingPathComponent(".mlx-serve/models/mlx-community", isDirectory: true)
+        let leafDir = orgDir.appendingPathComponent("ModelA", isDirectory: true)
+        try writeSizedFile(in: leafDir, name: "weights.safetensors", sizeBytes: 4_096, modifiedAt: oldDate)
+
+        let recycledPaths = SendableStringArrayBox()
+        let mutator = HiddenSpaceTrapMutator(
+            homeDirectory: tempRoot,
+            customWorkspaceRoots: [tempRoot],
+            openFilesProbe: {
+                AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "")
+            },
+            itemRecycler: { url in
+                recycledPaths.append(url.standardizedFileURL.path)
+                return url
+            }
+        )
+
+        // Attempting to trash the `<org>` namespace container must fail closed
+        do {
+            _ = try await mutator.trashLocalModelDirectory(
+                path: orgDir.path,
+                displayName: "mlx-community",
+                estimatedBytes: 4_096
+            )
+            XCTFail("Expected org container directory to be rejected")
+        } catch {
+            // Expected outsideVerifiedBoundary
+        }
+
+        // Trashing the actual leaf model directory succeeds
+        let leafOutcome = try await mutator.trashLocalModelDirectory(
+            path: leafDir.path,
+            displayName: "mlx-community/ModelA",
+            estimatedBytes: 4_096
+        )
+        XCTAssertEqual(leafOutcome.movedItemCount, 1)
+
+        // 2. Build cache with old top-level mtime but recently modified nested file must be skipped
+        let projDir = tempRoot.appendingPathComponent("Projects/web-app", isDirectory: true)
+        let nextCacheDir = projDir.appendingPathComponent(".next/cache", isDirectory: true)
+        let webpackSubDir = nextCacheDir.appendingPathComponent("webpack/client", isDirectory: true)
+        try writeSizedFile(in: webpackSubDir, name: "0.pack", sizeBytes: 8_192, modifiedAt: recentDate)
+        try setDirectoryMtime(nextCacheDir, date: oldDate)
+
+        let cacheItem = ProjectBuildCacheTrapItem(
+            id: nextCacheDir.path,
+            projectName: "web-app",
+            projectPath: projDir.path,
+            cachePath: nextCacheDir.path,
+            kind: .turborepoCache,
+            allocatedBytes: 8_192,
+            lastModifiedAt: oldDate
+        )
+        let cacheOut = try await mutator.trashProjectBuildCaches(
+            items: [cacheItem],
+            minimumIdleSeconds: 1_800,
+            now: now
+        )
+        XCTAssertEqual(cacheOut.movedItemCount, 0)
+        XCTAssertEqual(cacheOut.skippedActiveCount, 1)
+    }
+
     // MARK: - Helpers
 
     private func writeSizedFile(in directory: URL, name: String, sizeBytes: Int, modifiedAt: Date) throws {

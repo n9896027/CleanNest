@@ -78,6 +78,7 @@ struct CNCeramicActionButton: View {
                 Text(CNL10n.string(title))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(isDark ? Color.white : Color(red: 0.094, green: 0.098, blue: 0.122))
+                    .lineLimit(1)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8.5)
@@ -139,8 +140,15 @@ struct CNCeramicActionButton: View {
             .opacity(disabled ? 0.44 : 1.0)
         }
         .buttonStyle(.plain)
+        .contentShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(disabled)
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            isHovered = disabled ? false : hovering
+        }
+        .onChange(of: disabled) { _, isDisabled in
+            if isDisabled { isHovered = false }
+        }
     }
 }
 
@@ -250,7 +258,7 @@ struct CNOpenPaperRow: View {
     var body: some View {
         VStack(spacing: 0) {
             Button(action: action) {
-                HStack(spacing: 9) {
+                HStack(alignment: .center, spacing: 9) {
                     Circle()
                         .fill(indicator.color)
                         .frame(width: 6, height: 6)
@@ -261,47 +269,54 @@ struct CNOpenPaperRow: View {
                             radius: 3
                         )
 
-                    Text(title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        HStack(spacing: 7) {
 
-                    if let badge, !badge.isEmpty {
-                        CNTelemetryTag(text: badge)
+                        Text(title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        if let badge, !badge.isEmpty {
+                            CNTelemetryTag(text: CNL10n.string(badge))
+                        }
                     }
 
                     if let note, !note.isEmpty {
                         Text(note)
-                            .font(.system(size: 12))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 12)
-
-                    HStack(spacing: 4) {
-                        Text(trailingText)
-                            .font(.system(
-                                size: 12.5,
-                                weight: (indicator == .warning || indicator == .danger) ? .medium : .regular
-                            ))
-                            .foregroundStyle(
-                                indicator == .warning
-                                    ? CNTheme.warning
-                                    : (indicator == .danger ? CNTheme.danger : Color.secondary)
-                            )
-                            .monospacedDigit()
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(
-                                indicator == .warning
-                                    ? CNTheme.warning.opacity(0.8)
-                                    : Color(nsColor: .tertiaryLabelColor)
-                            )
+                            .truncationMode(.tail)
                     }
                 }
-                .padding(.vertical, 12.5)
+
+                Spacer(minLength: 10)
+
+                HStack(spacing: 4) {
+                    Text(trailingText)
+                        .font(.system(
+                            size: 12.5,
+                            weight: (indicator == .warning || indicator == .danger) ? .medium : .regular
+                        ))
+                        .foregroundStyle(
+                            indicator == .warning
+                                ? CNTheme.warning
+                                : (indicator == .danger ? CNTheme.danger : Color.secondary)
+                        )
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(
+                            indicator == .warning
+                                ? CNTheme.warning.opacity(0.8)
+                                : Color(nsColor: .tertiaryLabelColor)
+                        )
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+            .padding(.vertical, 11.5)
                 .padding(.horizontal, 4)
                 .background(
                     isHovered ? CNTheme.rowHover : Color.clear,

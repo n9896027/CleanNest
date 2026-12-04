@@ -464,11 +464,20 @@ extension AppStore {
     func showMainWindow(selection: SidebarItem) {
         self.selection = selection
         NSApp.setActivationPolicy(.regular)
+        if let existing = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+            if existing.isMiniaturized {
+                existing.deminiaturize(nil)
+            }
+            existing.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindowHandler?()
+            DispatchQueue.main.async {
+                NSApp.windows
+                    .first(where: { $0.canBecomeMain && !($0 is NSPanel) })?
+                    .makeKeyAndOrderFront(nil)
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
-        let window = NSApp.windows.first { window in
-            window.canBecomeMain && !(window is NSPanel)
-        } ?? NSApp.windows.first
-        window?.makeKeyAndOrderFront(nil)
     }
 
     func showTechnicalDetail() {
@@ -515,13 +524,15 @@ extension AppStore {
             "desktopWidgetShowStorageCard",
             "desktopWidgetShowGuardCard",
             "desktopWidgetAutoDimWhenCovered",
-            "desktopWidgetLockPosition"
+            "desktopWidgetLockPosition",
+            "appearancePreference"
         ]
         for key in keys { settings.removeObject(forKey: key) }
         for kind in DesktopWidgetCardKind.allCases {
             settings.removeObject(forKey: kind.defaultsOriginKey)
         }
 
+        appearancePreference = .light
         desktopWidgetsEnabled = false
         desktopWidgetShowMemoryCard = true
         desktopWidgetShowStorageCard = true

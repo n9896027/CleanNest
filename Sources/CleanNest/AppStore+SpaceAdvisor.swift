@@ -105,6 +105,7 @@ extension AppStore {
             diskReport: diskReport,
             hiddenTraps: hiddenSpaceTrapSnapshot
         )
+        scheduleWidgetSnapshotSync()
     }
 
     func runSpaceSavingAdvisorScan() async {
@@ -159,7 +160,8 @@ extension AppStore {
 
             // Step 5/7: Local LLM weights (including .mlx-serve) & orphan blobs
             self.spaceAdvisorStageText = CNL10n.string("正在盘点本地开源大模型（含隐藏 MLX 目录）与残留分片…")
-            await self.refreshLocalModelCatalog()
+            await self.refreshLocalModelRuntimes(force: true)
+            await self.refreshLocalModelStorageLedger()
             self.spaceAdvisorCompletedSteps = 5
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
@@ -471,6 +473,7 @@ extension AppStore {
                         category: .cleanup
                     )
                 )
+                await refreshLocalModelStorageLedger()
                 await refreshLocalModelCatalog()
                 await refreshHiddenSpaceTraps()
                 spaceAdvisorFeedbackMessage = outcome.summary
@@ -491,12 +494,13 @@ extension AppStore {
         let recommended = cleanupCandidates.filter(\.isRecommended)
         if !recommended.isEmpty {
             spaceAdvisorExecutionStageText = CNL10n.string("正在将系统与开发推荐缓存移入废纸篓…")
+            let recommendedBeforeBytes = recommended.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             selectedCleanupIDs = Set(recommended.map(\.id))
-            let beforeCount = cleanupCandidates.count
             await trashSelectedCleanup()
-            if cleanupCandidates.count < beforeCount {
-                movedToTrashBytes += plan.recommendedCleanupBytes
-            }
+            let recommendedAfterBytes = cleanupCandidates
+                .filter(\.isRecommended)
+                .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            movedToTrashBytes += max(0, recommendedBeforeBytes - recommendedAfterBytes)
         }
 
         // 2. Hidden Space Traps: Stale macOS Code-Sign Clones & Project Build Caches -> Trash
@@ -619,10 +623,19 @@ extension AppStore {
         // 5. Orphan Local LLM Blobs -> Trash
         if !localModelStorageLedger.orphanBlobs.isEmpty {
             spaceAdvisorExecutionStageText = CNL10n.string("正在清理无引用的大模型残留分片…")
-            let blobs = localModelStorageLedger.orphanBlobs
+            let blobs = localModelStorageLedger.orphanBlobs.filter { blob in
+                LocalModelStorageInspector.evaluatePartialBlobEligibility(
+                    blob,
+                    ollamaGraphIsComplete: localModelStorageLedger.ollamaGraphIsComplete
+                ) == .eligibleForTrash
+            }
             for blob in blobs {
-                movedToTrashBytes += max(0, blob.allocatedBytes)
+                let beforeBlobIDs = Set(localModelStorageLedger.orphanBlobs.map(\.id))
                 await trashOllamaPartialBlob(blob)
+                let afterBlobIDs = Set(localModelStorageLedger.orphanBlobs.map(\.id))
+                if beforeBlobIDs.contains(blob.id) && !afterBlobIDs.contains(blob.id) {
+                    movedToTrashBytes += max(0, blob.allocatedBytes)
+                }
             }
         }
 
@@ -694,7 +707,7 @@ extension AppStore {
         case .localModels:
             selection = .models
             if localModelStorageLedger.entries.isEmpty {
-                Task { await refreshLocalModelCatalog() }
+                Task { await refreshLocalModelStorageLedger() }
             }
         case .largeApplications:
             applicationSortOrder = .size

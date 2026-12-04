@@ -243,11 +243,18 @@ struct CNPrismActionButton: View {
             }
         }
         .buttonStyle(.plain)
+        .contentShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(disabled)
         .opacity(disabled ? 0.48 : 1.0)
         .scaleEffect(isHovered && !disabled ? 1.012 : 1.0)
         .animation(.easeOut(duration: 0.16), value: isHovered)
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            isHovered = disabled ? false : hovering
+        }
+        .onChange(of: disabled) { _, isDisabled in
+            if isDisabled { isHovered = false }
+        }
     }
 
     private var labelText: Text {
@@ -259,6 +266,7 @@ struct CNPrismActionButton: View {
             labelText
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
             CNAkoyaPearlOrb(diameter: 26, symbol: badgeSymbol, symbolSize: 11, isEnergized: !disabled)
         }
         .padding(.leading, 20)
@@ -311,6 +319,7 @@ struct CNPrismActionButton: View {
             labelText
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Color(red: 0.094, green: 0.098, blue: 0.118))
+                .lineLimit(1)
             CNAkoyaPearlOrb(diameter: 27, symbol: badgeSymbol, symbolSize: 11, isEnergized: !disabled)
         }
         .padding(.leading, 20)
@@ -415,99 +424,105 @@ struct CNSpectrumAllocationBar: View {
         let m = metrics
 
         GeometryReader { proxy in
-            let w = max(20, proxy.size.width)
-            let trackHeight: CGFloat = isDark ? 8 : 11
-            let fillInset: CGFloat = isDark ? 0 : 1.5
-            let fillHeight: CGFloat = trackHeight - fillInset * 2
-            let coreWidth = max(0, (w - fillInset * 2) * m.coreRatio)
-            let candWidth = max(0, (w - fillInset * 2) * m.candidateRatio)
-            let orbX = min(w - 10, max(10, fillInset + (w - fillInset * 2) * m.orbRatio))
+            let w = proxy.size.width
+            if w >= 12 {
+                let trackHeight: CGFloat = isDark ? 8 : 11
+                let fillInset: CGFloat = isDark ? 0 : 1.5
+                let fillHeight: CGFloat = trackHeight - fillInset * 2
+                let coreWidth = max(0, (w - fillInset * 2) * m.coreRatio)
+                let candWidth = max(0, (w - fillInset * 2) * m.candidateRatio)
+                let orbX = min(w - 10, max(10, fillInset + (w - fillInset * 2) * m.orbRatio))
 
-            ZStack(alignment: .leading) {
-                // Track / Carved Porcelain Groove
-                if isDark {
-                    Capsule()
-                        .fill(
-                            Color(red: 0.082, green: 0.094, blue: 0.133)
-                                .shadow(.inner(color: .black.opacity(0.8), radius: 2, x: 0, y: 1))
-                        )
-                        .frame(height: trackHeight)
-                } else {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.863, green: 0.843, blue: 0.808),
-                                    Color(red: 0.925, green: 0.910, blue: 0.882)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
+                ZStack(alignment: .leading) {
+                    // Track / Carved Porcelain Groove
+                    if isDark {
+                        Capsule()
+                            .fill(
+                                Color(red: 0.082, green: 0.094, blue: 0.133)
+                                    .shadow(.inner(color: .black.opacity(0.8), radius: 2, x: 0, y: 1))
                             )
-                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.22), radius: 3, x: 0, y: 1.8))
-                        )
-                        .overlay(alignment: .bottom) {
-                            Capsule()
-                                .strokeBorder(Color.white.opacity(0.92), lineWidth: 0.7)
-                        }
-                        .frame(height: trackHeight)
-                }
-
-                // Fill Segments
-                HStack(spacing: 0) {
-                    if coreWidth > 1 {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 99,
-                            bottomLeadingRadius: 99,
-                            bottomTrailingRadius: candWidth <= 1 ? 99 : 0,
-                            topTrailingRadius: candWidth <= 1 ? 99 : 0
-                        )
-                        .fill(coreFillGradient(isDark: isDark, hasCandidate: candWidth > 1))
-                        .overlay(alignment: .top) {
-                            if !isDark {
+                            .frame(height: trackHeight)
+                    } else {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.863, green: 0.843, blue: 0.808),
+                                        Color(red: 0.925, green: 0.910, blue: 0.882)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.22), radius: 3, x: 0, y: 1.8))
+                            )
+                            .overlay(alignment: .bottom) {
                                 Capsule()
-                                    .fill(Color.white.opacity(0.48))
-                                    .frame(height: fillHeight * 0.42)
+                                    .strokeBorder(Color.white.opacity(0.92), lineWidth: 0.7)
                             }
-                        }
-                        .frame(width: coreWidth, height: fillHeight)
+                            .frame(height: trackHeight)
                     }
 
-                    if candWidth > 1 {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: coreWidth <= 1 ? 99 : 0,
-                            bottomLeadingRadius: coreWidth <= 1 ? 99 : 0,
-                            bottomTrailingRadius: 99,
-                            topTrailingRadius: 99
-                        )
-                        .fill(reclaimSpectrumGradient(isDark: isDark))
-                        .overlay(alignment: .top) {
-                            if !isDark {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.58))
-                                    .frame(height: fillHeight * 0.45)
-                            }
+                    // Fill Segments
+                    HStack(spacing: 0) {
+                        if coreWidth > 1 {
+                            let coreShape = UnevenRoundedRectangle(
+                                topLeadingRadius: 99,
+                                bottomLeadingRadius: 99,
+                                bottomTrailingRadius: candWidth <= 1 ? 99 : 0,
+                                topTrailingRadius: candWidth <= 1 ? 99 : 0
+                            )
+                            coreShape
+                                .fill(coreFillGradient(isDark: isDark, hasCandidate: candWidth > 1))
+                                .overlay(alignment: .top) {
+                                    if !isDark {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.46))
+                                            .frame(height: fillHeight * 0.42)
+                                    }
+                                }
+                                .clipShape(coreShape)
+                                .frame(width: coreWidth, height: fillHeight)
                         }
-                        .shadow(
-                            color: isDark
-                                ? CNTheme.haloViolet.opacity(0.45)
-                                : Color(red: 0.85, green: 0.66, blue: 0.80).opacity(0.38),
-                            radius: 7
+
+                        if candWidth > 1 {
+                            let candShape = UnevenRoundedRectangle(
+                                topLeadingRadius: coreWidth <= 1 ? 99 : 0,
+                                bottomLeadingRadius: coreWidth <= 1 ? 99 : 0,
+                                bottomTrailingRadius: 99,
+                                topTrailingRadius: 99
+                            )
+                            candShape
+                                .fill(reclaimSpectrumGradient(isDark: isDark))
+                                .overlay(alignment: .top) {
+                                    if !isDark {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.56))
+                                            .frame(height: fillHeight * 0.45)
+                                    }
+                                }
+                                .clipShape(candShape)
+                                .shadow(
+                                    color: isDark
+                                        ? CNTheme.haloViolet.opacity(0.45)
+                                        : Color(red: 0.85, green: 0.66, blue: 0.80).opacity(0.38),
+                                    radius: 7
+                                )
+                                .frame(width: candWidth, height: fillHeight)
+                        }
+                    }
+                    .padding(.horizontal, fillInset)
+
+                    // 3D Akoya Pearl Boundary Orb
+                    if showBoundaryOrb && (coreWidth + candWidth) > 4 {
+                        CNAkoyaPearlOrb(
+                            diameter: isDark ? 18 : 20,
+                            isEnergized: candWidth > 1 || m.coreRatio > 0.05
                         )
-                        .frame(width: candWidth, height: fillHeight)
+                        .position(x: orbX, y: proxy.size.height / 2)
                     }
                 }
-                .padding(.horizontal, fillInset)
-
-                // 3D Akoya Pearl Boundary Orb
-                if showBoundaryOrb && (coreWidth + candWidth) > 4 {
-                    CNAkoyaPearlOrb(
-                        diameter: isDark ? 18 : 20,
-                        isEnergized: candWidth > 1 || m.coreRatio > 0.05
-                    )
-                    .position(x: orbX, y: proxy.size.height / 2)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: 22)
         .accessibilityHidden(true)

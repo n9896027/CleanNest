@@ -70,12 +70,9 @@ public struct HiddenSpaceTrapMutator: Sendable {
         "/output/playwright"
     ]
 
-    private static let protectedAppSupportNames: Set<String> = [
-        "apple", "addressbook", "callhistorydb", "callhistorytransactions",
-        "clouddocs", "mobilesync", "knowledge", "differentialprivacy",
-        "fileprovider", "facetime", "crashreporter", "icdd", "syncservices",
-        "caches", "logs", "cef", "webkit", "cleannest", "com.zone.cleannest"
-    ]
+    private static let protectedAppSupportNames: Set<String> = HiddenSpaceTrapScanner.skippedAppSupportFolderNames.union([
+        "steam"
+    ])
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -101,13 +98,21 @@ public struct HiddenSpaceTrapMutator: Sendable {
         guard let darwinRoot = customDarwinUserRoot ?? HiddenSpaceTrapScanner.currentDarwinUserRootDirectory() else {
             throw HiddenSpaceTrapMutationError.outsideVerifiedBoundary("未定位到当前用户的系统临时目录，已中止清理。")
         }
-        let xRoot = darwinRoot.appendingPathComponent("X", isDirectory: true)
-            .resolvingSymlinksInPath()
-            .standardizedFileURL
+        let uid = getuid()
+        let rawXURL = darwinRoot.appendingPathComponent("X", isDirectory: true)
+        guard let darwinStat = Self.lstatInfo(at: darwinRoot.path),
+              (darwinStat.st_mode & S_IFMT) == S_IFDIR,
+              darwinStat.st_uid == uid,
+              let xStat = Self.lstatInfo(at: rawXURL.path),
+              (xStat.st_mode & S_IFMT) == S_IFDIR,
+              xStat.st_uid == uid,
+              xStat.st_dev == darwinStat.st_dev else {
+            throw HiddenSpaceTrapMutationError.outsideVerifiedBoundary("系统临时签名目录校验未通过，已安全中止。")
+        }
+        let xRoot = rawXURL.resolvingSymlinksInPath().standardizedFileURL
 
         let openPaths = try await verifiedOpenPaths()
         let freeBefore = Self.currentFreeBytes(at: xRoot.path)
-        let uid = getuid()
 
         var movedCount = 0
         var skippedCount = 0
@@ -223,7 +228,13 @@ public struct HiddenSpaceTrapMutator: Sendable {
                 continue
             }
 
-            let mod = Self.modificationDate(from: cStat)
+            let mod = Self.latestSubtreeModificationDate(
+                at: cacheURL.path,
+                fallbackStat: cStat,
+                expectedDevice: cStat.st_dev,
+                maximumEntries: 30_000,
+                now: now
+            )
             if now.timeIntervalSince(mod) < minimumIdleSeconds
                 || Self.hasOpenFiles(under: cacheURL, openPaths: openPaths) {
                 skippedCount += 1
@@ -272,6 +283,7 @@ public struct HiddenSpaceTrapMutator: Sendable {
         let lowered = folderName.lowercased()
 
         guard targetURL.deletingLastPathComponent().standardizedFileURL.path == appSupportURL.path,
+              Self.hasNoSymlinksBetween(ancestor: homeDirectory, descendant: targetURL),
               !lowered.hasPrefix("com.apple."),
               !lowered.hasPrefix("group.com.apple."),
               !Self.protectedAppSupportNames.contains(lowered) else {
@@ -344,6 +356,12 @@ public struct HiddenSpaceTrapMutator: Sendable {
                     "Hugging Face 模型仅允许按顶层 models-- 仓库目录整包移入废纸篓。"
                 )
             }
+        } else {
+            guard Self.isLeafModelRepositoryDirectory(targetURL) else {
+                throw HiddenSpaceTrapMutationError.outsideVerifiedBoundary(
+                    "目标目录仅包含多款模型子文件夹而非单一模型仓库，已拒绝整包移入废纸篓。"
+                )
+            }
         }
 
         guard let statInfo = Self.lstatInfo(at: targetURL.path),
@@ -391,11 +409,66 @@ public struct HiddenSpaceTrapMutator: Sendable {
         }
         var paths = Set<String>()
         for rec in probe.records {
-            let u = URL(fileURLWithPath: rec.path)
+            let raw = rec.path
+            if raw.hasPrefix("/System/Library/") || raw.hasPrefix("/usr/lib/") || raw.hasPrefix("/usr/share/") {
+                continue
+            }
+            let u = URL(fileURLWithPath: raw)
             paths.insert(u.standardizedFileURL.path)
-            paths.insert(u.resolvingSymlinksInPath().standardizedFileURL.path)
+            if raw.hasPrefix("/var/") || raw.hasPrefix("/tmp/") || raw.contains("/Library/") || raw.hasPrefix(homeDirectory.path) {
+                paths.insert(u.resolvingSymlinksInPath().standardizedFileURL.path)
+            }
         }
         return paths
+    }
+
+    private static func isLeafModelRepositoryDirectory(_ dirURL: URL) -> Bool {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: dirURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let markerNames: Set<String> = ["config.json", "model.safetensors.index.json", "tokenizer.json", "tokenizer_config.json", "snapshots"]
+        for entry in entries {
+            let name = entry.lastPathComponent.lowercased()
+            let ext = entry.pathExtension.lowercased()
+            if markerNames.contains(name) || ext == "safetensors" || ext == "gguf" || ext == "mlx" || ext == "npz" {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func latestSubtreeModificationDate(
+        at path: String,
+        fallbackStat: stat,
+        expectedDevice: dev_t,
+        maximumEntries: Int,
+        now: Date
+    ) -> Date {
+        var latest = modificationDate(from: fallbackStat)
+        guard let cStr = strdup(path) else { return now }
+        defer { free(cStr) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [cStr, nil]
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
+            return now
+        }
+        defer { fts_close(fts) }
+        var visited = 0
+        while let ent = fts_read(fts) {
+            visited += 1
+            if visited > maximumEntries {
+                // Fail-closed: if a build cache has >30k entries and cannot be boundedly verified, treat as recently active
+                return now
+            }
+            let info = Int32(ent.pointee.fts_info)
+            guard info == FTS_F || info == FTS_D, let sp = ent.pointee.fts_statp, sp.pointee.st_dev == expectedDevice else {
+                continue
+            }
+            let mod = modificationDate(from: sp.pointee)
+            if mod > latest { latest = mod }
+        }
+        return latest
     }
 
     private func recycle(_ url: URL) throws {

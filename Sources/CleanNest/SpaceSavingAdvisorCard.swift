@@ -77,6 +77,7 @@ struct SpaceSavingAdvisorCard: View {
                     Task { await store.confirmSpaceAdvisorAction(confirmation) }
                 }
             )
+            .cnModalAppearance(store.appearancePreference)
         }
     }
 
@@ -195,28 +196,55 @@ struct SpaceSavingAdvisorCard: View {
     }
 
     private var initialEmptyGuide: some View {
-        HStack(alignment: .center, spacing: 16) {
-            CNAkoyaPearlOrb(
-                diameter: 42,
-                symbol: "internaldrive.trianglebadge.exclamationmark",
-                symbolSize: 18,
-                isEnergized: true
-            )
-            VStack(alignment: .leading, spacing: 5) {
-                Text("以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？")
-                    .font(.system(size: 14.5, weight: .semibold))
-                Text("点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 16) {
+                CNAkoyaPearlOrb(
+                    diameter: 42,
+                    symbol: "internaldrive.trianglebadge.exclamationmark",
+                    symbolSize: 18,
+                    isEnergized: true
+                )
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？")
+                        .font(.system(size: 14.5, weight: .semibold))
+                    Text("点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                CNPrismActionButton(
+                    title: "开始全盘省空间诊断",
+                    badgeSymbol: "sparkles",
+                    disabled: store.isWorking || store.spaceAdvisorIsExecutingAction
+                ) {
+                    Task { await store.runSpaceSavingAdvisorScan() }
+                }
             }
-            Spacer(minLength: 8)
-            CNPrismActionButton(
-                title: "开始全盘省空间诊断",
-                badgeSymbol: "sparkles",
-                disabled: store.isWorking || store.spaceAdvisorIsExecutingAction
-            ) {
-                Task { await store.runSpaceSavingAdvisorScan() }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    CNAkoyaPearlOrb(
+                        diameter: 38,
+                        symbol: "internaldrive.trianglebadge.exclamationmark",
+                        symbolSize: 16,
+                        isEnergized: true
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                CNPrismActionButton(
+                    title: "开始全盘省空间诊断",
+                    badgeSymbol: "sparkles",
+                    disabled: store.isWorking || store.spaceAdvisorIsExecutingAction
+                ) {
+                    Task { await store.runSpaceSavingAdvisorScan() }
+                }
             }
         }
         .cnHeroPanel()

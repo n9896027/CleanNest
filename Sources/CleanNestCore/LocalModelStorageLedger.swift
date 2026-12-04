@@ -1184,7 +1184,7 @@ public struct LocalModelStorageInspector: Sendable {
                 displayLocation: redact(descriptor.canonicalPath, home: home),
                 locationPath: descriptor.canonicalPath,
                 logicalBytes: effectiveBytes,
-                exclusiveBytes: physicalBytes > 0 ? physicalBytes : effectiveBytes,
+                exclusiveBytes: physicalBytes,
                 quantization: descriptor.quantization,
                 modifiedAt: latestModified,
                 lockReasons: locks,
@@ -1203,19 +1203,41 @@ public struct LocalModelStorageInspector: Sendable {
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             )) ?? []
+            var candidateDirs: [(url: URL, displayName: String)] = []
             for child in children {
-                let canonical = child.standardizedFileURL.resolvingSymlinksInPath().path
-                guard !capturedCanonicalPaths.contains(canonical),
-                      !capturedCanonicalPaths.contains(where: { $0.hasPrefix(canonical + "/") || canonical.hasPrefix($0 + "/") }),
-                      let childStat = Self.lstatInfo(at: child.path),
+                guard let childStat = Self.lstatInfo(at: child.path),
                       (childStat.st_mode & S_IFMT) == S_IFDIR,
                       childStat.st_dev == homeDevice else { continue }
+                let directItems = (try? FileManager.default.contentsOfDirectory(
+                    at: child,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                let hasDirectWeights = directItems.contains { item in
+                    let ext = item.pathExtension.lowercased()
+                    return ext == "safetensors" || ext == "gguf"
+                }
+                if hasDirectWeights {
+                    candidateDirs.append((child, child.lastPathComponent))
+                } else {
+                    for sub in directItems {
+                        guard let subStat = Self.lstatInfo(at: sub.path),
+                              (subStat.st_mode & S_IFMT) == S_IFDIR,
+                              subStat.st_dev == homeDevice else { continue }
+                        candidateDirs.append((sub, "\(child.lastPathComponent)/\(sub.lastPathComponent)"))
+                    }
+                }
+            }
+            for (child, modelDisplayName) in candidateDirs {
+                let canonical = child.standardizedFileURL.resolvingSymlinksInPath().path
+                guard !capturedCanonicalPaths.contains(canonical),
+                      !capturedCanonicalPaths.contains(where: { $0.hasPrefix(canonical + "/") || canonical.hasPrefix($0 + "/") }) else { continue }
                 var complete = true
                 let files = collectRegularFiles(
                     under: child,
                     home: home,
                     expectedDevice: homeDevice,
-                    maximumDepth: 3,
+                    maximumDepth: 2,
                     visitedEntries: &visitedEntries,
                     isComplete: &complete,
                     issues: &issues
@@ -1240,13 +1262,12 @@ public struct LocalModelStorageInspector: Sendable {
                 guard physicalBytes >= 100_000_000 else { continue }
                 for (k, v) in dirInodes { globalPhysicalFiles[k] = v }
                 capturedCanonicalPaths.insert(canonical)
-                let name = child.lastPathComponent
                 let locks = lockReasons(
                     source: .mlxDirectory,
-                    displayName: name,
+                    displayName: modelDisplayName,
                     ollamaTag: nil,
                     candidatePaths: [child.path, canonical],
-                    aliases: [name, canonical],
+                    aliases: [modelDisplayName, child.lastPathComponent, canonical],
                     runtimeSnapshot: runtimeSnapshot,
                     configuredModelPath: configuredModelPath,
                     configuredServiceModelID: configuredServiceModelID,
@@ -1257,7 +1278,7 @@ public struct LocalModelStorageInspector: Sendable {
                     id: "mlx:\(canonical)",
                     source: .mlxDirectory,
                     format: hasGGUF ? .gguf : .safetensors,
-                    displayName: name,
+                    displayName: modelDisplayName,
                     displayLocation: redact(canonical, home: home),
                     locationPath: canonical,
                     logicalBytes: physicalBytes,

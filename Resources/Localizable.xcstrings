@@ -3126,7 +3126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d ports"
+            "value": "%d Ports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 端口"
           }
         },
         "zh-Hant": {
@@ -3603,6 +3609,28 @@
         }
       }
     },
+    "1:1 预览桌面轻卡片实机外观；数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1:1 live preview of Desktop HUD Cards; powered by CleanNestWidgetSnapshot (< 4 KB strictly redacted, zero paths or credentials)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1:1 预览桌面轻卡片实机外观；数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1:1 預覽桌面輕卡片實機外觀；資料直接來自 CleanNestWidgetSnapshot（< 4 KB 嚴格脫敏，不含路徑與憑據）"
+          }
+        }
+      }
+    },
     "2 个未引用修订，预计 1.26 GB。": {
       "localizations": {
         "en": {
@@ -3964,6 +3992,28 @@
         }
       }
     },
+    "7 维扫描": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7-Dim Scan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 维扫描"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 維掃描"
+          }
+        }
+      }
+    },
     "734 MB · 128 个文件；purge 没有 dry-run。": {
       "localizations": {
         "en": {
@@ -4094,6 +4144,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI 關掉後忘退出的背景程式"
+          }
+        }
+      }
+    },
+    "AI 内存与模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Memory & Models"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 内存与模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 記憶體與模型"
           }
         }
       }
@@ -4528,6 +4600,28 @@
         }
       }
     },
+    "APFS 可用 · 可减负候选 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS Available · Reclaimable %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 可用 · 可减负候选 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 可用 · 可減負候選 %@"
+          }
+        }
+      }
+    },
     "APFS 可用空间 · 待复核清理候选 %@": {
       "localizations": {
         "en": {
@@ -4588,6 +4682,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "APFS 可用空間實測沒有可確認變化。"
+          }
+        }
+      }
+    },
+    "APFS 实时可用空间 · 点击可运行 7 维省空间诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Real-time APFS free space · Click to run 7-dimension Space Advisor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 实时可用空间 · 点击可运行 7 维省空间诊断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 即時可用空間 · 點擊可執行 7 維省空間診斷"
           }
         }
       }
@@ -21892,6 +22008,28 @@
         }
       }
     },
+    "可用空间与减负": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage & Space Relief"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用空间与减负"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用空間與減負"
+          }
+        }
+      }
+    },
     "可用空间偏低": {
       "localizations": {
         "en": {
@@ -31608,6 +31746,28 @@
         }
       }
     },
+    "已索引 %d 个本机对象": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexed %d local items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已索引 %d 个本机对象"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已索引 %d 個本機對象"
+          }
+        }
+      }
+    },
     "已索引功能页与 %d 个已载入对象（应用、模型、Agent、系统数据）": {
       "localizations": {
         "en": {
@@ -35664,6 +35824,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "待設定"
+          }
+        }
+      }
+    },
+    "待重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待重試"
           }
         }
       }
@@ -43324,6 +43506,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近黑盒子：暫無異常抓拍"
+          }
+        }
+      }
+    },
+    "最近黑匣子：运行平稳，无异常抓拍": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight Recorder: Running smoothly, no anomalies captured"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近黑匣子：运行平稳，无异常抓拍"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近黑匣子：運行平穩，無異常抓拍"
           }
         }
       }
@@ -57807,6 +58011,28 @@
         }
       }
     },
+    "省空间诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space Advisor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省空间诊断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省空間診斷"
+          }
+        }
+      }
+    },
     "省空间诊断已就绪：低风险可即刻释放 %@，另发现 %@ 按需精简大资产": {
       "extractionState": "manual",
       "localizations": {
@@ -66079,6 +66305,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行關係"
+          }
+        }
+      }
+    },
+    "运行守卫": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Guard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行守卫"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運行守衛"
           }
         }
       }

@@ -232,11 +232,11 @@ struct FeatureSearchView: View {
                     .layoutPriority(1)
                 Spacer(minLength: 8)
                 if entityIndex.loadedEntityCount > 0 {
-                    Text(CNL10n.format("已索引功能页与 %d 个已载入对象（应用、模型、Agent、系统数据）", entityIndex.loadedEntityCount))
+                    Text(CNL10n.format("已索引 %d 个本机对象", entityIndex.loadedEntityCount))
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 16)

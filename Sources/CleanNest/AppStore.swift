@@ -356,6 +356,12 @@ final class AppStore: ObservableObject {
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
+    var openMainWindowHandler: (() -> Void)?
+
+    var effectiveReclaimableCandidateBytes: Int64 {
+        let advisorBytes = spaceAdvisorReport?.totalActionableBytes ?? 0
+        return max(cleanupPotentialBytes, advisorBytes)
+    }
     @Published var appUpdateState: AppUpdateState = .idle
     @Published var appUpdateDownloadState: AppUpdateDownloadState = .idle
     @Published var automaticallyChecksForUpdates = true

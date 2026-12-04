@@ -309,6 +309,7 @@ extension AppStore {
             incidentSnapshots = []
             incidentFlightRecorderDiagnostic = CNL10n.string("异常黑匣子快照已清空；后续再次满足触发条件时会重新抓拍。")
             phase = .success(CNL10n.string("已清空异常黑匣子快照"))
+            scheduleWidgetSnapshotSync()
         } catch {
             incidentFlightRecorderDiagnostic = CNL10n.format(
                 "无法清空异常黑匣子快照：%@",
@@ -327,20 +328,34 @@ extension AppStore {
         guard !demoMode else { return }
 
         let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
-        let agentPIDs = Set(agentProcessTopology.nodes.map(\.pid))
         let activeModelNames = activeLocalModelDisplayNames()
-        let orphanCount = effectiveOrphanMCPCount
         let retainedListeningPortCount = effectiveListeningPortCount
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
                 || menuBarConfiguration.isEnabled
         ) && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
+        let shouldProbeOrphansInTick = (
+            (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || menuBarConfiguration.isEnabled
+        ) && runtimeGuardSummary.isOrphanSampleStale(maxAge: 60)
+        var latestTopologyNodes = agentProcessTopology.nodes
+        if shouldProbeOrphansInTick {
+            let freshTopology = await agentProcessTopologyScanner.scan()
+            guard !Task.isCancelled else { return }
+            runtimeGuardSummary.record(processTopology: freshTopology)
+            latestTopologyNodes = freshTopology.nodes
+            if selection == .runtimeProcesses {
+                agentProcessTopology = freshTopology
+            }
+        }
+        let orphanCount = effectiveOrphanMCPCount
+        let agentPIDs = Set(latestTopologyNodes.map(\.pid))
         let needsFullSandboxUpdate = desktopWidgetsEnabled
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil
         let portScanner = localPortRadarScanner
         let freeDiskBytes = diskFreeBytes > 0 ? diskFreeBytes : (systemSnapshot.diskFreeBytes ?? 0)
-        let reclaimableBytes = cleanupPotentialBytes
+        let reclaimableBytes = effectiveReclaimableCandidateBytes
         let inspector = processMemoryInspector
         let recorder = incidentFlightRecorder
         let widgetStore = widgetSnapshotStore
@@ -742,7 +757,7 @@ extension AppStore {
                 sandbox: sandbox,
                 activeLocalModelNames: self.activeLocalModelDisplayNames(),
                 apfsAvailableBytes: self.diskFreeBytes,
-                reclaimableCandidateBytes: self.cleanupPotentialBytes,
+                reclaimableCandidateBytes: self.effectiveReclaimableCandidateBytes,
                 orphanMCPCount: self.effectiveOrphanMCPCount,
                 listeningPortCount: self.effectiveListeningPortCount,
                 latestIncident: self.incidentSnapshots.last
@@ -804,10 +819,33 @@ extension AppStore {
 
     func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
         if let latestWidgetSnapshot {
-            return latestWidgetSnapshot.applyingRetainedRuntimeSummary(
-                cache: runtimeGuardSummary,
-                activePortRadar: localPortRadar,
-                activeProcessTopology: agentProcessTopology
+            let liveSandbox = unifiedMemorySandbox.map(WidgetMemorySandboxSummary.init(sandbox:))
+                ?? latestWidgetSnapshot.memorySandbox
+            let liveHeadroom = unifiedMemorySandbox?.safeModelHeadroomBytes
+                ?? latestWidgetSnapshot.safeModelHeadroomBytes
+            let livePressure = unifiedMemorySandbox?.pressureLevel
+                ?? latestWidgetSnapshot.pressureLevel
+            let liveModels = activeLocalModelDisplayNames()
+            let liveIncident = hasLoadedIncidentSnapshots
+                ? incidentSnapshots.last?.triggerSummary
+                : latestWidgetSnapshot.latestIncidentSummary
+            let liveIncidentAt = hasLoadedIncidentSnapshots
+                ? incidentSnapshots.last?.capturedAt
+                : latestWidgetSnapshot.latestIncidentAt
+
+            return CleanNestWidgetSnapshot(
+                schemaVersion: latestWidgetSnapshot.schemaVersion,
+                generatedAt: latestWidgetSnapshot.generatedAt,
+                memorySandbox: liveSandbox,
+                activeLocalModelNames: liveModels.isEmpty ? latestWidgetSnapshot.activeLocalModelNames : liveModels,
+                safeModelHeadroomBytes: liveHeadroom,
+                apfsAvailableBytes: diskFreeBytes > 0 ? diskFreeBytes : latestWidgetSnapshot.apfsAvailableBytes,
+                reclaimableCandidateBytes: max(effectiveReclaimableCandidateBytes, latestWidgetSnapshot.reclaimableCandidateBytes),
+                orphanMCPCount: effectiveOrphanMCPCount,
+                listeningPortCount: effectiveListeningPortCount,
+                latestIncidentSummary: liveIncident,
+                latestIncidentAt: liveIncidentAt,
+                pressureLevel: livePressure
             )
         }
         let sandbox = unifiedMemorySandbox ?? UnifiedMemorySandboxCalculator.calculate(
@@ -821,7 +859,7 @@ extension AppStore {
             sandbox: sandbox,
             activeLocalModelNames: activeLocalModelDisplayNames(),
             apfsAvailableBytes: diskFreeBytes,
-            reclaimableCandidateBytes: cleanupPotentialBytes,
+            reclaimableCandidateBytes: effectiveReclaimableCandidateBytes,
             orphanMCPCount: effectiveOrphanMCPCount,
             listeningPortCount: effectiveListeningPortCount,
             latestIncident: incidentSnapshots.last
@@ -844,29 +882,24 @@ extension AppStore {
         }
 
         let portScanner = localPortRadarScanner
-        let shouldProbeOrphans = runtimeGuardSummary.isOrphanSampleStale(maxAge: 60)
         let topologyScanner = agentProcessTopologyScanner
 
         async let portSummaryTask = portScanner.scanListeningSummaryAsync(currentUserOnly: true)
-        async let orphanTopologyTask: AgentProcessTopologySnapshot? = shouldProbeOrphans
-            ? topologyScanner.scan()
-            : nil
+        async let orphanTopologyTask: AgentProcessTopologySnapshot = topologyScanner.scan()
 
-        await refreshUnifiedMemorySandbox(force: true)
-        await loadIncidentSnapshotsIfNeeded()
-        refreshDiskCapacity()
-
+        await refreshLocalModelRuntimes(force: true)
         let portSummary = await portSummaryTask
         let refreshedTopology = await orphanTopologyTask
         guard widgetSnapshotRefreshID == requestID, !Task.isCancelled else { return }
 
         runtimeGuardSummary.record(portSummary: portSummary)
-        if let refreshedTopology {
-            runtimeGuardSummary.record(processTopology: refreshedTopology)
-            if selection == .runtimeProcesses {
-                agentProcessTopology = refreshedTopology
-            }
-        }
+        runtimeGuardSummary.record(processTopology: refreshedTopology)
+        agentProcessTopology = refreshedTopology
+
+        await refreshUnifiedMemorySandbox(force: true)
+        await loadIncidentSnapshotsIfNeeded()
+        refreshDiskCapacity()
+        guard widgetSnapshotRefreshID == requestID, !Task.isCancelled else { return }
 
         // Supersede any pending debounced write triggered by refreshUnifiedMemorySandbox.
         widgetSnapshotSyncTask?.cancel()
@@ -883,7 +916,7 @@ extension AppStore {
             sandbox: sandbox,
             activeLocalModelNames: activeLocalModelDisplayNames(),
             apfsAvailableBytes: diskFreeBytes,
-            reclaimableCandidateBytes: cleanupPotentialBytes,
+            reclaimableCandidateBytes: effectiveReclaimableCandidateBytes,
             orphanMCPCount: effectiveOrphanMCPCount,
             listeningPortCount: effectiveListeningPortCount,
             latestIncident: incidentSnapshots.last

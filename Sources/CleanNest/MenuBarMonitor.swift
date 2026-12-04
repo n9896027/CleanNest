@@ -563,6 +563,14 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
         popover.contentSize = NSSize(width: 400, height: 560)
+        popover.appearance = store.appearancePreference.nsAppearance
+
+        store.$appearancePreference
+            .receive(on: RunLoop.main)
+            .sink { [weak self] pref in
+                self?.popover.appearance = pref.nsAppearance
+            }
+            .store(in: &cancellables)
 
         store.$menuBarConfiguration
             .receive(on: RunLoop.main)
@@ -652,7 +660,9 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
             idleHiddenMetrics = []
         }
 
-        let budget = automaticWidthBudget(groupingMode: configuration.groupingMode)
+        let rawBudget = automaticWidthBudget(groupingMode: configuration.groupingMode)
+        let guardAlertReserve: CGFloat = (store?.effectiveOrphanMCPCount ?? 0) + (store?.effectiveLANExposedPortCount ?? 0) > 0 ? 44 : 0
+        let budget = max(60, rawBudget - guardAlertReserve)
         let widthSelection: MenuBarWidthSelection
         if let sample {
             let candidates = activeCandidatesOrder.map { metric in
@@ -1599,16 +1609,16 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         if popover.isShown {
             if activePopoverAnchorButton === sender {
                 popover.positioningRect = anchorRect
+                popover.contentViewController?.view.window?.makeKey()
+                return
             } else {
-                activePopoverAnchorButton = sender
-                popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
+                popover.performClose(nil)
             }
-            popover.contentViewController?.view.window?.makeKey()
-            return
         }
 
         activePopoverAnchorButton = sender
         store.setMenuBarPopoverVisible(true)
+        popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
             rootView: MenuBarMonitorPopover(
                 viewModel: popoverViewModel,
@@ -1617,6 +1627,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 }
             )
             .environmentObject(store)
+            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()

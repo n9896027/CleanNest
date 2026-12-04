@@ -9,10 +9,11 @@ enum CleanNestLaunchContext {
 @main
 struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var store = AppStore()
 
     var body: some Scene {
-        WindowGroup("CleanNest") {
+        Window("CleanNest", id: "main") {
             RootView()
                 .environmentObject(store)
                 .frame(
@@ -26,6 +27,9 @@ struct CleanNestApp: App {
                 .tint(CNTheme.accentStrong)
                 .preferredColorScheme(store.appearancePreference.preferredColorScheme)
                 .onAppear {
+                    store.openMainWindowHandler = { [openWindow] in
+                        openWindow(id: "main")
+                    }
                     appDelegate.connect(store: store)
                     appDelegate.onWillTerminate = { store.shutdownForTermination() }
                     appDelegate.onDidResignActive = { store.applicationDidResignActive() }
@@ -41,7 +45,9 @@ struct CleanNestApp: App {
                     if CleanNestLaunchContext.menuBarOnly {
                         NSApp.setActivationPolicy(.accessory)
                         DispatchQueue.main.async {
-                            NSApp.windows.filter { !($0 is NSPanel) }.forEach { $0.orderOut(nil) }
+                            NSApp.windows
+                                .filter { $0.canBecomeMain && !($0 is NSPanel) }
+                                .forEach { $0.orderOut(nil) }
                         }
                     } else {
                         NSApp.setActivationPolicy(.regular)
@@ -143,20 +149,26 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         guard !CleanNestLaunchContext.menuBarOnly else {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async {
-                NSApp.windows.filter { !($0 is NSPanel) }.forEach { $0.orderOut(nil) }
+                NSApp.windows
+                    .filter { $0.canBecomeMain && !($0 is NSPanel) }
+                    .forEach { $0.orderOut(nil) }
             }
             return
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
-            NSApp.windows.first?.makeKeyAndOrderFront(nil)
+            NSApp.windows
+                .first(where: { $0.canBecomeMain && !($0 is NSPanel) })?
+                .makeKeyAndOrderFront(nil)
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         sender.setActivationPolicy(.regular)
-        sender.windows.first?.makeKeyAndOrderFront(nil)
+        if let mainWin = sender.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+            mainWin.makeKeyAndOrderFront(nil)
+        }
         sender.activate(ignoringOtherApps: true)
         return true
     }

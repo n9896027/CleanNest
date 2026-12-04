@@ -65,16 +65,16 @@ struct RootView: View {
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingUpdateChecker) {
             UpdateCheckView()
                 .environmentObject(store)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .task(id: activeSelection) {
             await store.activatePage(activeSelection)

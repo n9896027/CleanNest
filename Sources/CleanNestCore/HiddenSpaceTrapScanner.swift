@@ -607,7 +607,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
 
     // MARK: - 3. Uninstalled App / Game Leftover Data in ~/Library/Application Support
 
-    private static let skippedAppSupportFolderNames: Set<String> = [
+    public static let skippedAppSupportFolderNames: Set<String> = [
         "apple", "addressbook", "callhistorydb", "callhistorytransactions",
         "clouddocs", "mobilesync", "knowledge", "differentialprivacy",
         "fileprovider", "facetime", "crashreporter", "icdd", "syncservices",
@@ -769,7 +769,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
                     String(cString: $0)
                 }
             }
-            if name == "." || name == ".." || name == ".DS_Store" { continue }
+            if name == "." || name == ".." || name == ".DS_Store" || name == ".localized" { continue }
             topItemCount += 1
         }
         closedir(dirPtr)
@@ -788,8 +788,11 @@ public struct HiddenSpaceTrapScanner: Sendable {
             expectedDevice: statInfo.st_dev,
             maximumEntries: 120_000
         )
+        let effectiveMeasuredBytes = metrics.isComplete
+            ? metrics.allocatedBytes
+            : max(metrics.allocatedBytes, configuration.recentCleanNestMovedBytes)
         return TrashPendingSpaceEvidence(
-            measuredTrashBytes: metrics.allocatedBytes,
+            measuredTrashBytes: effectiveMeasuredBytes,
             measuredItemCount: topItemCount,
             recentCleanNestMovedBytes: configuration.recentCleanNestMovedBytes,
             trashIsTCCRestricted: false
@@ -990,6 +993,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
     private struct DirectoryMetrics {
         let allocatedBytes: Int64
         let latestModifiedAt: Date?
+        let isComplete: Bool
     }
 
     private static func measureDirectoryAllocatedBytes(
@@ -998,13 +1002,13 @@ public struct HiddenSpaceTrapScanner: Sendable {
         maximumEntries: Int
     ) -> DirectoryMetrics {
         guard let cStr = strdup(path) else {
-            return DirectoryMetrics(allocatedBytes: 0, latestModifiedAt: nil)
+            return DirectoryMetrics(allocatedBytes: 0, latestModifiedAt: nil, isComplete: false)
         }
         defer { free(cStr) }
 
         var argv: [UnsafeMutablePointer<CChar>?] = [cStr, nil]
         guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
-            return DirectoryMetrics(allocatedBytes: 0, latestModifiedAt: nil)
+            return DirectoryMetrics(allocatedBytes: 0, latestModifiedAt: nil, isComplete: false)
         }
         defer { fts_close(fts) }
 
@@ -1012,10 +1016,14 @@ public struct HiddenSpaceTrapScanner: Sendable {
         var totalAllocated: Int64 = 0
         var latestMod: Date?
         var visited = 0
+        var complete = true
 
         while let ent = fts_read(fts) {
             visited += 1
-            if visited > maximumEntries { break }
+            if visited > maximumEntries {
+                complete = false
+                break
+            }
             let info = Int32(ent.pointee.fts_info)
             switch info {
             case FTS_F:
@@ -1035,7 +1043,7 @@ public struct HiddenSpaceTrapScanner: Sendable {
                 continue
             }
         }
-        return DirectoryMetrics(allocatedBytes: totalAllocated, latestModifiedAt: latestMod)
+        return DirectoryMetrics(allocatedBytes: totalAllocated, latestModifiedAt: latestMod, isComplete: complete)
     }
 
     private static func verifyNonSymlinkSubpath(

@@ -49,6 +49,15 @@ public enum NVMeSmartStatus: String, Codable, Equatable, Hashable, Sendable {
     case failing
     case unsupported
     case unknown
+
+    public var displayName: String {
+        switch self {
+        case .verified: return "正常（已验证）"
+        case .failing: return "寿命告警"
+        case .unsupported: return "设备不支持"
+        case .unknown: return "未知"
+        }
+    }
 }
 
 public struct StorageLongevitySnapshot: Codable, Equatable, Sendable {
@@ -407,9 +416,9 @@ public enum HardwareLongevityProbe {
 
         let detail: String
         if let used = percentageUsed {
-            detail = "diskutil S.M.A.R.T.（状态：\(status.rawValue)，控制器报告已用寿命 \(used)%）"
+            detail = "diskutil S.M.A.R.T.（状态：\(status.displayName)，控制器报告已用寿命 \(used)%）"
         } else {
-            detail = "diskutil S.M.A.R.T.（状态：\(status.rawValue)，控制器未公开磨损百分比）"
+            detail = "diskutil S.M.A.R.T.（状态：\(status.displayName)，控制器未公开磨损百分比）"
         }
 
         return StorageLongevitySnapshot(
@@ -735,7 +744,7 @@ public enum HardwareLongevityProbe {
     }
 
     private static func normalizedBatteryTemperature(_ rawValue: Double) -> Double? {
-        guard rawValue.isFinite else { return nil }
+        guard rawValue.isFinite, abs(rawValue) > 0.001 else { return nil }
         let value = rawValue > 120 ? rawValue / 100.0 : rawValue
         guard (-20.0...100.0).contains(value) else { return nil }
         return value

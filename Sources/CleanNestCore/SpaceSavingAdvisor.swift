@@ -389,7 +389,8 @@ public enum SpaceSavingAdvisor {
         "docker", "orbstack", "colima", "lima",
         "ollama", "huggingface", "lmstudio",
         "simulators", "claude-vm",
-        "xcode-build", "xcode-archives", "user-logs", "npm", "pip"
+        "xcode-build", "xcode-archives",
+        "user-logs", "npm", "pip", "uv", "pnpm-mac", "pnpm-local"
     ]
 
     public static let safeAgentCacheKinds: Set<AgentArtifactKind> = [
@@ -419,8 +420,9 @@ public enum SpaceSavingAdvisor {
         shortDateFormatter.locale = Locale(identifier: "en_US_POSIX")
         shortDateFormatter.dateFormat = "yyyy-MM-dd"
 
-        // 1. Cleanup candidates (split strictly into recommended vs manual review)
+        // 1. Cleanup candidates (split strictly into recommended vs manual review, deduplicating nested build caches)
         let recommendedCleanup = cleanupCandidates.filter(\.isRecommended)
+        let recommendedCleanupPaths = recommendedCleanup.map { $0.url.standardizedFileURL.path }
         let recommendedCleanupBytes = recommendedCleanup.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
         if !recommendedCleanup.isEmpty, recommendedCleanupBytes > 0 {
             safeImmediateBytes += recommendedCleanupBytes
@@ -439,8 +441,18 @@ public enum SpaceSavingAdvisor {
             )
         }
 
+        let trapBuildCaches = hiddenTraps?.projectBuildCaches ?? []
         let reviewCleanup = cleanupCandidates.filter { !$0.isRecommended }
-        let reviewCleanupBytes = reviewCleanup.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+        let reviewCleanupBytes = reviewCleanup.reduce(Int64(0)) { acc, candidate in
+            let candidatePath = candidate.url.standardizedFileURL.path
+            let overlappingTrapBytes = trapBuildCaches
+                .filter { cache in
+                    let cachePath = URL(fileURLWithPath: cache.cachePath).standardizedFileURL.path
+                    return cachePath == candidatePath || cachePath.hasPrefix(candidatePath + "/")
+                }
+                .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            return acc + max(0, candidate.allocatedBytes - overlappingTrapBytes)
+        }
         if !reviewCleanup.isEmpty, reviewCleanupBytes >= 50_000_000 {
             reviewableAssetBytes += reviewCleanupBytes
             recommendations.append(
@@ -695,15 +707,30 @@ public enum SpaceSavingAdvisor {
             for agent in agentSnapshot.detectedAgents {
                 var thisAgentSafeBytes: Int64 = 0
                 for artifact in agent.artifacts {
-                    if safeAgentCacheKinds.contains(artifact.kind), artifact.disposition == .regenerable {
-                        let reclaim = artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes
+                    let isCoveredByRecommendedCleanup = artifact.sourcePaths.contains { rawPath in
+                        let norm = URL(fileURLWithPath: rawPath).standardizedFileURL.path
+                        return recommendedCleanupPaths.contains { recPath in
+                            norm == recPath || norm.hasPrefix(recPath + "/")
+                        }
+                    }
+                    let hasActiveOrRecentHold = !agentSnapshot.openFileProbeSucceeded
+                        || artifact.activeFileCount > 0
+                        || artifact.recentlyModifiedFileCount > 0
+                    if safeAgentCacheKinds.contains(artifact.kind),
+                       artifact.disposition == .regenerable,
+                       !isCoveredByRecommendedCleanup {
+                        let reclaim = hasActiveOrRecentHold
+                            ? max(0, artifact.previewBytes)
+                            : (artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes)
                         if reclaim > 0 {
                             thisAgentSafeBytes += reclaim
                             agentSafeCacheBytes += reclaim
                             agentRegenerableCount += 1
                         }
-                    } else if artifact.disposition == .review {
-                        let reclaim = artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes
+                    } else if artifact.disposition == .review, !isCoveredByRecommendedCleanup {
+                        let reclaim = hasActiveOrRecentHold
+                            ? max(0, artifact.previewBytes)
+                            : (artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes)
                         if reclaim > 0 {
                             agentReviewBytes += reclaim
                             agentReviewCount += 1
@@ -788,21 +815,23 @@ public enum SpaceSavingAdvisor {
                 optionalItems: optionalItems
             )
 
-            if agentSafeCacheBytes >= 20_000_000 {
+            if agentSafeCacheBytes > 0 {
                 safeImmediateBytes += agentSafeCacheBytes
-                recommendations.append(
-                    SpaceSavingRecommendation(
-                        id: "agent-regenerable",
-                        tier: .safeRebuildable,
-                        badge: "AGENT",
-                        title: "无损清理 AI 助手运行缓存与旧日志（保留账号与聊天）",
-                        summary: "仅把各款 AI 助手已静置的缓存、临时文件与旧日志移入废纸篓；登录态、API 配置、记忆与对话记录 100% 保留。",
-                        estimatedBytes: agentSafeCacheBytes,
-                        itemCount: max(1, agentRegenerableCount),
-                        actionTitle: "管理 AI 助手",
-                        destination: .agentWorkspace
+                if agentSafeCacheBytes >= 20_000_000 {
+                    recommendations.append(
+                        SpaceSavingRecommendation(
+                            id: "agent-regenerable",
+                            tier: .safeRebuildable,
+                            badge: "AGENT",
+                            title: "无损清理 AI 助手运行缓存与旧日志（保留账号与聊天）",
+                            summary: "仅把各款 AI 助手已静置的缓存、临时文件与旧日志移入废纸篓；登录态、API 配置、记忆与对话记录 100% 保留。",
+                            estimatedBytes: agentSafeCacheBytes,
+                            itemCount: max(1, agentRegenerableCount),
+                            actionTitle: "管理 AI 助手",
+                            destination: .agentWorkspace
+                        )
                     )
-                )
+                }
             }
 
             if agentReviewBytes >= 100_000_000 {
@@ -823,12 +852,19 @@ public enum SpaceSavingAdvisor {
             }
         }
 
-        // 5. Local LLM weights & orphan blobs (using deduplicated exclusiveBytes)
+        // 5. Local LLM weights & eligible partial orphan blobs (using deduplicated exclusiveBytes)
         var orphanBlobBytes: Int64 = 0
         var orphanBlobCount = 0
         if let modelLedger {
-            orphanBlobBytes = modelLedger.orphanBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
-            orphanBlobCount = modelLedger.orphanBlobs.count
+            let eligibleOrphanBlobs = modelLedger.orphanBlobs.filter { blob in
+                LocalModelStorageInspector.evaluatePartialBlobEligibility(
+                    blob,
+                    ollamaGraphIsComplete: modelLedger.ollamaGraphIsComplete,
+                    now: now
+                ) == .eligibleForTrash
+            }
+            orphanBlobBytes = eligibleOrphanBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            orphanBlobCount = eligibleOrphanBlobs.count
             if orphanBlobBytes > 0 {
                 safeImmediateBytes += orphanBlobBytes
                 recommendations.append(
@@ -1123,6 +1159,7 @@ public enum SpaceSavingAdvisor {
 
         // 7. Additional uncovered System Data items (iOS backups, Android SDK, Rust Cargo, Gradle, Maven, etc.)
         if let systemData {
+            let allCleanupPaths = cleanupCandidates.map { $0.url.standardizedFileURL.path }
             let extraItems = systemData.items.filter { item in
                 guard item.status == .measured,
                       let bytes = item.allocatedBytes,
@@ -1130,7 +1167,11 @@ public enum SpaceSavingAdvisor {
                       !coveredSystemDataLocationIDs.contains(item.location.id) else {
                     return false
                 }
-                return true
+                let itemPath = item.url.standardizedFileURL.path
+                let alreadyInCleanup = allCleanupPaths.contains { cPath in
+                    itemPath == cPath || itemPath.hasPrefix(cPath + "/") || cPath.hasPrefix(itemPath + "/")
+                }
+                return !alreadyInCleanup
             }.sorted { ($0.allocatedBytes ?? 0) > ($1.allocatedBytes ?? 0) }
             let extraBytes = extraItems.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes ?? 0) }
             if extraBytes > 0 {

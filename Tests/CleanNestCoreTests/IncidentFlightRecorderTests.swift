@@ -547,4 +547,36 @@ final class IncidentFlightRecorderTests: XCTestCase {
         )
         XCTAssertEqual(Set(captured.map(\.trigger)), [.memoryPressureEscalation, .swapSpike])
     }
+
+    func testThermalSummaryLocalizesThermalStateAndHealsLegacyRawNominalText() async throws {
+        let fileURL = makeTemporaryFileURL()
+        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+        let recorder = IncidentFlightRecorder(storageURL: fileURL)
+        let t0 = Date(timeIntervalSince1970: 1_700_200_000)
+
+        _ = try await recorder.evaluate(
+            IncidentTelemetrySample(
+                sampledAt: t0,
+                memorySandbox: makeSandbox(capturedAt: t0),
+                cpuTemperatureCelsius: 55.0,
+                thermalState: .nominal
+            )
+        )
+        let fired = try await recorder.evaluate(
+            IncidentTelemetrySample(
+                sampledAt: t0.addingTimeInterval(30),
+                memorySandbox: makeSandbox(capturedAt: t0.addingTimeInterval(30)),
+                cpuTemperatureCelsius: 91.1,
+                thermalState: .nominal
+            )
+        )
+        XCTAssertEqual(fired.count, 1)
+        XCTAssertEqual(fired.first?.triggerSummary, "CPU 瞬时峰值 91.1°C（未触发系统降频）")
+        XCTAssertFalse(fired.first?.triggerSummary.contains("nominal") ?? true)
+
+        // Legacy persisted snapshot text healing
+        let healed = IncidentSummaryNormalizer.humanized("CPU 温度达 91.1°C (热状态: nominal)")
+        XCTAssertEqual(healed, "CPU 温度达 91.1°C （未触发系统降频）")
+        XCTAssertFalse(healed.contains("nominal"))
+    }
 }

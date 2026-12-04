@@ -394,6 +394,28 @@ struct CNWindowChromeConfigurator: NSViewRepresentable {
     }
 }
 
+struct CNModalAppearanceConfigurator: NSViewRepresentable {
+    var appearanceOverride: NSAppearance?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async {
+            if ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"] == nil {
+                view.window?.appearance = appearanceOverride
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"] == nil {
+                view.window?.appearance = appearanceOverride
+            }
+        }
+    }
+}
+
 struct CNIconTile: View {
     let symbol: String
     var tint: Color = CNTheme.accent
@@ -1004,6 +1026,12 @@ extension View {
 
     func monospacedMetric() -> some View {
         self.monospacedDigit()
+    }
+
+    func cnModalAppearance(_ preference: AppAppearancePreference) -> some View {
+        self
+            .preferredColorScheme(preference.preferredColorScheme)
+            .background(CNModalAppearanceConfigurator(appearanceOverride: preference.nsAppearance))
     }
 }
 
