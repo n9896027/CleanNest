@@ -51,15 +51,27 @@ struct SystemStatusView: View {
                     subtitle: "实时用量、省空间推荐、占用进程与异常记录。"
                 ) {
                     HStack(spacing: 8) {
-                        Button {
-                            selectedSection = "省空间推荐"
-                            if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
-                                Task { await store.runSpaceSavingAdvisorScan() }
+                        if selectedSection != "省空间推荐" {
+                            Button {
+                                selectedSection = "省空间推荐"
+                                if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                                    Task { await store.runSpaceSavingAdvisorScan() }
+                                }
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: "sparkles.rectangle.stack")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(CNTheme.accent)
+                                    Text("一键省空间")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .cnLiquidGlassCapsule(interactive: true)
                             }
-                        } label: {
-                            Label("一键省空间", systemImage: "sparkles.rectangle.stack")
+                            .buttonStyle(.plain)
                         }
-                        .cnGlassButton()
 
                         CNCeramicActionButton(
                             title: "刷新",

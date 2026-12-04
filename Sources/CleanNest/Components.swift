@@ -54,52 +54,89 @@ extension PageHeader where Accessory == EmptyView {
     }
 }
 
-/// Precision Machined Titanium / Obsidian Primary Action Button (Direction 1 + 2).
+/// v0.14.5 Dual-Material Primary Action Capsule:
+/// - Dark Mode: Matte Obsidian Capsule + Thin-Film Iridescent Rim
+/// - Light Mode: Domed Glazed Porcelain & Akoya Nacre Capsule (replaces harsh black rectangle on white porcelain)
 struct CNCeramicActionButton: View {
     let title: String
     var symbol: String? = nil
     var disabled: Bool = false
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isHovered = false
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 6.5) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isDark ? CNTheme.haloCyan : CNTheme.accent)
                 }
                 Text(CNL10n.string(title))
                     .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(isDark ? Color.white : Color(red: 0.094, green: 0.098, blue: 0.122))
             }
-            .foregroundStyle(CNTheme.forestInkForeground)
-            .padding(.horizontal, 17)
-            .padding(.vertical, 9)
-            .background(
-                LinearGradient(
-                    colors: colorScheme == .dark
-                        ? [Color.white, Color(white: 0.89)]
-                        : [Color(red: 0.118, green: 0.161, blue: 0.231), CNTheme.forestInk],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .opacity(disabled ? 0.42 : (isHovered ? 0.91 : 1.0)),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8.5)
+            .background {
+                if isDark {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: isHovered
+                                    ? [Color(red: 0.086, green: 0.106, blue: 0.157), Color(red: 0.047, green: 0.059, blue: 0.090)]
+                                    : [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.039, green: 0.047, blue: 0.071)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white,
+                                    Color(red: 0.992, green: 0.976, blue: 0.980),
+                                    Color(red: 0.949, green: 0.937, blue: 0.965)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.6))
+                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.80).opacity(0.28), radius: 2.0, x: 0, y: -1.6))
+                        )
+                }
+            }
+            .overlay {
+                Capsule()
                     .strokeBorder(
-                        Color.white.opacity(colorScheme == .dark ? 0.85 : 0.20),
-                        lineWidth: 0.65
+                        LinearGradient(
+                            colors: isDark
+                                ? [CNTheme.haloCoral.opacity(0.88), CNTheme.haloViolet.opacity(0.75), CNTheme.haloCyan.opacity(0.92)]
+                                : [
+                                    Color(red: 0.949, green: 0.655, blue: 0.608),
+                                    Color(red: 0.741, green: 0.655, blue: 0.941),
+                                    Color(red: 0.502, green: 0.792, blue: 0.886)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: isDark ? 1.25 : 1.35
                     )
-            )
+            }
             .shadow(
-                color: (colorScheme == .dark ? CNTheme.accent : Color.black)
-                    .opacity(disabled ? 0 : (colorScheme == .dark ? 0.18 : 0.16)),
-                radius: 8,
+                color: disabled || reduceTransparency
+                    ? .clear
+                    : (isDark
+                        ? CNTheme.haloCyan.opacity(isHovered ? 0.26 : 0.16)
+                        : Color(red: 0.34, green: 0.29, blue: 0.36).opacity(isHovered ? 0.14 : 0.09)),
+                radius: 9,
                 y: 3
             )
+            .opacity(disabled ? 0.44 : 1.0)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -125,75 +162,19 @@ struct CNTelemetryTag: View {
     }
 }
 
-/// 44-Tick Precision Vernier Raster Allocation Gauge for APFS Storage Telemetry.
+/// Continuous Optical / Porcelain Glaze Spectrum Allocation Gauge (replaces legacy 44-tick blocky bar).
 struct CNVernierAllocationBar: View {
     let totalBytes: Int64
     let freeBytes: Int64
     let candidateBytes: Int64
-    @Environment(\.colorScheme) private var colorScheme
-
-    private let tickCount = 44
-
-    private enum TickKind {
-        case used
-        case candidate
-        case free
-    }
-
-    private var ticks: [TickKind] {
-        guard totalBytes > 0 else {
-            return Array(repeating: .free, count: tickCount)
-        }
-        let clampedFree = min(totalBytes, max(0, freeBytes))
-        let clampedUsedTotal = max(0, totalBytes - clampedFree)
-        let clampedCandidate = min(clampedUsedTotal, max(0, candidateBytes))
-        let coreUsed = max(0, clampedUsedTotal - clampedCandidate)
-
-        let usedTicks = Int((Double(coreUsed) / Double(totalBytes) * Double(tickCount)).rounded())
-        let candidateTicks = clampedCandidate > 0
-            ? max(1, Int((Double(clampedCandidate) / Double(totalBytes) * Double(tickCount)).rounded()))
-            : 0
-        let safeUsed = min(tickCount, max(0, usedTicks))
-        let safeCandidate = min(tickCount - safeUsed, max(0, candidateTicks))
-        let safeFree = max(0, tickCount - safeUsed - safeCandidate)
-
-        return Array(repeating: .used, count: safeUsed)
-            + Array(repeating: .candidate, count: safeCandidate)
-            + Array(repeating: .free, count: safeFree)
-    }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2.5) {
-            ForEach(Array(ticks.enumerated()), id: \.offset) { _, kind in
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(color(for: kind))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: kind == .free ? 9.5 : 13.5)
-                    .shadow(
-                        color: kind == .candidate && colorScheme == .dark
-                            ? CNTheme.accent.opacity(0.45)
-                            : .clear,
-                        radius: 3
-                    )
-            }
-        }
-        .frame(height: 14)
-        .accessibilityHidden(true)
-    }
-
-    private func color(for kind: TickKind) -> Color {
-        switch kind {
-        case .used:
-            return colorScheme == .dark
-                ? Color(red: 0.392, green: 0.455, blue: 0.545)
-                : Color(red: 0.200, green: 0.255, blue: 0.333)
-        case .candidate:
-            return CNTheme.accent
-        case .free:
-            return colorScheme == .dark
-                ? Color.white.opacity(0.10)
-                : Color(red: 0.855, green: 0.894, blue: 0.941)
-        }
+        CNSpectrumAllocationBar(
+            totalBytes: totalBytes,
+            freeBytes: freeBytes,
+            candidateBytes: candidateBytes,
+            showBoundaryOrb: true
+        )
     }
 }
 
@@ -767,19 +748,32 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                         .padding(.vertical, 5.5)
                         .background {
                             if isSelected {
-                                Capsule()
-                                    .fill(CNTheme.glassActiveFill)
-                                    .shadow(
-                                        color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.07),
-                                        radius: 4,
-                                        y: 1
-                                    )
+                                if colorScheme == .dark {
+                                    Capsule()
+                                        .fill(CNTheme.glassActiveFill)
+                                        .shadow(color: Color.black.opacity(0.35), radius: 4, y: 1.5)
+                                } else {
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [.white, Color(red: 0.973, green: 0.961, blue: 0.941)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                            .shadow(.inner(color: .white, radius: 0.8, x: 0, y: 1.2))
+                                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.28), radius: 1.8, x: 0, y: -1.2))
+                                        )
+                                        .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.11), radius: 5, y: 2)
+                                }
                             }
                         }
                         .overlay {
                             if isSelected {
                                 Capsule()
-                                    .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
+                                    .strokeBorder(
+                                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.white,
+                                        lineWidth: 0.75
+                                    )
                             }
                         }
                         .contentShape(Capsule())
@@ -790,7 +784,28 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                 }
             }
             .padding(3.5)
-            .cnLiquidGlassCapsule()
+            .background {
+                if colorScheme == .dark {
+                    Capsule()
+                        .fill(Color(red: 0.047, green: 0.055, blue: 0.078))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.07), lineWidth: 0.65))
+                } else {
+                    // Carved Concave Bisque Porcelain Groove
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.898, green: 0.882, blue: 0.855),
+                                    Color(red: 0.933, green: 0.918, blue: 0.894)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.16), radius: 3, x: 0, y: 1.8))
+                        )
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.65))
+                }
+            }
         }
     }
 }

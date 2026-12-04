@@ -205,6 +205,31 @@ struct OverviewView: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                : [
+                                    Color(red: 0.988, green: 0.776, blue: 0.831),
+                                    Color.white,
+                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.682, green: 0.898, blue: 0.961)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 14, height: 14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
+                    )
+                    .shadow(
+                        color: (colorScheme == .dark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        radius: 4
+                    )
+
                 Text(CNL10n.string(focus.eyebrow))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(CNTheme.isAlert(focus.tint) ? focus.tint : CNTheme.accent)
@@ -217,8 +242,8 @@ struct OverviewView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(focus.headlineStat)
-                    .font(.system(size: 41, weight: .semibold))
-                    .tracking(-1.45)
+                    .font(.system(size: 44, weight: .light))
+                    .tracking(-1.6)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -254,13 +279,13 @@ struct OverviewView: View {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .lineLimit(1)
             }
-            .padding(.top, 16)
+            .padding(.top, 14)
             .padding(.bottom, 16)
 
             Spacer(minLength: 4)
 
             HStack(spacing: 12) {
-                CNCeramicActionButton(title: focus.actionTitle) {
+                CNPrismActionButton(title: focus.actionTitle, badgeSymbol: "sparkles") {
                     perform(focus.action)
                 }
 
@@ -275,9 +300,9 @@ struct OverviewView: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundStyle(.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8.5)
-                    .cnLiquidGlass(cornerRadius: 10, interactive: true)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .cnLiquidGlassCapsule(interactive: true)
                 }
                 .buttonStyle(.plain)
             }

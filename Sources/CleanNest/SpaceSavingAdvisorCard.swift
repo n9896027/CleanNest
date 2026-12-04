@@ -3,6 +3,7 @@ import CleanNestCore
 
 struct SpaceSavingAdvisorCard: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showPerAgentFootprint = false
 
     private var report: SpaceSavingAdvisorReport? {
@@ -10,54 +11,47 @@ struct SpaceSavingAdvisorCard: View {
     }
 
     var body: some View {
-        SurfaceCard(
-            title: "省空间一键诊断与清理",
-            symbol: "sparkles.rectangle.stack",
-            prominence: .prominent,
-            tint: CNTheme.accent
-        ) {
-            VStack(alignment: .leading, spacing: 16) {
-                headerBar
+        VStack(alignment: .leading, spacing: 18) {
+            headerBar
 
-                if store.spaceAdvisorIsRunning {
-                    scanningProgressStrip
+            if store.spaceAdvisorIsRunning {
+                scanningProgressStrip
+            }
+
+            if store.spaceAdvisorIsExecutingAction {
+                executingProgressStrip
+            }
+
+            if let feedback = store.spaceAdvisorFeedbackMessage {
+                InlineBanner(
+                    title: store.spaceAdvisorFeedbackIsWarning ? "部分项目需留意" : "清理已完成",
+                    detail: feedback,
+                    kind: store.spaceAdvisorFeedbackIsWarning ? .warning : .info
+                )
+            }
+
+            if let report {
+                if report.trashEvidence.shouldHighlightReminder {
+                    trashPendingBanner(report.trashEvidence)
                 }
 
-                if store.spaceAdvisorIsExecutingAction {
-                    executingProgressStrip
+                safeOneClickHero(report)
+
+                if !report.safeTrapHighlights.isEmpty {
+                    safeTrapHighlightsSection(report.safeTrapHighlights)
                 }
 
-                if let feedback = store.spaceAdvisorFeedbackMessage {
-                    InlineBanner(
-                        title: store.spaceAdvisorFeedbackIsWarning ? "部分项目需留意" : "清理已完成",
-                        detail: feedback,
-                        kind: store.spaceAdvisorFeedbackIsWarning ? .warning : .info
-                    )
+                if let agentSlimming = report.agentSlimming {
+                    agentSlimmingSection(agentSlimming)
                 }
 
-                if let report {
-                    if report.trashEvidence.shouldHighlightReminder {
-                        trashPendingBanner(report.trashEvidence)
-                    }
-
-                    safeOneClickHero(report)
-
-                    if !report.safeTrapHighlights.isEmpty {
-                        safeTrapHighlightsSection(report.safeTrapHighlights)
-                    }
-
-                    if let agentSlimming = report.agentSlimming {
-                        agentSlimmingSection(agentSlimming)
-                    }
-
-                    if !report.heavyDecisions.isEmpty {
-                        heavyDecisionsSection(report.heavyDecisions)
-                    }
-
-                    bottomFootnoteBar(report)
-                } else if !store.spaceAdvisorIsRunning {
-                    initialEmptyGuide
+                if !report.heavyDecisions.isEmpty {
+                    heavyDecisionsSection(report.heavyDecisions)
                 }
+
+                bottomFootnoteBar(report)
+            } else if !store.spaceAdvisorIsRunning {
+                initialEmptyGuide
             }
         }
         .onAppear {
@@ -89,14 +83,39 @@ struct SpaceSavingAdvisorCard: View {
     // MARK: - Header & Progress
 
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 14) {
+                headerTitleColumn
+                Spacer(minLength: 8)
+                headerActionButtons
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                headerTitleColumn
+                headerActionButtons
+            }
+        }
+    }
+
+    private var headerTitleColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles.rectangle.stack")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(CNTheme.accent)
+                Text("省空间一键诊断与清理")
+                    .font(.system(size: 16.5, weight: .semibold))
+                    .tracking(-0.25)
+            }
             Text("用大白话讲清以前 AI、开发工具或大型软件留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
-            Spacer(minLength: 8)
-
+    @ViewBuilder
+    private var headerActionButtons: some View {
+        HStack(spacing: 9) {
             if store.spaceAdvisorIsRunning {
                 Button("取消扫描", role: .cancel) {
                     store.cancelSpaceSavingAdvisorScan()
@@ -106,9 +125,18 @@ struct SpaceSavingAdvisorCard: View {
                 Button {
                     store.navigateToSpaceSavingDestination(.diskAnalyzerHome)
                 } label: {
-                    Label("浏览主目录大文件", systemImage: "folder")
+                    HStack(spacing: 5) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Text("浏览主目录大文件")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 7.5)
+                    .cnLiquidGlassCapsule(interactive: true)
                 }
-                .cnGlassButton()
+                .buttonStyle(.plain)
                 .disabled(store.spaceAdvisorIsExecutingAction)
 
                 CNCeramicActionButton(
@@ -167,32 +195,38 @@ struct SpaceSavingAdvisorCard: View {
     }
 
     private var initialEmptyGuide: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "internaldrive.trianglebadge.exclamationmark")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(CNTheme.accent)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 16) {
+            CNAkoyaPearlOrb(
+                diameter: 42,
+                symbol: "internaldrive.trianglebadge.exclamationmark",
+                symbolSize: 18,
+                isEnergized: true
+            )
+            VStack(alignment: .leading, spacing: 5) {
                 Text("以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 14.5, weight: .semibold))
                 Text("点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            CNPrismActionButton(
+                title: "开始全盘省空间诊断",
+                badgeSymbol: "sparkles",
+                disabled: store.isWorking || store.spaceAdvisorIsExecutingAction
+            ) {
+                Task { await store.runSpaceSavingAdvisorScan() }
+            }
         }
-        .padding(14)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-        )
+        .cnHeroPanel()
     }
 
     // MARK: - Trash Pending Space Reminder
 
     private func trashPendingBanner(_ trash: TrashPendingSpaceEvidence) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let isDark = (colorScheme == .dark)
+        return HStack(alignment: .center, spacing: 13) {
             Image(systemName: "trash.circle.fill")
                 .font(.system(size: 22))
                 .foregroundStyle(CNTheme.warning)
@@ -223,72 +257,110 @@ struct SpaceSavingAdvisorCard: View {
             Button {
                 store.openSystemTrashInFinder()
             } label: {
-                Label("打开废纸篓查看", systemImage: "arrow.up.forward.app")
-                    .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 5) {
+                    Text("打开废纸篓查看")
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .cnLiquidGlassCapsule(interactive: true)
             }
-            .controlSize(.small)
-            .cnGlassButton()
+            .buttonStyle(.plain)
         }
-        .padding(12)
-        .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+            if isDark {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.086, green: 0.071, blue: 0.055),
+                            Color(red: 0.051, green: 0.047, blue: 0.047)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+            } else {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white,
+                            Color(red: 0.996, green: 0.976, blue: 0.941)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
+                )
+                .shadow(color: Color(red: 0.35, green: 0.28, blue: 0.18).opacity(0.06), radius: 8, y: 3)
+            }
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(CNTheme.warning.opacity(0.32), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(CNTheme.warning.opacity(isDark ? 0.32 : 0.38), lineWidth: 0.85)
         )
     }
 
-    // MARK: - Section 1: One-Click Safe Cleanup Hero
+    // MARK: - Section 1: One-Click Safe Cleanup Hero (04 Focal Rim Card / Dehua Nacre Vessel)
 
     private func safeOneClickHero(_ report: SpaceSavingAdvisorReport) -> some View {
         let plan = report.safeCleanupPlan
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("无损安全清理")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(CNTheme.accent)
-                        if report.volumeAvailableBytes > 0 {
-                            Text(CNL10n.format(
-                                "当前可用 %@ → 清倒废纸篓后预计可用 %@",
-                                CleanNestFormatting.bytes(report.volumeAvailableBytes),
-                                CleanNestFormatting.bytes(report.projectedAvailableBytesAfterSafeCleanup)
-                            ))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        }
-                    }
+        let isDark = (colorScheme == .dark)
+        let candidateSpanBytes = max(plan.totalSafeBytes, report.totalActionableBytes)
+        let usedPercentBefore: Double? = report.volumeTotalBytes > 0
+            ? min(100, max(0, Double(report.volumeUsedBytes) / Double(report.volumeTotalBytes) * 100))
+            : nil
+        let usedPercentAfter: Double? = report.volumeTotalBytes > 0
+            ? min(100, max(0, Double(max(0, report.volumeUsedBytes - candidateSpanBytes)) / Double(report.volumeTotalBytes) * 100))
+            : nil
 
-                    Text(plan.totalSafeBytes > 0
-                         ? CleanNestFormatting.bytes(plan.totalSafeBytes)
-                         : (plan.hasExecutableWork ? CNL10n.string("可清理旧安装包缓存") : CNL10n.string("当前已很干净")))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-
-                    Text("100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 18) {
+                    safeHeroHeadlineColumn(report: report, plan: plan, isDark: isDark)
+                    Spacer(minLength: 12)
+                    safeHeroPrimaryAction(plan: plan)
                 }
+                VStack(alignment: .leading, spacing: 12) {
+                    safeHeroHeadlineColumn(report: report, plan: plan, isDark: isDark)
+                    safeHeroPrimaryAction(plan: plan)
+                }
+            }
 
-                Spacer(minLength: 12)
+            if report.volumeTotalBytes > 0 {
+                Rectangle()
+                    .fill(CNTheme.divider)
+                    .frame(height: 0.75)
 
-                if plan.hasExecutableWork {
-                    CNCeramicActionButton(
-                        title: plan.totalSafeBytes > 0
-                            ? CNL10n.format("一键安全释放 %@", CleanNestFormatting.bytes(plan.totalSafeBytes))
-                            : CNL10n.string("一键清理旧包缓存"),
-                        symbol: "sparkles",
-                        disabled: store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning
-                    ) {
-                        store.requestSafeAllInOneCleanup()
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 10) {
+                        if let before = usedPercentBefore, let after = usedPercentAfter, candidateSpanBytes > 0 {
+                            Text(CNL10n.format(
+                                "空间光谱 · 当前已占 %@ → 治理后预计回落至 %@",
+                                CleanNestFormatting.percent(before),
+                                CleanNestFormatting.percent(after)
+                            ))
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        } else if let before = usedPercentBefore {
+                            Text(CNL10n.format("空间光谱 · 当前已占 %@", CleanNestFormatting.percent(before)))
+                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        CNTelemetryTag(text: "\(CleanNestFormatting.bytes(report.volumeTotalBytes)) NVMe")
                     }
-                } else {
-                    StatusPill(
-                        text: "无需清理",
-                        symbol: "checkmark.circle.fill",
-                        style: .success
+
+                    CNSpectrumAllocationBar(
+                        totalBytes: report.volumeTotalBytes,
+                        freeBytes: report.volumeAvailableBytes,
+                        candidateBytes: candidateSpanBytes,
+                        showBoundaryOrb: true
                     )
                 }
             }
@@ -297,12 +369,91 @@ struct SpaceSavingAdvisorCard: View {
                 safePlanChipsRow(plan)
             }
         }
-        .padding(14)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(CNTheme.accent.opacity(0.28), lineWidth: 0.85)
-        )
+        .cnHeroPanel()
+    }
+
+    private func safeHeroHeadlineColumn(
+        report: SpaceSavingAdvisorReport,
+        plan: SpaceSavingSafeCleanupPlan,
+        isDark: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isDark
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                : [
+                                    Color(red: 0.988, green: 0.776, blue: 0.831),
+                                    Color.white,
+                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.682, green: 0.898, blue: 0.961)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 14, height: 14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(isDark ? 0.35 : 0.95), lineWidth: 0.75)
+                    )
+                    .shadow(
+                        color: (isDark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        radius: 4
+                    )
+
+                Text("无损安全清理")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(CNTheme.accent)
+
+                if report.volumeAvailableBytes > 0 {
+                    Text(CNL10n.format(
+                        "当前可用 %@ → 清倒废纸篓后预计可用 %@",
+                        CleanNestFormatting.bytes(report.volumeAvailableBytes),
+                        CleanNestFormatting.bytes(report.projectedAvailableBytesAfterSafeCleanup)
+                    ))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            Text(plan.totalSafeBytes > 0
+                 ? CleanNestFormatting.bytes(plan.totalSafeBytes)
+                 : (plan.hasExecutableWork ? CNL10n.string("可清理旧安装包缓存") : CNL10n.string("当前已很干净")))
+                .font(.system(size: 42, weight: .light))
+                .tracking(-1.5)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+
+            Text("100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func safeHeroPrimaryAction(plan: SpaceSavingSafeCleanupPlan) -> some View {
+        if plan.hasExecutableWork {
+            CNPrismActionButton(
+                title: plan.totalSafeBytes > 0
+                    ? CNL10n.format("一键安全释放 %@", CleanNestFormatting.bytes(plan.totalSafeBytes))
+                    : CNL10n.string("一键清理旧包缓存"),
+                badgeSymbol: "sparkles",
+                disabled: store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning,
+                isVerbatim: true
+            ) {
+                store.requestSafeAllInOneCleanup()
+            }
+        } else {
+            StatusPill(
+                text: "无需清理",
+                symbol: "checkmark.circle.fill",
+                style: .success
+            )
+        }
     }
 
     private func safePlanChipsRow(_ plan: SpaceSavingSafeCleanupPlan) -> some View {
@@ -331,15 +482,21 @@ struct SpaceSavingAdvisorCard: View {
         }
 
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 ForEach(chips, id: \.self) { chip in
                     Text(verbatim: chip)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(CNTheme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(CNTheme.hairline, lineWidth: 0.6))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4.5)
+                        .background(CNTheme.surfaceSubtle, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    colorScheme == .dark ? CNTheme.hairline : Color.white.opacity(0.85),
+                                    lineWidth: 0.65
+                                )
+                        )
                 }
             }
         }
@@ -348,7 +505,7 @@ struct SpaceSavingAdvisorCard: View {
     // MARK: - Section 1b: Safe Hidden Trap Highlights (Project Build Caches & Code-Sign Clones)
 
     private func safeTrapHighlightsSection(_ highlights: [SpaceSavingSafeTrapHighlight]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "magnifyingglass.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -358,12 +515,15 @@ struct SpaceSavingAdvisorCard: View {
                 Spacer()
             }
 
-            VStack(spacing: 8) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 340), spacing: 12, alignment: .top)],
+                spacing: 12
+            ) {
                 ForEach(highlights) { item in
                     HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: item.title)
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                             Text(verbatim: item.subtitle)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -377,29 +537,32 @@ struct SpaceSavingAdvisorCard: View {
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
-                                .padding(.top, 1)
+                                .padding(.top, 2)
                             }
                         }
 
                         Spacer(minLength: 8)
 
-                        VStack(alignment: .trailing, spacing: 5) {
+                        VStack(alignment: .trailing, spacing: 7) {
                             Text(CleanNestFormatting.bytes(item.allocatedBytes))
-                                .font(.system(size: 13.5, weight: .bold, design: .monospaced))
-                            Button("单独移入废纸篓") {
+                                .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                            Button {
                                 store.requestSafeTrapHighlightTrash(item)
+                            } label: {
+                                Text("单独移入废纸篓")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5.5)
+                                    .cnLiquidGlassCapsule(interactive: true)
                             }
-                            .controlSize(.small)
-                            .cnGlassButton()
+                            .buttonStyle(.plain)
                             .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
                         }
                     }
-                    .padding(10)
-                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-                    )
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .cnHoverHaloCard(cornerRadius: 15)
                 }
             }
         }
@@ -557,12 +720,7 @@ struct SpaceSavingAdvisorCard: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(12)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-            )
+            .cnCard(prominence: .standard, tint: CNTheme.cyan)
         }
     }
 
@@ -579,7 +737,10 @@ struct SpaceSavingAdvisorCard: View {
                 Spacer()
             }
 
-            VStack(spacing: 10) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 360), spacing: 12, alignment: .top)],
+                spacing: 12
+            ) {
                 ForEach(items) { item in
                     heavyDecisionCard(item)
                 }
@@ -616,7 +777,8 @@ struct SpaceSavingAdvisorCard: View {
                 Spacer(minLength: 8)
 
                 Text(CleanNestFormatting.bytes(item.allocatedBytes))
-                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .font(.system(size: 18, weight: .light).monospacedDigit())
+                    .tracking(-0.5)
                     .foregroundStyle(.primary)
             }
 
@@ -652,6 +814,8 @@ struct SpaceSavingAdvisorCard: View {
                 }
             }
 
+            Spacer(minLength: 2)
+
             HStack(spacing: 8) {
                 if let path = revealablePath(for: item.kind), !store.demoMode {
                     Button {
@@ -671,9 +835,13 @@ struct SpaceSavingAdvisorCard: View {
                         store.triggerHeavyDecisionSecondaryAction(item)
                     } label: {
                         Text(verbatim: secondaryTitle)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5.5)
+                            .cnLiquidGlassCapsule(interactive: true)
                     }
-                    .controlSize(.small)
-                    .cnGlassButton()
+                    .buttonStyle(.plain)
                     .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
                 }
 
@@ -682,19 +850,19 @@ struct SpaceSavingAdvisorCard: View {
                 } label: {
                     Text(verbatim: item.primaryActionTitle)
                         .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .cnLiquidGlassCapsule(interactive: true)
                 }
-                .controlSize(.small)
-                .cnGlassButton()
+                .buttonStyle(.plain)
                 .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
             }
             .padding(.top, 2)
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-        )
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .cnHoverHaloCard(cornerRadius: 16)
     }
 
     // MARK: - Bottom Subtle Footnote
@@ -767,13 +935,13 @@ struct SpaceAdvisorConfirmationSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
                 Button(CNL10n.string("取消"), action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                CNCeramicActionButton(
+                CNPrismActionButton(
                     title: confirmButtonTitle,
-                    symbol: "play.fill",
+                    badgeSymbol: "play.fill",
                     action: onConfirm
                 )
             }

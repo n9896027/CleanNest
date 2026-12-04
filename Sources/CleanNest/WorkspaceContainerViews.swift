@@ -73,7 +73,31 @@ private struct WorkspaceSubTabBar: View {
                     }
                 }
                 .padding(3.5)
-                .cnLiquidGlassCapsule()
+                .background {
+                    if colorScheme == .dark {
+                        Capsule()
+                            .fill(
+                                Color(red: 0.043, green: 0.051, blue: 0.075)
+                                    .shadow(.inner(color: .black.opacity(0.75), radius: 2, x: 0, y: 1))
+                            )
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
+                    } else {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.890, green: 0.875, blue: 0.843),
+                                        Color(red: 0.933, green: 0.922, blue: 0.898)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.15), radius: 2.5, x: 0, y: 1.5))
+                                .shadow(.inner(color: .white.opacity(0.92), radius: 0.8, x: 0, y: -1.0))
+                            )
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.80), lineWidth: 0.65))
+                    }
+                }
             }
 
             Spacer(minLength: 8)
@@ -151,19 +175,34 @@ private struct WorkspaceSubTabBar: View {
             .padding(.vertical, 5.5)
             .background {
                 if isSelected {
-                    Capsule()
-                        .fill(CNTheme.glassActiveFill)
-                        .shadow(
-                            color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07),
-                            radius: 4,
-                            y: 1
-                        )
+                    if colorScheme == .dark {
+                        Capsule()
+                            .fill(CNTheme.glassActiveFill)
+                            .shadow(color: Color.black.opacity(0.32), radius: 4, y: 1.5)
+                    } else {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white,
+                                        Color(red: 0.980, green: 0.973, blue: 0.957)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .shadow(.inner(color: .white, radius: 0.8, x: 0, y: 1.4))
+                            )
+                            .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.10), radius: 5, y: 2)
+                    }
                 }
             }
             .overlay {
                 if isSelected {
                     Capsule()
-                        .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
+                        .strokeBorder(
+                            colorScheme == .dark ? CNTheme.glassRimTop : Color.white,
+                            lineWidth: 0.75
+                        )
                 }
             }
             .contentShape(Capsule())
@@ -244,7 +283,7 @@ struct DesktopWidgetsSettingsView: View {
                         set: { store.setDesktopWidgetsEnabled($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle())
                     .accessibilityLabel(CNL10n.string("启用桌面轻卡片 HUD"))
                 }
 
@@ -348,7 +387,7 @@ struct DesktopWidgetsSettingsView: View {
             Spacer(minLength: 10)
             Toggle(CNL10n.string(title), isOn: isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
                 .accessibilityLabel(CNL10n.string(title))
         }
     }

@@ -17,6 +17,7 @@ extension MemorySandboxBucketKind {
 struct UnifiedMemorySandboxBar: View {
     let totalPhysicalBytes: Int64
     let segments: [(kind: MemorySandboxBucketKind, bytes: Int64)]
+    @Environment(\.colorScheme) private var colorScheme
 
     private struct RenderSegment: Identifiable {
         let kind: MemorySandboxBucketKind
@@ -25,23 +26,52 @@ struct UnifiedMemorySandboxBar: View {
     }
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
         GeometryReader { proxy in
-            let totalWidth = proxy.size.width
+            let inset: CGFloat = isDark ? 0 : 1.5
+            let totalWidth = max(0, proxy.size.width - inset * 2)
             let validSegments = computeSegments(totalWidth: totalWidth)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.065))
+                if isDark {
+                    Capsule()
+                        .fill(
+                            Color(red: 0.082, green: 0.094, blue: 0.133)
+                                .shadow(.inner(color: .black.opacity(0.75), radius: 2, x: 0, y: 1))
+                        )
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.871, green: 0.851, blue: 0.816),
+                                    Color(red: 0.929, green: 0.914, blue: 0.886)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.20), radius: 2.5, x: 0, y: 1.5))
+                        )
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.88), lineWidth: 0.65))
+                }
                 HStack(spacing: 2) {
                     ForEach(validSegments) { segment in
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(segment.kind.themeColor)
-                            .frame(width: segment.width)
+                            .overlay(alignment: .top) {
+                                if !isDark {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.45))
+                                        .frame(height: 3)
+                                }
+                            }
+                            .frame(width: segment.width, height: isDark ? 9 : 8)
                     }
                 }
                 .clipShape(Capsule())
+                .padding(.horizontal, inset)
             }
         }
-        .frame(height: 9)
+        .frame(height: isDark ? 9 : 11)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CNL10n.string("统一内存五维分布条"))
     }
@@ -115,13 +145,9 @@ struct UnifiedMemorySandboxCard: View {
                 }
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, minHeight: 222, alignment: .topLeading)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.7)
-        )
+        .padding(4)
+        .frame(maxWidth: .infinity, minHeight: 226, alignment: .topLeading)
+        .cnCard(prominence: .standard, tint: CNTheme.cyan)
     }
 
     private func topMetaRow(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
@@ -173,8 +199,8 @@ struct UnifiedMemorySandboxCard: View {
             : sandbox.safeModelHeadroomBytes
         return HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text(CleanNestFormatting.memoryBytes(activeHeadroom))
-                .font(.system(size: 29, weight: .semibold))
-                .tracking(-0.8)
+                .font(.system(size: 32, weight: .light))
+                .tracking(-1.0)
                 .monospacedDigit()
             Text("空闲可用内存（跑本地模型参考）")
                 .font(.system(size: 13))

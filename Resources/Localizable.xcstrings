@@ -29195,6 +29195,28 @@
         }
       }
     },
+    "已关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉"
+          }
+        }
+      }
+    },
     "已内嵌 .appex": {
       "localizations": {
         "en": {
@@ -40503,6 +40525,28 @@
         }
       }
     },
+    "支持德化白瓷与天然母贝珠光浅色、黑曜石干涉薄膜暗色，或跟随 macOS 系统外观自动切换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Dehua glazed porcelain with Akoya mother-of-pearl luster in Light Mode, thin-film obsidian in Dark Mode, or follow your macOS system appearance."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持德化白瓷与天然母贝珠光浅色、黑曜石干涉薄膜暗色，或跟随 macOS 系统外观自动切换。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援德化白瓷與天然母貝珠光淺色、黑曜石干涉薄膜暗色，或跟隨 macOS 系統外觀自動切換。"
+          }
+        }
+      }
+    },
     "支持的平台与隐私范围": {
       "localizations": {
         "en": {
@@ -47864,6 +47908,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "桌面輕卡片已開"
+          }
+        }
+      }
+    },
+    "桌面轻卡片常驻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop HUD Cards"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面轻卡片常驻"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面輕卡片常駐"
           }
         }
       }
@@ -56232,6 +56298,50 @@
         }
       }
     },
+    "珠光白瓷": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nacre Porcelain"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "珠光白瓷"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "珠光白瓷"
+          }
+        }
+      }
+    },
+    "珠光白瓷与黑曜薄膜双材质": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nacre Porcelain & Obsidian Halo Materials"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "珠光白瓷与黑曜薄膜双材质"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "珠光白瓷與黑曜薄膜雙材質"
+          }
+        }
+      }
+    },
     "用于比较本机模型": {
       "localizations": {
         "en": {
@@ -59635,6 +59745,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "空間與工作區卡"
+          }
+        }
+      }
+    },
+    "空间光谱 · 当前已占 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space Spectrum · Currently %@ used"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空间光谱 · 当前已占 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間光譜 · 目前已佔 %@"
+          }
+        }
+      }
+    },
+    "空间光谱 · 当前已占 %@ → 治理后预计回落至 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space Spectrum · Currently %@ used → Projected %@ after cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空间光谱 · 当前已占 %@ → 治理后预计回落至 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間光譜 · 目前已佔 %@ → 治理後預計回落至 %@"
           }
         }
       }
@@ -71828,6 +71982,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "高風險·先下鑽"
+          }
+        }
+      }
+    },
+    "黑曜薄膜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian Halo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑曜薄膜"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑曜薄膜"
           }
         }
       }
