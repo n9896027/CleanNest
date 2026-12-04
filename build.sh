@@ -127,6 +127,13 @@ refuse_if_bundle_is_running
 trap cleanup_staging_bundle EXIT
 
 cd "$PROJECT_DIR"
+mkdir -p "$PROJECT_DIR/build"
+
+if [[ -z "${DEVELOPER_DIR:-}" ]] && ! xcodebuild -version >/dev/null 2>&1; then
+    if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
+        export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+    fi
+fi
 
 EMBED_WIDGETS=0
 APP_PROVISION_PROFILE="${CLEANNEST_APP_PROVISION_PROFILE:-}"
@@ -241,17 +248,37 @@ if [[ "$EMBED_WIDGETS" == "1" ]]; then
     install -m 644 "$APP_PROVISION_PROFILE" "$STAGING_PATH/Contents/embedded.provisionprofile"
     install -m 644 "$WIDGET_PROVISION_PROFILE" "$STAGING_WIDGETS_BUNDLE/Contents/embedded.provisionprofile"
 
-    # Only if both verified profiles grant an App Group, stage ephemeral signing entitlements
-    # without ever modifying Resources/CleanNest.entitlements or Resources/CleanNestWidgets.entitlements.
+    # Stage ephemeral signing entitlements matching the verified Provisioning Profiles
+    # (application-identifier, team-identifier, and shared application-groups) without
+    # ever modifying tracked Resources/CleanNest.entitlements or CleanNestWidgets.entitlements.
+    APP_APPLICATION_ID="$(plutil -extract 'Entitlements.com\.apple\.application-identifier' raw -o - "$APP_PROFILE_PLIST" 2>/dev/null || true)"
+    APP_TEAM_ID="$(plutil -extract 'Entitlements.com\.apple\.developer\.team-identifier' raw -o - "$APP_PROFILE_PLIST" 2>/dev/null || true)"
+    WIDGET_APPLICATION_ID="$(plutil -extract 'Entitlements.com\.apple\.application-identifier' raw -o - "$WIDGET_PROFILE_PLIST" 2>/dev/null || true)"
+    WIDGET_TEAM_ID="$(plutil -extract 'Entitlements.com\.apple\.developer\.team-identifier' raw -o - "$WIDGET_PROFILE_PLIST" 2>/dev/null || true)"
     WIDGET_APP_GROUP="$(plutil -extract 'Entitlements.com\.apple\.security\.application-groups.0' raw -o - "$WIDGET_PROFILE_PLIST" 2>/dev/null || true)"
     APP_APP_GROUP="$(plutil -extract 'Entitlements.com\.apple\.security\.application-groups.0' raw -o - "$APP_PROFILE_PLIST" 2>/dev/null || true)"
+
+    STAGING_APP_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNest.staged.entitlements"
+    STAGING_WIDGET_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNestWidgets.staged.entitlements"
+    cp "$ENTITLEMENTS_PATH" "$STAGING_APP_ENTITLEMENTS"
+    cp "$WIDGETS_ENTITLEMENTS_PATH" "$STAGING_WIDGET_ENTITLEMENTS"
+
+    if [[ -n "$APP_APPLICATION_ID" ]]; then
+        plutil -replace 'com\.apple\.application-identifier' -string "$APP_APPLICATION_ID" "$STAGING_APP_ENTITLEMENTS"
+    fi
+    if [[ -n "$APP_TEAM_ID" ]]; then
+        plutil -replace 'com\.apple\.developer\.team-identifier' -string "$APP_TEAM_ID" "$STAGING_APP_ENTITLEMENTS"
+    fi
+    if [[ -n "$WIDGET_APPLICATION_ID" ]]; then
+        plutil -replace 'com\.apple\.application-identifier' -string "$WIDGET_APPLICATION_ID" "$STAGING_WIDGET_ENTITLEMENTS"
+    fi
+    if [[ -n "$WIDGET_TEAM_ID" ]]; then
+        plutil -replace 'com\.apple\.developer\.team-identifier' -string "$WIDGET_TEAM_ID" "$STAGING_WIDGET_ENTITLEMENTS"
+    fi
+
     if [[ -n "$WIDGET_APP_GROUP" && "$WIDGET_APP_GROUP" == "$APP_APP_GROUP" ]]; then
-        STAGING_APP_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNest.staged.entitlements"
-        STAGING_WIDGET_ENTITLEMENTS="$STAGING_TMP_DIR/CleanNestWidgets.staged.entitlements"
-        cp "$ENTITLEMENTS_PATH" "$STAGING_APP_ENTITLEMENTS"
-        cp "$WIDGETS_ENTITLEMENTS_PATH" "$STAGING_WIDGET_ENTITLEMENTS"
-        plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_APP_ENTITLEMENTS"
-        plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_WIDGET_ENTITLEMENTS"
+        plutil -replace 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_APP_ENTITLEMENTS"
+        plutil -replace 'com\.apple\.security\.application-groups' -json "[\"$WIDGET_APP_GROUP\"]" "$STAGING_WIDGET_ENTITLEMENTS"
         plutil -replace CleanNestWidgetAppGroup -string "$WIDGET_APP_GROUP" "$STAGING_PATH/Contents/Info.plist"
         plutil -replace CleanNestWidgetAppGroup -string "$WIDGET_APP_GROUP" "$STAGING_WIDGETS_BUNDLE/Contents/Info.plist"
     fi

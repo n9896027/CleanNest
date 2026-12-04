@@ -462,6 +462,7 @@ extension AppStore {
     }
 
     func showMainWindow(selection: SidebarItem) {
+        setMainWindowVisible(true)
         self.selection = selection
         NSApp.setActivationPolicy(.regular)
         if let existing = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {

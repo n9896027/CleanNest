@@ -26,7 +26,7 @@ final class SystemDataInventoryTests: XCTestCase {
 
     func testCatalogIsDisjointBoundedAndHasConsequencesForEveryLocation() {
         XCTAssertTrue(SystemDataCatalog.isValid(SystemDataCatalog.locations))
-        XCTAssertEqual(SystemDataCatalog.locations.count, 25)
+        XCTAssertEqual(SystemDataCatalog.locations.count, 30)
         for item in SystemDataCatalog.locations {
             XCTAssertFalse(item.purpose.isEmpty)
             XCTAssertFalse(item.impact.isEmpty)
@@ -34,6 +34,8 @@ final class SystemDataInventoryTests: XCTestCase {
         let models = SystemDataCatalog.locations.filter { ["ollama", "huggingface", "lmstudio"].contains($0.id) }
         XCTAssertTrue(models.allSatisfy { $0.disposition == .ownerManaged })
         XCTAssertEqual(SystemDataCatalog.locations.first { $0.id == "ios-backups" }?.disposition, .review)
+        XCTAssertEqual(SystemDataCatalog.locations.first { $0.id == "icloud-clouddocs" }?.disposition, .ownerManaged)
+        XCTAssertEqual(SystemDataCatalog.locations.first { $0.id == "aerial-wallpapers" }?.isSystemRootRelative, true)
     }
 
     func testCatalogRejectsTraversalDuplicateAndParentOverlap() {
@@ -297,5 +299,93 @@ final class SystemDataInventoryTests: XCTestCase {
         XCTAssertThrowsError(
             try SystemDataReportPersistence.load(from: snapshotURL, homeDirectory: scratchRoot)
         )
+    }
+
+    func testV2BlindSpotLocationsAreProtectedExceptSystemAerialWallpapers() throws {
+        let protectedIDs = ["mail-downloads", "messages-attachments", "icloud-clouddocs", "safari-container-caches"]
+        for id in protectedIDs {
+            let loc = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == id })
+            XCTAssertTrue(loc.requiresProtectedAccess, "\(id) must gate behind protectedAccessConfirmed")
+            XCTAssertFalse(loc.isSystemRootRelative)
+            XCTAssertTrue(loc.displayPath.hasPrefix("~/"))
+        }
+        let aerial = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "aerial-wallpapers" })
+        XCTAssertFalse(aerial.requiresProtectedAccess)
+        XCTAssertTrue(aerial.isSystemRootRelative)
+        XCTAssertEqual(aerial.displayPath, "/Library/Application Support/com.apple.idleassetsd/Customer")
+    }
+
+    func testSystemRootAerialWallpaperLocationScansAgainstInjectedSystemRootAndRedactsCleanly() async throws {
+        let fakeHome = try home()
+        let fakeSystem = try home()
+        _ = try file("Library/Application Support/com.apple.idleassetsd/Customer/4K_Aerial.mov", in: fakeSystem, count: 32_768)
+
+        let aerial = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "aerial-wallpapers" })
+        let cloudDocs = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "icloud-clouddocs" })
+
+        let report = try await SystemDataScanner().scan(
+            homeDirectory: fakeHome,
+            protectedAccessConfirmed: false,
+            systemRoot: fakeSystem,
+            locations: [aerial, cloudDocs]
+        )
+
+        let aerialItem = try XCTUnwrap(report.items.first { $0.id == "aerial-wallpapers" })
+        let cloudItem = try XCTUnwrap(report.items.first { $0.id == "icloud-clouddocs" })
+        XCTAssertEqual(aerialItem.status, .measured)
+        XCTAssertGreaterThanOrEqual(aerialItem.allocatedBytes ?? 0, 32_768)
+        XCTAssertEqual(cloudItem.status, .protectedLocation)
+
+        let snapshotURL = fakeHome.appendingPathComponent("persisted-sys.json")
+        try SystemDataReportPersistence.save(report, to: snapshotURL)
+        let rawData = try Data(contentsOf: snapshotURL)
+        let rawText = try XCTUnwrap(String(data: rawData, encoding: .utf8))
+        XCTAssertFalse(rawText.contains(fakeHome.lastPathComponent))
+        XCTAssertFalse(rawText.contains(fakeSystem.lastPathComponent))
+        let rawDecoder = JSONDecoder()
+        rawDecoder.dateDecodingStrategy = .iso8601
+        let rawDecoded = try rawDecoder.decode(SystemDataReport.self, from: rawData)
+        XCTAssertEqual(
+            rawDecoded.items.first { $0.id == "aerial-wallpapers" }?.url.path,
+            "/SystemVolume/Library/Application Support/com.apple.idleassetsd/Customer"
+        )
+
+        let rehydrated = try XCTUnwrap(
+            SystemDataReportPersistence.load(from: snapshotURL, homeDirectory: fakeHome, systemRoot: fakeSystem)
+        )
+        XCTAssertEqual(
+            rehydrated.items.first { $0.id == "aerial-wallpapers" }?.url,
+            aerial.url(in: fakeHome, systemRoot: fakeSystem)
+        )
+    }
+
+    func testReconciliationSummaryComputesExplainedRatioAndProtectedGapsHonestBounds() throws {
+        let fakeHome = URL(fileURLWithPath: "/Users/Demo")
+        let docker = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "docker" })
+        let cloudDocs = try XCTUnwrap(SystemDataCatalog.locations.first { $0.id == "icloud-clouddocs" })
+        let volume = DiskVolumeSnapshot(
+            selectedRoot: fakeHome,
+            volumeRoot: URL(fileURLWithPath: "/"),
+            volumeName: "Macintosh HD",
+            totalBytes: 1_000_000_000_000,
+            availableBytes: 400_000_000_000,
+            availableForImportantUsageBytes: 450_000_000_000,
+            selectedRootIsVolumeRoot: false
+        )
+        let report = SystemDataReport(
+            items: [
+                SystemDataItem(location: docker, url: docker.url(in: fakeHome), status: .measured, allocatedBytes: 150_000_000_000),
+                SystemDataItem(location: cloudDocs, url: cloudDocs.url(in: fakeHome), status: .protectedLocation)
+            ],
+            volume: volume
+        )
+        let summary = report.reconciliationSummary(additionalNonOverlappingBytes: 100_000_000_000, localSnapshotCount: 4)
+        XCTAssertEqual(summary.measuredCatalogBytes, 150_000_000_000)
+        XCTAssertEqual(summary.apfsPurgeableBytes, 50_000_000_000)
+        XCTAssertEqual(summary.totalExplainedHiddenBytes, 300_000_000_000)
+        XCTAssertEqual(summary.volumeUsedBytes, 600_000_000_000)
+        XCTAssertEqual(try XCTUnwrap(summary.explainedShareOfVolumeUsed), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(summary.protectedGapCount, 1)
+        XCTAssertEqual(summary.localSnapshotCount, 4)
     }
 }

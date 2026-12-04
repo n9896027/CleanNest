@@ -87,6 +87,7 @@ public actor ReadOnlyMCPServer {
     public typealias MemorySandboxProvider = @Sendable () async -> UnifiedMemorySandboxSnapshot
     public typealias DevDoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainerSimulatorProvider = @Sendable () async -> ContainerSimulatorSnapshot
+    public typealias SpaceAdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
 
     private let metrics: MetricsStore
     private let metricsURL: URL
@@ -104,6 +105,7 @@ public actor ReadOnlyMCPServer {
     private let memorySandboxProvider: MemorySandboxProvider
     private let devDoctorProvider: DevDoctorProvider
     private let containerSimulatorProvider: ContainerSimulatorProvider
+    private let spaceAdvisorProvider: SpaceAdvisorProvider
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -120,9 +122,11 @@ public actor ReadOnlyMCPServer {
         listeningPortsProvider: ListeningPortsProvider? = nil,
         memorySandboxProvider: MemorySandboxProvider? = nil,
         devDoctorProvider: DevDoctorProvider? = nil,
-        containerSimulatorProvider: ContainerSimulatorProvider? = nil
+        containerSimulatorProvider: ContainerSimulatorProvider? = nil,
+        spaceAdvisorProvider: SpaceAdvisorProvider? = nil
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
+        let standardizedSystemDataURL = systemDataURL.standardizedFileURL
         let inspector = ProcessMemoryInspector()
         metrics = MetricsStore(databaseURL: metricsDatabaseURL, access: .readOnly)
         metricsURL = metricsDatabaseURL.standardizedFileURL
@@ -130,7 +134,7 @@ public actor ReadOnlyMCPServer {
         self.cleanupURL = cleanupURL.standardizedFileURL
         self.activityURL = activityURL.standardizedFileURL
         self.localModelLedgerURL = localModelLedgerURL.standardizedFileURL
-        self.systemDataURL = systemDataURL.standardizedFileURL
+        self.systemDataURL = standardizedSystemDataURL
         self.incidentSnapshotsURL = incidentSnapshotsURL.standardizedFileURL
         self.widgetSnapshotURL = widgetSnapshotURL.standardizedFileURL
         processInspector = inspector
@@ -153,6 +157,12 @@ public actor ReadOnlyMCPServer {
         }
         self.containerSimulatorProvider = containerSimulatorProvider ?? {
             await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
+        }
+        self.spaceAdvisorProvider = spaceAdvisorProvider ?? {
+            await CleanNestCLIRunner.captureLiveAdvisor(
+                homeDirectory: standardizedHome,
+                systemDataURL: standardizedSystemDataURL
+            )
         }
     }
 
@@ -427,7 +437,7 @@ public actor ReadOnlyMCPServer {
 
         case "cleannest.system_data_summary":
             try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 15, range: 1...25)
+            let limit = try integer(arguments["limit"], default: 15, range: 1...40)
             let home = homeDirectory
             let persisted = try SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: home)
             let report: SystemDataReport
@@ -439,6 +449,7 @@ public actor ReadOnlyMCPServer {
                     protectedAccessConfirmed: false
                 )
             }
+            let recon = report.reconciliationSummary()
             let ranked = report.items
                 .filter { $0.status != .notFound }
                 .sorted { ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1) }
@@ -447,12 +458,15 @@ public actor ReadOnlyMCPServer {
                 "source": .string(persisted == nil ? "live_unprotected_scan" : "persisted_snapshot"),
                 "measured_bytes": .number(Double(report.measuredBytes)),
                 "incomplete_count": .number(Double(report.incompleteCount)),
+                "protected_gap_count": .number(Double(recon.protectedGapCount)),
+                "apfs_purgeable_bytes": .number(Double(recon.apfsPurgeableBytes)),
+                "explained_share_of_volume_used": recon.explainedShareOfVolumeUsed.map(JSONValue.number) ?? .null,
                 "items": .array(ranked.prefix(limit).map { item in
                     .object([
                         "id": .string(item.location.id),
                         "name": .string(item.location.name),
                         "owner": .string(item.location.owner),
-                        "relative_path": .string("~/" + item.location.relativePath),
+                        "relative_path": .string(item.location.displayPath),
                         "disposition": .string(item.location.disposition.rawValue),
                         "status": .string(item.status.rawValue),
                         "allocated_bytes": item.allocatedBytes.map { .number(Double($0)) } ?? .null
@@ -823,6 +837,12 @@ public actor ReadOnlyMCPServer {
                 ])
             ])
 
+        case "cleannest.space_advisor_report":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 25, range: 1...50)
+            let report = await spaceAdvisorProvider()
+            return CleanNestCLIRunner(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
+
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
@@ -1036,7 +1056,7 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes 14 local read-only tools for Mac health, unified memory sandbox, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
+    private static let instructions = "CleanNest exposes 15 local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
 
     private static let toolNames: Set<String> = Set([
         "cleannest.server_status",
@@ -1052,7 +1072,8 @@ public actor ReadOnlyMCPServer {
         "cleannest.listening_ports",
         "cleannest.memory_sandbox",
         "cleannest.dev_doctor",
-        "cleannest.container_simulator_audit"
+        "cleannest.container_simulator_audit",
+        "cleannest.space_advisor_report"
     ])
 
     private static let tools: [JSONValue] = [
@@ -1111,7 +1132,7 @@ public actor ReadOnlyMCPServer {
             name: "cleannest.system_data_summary",
             title: "System data developer storage summary",
             description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts.",
-            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])]
+            properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(40)])]
         ),
         tool(
             name: "cleannest.agent_process_tree",
@@ -1153,6 +1174,14 @@ public actor ReadOnlyMCPServer {
             description: "Returns redacted read-only container virtual disk footprints (APFS physical blocks vs sparse logical size across Docker Desktop, OrbStack, Colima, and Lima), Docker daemon storage breakdown with volume read-only protection, and Xcode CoreSimulator device/runtime/cache metrics.",
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])
+            ]
+        ),
+        tool(
+            name: "cleannest.space_advisor_report",
+            title: "7-dimension plain-language space-saving advisor",
+            description: "Returns a strictly read-only, home-redacted 7-dimension Space-Saving Advisor report across system/dev caches, hidden space traps (code_sign_clone, .turbo/.next, uninstalled App Support leftovers), container virtual disks, Xcode simulators, AI agent caches, and local LLM weights without modifying any files.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
             ]
         )
     ]

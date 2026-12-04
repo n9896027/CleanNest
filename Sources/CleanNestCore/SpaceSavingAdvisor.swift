@@ -441,14 +441,21 @@ public enum SpaceSavingAdvisor {
             )
         }
 
-        let trapBuildCaches = hiddenTraps?.projectBuildCaches ?? []
+        let trapBuildCaches = (hiddenTraps?.projectBuildCaches ?? []).filter { cache in
+            let cachePath = URL(fileURLWithPath: cache.cachePath).standardizedFileURL.path
+            return !recommendedCleanupPaths.contains { recPath in
+                cachePath == recPath || cachePath.hasPrefix(recPath + "/") || recPath.hasPrefix(cachePath + "/")
+            }
+        }
         let reviewCleanup = cleanupCandidates.filter { !$0.isRecommended }
         let reviewCleanupBytes = reviewCleanup.reduce(Int64(0)) { acc, candidate in
             let candidatePath = candidate.url.standardizedFileURL.path
             let overlappingTrapBytes = trapBuildCaches
                 .filter { cache in
                     let cachePath = URL(fileURLWithPath: cache.cachePath).standardizedFileURL.path
-                    return cachePath == candidatePath || cachePath.hasPrefix(candidatePath + "/")
+                    return cachePath == candidatePath
+                        || cachePath.hasPrefix(candidatePath + "/")
+                        || candidatePath.hasPrefix(cachePath + "/")
                 }
                 .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             return acc + max(0, candidate.allocatedBytes - overlappingTrapBytes)
@@ -1013,7 +1020,7 @@ public enum SpaceSavingAdvisor {
             }
 
             // (b) Runaway project build caches (.turbo/cache, .next/cache, Playwright traces)
-            for cache in hiddenTraps.projectBuildCaches where cache.allocatedBytes > 0 {
+            for cache in trapBuildCaches where cache.allocatedBytes > 0 {
                 projectBuildCacheCount += 1
                 projectBuildCacheBytes += cache.allocatedBytes
                 if !projectBuildCacheProjectNames.contains(cache.projectName) {

@@ -34,11 +34,13 @@ jobs:
           bash -n build.sh
           bash -n scripts/build-installer.sh
           bash -n scripts/check-signing-prereqs.sh
+          bash -n scripts/measure-idle-footprint.sh
+          bash -n scripts/sync-release-metadata.sh
           zsh -n scripts/verify-release-candidate.sh
           zsh -n scripts/verify-48h-soak-report.sh
 
-      - name: Validate localization catalog
-        run: swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings
+      - name: Validate localization catalog (strict source check)
+        run: swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 
       - name: Run unit tests with coverage
         run: swift test --enable-code-coverage

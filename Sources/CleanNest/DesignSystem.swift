@@ -491,6 +491,7 @@ private struct CNLiquidGlassModifier: ViewModifier {
                                 .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.5))
                                 .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.28), radius: 2, x: 0, y: -1.5))
                         )
+                        .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 6, y: 2.5)
                         .overlay {
                             if let tint {
                                 Capsule().fill(tint.opacity(0.08))
@@ -500,7 +501,6 @@ private struct CNLiquidGlassModifier: ViewModifier {
                 .overlay(
                     Capsule().strokeBorder(Color(red: 0.48, green: 0.45, blue: 0.40).opacity(0.14), lineWidth: 0.65)
                 )
-                .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 6, y: 2.5)
         } else {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             content
@@ -511,6 +511,7 @@ private struct CNLiquidGlassModifier: ViewModifier {
                                 .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 1.8))
                                 .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.26), radius: 2.5, x: 0, y: -1.5))
                         )
+                        .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 8, y: 3)
                         .overlay {
                             if let tint {
                                 shape.fill(tint.opacity(0.08))
@@ -520,7 +521,6 @@ private struct CNLiquidGlassModifier: ViewModifier {
                 .overlay(
                     shape.strokeBorder(Color(red: 0.48, green: 0.45, blue: 0.40).opacity(0.14), lineWidth: 0.65)
                 )
-                .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 8, y: 3)
         }
     }
 
@@ -539,25 +539,29 @@ private struct CNLiquidGlassModifier: ViewModifier {
             content
                 .background {
                     ZStack {
-                        Color(red: 0.055, green: 0.067, blue: 0.094)
-                        if let tint { tint.opacity(0.15) }
+                        Capsule()
+                            .fill(Color(red: 0.055, green: 0.067, blue: 0.094))
+                            .shadow(color: Color.black.opacity(0.42), radius: 8, y: 3)
+                        if let tint {
+                            Capsule().fill(tint.opacity(0.15))
+                        }
                     }
-                    .clipShape(Capsule())
                 }
                 .overlay(Capsule().strokeBorder(rimGradient, lineWidth: 0.75))
-                .shadow(color: Color.black.opacity(0.42), radius: 8, y: 3)
         } else {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             content
                 .background {
                     ZStack {
-                        Color(red: 0.055, green: 0.067, blue: 0.094)
-                        if let tint { tint.opacity(0.15) }
+                        shape
+                            .fill(Color(red: 0.055, green: 0.067, blue: 0.094))
+                            .shadow(color: Color.black.opacity(0.42), radius: 10, y: 3)
+                        if let tint {
+                            shape.fill(tint.opacity(0.15))
+                        }
                     }
-                    .clipShape(shape)
                 }
                 .overlay(shape.strokeBorder(rimGradient, lineWidth: 0.75))
-                .shadow(color: Color.black.opacity(0.42), radius: 10, y: 3)
         }
     }
 
@@ -625,15 +629,36 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
         content
             .padding(paddingAmount)
             .background {
-                surfaceBackground(shape: shape, isDark: isDark)
+                ZStack {
+                    if prominence == .prominent && !reduceTransparency && !isAlertTint {
+                        prominentOuterAura(shape: shape, isDark: isDark)
+                    }
+                    surfaceBackground(shape: shape, isDark: isDark)
+                }
             }
             .overlay {
                 surfaceBorderOverlay(shape: shape, isDark: isDark)
             }
-            .modifier(ProminentOuterAuraModifier(
-                isEnabled: prominence == .prominent && !reduceTransparency && !isAlertTint,
-                isDark: isDark
-            ))
+    }
+
+    @ViewBuilder
+    private func prominentOuterAura(shape: RoundedRectangle, isDark: Bool) -> some View {
+        if isDark {
+            let base = Color(red: 0.035, green: 0.043, blue: 0.063)
+            shape.fill(base)
+                .shadow(color: Color.black.opacity(0.62), radius: 22, y: 12)
+            shape.fill(base)
+                .shadow(color: Color(red: 1.00, green: 0.47, blue: 0.31).opacity(0.15), radius: 18, x: -10, y: -6)
+            shape.fill(base)
+                .shadow(color: Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), radius: 20, x: 12, y: 8)
+        } else {
+            shape.fill(Color.white)
+                .shadow(color: Color(red: 0.34, green: 0.30, blue: 0.27).opacity(0.09), radius: 20, y: 10)
+            shape.fill(Color.white)
+                .shadow(color: Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.20), radius: 15, x: -8, y: -4)
+            shape.fill(Color.white)
+                .shadow(color: Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.22), radius: 17, x: 10, y: 7)
+        }
     }
 
     @ViewBuilder
@@ -835,27 +860,6 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
                 isDark ? CNTheme.hairline : Color.white.opacity(0.75),
                 lineWidth: 0.65
             )
-        }
-    }
-}
-
-private struct ProminentOuterAuraModifier: ViewModifier {
-    let isEnabled: Bool
-    let isDark: Bool
-
-    func body(content: Content) -> some View {
-        if !isEnabled {
-            content
-        } else if isDark {
-            content
-                .shadow(color: Color(red: 1.00, green: 0.47, blue: 0.31).opacity(0.15), radius: 18, x: -10, y: -6)
-                .shadow(color: Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), radius: 20, x: 12, y: 8)
-                .shadow(color: Color.black.opacity(0.62), radius: 22, y: 12)
-        } else {
-            content
-                .shadow(color: Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.20), radius: 15, x: -8, y: -4)
-                .shadow(color: Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.22), radius: 17, x: 10, y: 7)
-                .shadow(color: Color(red: 0.34, green: 0.30, blue: 0.27).opacity(0.09), radius: 20, y: 10)
         }
     }
 }

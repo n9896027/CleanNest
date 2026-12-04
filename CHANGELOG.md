@@ -4,9 +4,26 @@
 
 ## [Unreleased]
 
-### Changed
+## [0.14.7] - 2026-12-05
 
-- **开源协议切换为 `GPL-3.0` 并新增贡献者许可协议（`LICENSE`、`CLA.md` & `Tools/SBOMGenerator.swift`）**：自 2026-12-05 起仓库开源许可证由 `MIT` 切换为 **GNU General Public License v3.0（`GPL-3.0`）**（`v0.14.6` 及此前历史已发布标签仍适用发布当时的许可证），同步新增中英双语 [CLA.md](CLA.md) 贡献者许可协议并更新 SPDX SBOM 许可证元数据。
+> 后台常驻内存根治（`-88.9%`）+ 官方 `WidgetKit` `.appex` 双端签名合入 + 删除安全门禁 47 项单测扩容 + `System Data` 盲区 v2 与解释率对账 + 第 8 命令 `cleannest advisor` / 第 15 工具 `cleannest.space_advisor_report` + `GPL-3.0` 首版正式发版：彻底消除 `CoreAnimation 282 MB` 离屏渲染缓冲滞留，将后台常驻物理 Footprint 从 `422.0 MB` 压降至 **`47.0 MB`**（`CoreAnimation` 降至 **`3.88 MB`**）；正式内嵌经双端 Developer ID 描述文件与共享 App Group（`group.com.zone.cleannest`）签名的 `CleanNestWidgets.appex`（6/6 组件全 Universal 2）；扩充 `System Data` 目录清单至 30 处并新增整盘解释率对账；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.7（Build 72）。
+
+### Performance & Stability
+
+- **根治 `CoreAnimation` 离屏纹理滞留与 2 秒全局重绘风暴（`DesignSystem`、`MenuBarMonitor`、`CleanNestApp`、`DesktopWidgetHUD` & `LocalModelMenuBar`）**：将双材质卡片、舞台与胶囊按钮的外层 `.shadow(...)` 全部下沉至 `.background` 内的纯矢量几何底板，消除整树 RGBA16F 离屏合成；为菜单栏宽度诊断引入 `16pt` 分桶去抖与后台静默门禁，切断每 2 秒触发的 `AppStore.objectWillChange` 全局广播；主窗口关闭 2 秒后或 `--menubar-only` 启动时自动卸载 `RootView` 舞台树并执行 `malloc_zone_pressure_relief`；为桌面轻卡片提取独立去重的 `DesktopWidgetHUDViewModel`，并在双菜单栏 `NSPopover` 关闭时立即释放 `contentViewController`。同机实测后台常驻物理 Footprint 从 `422.00 MB` 降至 **`47.00 MB`（-88.9%）**，`CoreAnimation` Dirty 从 `281.70 MB` 降至 **`3.88 MB`（-98.6%）**。详见 `docs/MEMORY-0.14.7.md`。
+- **新增常驻内存回归采样门禁脚本（`scripts/measure-idle-footprint.sh`）**：自动采样 `footprint`、`vmmap -summary`（`CoreAnimation` / `Malloc`）、`RSS` 与 `CGWindowList` 窗口计数并支持预算硬门禁校验。
+
+### Added
+
+- **官方 `WidgetKit` 桌面/通知中心小组件正式内嵌分发（`CleanNestWidgets.appex` & `build.sh`）**：接入 Apple Developer Portal（Team `NC33STD88A`）签发的双端 Developer ID Provisioning Profile 与共享 App Group `group.com.zone.cleannest`，在 `build.sh` 暂存签名阶段自动对齐 `application-identifier`、`team-identifier` 与 `application-groups`，快照落盘后自动触发 `WidgetCenter.shared.reloadAllTimelines()`，与零权限 22pt 超椭圆桌面轻卡片 HUD 并行提供双轨小组件体验。
+- **`System Data` 盲区 v2（扩充至 30 处）与整盘解释率对账（`SystemDataInventory` & `SystemDataView`）**：新增互不重叠的 `Mail Downloads`、`Messages/Attachments`、iCloud `CloudDocs` 本地同步缓存（硬只读保护并给出 Finder“移除下载项”官方指引）、Safari 沙盒网页缓存与系统级 `/Library/Application Support/com.apple.idleassetsd/Customer` 4K 动态壁纸缓存，并在面板顶部新增「已对账占整盘已用比例」与受保护未授权目录缺口提示。
+- **第 8 条只读 CLI 命令与第 15 个只读 MCP 工具（`CleanNestCLIEngine` & `MCPServer`）**：新增 `cleannest advisor [--json]` 与 `cleannest.space_advisor_report`，输出经主目录脱敏的 7 维通俗省空间与隐藏陷阱证据报告，编译期保持零删除符号依赖。
+- **`GPL-3.0` 首版正式发版与发版自动化加固（`LICENSE`、`CLA.md`、`SettingsView`、`scripts/sync-release-metadata.sh` & `docs/BENCHMARK-2026-12.md`）**：自本版本起正式以 **GNU GPL v3.0** 协议发布，在「设置 → 关于」新增 `GPL-3.0` 与 `CLA.md` 直达入口并修正 `Info.plist` 版权声明；CI 新增 `--strict-source` 严格三语源码门禁；新增 `scripts/sync-release-metadata.sh` 消除 Homebrew Tap 与官网 SHA-256 手工同步误差；公开 `docs/BENCHMARK-2026-12.md` 评测评分依据与 GitHub API 原始核验快照。
+
+### Security & Testing
+
+- **删除安全门禁与窗口遮挡几何新增 47 项单元测试（全仓达 572 项）**：修复 `SpaceSavingAdvisor` 中推荐清理候选与项目 `.turbo`/`.next` 缓存潜在重叠双计及 `ContainerSimulatorMutator` 中间路径符号链接校验；抽取纯函数 `DesktopWidgetOcclusionGeometry`（精确二维矩形并集面积分解，杜绝多窗口重叠双计）；为 `HiddenSpaceTrapMutator`、`AgentSafeCacheMutator`、`ContainerSimulatorMutator` 补齐符号链接逃逸、`<org>` 共享容器、子树近期 `mtime`、活跃句柄锁与探针失败关闭单测。
+- **窗口恢复开关门控修正（`CleanNestApp`）**：仅在快照与演示模式（`CLEANNEST_SNAPSHOT` / `CLEANNEST_DEMO`）下禁用 macOS 窗口状态保存与恢复，保留常规用户的窗口位置记忆。
 
 ## [0.14.6] - 2026-12-05
 
@@ -14,7 +31,7 @@
 
 ### Fixed & Polished
 
-- **桌面轻卡片 HUD 超椭圆毛玻璃与真实遮挡感知重铸（`DesktopWidgetHUD` & `CleanNestWidgets`）**：关闭 `NSPanel` 矩形窗口阴影并预留 `12pt` 点击穿透阴影边距，消除深色壁纸下的 `90°` 直角外框伪影；采用 `CALayer.cornerCurve = .continuous` 精确裁剪 `22pt` 超椭圆原生背景毛玻璃（`.hudWindow` / `.popover`），对齐「黑曜薄膜 / 德化白瓷」双材质高光边缘；以 `CGWindowListCopyWindowInfo` 真实上层窗口遮挡率（`>= 35%`）取代 `NSApp.isActive` 判定，桌面露出一律 `100%` 清晰常亮，仅在被窗口覆盖时柔和退让至 `0.78`。
+- **桌面轻卡片 HUD 超椭圆毛玻璃与真实遮挡感知重铸（`DesktopWidgetHUD` & `CleanNestWidgets`）**：关闭 `NSPanel` 矩形窗口阴影并预留 `12pt` 点击穿透阴影边距，消除深色壁纸下的 `90°` 直角外框伪影；采用 `CALayer.cornerCurve = .continuous` 精确裁剪 `22pt` 超椭圆原生背景毛玻璃（`.hudWindow` / `.popover`），对齐「黑曜薄膜 / 德化白瓷」双材质高光边缘；以 `CGWindowListCopyWindowInfo` 真实上层窗口遮挡率（`>= 12%`）取代 `NSApp.isActive` 判定，桌面露出一律 `100%` 清晰常亮，仅在被窗口覆盖时柔和退让至 `0.56`。
 - **黑匣子历史快照归一化与传感器枚举全面中文化（`IncidentFlightRecorder` & `SystemMonitorModels`）**：修复高温快照直接拼接 `NativeThermalState.rawValue` 导致界面出现 `(热状态: nominal)` 的漏翻问题，新增 `IncidentSummaryNormalizer.humanized` 自动治愈本地已落盘历史记录，并补齐 `NativeThermalState`、`MemoryPressureLevel` 与 `NVMeSmartStatus` 本地化展示属性。
 - **省空间扫描模型账本联动、嵌套去重与删除边界加固（`AppStore+SpaceAdvisor`、`SpaceSavingAdvisor` & `HiddenSpaceTrapMutator`）**：补齐一键省空间第 5 步 `refreshLocalModelStorageLedger()` 调用；修复 Monorepo 父子 `.turbo`/`.next` 嵌套目录重复计入及仅无可删分片时的无效清理按钮；将 `systemData` 静态排除改为按真实清理候选路径前缀动态去重；为已卸载应用残留清理增加 `<org>` 多应用组织父目录硬拒删与子树最近写入时间（`mtime`）二次复核。
 - **单主窗口生命周期、模态外观同步与窄窗口自适应（`CleanNestApp`、`MenuBarMonitor` & `OverviewView`）**：以单实例 `Window("CleanNest", id: "main")` 配合 Dock 重开回调修复 `⌘W` 后重复新建窗口问题；统一菜单栏弹窗与模态确认抽屉的三态外观同步；优化 `900pt` 最小宽度下驾驶舱胶囊与省空间横幅自适应换行。

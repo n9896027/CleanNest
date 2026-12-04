@@ -356,6 +356,7 @@ final class AppStore: ObservableObject {
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
+    @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly
     var openMainWindowHandler: (() -> Void)?
 
     var effectiveReclaimableCandidateBytes: Int64 {
@@ -510,6 +511,7 @@ final class AppStore: ObservableObject {
     var systemStatusReleaseTask: Task<Void, Never>?
     var runtimeProcessReleaseTask: Task<Void, Never>?
     var portRadarReleaseTask: Task<Void, Never>?
+    var mainWindowReleaseTask: Task<Void, Never>?
     var widgetSnapshotSyncTask: Task<Void, Never>?
     var runtimeProcessRefreshID = UUID()
     var portRadarRefreshID = UUID()

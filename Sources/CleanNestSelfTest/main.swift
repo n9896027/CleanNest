@@ -614,6 +614,7 @@ func runP0FoundationTests() throws {
             }
             try check(responseText.contains("cleannest.metric_history"), "MCP 缺少历史指标工具")
             try check(responseText.contains("cleannest.disk_evidence"), "MCP 缺少磁盘证据工具")
+            try check(responseText.contains("cleannest.space_advisor_report"), "MCP 缺少省空间顾问工具")
             try check(!responseText.contains("cleannest.delete"), "MCP 暴露了写入或删除工具")
             box.result = .success(())
         } catch {

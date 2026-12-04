@@ -5,6 +5,12 @@ script_dir="${0:A:h}"
 project_dir="${script_dir:h}"
 cd "$project_dir"
 
+if [[ -z "${DEVELOPER_DIR:-}" ]] && ! xcodebuild -version >/dev/null 2>&1; then
+  if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  fi
+fi
+
 require_distribution="${CLEANNEST_REQUIRE_DISTRIBUTION:-0}"
 require_strict_localization="${CLEANNEST_REQUIRE_STRICT_LOCALIZATION:-$require_distribution}"
 allow_dirty="${CLEANNEST_ALLOW_DIRTY:-0}"

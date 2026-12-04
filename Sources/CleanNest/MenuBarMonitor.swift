@@ -1493,6 +1493,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         removeUnifiedStatusItem()
         removeIndividualStatusItems()
         popover.performClose(nil)
+        popover.contentViewController = nil
         store?.setMenuBarPopoverVisible(false)
     }
 
@@ -1797,6 +1798,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 idleHidden.map(\.displayName).joined(separator: "、")
             )
 
+        let quantizedWidth = max(16, Int((usedWidth / 16.0).rounded()) * 16)
         if !hidden.isEmpty {
             store.setMenuBarVisibilityDiagnostic(
                 CNL10n.string("macOS 已隐藏 ")
@@ -1810,12 +1812,16 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                     + CNL10n.string(" 收进点开后的面板。数值没有被截断。")
                     + idleSuffix
             )
+        } else if !store.isMainWindowVisible {
+            // Avoid mutating @Published strings on AppStore when the main window is closed
+            // and all menu bar items fit comfortably without truncation.
+            return
         } else if configuration.groupingMode == .unified && configuration.presentationMode == .compact {
             store.setMenuBarVisibilityDiagnostic(
                 CNL10n.format(
                     "一体式紧凑条：%@ 项共占约 %@ pt，远离刘海遮挡。",
                     String(describing: order.count),
-                    String(describing: Int(usedWidth.rounded()))
+                    String(describing: quantizedWidth)
                 ) + idleSuffix
             )
         } else if configuration.presentationMode == .compact {
@@ -1823,7 +1829,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 CNL10n.format(
                     "%@ 项占用约 %@ pt，均以完整双层数值显示。",
                     String(describing: order.count),
-                    String(describing: Int(usedWidth.rounded()))
+                    String(describing: quantizedWidth)
                 ) + idleSuffix
             )
         } else {

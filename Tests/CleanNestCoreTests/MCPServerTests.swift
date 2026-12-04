@@ -39,9 +39,10 @@ final class MCPServerTests: XCTestCase {
             "cleannest.listening_ports",
             "cleannest.memory_sandbox",
             "cleannest.dev_doctor",
-            "cleannest.container_simulator_audit"
+            "cleannest.container_simulator_audit",
+            "cleannest.space_advisor_report"
         ]
-        XCTAssertEqual(names.count, 14)
+        XCTAssertEqual(names.count, 15)
         XCTAssertEqual(names, expectedNames)
         XCTAssertFalse(names.contains {
             $0.contains("delete") || $0.contains("trash") || $0.contains("terminate") || $0.contains("write") || $0.contains("kill") || $0.contains("reap")
@@ -103,8 +104,8 @@ final class MCPServerTests: XCTestCase {
     }
 
     func testVersionMatchesDistributionPropertyLists() throws {
-        XCTAssertEqual(CleanNestVersion.current, "0.14.6")
-        XCTAssertEqual(CleanNestVersion.build, "71")
+        XCTAssertEqual(CleanNestVersion.current, "0.14.7")
+        XCTAssertEqual(CleanNestVersion.build, "72")
 
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -208,7 +209,7 @@ final class MCPServerTests: XCTestCase {
         // 1. server_status
         let statusContent = try await callTool(server, name: "cleannest.server_status")
         XCTAssertEqual(statusContent["read_only"], .bool(true))
-        XCTAssertEqual(statusContent["tool_count"], .number(14))
+        XCTAssertEqual(statusContent["tool_count"], .number(15))
         XCTAssertEqual(statusContent["version"], .string(CleanNestVersion.current))
 
         // 2. latest_snapshot
@@ -304,6 +305,13 @@ final class MCPServerTests: XCTestCase {
         let containerJSONText = String(data: try JSONEncoder().encode(JSONValue.object(containerContent)), encoding: .utf8) ?? ""
         XCTAssertFalse(containerJSONText.contains(root.path), "container_simulator_audit must redact home directory")
         XCTAssertEqual(containerContent["virtual_disks"]?.arrayValue?.count, ContainerEngineKind.allCases.count)
+
+        // 15. cleannest.space_advisor_report (redacts home directory across trap & heavy decision paths)
+        let advisorContent = try await callTool(server, name: "cleannest.space_advisor_report", arguments: #"{"limit":10}"#)
+        XCTAssertEqual(advisorContent["read_only"], .bool(true))
+        let advisorJSONText = String(data: try JSONEncoder().encode(JSONValue.object(advisorContent)), encoding: .utf8) ?? ""
+        XCTAssertFalse(advisorJSONText.contains(root.path), "space_advisor_report must redact home directory")
+        XCTAssertEqual(advisorContent["summary"]?.objectValue?["safe_immediate_bytes"], .number(5_000_000_000))
 
         for target in MCPClientSnippetTarget.allCases {
             let snippet = target.snippet(executablePath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP")
@@ -558,6 +566,47 @@ final class MCPServerTests: XCTestCase {
                         runtimeDeletableBytes: 0,
                         diagnostic: "Checked \(root.path)"
                     )
+                )
+            },
+            spaceAdvisorProvider: {
+                let candidate = CleanupCandidate(
+                    id: root.appendingPathComponent("Library/Caches/demo").path,
+                    name: "demo",
+                    url: root.appendingPathComponent("Library/Caches/demo"),
+                    kind: .developer,
+                    allocatedBytes: 5_000_000_000,
+                    modifiedAt: Date(),
+                    isRecommended: true,
+                    detail: "Cache in \(root.path)"
+                )
+                let trap = HiddenSpaceTrapSnapshot(
+                    capturedAt: Date(),
+                    codeSignCloneGroups: [],
+                    projectBuildCaches: [],
+                    orphanedAppSupportItems: [
+                        OrphanedAppSupportTrapItem(
+                            id: root.appendingPathComponent("Library/Application Support/com.example.leftover").path,
+                            folderName: "com.example.leftover",
+                            displayName: "Example Leftover",
+                            directoryPath: root.appendingPathComponent("Library/Application Support/com.example.leftover").path,
+                            allocatedBytes: 8_000_000_000,
+                            lastModifiedAt: Date().addingTimeInterval(-30 * 86_400),
+                            isConfirmedUninstalled: true
+                        )
+                    ],
+                    trashEvidence: TrashPendingSpaceEvidence()
+                )
+                return SpaceSavingAdvisor.evaluate(
+                    volume: nil,
+                    cleanupCandidates: [candidate],
+                    containerSnapshot: nil,
+                    nativeTools: nil,
+                    agentSnapshot: nil,
+                    modelLedger: nil,
+                    applications: [],
+                    systemData: nil,
+                    diskReport: nil,
+                    hiddenTraps: trap
                 )
             }
         )

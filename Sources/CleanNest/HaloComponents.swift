@@ -273,16 +273,36 @@ struct CNPrismActionButton: View {
         .padding(.trailing, 8)
         .padding(.vertical, 7.5)
         .background {
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: isHovered
-                            ? [Color(red: 0.082, green: 0.102, blue: 0.149), Color(red: 0.043, green: 0.055, blue: 0.082)]
-                            : [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.035, green: 0.043, blue: 0.067)],
-                        startPoint: .top,
-                        endPoint: .bottom
+            ZStack {
+                if !reduceTransparency {
+                    Capsule()
+                        .fill(Color(red: 0.035, green: 0.043, blue: 0.067))
+                        .shadow(
+                            color: CNTheme.haloCoral.opacity(isHovered ? 0.30 : 0.20),
+                            radius: 14,
+                            x: -6,
+                            y: 2
+                        )
+                    Capsule()
+                        .fill(Color(red: 0.035, green: 0.043, blue: 0.067))
+                        .shadow(
+                            color: CNTheme.haloCyan.opacity(isHovered ? 0.34 : 0.22),
+                            radius: 15,
+                            x: 7,
+                            y: 3
+                        )
+                }
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: isHovered
+                                ? [Color(red: 0.082, green: 0.102, blue: 0.149), Color(red: 0.043, green: 0.055, blue: 0.082)]
+                                : [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.035, green: 0.043, blue: 0.067)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
+            }
         }
         .overlay {
             Capsule()
@@ -300,18 +320,6 @@ struct CNPrismActionButton: View {
                     lineWidth: 1.5
                 )
         }
-        .shadow(
-            color: reduceTransparency ? .clear : CNTheme.haloCoral.opacity(isHovered ? 0.30 : 0.20),
-            radius: 14,
-            x: -6,
-            y: 2
-        )
-        .shadow(
-            color: reduceTransparency ? .clear : CNTheme.haloCyan.opacity(isHovered ? 0.34 : 0.22),
-            radius: 15,
-            x: 7,
-            y: 3
-        )
     }
 
     private var lightPorcelainCradleCapsule: some View {
@@ -327,6 +335,14 @@ struct CNPrismActionButton: View {
         .padding(.vertical, 7.5)
         .background {
             ZStack {
+                if !reduceTransparency {
+                    Capsule()
+                        .fill(Color.white)
+                        .shadow(color: Color(red: 0.95, green: 0.65, blue: 0.60).opacity(isHovered ? 0.28 : 0.18), radius: 10, x: -4, y: 2)
+                    Capsule()
+                        .fill(Color.white)
+                        .shadow(color: Color(red: 0.49, green: 0.79, blue: 0.89).opacity(isHovered ? 0.30 : 0.20), radius: 11, x: 5, y: 3)
+                }
                 // Domed Thick Glazed Bone China Capsule Body
                 Capsule()
                     .fill(
@@ -370,8 +386,6 @@ struct CNPrismActionButton: View {
                     lineWidth: 1.55
                 )
         }
-        .shadow(color: Color(red: 0.95, green: 0.65, blue: 0.60).opacity(isHovered ? 0.28 : 0.18), radius: 10, x: -4, y: 2)
-        .shadow(color: Color(red: 0.49, green: 0.79, blue: 0.89).opacity(isHovered ? 0.30 : 0.20), radius: 11, x: 5, y: 3)
         .padding(3.5)
         .background {
             // Outer Carved Bisque Porcelain Cradle
