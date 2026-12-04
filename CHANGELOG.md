@@ -4,9 +4,41 @@
 
 ## [Unreleased]
 
+## [0.14.6] - 2026-12-05
+
+> 桌面轻卡片 HUD 22pt 连续超椭圆毛玻璃重铸 + 全仓状态/本地化/去重深度精修正式版：根治透明桌面 `NSPanel` 直角外框阴影溢出与切出应用时误降 `0.42` 半透明问题，重构为原生 `NSVisualEffectView(.behindWindow)` `22pt` 连续超椭圆（Squircle）蒙版、双材质光学边框与 `CGWindowListCopyWindowInfo` 真实窗口遮挡检测；同步完成黑匣子英文热状态自动归一化治愈、省空间 7 步扫描模型账本联动、嵌套编译缓存与系统数据动态路径去重、`<org>` 组织容器拒删门禁、单主窗口 `⌘W` 重开一致性及 `900pt` 窄窗口布局精修；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.6（Build 71）。
+
+### Fixed & Polished
+
+- **桌面轻卡片 HUD 超椭圆毛玻璃与真实遮挡感知重铸（`DesktopWidgetHUD` & `CleanNestWidgets`）**：关闭 `NSPanel` 矩形窗口阴影并预留 `12pt` 点击穿透阴影边距，消除深色壁纸下的 `90°` 直角外框伪影；采用 `CALayer.cornerCurve = .continuous` 精确裁剪 `22pt` 超椭圆原生背景毛玻璃（`.hudWindow` / `.popover`），对齐「黑曜薄膜 / 德化白瓷」双材质高光边缘；以 `CGWindowListCopyWindowInfo` 真实上层窗口遮挡率（`>= 35%`）取代 `NSApp.isActive` 判定，桌面露出一律 `100%` 清晰常亮，仅在被窗口覆盖时柔和退让至 `0.78`。
+- **黑匣子历史快照归一化与传感器枚举全面中文化（`IncidentFlightRecorder` & `SystemMonitorModels`）**：修复高温快照直接拼接 `NativeThermalState.rawValue` 导致界面出现 `(热状态: nominal)` 的漏翻问题，新增 `IncidentSummaryNormalizer.humanized` 自动治愈本地已落盘历史记录，并补齐 `NativeThermalState`、`MemoryPressureLevel` 与 `NVMeSmartStatus` 本地化展示属性。
+- **省空间扫描模型账本联动、嵌套去重与删除边界加固（`AppStore+SpaceAdvisor`、`SpaceSavingAdvisor` & `HiddenSpaceTrapMutator`）**：补齐一键省空间第 5 步 `refreshLocalModelStorageLedger()` 调用；修复 Monorepo 父子 `.turbo`/`.next` 嵌套目录重复计入及仅无可删分片时的无效清理按钮；将 `systemData` 静态排除改为按真实清理候选路径前缀动态去重；为已卸载应用残留清理增加 `<org>` 多应用组织父目录硬拒删与子树最近写入时间（`mtime`）二次复核。
+- **单主窗口生命周期、模态外观同步与窄窗口自适应（`CleanNestApp`、`MenuBarMonitor` & `OverviewView`）**：以单实例 `Window("CleanNest", id: "main")` 配合 Dock 重开回调修复 `⌘W` 后重复新建窗口问题；统一菜单栏弹窗与模态确认抽屉的三态外观同步；优化 `900pt` 最小宽度下驾驶舱胶囊与省空间横幅自适应换行。
+
+### Verification and known limits
+
+- 全量 XCTest 执行 **525 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（`Localizable.xcstrings` 简/英/繁各 **4,323** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）。详见 `docs/VERIFICATION-0.14.6.md`。
+
+## [0.14.5] - 2026-12-04
+
+> 「黑曜薄膜（Obsidian Halo）× 德化珠光白瓷（Dehua Nacre Porcelain）」双材质光学设计系统全面升级版：深色模式确立消光黑曜石底盘与单焦点薄膜干涉边缘光（Thin-Film Edge Light），浅色模式确立温润白瓷厚釉唇口、次表面 Akoya 珠光母贝柔晕与内凹素胎瓷槽；全应用落地 4 套定制光学控件并统一 5 大工作台视觉层级；全套组件统一为 0.14.5（Build 70）。
+
+### Added & Changed
+
+- **双材质光学令牌与单焦点边缘光纪律（`Theme.swift` & `Components.swift`）**：深色模式采用 `#06070B` / `#08090D` 消光黑曜舞台与唯一主卡 `conic-gradient` 薄膜干涉描边（珊瑚琥珀 → 天青 → 珠光紫），次级卡片平时静默、悬停唤醒柔和边缘光；浅色模式采用温润素胎侧栏（`#F4F1EB`）与白釉舞台（`#F8F6F1`），主卡具备 `1.5pt` 纯白厚釉高光唇口、次表面玫瑰香槟/蛋白紫/天青母贝晕彩与暖调瓷胎投影。
+- **4 大定制 Halo / 珠光白瓷控件体系**：全量接入 `01 CNHaloToggleStyle`（黑曜薄膜/内凹素胎瓷槽 + 3D 珠光圆球开关）、`02 CNPrismActionButton`（棱镜光环/素胎托槽 + 凸面玉瓷主操作胶囊）、`03 CNSpectrumAllocationBar`（连续光谱进度尺 + 3D 珍珠游标球）与 `04 Rim Card` 单焦点主卡。
+
+## [0.14.4] - 2026-12-04
+
+> 4 大隐蔽吞盘大户深挖直扫与废纸篓待释放提醒版：基于真实开发者 Mac 磁盘案例，新增 `HiddenSpaceTrapScanner` 与 `HiddenSpaceTrapMutator`，将一键省空间升级为 7 步全维诊断，精准识别并安全移入废纸篓清理系统签名克隆死副本、项目内 `.turbo`/`.next` 编译缓存、已卸载游戏/软件残留数据包与独立 `.mlx-serve` 模型目录；全套组件统一为 0.14.4（Build 69）。
+
+### Added
+
+- **4 类隐藏空间陷阱自动检出与受控废纸篓清理（`HiddenSpaceTrapScanner` & `HiddenSpaceTrapMutator`）**：自动扫描 `/private/var/folders/.../XPCServices/*.code_sign_clone` 系统临时签名死副本（静置 `>= 1` 小时且零打开句柄）、工作区 `.turbo` / `.next` / Playwright / `.parcel-cache` 可再生编译缓存（保护源码与 `.git`）、Spotlight 与 `/Applications` 双重核验已卸载且静置 `>= 14` 天的 `~/Library/Application Support` 大型残留目录，以及 `~/.mlx-serve` 独立本地模型权重目录；同时在省空间页顶部披露 `~/.Trash` 待清空体积与一键打开废纸篓入口。
+
 ## [0.14.3] - 2026-12-04
 
-> 免授权无弹窗磁盘浏览分析修复 + 6 维一键省空间诊断与分层推荐版：修复未开启「完全磁盘访问权限」时磁盘浏览对启动卷（`/`）与主目录（`~`）前置整盘拦截导致无法启动分析的缺陷，在 `FileTree`（`FTS_SKIP` 前置门禁）、`NativeDiskAnalyzer` 与 `DiskEvidenceIndexer` 中落地隐私目录自动跳过与授权后缓存自动失效机制，实现零连续弹窗即点即扫；新增跨清理缓存、容器与模拟器、原生开发工具（Homebrew / uv / pnpm）、本地大模型独占权重、Agent 工作区及 1 GB+ 大型应用 6 大维度的 `SpaceSavingAdvisor` 一键扫描与三级省空间推荐工作台，全面接入「系统状态 → 省空间推荐」、「磁盘浏览」、「总览驾驶舱」、「清理空间」与 `⌘K` 全局面板；全套组件统一为 0.14.3（Build 66）。
+> 免授权无弹窗磁盘浏览分析修复 + 6 维一键省空间诊断 + 全应用 Vibe Coder 通俗白话重构版：修复未开启「完全磁盘访问权限」时磁盘浏览对启动卷（`/`）与主目录（`~`）前置整盘拦截导致无法启动分析的缺陷，落地隐私目录前置跳过与授权后缓存自动失效；新增 `SpaceSavingAdvisor` 分层省空间推荐工作台，并将全应用晦涩工程术语全面重写为直白易懂的人话说明（明确告知是什么、为何产生、删后是否影响账号/聊天/代码）；全套组件统一为 0.14.3（Build 68）。
 
 ### Added
 

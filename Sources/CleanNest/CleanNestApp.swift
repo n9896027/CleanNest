@@ -106,12 +106,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     var onDidBecomeActive: (() -> Void)?
     var onSystemWillSleep: (() -> Void)?
     var onSystemDidWake: (() -> Void)?
+    private weak var connectedStore: AppStore?
     private var menuBarMonitorController: MenuBarMonitorController?
     private var localModelMenuBarController: LocalModelMenuBarController?
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var workspaceNotificationsConnected = false
 
     func connect(store: AppStore) {
+        connectedStore = store
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
@@ -168,6 +170,8 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         sender.setActivationPolicy(.regular)
         if let mainWin = sender.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
             mainWin.makeKeyAndOrderFront(nil)
+        } else {
+            connectedStore?.openMainWindowHandler?()
         }
         sender.activate(ignoringOtherApps: true)
         return true
@@ -198,6 +202,8 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { false }
+    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { false }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
