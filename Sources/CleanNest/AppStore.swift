@@ -212,11 +212,12 @@ final class AppStore: ObservableObject {
     @Published var fullDiskAccessProbeCompletedAt: Date?
     @Published var waitingForFullDiskAccessReturn = false
     @Published var diskPrivacyBlockMessage: String?
+    @Published var hiddenSpaceTrapSnapshot: HiddenSpaceTrapSnapshot?
     @Published var spaceAdvisorReport: SpaceSavingAdvisorReport?
     @Published var spaceAdvisorIsRunning = false
     @Published var spaceAdvisorStageText: String = ""
     @Published var spaceAdvisorCompletedSteps: Int = 0
-    let spaceAdvisorTotalSteps: Int = 6
+    let spaceAdvisorTotalSteps: Int = 7
     var activeSpaceAdvisorTask: Task<Void, Never>?
     @Published var spaceAdvisorPendingConfirmation: SpaceAdvisorPendingConfirmation?
     @Published var spaceAdvisorIsExecutingAction = false

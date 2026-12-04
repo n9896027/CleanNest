@@ -5,16 +5,21 @@ import CleanNestMutation
 
 enum SpaceAdvisorPendingConfirmation: Identifiable, Equatable {
     case safeAllInOne(SpaceSavingSafeCleanupPlan)
+    case safeTrapHighlight(SpaceSavingSafeTrapHighlight)
     case agentSafeCaches(estimatedBytes: Int64, providerNames: [String])
     case agentOptionalItem(AgentOptionalTrashItem)
     case trashVirtualDisk(engine: ContainerEngineKind, estimatedBytes: Int64, clue: String)
     case removeSimulatorRuntime(id: String, displayName: String, estimatedBytes: Int64, bootedDeviceNames: [String])
     case shutdownBootedSimulators(bootedDeviceNames: [String])
+    case trashOrphanedAppSupport(OrphanedAppSupportTrapItem)
+    case trashIndividualLocalModel(id: String, displayName: String, path: String, estimatedBytes: Int64)
 
     var id: String {
         switch self {
         case .safeAllInOne:
             return "safe-all-in-one"
+        case .safeTrapHighlight(let item):
+            return "safe-trap-\(item.id)"
         case .agentSafeCaches:
             return "agent-safe-caches"
         case .agentOptionalItem(let item):
@@ -25,12 +30,61 @@ enum SpaceAdvisorPendingConfirmation: Identifiable, Equatable {
             return "remove-sim-runtime-\(id)"
         case .shutdownBootedSimulators:
             return "shutdown-booted-simulators"
+        case .trashOrphanedAppSupport(let item):
+            return "trash-appsupport-\(item.id)"
+        case .trashIndividualLocalModel(let id, _, _, _):
+            return "trash-local-model-\(id)"
         }
     }
 }
 
 @MainActor
 extension AppStore {
+    func recentCleanNestTrashedBytesEstimate(now: Date = Date()) -> Int64 {
+        let cutoff = now.addingTimeInterval(-14 * 86_400)
+        return activities
+            .filter { entry in
+                guard entry.outcome == .success, entry.date >= cutoff else {
+                    return false
+                }
+                if let res = entry.cleanupResult, res.trashedBytes > 0 {
+                    return true
+                }
+                return entry.bytes > 0 && (entry.title.contains("废纸篓") || entry.detail.contains("废纸篓"))
+            }
+            .reduce(Int64(0)) { $0 + max(0, $1.cleanupResult?.trashedBytes ?? $1.bytes) }
+    }
+
+    func refreshHiddenSpaceTraps() async {
+        if demoMode { return }
+        let hasFDA = (fullDiskAccessProbeResult == .accessible)
+        let recentMoved = recentCleanNestTrashedBytesEstimate()
+        let snapshot = await Task.detached(priority: .userInitiated) {
+            let config = HiddenSpaceTrapScanner.Configuration(
+                hasFullDiskAccess: hasFDA,
+                recentCleanNestMovedBytes: recentMoved
+            )
+            return HiddenSpaceTrapScanner(configuration: config).scan()
+        }.value
+        hiddenSpaceTrapSnapshot = snapshot
+    }
+
+    func openSystemTrashInFinder() {
+        let trashURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".Trash", isDirectory: true)
+        NSWorkspace.shared.open(trashURL)
+    }
+
+    func revealArbitraryPathInFinder(_ rawPath: String) {
+        let url = URL(fileURLWithPath: rawPath).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            spaceAdvisorFeedbackMessage = CNL10n.string("该目录已不存在或已移入废纸篓。")
+            spaceAdvisorFeedbackIsWarning = true
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     func recomputeSpaceSavingAdvisorReport() {
         let volume = diskVolumeSnapshot
             ?? DiskVolumeSnapshot.capture(for: Self.startupDiskRoot)
@@ -48,7 +102,8 @@ extension AppStore {
             modelLedger: modelSnapshot,
             applications: applications,
             systemData: systemDataState.report,
-            diskReport: diskReport
+            diskReport: diskReport,
+            hiddenTraps: hiddenSpaceTrapSnapshot
         )
     }
 
@@ -73,7 +128,7 @@ extension AppStore {
             }
             guard !Task.isCancelled else { return }
 
-            // Step 1/6: Cleanup caches, logs, downloads & duplicates
+            // Step 1/7: Cleanup caches, logs, downloads & duplicates
             if !self.isWorking {
                 await self.scanCleanup()
             }
@@ -81,40 +136,47 @@ extension AppStore {
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
 
-            // Step 2/6: Containers & Xcode Simulators
-            self.spaceAdvisorStageText = CNL10n.string("正在检查容器虚拟硬盘与 Xcode 虚拟手机系统…")
-            await self.refreshContainerSimulatorGovernance()
+            // Step 2/7: Hidden Space Traps (code_sign_clone, .turbo/.next caches, orphaned Application Support, Trash)
+            self.spaceAdvisorStageText = CNL10n.string("正在深挖临时克隆副本、项目编译缓存与卸载残留数据包…")
+            await self.refreshHiddenSpaceTraps()
             self.spaceAdvisorCompletedSteps = 2
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
 
-            // Step 3/6: Native Developer CLI Tools (Homebrew / uv / pnpm)
-            self.spaceAdvisorStageText = CNL10n.string("正在检查 Homebrew 与开发包管理器旧缓存…")
-            await self.refreshNativeDeveloperStorage()
+            // Step 3/7: Containers & Xcode Simulators
+            self.spaceAdvisorStageText = CNL10n.string("正在检查容器虚拟硬盘与 Xcode 虚拟手机系统…")
+            await self.refreshContainerSimulatorGovernance()
             self.spaceAdvisorCompletedSteps = 3
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
 
-            // Step 4/6: Local LLM weights & orphan blobs
-            self.spaceAdvisorStageText = CNL10n.string("正在盘点本地开源大模型与残留分片…")
-            await self.refreshLocalModelCatalog()
+            // Step 4/7: Native Developer CLI Tools (Homebrew / uv / pnpm)
+            self.spaceAdvisorStageText = CNL10n.string("正在检查 Homebrew 与开发包管理器旧缓存…")
+            await self.refreshNativeDeveloperStorage()
             self.spaceAdvisorCompletedSteps = 4
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
 
-            // Step 5/6: AI Agent Workspaces
-            self.spaceAdvisorStageText = CNL10n.string("正在分析各款 AI 助手缓存、旧日志与沙盒占用…")
-            await self.refreshAgentWorkspace()
+            // Step 5/7: Local LLM weights (including .mlx-serve) & orphan blobs
+            self.spaceAdvisorStageText = CNL10n.string("正在盘点本地开源大模型（含隐藏 MLX 目录）与残留分片…")
+            await self.refreshLocalModelCatalog()
             self.spaceAdvisorCompletedSteps = 5
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
 
-            // Step 6/6: Installed Applications (>= 1 GB)
+            // Step 6/7: AI Agent Workspaces
+            self.spaceAdvisorStageText = CNL10n.string("正在分析各款 AI 助手缓存、旧日志与沙盒占用…")
+            await self.refreshAgentWorkspace()
+            self.spaceAdvisorCompletedSteps = 6
+            self.recomputeSpaceSavingAdvisorReport()
+            guard !Task.isCancelled else { return }
+
+            // Step 7/7: Installed Applications (>= 1 GB)
             self.spaceAdvisorStageText = CNL10n.string("正在统计 1 GB 以上大型软件体积…")
             if !self.isWorking {
                 await self.scanApplications()
             }
-            self.spaceAdvisorCompletedSteps = 6
+            self.spaceAdvisorCompletedSteps = 7
             self.recomputeSpaceSavingAdvisorReport()
         }
 
@@ -142,6 +204,11 @@ extension AppStore {
         guard let plan = spaceAdvisorReport?.safeCleanupPlan, plan.hasExecutableWork else { return }
         guard !spaceAdvisorIsExecutingAction else { return }
         spaceAdvisorPendingConfirmation = .safeAllInOne(plan)
+    }
+
+    func requestSafeTrapHighlightTrash(_ highlight: SpaceSavingSafeTrapHighlight) {
+        guard !spaceAdvisorIsExecutingAction else { return }
+        spaceAdvisorPendingConfirmation = .safeTrapHighlight(highlight)
     }
 
     func requestAgentSafeCacheCleanup() {
@@ -179,6 +246,15 @@ extension AppStore {
                 estimatedBytes: item.allocatedBytes,
                 bootedDeviceNames: bootedDeviceNames
             )
+        case let .orphanedAppSupport(trapItem):
+            spaceAdvisorPendingConfirmation = .trashOrphanedAppSupport(trapItem)
+        case let .individualLocalModel(id, displayName, path, _):
+            spaceAdvisorPendingConfirmation = .trashIndividualLocalModel(
+                id: id,
+                displayName: displayName,
+                path: path,
+                estimatedBytes: item.allocatedBytes
+            )
         case .dormantLocalModels:
             navigateToSpaceSavingDestination(.localModels)
         case .largeApplications:
@@ -197,6 +273,8 @@ extension AppStore {
             if !bootedDeviceNames.isEmpty {
                 spaceAdvisorPendingConfirmation = .shutdownBootedSimulators(bootedDeviceNames: bootedDeviceNames)
             }
+        case .individualLocalModel:
+            navigateToSpaceSavingDestination(.localModels)
         default:
             break
         }
@@ -230,6 +308,37 @@ extension AppStore {
         case .safeAllInOne(let plan):
             await executeSafeAllInOnePlan(plan)
 
+        case .safeTrapHighlight(let highlight):
+            spaceAdvisorExecutionStageText = CNL10n.format("正在核对活跃进程并将「%@」移入废纸篓…", highlight.title)
+            do {
+                let mutator = HiddenSpaceTrapMutator()
+                let outcome: HiddenSpaceTrapExecutionOutcome
+                switch highlight.kind {
+                case .codeSignClones(let group):
+                    outcome = try await mutator.trashStaleCodeSignClones(groups: [group])
+                case .projectBuildCache(let cacheItem):
+                    outcome = try await mutator.trashProjectBuildCaches(items: [cacheItem])
+                }
+                if outcome.movedItemCount > 0 {
+                    recordActivityEntry(
+                        ActivityEntry(
+                            title: CNL10n.format("移入废纸篓：%@", highlight.title),
+                            detail: outcome.summary,
+                            outcome: .success,
+                            affectedItems: outcome.movedItemCount,
+                            bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
+                            category: .cleanup
+                        )
+                    )
+                }
+                await refreshHiddenSpaceTraps()
+                spaceAdvisorFeedbackMessage = outcome.summary
+                spaceAdvisorFeedbackIsWarning = false
+            } catch {
+                spaceAdvisorFeedbackMessage = error.localizedDescription
+                spaceAdvisorFeedbackIsWarning = true
+            }
+
         case .agentSafeCaches:
             guard let snap = agentWorkspaceSnapshot else {
                 spaceAdvisorFeedbackMessage = CNL10n.string("尚未加载 AI 助手扫描结果，请先点击重新扫描。")
@@ -250,6 +359,7 @@ extension AppStore {
                     )
                 )
                 await refreshAgentWorkspace()
+                await refreshHiddenSpaceTraps()
                 spaceAdvisorFeedbackMessage = outcome.summary
                 spaceAdvisorFeedbackIsWarning = false
             } catch {
@@ -272,6 +382,7 @@ extension AppStore {
                     )
                 )
                 await refreshAgentWorkspace()
+                await refreshHiddenSpaceTraps()
                 spaceAdvisorFeedbackMessage = outcome.summary
                 spaceAdvisorFeedbackIsWarning = false
             } catch {
@@ -282,6 +393,7 @@ extension AppStore {
         case let .trashVirtualDisk(engine, _, _):
             spaceAdvisorExecutionStageText = CNL10n.format("正在复核进程占用并将 %@ 虚拟硬盘移入废纸篓…", engine.displayName)
             let result = await performTrashStoppedVirtualDisk(engine: engine)
+            await refreshHiddenSpaceTraps()
             switch result {
             case .success(let outcome):
                 spaceAdvisorFeedbackMessage = outcome.summary
@@ -318,6 +430,55 @@ extension AppStore {
                 spaceAdvisorFeedbackMessage = error.localizedDescription
                 spaceAdvisorFeedbackIsWarning = true
             }
+
+        case .trashOrphanedAppSupport(let item):
+            spaceAdvisorExecutionStageText = CNL10n.format("正在核对占用并将「%@」移入废纸篓…", item.displayName)
+            do {
+                let outcome = try await HiddenSpaceTrapMutator().trashOrphanedAppSupport(item)
+                recordActivityEntry(
+                    ActivityEntry(
+                        title: CNL10n.format("移入废纸篓：%@", item.displayName),
+                        detail: outcome.summary,
+                        outcome: .success,
+                        affectedItems: 1,
+                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
+                        category: .cleanup
+                    )
+                )
+                await refreshHiddenSpaceTraps()
+                spaceAdvisorFeedbackMessage = outcome.summary
+                spaceAdvisorFeedbackIsWarning = false
+            } catch {
+                spaceAdvisorFeedbackMessage = error.localizedDescription
+                spaceAdvisorFeedbackIsWarning = true
+            }
+
+        case let .trashIndividualLocalModel(_, displayName, path, estimatedBytes):
+            spaceAdvisorExecutionStageText = CNL10n.format("正在核对服务占用并将大模型「%@」移入废纸篓…", displayName)
+            do {
+                let outcome = try await HiddenSpaceTrapMutator().trashLocalModelDirectory(
+                    path: path,
+                    displayName: displayName,
+                    estimatedBytes: estimatedBytes
+                )
+                recordActivityEntry(
+                    ActivityEntry(
+                        title: CNL10n.format("移入废纸篓：本地模型 %@", displayName),
+                        detail: outcome.summary,
+                        outcome: .success,
+                        affectedItems: 1,
+                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
+                        category: .cleanup
+                    )
+                )
+                await refreshLocalModelCatalog()
+                await refreshHiddenSpaceTraps()
+                spaceAdvisorFeedbackMessage = outcome.summary
+                spaceAdvisorFeedbackIsWarning = false
+            } catch {
+                spaceAdvisorFeedbackMessage = error.localizedDescription
+                spaceAdvisorFeedbackIsWarning = true
+            }
         }
     }
 
@@ -338,7 +499,63 @@ extension AppStore {
             }
         }
 
-        // 2. AI Agent settled caches/logs/temp across all detected providers -> Trash
+        // 2. Hidden Space Traps: Stale macOS Code-Sign Clones & Project Build Caches -> Trash
+        if let trapSnap = hiddenSpaceTrapSnapshot {
+            let trapMutator = HiddenSpaceTrapMutator()
+            var didMutateTraps = false
+
+            if !trapSnap.codeSignCloneGroups.isEmpty {
+                spaceAdvisorExecutionStageText = CNL10n.string("正在清理系统临时目录卡死的应用克隆死副本…")
+                do {
+                    let cloneOut = try await trapMutator.trashStaleCodeSignClones(groups: trapSnap.codeSignCloneGroups)
+                    if cloneOut.movedItemCount > 0 {
+                        didMutateTraps = true
+                        movedToTrashBytes += cloneOut.estimatedMovedBytes
+                        recordActivityEntry(
+                            ActivityEntry(
+                                title: CNL10n.string("清理系统临时签名克隆副本（移入废纸篓）"),
+                                detail: cloneOut.summary,
+                                outcome: .success,
+                                affectedItems: cloneOut.movedItemCount,
+                                bytes: max(cloneOut.measuredFreedBytes, cloneOut.estimatedMovedBytes),
+                                category: .cleanup
+                            )
+                        )
+                    }
+                } catch {
+                    warnings.append(error.localizedDescription)
+                }
+            }
+
+            if !trapSnap.projectBuildCaches.isEmpty {
+                spaceAdvisorExecutionStageText = CNL10n.string("正在无损清理项目目录内的 .turbo / .next 编译缓存…")
+                do {
+                    let cacheOut = try await trapMutator.trashProjectBuildCaches(items: trapSnap.projectBuildCaches)
+                    if cacheOut.movedItemCount > 0 {
+                        didMutateTraps = true
+                        movedToTrashBytes += cacheOut.estimatedMovedBytes
+                        recordActivityEntry(
+                            ActivityEntry(
+                                title: CNL10n.string("清理项目构建缓存（移入废纸篓）"),
+                                detail: cacheOut.summary,
+                                outcome: .success,
+                                affectedItems: cacheOut.movedItemCount,
+                                bytes: max(cacheOut.measuredFreedBytes, cacheOut.estimatedMovedBytes),
+                                category: .cleanup
+                            )
+                        )
+                    }
+                } catch {
+                    warnings.append(error.localizedDescription)
+                }
+            }
+
+            if didMutateTraps {
+                await refreshHiddenSpaceTraps()
+            }
+        }
+
+        // 3. AI Agent settled caches/logs/temp across all detected providers -> Trash
         if plan.agentSafeCacheBytes > 0, let agentSnap = agentWorkspaceSnapshot {
             spaceAdvisorExecutionStageText = CNL10n.string("正在无损清理各款 AI 助手缓存与旧日志（保留登录与聊天记录）…")
             do {
@@ -362,7 +579,7 @@ extension AppStore {
             }
         }
 
-        // 3. Safe Container BuildKit / <none> layers & idle Simulator caches
+        // 4. Safe Container BuildKit / <none> layers & idle Simulator caches
         if let cSnap = containerSimulatorSnapshot {
             let mutator = ContainerSimulatorMutator()
             var didMutateContainerOrSim = false
@@ -399,7 +616,7 @@ extension AppStore {
             }
         }
 
-        // 4. Orphan Local LLM Blobs -> Trash
+        // 5. Orphan Local LLM Blobs -> Trash
         if !localModelStorageLedger.orphanBlobs.isEmpty {
             spaceAdvisorExecutionStageText = CNL10n.string("正在清理无引用的大模型残留分片…")
             let blobs = localModelStorageLedger.orphanBlobs
@@ -409,23 +626,24 @@ extension AppStore {
             }
         }
 
-        // 5. Ready Native CLI Tools (Homebrew / uv / pnpm / Hugging Face)
+        // 6. Ready Native CLI Tools (Homebrew / uv / pnpm / Hugging Face)
         for tool in plan.readyNativeTools {
             if tool == .gitWorktree && nativeGitRepository == nil { continue }
             spaceAdvisorExecutionStageText = CNL10n.format("正在通过 %@ 官方命令回收旧安装包…", tool.displayName)
             await runNativeDeveloperStorageCleanup(tool)
         }
 
+        await refreshHiddenSpaceTraps()
         refreshDiskCapacity()
         let freeAfter = currentDiskCapacity()?.free ?? diskFreeBytes
         let immediateDelta = max(0, freeAfter - freeBefore)
 
         var parts: [String] = []
         if movedToTrashBytes > 0 {
-            parts.append(CNL10n.format("已将约 %@ 缓存与旧日志移入废纸篓（清空废纸篓前可随时放回）", CleanNestFormatting.bytes(movedToTrashBytes)))
+            parts.append(CNL10n.format("已将约 %@ 废料与缓存移入废纸篓（在清倒废纸篓后磁盘空间将彻底释放）", CleanNestFormatting.bytes(movedToTrashBytes)))
         }
         if immediateDelta > 0 {
-            parts.append(CNL10n.format("电脑可用空间已立即腾出 %@", CleanNestFormatting.bytes(immediateDelta)))
+            parts.append(CNL10n.format("当前可用空间已直接腾出 %@", CleanNestFormatting.bytes(immediateDelta)))
         }
         if parts.isEmpty && warnings.isEmpty {
             parts.append(CNL10n.string("安全清理已完成"))

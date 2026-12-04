@@ -25,9 +25,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.14.3</string>
+	<string>0.14.4</string>
 	<key>CFBundleVersion</key>
-	<string>68</string>
+	<string>69</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -36,6 +36,10 @@
 	<true/>
 	<key>NSAppDataUsageDescription</key>
 	<string>CleanNest 仅在你主动分析应用数据目录时读取文件名、目录结构与占用空间，不读取文件内容，也不会自动删除。</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>CleanNest 仅在检查项目编译缓存（如 .turbo / .next）与大文件分布时统计目录大小，不读取任何文档与代码内容。</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>CleanNest 仅在检查项目编译缓存（如 .turbo / .next）与大文件分布时统计目录大小，不读取任何文档与代码内容。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

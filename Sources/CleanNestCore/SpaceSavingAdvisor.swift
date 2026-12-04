@@ -89,6 +89,12 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
     public let simulatorSafeBytes: Int64
     public let orphanModelBlobCount: Int
     public let orphanModelBlobBytes: Int64
+    public let codeSignCloneCount: Int
+    public let codeSignCloneBytes: Int64
+    public let codeSignCloneAppNames: [String]
+    public let projectBuildCacheCount: Int
+    public let projectBuildCacheBytes: Int64
+    public let projectBuildCacheProjectNames: [String]
     public let readyNativeTools: [NativeDeveloperStorageTool]
 
     public init(
@@ -100,6 +106,12 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
         simulatorSafeBytes: Int64 = 0,
         orphanModelBlobCount: Int = 0,
         orphanModelBlobBytes: Int64 = 0,
+        codeSignCloneCount: Int = 0,
+        codeSignCloneBytes: Int64 = 0,
+        codeSignCloneAppNames: [String] = [],
+        projectBuildCacheCount: Int = 0,
+        projectBuildCacheBytes: Int64 = 0,
+        projectBuildCacheProjectNames: [String] = [],
         readyNativeTools: [NativeDeveloperStorageTool] = []
     ) {
         self.recommendedCleanupCount = max(0, recommendedCleanupCount)
@@ -110,15 +122,57 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
         self.simulatorSafeBytes = max(0, simulatorSafeBytes)
         self.orphanModelBlobCount = max(0, orphanModelBlobCount)
         self.orphanModelBlobBytes = max(0, orphanModelBlobBytes)
+        self.codeSignCloneCount = max(0, codeSignCloneCount)
+        self.codeSignCloneBytes = max(0, codeSignCloneBytes)
+        self.codeSignCloneAppNames = codeSignCloneAppNames
+        self.projectBuildCacheCount = max(0, projectBuildCacheCount)
+        self.projectBuildCacheBytes = max(0, projectBuildCacheBytes)
+        self.projectBuildCacheProjectNames = projectBuildCacheProjectNames
         self.readyNativeTools = readyNativeTools
     }
 
     public var totalSafeBytes: Int64 {
-        recommendedCleanupBytes + agentSafeCacheBytes + dockerSafeBytes + simulatorSafeBytes + orphanModelBlobBytes
+        recommendedCleanupBytes
+            + agentSafeCacheBytes
+            + dockerSafeBytes
+            + simulatorSafeBytes
+            + orphanModelBlobBytes
+            + codeSignCloneBytes
+            + projectBuildCacheBytes
     }
 
     public var hasExecutableWork: Bool {
         totalSafeBytes > 0 || !readyNativeTools.isEmpty
+    }
+}
+
+public struct SpaceSavingSafeTrapHighlight: Identifiable, Codable, Equatable, Sendable {
+    public enum Kind: Codable, Equatable, Hashable, Sendable {
+        case codeSignClones(CodeSignCloneTrapGroup)
+        case projectBuildCache(ProjectBuildCacheTrapItem)
+    }
+
+    public let id: String
+    public let kind: Kind
+    public let title: String
+    public let subtitle: String
+    public let allocatedBytes: Int64
+    public let revealPath: String
+
+    public init(
+        id: String,
+        kind: Kind,
+        title: String,
+        subtitle: String,
+        allocatedBytes: Int64,
+        revealPath: String
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.revealPath = revealPath
     }
 }
 
@@ -215,6 +269,8 @@ public struct SpaceSavingAgentSlimmingOverview: Codable, Equatable, Sendable {
 public enum SpaceSavingHeavyDecisionKind: Codable, Equatable, Hashable, Sendable {
     case containerVirtualDisk(engine: ContainerEngineKind, path: String, isRunning: Bool)
     case xcodeSimulatorRuntime(id: String, runtimeIdentifier: String, displayName: String, bootedDeviceNames: [String])
+    case orphanedAppSupport(OrphanedAppSupportTrapItem)
+    case individualLocalModel(id: String, displayName: String, path: String, source: LocalModelStorageSource)
     case dormantLocalModels(count: Int, topModelNames: [String])
     case largeApplications(count: Int, topAppNames: [String])
     case reviewDownloadsAndArchives(count: Int)
@@ -272,8 +328,10 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let readyNativeToolCount: Int
     public let recommendations: [SpaceSavingRecommendation]
     public let safeCleanupPlan: SpaceSavingSafeCleanupPlan
+    public let safeTrapHighlights: [SpaceSavingSafeTrapHighlight]
     public let agentSlimming: SpaceSavingAgentSlimmingOverview?
     public let heavyDecisions: [SpaceSavingHeavyDecisionItem]
+    public let trashEvidence: TrashPendingSpaceEvidence
 
     public init(
         generatedAt: Date = Date(),
@@ -286,8 +344,10 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         readyNativeToolCount: Int,
         recommendations: [SpaceSavingRecommendation],
         safeCleanupPlan: SpaceSavingSafeCleanupPlan = SpaceSavingSafeCleanupPlan(),
+        safeTrapHighlights: [SpaceSavingSafeTrapHighlight] = [],
         agentSlimming: SpaceSavingAgentSlimmingOverview? = nil,
-        heavyDecisions: [SpaceSavingHeavyDecisionItem] = []
+        heavyDecisions: [SpaceSavingHeavyDecisionItem] = [],
+        trashEvidence: TrashPendingSpaceEvidence = TrashPendingSpaceEvidence()
     ) {
         self.generatedAt = generatedAt
         self.volumeTotalBytes = max(0, volumeTotalBytes)
@@ -299,8 +359,10 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         self.readyNativeToolCount = max(0, readyNativeToolCount)
         self.recommendations = recommendations
         self.safeCleanupPlan = safeCleanupPlan
+        self.safeTrapHighlights = safeTrapHighlights
         self.agentSlimming = agentSlimming
         self.heavyDecisions = heavyDecisions
+        self.trashEvidence = trashEvidence
     }
 
     public var totalActionableBytes: Int64 {
@@ -344,9 +406,11 @@ public enum SpaceSavingAdvisor {
         applications: [InstalledApplication],
         systemData: SystemDataReport?,
         diskReport: DiskReport?,
+        hiddenTraps: HiddenSpaceTrapSnapshot? = nil,
         now: Date = Date()
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
+        var safeTrapHighlights: [SpaceSavingSafeTrapHighlight] = []
         var heavyDecisions: [SpaceSavingHeavyDecisionItem] = []
         var safeImmediateBytes: Int64 = 0
         var reviewableAssetBytes: Int64 = 0
@@ -801,23 +865,215 @@ public enum SpaceSavingAdvisor {
                         destination: .localModels
                     )
                 )
-                let topNames = Array(unlockedModels.prefix(3).map(\.displayName))
-                heavyDecisions.append(
-                    SpaceSavingHeavyDecisionItem(
-                        id: "heavy-local-models",
-                        kind: .dormantLocalModels(count: unlockedModels.count, topModelNames: topNames),
-                        title: "闲置的本地开源大模型权重",
-                        allocatedBytes: unlockedExclusiveBytes,
-                        statusTag: "\(unlockedModels.count) 个模型当前未运行",
-                        isActiveOrLocked: false,
-                        whatIsIt: "以前通过 Ollama、Hugging Face 或 LM Studio 下载到电脑本地运行的大模型文件（跟云端 ChatGPT / Claude 网页或 API 完全无关）。",
-                        memoryClue: "占用最大模型：\(topNames.joined(separator: "、"))",
-                        deletionImpact: "如果你现在主要用云端 AI 助手，删掉本地大模型完全不影响日常工作；以后想跑本地模型随时能重下。",
-                        primaryActionTitle: "打开模型列表按需移除"
+
+                var remainingGroupedModels: [LocalModelStorageEntry] = []
+                for entry in unlockedModels {
+                    if let locPath = entry.locationPath,
+                       !locPath.isEmpty,
+                       entry.source != .ollama,
+                       entry.exclusiveBytes >= 1_000_000_000 {
+                        let timeClue: String = {
+                            guard let mod = entry.modifiedAt else { return "位于 \(entry.displayLocation)" }
+                            let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
+                            let dStr = shortDateFormatter.string(from: mod)
+                            let idleStr = days == 0 ? "今天刚变动（\(dStr)）" : "最后变动于 \(days) 天前（\(dStr)）"
+                            return "存放于 \(entry.displayLocation) · \(idleStr)"
+                        }()
+                        heavyDecisions.append(
+                            SpaceSavingHeavyDecisionItem(
+                                id: "heavy-model-\(entry.id)",
+                                kind: .individualLocalModel(
+                                    id: entry.id,
+                                    displayName: entry.displayName,
+                                    path: locPath,
+                                    source: entry.source
+                                ),
+                                title: "本地离线大模型：\(entry.displayName)",
+                                allocatedBytes: entry.exclusiveBytes,
+                                statusTag: "当前未运行 · \(entry.source.displayName)",
+                                isActiveOrLocked: false,
+                                whatIsIt: "以前测试在电脑本地离线跑 AI 时下载到隐藏文件夹里的完整模型文件——你平时用 Claude / Cursor / Codex / ChatGPT 等云端 AI 根本不会用到它。",
+                                memoryClue: timeClue,
+                                deletionImpact: "如果不跑这个本地离线模型，移入废纸篓完全不影响任何云端 AI 助手和项目代码；清倒废纸篓后即可腾出 \(CleanNestFormatting.bytes(entry.exclusiveBytes))。",
+                                primaryActionTitle: "移入废纸篓（省 \(CleanNestFormatting.bytes(entry.exclusiveBytes))）",
+                                secondaryActionTitle: "打开模型列表"
+                            )
+                        )
+                    } else {
+                        remainingGroupedModels.append(entry)
+                    }
+                }
+
+                if !remainingGroupedModels.isEmpty {
+                    let groupedBytes = remainingGroupedModels.reduce(Int64(0)) { $0 + max(0, $1.exclusiveBytes) }
+                    let topNames = Array(remainingGroupedModels.prefix(3).map(\.displayName))
+                    heavyDecisions.append(
+                        SpaceSavingHeavyDecisionItem(
+                            id: "heavy-local-models",
+                            kind: .dormantLocalModels(count: remainingGroupedModels.count, topModelNames: topNames),
+                            title: "闲置的本地开源大模型权重",
+                            allocatedBytes: groupedBytes,
+                            statusTag: "\(remainingGroupedModels.count) 个模型当前未运行",
+                            isActiveOrLocked: false,
+                            whatIsIt: "以前通过 Ollama、Hugging Face 或 LM Studio 下载到电脑本地运行的大模型文件（跟云端 ChatGPT / Claude 网页或 API 完全无关）。",
+                            memoryClue: "占用最大模型：\(topNames.joined(separator: "、"))",
+                            deletionImpact: "如果你现在主要用云端 AI 助手，删掉本地大模型完全不影响日常工作；以后想跑本地模型随时能重下。",
+                            primaryActionTitle: "打开模型列表按需移除"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 5b. Hidden Vibe-Coder Space Traps (Code-Sign Clones, Project Build Caches, Orphaned App Support)
+        var codeSignCloneCount = 0
+        var codeSignCloneBytes: Int64 = 0
+        var codeSignCloneAppNames: [String] = []
+        var projectBuildCacheCount = 0
+        var projectBuildCacheBytes: Int64 = 0
+        var projectBuildCacheProjectNames: [String] = []
+
+        if let hiddenTraps {
+            // (a) macOS /private/var/folders/.../X/*.code_sign_clone dead browser/app clones
+            for group in hiddenTraps.codeSignCloneGroups where group.reclaimableBytes > 0 && group.staleCloneCount > 0 {
+                codeSignCloneCount += group.staleCloneCount
+                codeSignCloneBytes += group.reclaimableBytes
+                if !codeSignCloneAppNames.contains(group.appDisplayName) {
+                    codeSignCloneAppNames.append(group.appDisplayName)
+                }
+                let dateRange: String = {
+                    if let oldest = group.oldestModifiedAt, let newest = group.latestModifiedAt {
+                        return "\(shortDateFormatter.string(from: oldest)) 至 \(shortDateFormatter.string(from: newest))"
+                    }
+                    return "系统临时目录历史遗留"
+                }()
+                safeTrapHighlights.append(
+                    SpaceSavingSafeTrapHighlight(
+                        id: "trap-clone-\(group.id)",
+                        kind: .codeSignClones(group),
+                        title: "\(group.appDisplayName) 临时签名克隆死副本（\(group.staleCloneCount) 份）",
+                        subtitle: "之前 AI 自动调浏览器或软件后台更新时，macOS 在系统临时目录卡出的完整冗余拷贝（\(dateRange)）；清掉 100% 不影响书签、插件与登录态。",
+                        allocatedBytes: group.reclaimableBytes,
+                        revealPath: group.containerPath
                     )
                 )
             }
+            if codeSignCloneBytes > 0 {
+                safeImmediateBytes += codeSignCloneBytes
+                recommendations.append(
+                    SpaceSavingRecommendation(
+                        id: "code-sign-clones",
+                        tier: .safeRebuildable,
+                        badge: "CLONE",
+                        title: "清理系统深处卡死的应用签名临时克隆副本",
+                        contextLabel: codeSignCloneAppNames.prefix(3).joined(separator: " / "),
+                        summary: "macOS 在后台更新或自动化调用浏览器时遗留在 /private/var/folders 的死副本，移入废纸篓不影响原软件。",
+                        estimatedBytes: codeSignCloneBytes,
+                        itemCount: codeSignCloneCount,
+                        actionTitle: "一键清理",
+                        destination: .cleanupRecommended
+                    )
+                )
+            }
+
+            // (b) Runaway project build caches (.turbo/cache, .next/cache, Playwright traces)
+            for cache in hiddenTraps.projectBuildCaches where cache.allocatedBytes > 0 {
+                projectBuildCacheCount += 1
+                projectBuildCacheBytes += cache.allocatedBytes
+                if !projectBuildCacheProjectNames.contains(cache.projectName) {
+                    projectBuildCacheProjectNames.append(cache.projectName)
+                }
+                let modClue: String = {
+                    guard let mod = cache.lastModifiedAt else { return "" }
+                    let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
+                    let dStr = shortDateFormatter.string(from: mod)
+                    return days == 0 ? "（\(dStr)）" : "（已静置 \(days) 天，\(dStr)）"
+                }()
+                safeTrapHighlights.append(
+                    SpaceSavingSafeTrapHighlight(
+                        id: "trap-build-cache-\(cache.id)",
+                        kind: .projectBuildCache(cache),
+                        title: "项目「\(cache.projectName)」的纯编译缓存（\(cache.kind.shortLabel)）",
+                        subtitle: "打包工具自动攒下的纯临时构建缓存\(modClue)；100% 不含项目代码、Git 提交或业务数据，随时可自动重建。",
+                        allocatedBytes: cache.allocatedBytes,
+                        revealPath: cache.cachePath
+                    )
+                )
+            }
+            if projectBuildCacheBytes > 0 {
+                safeImmediateBytes += projectBuildCacheBytes
+                recommendations.append(
+                    SpaceSavingRecommendation(
+                        id: "project-build-caches",
+                        tier: .safeRebuildable,
+                        badge: "BUILD",
+                        title: "清理项目文件夹里膨胀的 .turbo / .next 纯编译缓存",
+                        contextLabel: projectBuildCacheProjectNames.prefix(3).joined(separator: " / "),
+                        summary: "前端与测试工具在项目内攒下的纯临时构建产物，100% 不碰源代码与 Git 记录。",
+                        estimatedBytes: projectBuildCacheBytes,
+                        itemCount: projectBuildCacheCount,
+                        actionTitle: "一键清理",
+                        destination: .cleanupRecommended
+                    )
+                )
+            }
+
+            // (c) Uninstalled App / Game Leftovers in ~/Library/Application Support (e.g. 燕云十六声 108 GB)
+            let appSupportItems = hiddenTraps.orphanedAppSupportItems.filter { $0.allocatedBytes > 0 }
+            let totalAppSupportTrapBytes = appSupportItems.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+            if totalAppSupportTrapBytes > 0 {
+                reviewableAssetBytes += totalAppSupportTrapBytes
+                recommendations.append(
+                    SpaceSavingRecommendation(
+                        id: "orphaned-app-support",
+                        tier: .reviewableAssets,
+                        badge: "LEFTOVER",
+                        title: "清理已卸载大型游戏或软件遗留在隐藏目录的数据包",
+                        summary: "很多游戏启动器或大软件拖进废纸篓后，几十上百 GB 的资源包仍留在 Application Support 里。",
+                        estimatedBytes: totalAppSupportTrapBytes,
+                        itemCount: appSupportItems.count,
+                        actionTitle: "逐项查看",
+                        destination: .largeApplications
+                    )
+                )
+
+                for item in appSupportItems {
+                    let idleClue: String = {
+                        guard let mod = item.lastModifiedAt else { return "位于 ~/Library/Application Support/\(item.folderName)" }
+                        let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
+                        let dStr = shortDateFormatter.string(from: mod)
+                        let idleStr = days == 0 ? "今天有变动（\(dStr)）" : "最后变动于 \(days) 天前（\(dStr)）"
+                        return "隐藏目录 ~/Library/Application Support/\(item.folderName) · \(idleStr)"
+                    }()
+
+                    let titlePrefix = item.isConfirmedUninstalled ? "卸载残留数据包" : "大型应用内部数据包"
+                    let statusTag = item.isConfirmedUninstalled ? "软件已卸载 · 残留数据" : "软件仍在 · 数据包巨大"
+                    let whatText = item.isConfirmedUninstalled
+                        ? "以前安装大型游戏或启动器时，它偷偷下载在系统隐藏目录（Application Support）里的本体资源包；就算早就把应用程序图标删了，这包数据依然占着硬盘。"
+                        : "这款软件存放在系统隐藏目录（Application Support）里的超大数据包（如游戏资源或离线素材）。"
+                    let impactText = item.isConfirmedUninstalled
+                        ? "如果不玩这款游戏或不再使用该软件，直接点下方按钮移入废纸篓即可；清空废纸篓后立刻腾出 \(CleanNestFormatting.bytes(item.allocatedBytes))。"
+                        : "请先确认是否还需要里面的本地资源；如已不再需要，可先退出软件再移入废纸篓（清空前随时能放回）。"
+
+                    heavyDecisions.append(
+                        SpaceSavingHeavyDecisionItem(
+                            id: "heavy-appsupport-\(item.folderName)",
+                            kind: .orphanedAppSupport(item),
+                            title: "\(titlePrefix)：\(item.displayName)",
+                            allocatedBytes: item.allocatedBytes,
+                            statusTag: statusTag,
+                            isActiveOrLocked: false,
+                            whatIsIt: whatText,
+                            memoryClue: idleClue,
+                            deletionImpact: impactText,
+                            primaryActionTitle: "不再使用 · 移入废纸篓（省 \(CleanNestFormatting.bytes(item.allocatedBytes))）"
+                        )
+                    )
+                }
+            }
         }
+
+        safeTrapHighlights.sort { $0.allocatedBytes > $1.allocatedBytes }
 
         // 6. Large installed applications (>= 1 GB non-system apps)
         let largeApps = applications.filter { app in
@@ -982,11 +1238,11 @@ public enum SpaceSavingAdvisor {
             return lhs.id < rhs.id
         }
 
-        // Prioritize AI/dev mystery items (Container VMs & Xcode Simulator Runtimes) and sort by size
+        // Prioritize high-impact mystery items & hidden leftovers, sorted largest first within each tier
         heavyDecisions.sort { lhs, rhs in
             let priority: (SpaceSavingHeavyDecisionKind) -> Int = { kind in
                 switch kind {
-                case .containerVirtualDisk, .xcodeSimulatorRuntime:
+                case .orphanedAppSupport, .individualLocalModel, .containerVirtualDisk, .xcodeSimulatorRuntime:
                     return 0
                 case .dormantLocalModels, .reviewDownloadsAndArchives, .extraSystemData:
                     return 1
@@ -1012,6 +1268,12 @@ public enum SpaceSavingAdvisor {
             simulatorSafeBytes: simSafeBytes,
             orphanModelBlobCount: orphanBlobCount,
             orphanModelBlobBytes: orphanBlobBytes,
+            codeSignCloneCount: codeSignCloneCount,
+            codeSignCloneBytes: codeSignCloneBytes,
+            codeSignCloneAppNames: codeSignCloneAppNames,
+            projectBuildCacheCount: projectBuildCacheCount,
+            projectBuildCacheBytes: projectBuildCacheBytes,
+            projectBuildCacheProjectNames: projectBuildCacheProjectNames,
             readyNativeTools: readyTools.map(\.tool)
         )
 
@@ -1026,8 +1288,10 @@ public enum SpaceSavingAdvisor {
             readyNativeToolCount: readyTools.count,
             recommendations: recommendations,
             safeCleanupPlan: safePlan,
+            safeTrapHighlights: safeTrapHighlights,
             agentSlimming: agentSlimming,
-            heavyDecisions: heavyDecisions
+            heavyDecisions: heavyDecisions,
+            trashEvidence: hiddenTraps?.trashEvidence ?? TrashPendingSpaceEvidence()
         )
     }
 }

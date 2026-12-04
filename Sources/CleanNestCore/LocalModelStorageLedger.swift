@@ -1114,7 +1114,11 @@ public struct LocalModelStorageInspector: Sendable {
         let roots = [
             home.appendingPathComponent("Models/MLX", isDirectory: true),
             home.appendingPathComponent("mlx-models", isDirectory: true),
-            home.appendingPathComponent(".omlx/models", isDirectory: true)
+            home.appendingPathComponent(".mlx-serve/models", isDirectory: true),
+            home.appendingPathComponent(".mlx/models", isDirectory: true),
+            home.appendingPathComponent(".omlx/models", isDirectory: true),
+            home.appendingPathComponent(".cache/mlx", isDirectory: true),
+            home.appendingPathComponent(".cache/modelscope/hub", isDirectory: true)
         ]
         let hfHubPrefix = home.appendingPathComponent(".cache/huggingface/hub", isDirectory: true).path + "/"
         let catalog = LocalModelCatalog()
@@ -1125,6 +1129,7 @@ public struct LocalModelStorageInspector: Sendable {
         )
 
         var results: [LocalModelStorageEntry] = []
+        var capturedCanonicalPaths = Set<String>()
         for descriptor in discovered {
             if descriptor.canonicalPath.hasPrefix(hfHubPrefix) {
                 continue
@@ -1135,6 +1140,7 @@ public struct LocalModelStorageInspector: Sendable {
                   info.st_dev == homeDevice else {
                 continue
             }
+            capturedCanonicalPaths.insert(descriptor.canonicalPath)
             var complete = true
             let files = collectRegularFiles(
                 under: modelURL,
@@ -1184,6 +1190,84 @@ public struct LocalModelStorageInspector: Sendable {
                 lockReasons: locks,
                 canRemoveWithOllamaCLI: false
             ))
+        }
+
+        // Fallback pass: catch standalone / partial / multimodal weight folders (>= 100 MB of .safetensors / .gguf)
+        // inside MLX / ModelScope roots even if LocalModelCatalog skipped them for text-generation inference.
+        for root in roots {
+            guard let rootStat = Self.lstatInfo(at: root.path),
+                  (rootStat.st_mode & S_IFMT) == S_IFDIR,
+                  rootStat.st_dev == homeDevice else { continue }
+            let children = (try? FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for child in children {
+                let canonical = child.standardizedFileURL.resolvingSymlinksInPath().path
+                guard !capturedCanonicalPaths.contains(canonical),
+                      !capturedCanonicalPaths.contains(where: { $0.hasPrefix(canonical + "/") || canonical.hasPrefix($0 + "/") }),
+                      let childStat = Self.lstatInfo(at: child.path),
+                      (childStat.st_mode & S_IFMT) == S_IFDIR,
+                      childStat.st_dev == homeDevice else { continue }
+                var complete = true
+                let files = collectRegularFiles(
+                    under: child,
+                    home: home,
+                    expectedDevice: homeDevice,
+                    maximumDepth: 3,
+                    visitedEntries: &visitedEntries,
+                    isComplete: &complete,
+                    issues: &issues
+                )
+                let hasWeights = files.contains { url in
+                    let ext = url.pathExtension.lowercased()
+                    return ext == "safetensors" || ext == "gguf"
+                }
+                guard hasWeights else { continue }
+                var dirInodes: [FileIdentityKey: Int64] = [:]
+                var latestModified: Date?
+                var hasGGUF = false
+                for fileURL in files {
+                    if fileURL.pathExtension.lowercased() == "gguf" { hasGGUF = true }
+                    guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
+                    dirInodes[record.identity] = record.allocatedBytes
+                    if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
+                        latestModified = mod
+                    }
+                }
+                let physicalBytes = dirInodes.values.reduce(0, +)
+                guard physicalBytes >= 100_000_000 else { continue }
+                for (k, v) in dirInodes { globalPhysicalFiles[k] = v }
+                capturedCanonicalPaths.insert(canonical)
+                let name = child.lastPathComponent
+                let locks = lockReasons(
+                    source: .mlxDirectory,
+                    displayName: name,
+                    ollamaTag: nil,
+                    candidatePaths: [child.path, canonical],
+                    aliases: [name, canonical],
+                    runtimeSnapshot: runtimeSnapshot,
+                    configuredModelPath: configuredModelPath,
+                    configuredServiceModelID: configuredServiceModelID,
+                    configReports: configReports,
+                    home: home
+                )
+                results.append(LocalModelStorageEntry(
+                    id: "mlx:\(canonical)",
+                    source: .mlxDirectory,
+                    format: hasGGUF ? .gguf : .safetensors,
+                    displayName: name,
+                    displayLocation: redact(canonical, home: home),
+                    locationPath: canonical,
+                    logicalBytes: physicalBytes,
+                    exclusiveBytes: physicalBytes,
+                    quantization: nil,
+                    modifiedAt: latestModified,
+                    lockReasons: locks,
+                    canRemoveWithOllamaCLI: false
+                ))
+            }
         }
         return results
     }

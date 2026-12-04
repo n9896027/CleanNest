@@ -1437,6 +1437,51 @@ extension AppStore {
             ]
         )
 
+        hiddenSpaceTrapSnapshot = HiddenSpaceTrapSnapshot(
+            capturedAt: now,
+            codeSignCloneGroups: [
+                CodeSignCloneTrapGroup(
+                    id: "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone",
+                    bundleIdentifier: "com.google.Chrome",
+                    appDisplayName: "Google Chrome",
+                    containerPath: "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone",
+                    totalCloneCount: 18,
+                    staleClonePaths: (1...17).map { "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone/code_sign_clone.\($0)" },
+                    reclaimableBytes: 27_400_000_000,
+                    oldestModifiedAt: now.addingTimeInterval(-10 * 86_400),
+                    latestModifiedAt: now.addingTimeInterval(-2 * 86_400)
+                )
+            ],
+            projectBuildCaches: [
+                ProjectBuildCacheTrapItem(
+                    id: home.appendingPathComponent("Documents/ai-quest/.turbo/cache").path,
+                    projectName: "ai-quest",
+                    projectPath: home.appendingPathComponent("Documents/ai-quest").path,
+                    cachePath: home.appendingPathComponent("Documents/ai-quest/.turbo/cache").path,
+                    kind: .turborepoCache,
+                    allocatedBytes: 34_800_000_000,
+                    lastModifiedAt: now.addingTimeInterval(-45 * 86_400)
+                )
+            ],
+            orphanedAppSupportItems: [
+                OrphanedAppSupportTrapItem(
+                    id: home.appendingPathComponent("Library/Application Support/com.netease.yysls.launcher").path,
+                    folderName: "com.netease.yysls.launcher",
+                    displayName: "《燕云十六声》游戏启动器数据包",
+                    directoryPath: home.appendingPathComponent("Library/Application Support/com.netease.yysls.launcher").path,
+                    allocatedBytes: 68_500_000_000,
+                    lastModifiedAt: now.addingTimeInterval(-95 * 86_400),
+                    isConfirmedUninstalled: true
+                )
+            ],
+            trashEvidence: TrashPendingSpaceEvidence(
+                measuredTrashBytes: 18_600_000_000,
+                measuredItemCount: 4,
+                recentCleanNestMovedBytes: 18_600_000_000,
+                trashIsTCCRestricted: false
+            )
+        )
+
         latestWidgetSnapshot = CleanNestWidgetSnapshot(
             generatedAt: now,
             sandbox: sandbox,

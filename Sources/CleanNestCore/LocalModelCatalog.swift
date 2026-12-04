@@ -73,7 +73,11 @@ public struct LocalModelCatalog: Sendable {
         let defaultRoots = [
             homeDirectory.appendingPathComponent("Models/MLX", isDirectory: true),
             homeDirectory.appendingPathComponent("mlx-models", isDirectory: true),
+            homeDirectory.appendingPathComponent(".mlx-serve/models", isDirectory: true),
+            homeDirectory.appendingPathComponent(".mlx/models", isDirectory: true),
             homeDirectory.appendingPathComponent(".omlx/models", isDirectory: true),
+            homeDirectory.appendingPathComponent(".cache/mlx", isDirectory: true),
+            homeDirectory.appendingPathComponent(".cache/modelscope/hub", isDirectory: true),
             homeDirectory.appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
         ]
         let roots = customRoots ?? defaultRoots

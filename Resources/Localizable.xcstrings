@@ -3517,6 +3517,28 @@
         }
       }
     },
+    "100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% keeps all account logins, chats, memories, databases, and source code; moves only regenerable caches, stale clones, and old logs to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% 保留全部帳號登入態、聊天記錄、記憶配置、資料庫與專案原始碼；僅把可自動重建的快取、死副本與舊日誌安全移入垃圾桶。"
+          }
+        }
+      }
+    },
     "100% 只读": {
       "localizations": {
         "en": {
@@ -9245,6 +9267,28 @@
         }
       }
     },
+    "《燕云十六声》游戏启动器数据包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where Winds Meet Launcher Game Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "《燕云十六声》游戏启动器数据包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "《燕雲十六聲》遊戲啟動器資料包"
+          }
+        }
+      }
+    },
     "一体式紧凑条": {
       "localizations": {
         "en": {
@@ -10983,6 +11027,28 @@
         }
       }
     },
+    "临时克隆死副本 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stale App Clones %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临时克隆死副本 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "臨時克隆死副本 %@"
+          }
+        }
+      }
+    },
     "为什么列为候选？": {
       "localizations": {
         "en": {
@@ -11043,6 +11109,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "為控制耗時，本輪在檔案或雜湊上限處停止；結果為部分集合。"
+          }
+        }
+      }
+    },
+    "为给你留足“后悔药”，被移入废纸篓的大文件在清倒前仍算在系统已占空间里。确认软件与项目一切正常后，打开废纸篓点“清倒”即可立刻腾出这部分硬盘容量。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As a safety net, large items moved to Trash still count toward used disk space until emptied. Once you confirm your apps and projects work normally, open Trash and click Empty to free the space immediately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为给你留足“后悔药”，被移入废纸篓的大文件在清倒前仍算在系统已占空间里。确认软件与项目一切正常后，打开废纸篓点“清倒”即可立刻腾出这部分硬盘容量。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為給你留足「後悔藥」，被移入垃圾桶的大檔案在清倒前仍算在系統已佔空間裡。確認軟體與專案一切正常後，打開垃圾桶點「清倒」即可立刻騰出這部分硬碟容量。"
           }
         }
       }
@@ -11926,6 +12014,28 @@
         }
       }
     },
+    "仅移除这套本地离线模型文件，你平时用的 Claude / Cursor / Codex / ChatGPT 等云端 AI 100% 不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes only this local offline model directory; cloud AI tools like Claude, Cursor, Codex, and ChatGPT remain 100% unaffected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅移除这套本地离线模型文件，你平时用的 Claude / Cursor / Codex / ChatGPT 等云端 AI 100% 不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅移除這套本機離線模型檔案，你平時用的 Claude / Cursor / Codex / ChatGPT 等雲端 AI 100% 不受影響。"
+          }
+        }
+      }
+    },
     "仅聚合计数": {
       "localizations": {
         "en": {
@@ -12308,6 +12418,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "以前裝過不少 AI 助手、跑過開發任務，現在不知道哪些大型檔案能刪？"
+          }
+        }
+      }
+    },
+    "以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed AI assistants, built projects, or played games — and wondering where hundreds of GB went?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前装过不少 AI 助手、跑过项目或玩过游戏，不知道几百 GB 空间去哪了？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前裝過不少 AI 助手、跑過專案或玩過遊戲，不知道幾百 GB 空間去哪了？"
           }
         }
       }
@@ -13164,6 +13296,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "你確認"
+          }
+        }
+      }
+    },
+    "你近期已将约 %@ 大文件安全移入废纸篓（清倒废纸篓后空间才会真正释放）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You recently moved ~%@ of large items to Trash (empty Trash to actually free disk space)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你近期已将约 %@ 大文件安全移入废纸篓（清倒废纸篓后空间才会真正释放）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你近期已將約 %@ 大檔案安全移入垃圾桶（清倒垃圾桶後空間才會真正釋放）"
           }
         }
       }
@@ -16755,6 +16909,28 @@
         }
       }
     },
+    "刚揪出的隐身无损废料（已包含在上方一键清理内，也可单独移入废纸篓）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newly uncovered lossless hidden junk (included in one-click cleanup above, or move individually to Trash)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚揪出的隐身无损废料（已包含在上方一键清理内，也可单独移入废纸篓）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剛揪出的隱身無損廢料（已包含在上方一鍵清理內，也可單獨移入垃圾桶）"
+          }
+        }
+      }
+    },
     "创建备份并处理": {
       "localizations": {
         "en": {
@@ -17459,6 +17635,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "華氏 °F"
+          }
+        }
+      }
+    },
+    "单独移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单独移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單獨移入垃圾桶"
           }
         }
       }
@@ -22366,6 +22564,28 @@
         }
       }
     },
+    "后悔药兜底：文件会先放进系统废纸篓，绝不直接永久抹掉；确认一切正常后，右键清倒废纸篓即可真正腾出磁盘空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safety net: Items go to macOS Trash first and are never permanently erased directly. Empty Trash once you've confirmed everything works."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后悔药兜底：文件会先放进系统废纸篓，绝不直接永久抹掉；确认一切正常后，右键清倒废纸篓即可真正腾出磁盘空间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後悔藥兜底：檔案會先放進系統垃圾桶，絕不直接永久抹掉；確認一切正常後，右鍵清倒垃圾桶即可真正騰出磁碟空間。"
+          }
+        }
+      }
+    },
     "向前移动": {
       "localizations": {
         "en": {
@@ -24978,6 +25198,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "多程序共用連接埠提醒"
+          }
+        }
+      }
+    },
+    "大体积历史残留 · 帮你回忆以前是干啥的，不再需要可一键移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large Historical Leftovers · Plain reminders of what they were, with one-click Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大体积历史残留 · 帮你回忆以前是干啥的，不再需要可一键移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大體積歷史殘留 · 幫你回憶以前是幹啥的，不再需要可一鍵移入垃圾桶"
           }
         }
       }
@@ -29987,6 +30229,28 @@
         }
       }
     },
+    "已将约 %@ 废料与缓存移入废纸篓（在清倒废纸篓后磁盘空间将彻底释放）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved ~%@ of junk & caches to Trash (disk space frees up once Trash is emptied)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将约 %@ 废料与缓存移入废纸篓（在清倒废纸篓后磁盘空间将彻底释放）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將約 %@ 廢料與快取移入垃圾桶（在清倒垃圾桶後磁碟空間將徹底釋放）"
+          }
+        }
+      }
+    },
     "已将约 %@ 缓存与旧日志移入废纸篓（清空废纸篓前可随时放回）": {
       "localizations": {
         "en": {
@@ -30730,6 +30994,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已核實 %d 款"
+          }
+        }
+      }
+    },
+    "已核对你的应用程序目录中已不存在该软件本体，这属于卸载后遗留的大体积资源包。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified that the app itself is no longer in Applications — this is leftover resource data after uninstalling."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已核对你的应用程序目录中已不存在该软件本体，这属于卸载后遗留的大体积资源包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已核對你的應用程式目錄中已不存在該軟體本體，這屬於解除安裝後遺留的大體積資源包。"
           }
         }
       }
@@ -32558,6 +32844,28 @@
         }
       }
     },
+    "废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶"
+          }
+        }
+      }
+    },
     "废纸篓可恢复 %d": {
       "localizations": {
         "en": {
@@ -32586,6 +32894,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "垃圾桶已清空"
+          }
+        }
+      }
+    },
+    "废纸篓里正躺着 %@ 待清倒（清倒后可用空间才会真正增加）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is sitting in Trash waiting to be emptied (empty Trash to increase free space)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "废纸篓里正躺着 %@ 待清倒（清倒后可用空间才会真正增加）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶裡正躺著 %@ 待清倒（清倒後可用空間才會真正增加）"
           }
         }
       }
@@ -33692,6 +34022,28 @@
         }
       }
     },
+    "当前可用 %@ → 清倒废纸篓后预计可用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available now %@ → Est. %@ after emptying Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前可用 %@ → 清倒废纸篓后预计可用 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前可用 %@ → 清倒垃圾桶後預計可用 %@"
+          }
+        }
+      }
+    },
     "当前可用 %@ → 清理后预计可用 %@": {
       "localizations": {
         "en": {
@@ -33710,6 +34062,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前可用 %@ → 清理後預計可用 %@"
+          }
+        }
+      }
+    },
+    "当前可用空间已直接腾出 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately freed %@ of available space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前可用空间已直接腾出 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前可用空間已直接騰出 %@"
           }
         }
       }
@@ -36903,6 +37277,28 @@
         }
       }
     },
+    "打开废纸篓查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开废纸篓查看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開垃圾桶查看"
+          }
+        }
+      }
+    },
     "打开引擎设置": {
       "localizations": {
         "en": {
@@ -37415,6 +37811,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行前會再次確認 %@ 沒在背景執行，避免誤傷正在跑的服務。"
+          }
+        }
+      }
+    },
+    "执行前会自动核对当前没有程序正在读写该目录，正在使用的文件自动跳过保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically checks that no running process is using this folder; active files are skipped safely."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行前会自动核对当前没有程序正在读写该目录，正在使用的文件自动跳过保护。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前會自動核對目前沒有程式正在讀寫該目錄，正在使用的檔案自動跳過保護。"
+          }
+        }
+      }
+    },
+    "执行前会自动核对没有推理服务正在使用「%@」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically verifies no inference server is currently using \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行前会自动核对没有推理服务正在使用「%@」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前會自動核對沒有推理服務正在使用「%@」。"
           }
         }
       }
@@ -39463,6 +39903,28 @@
         }
       }
     },
+    "提示：移入废纸篓的文件在清空前随时可放回原位；确认软件与项目一切正常后，右键清倒废纸篓即可真正腾出磁盘空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tip: Items in Trash can be put back anytime before emptying. Once everything works normally, empty Trash to reclaim disk space."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：移入废纸篓的文件在清空前随时可放回原位；确认软件与项目一切正常后，右键清倒废纸篓即可真正腾出磁盘空间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：移入垃圾桶的檔案在清空前隨時可放回原位；確認軟體與專案一切正常後，右鍵清倒垃圾桶即可真正騰出磁碟空間。"
+          }
+        }
+      }
+    },
     "提示：虚拟手机系统包卸载后会直接腾出电脑空间（不进废纸篓），你的项目代码和 Xcode 软件本身完全保留。": {
       "localizations": {
         "en": {
@@ -40369,6 +40831,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "放心清：不傷專案與資料庫的暫存廢料"
+          }
+        }
+      }
+    },
+    "放进废纸篓后在清倒前随时可放回原位；确认不需要后清倒废纸篓即可彻底释放空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restorable from Trash anytime before emptying; empty Trash when sure to reclaim disk space."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放进废纸篓后在清倒前随时可放回原位；确认不需要后清倒废纸篓即可彻底释放空间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放進垃圾桶後在清倒前隨時可放回原位；確認不需要後清倒垃圾桶即可徹底釋放空間。"
           }
         }
       }
@@ -48076,6 +48560,28 @@
         }
       }
     },
+    "模型目录：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model folder: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型目录：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型目錄：%@"
+          }
+        }
+      }
+    },
     "模型短 ID 尚未确认": {
       "localizations": {
         "en": {
@@ -49308,6 +49814,28 @@
         }
       }
     },
+    "正在无损清理项目目录内的 .turbo / .next 编译缓存…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safely cleaning .turbo / .next build caches inside project folders…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在无损清理项目目录内的 .turbo / .next 编译缓存…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在無損清理專案目錄內的 .turbo / .next 編譯快取…"
+          }
+        }
+      }
+    },
     "正在查看当前内存还剩多少余量…": {
       "localizations": {
         "en": {
@@ -49448,6 +49976,28 @@
         }
       }
     },
+    "正在核对服务占用并将大模型「%@」移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking active services and moving local model \"%@\" to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核对服务占用并将大模型「%@」移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核對服務佔用並將大模型「%@」移入垃圾桶…"
+          }
+        }
+      }
+    },
     "正在核对本机 Ollama、Hugging Face、LM Studio 与 MLX 权重…": {
       "localizations": {
         "en": {
@@ -49460,6 +50010,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在核對本機 Ollama、Hugging Face、LM Studio 與 MLX 權重…"
+          }
+        }
+      }
+    },
+    "正在核对活跃进程并将「%@」移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking active processes and moving \"%@\" to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核对活跃进程并将「%@」移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核對活躍行程並將「%@」移入垃圾桶…"
           }
         }
       }
@@ -49949,6 +50521,28 @@
         }
       }
     },
+    "正在深挖临时克隆副本、项目编译缓存与卸载残留数据包…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning stale app clones, project build caches, and uninstalled app leftovers…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在深挖临时克隆副本、项目编译缓存与卸载残留数据包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在深挖臨時克隆副本、專案編譯快取與解除安裝殘留資料包…"
+          }
+        }
+      }
+    },
     "正在清理无引用的大模型残留分片…": {
       "localizations": {
         "en": {
@@ -49967,6 +50561,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在清理無引用的大模型殘留分片…"
+          }
+        }
+      }
+    },
+    "正在清理系统临时目录卡死的应用克隆死副本…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning stale app code-sign clones in system temp folders…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理系统临时目录卡死的应用克隆死副本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理系統臨時目錄卡死的應用克隆死副本…"
           }
         }
       }
@@ -50060,6 +50676,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在盤點本機開源大模型與殘留分片…"
+          }
+        }
+      }
+    },
+    "正在盘点本地开源大模型（含隐藏 MLX 目录）与残留分片…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning local open-source LLMs (including hidden MLX folders) & partial shards…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盘点本地开源大模型（含隐藏 MLX 目录）与残留分片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盤點本機開源大模型（含隱藏 MLX 目錄）與殘留分片…"
           }
         }
       }
@@ -53107,6 +53745,28 @@
         }
       }
     },
+    "清理系统临时签名克隆副本（移入废纸篓）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Stale System Code-Sign Clones (Moved to Trash)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理系统临时签名克隆副本（移入废纸篓）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理系統臨時簽名克隆副本（移入垃圾桶）"
+          }
+        }
+      }
+    },
     "清理范围：%@ 中已静置超过 15 分钟的缓存、临时文件与旧日志。": {
       "localizations": {
         "en": {
@@ -53223,6 +53883,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理項目"
+          }
+        }
+      }
+    },
+    "清理项目构建缓存（移入废纸篓）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Project Build Caches (Moved to Trash)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理项目构建缓存（移入废纸篓）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理專案建置快取（移入垃圾桶）"
           }
         }
       }
@@ -54842,6 +55524,28 @@
         }
       }
     },
+    "点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click \"Start Full Space Checkup\" to uncover hidden project build caches (.turbo), stale browser clones, uninstalled game leftovers, container virtual disks, and hidden LLMs — with plain explanations of what's safe to delete."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点右上角「开始全盘省空间诊断」，自动揪出项目隐藏编译缓存（如 .turbo）、浏览器临时克隆副本、已卸载游戏残留包、容器虚拟硬盘与隐藏大模型，并用大白话告诉你能不能删。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點右上角「開始全盤省空間診斷」，自動揪出專案隱藏編譯快取（如 .turbo）、瀏覽器臨時克隆副本、已解除安裝遊戲殘留包、容器虛擬硬碟與隱藏大模型，並用大白話告訴你能不能刪。"
+          }
+        }
+      }
+    },
     "点右上角「开始全盘省空间诊断」，自动识别 AI 助手膨胀缓存、容器虚拟硬盘、Xcode 虚拟手机系统与闲置大模型，并用大白话告诉你每个文件当时的用途与能否一键清理。": {
       "localizations": {
         "en": {
@@ -55562,6 +56266,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用大白話講清以前 AI 或工具留下的大型檔案是做什麼用的；安全項一鍵清，不確定的點一下就能移到垃圾桶（清空前隨時能放回）。"
+          }
+        }
+      }
+    },
+    "用大白话讲清以前 AI、开发工具或大型软件留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explains in plain language what large files left by AI, dev tools, or games are for; clean safe items in one click or move unneeded ones to Trash (restorable before emptying)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用大白话讲清以前 AI、开发工具或大型软件留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用大白話講清以前 AI、開發工具或大型軟體留下的大檔案是幹啥的；安全項一鍵清，不確定的點一下就能移入垃圾桶（清空前隨時能放回）。"
           }
         }
       }
@@ -56465,6 +57191,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "目錄 / 證據"
+          }
+        }
+      }
+    },
+    "目录位置：~/Library/Application Support/%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location: ~/Library/Application Support/%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录位置：~/Library/Application Support/%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄位置：~/Library/Application Support/%@"
           }
         }
       }
@@ -57530,6 +58278,28 @@
         }
       }
     },
+    "确认将卸载残留数据包移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Uninstalled App Data to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认将卸载残留数据包移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認將解除安裝殘留資料包移入垃圾桶"
+          }
+        }
+      }
+    },
     "确认将容器虚拟硬盘移入废纸篓": {
       "localizations": {
         "en": {
@@ -57548,6 +58318,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認將容器虛擬硬碟移到垃圾桶"
+          }
+        }
+      }
+    },
+    "确认将无损废料移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Lossless Cache/Junk to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认将无损废料移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認將無損廢料移入垃圾桶"
+          }
+        }
+      }
+    },
+    "确认将本地离线大模型移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Local Offline LLM to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认将本地离线大模型移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認將本機離線大模型移入垃圾桶"
           }
         }
       }
@@ -58267,6 +59081,28 @@
         }
       }
     },
+    "移入废纸篓后，确认一切正常再右键清倒废纸篓即可真正释放空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After moving to Trash, confirm everything works normally and empty Trash to reclaim disk space."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入废纸篓后，确认一切正常再右键清倒废纸篓即可真正释放空间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入垃圾桶後，確認一切正常再右鍵清倒垃圾桶即可真正釋放空間。"
+          }
+        }
+      }
+    },
     "移入废纸篓（%d）": {
       "localizations": {
         "en": {
@@ -58301,6 +59137,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到垃圾桶：%@"
+          }
+        }
+      }
+    },
+    "移入废纸篓：本地模型 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to Trash: Local Model %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入废纸篓：本地模型 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入垃圾桶：本機模型 %@"
           }
         }
       }
@@ -60252,6 +61110,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "系統沒有接受推出要求，可能仍有安裝程式正在使用該卷宗。"
+          }
+        }
+      }
+    },
+    "系统深处卡死的应用临时克隆副本（%@，%d 份，约 %@）→ 移入废纸篓（不影响原软件与登录态）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stale app code-sign clones in system temp (%@, %d copies, ~%@) → Move to Trash (original app & logins untouched)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统深处卡死的应用临时克隆副本（%@，%d 份，约 %@）→ 移入废纸篓（不影响原软件与登录态）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統深處卡死的應用臨時克隆副本（%@，%d 份，約 %@）→ 移入垃圾桶（不影響原軟體與登入態）"
           }
         }
       }
@@ -63488,6 +64368,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "此目錄屬於 Git Worktree。"
+          }
+        }
+      }
+    },
+    "该目录已不存在或已移入废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder no longer exists or is already in Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该目录已不存在或已移入废纸篓。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該目錄已不存在或已移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "该软件本体仍在电脑上，移入废纸篓前会先核对它当前没有在后台运行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app is still installed; CleanNest will verify it isn't running before moving its data folder to Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该软件本体仍在电脑上，移入废纸篓前会先核对它当前没有在后台运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該軟體本體仍在電腦上，移入垃圾桶前會先核對它目前沒有在背景執行。"
           }
         }
       }
@@ -70110,6 +71034,28 @@
         }
       }
     },
+    "项目内纯编译临时缓存（%@，约 %@）→ 移入废纸篓（不碰一行源码与 Git）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project regenerable build caches (%@, ~%@) → Move to Trash (zero source code or Git changes)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目内纯编译临时缓存（%@，约 %@）→ 移入废纸篓（不碰一行源码与 Git）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案內純編譯臨時快取（%@，約 %@）→ 移入垃圾桶（不碰一行原始碼與 Git）"
+          }
+        }
+      }
+    },
     "项目构建产物": {
       "localizations": {
         "en": {
@@ -70138,6 +71084,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "專案活躍度與 Git 狀態"
+          }
+        }
+      }
+    },
+    "项目编译缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Build Caches %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目编译缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案編譯快取 %@"
           }
         }
       }
