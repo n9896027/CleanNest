@@ -1487,7 +1487,10 @@ extension AppStore {
                     exists: true,
                     allocatedBytes: 9_640_000_000,
                     logicalBytes: 68_719_476_736,
-                    fileCount: 18
+                    fileCount: 18,
+                    lastModifiedAt: now.addingTimeInterval(-86_400 * 96),
+                    isEngineRunning: false,
+                    forensicClues: ["虚拟磁盘文件：Docker.raw"]
                 ),
                 ContainerVirtualDiskFootprint(
                     engine: .podmanMachine,
@@ -1495,7 +1498,10 @@ extension AppStore {
                     exists: true,
                     allocatedBytes: 4_180_000_000,
                     logicalBytes: 34_359_738_368,
-                    fileCount: 12
+                    fileCount: 12,
+                    lastModifiedAt: now.addingTimeInterval(-86_400 * 142),
+                    isEngineRunning: false,
+                    forensicClues: ["环境目录：podman-machine-default"]
                 ),
                 ContainerVirtualDiskFootprint(
                     engine: .colima,
@@ -1626,7 +1632,8 @@ extension AppStore {
                         build: "22C150",
                         sizeBytes: 8_420_000_000,
                         state: "Ready",
-                        deletable: true
+                        deletable: true,
+                        lastUsedAt: now.addingTimeInterval(-86_400 * 18)
                     ),
                     SimulatorRuntimeRecord(
                         id: "com.apple.CoreSimulator.SimRuntime.iOS-17-5",
@@ -1636,7 +1643,8 @@ extension AppStore {
                         build: "21F79",
                         sizeBytes: 7_890_000_000,
                         state: "Ready",
-                        deletable: true
+                        deletable: true,
+                        lastUsedAt: now.addingTimeInterval(-86_400 * 84)
                     )
                 ],
                 runtimeTotalBytes: 16_310_000_000,

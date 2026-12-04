@@ -4,7 +4,8 @@ import CleanNestCore
 
 struct ContainerSimulatorView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var showSystemRuntimes = false
+    @State private var showSystemRuntimes = true
+    @State private var localConfirmation: SpaceAdvisorPendingConfirmation?
 
     private var snapshot: ContainerSimulatorSnapshot? {
         store.containerSimulatorSnapshot
@@ -19,14 +20,14 @@ struct ContainerSimulatorView: View {
                     eyebrow: "空间治理 · 容器与模拟器"
                 ) {
                     HStack(spacing: 8) {
-                        if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil {
+                    if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction {
                             ProgressView()
                                 .controlSize(.small)
                         }
                         CNCeramicActionButton(
                             title: "重新审计",
                             symbol: "arrow.clockwise",
-                            disabled: store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil
+                            disabled: store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction
                         ) {
                             Task { await store.refreshContainerSimulatorGovernance() }
                         }
@@ -83,6 +84,17 @@ struct ContainerSimulatorView: View {
                 onCancel: { store.cancelContainerSimulatorAction() },
                 onConfirm: {
                     Task { await store.confirmContainerSimulatorAction(action) }
+                }
+            )
+        }
+        .sheet(item: $localConfirmation) { confirmation in
+            SpaceAdvisorConfirmationSheet(
+                confirmation: confirmation,
+                onCancel: { localConfirmation = nil },
+                onConfirm: {
+                    let pending = confirmation
+                    localConfirmation = nil
+                    Task { await store.confirmSpaceAdvisorAction(pending) }
                 }
             )
         }
@@ -290,14 +302,20 @@ struct ContainerSimulatorView: View {
         let ratio: Double = disk.logicalBytes > 0
             ? min(1.0, max(0.02, Double(disk.allocatedBytes) / Double(disk.logicalBytes)))
             : 0
+        let isRunning = disk.isEngineRunning
+            || (disk.engine == .dockerDesktop && snapshot?.dockerDaemon.status == .running)
+        let idleDays = disk.idleDays()
+
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(disk.engine.displayName)
                     .font(.system(size: 13, weight: .semibold))
                 StatusPill(
-                    text: disk.exists ? "已检出" : "未安装",
-                    symbol: disk.exists ? "checkmark.circle" : "minus.circle",
-                    style: disk.exists ? .success : .neutral
+                    text: !disk.exists
+                        ? "未安装"
+                        : (isRunning ? "运行中 · 已锁定" : (idleDays.map { CNL10n.format("未运行 · 闲置 %d 天", $0) } ?? "当前未运行")),
+                    symbol: !disk.exists ? "minus.circle" : (isRunning ? "lock.fill" : "clock"),
+                    style: !disk.exists ? .neutral : (isRunning ? .warning : .success)
                 )
                 Text(disk.path)
                     .font(.system(size: 11, design: .monospaced))
@@ -323,7 +341,28 @@ struct ContainerSimulatorView: View {
                         .buttonStyle(.borderless)
                         .help(CNL10n.string("在访达中定位"))
                     }
+                    if disk.allocatedBytes > 0 && !isRunning {
+                        Button("移入废纸篓") {
+                            let clueText = disk.forensicClues.isEmpty
+                                ? CNL10n.string(disk.engine.plainPurposeDescription)
+                                : disk.forensicClues.joined(separator: " · ")
+                            localConfirmation = .trashVirtualDisk(
+                                engine: disk.engine,
+                                estimatedBytes: disk.allocatedBytes,
+                                clue: clueText
+                            )
+                        }
+                        .controlSize(.small)
+                        .cnGlassButton()
+                        .disabled(store.containerSimulatorIsRunningTargetedAction || store.containerSimulatorIsScanning)
+                    }
                 }
+            }
+
+            if disk.exists && !disk.forensicClues.isEmpty {
+                Text(CNL10n.format("线索：%@", disk.forensicClues.joined(separator: " · ")))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
 
             if disk.exists && disk.logicalBytes > 0 {
@@ -410,28 +449,64 @@ struct ContainerSimulatorView: View {
                         DisclosureGroup(
                             isExpanded: $showSystemRuntimes,
                             content: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("系统级模拟器运行时镜像由 macOS Cryptex 与 Xcode 统一签名管理，CleanNest 严守零提权边界，绝不直接删除系统目录；如需移除旧版镜像，请前往 Xcode → Settings → Components。")
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("这些是在电脑上模拟运行虚拟 iPhone / iPad 测手机 App 用的系统镜像包（不是你的项目源码）。可删镜像会调用 Xcode 官方命令（simctl runtime delete）安全卸载，以后需要时打开 Xcode 可重新下载。")
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(.secondary)
                                         .padding(.top, 4)
                                     ForEach(sim.runtimes, id: \.identifier) { rt in
-                                        HStack {
-                                            Text("\(rt.name) (\(rt.build))")
-                                                .font(.system(size: 12, weight: .medium))
+                                        let bootedNames = sim.bootedDevices(for: rt).map(\.name)
+                                        let notableNames = sim.notableDeviceNames(for: rt, limit: 2)
+                                        HStack(spacing: 10) {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("\(rt.name) (\(rt.build))")
+                                                    .font(.system(size: 12.5, weight: .semibold))
+                                                if !bootedNames.isEmpty {
+                                                    Text(CNL10n.format("关联虚拟手机「%@」正在后台运行", bootedNames.joined(separator: "、")))
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(CNTheme.accent)
+                                                } else if !notableNames.isEmpty {
+                                                    Text(CNL10n.format("曾用于虚拟手机：%@", notableNames.joined(separator: "、")))
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                            }
                                             Spacer()
                                             CNTelemetryTag(text: rt.state)
                                             Text(CleanNestFormatting.bytes(rt.sizeBytes))
-                                                .font(.system(size: 12, design: .monospaced))
+                                                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                            if rt.deletable {
+                                                if !bootedNames.isEmpty {
+                                                    Button("仅关停手机") {
+                                                        localConfirmation = .shutdownBootedSimulators(bootedDeviceNames: bootedNames)
+                                                    }
+                                                    .controlSize(.small)
+                                                    .cnGlassButton()
+                                                    .disabled(store.containerSimulatorIsRunningTargetedAction)
+                                                }
+                                                Button("一键移除镜像") {
+                                                    localConfirmation = .removeSimulatorRuntime(
+                                                        id: rt.id,
+                                                        displayName: rt.name,
+                                                        estimatedBytes: rt.sizeBytes,
+                                                        bootedDeviceNames: bootedNames
+                                                    )
+                                                }
+                                                .controlSize(.small)
+                                                .cnGlassButton()
+                                                .disabled(store.containerSimulatorIsRunningTargetedAction)
+                                            } else {
+                                                StatusPill(text: "随 Xcode 绑定", symbol: "lock.fill", style: .neutral)
+                                            }
                                         }
-                                        .padding(.vertical, 2)
+                                        .padding(.vertical, 3)
                                     }
                                 }
                             },
                             label: {
                                 HStack {
-                                    Text(CNL10n.format("展开查看系统级模拟器运行时镜像（%d 个 · 共 %@，只读指引）", sim.runtimes.count, CleanNestFormatting.bytes(sim.runtimeTotalBytes)))
-                                        .font(.system(size: 12, weight: .medium))
+                                    Text(CNL10n.format("Xcode 虚拟手机系统镜像（%d 个 · 共 %@）", sim.runtimes.count, CleanNestFormatting.bytes(sim.runtimeTotalBytes)))
+                                        .font(.system(size: 12.5, weight: .semibold))
                                     Spacer()
                                 }
                             }

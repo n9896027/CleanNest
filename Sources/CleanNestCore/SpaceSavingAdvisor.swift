@@ -10,22 +10,22 @@ public enum SpaceSavingTier: String, CaseIterable, Codable, Identifiable, Sendab
     public var title: String {
         switch self {
         case .safeRebuildable:
-            return "低风险可即刻释放"
+            return "无损安全释放"
         case .reviewableAssets:
-            return "按需精简的大体积资产"
+            return "大体积历史残留与按需瘦身"
         case .accountingDisclosure:
-            return "系统可回收与稀疏盘真相"
+            return "系统自动回收与空间说明"
         }
     }
 
     public var subtitle: String {
         switch self {
         case .safeRebuildable:
-            return "均为可自动重建的缓存、悬空构建层或失效模拟器，不影响源码、会话与数据库卷。"
+            return "只清可自动重建的缓存、旧日志与过期安装包，保留全部账号、聊天记录与项目代码。"
         case .reviewableAssets:
-            return "占用往往达数 GB 至数十 GB，属于闲置模型、大型应用或归档备份，建议核对后按需瘦身。"
+            return "帮你回忆以前 AI 或开发工具留下的大件用途，不再需要即可直接清理或移入废纸篓。"
         case .accountingDisclosure:
-            return "解释 Finder 可用空间与真实 APFS 物理块差额，避免盲目误删有效数据。"
+            return "说明 macOS 自动可回收快照与整盘目录分布，无需手动冒险删除。"
         }
     }
 }
@@ -80,6 +80,187 @@ public struct SpaceSavingRecommendation: Identifiable, Codable, Equatable, Senda
     }
 }
 
+public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
+    public let recommendedCleanupCount: Int
+    public let recommendedCleanupBytes: Int64
+    public let agentSafeCacheBytes: Int64
+    public let agentSafeCacheProviderNames: [String]
+    public let dockerSafeBytes: Int64
+    public let simulatorSafeBytes: Int64
+    public let orphanModelBlobCount: Int
+    public let orphanModelBlobBytes: Int64
+    public let readyNativeTools: [NativeDeveloperStorageTool]
+
+    public init(
+        recommendedCleanupCount: Int = 0,
+        recommendedCleanupBytes: Int64 = 0,
+        agentSafeCacheBytes: Int64 = 0,
+        agentSafeCacheProviderNames: [String] = [],
+        dockerSafeBytes: Int64 = 0,
+        simulatorSafeBytes: Int64 = 0,
+        orphanModelBlobCount: Int = 0,
+        orphanModelBlobBytes: Int64 = 0,
+        readyNativeTools: [NativeDeveloperStorageTool] = []
+    ) {
+        self.recommendedCleanupCount = max(0, recommendedCleanupCount)
+        self.recommendedCleanupBytes = max(0, recommendedCleanupBytes)
+        self.agentSafeCacheBytes = max(0, agentSafeCacheBytes)
+        self.agentSafeCacheProviderNames = agentSafeCacheProviderNames
+        self.dockerSafeBytes = max(0, dockerSafeBytes)
+        self.simulatorSafeBytes = max(0, simulatorSafeBytes)
+        self.orphanModelBlobCount = max(0, orphanModelBlobCount)
+        self.orphanModelBlobBytes = max(0, orphanModelBlobBytes)
+        self.readyNativeTools = readyNativeTools
+    }
+
+    public var totalSafeBytes: Int64 {
+        recommendedCleanupBytes + agentSafeCacheBytes + dockerSafeBytes + simulatorSafeBytes + orphanModelBlobBytes
+    }
+
+    public var hasExecutableWork: Bool {
+        totalSafeBytes > 0 || !readyNativeTools.isEmpty
+    }
+}
+
+public struct AgentSafeCacheProviderSummary: Identifiable, Codable, Equatable, Sendable {
+    public let provider: AgentWorkspaceProvider
+    public let displayName: String
+    public let totalAllocatedBytes: Int64
+    public let safeCacheBytes: Int64
+    public let hasActiveFiles: Bool
+
+    public var id: String { provider.rawValue }
+
+    public init(
+        provider: AgentWorkspaceProvider,
+        displayName: String,
+        totalAllocatedBytes: Int64,
+        safeCacheBytes: Int64,
+        hasActiveFiles: Bool
+    ) {
+        self.provider = provider
+        self.displayName = displayName
+        self.totalAllocatedBytes = max(0, totalAllocatedBytes)
+        self.safeCacheBytes = max(0, safeCacheBytes)
+        self.hasActiveFiles = hasActiveFiles
+    }
+}
+
+public struct AgentOptionalTrashItem: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let provider: AgentWorkspaceProvider
+    public let kind: AgentArtifactKind
+    public let title: String
+    public let whatIsIt: String
+    public let deletionImpact: String
+    public let allocatedBytes: Int64
+    public let sourcePaths: [String]
+    public let idleDays: Int?
+    public let isLockedByActivity: Bool
+
+    public init(
+        id: String,
+        provider: AgentWorkspaceProvider,
+        kind: AgentArtifactKind,
+        title: String,
+        whatIsIt: String,
+        deletionImpact: String,
+        allocatedBytes: Int64,
+        sourcePaths: [String],
+        idleDays: Int?,
+        isLockedByActivity: Bool
+    ) {
+        self.id = id
+        self.provider = provider
+        self.kind = kind
+        self.title = title
+        self.whatIsIt = whatIsIt
+        self.deletionImpact = deletionImpact
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.sourcePaths = sourcePaths
+        self.idleDays = idleDays
+        self.isLockedByActivity = isLockedByActivity
+    }
+}
+
+public struct SpaceSavingAgentSlimmingOverview: Codable, Equatable, Sendable {
+    public let detectedAgentCount: Int
+    public let totalAllocatedBytes: Int64
+    public let preservedCoreBytes: Int64
+    public let safeCacheBytes: Int64
+    public let providers: [AgentSafeCacheProviderSummary]
+    public let optionalItems: [AgentOptionalTrashItem]
+
+    public init(
+        detectedAgentCount: Int,
+        totalAllocatedBytes: Int64,
+        preservedCoreBytes: Int64,
+        safeCacheBytes: Int64,
+        providers: [AgentSafeCacheProviderSummary],
+        optionalItems: [AgentOptionalTrashItem]
+    ) {
+        self.detectedAgentCount = max(0, detectedAgentCount)
+        self.totalAllocatedBytes = max(0, totalAllocatedBytes)
+        self.preservedCoreBytes = max(0, preservedCoreBytes)
+        self.safeCacheBytes = max(0, safeCacheBytes)
+        self.providers = providers
+        self.optionalItems = optionalItems
+    }
+
+    public var optionalTrashableBytes: Int64 {
+        optionalItems.filter { !$0.isLockedByActivity }.reduce(0) { $0 + $1.allocatedBytes }
+    }
+}
+
+public enum SpaceSavingHeavyDecisionKind: Codable, Equatable, Hashable, Sendable {
+    case containerVirtualDisk(engine: ContainerEngineKind, path: String, isRunning: Bool)
+    case xcodeSimulatorRuntime(id: String, runtimeIdentifier: String, displayName: String, bootedDeviceNames: [String])
+    case dormantLocalModels(count: Int, topModelNames: [String])
+    case largeApplications(count: Int, topAppNames: [String])
+    case reviewDownloadsAndArchives(count: Int)
+    case extraSystemData(count: Int)
+}
+
+public struct SpaceSavingHeavyDecisionItem: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let kind: SpaceSavingHeavyDecisionKind
+    public let title: String
+    public let allocatedBytes: Int64
+    public let statusTag: String
+    public let isActiveOrLocked: Bool
+    public let whatIsIt: String
+    public let memoryClue: String
+    public let deletionImpact: String
+    public let primaryActionTitle: String
+    public let secondaryActionTitle: String?
+
+    public init(
+        id: String,
+        kind: SpaceSavingHeavyDecisionKind,
+        title: String,
+        allocatedBytes: Int64,
+        statusTag: String,
+        isActiveOrLocked: Bool,
+        whatIsIt: String,
+        memoryClue: String,
+        deletionImpact: String,
+        primaryActionTitle: String,
+        secondaryActionTitle: String? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.statusTag = statusTag
+        self.isActiveOrLocked = isActiveOrLocked
+        self.whatIsIt = whatIsIt
+        self.memoryClue = memoryClue
+        self.deletionImpact = deletionImpact
+        self.primaryActionTitle = primaryActionTitle
+        self.secondaryActionTitle = secondaryActionTitle
+    }
+}
+
 public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let generatedAt: Date
     public let volumeTotalBytes: Int64
@@ -90,6 +271,9 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let reviewableAssetBytes: Int64
     public let readyNativeToolCount: Int
     public let recommendations: [SpaceSavingRecommendation]
+    public let safeCleanupPlan: SpaceSavingSafeCleanupPlan
+    public let agentSlimming: SpaceSavingAgentSlimmingOverview?
+    public let heavyDecisions: [SpaceSavingHeavyDecisionItem]
 
     public init(
         generatedAt: Date = Date(),
@@ -100,7 +284,10 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         safeImmediateBytes: Int64,
         reviewableAssetBytes: Int64,
         readyNativeToolCount: Int,
-        recommendations: [SpaceSavingRecommendation]
+        recommendations: [SpaceSavingRecommendation],
+        safeCleanupPlan: SpaceSavingSafeCleanupPlan = SpaceSavingSafeCleanupPlan(),
+        agentSlimming: SpaceSavingAgentSlimmingOverview? = nil,
+        heavyDecisions: [SpaceSavingHeavyDecisionItem] = []
     ) {
         self.generatedAt = generatedAt
         self.volumeTotalBytes = max(0, volumeTotalBytes)
@@ -111,6 +298,9 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         self.reviewableAssetBytes = max(0, reviewableAssetBytes)
         self.readyNativeToolCount = max(0, readyNativeToolCount)
         self.recommendations = recommendations
+        self.safeCleanupPlan = safeCleanupPlan
+        self.agentSlimming = agentSlimming
+        self.heavyDecisions = heavyDecisions
     }
 
     public var totalActionableBytes: Int64 {
@@ -140,6 +330,10 @@ public enum SpaceSavingAdvisor {
         "xcode-build", "xcode-archives", "user-logs", "npm", "pip"
     ]
 
+    public static let safeAgentCacheKinds: Set<AgentArtifactKind> = [
+        .caches, .temporaryFiles, .logs, .installerLeftovers
+    ]
+
     public static func evaluate(
         volume: DiskVolumeSnapshot?,
         cleanupCandidates: [CleanupCandidate],
@@ -153,8 +347,13 @@ public enum SpaceSavingAdvisor {
         now: Date = Date()
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
+        var heavyDecisions: [SpaceSavingHeavyDecisionItem] = []
         var safeImmediateBytes: Int64 = 0
         var reviewableAssetBytes: Int64 = 0
+
+        let shortDateFormatter = DateFormatter()
+        shortDateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        shortDateFormatter.dateFormat = "yyyy-MM-dd"
 
         // 1. Cleanup candidates (split strictly into recommended vs manual review)
         let recommendedCleanup = cleanupCandidates.filter(\.isRecommended)
@@ -166,11 +365,11 @@ public enum SpaceSavingAdvisor {
                     id: "cleanup-recommended",
                     tier: .safeRebuildable,
                     badge: "CACHE",
-                    title: "清理推荐开发与系统缓存",
-                    summary: "包含静置构建产物、过期缓存与旧日志，默认移入 macOS 废纸篓并记录恢复账本。",
+                    title: "清理系统与开发推荐缓存",
+                    summary: "包含静置编译缓存、过期缓存与旧日志，默认移入废纸篓并支持原位恢复。",
                     estimatedBytes: recommendedCleanupBytes,
                     itemCount: recommendedCleanup.count,
-                    actionTitle: "一键预选推荐项",
+                    actionTitle: "前往查看",
                     destination: .cleanupRecommended
                 )
             )
@@ -185,49 +384,73 @@ public enum SpaceSavingAdvisor {
                     id: "cleanup-review",
                     tier: .reviewableAssets,
                     badge: "REVIEW",
-                    title: "复核下载安装包、归档与重复文件",
-                    summary: "含下载目录旧安装包、Xcode 发布归档或重复文件，需由你逐项确认后再移入废纸篓。",
+                    title: "复核下载目录安装包、归档与重复文件",
+                    summary: "含下载目录旧 .dmg/.pkg 安装包、Xcode 打包归档或重复文件，确认后再移入废纸篓。",
                     estimatedBytes: reviewCleanupBytes,
                     itemCount: reviewCleanup.count,
-                    actionTitle: "前往逐项复核",
+                    actionTitle: "逐项复核",
                     destination: .cleanupAllReview
+                )
+            )
+            let sampleNames = Array(reviewCleanup.sorted { $0.allocatedBytes > $1.allocatedBytes }.prefix(3).map(\.name))
+            heavyDecisions.append(
+                SpaceSavingHeavyDecisionItem(
+                    id: "heavy-review-cleanup",
+                    kind: .reviewDownloadsAndArchives(count: reviewCleanup.count),
+                    title: "下载目录旧安装包、归档与重复文件",
+                    allocatedBytes: reviewCleanupBytes,
+                    statusTag: "\(reviewCleanup.count) 个待确认大文件",
+                    isActiveOrLocked: false,
+                    whatIsIt: "以前下载软件留下的安装包（.dmg / .pkg / .zip）、历史打包归档或重复文件。",
+                    memoryClue: sampleNames.isEmpty ? "位于下载目录与开发归档中" : "体积最大项：\(sampleNames.joined(separator: "、"))",
+                    deletionImpact: "软件装好后安装包即可删除；建议打开清单扫一眼再移入废纸篓。",
+                    primaryActionTitle: "打开清单勾选清理"
                 )
             )
         }
 
-        // 2. Container BuildKit / dangling layers & Xcode Simulators
+        // 2. Containers & Xcode Simulators
+        var dockerSafeBytes: Int64 = 0
+        var simSafeBytes: Int64 = 0
+
         if let containerSnapshot {
-            let dockerSafeBytes = max(0, containerSnapshot.dockerDaemon.buildCacheReclaimableBytes)
-                + max(0, containerSnapshot.dockerDaemon.danglingImageBytes)
-            let simSafeBytes = max(0, containerSnapshot.simulator.unavailableBytes)
-                + (containerSnapshot.simulator.bootedDeviceCount == 0
+            if containerSnapshot.dockerDaemon.status == .running {
+                dockerSafeBytes = max(0, containerSnapshot.dockerDaemon.buildCacheReclaimableBytes)
+                    + max(0, containerSnapshot.dockerDaemon.danglingImageBytes)
+            }
+            simSafeBytes = (containerSnapshot.simulator.canDeleteUnavailableDevices
+                ? max(0, containerSnapshot.simulator.unavailableBytes)
+                : 0)
+                + (containerSnapshot.simulator.canTrashCoreSimulatorCaches
                     ? max(0, containerSnapshot.simulator.coreSimulatorCacheBytes)
                     : 0)
+
             let combinedSafeContainerSim = dockerSafeBytes + simSafeBytes
             if combinedSafeContainerSim > 0 {
                 safeImmediateBytes += combinedSafeContainerSim
                 var itemCount = containerSnapshot.dockerDaemon.danglingImageCount
                     + containerSnapshot.simulator.unavailableShutdownCount
-                if containerSnapshot.dockerDaemon.buildCacheReclaimableBytes > 0 { itemCount += 1 }
-                if containerSnapshot.simulator.bootedDeviceCount == 0,
-                   containerSnapshot.simulator.coreSimulatorCacheBytes > 0 {
-                    itemCount += 1
-                }
+                if dockerSafeBytes > 0 { itemCount += 1 }
+                if containerSnapshot.simulator.canTrashCoreSimulatorCaches { itemCount += 1 }
                 recommendations.append(
                     SpaceSavingRecommendation(
                         id: "containers-simulators-safe",
                         tier: .safeRebuildable,
                         badge: "CONTAINER",
-                        title: "回收容器悬空层与旧版模拟器缓存",
-                        summary: "数据卷（Volumes）与运行中容器 100% 硬只读锁定；仅清理 BuildKit 悬空缓存、<none> 镜像层、失效旧模拟器及共享 dyld 缓存。",
+                        title: "清理容器无用构建缓存与失效模拟器缓存",
+                        summary: "不动任何运行中容器与数据库卷，仅清理过期构建中间层与旧模拟器共享缓存。",
                         estimatedBytes: combinedSafeContainerSim,
                         itemCount: max(1, itemCount),
-                        actionTitle: "管理容器与模拟器",
+                        actionTitle: "查看详情",
                         destination: .containersAndSimulators
                     )
                 )
             }
 
+            // Deletable Xcode Simulator Runtimes (e.g. iOS 27.2 8.32 GB)
+            let deletableRuntimes = containerSnapshot.simulator.runtimes.filter {
+                $0.deletable && $0.sizeBytes >= 200_000_000
+            }
             if containerSnapshot.simulator.runtimeDeletableBytes >= 500_000_000 {
                 reviewableAssetBytes += containerSnapshot.simulator.runtimeDeletableBytes
                 recommendations.append(
@@ -235,16 +458,67 @@ public enum SpaceSavingAdvisor {
                         id: "simulator-runtimes",
                         tier: .reviewableAssets,
                         badge: "SIMULATOR",
-                        title: "检查可精简的 Xcode 系统级模拟器运行时",
-                        summary: "多版本 iOS / watchOS / tvOS Cryptex 运行时镜像体积较大；若无需调试旧系统版本，可在 Xcode 或容器页核对。",
+                        title: "Xcode 虚拟手机系统镜像",
+                        summary: "用于在电脑屏幕上弹出虚拟 iPhone / iPad 测试手机 App 的系统镜像；不测手机 App 时可一键移除，绝不删源码。",
                         estimatedBytes: containerSnapshot.simulator.runtimeDeletableBytes,
-                        itemCount: containerSnapshot.simulator.runtimes.filter(\.deletable).count,
-                        actionTitle: "查看模拟器运行时",
+                        itemCount: max(1, deletableRuntimes.count),
+                        actionTitle: "查看模拟器",
                         destination: .containersAndSimulators
                     )
                 )
             }
 
+            for rt in deletableRuntimes {
+                let bootedNames = containerSnapshot.simulator.bootedDevices(for: rt).map(\.name)
+                let notableNames = containerSnapshot.simulator.notableDeviceNames(for: rt, limit: 3)
+                let lastUsedClue: String = {
+                    guard let lastUsed = rt.lastUsedAt else { return "无最近启动记录" }
+                    let days = max(0, Int(now.timeIntervalSince(lastUsed) / 86_400))
+                    let dateStr = shortDateFormatter.string(from: lastUsed)
+                    return days == 0 ? "今天刚使用过（\(dateStr)）" : "上次使用 \(days) 天前（\(dateStr)）"
+                }()
+
+                let deviceClue: String
+                if !bootedNames.isEmpty {
+                    deviceClue = "关联虚拟手机「\(bootedNames.joined(separator: "、"))」（当前正在后台运行） · \(lastUsedClue)"
+                } else if !notableNames.isEmpty {
+                    deviceClue = "曾用于虚拟设备「\(notableNames.joined(separator: "、"))」 · \(lastUsedClue)"
+                } else {
+                    deviceClue = lastUsedClue
+                }
+
+                let statusTag = bootedNames.isEmpty
+                    ? "当前未运行 · 可直接移除"
+                    : "后台运行中：\(bootedNames.joined(separator: "、"))"
+
+                let primaryBtn = bootedNames.isEmpty
+                    ? "一键移除 \(rt.name)（省 \(CleanNestFormatting.bytes(rt.sizeBytes))）"
+                    : "关停并移除 \(rt.name)（省 \(CleanNestFormatting.bytes(rt.sizeBytes))）"
+                let secondaryBtn = bootedNames.isEmpty ? nil : "仅关停后台虚拟手机"
+
+                heavyDecisions.append(
+                    SpaceSavingHeavyDecisionItem(
+                        id: "heavy-sim-runtime-\(rt.id)",
+                        kind: .xcodeSimulatorRuntime(
+                            id: rt.id,
+                            runtimeIdentifier: rt.runtimeIdentifier,
+                            displayName: rt.name,
+                            bootedDeviceNames: bootedNames
+                        ),
+                        title: "Xcode 虚拟手机系统（\(rt.name)）",
+                        allocatedBytes: rt.sizeBytes,
+                        statusTag: statusTag,
+                        isActiveOrLocked: !bootedNames.isEmpty,
+                        whatIsIt: "之前 Xcode 或 AI 助手为了在电脑屏幕上运行“虚拟 iPhone / iPad”测试手机 App 而下载的苹果手机系统镜像（不是你的项目源码，也不是 Xcode 本体）。",
+                        memoryClue: deviceClue,
+                        deletionImpact: "移除后绝不会删任何项目代码；如果最近不用电脑模拟运行 iOS App 可放心移除，以后需要时打开 Xcode 会自动重下。",
+                        primaryActionTitle: primaryBtn,
+                        secondaryActionTitle: secondaryBtn
+                    )
+                )
+            }
+
+            // Container Virtual Disks (e.g. Docker Desktop 28.99 GB, Apple Container 1.37 GB)
             let activeDisks = containerSnapshot.virtualDisks.filter { $0.exists && $0.allocatedBytes >= 500_000_000 }
             let totalVMAllocated = activeDisks.reduce(Int64(0)) { $0 + $1.allocatedBytes }
             if totalVMAllocated > 0 {
@@ -254,11 +528,66 @@ public enum SpaceSavingAdvisor {
                         tier: .accountingDisclosure,
                         badge: "VM DISK",
                         title: "容器虚拟磁盘真实物理占用对账",
-                        summary: "Docker Desktop / OrbStack / Apple Container 等虚拟盘按 APFS 物理块实占统计（内含数据库卷与基础镜像，切勿直接删除整个虚拟盘文件）。",
+                        summary: "展示 Docker Desktop / Apple Container 等虚拟硬盘真实占用的磁盘空间与闲置天数。",
                         estimatedBytes: totalVMAllocated,
                         itemCount: activeDisks.count,
-                        actionTitle: "查看虚拟盘对账",
+                        actionTitle: "管理虚拟磁盘",
                         destination: .containersAndSimulators
+                    )
+                )
+            }
+
+            for disk in activeDisks {
+                let effectiveRunning = disk.isEngineRunning
+                    || (disk.engine == .dockerDesktop && containerSnapshot.dockerDaemon.status == .running)
+                let idleDays = disk.idleDays(from: now)
+                let timeClue: String = {
+                    guard let mod = disk.lastModifiedAt else {
+                        return effectiveRunning ? "当前正在运行" : "当前未运行"
+                    }
+                    let dateStr = shortDateFormatter.string(from: mod)
+                    if let idleDays {
+                        return idleDays == 0
+                            ? "今天有变动（\(dateStr)）"
+                            : "最后变动于 \(idleDays) 天前（\(dateStr)）"
+                    }
+                    return "最后变动日期 \(dateStr)"
+                }()
+                let clueParts = ([timeClue] + disk.forensicClues).filter { !$0.isEmpty }
+                let statusTag: String = {
+                    if effectiveRunning {
+                        return "正在运行 · 已保护虚拟盘"
+                    }
+                    if let idleDays, idleDays >= 7 {
+                        return "已闲置 \(idleDays) 天 · 当前未运行"
+                    }
+                    return "当前未运行"
+                }()
+
+                let deletionImpact: String = effectiveRunning
+                    ? "该容器引擎正在运行中，为保护活跃服务禁止直接删除虚拟盘；如需整盘清理请先退出 \(disk.engine.displayName)。"
+                    : "如果你已不再需要里面以前的测试容器或本地数据库，可直接移入废纸篓。移入废纸篓并非彻底销毁——清空废纸篓前随时能放回原处；以后重开 \(disk.engine.displayName) 也会自动新建干净虚拟盘。"
+
+                let primaryBtn = effectiveRunning
+                    ? "正在运行 · 查看内部缓存"
+                    : "不再使用 · 移入废纸篓（省 \(CleanNestFormatting.bytes(disk.allocatedBytes))）"
+
+                heavyDecisions.append(
+                    SpaceSavingHeavyDecisionItem(
+                        id: "heavy-vm-\(disk.engine.rawValue)",
+                        kind: .containerVirtualDisk(
+                            engine: disk.engine,
+                            path: disk.path,
+                            isRunning: effectiveRunning
+                        ),
+                        title: "\(disk.engine.displayName) 容器虚拟硬盘",
+                        allocatedBytes: disk.allocatedBytes,
+                        statusTag: statusTag,
+                        isActiveOrLocked: effectiveRunning,
+                        whatIsIt: disk.engine.plainPurposeDescription,
+                        memoryClue: clueParts.joined(separator: " · "),
+                        deletionImpact: deletionImpact,
+                        primaryActionTitle: primaryBtn
                     )
                 )
             }
@@ -275,57 +604,138 @@ public enum SpaceSavingAdvisor {
                     id: "native-dev-tools",
                     tier: .safeRebuildable,
                     badge: "BREW · CLI",
-                    title: "执行原生开发工具官方预演瘦身",
+                    title: "清理包管理器历史旧安装包副本",
                     contextLabel: names,
-                    summary: "调用 Homebrew（brew cleanup -s）、uv、pnpm 等官方子命令回收历史旧包副本，保留当前已安装环境。",
+                    summary: "通过 Homebrew、uv、pnpm 官方清理命令删掉升级剩下的旧安装包缓存，不影响已装好的开发工具。",
                     estimatedBytes: 0,
                     itemCount: readyTools.count,
-                    actionTitle: "打开原生工具瘦身",
+                    actionTitle: "查看详情",
                     destination: .developerNativeTools
                 )
             )
         }
 
-        // 4. AI Agent Workspace regenerable caches & reviewable backups
-        if let agentSnapshot {
-            var agentRegenerableBytes: Int64 = 0
+        // 4. AI Agent Workspace — "Occasional Multi-Agent User" Lossless Slimming
+        var agentSafeCacheBytes: Int64 = 0
+        var agentSafeCacheProviderNames: [String] = []
+        var agentSlimming: SpaceSavingAgentSlimmingOverview?
+
+        if let agentSnapshot, !agentSnapshot.detectedAgents.isEmpty {
             var agentRegenerableCount = 0
             var agentReviewBytes: Int64 = 0
             var agentReviewCount = 0
+            var providerSummaries: [AgentSafeCacheProviderSummary] = []
+            var optionalItems: [AgentOptionalTrashItem] = []
+            let totalAgentBytes = agentSnapshot.allocatedBytes
 
             for agent in agentSnapshot.detectedAgents {
+                var thisAgentSafeBytes: Int64 = 0
                 for artifact in agent.artifacts {
-                    switch artifact.disposition {
-                    case .regenerable:
+                    if safeAgentCacheKinds.contains(artifact.kind), artifact.disposition == .regenerable {
                         let reclaim = artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes
                         if reclaim > 0 {
-                            agentRegenerableBytes += reclaim
+                            thisAgentSafeBytes += reclaim
+                            agentSafeCacheBytes += reclaim
                             agentRegenerableCount += 1
                         }
-                    case .review:
+                    } else if artifact.disposition == .review {
                         let reclaim = artifact.previewBytes > 0 ? artifact.previewBytes : artifact.allocatedBytes
                         if reclaim > 0 {
                             agentReviewBytes += reclaim
                             agentReviewCount += 1
                         }
-                    case .protected, .keep, .unknown:
-                        break
+                    }
+
+                    // Surface high-value optional slimming items with plain-language explanations
+                    if artifact.allocatedBytes >= 50_000_000 {
+                        let idleDays = artifact.latestModificationDate.map {
+                            max(0, Int(now.timeIntervalSince($0) / 86_400))
+                        }
+                        let isLocked = !agentSnapshot.openFileProbeSucceeded
+                            || artifact.activeFileCount > 0
+                            || artifact.recentlyModifiedFileCount > 0
+
+                        switch artifact.kind {
+                        case .virtualMachines:
+                            optionalItems.append(
+                                AgentOptionalTrashItem(
+                                    id: artifact.id,
+                                    provider: agent.provider,
+                                    kind: .virtualMachines,
+                                    title: "\(agent.provider.displayName) 隔离沙盒虚拟机",
+                                    whatIsIt: "\(agent.provider.displayName) 开启“电脑操控 / 隔离代码沙盒”功能时下载的独立虚拟环境。",
+                                    deletionImpact: "移入废纸篓完全不影响 \(agent.provider.displayName) 登录态与日常聊天；以后再次使用沙盒功能时会自动重新下载。",
+                                    allocatedBytes: artifact.allocatedBytes,
+                                    sourcePaths: artifact.sourcePaths,
+                                    idleDays: idleDays,
+                                    isLockedByActivity: isLocked
+                                )
+                            )
+                        case .backups, .archivedSessions:
+                            let kindTitle = artifact.kind == .backups ? "历史升级备份" : "已归档旧对话副本"
+                            optionalItems.append(
+                                AgentOptionalTrashItem(
+                                    id: artifact.id,
+                                    provider: agent.provider,
+                                    kind: artifact.kind,
+                                    title: "\(agent.provider.displayName) \(kindTitle)",
+                                    whatIsIt: "早期版本升级留下的缓存备份或手动归档的历史旧会话目录。",
+                                    deletionImpact: "移入废纸篓不影响当前账号登录、记忆配置与近期活跃对话；清空废纸篓前可随时放回。",
+                                    allocatedBytes: artifact.allocatedBytes,
+                                    sourcePaths: artifact.sourcePaths,
+                                    idleDays: idleDays,
+                                    isLockedByActivity: isLocked
+                                )
+                            )
+                        default:
+                            break
+                        }
                     }
                 }
+
+                if thisAgentSafeBytes > 0 {
+                    agentSafeCacheProviderNames.append(agent.provider.displayName)
+                }
+                providerSummaries.append(
+                    AgentSafeCacheProviderSummary(
+                        provider: agent.provider,
+                        displayName: agent.provider.displayName,
+                        totalAllocatedBytes: agent.allocatedBytes,
+                        safeCacheBytes: thisAgentSafeBytes,
+                        hasActiveFiles: agent.activeFileCount > 0
+                    )
+                )
             }
 
-            if agentRegenerableBytes >= 20_000_000 {
-                safeImmediateBytes += agentRegenerableBytes
+            providerSummaries.sort { lhs, rhs in
+                if lhs.safeCacheBytes != rhs.safeCacheBytes { return lhs.safeCacheBytes > rhs.safeCacheBytes }
+                return lhs.totalAllocatedBytes > rhs.totalAllocatedBytes
+            }
+            optionalItems.sort { $0.allocatedBytes > $1.allocatedBytes }
+
+            let optionalTotal = optionalItems.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+            let preservedBytes = max(0, totalAgentBytes - agentSafeCacheBytes - optionalTotal)
+            agentSlimming = SpaceSavingAgentSlimmingOverview(
+                detectedAgentCount: agentSnapshot.detectedAgents.count,
+                totalAllocatedBytes: totalAgentBytes,
+                preservedCoreBytes: preservedBytes,
+                safeCacheBytes: agentSafeCacheBytes,
+                providers: providerSummaries,
+                optionalItems: optionalItems
+            )
+
+            if agentSafeCacheBytes >= 20_000_000 {
+                safeImmediateBytes += agentSafeCacheBytes
                 recommendations.append(
                     SpaceSavingRecommendation(
                         id: "agent-regenerable",
                         tier: .safeRebuildable,
                         badge: "AGENT",
-                        title: "回收 AI Agent 可再生缓存与旧日志",
-                        summary: "仅包含已退出活跃占用的 Agent 缓存与临时输出；活跃会话、记忆库与凭据全程只读保护。",
-                        estimatedBytes: agentRegenerableBytes,
-                        itemCount: agentRegenerableCount,
-                        actionTitle: "前往 Agent 工作区",
+                        title: "无损清理 AI 助手运行缓存与旧日志（保留账号与聊天）",
+                        summary: "仅把各款 AI 助手已静置的缓存、临时文件与旧日志移入废纸篓；登录态、API 配置、记忆与对话记录 100% 保留。",
+                        estimatedBytes: agentSafeCacheBytes,
+                        itemCount: max(1, agentRegenerableCount),
+                        actionTitle: "管理 AI 助手",
                         destination: .agentWorkspace
                     )
                 )
@@ -338,11 +748,11 @@ public enum SpaceSavingAdvisor {
                         id: "agent-review",
                         tier: .reviewableAssets,
                         badge: "AGENT",
-                        title: "复核 AI Agent 历史备份与生成媒体",
-                        summary: "包含历史升级备份目录或本地生成图片视频资产，支持备份优先处置与恢复。",
+                        title: "按需清理 AI 助手旧备份、归档与沙盒环境",
+                        summary: "包含历史升级备份、已归档旧会话或隔离沙盒虚拟机，按需移入废纸篓且不影响账号登录。",
                         estimatedBytes: agentReviewBytes,
-                        itemCount: agentReviewCount,
-                        actionTitle: "复核 Agent 账本",
+                        itemCount: max(1, agentReviewCount),
+                        actionTitle: "查看 AI 详情",
                         destination: .agentWorkspace
                     )
                 )
@@ -350,8 +760,11 @@ public enum SpaceSavingAdvisor {
         }
 
         // 5. Local LLM weights & orphan blobs (using deduplicated exclusiveBytes)
+        var orphanBlobBytes: Int64 = 0
+        var orphanBlobCount = 0
         if let modelLedger {
-            let orphanBlobBytes = modelLedger.orphanBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            orphanBlobBytes = modelLedger.orphanBlobs.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            orphanBlobCount = modelLedger.orphanBlobs.count
             if orphanBlobBytes > 0 {
                 safeImmediateBytes += orphanBlobBytes
                 recommendations.append(
@@ -359,17 +772,19 @@ public enum SpaceSavingAdvisor {
                         id: "model-orphan-blobs",
                         tier: .safeRebuildable,
                         badge: "LLM BLOB",
-                        title: "清理中断下载或无引用的孤儿模型分片",
-                        summary: "这些分片未被任何 Ollama 清单或模型配置引用，移入废纸篓不影响现有可用模型。",
+                        title: "清理下载中断残留的孤儿模型分片",
+                        summary: "未被任何本地大模型引用的半截残留分片，移入废纸篓不影响可用模型。",
                         estimatedBytes: orphanBlobBytes,
-                        itemCount: modelLedger.orphanBlobs.count,
-                        actionTitle: "清理孤儿分片",
+                        itemCount: orphanBlobCount,
+                        actionTitle: "清理分片",
                         destination: .localModels
                     )
                 )
             }
 
-            let unlockedModels = modelLedger.entries.filter { $0.lockReasons.isEmpty && $0.exclusiveBytes >= 200_000_000 }
+            let unlockedModels = modelLedger.entries
+                .filter { $0.lockReasons.isEmpty && $0.exclusiveBytes >= 200_000_000 }
+                .sorted { $0.exclusiveBytes > $1.exclusiveBytes }
             let unlockedExclusiveBytes = unlockedModels.reduce(Int64(0)) { $0 + max(0, $1.exclusiveBytes) }
             if unlockedExclusiveBytes > 0 {
                 reviewableAssetBytes += unlockedExclusiveBytes
@@ -378,12 +793,27 @@ public enum SpaceSavingAdvisor {
                         id: "model-dormant-weights",
                         tier: .reviewableAssets,
                         badge: "LLM",
-                        title: "精简未在运行的闲置本地大模型权重",
-                        summary: "已按硬链接与 APFS 克隆扣除共享层，仅统计移除后真正可释放的独占物理空间。",
+                        title: "移除不再使用的本地开源大模型文件",
+                        summary: "当前未在后台运行、也未被配置锁定的本地大模型权重。",
                         estimatedBytes: unlockedExclusiveBytes,
                         itemCount: unlockedModels.count,
-                        actionTitle: "管理本地模型",
+                        actionTitle: "挑选移除模型",
                         destination: .localModels
+                    )
+                )
+                let topNames = Array(unlockedModels.prefix(3).map(\.displayName))
+                heavyDecisions.append(
+                    SpaceSavingHeavyDecisionItem(
+                        id: "heavy-local-models",
+                        kind: .dormantLocalModels(count: unlockedModels.count, topModelNames: topNames),
+                        title: "闲置的本地开源大模型权重",
+                        allocatedBytes: unlockedExclusiveBytes,
+                        statusTag: "\(unlockedModels.count) 个模型当前未运行",
+                        isActiveOrLocked: false,
+                        whatIsIt: "以前通过 Ollama、Hugging Face 或 LM Studio 下载到电脑本地运行的大模型文件（跟云端 ChatGPT / Claude 网页或 API 完全无关）。",
+                        memoryClue: "占用最大模型：\(topNames.joined(separator: "、"))",
+                        deletionImpact: "如果你现在主要用云端 AI 助手，删掉本地大模型完全不影响日常工作；以后想跑本地模型随时能重下。",
+                        primaryActionTitle: "打开模型列表按需移除"
                     )
                 )
             }
@@ -408,12 +838,29 @@ public enum SpaceSavingAdvisor {
                     id: "large-applications",
                     tier: .reviewableAssets,
                     badge: "APP",
-                    title: "复核 1 GB 以上大型应用与关联残留",
-                    summary: "列出本机占用最大的非系统应用（如大型 IDE、创意套件或游戏），支持连同孤儿缓存一并移入废纸篓。",
+                    title: "检查 1 GB 以上大型软件与残留",
+                    summary: "列出本机体积最大的第三方软件，不再使用可连同残留缓存一起移入废纸篓。",
                     estimatedBytes: largeAppsBytes,
                     itemCount: largeApps.count,
-                    actionTitle: "按体积查看应用",
+                    actionTitle: "按大小看软件",
                     destination: .largeApplications
+                )
+            )
+            let topAppNames = Array(largeApps.prefix(4).map {
+                "\($0.name)（\(CleanNestFormatting.bytes($0.allocatedBytes))）"
+            })
+            heavyDecisions.append(
+                SpaceSavingHeavyDecisionItem(
+                    id: "heavy-large-apps",
+                    kind: .largeApplications(count: largeApps.count, topAppNames: topAppNames),
+                    title: "1 GB 以上大型应用程序",
+                    allocatedBytes: largeAppsBytes,
+                    statusTag: "共 \(largeApps.count) 款大型软件",
+                    isActiveOrLocked: false,
+                    whatIsIt: "安装在应用程序目录中体积超过 1 GB 的大型工具、创意软件或游戏。",
+                    memoryClue: topAppNames.joined(separator: " · "),
+                    deletionImpact: "只卸载你确认不再使用的软件，可连带清理它的关联缓存并移入废纸篓。",
+                    primaryActionTitle: "按体积查看并卸载"
                 )
             )
         }
@@ -428,7 +875,7 @@ public enum SpaceSavingAdvisor {
                     return false
                 }
                 return true
-            }
+            }.sorted { ($0.allocatedBytes ?? 0) > ($1.allocatedBytes ?? 0) }
             let extraBytes = extraItems.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes ?? 0) }
             if extraBytes > 0 {
                 reviewableAssetBytes += extraBytes
@@ -437,12 +884,29 @@ public enum SpaceSavingAdvisor {
                         id: "system-data-extra",
                         tier: .reviewableAssets,
                         badge: "SYS DATA",
-                        title: "检查设备备份与语言工具链仓库（Cargo / Gradle / 手机备份等）",
-                        summary: "这些目录往往隐藏在系统数据中占用数 GB，建议对照用途说明通过对应包管理器或 Finder 精简。",
+                        title: "检查手机本地备份与语言工具链缓存（Cargo / Gradle 等）",
+                        summary: "隐藏在系统数据目录中的旧手机整机备份或编译包仓库。",
                         estimatedBytes: extraBytes,
                         itemCount: extraItems.count,
                         actionTitle: "打开系统数据清单",
                         destination: .systemDataSheet
+                    )
+                )
+                let clueNames = Array(extraItems.prefix(3).map {
+                    "\($0.location.name)（\(CleanNestFormatting.bytes($0.allocatedBytes ?? 0))）"
+                })
+                heavyDecisions.append(
+                    SpaceSavingHeavyDecisionItem(
+                        id: "heavy-system-data-extra",
+                        kind: .extraSystemData(count: extraItems.count),
+                        title: "其他隐藏系统数据大项（手机备份 / 语言包仓库）",
+                        allocatedBytes: extraBytes,
+                        statusTag: "\(extraItems.count) 个隐藏大目录",
+                        isActiveOrLocked: false,
+                        whatIsIt: "包含 Finder 旧手机整机备份或 Rust Cargo / Java Gradle / Android SDK 等开发依赖库。",
+                        memoryClue: clueNames.joined(separator: " · "),
+                        deletionImpact: "点开清单可查看每个目录的具体用途和推荐清理方式。",
+                        primaryActionTitle: "查看隐藏系统数据清单"
                     )
                 )
             }
@@ -455,9 +919,9 @@ public enum SpaceSavingAdvisor {
                     id: "disk-top-directory",
                     tier: .accountingDisclosure,
                     badge: "TREEMAP",
-                    title: "定位当前最大目录与超大单文件",
+                    title: "浏览个人主目录中的超大文件夹与视频素材",
                     contextLabel: largest.name,
-                    summary: "在磁盘浏览中按文件夹层级与超大单文件下钻，直观找出个人大项目、视频素材或隐藏大目录。",
+                    summary: "按文件夹层级直观下钻，找出自己存放的大项目、导出视频或素材包。",
                     estimatedBytes: largest.bytes,
                     itemCount: diskReport.entries.count,
                     actionTitle: "打开磁盘浏览",
@@ -470,11 +934,11 @@ public enum SpaceSavingAdvisor {
                     id: "disk-analyze-home-entry",
                     tier: .accountingDisclosure,
                     badge: "TREEMAP",
-                    title: "免授权扫描个人主目录与大文件分布",
-                    summary: "无需先开启完全磁盘访问权限，一键透视主目录与启动卷的大文件夹、文件类型与长期未动大文件。",
+                    title: "浏览个人主目录与大文件分布",
+                    summary: "免开启完全磁盘访问权限，直观查看主目录里最占空间的文件夹和超大单文件。",
                     estimatedBytes: 0,
                     itemCount: 0,
-                    actionTitle: "分析个人主目录",
+                    actionTitle: "浏览个人主目录",
                     destination: .diskAnalyzerHome
                 )
             )
@@ -491,11 +955,11 @@ public enum SpaceSavingAdvisor {
                     id: "apfs-purgeable-disclosure",
                     tier: .accountingDisclosure,
                     badge: "APFS",
-                    title: "macOS 系统另估可自动回收空间（Time Machine 本地快照与系统缓存）",
-                    summary: "当需要写入大文件时 macOS 会自动按需回收其中一部分，这解释了为何 Finder 显示的可用空间高于物理空闲块。",
+                    title: "macOS 系统预留的可自动回收空间（无需手动清理）",
+                    summary: "包含系统本地时间机器快照与临时缓存；当你拷贝大文件空间不够时，macOS 会自动腾出这部分空间。",
                     estimatedBytes: purgeableBytes,
                     itemCount: 1,
-                    actionTitle: "对账整盘空间",
+                    actionTitle: "查看整盘空间",
                     destination: .diskAnalyzerVolume
                 )
             )
@@ -518,7 +982,39 @@ public enum SpaceSavingAdvisor {
             return lhs.id < rhs.id
         }
 
-        let _ = now
+        // Prioritize AI/dev mystery items (Container VMs & Xcode Simulator Runtimes) and sort by size
+        heavyDecisions.sort { lhs, rhs in
+            let priority: (SpaceSavingHeavyDecisionKind) -> Int = { kind in
+                switch kind {
+                case .containerVirtualDisk, .xcodeSimulatorRuntime:
+                    return 0
+                case .dormantLocalModels, .reviewDownloadsAndArchives, .extraSystemData:
+                    return 1
+                case .largeApplications:
+                    return 2
+                }
+            }
+            let lp = priority(lhs.kind)
+            let rp = priority(rhs.kind)
+            if lp != rp { return lp < rp }
+            if lhs.allocatedBytes != rhs.allocatedBytes {
+                return lhs.allocatedBytes > rhs.allocatedBytes
+            }
+            return lhs.id < rhs.id
+        }
+
+        let safePlan = SpaceSavingSafeCleanupPlan(
+            recommendedCleanupCount: recommendedCleanup.count,
+            recommendedCleanupBytes: recommendedCleanupBytes,
+            agentSafeCacheBytes: agentSafeCacheBytes,
+            agentSafeCacheProviderNames: agentSafeCacheProviderNames,
+            dockerSafeBytes: dockerSafeBytes,
+            simulatorSafeBytes: simSafeBytes,
+            orphanModelBlobCount: orphanBlobCount,
+            orphanModelBlobBytes: orphanBlobBytes,
+            readyNativeTools: readyTools.map(\.tool)
+        )
+
         return SpaceSavingAdvisorReport(
             generatedAt: now,
             volumeTotalBytes: totalBytes,
@@ -528,7 +1024,10 @@ public enum SpaceSavingAdvisor {
             safeImmediateBytes: safeImmediateBytes,
             reviewableAssetBytes: reviewableAssetBytes,
             readyNativeToolCount: readyTools.count,
-            recommendations: recommendations
+            recommendations: recommendations,
+            safeCleanupPlan: safePlan,
+            agentSlimming: agentSlimming,
+            heavyDecisions: heavyDecisions
         )
     }
 }

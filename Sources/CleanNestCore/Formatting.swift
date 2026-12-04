@@ -94,5 +94,5 @@ public enum CleanNestFormatting {
 /// 发版时同步更新此处与四份 Resources/*Info.plist。
 public enum CleanNestVersion {
     public static let current = "0.14.3"
-    public static let build = "66"
+    public static let build = "67"
 }

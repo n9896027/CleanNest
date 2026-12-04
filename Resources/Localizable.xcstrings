@@ -1473,6 +1473,28 @@
         }
       }
     },
+    "%@ 旧包清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Old Package Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 旧包清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 舊套件清理"
+          }
+        }
+      }
+    },
     "%@ 未移动：%@": {
       "localizations": {
         "en": {
@@ -3297,6 +3319,28 @@
         }
       }
     },
+    "100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目代码；仅清理可自动重建的缓存、旧日志与过期包。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% preserves all account logins, chat histories, memories, databases, and project code; cleans only rebuildable caches, old logs, and stale packages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目代码；仅清理可自动重建的缓存、旧日志与过期包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% 保留全部帳號登入狀態、聊天記錄、記憶設定、資料庫與專案程式碼；僅清理可自動重建的快取、舊記錄檔與過期套件。"
+          }
+        }
+      }
+    },
     "100% 只读": {
       "localizations": {
         "en": {
@@ -3784,6 +3828,50 @@
         }
       }
     },
+    "AI 助手无损缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Agent Safe Caches %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手无损缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手無損快取 %@"
+          }
+        }
+      }
+    },
+    "AI 助手静置缓存与旧日志（%@，约 %@）→ 移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle AI agent caches & old logs (%@, ~%@) → Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手静置缓存与旧日志（%@，约 %@）→ 移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手靜置快取與舊記錄檔（%@，約 %@）→ 移到垃圾桶"
+          }
+        }
+      }
+    },
     "AI 只分析元数据；最终处理仍以你的勾选和安全规则为准。": {
       "localizations": {
         "en": {
@@ -3892,6 +3980,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "APFS 克隆、硬鏈接或 firmlink 可能讓多個路徑引用同一批物理塊。檔案求和不能替代卷總賬。"
+          }
+        }
+      }
+    },
+    "APFS 即时可用空间已增加 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediate APFS free space increased by %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 即时可用空间已增加 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS 即時可用空間已增加 %@"
           }
         }
       }
@@ -7398,6 +7508,28 @@
         }
       }
     },
+    "Xcode 虚拟手机系统镜像（%d 个 · 共 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode Simulator System Images (%d · %@ total)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 虚拟手机系统镜像（%d 个 · 共 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 虛擬手機系統映像檔（%d 個 · 共 %@）"
+          }
+        }
+      }
+    },
     "Yarn 包缓存": {
       "localizations": {
         "en": {
@@ -8525,6 +8657,28 @@
         }
       }
     },
+    "。全部账号、聊天记录与项目代码均未改动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". All accounts, chat histories, and project source code remain untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。全部账号、聊天记录与项目代码均未改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。全部帳號、聊天記錄與專案程式碼均未改動。"
+          }
+        }
+      }
+    },
     "。展开“本次扫描详情”可查看范围；未扫描内容不会被处理。": {
       "localizations": {
         "en": {
@@ -8669,6 +8823,28 @@
         }
       }
     },
+    "一键安全释放 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-Click Safe Free %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键安全释放 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵安全釋放 %@"
+          }
+        }
+      }
+    },
     "一键扫描省空间方案": {
       "extractionState": "manual",
       "localizations": {
@@ -8688,6 +8864,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "一鍵掃描省空間方案"
+          }
+        }
+      }
+    },
+    "一键清 AI 缓存（省 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean AI Caches (Save %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键清 AI 缓存（省 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵清 AI 快取（省 %@）"
+          }
+        }
+      }
+    },
+    "一键清理旧包缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Old Package Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键清理旧包缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵清理舊套件快取"
           }
         }
       }
@@ -8750,6 +8970,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "一鍵省空間診斷"
+          }
+        }
+      }
+    },
+    "一键移除镜像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键移除镜像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一鍵移除映像檔"
           }
         }
       }
@@ -9308,6 +9550,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "不中斷介面"
+          }
+        }
+      }
+    },
+    "不会删除 %@ 的沙盒数据，也不会删除 8 GB 系统镜像。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does not delete sandbox data for %@ or remove the 8 GB system image."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不会删除 %@ 的沙盒数据，也不会删除 8 GB 系统镜像。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不會刪除 %@ 的沙盒資料，也不會刪除 8 GB 系統映像檔。"
           }
         }
       }
@@ -10567,6 +10831,28 @@
         }
       }
     },
+    "仅关停手机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅关停手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅關停手機"
+          }
+        }
+      }
+    },
     "仅剩挂载卷": {
       "localizations": {
         "en": {
@@ -11274,6 +11560,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "代碼簽名聲明共享組：group.com.figma.shared"
+          }
+        }
+      }
+    },
+    "以前装过不少 AI 助手、跑过开发任务，现在不知道哪些大文件能删？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used many AI agents and dev tools before, and unsure which large files are safe to remove?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前装过不少 AI 助手、跑过开发任务，现在不知道哪些大文件能删？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前裝過不少 AI 助手、跑過開發任務，現在不知道哪些大型檔案能刪？"
           }
         }
       }
@@ -12280,6 +12588,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留"
+          }
+        }
+      }
+    },
+    "保留不动：所有账号登录态、API Key、聊天历史、记忆库、Skills 与运行插件 100% 不动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100% Preserved: All account logins, API keys, chat history, memories, Skills, and runtime plugins stay untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留不动：所有账号登录态、API Key、聊天历史、记忆库、Skills 与运行插件 100% 不动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留不動：所有帳號登入狀態、API Key、聊天歷史、記憶庫、Skills 與執行外掛 100% 不動。"
           }
         }
       }
@@ -13998,6 +14328,28 @@
         }
       }
     },
+    "关联虚拟手机「%@」正在后台运行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked virtual device \"%@\" is running in the background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关联虚拟手机「%@」正在后台运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯虛擬手機「%@」正在背景執行"
+          }
+        }
+      }
+    },
     "关闭": {
       "localizations": {
         "en": {
@@ -14042,6 +14394,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "關閉…"
+          }
+        }
+      }
+    },
+    "关闭后台虚拟手机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down Background Simulators"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后台虚拟手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉背景虛擬手機"
           }
         }
       }
@@ -15297,6 +15671,28 @@
         }
       }
     },
+    "删了会怎样：": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If removed: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删了会怎样："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪了會怎樣："
+          }
+        }
+      }
+    },
     "删除前应确认不再需要离线重装这个版本。": {
       "localizations": {
         "en": {
@@ -15817,6 +16213,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "包管理器資料"
+          }
+        }
+      }
+    },
+    "包管理器旧安装包副本（%@）→ 官方命令清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old package manager archives (%@) → Official CLI cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包管理器旧安装包副本（%@）→ 官方命令清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套件管理器舊安裝套件副本（%@）→ 官方指令清理"
           }
         }
       }
@@ -17810,6 +18228,28 @@
         }
       }
     },
+    "另一项容器或模拟器治理动作正在执行中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another container or simulator action is currently running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一项容器或模拟器治理动作正在执行中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一項容器或模擬器治理動作正在執行中。"
+          }
+        }
+      }
+    },
     "另一项模型操作仍在进行。": {
       "localizations": {
         "en": {
@@ -18453,6 +18893,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅清空本機儲存的警示事件清單，不影響即時監測門檻或資源趨勢資料。"
+          }
+        }
+      }
+    },
+    "只清缓存 · 账号与对话保留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches Only · Logins & Chats Kept"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只清缓存 · 账号与对话保留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只清快取 · 帳號與對話保留"
           }
         }
       }
@@ -19462,6 +19924,28 @@
         }
       }
     },
+    "可无损清理的运行缓存与旧日志：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe-to-clean runtime caches & old logs: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可无损清理的运行缓存与旧日志：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可無損清理的執行快取與舊記錄檔：%@"
+          }
+        }
+      }
+    },
     "可更新到 %@。": {
       "localizations": {
         "en": {
@@ -19554,6 +20038,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "可清理 %@"
+          }
+        }
+      }
+    },
+    "可清理旧安装包缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old Package Caches Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可清理旧安装包缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可清理舊安裝套件快取"
+          }
+        }
+      }
+    },
+    "可清缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanable %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可清缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可清快取 %@"
           }
         }
       }
@@ -19844,6 +20372,28 @@
         }
       }
     },
+    "可选深度瘦身：AI 留下的独立沙盒虚拟机与早期备份（移入废纸篓不影响登录与日常对话）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional Slimming: Isolated AI sandbox VMs & legacy backups (moving to Trash keeps logins and chats intact)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选深度瘦身：AI 留下的独立沙盒虚拟机与早期备份（移入废纸篓不影响登录与日常对话）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可選深度瘦身：AI 留下的獨立沙盒虛擬機與早期備份（移到垃圾桶不影響登入與日常對話）"
+          }
+        }
+      }
+    },
     "可逐项复核": {
       "localizations": {
         "en": {
@@ -19936,6 +20486,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "右側會顯示應用本體、相關檔案、預計大小和恢復方式。"
+          }
+        }
+      }
+    },
+    "各款 AI 助手的静置缓存与旧日志当前已很干净；下次打开任意 AI 都能直接接着用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle caches and old logs across your AI agents are already clean; every AI app remains ready to open anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各款 AI 助手的静置缓存与旧日志当前已很干净；下次打开任意 AI 都能直接接着用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各款 AI 助手的靜置快取與舊記錄檔目前已經很乾淨；下次打開任意 AI 都能直接接著用。"
           }
         }
       }
@@ -20839,6 +21411,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "喚醒後重新核對模型服務"
+          }
+        }
+      }
+    },
+    "回忆线索：": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clue: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回忆线索："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回憶線索："
+          }
+        }
+      }
+    },
+    "回忆线索：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clue: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回忆线索：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回憶線索：%@"
           }
         }
       }
@@ -21776,6 +22392,28 @@
         }
       }
     },
+    "在访达查看位置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达查看位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 查看位置"
+          }
+        }
+      }
+    },
     "地址": {
       "localizations": {
         "en": {
@@ -22650,6 +23288,28 @@
         }
       }
     },
+    "大体积历史残留 · 帮你回忆以前是干啥的，按需一键清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large Leftovers · What They Were Used For & One-Click Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大体积历史残留 · 帮你回忆以前是干啥的，按需一键清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大體積歷史殘留 · 幫你回憶以前是做什麼用的，按需一鍵清理"
+          }
+        }
+      }
+    },
     "大型模型首次载入可能需要几十秒，界面仍可继续使用。": {
       "localizations": {
         "en": {
@@ -23441,6 +24101,28 @@
         }
       }
     },
+    "安全兜底：文件类清理全部进入 macOS 废纸篓，不执行不可逆的 rm -rf；清空废纸篓前均可恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safety guarantee: File cleanups move items to macOS Trash (never irreversible rm -rf) and can be restored before emptying Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全兜底：文件类清理全部进入 macOS 废纸篓，不执行不可逆的 rm -rf；清空废纸篓前均可恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全兜底：檔案類清理全部進入 macOS 垃圾桶，不執行不可逆的 rm -rf；清空垃圾桶前均可復原。"
+          }
+        }
+      }
+    },
     "安全可回收预估": {
       "localizations": {
         "en": {
@@ -23629,6 +24311,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "安全模式已開啟"
+          }
+        }
+      }
+    },
+    "安全清理已完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe cleanup completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全清理已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全清理已完成"
           }
         }
       }
@@ -24701,6 +25405,28 @@
         }
       }
     },
+    "容器与模拟器缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container & Simulator Caches %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器与模拟器缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器與模擬器快取 %@"
+          }
+        }
+      }
+    },
     "容器与虚拟机": {
       "localizations": {
         "en": {
@@ -24713,6 +25439,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "容器與虛擬機"
+          }
+        }
+      }
+    },
+    "容器无用构建层与失效模拟器缓存（约 %@）→ 官方受控回收": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused container build layers & simulator caches (~%@) → Controlled cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器无用构建层与失效模拟器缓存（约 %@）→ 官方受控回收"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器無用建置層與失效模擬器快取（約 %@）→ 官方受控回收"
           }
         }
       }
@@ -25019,6 +25767,28 @@
         }
       }
     },
+    "将 %@ 虚拟磁盘移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ Virtual Disk to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 %@ 虚拟磁盘移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 %@ 虛擬磁碟移到垃圾桶"
+          }
+        }
+      }
+    },
     "将 %@ 项移到废纸篓？": {
       "localizations": {
         "en": {
@@ -25163,6 +25933,28 @@
         }
       }
     },
+    "将正常关停后台运行的虚拟手机「%@」，释放后台进程与内存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanly shuts down background virtual device \"%@\" to free background processes and RAM."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将正常关停后台运行的虚拟手机「%@」，释放后台进程与内存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將正常關停背景執行的虛擬手機「%@」，釋放背景行程與記憶體。"
+          }
+        }
+      }
+    },
     "将选中的失效用户 LaunchAgent 移入废纸篓？": {
       "localizations": {
         "en": {
@@ -25223,6 +26015,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未建立軟連結"
+          }
+        }
+      }
+    },
+    "尚未加载 AI 助手扫描结果，请先点击重新扫描。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI agent scan results are not loaded yet. Please rescan first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未加载 AI 助手扫描结果，请先点击重新扫描。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未載入 AI 助手掃描結果，請先點擊重新掃描。"
           }
         }
       }
@@ -25991,6 +26805,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "左鍵查看單項詳情 · 右鍵快速調整選單列樣式"
+          }
+        }
+      }
+    },
+    "已为你保护约 %@ 的登录态、历史对话、记忆与运行插件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected ~%@ of logins, chat histories, memories, and plugins"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为你保护约 %@ 的登录态、历史对话、记忆与运行插件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已為你保護約 %@ 的登入狀態、歷史對話、記憶與執行外掛"
           }
         }
       }
@@ -27211,6 +28047,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已將中斷下載區塊 %@（%@）移至垃圾桶並記入復原帳本；清空前可一鍵放回。"
+          }
+        }
+      }
+    },
+    "已将约 %@ 缓存与旧日志移入废纸篓（清空废纸篓前可随时放回）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved ~%@ of caches and old logs to Trash (restorable anytime before emptying Trash)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将约 %@ 缓存与旧日志移入废纸篓（清空废纸篓前可随时放回）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將約 %@ 快取與舊記錄檔移到垃圾桶（清空垃圾桶前可隨時放回）"
           }
         }
       }
@@ -29076,6 +29934,28 @@
         }
       }
     },
+    "已静置 %d 天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle %d d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已静置 %d 天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已靜置 %d 天"
+          }
+        }
+      }
+    },
     "已静默收起": {
       "localizations": {
         "en": {
@@ -29835,6 +30715,28 @@
         }
       }
     },
+    "开始全盘省空间诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Space Savers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始全盘省空间诊断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始全盤省空間診斷"
+          }
+        }
+      }
+    },
     "开始分析": {
       "localizations": {
         "en": {
@@ -30546,6 +31448,28 @@
         }
       }
     },
+    "当前可用 %@ → 清理后预计可用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available %@ → Est. %@ after cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前可用 %@ → 清理后预计可用 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前可用 %@ → 清理後預計可用 %@"
+          }
+        }
+      }
+    },
     "当前哈希核验上限已到达。相同设置下重扫不会增加核验数量。": {
       "localizations": {
         "en": {
@@ -30606,6 +31530,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前層級"
+          }
+        }
+      }
+    },
+    "当前已很干净": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already Clean"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已很干净"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前已很乾淨"
           }
         }
       }
@@ -30981,6 +31927,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "當前未觀察到"
+          }
+        }
+      }
+    },
+    "当前未运行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前未运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前未執行"
           }
         }
       }
@@ -32110,6 +33078,28 @@
         }
       }
     },
+    "总占 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总占 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "總佔 %@"
+          }
+        }
+      }
+    },
     "总占用": {
       "localizations": {
         "en": {
@@ -32830,6 +33820,28 @@
         }
       }
     },
+    "所有移入废纸篓的项目在清空废纸篓前均可随时放回原处。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All items moved to Trash can be put back anytime before emptying Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有移入废纸篓的项目在清空废纸篓前均可随时放回原处。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有移到垃圾桶的項目在清空垃圾桶前均可隨時放回原處。"
+          }
+        }
+      }
+    },
     "所有项目先预览，执行时只会移到废纸篓。": {
       "localizations": {
         "en": {
@@ -33146,6 +34158,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "開啟 %@ 的解除安裝詳情"
+          }
+        }
+      }
+    },
+    "打开 AI 工作区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open AI Workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 AI 工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開 AI 工作區"
           }
         }
       }
@@ -33875,6 +34909,50 @@
         }
       }
     },
+    "执行前将再次确认 %@ 未在运行且无进程打开该虚拟磁盘。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-verifies before moving that %@ is stopped and no process holds open files in this virtual disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行前将再次确认 %@ 未在运行且无进程打开该虚拟磁盘。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前將再次確認 %@ 未在執行且無行程打開該虛擬磁碟。"
+          }
+        }
+      }
+    },
+    "执行前将实时复核打开文件列表，正在运行的 AI 会话会自动跳过。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-checks open files right before cleanup and automatically skips active AI sessions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行前将实时复核打开文件列表，正在运行的 AI 会话会自动跳过。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前將即時複核打開檔案清單，正在執行的 AI 工作階段會自動略過。"
+          }
+        }
+      }
+    },
     "执行前强制确认 0 台模拟器处于 Booted 且 Simulator.app 未运行；所有缓存子项移入 macOS 废纸篓，下次启动模拟器按需重建 dyld 缓存。": {
       "localizations": {
         "en": {
@@ -34038,6 +35116,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行完成，但無法確認恢復"
+          }
+        }
+      }
+    },
+    "执行开发包管理器官方瘦身命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run official package manager cleanup commands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行开发包管理器官方瘦身命令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行開發套件管理器官方瘦身指令"
           }
         }
       }
@@ -35679,6 +36779,28 @@
         }
       }
     },
+    "提示：模拟器系统镜像由 Xcode 官方服务直接释放磁盘块（不经过废纸篓），项目代码与 Xcode 本体完全保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: Simulator system images are removed directly by Xcode's official service (bypassing Trash); project source code and Xcode remain intact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：模拟器系统镜像由 Xcode 官方服务直接释放磁盘块（不经过废纸篓），项目代码与 Xcode 本体完全保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：模擬器系統映像檔由 Xcode 官方服務直接釋放磁碟區塊（不經過垃圾桶），專案程式碼與 Xcode 本體完全保留。"
+          }
+        }
+      }
+    },
     "提议：以后优先保留": {
       "localizations": {
         "en": {
@@ -36902,6 +38024,72 @@
         }
       }
     },
+    "无引用的残缺大模型分片（%d 项，%@）→ 移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreferenced partial LLM blobs (%d items, %@) → Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无引用的残缺大模型分片（%d 项，%@）→ 移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無引用的殘缺大模型分片（%d 項，%@）→ 移到垃圾桶"
+          }
+        }
+      }
+    },
+    "无损安全清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lossless Safe Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无损安全清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無損安全清理"
+          }
+        }
+      }
+    },
+    "无损清理 AI 助手缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean AI Agent Safe Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无损清理 AI 助手缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無損清理 AI 助手快取"
+          }
+        }
+      }
+    },
     "无法创建 CleanNest 更新缓存目录。": {
       "localizations": {
         "en": {
@@ -37129,6 +38317,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "無需處理"
+          }
+        }
+      }
+    },
+    "无需清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to Clean"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需清理"
           }
         }
       }
@@ -38119,6 +39329,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新清理引擎"
+          }
+        }
+      }
+    },
+    "曾用于虚拟手机：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for simulator devices: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾用于虚拟手机：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾用於虛擬手機：%@"
           }
         }
       }
@@ -39934,6 +41166,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "未運行"
+          }
+        }
+      }
+    },
+    "未运行 · 闲置 %d 天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped · Idle %d d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未运行 · 闲置 %d 天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未執行 · 閒置 %d 天"
           }
         }
       }
@@ -41957,6 +43211,28 @@
         }
       }
     },
+    "查看各款 AI 助手占用明细": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show per-agent storage breakdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看各款 AI 助手占用明细"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看各款 AI 助手佔用明細"
+          }
+        }
+      }
+    },
     "查看各类文件，选择范围后再预览处理。": {
       "localizations": {
         "en": {
@@ -42974,6 +44250,28 @@
         }
       }
     },
+    "检测到后台虚拟手机「%@」正在运行，将先正常关机（simctl shutdown），再移除镜像。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background virtual device \"%@\" is running; it will be shut down cleanly (simctl shutdown) before removing the image."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到后台虚拟手机「%@」正在运行，将先正常关机（simctl shutdown），再移除镜像。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到背景虛擬手機「%@」正在執行，將先正常關機（simctl shutdown），再移除映像檔。"
+          }
+        }
+      }
+    },
     "检测到自动重启来源": {
       "localizations": {
         "en": {
@@ -43710,6 +45008,28 @@
         }
       }
     },
+    "正在使用中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用中"
+          }
+        }
+      }
+    },
     "正在使用内置规则。": {
       "localizations": {
         "en": {
@@ -43886,6 +45206,28 @@
         }
       }
     },
+    "正在分析各款 AI 助手缓存、旧日志与沙盒占用…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyzing AI agent caches, old logs, and sandbox storage…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在分析各款 AI 助手缓存、旧日志与沙盒占用…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在分析各款 AI 助手快取、舊記錄檔與沙盒佔用…"
+          }
+        }
+      }
+    },
     "正在创建并校验本机压缩备份；完成前不会移动原文件。": {
       "localizations": {
         "en": {
@@ -44046,6 +45388,50 @@
         }
       }
     },
+    "正在复核进程占用并将 %@ 虚拟硬盘移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying no active processes and moving %@ virtual disk to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在复核进程占用并将 %@ 虚拟硬盘移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在複核行程佔用並將 %@ 虛擬硬碟移到垃圾桶…"
+          }
+        }
+      }
+    },
+    "正在安全执行清理…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running safe cleanup…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安全执行清理…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安全執行清理…"
+          }
+        }
+      }
+    },
     "正在安全推出 %@…": {
       "localizations": {
         "en": {
@@ -44181,6 +45567,28 @@
         }
       }
     },
+    "正在将系统与开发推荐缓存移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving recommended system and developer caches to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在将系统与开发推荐缓存移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在將系統與開發推薦快取移到垃圾桶…"
+          }
+        }
+      }
+    },
     "正在建立依赖地图": {
       "localizations": {
         "en": {
@@ -44245,6 +45653,28 @@
         }
       }
     },
+    "正在执行：%@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running: %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在执行：%@…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在執行：%@…"
+          }
+        }
+      }
+    },
     "正在扫描 AI Agent 可再生缓存与历史备份…": {
       "extractionState": "manual",
       "localizations": {
@@ -44280,6 +45710,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在掃描常用模型目錄…"
+          }
+        }
+      }
+    },
+    "正在扫描系统与开发缓存…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning system and developer caches…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描系统与开发缓存…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在掃描系統與開發快取…"
           }
         }
       }
@@ -44380,6 +45832,28 @@
         }
       }
     },
+    "正在无损清理各款 AI 助手缓存与旧日志（保留登录与聊天记录）…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning AI agent caches and old logs (keeping logins and chats)…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在无损清理各款 AI 助手缓存与旧日志（保留登录与聊天记录）…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在無損清理各款 AI 助手快取與舊記錄檔（保留登入與聊天記錄）…"
+          }
+        }
+      }
+    },
     "正在校验 SHA-256、Developer ID Installer 签名与 Gatekeeper 系统评估…": {
       "localizations": {
         "en": {
@@ -44460,6 +45934,28 @@
         }
       }
     },
+    "正在核对占用并将「%@」移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking open files and moving \"%@\" to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核对占用并将「%@」移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核對佔用並將「%@」移到垃圾桶…"
+          }
+        }
+      }
+    },
     "正在核对原位置；如果 Agent 已新建同名文件，恢复会停止而不会覆盖。": {
       "localizations": {
         "en": {
@@ -44492,6 +45988,28 @@
         }
       }
     },
+    "正在核对活跃进程并将静置 AI 助手缓存移入废纸篓…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying active processes and moving idle AI agent caches to Trash…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核对活跃进程并将静置 AI 助手缓存移入废纸篓…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核對活躍行程並將靜置 AI 助手快取移到垃圾桶…"
+          }
+        }
+      }
+    },
     "正在检查 %@ · %@/%@": {
       "localizations": {
         "en": {
@@ -44520,6 +46038,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在檢查 GitHub 最新版本…"
+          }
+        }
+      }
+    },
+    "正在检查 Homebrew 与开发包管理器旧缓存…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking Homebrew and developer package manager caches…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 Homebrew 与开发包管理器旧缓存…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查 Homebrew 與開發套件管理器舊快取…"
           }
         }
       }
@@ -44575,6 +46115,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在檢查回環服務與所選模型。"
+          }
+        }
+      }
+    },
+    "正在检查容器虚拟硬盘与 Xcode 虚拟手机系统…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking container virtual disks and Xcode simulator systems…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查容器虚拟硬盘与 Xcode 虚拟手机系统…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查容器虛擬硬碟與 Xcode 虛擬手機系統…"
           }
         }
       }
@@ -44714,6 +46276,28 @@
         }
       }
     },
+    "正在正常关闭后台运行的虚拟手机模拟器…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shutting down background simulator devices cleanly…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在正常关闭后台运行的虚拟手机模拟器…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在正常關閉背景執行的虛擬手機模擬器…"
+          }
+        }
+      }
+    },
     "正在比对 LaunchServices、已安装 App、运行中进程与 LaunchAgents；不会改动任何文件。": {
       "localizations": {
         "en": {
@@ -44801,6 +46385,28 @@
         }
       }
     },
+    "正在清理无引用的大模型残留分片…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning unreferenced partial local model blobs…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理无引用的大模型残留分片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理無引用的大模型殘留分片…"
+          }
+        }
+      }
+    },
     "正在生成的回答会被中断，连接这个服务的客户端可能收到错误。": {
       "localizations": {
         "en": {
@@ -44868,6 +46474,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在盤點本機大模型獨佔權重與孤兒分片⋯"
+          }
+        }
+      }
+    },
+    "正在盘点本地开源大模型与残留分片…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking local open-source LLM weights and partial blobs…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盘点本地开源大模型与残留分片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盤點本機開源大模型與殘留分片…"
+          }
+        }
+      }
+    },
+    "正在盘点本机空间占用…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyzing local storage footprint…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盘点本机空间占用…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在盤點本機空間佔用…"
           }
         }
       }
@@ -44948,6 +46598,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在等待第一個本機樣本…"
+          }
+        }
+      }
+    },
+    "正在统计 1 GB 以上大型软件体积…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring applications over 1 GB…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在统计 1 GB 以上大型软件体积…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在統計 1 GB 以上大型軟體體積…"
           }
         }
       }
@@ -45231,6 +46903,28 @@
         }
       }
     },
+    "正在调用 Xcode 官方工具移除 %@ 虚拟手机系统…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing %@ simulator system via Xcode simctl…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在调用 Xcode 官方工具移除 %@ 虚拟手机系统…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在呼叫 Xcode 官方工具移除 %@ 虛擬手機系統…"
+          }
+        }
+      }
+    },
     "正在载入本机模型…": {
       "localizations": {
         "en": {
@@ -45307,6 +47001,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在連接獨立掃描服務…"
+          }
+        }
+      }
+    },
+    "正在通过 %@ 官方命令回收旧安装包…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning old package archives via %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在通过 %@ 官方命令回收旧安装包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在透過 %@ 官方指令回收舊安裝套件…"
           }
         }
       }
@@ -45762,6 +47478,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "此項目受保護、風險較高或應由所屬 App 管理，因此不能標為待清理；你仍可選擇保留、稍後處理或跟隨系統。"
+          }
+        }
+      }
+    },
+    "残缺模型分片 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial LLM Blobs %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残缺模型分片 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "殘缺模型分片 %@"
           }
         }
       }
@@ -46838,6 +48576,28 @@
         }
       }
     },
+    "浏览主目录大文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse Home Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览主目录大文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽主目錄大型檔案"
+          }
+        }
+      }
+    },
     "浏览主目录大项": {
       "extractionState": "manual",
       "localizations": {
@@ -47330,6 +49090,28 @@
         }
       }
     },
+    "清理已完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup Completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理已完成"
+          }
+        }
+      }
+    },
     "清理已清空记录（%d）": {
       "localizations": {
         "en": {
@@ -47465,6 +49247,28 @@
         }
       }
     },
+    "清理方式：整组移入 macOS 废纸篓，绝不直接永久删除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method: Moves the folder to macOS Trash rather than deleting permanently."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理方式：整组移入 macOS 废纸篓，绝不直接永久删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理方式：整組移到 macOS 垃圾桶，絕不直接永久刪除。"
+          }
+        }
+      }
+    },
     "清理空间": {
       "localizations": {
         "en": {
@@ -47493,6 +49297,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理空間。所有項目先預覽，執行時只會移到垃圾桶。"
+          }
+        }
+      }
+    },
+    "清理范围：%@ 中已静置超过 15 分钟的缓存、临时文件与旧日志。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope: Caches, temp files, and old logs idle for >15 min in %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理范围：%@ 中已静置超过 15 分钟的缓存、临时文件与旧日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理範圍：%@ 中已靜置超過 15 分鐘的快取、暫存檔與舊記錄檔。"
           }
         }
       }
@@ -48711,6 +50537,50 @@
         }
       }
     },
+    "演示模式：已模拟关闭后台虚拟手机模拟器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: Simulated shutting down background simulators."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已模拟关闭后台虚拟手机模拟器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已模擬關閉背景虛擬手機模擬器。"
+          }
+        }
+      }
+    },
+    "演示模式：已模拟将 %@ 虚拟磁盘移入废纸篓，本机未做修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: Simulated moving %@ virtual disk to Trash; no changes made."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已模拟将 %@ 虚拟磁盘移入废纸篓，本机未做修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已模擬將 %@ 虛擬磁碟移到垃圾桶，本機未做修改。"
+          }
+        }
+      }
+    },
     "演示模式：已模拟执行「%@」，本机容器与模拟器未做任何修改。": {
       "localizations": {
         "en": {
@@ -48723,6 +50593,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "展示模式：已模擬執行「%@」，本機容器與模擬器未做任何修改。"
+          }
+        }
+      }
+    },
+    "演示模式：已模拟执行所选清理动作，本机文件与环境未做任何修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: Simulated executing the selected cleanup; no local files were modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已模拟执行所选清理动作，本机文件与环境未做任何修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已模擬執行所選清理動作，本機檔案與環境未做任何修改。"
+          }
+        }
+      }
+    },
+    "演示模式：已模拟移除 %@ 虚拟手机系统镜像，本机未做修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: Simulated removing %@ simulator image; no changes made."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式：已模拟移除 %@ 虚拟手机系统镜像，本机未做修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展示模式：已模擬移除 %@ 虛擬手機系統映像檔，本機未做修改。"
           }
         }
       }
@@ -48986,6 +50900,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "點擊頁面右上角的「重新整理」，重新探測目前記憶體佔用。"
+          }
+        }
+      }
+    },
+    "点右上角「开始全盘省空间诊断」，自动识别 AI 助手膨胀缓存、容器虚拟硬盘、Xcode 虚拟手机系统与闲置大模型，并用大白话告诉你每个文件当时的用途与能否一键清理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click \"Scan Space Savers\" at top right to identify AI agent cache bloat, container virtual disks, Xcode simulator images, and idle LLMs—with plain-language explanations and one-click actions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点右上角「开始全盘省空间诊断」，自动识别 AI 助手膨胀缓存、容器虚拟硬盘、Xcode 虚拟手机系统与闲置大模型，并用大白话告诉你每个文件当时的用途与能否一键清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點右上角「開始全盤省空間診斷」，自動識別 AI 助手膨脹快取、容器虛擬硬碟、Xcode 虛擬手機系統與閒置大模型，並用大白話告訴你每個檔案當時的用途與能否一鍵清理。"
           }
         }
       }
@@ -49566,6 +51502,28 @@
         }
       }
     },
+    "环境目录：podman-machine-default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Environment folder: podman-machine-default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环境目录：podman-machine-default"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境目錄：podman-machine-default"
+          }
+        }
+      }
+    },
     "用于比较本机模型": {
       "localizations": {
         "en": {
@@ -49578,6 +51536,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用於比較本機模型"
+          }
+        }
+      }
+    },
+    "用大白话讲清以前 AI 或工具留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plain-language guide to large files left by AI tools and dev workflows—clean safe caches in one click, or move unused items to Trash (restorable anytime before emptying)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用大白话讲清以前 AI 或工具留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用大白話講清以前 AI 或工具留下的大型檔案是做什麼用的；安全項一鍵清，不確定的點一下就能移到垃圾桶（清空前隨時能放回）。"
           }
         }
       }
@@ -49722,6 +51702,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用本機 AI 分析"
+          }
+        }
+      }
+    },
+    "用过很多 AI 助手 · 偶尔还会用（检出 %d 款，共占 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Occasional Multi-Agent User (%d AI apps detected · %@ total)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用过很多 AI 助手 · 偶尔还会用（检出 %d 款，共占 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用過很多 AI 助手 · 偶爾還會用（檢出 %d 款，共佔 %@）"
           }
         }
       }
@@ -50700,6 +52702,28 @@
         }
       }
     },
+    "省空间一键诊断与清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-Click Space Saver & Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省空间一键诊断与清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省空間一鍵診斷與清理"
+          }
+        }
+      }
+    },
     "省空间推荐": {
       "extractionState": "manual",
       "localizations": {
@@ -50970,6 +52994,72 @@
         }
       }
     },
+    "确认一键安全释放空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm One-Click Safe Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认一键安全释放空间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認一鍵安全釋放空間"
+          }
+        }
+      }
+    },
+    "确认关闭后台运行的虚拟手机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Shutting Down Background Simulator"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认关闭后台运行的虚拟手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認關閉背景執行的虛擬手機"
+          }
+        }
+      }
+    },
+    "确认关闭虚拟手机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down Simulator"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认关闭虚拟手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認關閉虛擬手機"
+          }
+        }
+      }
+    },
     "确认发送 SIGTERM": {
       "localizations": {
         "en": {
@@ -51014,6 +53104,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認回收孤兒程序"
+          }
+        }
+      }
+    },
+    "确认将容器虚拟硬盘移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Moving Container Virtual Disk to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认将容器虚拟硬盘移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認將容器虛擬硬碟移到垃圾桶"
           }
         }
       }
@@ -51066,6 +53178,28 @@
         }
       }
     },
+    "确认清理 AI 助手无损缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Cleaning Safe AI Agent Caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认清理 AI 助手无损缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認清理 AI 助手無損快取"
+          }
+        }
+      }
+    },
     "确认相关文件零变更": {
       "localizations": {
         "en": {
@@ -51078,6 +53212,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認相關檔案零變更"
+          }
+        }
+      }
+    },
+    "确认移入 macOS 废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Moving to macOS Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认移入 macOS 废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認移到 macOS 垃圾桶"
+          }
+        }
+      }
+    },
+    "确认移除 Xcode 虚拟手机系统镜像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Removing Xcode Simulator System Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认移除 Xcode 虚拟手机系统镜像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認移除 Xcode 虛擬手機系統映像檔"
+          }
+        }
+      }
+    },
+    "确认移除系统镜像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove System Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认移除系统镜像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認移除系統映像檔"
           }
         }
       }
@@ -51585,6 +53785,28 @@
         }
       }
     },
+    "移入 macOS 废纸篓后，在清空废纸篓前随时可一键放回原处；彻底确认没用后再清空废纸篓即可腾出空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once moved to macOS Trash, you can put it back anytime before emptying Trash; empty Trash once you're sure you no longer need it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入 macOS 废纸篓后，在清空废纸篓前随时可一键放回原处；彻底确认没用后再清空废纸篓即可腾出空间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到 macOS 垃圾桶後，在清空垃圾桶前隨時可一鍵放回原處；徹底確認沒用後再清空垃圾桶即可騰出空間。"
+          }
+        }
+      }
+    },
     "移入废纸篓": {
       "localizations": {
         "en": {
@@ -51613,6 +53835,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移至垃圾桶（%d）"
+          }
+        }
+      }
+    },
+    "移入废纸篓：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to Trash: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移入废纸篓：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到垃圾桶：%@"
           }
         }
       }
@@ -51693,6 +53937,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除 %@"
+          }
+        }
+      }
+    },
+    "移除 Xcode 虚拟手机系统 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Xcode Simulator System %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 Xcode 虚拟手机系统 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 Xcode 虛擬手機系統 %@"
           }
         }
       }
@@ -52189,6 +54455,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "視窗覆蓋時自動降低透明度"
+          }
+        }
+      }
+    },
+    "立即一键清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即一键清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即一鍵清理"
           }
         }
       }
@@ -53126,6 +55414,50 @@
         }
       }
     },
+    "系统与开发推荐缓存（%d 项，约 %@）→ 移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended system & dev caches (%d items, ~%@) → Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统与开发推荐缓存（%d 项，约 %@）→ 移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統與開發推薦快取（%d 項，約 %@）→ 移到垃圾桶"
+          }
+        }
+      }
+    },
+    "系统与开发缓存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System & Dev Caches %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统与开发缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統與開發快取 %@"
+          }
+        }
+      }
+    },
     "系统主接口": {
       "localizations": {
         "en": {
@@ -53908,6 +56240,28 @@
         }
       }
     },
+    "线索：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clues: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线索：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線索：%@"
+          }
+        }
+      }
+    },
     "组合方式": {
       "localizations": {
         "en": {
@@ -54016,6 +56370,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "結果與當前掃描不一致"
+          }
+        }
+      }
+    },
+    "绝不会删除任何你的项目源码文件；以后若需在电脑上模拟运行 iOS App，打开 Xcode 可重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never deletes any of your project source code; if you need to simulate iOS apps later, Xcode can re-download it automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绝不会删除任何你的项目源码文件；以后若需在电脑上模拟运行 iOS App，打开 Xcode 可重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "絕不會刪除任何你的專案原始碼檔案；以後若需在電腦上模擬執行 iOS App，打開 Xcode 可重新下載。"
           }
         }
       }
@@ -55013,6 +57389,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "選單列設定"
+          }
+        }
+      }
+    },
+    "虚拟磁盘文件：Docker.raw": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual disk file: Docker.raw"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "虚拟磁盘文件：Docker.raw"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "虛擬磁碟檔案：Docker.raw"
           }
         }
       }
@@ -56208,6 +58606,28 @@
         }
       }
     },
+    "说明：macOS 另预留约 %@ 本地快照与系统临时空间，当写入大文件空间不足时系统会自动腾出，无需手动清理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: macOS also holds ~%@ in purgeable local snapshots and system caches, which macOS frees automatically whenever disk space is needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说明：macOS 另预留约 %@ 本地快照与系统临时空间，当写入大文件空间不足时系统会自动腾出，无需手动清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "說明：macOS 另預留約 %@ 本機快照與系統暫存空間，當寫入大型檔案空間不足時系統會自動騰出，無需手動清理。"
+          }
+        }
+      }
+    },
     "请使用你选择的安装方式更新该引擎，然后在 CleanNest 中重新检测。": {
       "localizations": {
         "en": {
@@ -56531,6 +58951,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "呼叫 Homebrew（brew cleanup -s）、uv、pnpm 等官方子指令回收歷史舊套件副本，保留目前安裝環境。"
+          }
+        }
+      }
+    },
+    "调用 Xcode 官方命令（simctl runtime delete）卸载 %@ 手机系统镜像（约 %@）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs Xcode's official command (simctl runtime delete) to uninstall %@ simulator image (~%@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调用 Xcode 官方命令（simctl runtime delete）卸载 %@ 手机系统镜像（约 %@）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呼叫 Xcode 官方指令（simctl runtime delete）解除安裝 %@ 手機系統映像檔（約 %@）。"
           }
         }
       }
@@ -57457,6 +59899,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "運行 %@"
+          }
+        }
+      }
+    },
+    "运行中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中"
           }
         }
       }
@@ -58508,6 +60972,28 @@
         }
       }
     },
+    "这些是在电脑上模拟运行虚拟 iPhone / iPad 测手机 App 用的系统镜像包（不是你的项目源码）。可删镜像会调用 Xcode 官方命令（simctl runtime delete）安全卸载，以后需要时打开 Xcode 可重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System images used to run virtual iPhones/iPads on your Mac for app testing (not your source code). Deletable images are uninstalled safely via Xcode's official simctl runtime delete and can be re-downloaded anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是在电脑上模拟运行虚拟 iPhone / iPad 测手机 App 用的系统镜像包（不是你的项目源码）。可删镜像会调用 Xcode 官方命令（simctl runtime delete）安全卸载，以后需要时打开 Xcode 可重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些是在電腦上模擬執行虛擬 iPhone / iPad 測手機 App 用的系統映像檔（不是你的專案原始碼）。可刪映像檔會呼叫 Xcode 官方指令（simctl runtime delete）安全解除安裝，以後需要時打開 Xcode 可重新下載。"
+          }
+        }
+      }
+    },
     "这些服务绑定了 0.0.0.0、:: 或指定网卡地址，可能可从同一局域网访问。CleanNest 保持只读，不会修改防火墙。": {
       "localizations": {
         "en": {
@@ -58767,6 +61253,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "這是可驗證的異常；執行後會檢查它是否以新進程返回。"
+          }
+        }
+      }
+    },
+    "这是干啥的：": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it is: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是干啥的："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是做什麼的："
+          }
+        }
+      }
+    },
+    "这是干啥的：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it is: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是干啥的：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是做什麼的：%@"
           }
         }
       }
@@ -60529,6 +63059,28 @@
         }
       }
     },
+    "部分项目需留意": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed with Notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分项目需留意"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分項目需留意"
+          }
+        }
+      }
+    },
     "配置已启用": {
       "localizations": {
         "en": {
@@ -61611,6 +64163,50 @@
         }
       }
     },
+    "随 Xcode 绑定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled with Xcode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随 Xcode 绑定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隨 Xcode 綁定"
+          }
+        }
+      }
+    },
+    "随时可在 Xcode 或模拟器应用中重新启动该虚拟手机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can boot this virtual device again anytime from Xcode or Simulator."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随时可在 Xcode 或模拟器应用中重新启动该虚拟手机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隨時可在 Xcode 或模擬器應用程式中重新啟動該虛擬手機。"
+          }
+        }
+      }
+    },
     "随本体": {
       "localizations": {
         "en": {
@@ -62478,6 +65074,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "預計處理 %d 項"
+          }
+        }
+      }
+    },
+    "预计处理约 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated total: ~%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计处理约 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計處理約 %@"
+          }
+        }
+      }
+    },
+    "预计将约 %@ 缓存与旧日志移入废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves ~%@ of caches and old logs to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计将约 %@ 缓存与旧日志移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計將約 %@ 快取與舊記錄檔移到垃圾桶"
           }
         }
       }

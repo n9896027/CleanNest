@@ -218,6 +218,11 @@ final class AppStore: ObservableObject {
     @Published var spaceAdvisorCompletedSteps: Int = 0
     let spaceAdvisorTotalSteps: Int = 6
     var activeSpaceAdvisorTask: Task<Void, Never>?
+    @Published var spaceAdvisorPendingConfirmation: SpaceAdvisorPendingConfirmation?
+    @Published var spaceAdvisorIsExecutingAction = false
+    @Published var spaceAdvisorExecutionStageText: String = ""
+    @Published var spaceAdvisorFeedbackMessage: String?
+    @Published var spaceAdvisorFeedbackIsWarning = false
 
     @Published var activities: [ActivityEntry] = []
     @Published var activityLifetimeTotals = ActivityLifetimeTotals()
@@ -404,6 +409,7 @@ final class AppStore: ObservableObject {
     @Published var containerSimulatorIsScanning = false
     @Published var containerSimulatorRunningAction: ContainerSimulatorActionKind?
     @Published var containerSimulatorPendingAction: ContainerSimulatorActionKind?
+    @Published var containerSimulatorIsRunningTargetedAction = false
     @Published var containerSimulatorMessage: String?
     @Published var containerSimulatorMessageIsWarning = false
     var containerSimulatorRefreshID = UUID()
