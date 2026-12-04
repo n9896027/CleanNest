@@ -354,9 +354,13 @@ public struct DiskEvidenceIndexer: Sendable {
         report: DiskReport,
         previous: DiskEvidenceReport? = nil,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        includeProtectedLocations: Bool = true,
         progress: (@Sendable (DiskEvidenceProgress) -> Void)? = nil
     ) async throws -> DiskEvidenceReport {
         let options = self.options
+        let excludedPaths: Set<String> = includeProtectedLocations
+            ? []
+            : DiskPrivacyPolicy.protectedSubtreePathsWithoutFDA(homeDirectory: homeDirectory)
         let worker = Task.detached(priority: .utility) {
             let entries = Array(
                 report.entries
@@ -391,6 +395,7 @@ public struct DiskEvidenceIndexer: Sendable {
                     previousBytes: previousByID[fingerprint]?.allocatedBytes,
                     root: report.root,
                     homeDirectory: homeDirectory,
+                    excludedPaths: excludedPaths,
                     maximumFiles: options.maximumFilesPerEntry
                 )
                 evidence.append(current)
@@ -467,6 +472,7 @@ public struct DiskEvidenceIndexer: Sendable {
         previousBytes: Int64?,
         root: URL,
         homeDirectory: URL,
+        excludedPaths: Set<String>,
         maximumFiles: Int
     ) -> DiskEvidenceEntry {
         let policy = DiskAISafetyPolicy.policy(for: entry.url, homeDirectory: homeDirectory)
@@ -504,12 +510,19 @@ public struct DiskEvidenceIndexer: Sendable {
             .contentModificationDateKey
         ]
         if entry.isDirectory {
-            let enumerator = FileManager.default.enumerator(
-                at: entry.url,
-                includingPropertiesForKeys: Array(keys),
-                options: [.skipsPackageDescendants],
-                errorHandler: { _, _ in true }
+            let entryPath = entry.url.standardizedFileURL.path
+            let isEntryExcluded = DiskPrivacyPolicy.matchesProtectedSubtree(
+                path: entryPath,
+                excludedPaths: excludedPaths
             )
+            let enumerator = isEntryExcluded
+                ? nil
+                : FileManager.default.enumerator(
+                    at: entry.url,
+                    includingPropertiesForKeys: Array(keys),
+                    options: [.skipsPackageDescendants],
+                    errorHandler: { _, _ in true }
+                )
             let batchSize = 256
             var exhausted = enumerator == nil
             while !exhausted, !scanWasLimited, !Task.isCancelled {
@@ -519,6 +532,14 @@ public struct DiskEvidenceIndexer: Sendable {
                               let child = enumerator?.nextObject() as? URL else {
                             exhausted = true
                             break
+                        }
+                        if !excludedPaths.isEmpty,
+                           DiskPrivacyPolicy.matchesProtectedSubtree(
+                               path: child.standardizedFileURL.path,
+                               excludedPaths: excludedPaths
+                           ) {
+                            enumerator?.skipDescendants()
+                            continue
                         }
                         guard let values = try? child.resourceValues(forKeys: keys) else { continue }
                         if values.isSymbolicLink == true {

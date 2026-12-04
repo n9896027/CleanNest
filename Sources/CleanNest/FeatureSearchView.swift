@@ -304,6 +304,9 @@ struct FeatureSearchView: View {
             if let settingsSection {
                 store.openSettings(settingsSection)
             } else {
+                if item.id == "feature:space-advisor" {
+                    store.requestedSystemStatusSection = "省空间推荐"
+                }
                 store.selection = page
             }
         case .installedApplication(let applicationID):

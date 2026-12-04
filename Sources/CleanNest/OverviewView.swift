@@ -46,6 +46,7 @@ struct OverviewView: View {
         case scanCleanup
         case openCleanup
         case openSystemStatus
+        case openSpaceAdvisor
         case openSettings(CleanNestSettingsSection)
         case openActivity(UUID)
     }
@@ -382,6 +383,16 @@ struct OverviewView: View {
             }
 
             CNOpenPaperRow(
+                indicator: (diskUsedFraction ?? 0) >= 0.80 ? .warning : .active,
+                title: CNL10n.string("省空间一键诊断"),
+                badge: "SPACE",
+                note: nil,
+                trailingText: spaceAdvisorTrailingText
+            ) {
+                perform(.openSpaceAdvisor)
+            }
+
+            CNOpenPaperRow(
                 indicator: .calm,
                 title: CNL10n.string("卸载 App"),
                 badge: "BUNDLE",
@@ -421,6 +432,13 @@ struct OverviewView: View {
             return "\(report.healthScore) / 100"
         }
         return CNL10n.string("重新体检")
+    }
+
+    private var spaceAdvisorTrailingText: String {
+        if let report = store.spaceAdvisorReport, report.totalActionableBytes > 0 {
+            return CleanNestFormatting.bytes(report.totalActionableBytes)
+        }
+        return CNL10n.string("6 维扫描")
     }
 
     // MARK: - Focus State
@@ -465,6 +483,23 @@ struct OverviewView: View {
                 actionTitle: store.cleanupHasScanned ? "查看清理清单" : "扫描可清理内容",
                 action: store.cleanupHasScanned ? .openCleanup : .scanCleanup,
                 tint: CNTheme.warning
+            )
+        }
+
+        let recommendedCleanupBytes = store.cleanupCandidates
+            .filter(\.isRecommended)
+            .reduce(Int64(0)) { $0 + $1.allocatedBytes }
+
+        if let diskUsedFraction, diskUsedFraction >= 0.75,
+           store.cleanupHasScanned,
+           recommendedCleanupBytes < 500_000_000 {
+            return FocusState(
+                eyebrow: "磁盘占用较高 · 可深度减负",
+                headlineStat: freeSpaceHeadline,
+                headlineSub: freeSpaceSubheadline,
+                actionTitle: "一键省空间诊断",
+                action: .openSpaceAdvisor,
+                tint: diskUsedFraction >= 0.85 ? CNTheme.warning : CNTheme.accent
             )
         }
 
@@ -537,6 +572,12 @@ struct OverviewView: View {
             store.selection = .cleanup
         case .openSystemStatus:
             store.selection = .status
+        case .openSpaceAdvisor:
+            store.requestedSystemStatusSection = "省空间推荐"
+            store.selection = .status
+            if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                Task { await store.runSpaceSavingAdvisorScan() }
+            }
         case .openSettings(let section):
             store.openSettings(section)
         case .openActivity(let id):

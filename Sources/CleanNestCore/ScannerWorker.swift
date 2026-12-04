@@ -162,7 +162,9 @@ public struct ScannerWorker: Sendable {
         let outcome = try await diskAnalyzer.analyze(
             root: request.root,
             cache: request.cache,
-            mode: request.mode
+            mode: request.mode,
+            homeDirectory: request.homeDirectory,
+            includeProtectedLocations: request.includeProtectedLocations
         ) { scanProgress in
             progress?(
                 ScannerServiceProgress(
@@ -183,7 +185,8 @@ public struct ScannerWorker: Sendable {
         let evidence = try await diskEvidenceIndexer.build(
             report: outcome.report,
             previous: request.previousEvidence,
-            homeDirectory: request.homeDirectory
+            homeDirectory: request.homeDirectory,
+            includeProtectedLocations: request.includeProtectedLocations
         ) { evidenceProgress in
             progress?(
                 ScannerServiceProgress(

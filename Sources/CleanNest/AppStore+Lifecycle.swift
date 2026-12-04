@@ -418,6 +418,8 @@ extension AppStore {
         systemStatusReleaseTask = nil
         runtimeProcessReleaseTask?.cancel()
         runtimeProcessReleaseTask = nil
+        activeSpaceAdvisorTask?.cancel()
+        activeSpaceAdvisorTask = nil
         portRadarReleaseTask?.cancel()
         portRadarReleaseTask = nil
         widgetSnapshotSyncTask?.cancel()

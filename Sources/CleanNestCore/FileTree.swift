@@ -9,6 +9,7 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
     public let crossVolumeEntryCount: Int
     public let symbolicLinkCount: Int
     public let externalSymbolicLinkCount: Int
+    public let skippedProtectedSubtreeCount: Int
     public let reachedEntryLimit: Bool
     public let entryLimit: Int?
 
@@ -20,6 +21,7 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
         case crossVolumeEntryCount
         case symbolicLinkCount
         case externalSymbolicLinkCount
+        case skippedProtectedSubtreeCount
         case reachedEntryLimit
         case entryLimit
     }
@@ -32,6 +34,7 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
         crossVolumeEntryCount: Int,
         symbolicLinkCount: Int,
         externalSymbolicLinkCount: Int = 0,
+        skippedProtectedSubtreeCount: Int = 0,
         reachedEntryLimit: Bool,
         entryLimit: Int?
     ) {
@@ -42,6 +45,7 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
         self.crossVolumeEntryCount = max(0, crossVolumeEntryCount)
         self.symbolicLinkCount = max(0, symbolicLinkCount)
         self.externalSymbolicLinkCount = max(0, min(max(0, symbolicLinkCount), externalSymbolicLinkCount))
+        self.skippedProtectedSubtreeCount = max(0, skippedProtectedSubtreeCount)
         self.reachedEntryLimit = reachedEntryLimit
         self.entryLimit = entryLimit.map { max(1, $0) }
     }
@@ -57,13 +61,14 @@ public struct FileTreeTraversalEvidence: Codable, Equatable, Hashable, Sendable 
             crossVolumeEntryCount: try container.decode(Int.self, forKey: .crossVolumeEntryCount),
             symbolicLinkCount: symbolicLinks,
             externalSymbolicLinkCount: try container.decodeIfPresent(Int.self, forKey: .externalSymbolicLinkCount) ?? symbolicLinks,
+            skippedProtectedSubtreeCount: try container.decodeIfPresent(Int.self, forKey: .skippedProtectedSubtreeCount) ?? 0,
             reachedEntryLimit: try container.decode(Bool.self, forKey: .reachedEntryLimit),
             entryLimit: try container.decodeIfPresent(Int.self, forKey: .entryLimit)
         )
     }
 
     public var isCompleteWithinFileSystem: Bool {
-        rootWasReadable && !reachedEntryLimit && unreadableEntryCount == 0
+        rootWasReadable && !reachedEntryLimit && unreadableEntryCount == 0 && skippedProtectedSubtreeCount == 0
     }
 
     public static func unreadable(entryLimit: Int?) -> Self {
@@ -141,11 +146,29 @@ public enum FileTree {
         includeLatestModificationDate: Bool = false,
         maximumEntries: Int? = 500_000,
         stayOnFileSystem: Bool = false,
-        largestFilesLimit: Int = 0
+        largestFilesLimit: Int = 0,
+        excludedDirectoryPaths: Set<String> = []
     ) -> FileTreeMetrics {
         let normalizedMaximumEntries = maximumEntries.map { max(1, $0) }
         let normalizedLargeLimit = max(0, min(largestFilesLimit, 128))
         let rootPath = root.standardizedFileURL.path
+        if DiskPrivacyPolicy.matchesProtectedSubtree(path: rootPath, excludedPaths: excludedDirectoryPaths) {
+            return FileTreeMetrics(
+                allocatedBytes: 0,
+                latestModificationDate: nil,
+                traversal: FileTreeTraversalEvidence(
+                    rootWasReadable: true,
+                    visitedEntryCount: 0,
+                    regularFileCount: 0,
+                    unreadableEntryCount: 0,
+                    crossVolumeEntryCount: 0,
+                    symbolicLinkCount: 0,
+                    skippedProtectedSubtreeCount: 1,
+                    reachedEntryLimit: false,
+                    entryLimit: normalizedMaximumEntries
+                )
+            )
+        }
         var rootStat = stat()
         let rootStatus = rootPath.withCString { lstat($0, &rootStat) }
         guard rootStatus == 0 else {
@@ -233,6 +256,7 @@ public enum FileTree {
         var crossVolumeEntries = 0
         var symbolicLinks = 0
         var externalSymbolicLinks = 0
+        var skippedProtectedSubtrees = 0
         var reachedEntryLimit = false
         var topLargeFiles: [(path: String, bytes: Int64, modifiedAt: Date)] = []
         var minTopLargeBytes: Int64 = 0
@@ -240,6 +264,23 @@ public enum FileTree {
             topLargeFiles.reserveCapacity(normalizedLargeLimit + 1)
         }
         let canonicalRootPath = canonicalDirectoryPath(rootPath) ?? rootPath
+        if DiskPrivacyPolicy.matchesProtectedSubtree(path: canonicalRootPath, excludedPaths: excludedDirectoryPaths) {
+            return FileTreeMetrics(
+                allocatedBytes: 0,
+                latestModificationDate: nil,
+                traversal: FileTreeTraversalEvidence(
+                    rootWasReadable: true,
+                    visitedEntryCount: 0,
+                    regularFileCount: 0,
+                    unreadableEntryCount: 0,
+                    crossVolumeEntryCount: 0,
+                    symbolicLinkCount: 0,
+                    skippedProtectedSubtreeCount: 1,
+                    reachedEntryLimit: false,
+                    entryLimit: normalizedMaximumEntries
+                )
+            )
+        }
 
         // fts performs a physical POSIX walk and never constructs one NSURL +
         // resource-value cache per entry. That keeps a large cache tree from
@@ -247,6 +288,17 @@ public enum FileTree {
         while !Task.isCancelled, let entry = fts_read(stream) {
             let info = Int32(entry.pointee.fts_info)
             if entry.pointee.fts_level == FTS_ROOTLEVEL { continue }
+            if info == FTS_D,
+               !excludedDirectoryPaths.isEmpty,
+               let rawPath = entry.pointee.fts_path,
+               DiskPrivacyPolicy.matchesProtectedSubtree(
+                   path: String(cString: rawPath),
+                   excludedPaths: excludedDirectoryPaths
+               ) {
+                skippedProtectedSubtrees += 1
+                _ = fts_set(stream, entry, FTS_SKIP)
+                continue
+            }
             if let normalizedMaximumEntries, visited >= normalizedMaximumEntries {
                 reachedEntryLimit = true
                 break
@@ -340,6 +392,7 @@ public enum FileTree {
                 crossVolumeEntryCount: crossVolumeEntries,
                 symbolicLinkCount: symbolicLinks,
                 externalSymbolicLinkCount: externalSymbolicLinks,
+                skippedProtectedSubtreeCount: skippedProtectedSubtrees,
                 reachedEntryLimit: reachedEntryLimit,
                 entryLimit: normalizedMaximumEntries
             ),

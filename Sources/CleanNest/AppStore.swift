@@ -212,6 +212,12 @@ final class AppStore: ObservableObject {
     @Published var fullDiskAccessProbeCompletedAt: Date?
     @Published var waitingForFullDiskAccessReturn = false
     @Published var diskPrivacyBlockMessage: String?
+    @Published var spaceAdvisorReport: SpaceSavingAdvisorReport?
+    @Published var spaceAdvisorIsRunning = false
+    @Published var spaceAdvisorStageText: String = ""
+    @Published var spaceAdvisorCompletedSteps: Int = 0
+    let spaceAdvisorTotalSteps: Int = 6
+    var activeSpaceAdvisorTask: Task<Void, Never>?
 
     @Published var activities: [ActivityEntry] = []
     @Published var activityLifetimeTotals = ActivityLifetimeTotals()
@@ -761,6 +767,13 @@ final class AppStore: ObservableObject {
         diskTraversalMayRequireFullDiskAccess(diskRoot)
     }
 
+    var currentDiskTargetIsDirectlyProtected: Bool {
+        DiskPrivacyPolicy.isDirectlyProtectedTarget(
+            root: diskRoot,
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+        )
+    }
+
     var startupDiskDisplayName: String {
         let name = FileManager.default.displayName(atPath: Self.startupDiskRoot.path)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -777,16 +790,26 @@ final class AppStore: ObservableObject {
     }
 
     var currentDiskTraversalIsBlocked: Bool {
-        currentDiskTraversalMayRequireFullDiskAccess && !fullDiskAccessProbePassed
+        currentDiskTargetIsDirectlyProtected && !fullDiskAccessProbePassed
     }
 
     var diskPrivacyNoticeDetail: String? {
         if let diskPrivacyBlockMessage { return diskPrivacyBlockMessage }
-        guard currentDiskTraversalIsBlocked else { return nil }
-        if fullDiskAccessProbeIsRunning {
-            return "正在由 CleanNest 自身做一次轻量访问测试；完成前不会启动递归扫描。"
+        if currentDiskTraversalIsBlocked {
+            if fullDiskAccessProbeIsRunning {
+                return "正在检测受保护目录访问权限；完成前不会进入该隐私目录。"
+            }
+            return "当前所选目录本身属于受 macOS 保护的应用或隐私数据目录。请先在系统设置中开启完全磁盘访问权限，或返回上级分析其余可读目录。"
         }
-        return "这个位置会遍历受 macOS 保护的应用数据。访问测试未通过前，CleanNest 不会启动递归扫描。"
+        if let skipped = diskScanCoverage?.skippedProtectedSubtreeCount,
+           skipped > 0,
+           !fullDiskAccessProbePassed {
+            return CNL10n.format(
+                "已完成免授权快速分析，自动跳过 %d 个受 macOS 保护的隐私子目录（零连续弹窗）。如需统计应用沙盒与缓存全量体积，可开启完全磁盘访问后补扫。",
+                skipped
+            )
+        }
+        return nil
     }
 
     var diskPrivacyNoticeWasBlocked: Bool {

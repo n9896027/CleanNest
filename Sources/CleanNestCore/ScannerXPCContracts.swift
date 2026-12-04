@@ -2,7 +2,7 @@ import Foundation
 
 public enum CleanNestScannerService {
     public static let bundleIdentifier = "com.zone.cleannest.scanner"
-    public static let protocolVersion = 10
+    public static let protocolVersion = 11
 }
 
 /// The XPC boundary intentionally transports only JSON `Data`. This keeps the
@@ -191,6 +191,17 @@ public struct DiskScannerRequest: Codable, Equatable, Sendable {
     public let cache: DiskScanCacheStore
     public let mode: DiskScanMode
     public let previousEvidence: DiskEvidenceReport?
+    public let includeProtectedLocations: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case requestID
+        case root
+        case homeDirectory
+        case cache
+        case mode
+        case previousEvidence
+        case includeProtectedLocations
+    }
 
     public init(
         requestID: String = UUID().uuidString,
@@ -198,7 +209,8 @@ public struct DiskScannerRequest: Codable, Equatable, Sendable {
         homeDirectory: URL,
         cache: DiskScanCacheStore,
         mode: DiskScanMode,
-        previousEvidence: DiskEvidenceReport?
+        previousEvidence: DiskEvidenceReport?,
+        includeProtectedLocations: Bool = true
     ) {
         self.requestID = requestID
         self.root = root.standardizedFileURL
@@ -206,6 +218,20 @@ public struct DiskScannerRequest: Codable, Equatable, Sendable {
         self.cache = cache
         self.mode = mode
         self.previousEvidence = previousEvidence
+        self.includeProtectedLocations = includeProtectedLocations
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            requestID: try container.decode(String.self, forKey: .requestID),
+            root: try container.decode(URL.self, forKey: .root),
+            homeDirectory: try container.decode(URL.self, forKey: .homeDirectory),
+            cache: try container.decode(DiskScanCacheStore.self, forKey: .cache),
+            mode: try container.decode(DiskScanMode.self, forKey: .mode),
+            previousEvidence: try container.decodeIfPresent(DiskEvidenceReport.self, forKey: .previousEvidence),
+            includeProtectedLocations: try container.decodeIfPresent(Bool.self, forKey: .includeProtectedLocations) ?? true
+        )
     }
 }
 

@@ -91,29 +91,113 @@ struct DiskAnalyzeView: View {
                 }
 
                 if let detail = store.diskPrivacyNoticeDetail {
-                    InlineBanner(
-                        title: store.diskPrivacyNoticeWasBlocked
-                            ? "已阻止连续授权弹窗"
-                            : (store.fullDiskAccessProbeIsRunning
-                                ? "正在检测受保护目录访问"
-                                : "受保护目录暂不扫描"),
-                        detail: detail,
-                        kind: .warning,
-                        actionTitle: "前往设置页"
-                    ) {
-                        store.openSettings(.scanAndPrivacy)
+                    SurfaceCard(tint: store.diskPrivacyNoticeWasBlocked ? CNTheme.warning : CNTheme.cyan) {
+                        HStack(alignment: .center, spacing: 12) {
+                            Image(systemName: store.diskPrivacyNoticeWasBlocked ? "lock.shield" : "checkmark.shield")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(store.diskPrivacyNoticeWasBlocked ? CNTheme.warning : CNTheme.cyan)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(CNL10n.string(
+                                    store.diskPrivacyNoticeWasBlocked
+                                        ? "当前隐私目录需开启完全磁盘访问"
+                                        : (store.fullDiskAccessProbeIsRunning
+                                            ? "正在检测受保护目录访问"
+                                            : "免授权安全分析模式")
+                                ))
+                                .font(.subheadline.weight(.semibold))
+                                Text(detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            HStack(spacing: 8) {
+                                Button("开启完全磁盘访问") {
+                                    store.openFullDiskAccessSettings()
+                                }
+                                .controlSize(.small)
+                                .cnGlassButton()
+
+                                Button("已授权，重检补扫") {
+                                    Task {
+                                        await store.refreshFullDiskAccessProbe()
+                                        if !store.isWorking {
+                                            await store.analyze(store.diskRoot, deepRefresh: true)
+                                        }
+                                    }
+                                }
+                                .controlSize(.small)
+                                .cnGlassButton()
+                                .disabled(store.isWorking || store.fullDiskAccessProbeIsRunning)
+                            }
+                        }
                     }
                 }
 
                 if !store.diskHasScanned && store.diskPartialReport == nil {
-                    EmptyPanel(
-                        symbol: "chart.pie",
-                        title: "选择一个位置开始",
-                        detail: emptyTargetDetail,
-                        actionTitle: CNL10n.format("分析 %@", currentDiskTargetDisplayName)
+                    SurfaceCard(
+                        title: "选择一个范围立即透视空间去向",
+                        symbol: "chart.pie.fill",
+                        prominence: .prominent,
+                        tint: CNTheme.accent
                     ) {
-                        Task { await store.analyze(store.diskRoot) }
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("无需预先开启完全磁盘访问即可直接扫描主目录或整块启动盘（隐私沙盒目录会自动跳过，零弹窗）。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text(emptyTargetDetail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    CNCeramicActionButton(
+                                        title: "分析个人主目录（最快）",
+                                        symbol: "house",
+                                        disabled: store.isWorking
+                                    ) {
+                                        Task { await store.analyze(FileManager.default.homeDirectoryForCurrentUser) }
+                                    }
+                                    Button {
+                                        Task { await store.analyze(AppStore.startupDiskRoot) }
+                                    } label: {
+                                        Label(CNL10n.format("分析整块 %@", store.startupDiskDisplayName), systemImage: "internaldrive")
+                                    }
+                                    .cnGlassButton()
+                                    .disabled(store.isWorking)
+
+                                    Button {
+                                        chooseFolder()
+                                    } label: {
+                                        Label("选择任意文件夹…", systemImage: "folder.badge.plus")
+                                    }
+                                    .cnGlassButton()
+                                    .disabled(store.isWorking)
+                                }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    CNCeramicActionButton(
+                                        title: "分析个人主目录（最快）",
+                                        symbol: "house",
+                                        disabled: store.isWorking
+                                    ) {
+                                        Task { await store.analyze(FileManager.default.homeDirectoryForCurrentUser) }
+                                    }
+                                    Button {
+                                        Task { await store.analyze(AppStore.startupDiskRoot) }
+                                    } label: {
+                                        Label(CNL10n.format("分析整块 %@", store.startupDiskDisplayName), systemImage: "internaldrive")
+                                    }
+                                    .cnGlassButton()
+                                    .disabled(store.isWorking)
+                                }
+                            }
+                        }
                     }
+
+                    SpaceSavingAdvisorCard()
                 } else if let report = store.diskPartialReport ?? store.diskReport {
                     capacityMetricCards(report)
 
@@ -355,6 +439,9 @@ struct DiskAnalyzeView: View {
             }
             if readErrors > 0 {
                 return CNL10n.format("%@ 项不可读", String(describing: readErrors))
+            }
+            if coverage.skippedProtectedSubtreeCount > 0 {
+                return CNL10n.format("自动跳过 %d 个隐私目录", coverage.skippedProtectedSubtreeCount)
             }
             return CNL10n.format("遍历 %@ 项", String(describing: coverage.visitedEntryCount))
         }

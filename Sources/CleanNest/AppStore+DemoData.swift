@@ -1644,5 +1644,6 @@ extension AppStore {
                 diagnostic: "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。"
             )
         )
+        recomputeSpaceSavingAdvisorReport()
     }
 }
