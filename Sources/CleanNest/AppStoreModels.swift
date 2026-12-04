@@ -10,16 +10,21 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
     case settings = "设置"
 
     var id: String { rawValue }
-    var displayName: String { CNL10n.string(rawValue) }
+    var displayName: String {
+        switch self {
+        case .ledger: return CNL10n.string("记录与习惯")
+        default: return CNL10n.string(rawValue)
+        }
+    }
 
     var subtitle: String {
         switch self {
-        case .cockpit: return CNL10n.string("总览与内存沙盘")
-        case .runtime: return CNL10n.string("进程、端口与模型")
-        case .storage: return CNL10n.string("清理、磁盘与应用")
-        case .health: return CNL10n.string("体检、状态与维护")
-        case .ledger: return CNL10n.string("记录、习惯与小组件")
-        case .settings: return CNL10n.string("偏好与只读接口")
+        case .cockpit: return CNL10n.string("总览与电脑余量")
+        case .runtime: return CNL10n.string("后台残留、端口与 AI")
+        case .storage: return CNL10n.string("清理、虚拟盘与大文件")
+        case .health: return CNL10n.string("省空间、体检与状态")
+        case .ledger: return CNL10n.string("操作记录与小组件")
+        case .settings: return CNL10n.string("偏好与连接设置")
         }
     }
 
@@ -95,7 +100,16 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case settings = "设置"
 
     var id: String { rawValue }
-    var displayName: String { CNL10n.string(rawValue) }
+    var displayName: String {
+        switch self {
+        case .runtimeProcesses: return CNL10n.string("AI 后台残留")
+        case .portRadar: return CNL10n.string("预览端口与分支")
+        case .containersAndSimulators: return CNL10n.string("容器与虚拟手机")
+        case .devDoctor: return CNL10n.string("电脑与环境体检")
+        case .agentWorkspace: return CNL10n.string("AI 助手工作区")
+        default: return CNL10n.string(rawValue)
+        }
+    }
 
     var workspace: PrimaryWorkspace {
         switch self {

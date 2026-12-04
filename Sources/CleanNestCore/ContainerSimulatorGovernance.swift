@@ -42,17 +42,17 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
     public var plainPurposeDescription: String {
         switch self {
         case .dockerDesktop:
-            return "通常由 AI 助手或开发工具在本地运行数据库（如 Postgres / Redis）、开源后端服务或隔离沙盒时生成的虚拟硬盘文件。"
+            return "以前让 AI 搭网站后端、跑本地测试数据库或沙盒服务时，Docker 自动创建的一块“虚拟硬盘文件”（相当于电脑里的小沙盒硬盘）。"
         case .orbStack:
-            return "OrbStack 用于在本地运行 Linux 容器、数据库或轻量虚拟机的虚拟存储盘。"
+            return "以前用 OrbStack 在本机跑容器服务、测试数据库或轻量虚拟机时留下的虚拟存储盘。"
         case .colima:
-            return "Colima 命令行容器工具创建的本地 Linux 虚拟机磁盘。"
+            return "以前 AI 或终端脚本用 Colima 启动本地容器环境时创建的虚拟硬盘。"
         case .lima:
-            return "Lima 创建的本地 Linux 虚拟机环境磁盘。"
+            return "以前在本地启动轻量 Linux 虚拟环境（Lima）时留下的磁盘文件。"
         case .podmanMachine:
-            return "Podman 容器工具创建的本地虚拟机磁盘文件。"
+            return "以前用 Podman 跑本地容器服务时创建的虚拟硬盘文件。"
         case .appleContainer:
-            return "Apple 容器工具（com.apple.container）用于运行本地后端服务或测试容器时留下的虚拟环境目录。"
+            return "以前让 AI 或命令行用苹果自带容器工具跑本地接口服务时留下的运行环境目录。"
         }
     }
 }
@@ -348,13 +348,13 @@ public enum ContainerSimulatorActionKind: String, CaseIterable, Codable, Identif
     public var title: String {
         switch self {
         case .pruneDockerBuildCache:
-            return "回收 BuildKit 悬空构建缓存"
+            return "清理容器打包留下的临时废料"
         case .pruneDockerDanglingImages:
-            return "回收无标签悬空镜像层（<none>）"
+            return "清理更新后作废的旧容器碎片"
         case .deleteUnavailableSimulators:
-            return "移除旧版 Xcode 不可用模拟器"
+            return "删掉升级后已打不开的旧虚拟手机"
         case .trashCoreSimulatorCaches:
-            return "将 CoreSimulator 共享缓存移入废纸篓"
+            return "清理虚拟手机的临时加速缓存（移入废纸篓）"
         }
     }
 
@@ -374,13 +374,13 @@ public enum ContainerSimulatorActionKind: String, CaseIterable, Codable, Identif
     public var safetyBoundaryNote: String {
         switch self {
         case .pruneDockerBuildCache:
-            return "仅清理未被当前构建引用的 BuildKit 缓存层；运行中容器、已命名镜像与所有数据卷（Volumes）100% 保持不变。"
+            return "以前让 AI 构建容器镜像时攒下的中间过程文件；清掉不影响正在跑的服务、已有镜像和你的本地数据库。"
         case .pruneDockerDanglingImages:
-            return "严格只清理无仓库名且无标签的 <none> 悬空中间层（绝不传 -a）；所有带标签基础镜像与数据卷不受影响。"
+            return "只清理镜像重新打包后被替换下来的无用旧碎片；所有正在用和有名字的正常镜像都完整保留。"
         case .deleteUnavailableSimulators:
-            return "执行前再次核验全部目标处于 Shutdown 且当前无已启动模拟器；可用模拟器及其沙盒数据保持只读。"
+            return "系统或 Xcode 升级后已经无法使用的旧款虚拟手机记录；你现在还能正常打开的虚拟手机不受影响。"
         case .trashCoreSimulatorCaches:
-            return "执行前强制确认 0 台模拟器处于 Booted 且 Simulator.app 未运行；所有缓存子项移入 macOS 废纸篓，下次启动模拟器按需重建 dyld 缓存。"
+            return "确认没有虚拟手机在后台运行时才会放进废纸篓；以后再打开虚拟手机时系统会自动重新生成。"
         }
     }
 }
@@ -989,7 +989,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "本机未安装 docker CLI；上表仍展示离线探测到的容器虚拟磁盘实际 APFS 物理块占用。"
+                diagnostic: "本机未安装 Docker 命令行工具；上方仍如实展示以前留下的容器虚拟盘实际占了多少空间。"
             )
         }
 
@@ -1009,7 +1009,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                     danglingImageBytes: 0,
                     buildCacheReclaimableBytes: 0,
                     runningContainerCount: 0,
-                    diagnostic: "容器守护进程当前未运行（离线模式仅只读展示虚拟磁盘稀疏体积与真实物理块差额）。"
+                    diagnostic: "Docker / 容器软件当前没有打开运行。如果这整块虚拟硬盘你已经很久不用了，可以在上方直接移入废纸篓。"
                 )
             }
 
@@ -1044,7 +1044,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: danglingBytes,
                 buildCacheReclaimableBytes: buildCacheBytes,
                 runningContainerCount: runningContainers,
-                diagnostic: "已连接容器守护进程；数据卷（Volumes）与运行中容器全程硬编码只读保护。"
+                diagnostic: "容器服务当前正在运行；你正在跑的容器和本地数据库已自动保护，不会误删。"
             )
         } catch {
             return DockerDaemonAudit(
@@ -1055,7 +1055,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "容器守护进程响应超时，已自动回退只读展示。"
+                diagnostic: "容器软件响应较慢，当前仅展示安全只读信息。"
             )
         }
     }
@@ -1142,8 +1142,8 @@ public struct ContainerSimulatorAuditor: Sendable {
             runtimeTotalBytes: parsedRuntimes?.totalBytes ?? 0,
             runtimeDeletableBytes: parsedRuntimes?.deletableBytes ?? 0,
             diagnostic: (parsedDevices?.booted ?? 0) > 0
-                ? "检测到运行中的模拟器，CoreSimulator 共享缓存与设备回收已自动加锁。"
-                : "当前所有模拟器均处于关机态，可安全复核失效设备与 dyld 共享缓存。"
+                ? "有虚拟手机正在后台运行中；为防误伤，临时缓存和旧设备清理已自动暂停保护。"
+                : "当前没有虚拟手机在后台运行，可放心清理已打不开的旧设备与临时加速缓存。"
         )
     }
 

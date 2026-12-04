@@ -33,9 +33,9 @@ struct LocalPortRadarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
-                    title: "端口与 Worktree",
-                    subtitle: "纯原生 Darwin 监听端口雷达，反向映射进程工作目录、Git Worktree 与局域网暴露风险。",
-                    eyebrow: "运行控制 · 零子进程探针"
+                    title: "本地预览端口与项目分支",
+                    subtitle: "查清“3000 / 5173 / 8080 端口被占用了”到底是哪个 AI 项目分支在跑预览网页，顺便看看有没有不小心对同 Wi-Fi 开放。",
+                    eyebrow: "运行控制 · 本地预览服务一眼看清"
                 ) {
                     HStack(spacing: 8) {
                         if store.localPortRadarIsScanning {
@@ -59,8 +59,8 @@ struct LocalPortRadarView: View {
 
                 if snapshot.lanExposedCount > 0 {
                     InlineBanner(
-                        title: CNL10n.format("发现 %d 个非回环监听端点", snapshot.lanExposedCount),
-                        detail: "这些服务绑定了 0.0.0.0、:: 或指定网卡地址，可能可从同一局域网访问。CleanNest 保持只读，不会修改防火墙。",
+                        title: CNL10n.format("有 %d 个本地测试网页/服务正对同一 Wi-Fi 开放", snapshot.lanExposedCount),
+                        detail: "以前让 AI 启动网站预览时开启了局域网可见（0.0.0.0），连在同一个咖啡馆或办公室 Wi-Fi 的别人也能打开这个测试端口。如果只是自己调试，不用时建议关掉。",
                         kind: .warning
                     )
                 }
@@ -70,20 +70,20 @@ struct LocalPortRadarView: View {
                 if snapshot.capturedAt == .distantPast && !store.localPortRadarIsScanning {
                     EmptyPanel(
                         symbol: "dot.radiowaves.left.and.right",
-                        title: "尚未扫描本机监听端口",
-                        detail: "直接通过内核文件描述符读取当前用户进程的 TCP LISTEN 端口，不依赖 lsof 或管理员权限。",
-                        actionTitle: "立即扫描"
+                        title: "还没查看过本机正在跑的预览端口",
+                        detail: "无需任何特殊权限，一键列出当前正在后台运行的所有本地预览网页与服务端口。",
+                        actionTitle: "立即查看"
                     ) {
                         Task { await store.refreshLocalPortRadar(force: true) }
                     }
                 } else if filteredEntries.isEmpty && !store.localPortRadarIsScanning {
                     EmptyPanel(
                         symbol: "network.slash",
-                        title: "当前筛选条件下没有监听端口",
+                        title: "当前没有匹配的预览端口",
                         detail: snapshot.entries.isEmpty
-                            ? "当前用户进程没有处于 TCP LISTEN 状态的端口。"
-                            : "可以清空搜索关键词或切换回“全部监听”。",
-                        actionTitle: snapshot.entries.isEmpty ? "重新扫描" : "显示全部监听"
+                            ? "你电脑上目前没有后台运行的测试网页或本地端口服务。"
+                            : "可以清空搜索词或切回“全部端口”。",
+                        actionTitle: snapshot.entries.isEmpty ? "重新刷新" : "显示全部端口"
                     ) {
                         if snapshot.entries.isEmpty {
                             Task { await store.refreshLocalPortRadar(force: true) }
@@ -97,11 +97,11 @@ struct LocalPortRadarView: View {
                 }
 
                 CNDetailSection(
-                    title: "操作安全边界",
-                    summary: "端口列表保持只读；终止进程统一跳转受保护确认流",
+                    title: "安心说明",
+                    summary: "本页只帮你看清是谁占了端口，不会乱改网络设置或误关服务",
                     symbol: "lock.shield"
                 ) {
-                    Text("端口雷达仅读取当前用户进程的监听 Socket 与工作目录，不发送网络包、不扫描局域网其他设备。为防止误杀服务，此处不提供一键强杀，需点击行尾按钮前往「系统状态 → 内存进程」二次确认退出。")
+                    Text("只读取你自己电脑上正在运行的本地端口与所属项目文件夹，不碰防火墙。如果想关掉某个不再需要的预览服务，点行尾按钮去进程页确认退出即可。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -116,18 +116,18 @@ struct LocalPortRadarView: View {
         CNTelemetryRibbon(cells: [
             CNTelemetryCellData(
                 id: "all",
-                label: "监听端口",
+                label: "正在跑的端口",
                 value: "\(snapshot.uniquePortCount)",
-                detail: CNL10n.format("共 %d 条监听端点", snapshot.entries.count),
+                detail: CNL10n.format("共 %d 个服务入口", snapshot.entries.count),
                 statusDot: CNTheme.accent,
                 isSelected: store.localPortRadarFilter == .all,
                 action: { store.localPortRadarFilter = .all }
             ),
             CNTelemetryCellData(
                 id: "dev",
-                label: "常用开发端口",
+                label: "常用网页预览口",
                 value: "\(snapshot.commonDevPortCount)",
-                detail: "3000 / 5173 / 8000 / 8080 / 11434 等",
+                detail: "如 3000 / 5173 / 8000 / 8080",
                 symbol: "hammer",
                 isSelected: store.localPortRadarFilter == .commonDevPorts,
                 action: {
@@ -136,9 +136,9 @@ struct LocalPortRadarView: View {
             ),
             CNTelemetryCellData(
                 id: "worktree",
-                label: "Git Worktree",
+                label: "AI 独立开发分支",
                 value: "\(snapshot.gitWorktreeCount)",
-                detail: "已反向归属到 Worktree 分支",
+                detail: "自动标出属于哪个项目分支",
                 symbol: "arrow.triangle.branch",
                 isSelected: store.localPortRadarFilter == .gitWorktrees,
                 action: {
@@ -147,9 +147,9 @@ struct LocalPortRadarView: View {
             ),
             CNTelemetryCellData(
                 id: "lan",
-                label: "局域网暴露",
+                label: "同 Wi-Fi 可见",
                 value: "\(snapshot.lanExposedCount)",
-                detail: snapshot.lanExposedCount == 0 ? "全部仅限本机回环" : "绑定 0.0.0.0 / :: 或网卡",
+                detail: snapshot.lanExposedCount == 0 ? "很安全，全部仅自己电脑可见" : "同 Wi-Fi 其他设备也能连",
                 statusDot: snapshot.lanExposedCount == 0 ? CNTheme.success : CNTheme.warning,
                 valueTint: snapshot.lanExposedCount == 0 ? nil : CNTheme.warning,
                 isSelected: store.localPortRadarFilter == .lanExposed,

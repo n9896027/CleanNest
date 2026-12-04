@@ -260,11 +260,11 @@ struct SpaceSavingAdvisorCard: View {
             chips.append(CNL10n.format("容器与模拟器缓存 %@", CleanNestFormatting.bytes(plan.dockerSafeBytes + plan.simulatorSafeBytes)))
         }
         if plan.orphanModelBlobBytes > 0 {
-            chips.append(CNL10n.format("残缺模型分片 %@", CleanNestFormatting.bytes(plan.orphanModelBlobBytes)))
+            chips.append(CNL10n.format("没下完的大模型碎片 %@", CleanNestFormatting.bytes(plan.orphanModelBlobBytes)))
         }
         if !plan.readyNativeTools.isEmpty {
             let names = plan.readyNativeTools.map(\.displayName).joined(separator: "/")
-            chips.append(CNL10n.format("%@ 旧包清理", names))
+            chips.append(CNL10n.format("AI 配环境留下的旧安装包（%@）", names))
         }
 
         return ScrollView(.horizontal, showsIndicators: false) {
@@ -489,7 +489,7 @@ struct SpaceSavingAdvisorCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .top, spacing: 4) {
-                    Text("回忆线索：")
+                    Text("什么时候留下的：")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(verbatim: item.memoryClue)
@@ -499,7 +499,7 @@ struct SpaceSavingAdvisorCard: View {
                 }
 
                 HStack(alignment: .top, spacing: 4) {
-                    Text("这是干啥的：")
+                    Text("当初是干啥用的：")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(verbatim: item.whatIsIt)
@@ -509,7 +509,7 @@ struct SpaceSavingAdvisorCard: View {
                 }
 
                 HStack(alignment: .top, spacing: 4) {
-                    Text("删了会怎样：")
+                    Text("现在能不能删：")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(verbatim: item.deletionImpact)
@@ -729,7 +729,7 @@ struct SpaceAdvisorConfirmationSheet: View {
             }
             if !plan.readyNativeTools.isEmpty {
                 lines.append(CNL10n.format(
-                    "包管理器旧安装包副本（%@）→ 官方命令清理",
+                    "AI 配环境时留下的旧安装包备份（%@）→ 自动清理过期副本，不影响现有项目环境",
                     plan.readyNativeTools.map(\.displayName).joined(separator: " / ")
                 ))
             }
@@ -737,46 +737,46 @@ struct SpaceAdvisorConfirmationSheet: View {
 
         case let .agentSafeCaches(_, names):
             return [
-                CNL10n.format("清理范围：%@ 中已静置超过 15 分钟的缓存、临时文件与旧日志。", names.joined(separator: "、")),
-                CNL10n.string("保留不动：所有账号登录态、API Key、聊天历史、记忆库、Skills 与运行插件 100% 不动。"),
-                CNL10n.string("执行前将实时复核打开文件列表，正在运行的 AI 会话会自动跳过。")
+                CNL10n.format("清理范围：%@ 里超过 15 分钟没在用的运行缓存、临时文件与旧日志。", names.joined(separator: "、")),
+                CNL10n.string("放心保留：账号不用重新登录，聊天记录、提示词记忆与 AI 技能配置 100% 不动。"),
+                CNL10n.string("你当前正在打开聊天的 AI 窗口会自动跳过，不会打断手头工作。")
             ]
 
         case .agentOptionalItem(let item):
             return [
-                CNL10n.format("这是干啥的：%@", item.whatIsIt),
-                CNL10n.string("清理方式：整组移入 macOS 废纸篓，绝不直接永久删除。"),
+                CNL10n.format("当初用途：%@", item.whatIsIt),
+                CNL10n.string("安全方式：放进系统废纸篓，不会直接永久抹掉。"),
                 item.deletionImpact
             ]
 
         case let .trashVirtualDisk(engine, _, clue):
             return [
-                CNL10n.format("回忆线索：%@", clue),
-                CNL10n.format("执行前将再次确认 %@ 未在运行且无进程打开该虚拟磁盘。", engine.displayName),
-                CNL10n.string("移入 macOS 废纸篓后，在清空废纸篓前随时可一键放回原处；彻底确认没用后再清空废纸篓即可腾出空间。")
+                CNL10n.format("本机线索：%@", clue),
+                CNL10n.format("执行前会再次确认 %@ 没在后台运行，避免误伤正在跑的服务。", engine.displayName),
+                CNL10n.string("放进废纸篓后，在清空废纸篓前随时都能原样放回；彻底确认不需要了再清空废纸篓就能腾出空间。")
             ]
 
         case let .removeSimulatorRuntime(_, displayName, bytes, bootedNames):
             var lines: [String] = []
             if !bootedNames.isEmpty {
                 lines.append(CNL10n.format(
-                    "检测到后台虚拟手机「%@」正在运行，将先正常关机（simctl shutdown），再移除镜像。",
+                    "后台正在运行虚拟手机「%@」，确认后会先帮它正常关机，再卸载这套手机系统包。",
                     bootedNames.joined(separator: "、")
                 ))
             }
             lines.append(CNL10n.format(
-                "调用 Xcode 官方命令（simctl runtime delete）卸载 %@ 手机系统镜像（约 %@）。",
+                "通过 Xcode 自带方式卸载 %@ 虚拟手机系统包（约 %@）。",
                 displayName,
                 CleanNestFormatting.bytes(bytes)
             ))
-            lines.append(CNL10n.string("绝不会删除任何你的项目源码文件；以后若需在电脑上模拟运行 iOS App，打开 Xcode 可重新下载。"))
+            lines.append(CNL10n.string("绝不会动你任何一行项目代码；以后哪天又要在电脑上预览 iOS App，打开 Xcode 会自动重下。"))
             return lines
 
         case .shutdownBootedSimulators(let names):
             let joined = names.joined(separator: "、")
             return [
-                CNL10n.format("将正常关停后台运行的虚拟手机「%@」，释放后台进程与内存。", joined),
-                CNL10n.format("不会删除 %@ 的沙盒数据，也不会删除 8 GB 系统镜像。", joined)
+                CNL10n.format("把后台偷偷占内存的虚拟手机「%@」正常关掉。", joined),
+                CNL10n.format("不删「%@」里面的测试数据，也不卸载手机系统包，下次随时能再点开。", joined)
             ]
         }
     }
@@ -784,11 +784,11 @@ struct SpaceAdvisorConfirmationSheet: View {
     private var safetyPromise: String {
         switch confirmation {
         case .removeSimulatorRuntime:
-            return "提示：模拟器系统镜像由 Xcode 官方服务直接释放磁盘块（不经过废纸篓），项目代码与 Xcode 本体完全保留。"
+            return "提示：虚拟手机系统包卸载后会直接腾出电脑空间（不进废纸篓），你的项目代码和 Xcode 软件本身完全保留。"
         case .shutdownBootedSimulators:
-            return "随时可在 Xcode 或模拟器应用中重新启动该虚拟手机。"
+            return "随时可在 Xcode 或模拟器里重新打开这部虚拟手机。"
         default:
-            return "安全兜底：文件类清理全部进入 macOS 废纸篓，不执行不可逆的 rm -rf；清空废纸篓前均可恢复。"
+            return "后悔药兜底：所有文件都会放进系统废纸篓，绝不直接彻底抹掉；在清空废纸篓前随时都能放回原位。"
         }
     }
 

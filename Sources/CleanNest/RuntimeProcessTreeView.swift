@@ -51,9 +51,9 @@ struct RuntimeProcessTreeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     PageHeader(
-                        title: "孤儿与进程树",
-                        subtitle: "区分活跃宿主挂载、受管守护与残留孤儿 MCP / 无头浏览器，全程四元组复核。",
-                        eyebrow: "运行控制 · 拓扑治理"
+                        title: "AI 后台残留程序检查",
+                        subtitle: "有时候关掉了 Cursor、Claude 或终端窗口，但它之前启动的浏览器自动化或辅助小工具还偷偷留在后台吃内存。这里只清理没人认领的残留程序。",
+                        eyebrow: "运行控制 · 释放被偷偷吃掉的内存"
                     ) {
                         HStack(spacing: 8) {
                             if store.agentProcessTopologyIsScanning {
@@ -73,10 +73,10 @@ struct RuntimeProcessTreeView: View {
 
                     if let message = store.orphanProcessReapMessage {
                         InlineBanner(
-                            title: store.orphanProcessReapMessageIsWarning ? "回收需要留意" : "回收已完成",
+                            title: store.orphanProcessReapMessageIsWarning ? "清理需要留意" : "后台残留已清理",
                             detail: message,
                             kind: store.orphanProcessReapMessageIsWarning ? .warning : .success,
-                            actionTitle: store.pendingForceKillOrphanNodes.isEmpty ? nil : "二次确认强杀…"
+                            actionTitle: store.pendingForceKillOrphanNodes.isEmpty ? nil : "强制关闭卡死程序…"
                         ) {
                             showingForceKillConfirmation = true
                         }
@@ -84,8 +84,8 @@ struct RuntimeProcessTreeView: View {
 
                     if !snapshot.launchAgentQuerySucceeded {
                         InlineBanner(
-                            title: "LaunchAgents 清单读取受限",
-                            detail: "为防止误杀常驻守护进程，本次未完整读取用户 LaunchAgents 列表，回收候选已自动收紧。",
+                            title: "开机自启服务读取受限",
+                            detail: "为防止误关你设置的常驻后台服务，本次已自动收紧清理范围，确保安全。",
                             kind: .warning
                         )
                     }
@@ -95,16 +95,16 @@ struct RuntimeProcessTreeView: View {
                     if snapshot.capturedAt == .distantPast && !store.agentProcessTopologyIsScanning {
                         EmptyPanel(
                             symbol: "point.3.connected.trianglepath.dotted",
-                            title: "尚未扫描 Agent 与 MCP 进程树",
-                            detail: "仅按需扫描当前用户的 AI 宿主、MCP Server、子代理与无头浏览器进程；平时零后台轮询。",
-                            actionTitle: "立即扫描"
+                            title: "还没扫描过 AI 后台残留程序",
+                            detail: "点一下扫描，看看有没有已经关掉的 AI 工具还在后台偷偷占内存。",
+                            actionTitle: "开始扫描"
                         ) {
                             Task { await store.refreshAgentProcessTopology(force: true) }
                         }
                     } else if snapshot.nodes.isEmpty && !store.agentProcessTopologyIsScanning {
                         EmptyPanel(
                             symbol: "checkmark.shield",
-                            title: "未发现 AI / MCP 相关后台进程",
+                            title: "很干净，没有发现 AI 后台残留程序",
                             detail: snapshot.diagnostic,
                             actionTitle: "再次扫描"
                         ) {
@@ -126,15 +126,15 @@ struct RuntimeProcessTreeView: View {
                     }
 
                     CNDetailSection(
-                        title: "三态判定与零泄密规则",
-                        summary: "默认全不勾选；仅回收同时满足 5 项条件的孤儿候选",
+                        title: "怎么保证不会误关你正在用的 AI？",
+                        summary: "默认一个都不乱勾；正在聊天或干活的 AI 全部自动锁定保护",
                         symbol: "lock.shield"
                     ) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("1. 活跃挂载：祖先链中存在存活 AI 宿主或交互式终端会话，锁定禁止勾选。")
-                            Text("2. 受管守护：由用户 LaunchAgents 托管的常驻服务（如 Ollama、oMLX），只读展示并引导至守护管理。")
-                            Text("3. 孤儿候选：需同时满足 ppid=1、无控制终端、非 LaunchAgent 守护、命中 MCP/Agent/无头浏览器特征且孤立至少 15 分钟。")
-                            Text("4. 零泄密边界：命令行参数仅用于内存态分类，含 KEY/TOKEN/SECRET/URL 凭据与用户主目录路径均在入模前脱敏。")
+                            Text("1. 正在工作的 AI 不碰：只要主程序（如 Cursor、Claude、终端）还开着，它旗下的子程序全部锁定保护。")
+                            Text("2. 常驻后台服务不碰：像 Ollama 等设为后台常驻的服务只做展示，不会当成残留关掉。")
+                            Text("3. 只抓真残留：必须是主窗口早已关闭、孤立超过 15 分钟且没人认领的辅助小工具或无头浏览器。")
+                            Text("4. 隐私零触碰：绝不读取或保存你的 API Key、Token 或对话内容。")
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -179,11 +179,11 @@ struct RuntimeProcessTreeView: View {
         CNTelemetryRibbon(cells: [
             CNTelemetryCellData(
                 id: "orphaned",
-                label: "孤儿候选",
+                label: "忘退出的残留",
                 value: "\(orphanedNodes.count)",
                 detail: orphanedNodes.isEmpty
-                    ? "当前无孤儿进程"
-                    : CNL10n.format("可回收约 %@", CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes)),
+                    ? "当前很干净，无残留"
+                    : CNL10n.format("关掉可腾出约 %@ 内存", CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes)),
                 statusDot: orphanedNodes.isEmpty ? CNTheme.success : CNTheme.warning,
                 valueTint: orphanedNodes.isEmpty ? nil : CNTheme.warning,
                 isSelected: filter == .orphaned,
@@ -191,25 +191,25 @@ struct RuntimeProcessTreeView: View {
             ),
             CNTelemetryCellData(
                 id: "active",
-                label: "活跃挂载",
+                label: "正在正常工作",
                 value: "\(snapshot.activeAttachedNodes.count)",
-                detail: CNL10n.format("%d 个活跃宿主分组（锁定保护）", activeGroups.count),
+                detail: CNL10n.format("属于 %d 个打开中的 AI 软件（已保护）", activeGroups.count),
                 statusDot: CNTheme.accent,
                 isSelected: filter == .active,
                 action: { filter = filter == .active ? .all : .active }
             ),
             CNTelemetryCellData(
                 id: "managed",
-                label: "受管守护",
+                label: "常驻后台服务",
                 value: "\(managedNodes.count)",
-                detail: "由 launchd 托管，不作孤儿回收",
+                detail: "系统自动托管，不会误关",
                 symbol: "gearshape.2",
                 isSelected: filter == .managed,
                 action: { filter = filter == .managed ? .all : .managed }
             ),
             CNTelemetryCellData(
                 id: "total",
-                label: "扫描覆盖",
+                label: "AI 相关总内存",
                 value: "\(snapshot.totalScannedProcessCount)",
                 detail: CleanNestFormatting.memoryBytes(snapshot.totalPhysicalFootprintBytes),
                 symbol: "cpu",
@@ -223,10 +223,10 @@ struct RuntimeProcessTreeView: View {
         HStack {
             CNSegmentedFilterBar(
                 items: [
-                    CNSegmentedFilterItem(id: DispositionFilter.all, title: CNL10n.string("全部进程"), badgeCount: snapshot.nodes.count),
-                    CNSegmentedFilterItem(id: DispositionFilter.orphaned, title: CNL10n.string("孤儿候选"), badgeCount: orphanedNodes.count, isAlert: !orphanedNodes.isEmpty),
-                    CNSegmentedFilterItem(id: DispositionFilter.active, title: CNL10n.string("活跃挂载"), badgeCount: snapshot.activeAttachedNodes.count),
-                    CNSegmentedFilterItem(id: DispositionFilter.managed, title: CNL10n.string("受管守护"), badgeCount: managedNodes.count)
+                    CNSegmentedFilterItem(id: DispositionFilter.all, title: CNL10n.string("全部"), badgeCount: snapshot.nodes.count),
+                    CNSegmentedFilterItem(id: DispositionFilter.orphaned, title: CNL10n.string("忘退出的残留"), badgeCount: orphanedNodes.count, isAlert: !orphanedNodes.isEmpty),
+                    CNSegmentedFilterItem(id: DispositionFilter.active, title: CNL10n.string("正在工作"), badgeCount: snapshot.activeAttachedNodes.count),
+                    CNSegmentedFilterItem(id: DispositionFilter.managed, title: CNL10n.string("常驻服务"), badgeCount: managedNodes.count)
                 ],
                 selection: $filter
             )

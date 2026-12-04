@@ -21,7 +21,7 @@ struct LocalModelsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeader(
                     title: "本地模型",
-                    subtitle: "查看正在运行的模型，管理服务启停。"
+                    subtitle: "管理下载到这台电脑离线运行的开源大模型（如 Ollama / LM Studio）。平时用的云端 Claude / ChatGPT 网页不在这里，删掉本地模型不影响云端 AI。"
                 ) {
                     HStack(spacing: 9) {
                         Toggle("菜单栏状态", isOn: Binding(
@@ -164,7 +164,7 @@ struct LocalModelsView: View {
             }
         }
         .alert(
-            CNL10n.string("将 Ollama 中断块移到废纸篓？"),
+            CNL10n.string("把之前没下载完的大模型残留碎片移到废纸篓？"),
             isPresented: Binding(
                 get: { partialBlobTrashCandidate != nil },
                 set: { if !$0 { partialBlobTrashCandidate = nil } }

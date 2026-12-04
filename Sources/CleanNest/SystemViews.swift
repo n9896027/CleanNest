@@ -271,7 +271,7 @@ struct SystemStatusView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if let report = store.spaceAdvisorReport {
                         Text(CNL10n.format(
-                            "省空间诊断已就绪：低风险可即刻释放 %@，另发现 %@ 按需精简大资产",
+                            "省空间体检完成：有 %@ 垃圾可放心立清，另有 %@ 闲置大件供你决定去留",
                             CleanNestFormatting.bytes(report.safeImmediateBytes),
                             CleanNestFormatting.bytes(report.reviewableAssetBytes)
                         ))
@@ -284,7 +284,7 @@ struct SystemStatusView: View {
                         ))
                         .font(.subheadline.weight(.semibold))
                     }
-                    Text("一键联合扫描缓存、容器与模拟器、Homebrew、本地大模型、Agent 工作区与大型应用，按风险给出减负清单。")
+                    Text("已联合检查系统缓存、容器与虚拟手机、AI 助手缓存、安装包、大模型与大软件，每项都写清了来历与能不能删。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)

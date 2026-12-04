@@ -509,9 +509,9 @@ public enum SpaceSavingAdvisor {
                         allocatedBytes: rt.sizeBytes,
                         statusTag: statusTag,
                         isActiveOrLocked: !bootedNames.isEmpty,
-                        whatIsIt: "之前 Xcode 或 AI 助手为了在电脑屏幕上运行“虚拟 iPhone / iPad”测试手机 App 而下载的苹果手机系统镜像（不是你的项目源码，也不是 Xcode 本体）。",
+                        whatIsIt: "以前在电脑屏幕上弹出一部“虚拟 iPhone / iPad”测试预览手机 App 时下载的苹果手机系统包——它不是你的项目代码，也不是 Xcode 软件本身。",
                         memoryClue: deviceClue,
-                        deletionImpact: "移除后绝不会删任何项目代码；如果最近不用电脑模拟运行 iOS App 可放心移除，以后需要时打开 Xcode 会自动重下。",
+                        deletionImpact: "放心，绝不会删掉半行你的项目代码。如果最近不用在电脑屏幕上开虚拟手机测 App，可以直接移除腾出空间；哪天又要测手机 App 了，打开 Xcode 会自动重下。",
                         primaryActionTitle: primaryBtn,
                         secondaryActionTitle: secondaryBtn
                     )
@@ -565,8 +565,8 @@ public enum SpaceSavingAdvisor {
                 }()
 
                 let deletionImpact: String = effectiveRunning
-                    ? "该容器引擎正在运行中，为保护活跃服务禁止直接删除虚拟盘；如需整盘清理请先退出 \(disk.engine.displayName)。"
-                    : "如果你已不再需要里面以前的测试容器或本地数据库，可直接移入废纸篓。移入废纸篓并非彻底销毁——清空废纸篓前随时能放回原处；以后重开 \(disk.engine.displayName) 也会自动新建干净虚拟盘。"
+                    ? "\(disk.engine.displayName) 目前正在运行中，为保护你正在跑的服务不会动它；如果以后彻底不用了，先退出 \(disk.engine.displayName) 再来移入废纸篓即可。"
+                    : "如果几个月前那个测试项目里的本地临时数据已经不用了，直接移入废纸篓就行。放进废纸篓不等于彻底删掉——在清空废纸篓前随时能一键放回原处；以后重开 \(disk.engine.displayName) 它也会自动新建干净虚拟盘。"
 
                 let primaryBtn = effectiveRunning
                     ? "正在运行 · 查看内部缓存"
@@ -663,8 +663,8 @@ public enum SpaceSavingAdvisor {
                                     provider: agent.provider,
                                     kind: .virtualMachines,
                                     title: "\(agent.provider.displayName) 隔离沙盒虚拟机",
-                                    whatIsIt: "\(agent.provider.displayName) 开启“电脑操控 / 隔离代码沙盒”功能时下载的独立虚拟环境。",
-                                    deletionImpact: "移入废纸篓完全不影响 \(agent.provider.displayName) 登录态与日常聊天；以后再次使用沙盒功能时会自动重新下载。",
+                                    whatIsIt: "以前让 \(agent.provider.displayName) 自动操控电脑或跑隔离代码时，它自己在后台下载的一套独立运行环境。",
+                                    deletionImpact: "移入废纸篓后，\(agent.provider.displayName) 照常登录和聊天；万一以后又用到电脑操控沙盒，它会自动重新下载。",
                                     allocatedBytes: artifact.allocatedBytes,
                                     sourcePaths: artifact.sourcePaths,
                                     idleDays: idleDays,
@@ -679,8 +679,8 @@ public enum SpaceSavingAdvisor {
                                     provider: agent.provider,
                                     kind: artifact.kind,
                                     title: "\(agent.provider.displayName) \(kindTitle)",
-                                    whatIsIt: "早期版本升级留下的缓存备份或手动归档的历史旧会话目录。",
-                                    deletionImpact: "移入废纸篓不影响当前账号登录、记忆配置与近期活跃对话；清空废纸篓前可随时放回。",
+                                    whatIsIt: "AI 软件以前版本升级时留下的旧备份，或早已被归档收起的老对话副本。",
+                                    deletionImpact: "移入废纸篓不会弄丢你现在的账号、提示词和最近对话；在清空废纸篓前随时能放回原位。",
                                     allocatedBytes: artifact.allocatedBytes,
                                     sourcePaths: artifact.sourcePaths,
                                     idleDays: idleDays,

@@ -348,7 +348,7 @@ extension NativeMonitorSample {
                 cpuSystemPercent.map { CNL10n.format("系统 %@", compactPercent($0)) },
                 cpuIdlePercent.map { CNL10n.format("空闲 %@", compactPercent($0)) }
             ].compactMap { $0 }
-            source = parts.isEmpty ? CNL10n.string("Mach 处理器计数") : parts.joined(separator: " · ")
+            source = parts.isEmpty ? CNL10n.string("电脑当前运算繁忙度") : parts.joined(separator: " · ")
         case .memory:
             let pressure: String
             switch memoryPressureLevel {
@@ -357,55 +357,55 @@ extension NativeMonitorSample {
             case .critical: pressure = CNL10n.string("压力严重")
             case .unknown: pressure = CNL10n.string("压力未知")
             }
-            source = "Mach VM · " + pressure
+            source = CNL10n.string("系统内存") + " · " + pressure
         case .temperature:
             var sources: [String] = []
             if temperatureCelsius != nil {
-                sources.append(CNL10n.string(temperatureSource ?? "AppleSMC CPU 温度"))
+                sources.append(CNL10n.string(temperatureSource ?? "芯片核心温度"))
             }
             if batteryTemperatureCelsius != nil {
-                sources.append(CNL10n.string(batteryTemperatureSource ?? "IOKit 电池温度"))
+                sources.append(CNL10n.string(batteryTemperatureSource ?? "内置电池温度"))
             }
             switch thermalState {
-            case .fair: sources.append(CNL10n.string("macOS 热状态：需要留意"))
-            case .serious: sources.append(CNL10n.string("macOS 热状态：严重"))
-            case .critical: sources.append(CNL10n.string("macOS 热状态：临界"))
+            case .fair: sources.append(CNL10n.string("机身略温热"))
+            case .serious: sources.append(CNL10n.string("机身发热偏高"))
+            case .critical: sources.append(CNL10n.string("过热降频保护中"))
             case .nominal, .unknown: break
             }
-            source = sources.isEmpty ? CNL10n.string("未返回有效温度") : sources.joined(separator: " · ")
+            source = sources.isEmpty ? CNL10n.string("未读取到温度传感器") : sources.joined(separator: " · ")
         case .network:
             if let networkInterfaceName {
                 let interfaces = networkInterfaceName.components(separatedBy: " + ")
                 source = interfaces.count > 1
-                    ? CNL10n.format("%@ 个物理接口合计", String(describing: interfaces.count))
-                    : CNL10n.format("%@ · 当前统计接口", networkInterfaceName)
+                    ? CNL10n.format("%@ 个网络连接合计", String(describing: interfaces.count))
+                    : CNL10n.format("%@ · 当前联网通道", networkInterfaceName)
             } else {
-                source = CNL10n.string("未找到选定的活动接口")
+                source = CNL10n.string("当前未连接活跃网络")
             }
         case .disk:
             let read = diskReadBytesPerSecond.map { CNL10n.format("读 %@", readableRate($0)) }
             let write = diskWriteBytesPerSecond.map { CNL10n.format("写 %@", readableRate($0)) }
             let throughput = [read, write].compactMap { $0 }.joined(separator: " · ")
             source = throughput.isEmpty
-                ? CNL10n.string("macOS 启动卷容量")
-                : CNL10n.format("启动卷 · %@", throughput)
+                ? CNL10n.string("系统盘剩余与已用空间")
+                : CNL10n.format("系统盘 · %@", throughput)
         case .gpu:
-            source = CNL10n.string("IOAccelerator 性能计数")
+            source = CNL10n.string("画面渲染与图形负载")
         case .fan:
             if fanCount == 0 {
-                source = CNL10n.string("AppleSMC 报告 0 个风扇")
+                source = CNL10n.string("无风扇静音机型（被动散热）")
             } else if let fanCount {
                 if let fanRPM, fanRPM <= 0 {
-                    source = CNL10n.format("AppleSMC · %@ 个风扇 · 静音停转", String(describing: fanCount))
+                    source = CNL10n.format("%@ 个散热风扇 · 低负载静音停转", String(describing: fanCount))
                 } else {
                     let load = fanLoadPercent.map { CNL10n.format(" · 约 %@ 最大转速", compactPercent($0)) } ?? ""
-                    source = CNL10n.format("AppleSMC · %@ 个风扇", String(describing: fanCount)) + load
+                    source = CNL10n.format("%@ 个散热风扇", String(describing: fanCount)) + load
                 }
             } else {
-                source = CNL10n.string("AppleSMC 未返回风扇信息")
+                source = CNL10n.string("未检测到散热风扇转速")
             }
         case .battery:
-            source = CNL10n.batteryStatus(batteryStatus ?? "IOKit 未返回内置电池")
+            source = CNL10n.batteryStatus(batteryStatus ?? "台式 Mac 无内置电池")
         }
         return source + stale
     }

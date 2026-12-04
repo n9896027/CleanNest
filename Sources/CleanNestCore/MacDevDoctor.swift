@@ -1460,39 +1460,39 @@ public struct MacDevDoctorScanner: Sendable {
         var items: [String] = []
 
         if hardware.storage.status == .failing {
-            items.append("内置存储 S.M.A.R.T. 报告异常，请立即备份重要数据并联系 Apple 支持检测。")
+            items.append("内置硬盘健康指标异常，请立即备份重要文件并联系 Apple 官方售后检测。")
         }
         if hardware.battery.availability == .present,
            let health = hardware.battery.healthPercent,
            health < 80 {
-            items.append(String(format: "电池最大容量已降至 %.1f%%，建议关注电池维护与充电上限设置。", health))
+            items.append(String(format: "电池最大容量已降至 %.1f%%，续航可能明显缩短，建议留意电池保养或售后更换。", health))
         }
         if !toolchain.isXcodeCLTInstalled {
-            items.append("未检测到有效的 Xcode Command Line Tools，可在终端执行 xcode-select --install 修复。")
+            items.append("尚未安装苹果基础开发工具包（AI 跑代码常会用到），可在终端执行 xcode-select --install 一键安装。")
         }
         if toolchain.hasAppleSiliconPathOrderConflict {
-            items.append("建议在 shell 配置中将 /opt/homebrew/bin 置于 /usr/local/bin 之前，避免误用 Intel 遗留命令。")
+            items.append("环境变量里旧目录 /usr/local/bin 排在新目录 /opt/homebrew/bin 前面，可能优先用到老款 Intel 工具，建议让 AI 帮你调换顺序。")
         }
         let suspiciousShadows = toolchain.commandShadows.filter(\.isSuspiciousOrder)
         if !suspiciousShadows.isEmpty {
             let names = suspiciousShadows.map(\.command).joined(separator: "、")
-            items.append("命令 \(names) 存在异常 PATH 遮蔽，建议检查 shell PATH 顺序与旧版本安装路径。")
+            items.append("工具 \(names) 当前默认命中了老版本路径，如果 AI 运行报错可让它帮你切回新版。")
         }
         if !toolchain.brokenSymlinks.isEmpty {
-            items.append("在开发目录发现 \(toolchain.brokenSymlinks.count) 个失效符号链接，建议在 Finder 核对或通过 Homebrew brew cleanup 处理。")
+            items.append("发现 \(toolchain.brokenSymlinks.count) 个指向已删软件的残留快捷链接（平时不影响使用），可在访达查看或执行 brew cleanup 顺手清理。")
         }
         let orphanedUserCount = launchAgents.filter(\.canSafelyMoveToTrash).count
         if orphanedUserCount > 0 {
-            items.append("在 ~/Library/LaunchAgents 中发现 \(orphanedUserCount) 个指向已卸载程序的失效启动项，可勾选后移入废纸篓。")
+            items.append("发现 \(orphanedUserCount) 个软件卸载后忘删的开机自启残留项，可在下方勾选后移入废纸篓（清空前随时能放回）。")
         }
         let orphanedSystemCount = launchAgents.filter {
             $0.scope == .systemAgent && $0.status == .orphanedBrokenPlist
         }.count
         if orphanedSystemCount > 0 {
-            items.append("在 /Library/LaunchAgents 中发现 \(orphanedSystemCount) 个只读失效启动项，如需移除请由管理员手动检查。")
+            items.append("系统目录里有 \(orphanedSystemCount) 个旧软件留下的开机自启项（已设为只读保护，不影响日常使用）。")
         }
         if architecture.hostIsAppleSilicon, !architecture.runningRosettaProcesses.isEmpty {
-            items.append("当前有 \(architecture.runningRosettaProcesses.count) 个进程正通过 Rosetta 2 转译运行，建议检查是否有 Apple Silicon 原生版本。")
+            items.append("当前有 \(architecture.runningRosettaProcesses.count) 个后台程序正靠兼容模式转译运行，换成苹果芯片新版会更省电流畅。")
         }
         return items
     }

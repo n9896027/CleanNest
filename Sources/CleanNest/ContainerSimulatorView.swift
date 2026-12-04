@@ -15,9 +15,9 @@ struct ContainerSimulatorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
-                    title: "容器与模拟器",
-                    subtitle: "容器虚拟磁盘 APFS 物理块与稀疏逻辑体积对账，以及 Docker / OrbStack 与 Xcode CoreSimulator 受控治理。",
-                    eyebrow: "空间治理 · 容器与模拟器"
+                    title: "容器与虚拟手机",
+                    subtitle: "看清以前 AI 跑容器和虚拟 iPhone 到底占了多少真空间，安全清理残留废料或久不使用的虚拟盘。",
+                    eyebrow: "空间治理 · 告别看不懂的大文件"
                 ) {
                     HStack(spacing: 8) {
                     if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction {
@@ -25,7 +25,7 @@ struct ContainerSimulatorView: View {
                                 .controlSize(.small)
                         }
                         CNCeramicActionButton(
-                            title: "重新审计",
+                            title: "重新扫描",
                             symbol: "arrow.clockwise",
                             disabled: store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction
                         ) {
@@ -36,7 +36,7 @@ struct ContainerSimulatorView: View {
 
                 if let message = store.containerSimulatorMessage {
                     InlineBanner(
-                        title: store.containerSimulatorMessageIsWarning ? "操作已拦截或未完成" : "治理执行结果",
+                        title: store.containerSimulatorMessageIsWarning ? "操作已暂停保护" : "清理已完成",
                         detail: message,
                         kind: store.containerSimulatorMessageIsWarning ? .warning : .info
                     )
@@ -48,22 +48,22 @@ struct ContainerSimulatorView: View {
                     virtualDisksAndDockerSection(snapshot)
                     simulatorGovernanceSection(snapshot.simulator)
                 } else if store.containerSimulatorIsScanning {
-                    SurfaceCard(title: "正在审计容器虚拟磁盘与 Xcode 模拟器", symbol: "shippingbox") {
+                    SurfaceCard(title: "正在检查容器虚拟盘与虚拟手机占用", symbol: "shippingbox") {
                         HStack(spacing: 10) {
                             ProgressView().controlSize(.small)
-                            Text("正在对比 APFS 实际分配块、Docker 守护账本与 CoreSimulator 设备状态…")
+                            Text("正在统计真实占掉的硬盘空间、后台运行状态与虚拟手机镜像…")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 6)
                     }
                 } else {
-                    SurfaceCard(title: "尚未加载容器与模拟器账本", symbol: "shippingbox") {
+                    SurfaceCard(title: "还没扫描过容器与虚拟手机", symbol: "shippingbox") {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("点击右上角「重新审计」，只读扫描 Docker Desktop / OrbStack / Colima / Lima 虚拟磁盘实际占用及 Xcode 模拟器设备账本。")
+                            Text("点击按钮一键查清 Docker / OrbStack / 苹果容器占了多少空间，以及有没有旧的虚拟 iPhone 系统包可以删。")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
-                            CNCeramicActionButton(title: "立即开始只读审计", symbol: "magnifyingglass") {
+                            CNCeramicActionButton(title: "开始扫描", symbol: "magnifyingglass") {
                                 Task { await store.refreshContainerSimulatorGovernance() }
                             }
                         }
@@ -106,14 +106,14 @@ struct ContainerSimulatorView: View {
             columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
             spacing: 12
         ) {
-            SurfaceCard(title: "虚拟磁盘真实物理占用", symbol: "externaldrive.badge.timemachine", prominence: .prominent, tint: CNTheme.accent) {
+            SurfaceCard(title: "容器虚拟盘实际占用", symbol: "externaldrive.badge.timemachine", prominence: .prominent, tint: CNTheme.accent) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CleanNestFormatting.bytes(snapshot.totalVirtualDiskAllocatedBytes))
                         .font(.system(size: 23, weight: .semibold))
                         .tracking(-0.45)
                         .monospacedMetric()
                     Text(CNL10n.format(
-                        "表观稀疏逻辑体积 %@（虚高差额 %@ 不占物理块）",
+                        "访达里看着像 %@，其实虚标的 %@ 根本没占你空间",
                         CleanNestFormatting.bytes(snapshot.totalVirtualDiskLogicalBytes),
                         CleanNestFormatting.bytes(sparseDelta)
                     ))
@@ -123,38 +123,38 @@ struct ContainerSimulatorView: View {
                 }
             }
 
-            SurfaceCard(title: "安全可回收预估", symbol: "sparkles", prominence: .quiet, tint: CNTheme.cyan) {
+            SurfaceCard(title: "可无损清理的临时废料", symbol: "sparkles", prominence: .quiet, tint: CNTheme.cyan) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CleanNestFormatting.bytes(snapshot.totalSafeReclaimableBytes))
                         .font(.system(size: 23, weight: .semibold))
                         .tracking(-0.45)
                         .monospacedMetric()
                         .foregroundStyle(snapshot.totalSafeReclaimableBytes > 0 ? CNTheme.accent : .primary)
-                    Text("仅计入 BuildKit 悬空缓存、<none> 悬空镜像层、旧版不可用模拟器与未锁定的共享缓存。")
+                    Text("只算打包剩下的临时废料、已打不开的旧虚拟手机和临时加速缓存，不碰你的项目代码。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            SurfaceCard(title: "硬保护锁状态", symbol: "lock.shield", prominence: .quiet, tint: CNTheme.success) {
+            SurfaceCard(title: "重要数据自动保护中", symbol: "lock.shield", prominence: .quiet, tint: CNTheme.success) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         StatusPill(
-                            text: "Volumes 100% 只读",
+                            text: "本地数据库不碰",
                             symbol: "lock.fill",
                             style: .success
                         )
                         StatusPill(
                             text: snapshot.simulator.bootedDeviceCount > 0
-                                ? CNL10n.format("%d 台模拟器运行中", snapshot.simulator.bootedDeviceCount)
-                                : "0 台模拟器运行中",
+                                ? CNL10n.format("%d 台虚拟手机运行中", snapshot.simulator.bootedDeviceCount)
+                                : "虚拟手机均已关机",
                             symbol: snapshot.simulator.bootedDeviceCount > 0 ? "iphone.radiowaves.left.and.right" : "checkmark.circle",
                             style: snapshot.simulator.bootedDeviceCount > 0 ? .warning : .neutral
                         )
                     }
                     Text(CNL10n.format(
-                        "运行中容器 %d 个 · 已命名基础镜像与可用模拟器沙盒全部只读保护。",
+                        "正在运行的容器（%d 个）、正常镜像和在用虚拟手机全都自动锁定保护。",
                         snapshot.dockerDaemon.runningContainerCount
                     ))
                     .font(.system(size: 11.5))
@@ -167,7 +167,7 @@ struct ContainerSimulatorView: View {
 
     private func scopedGovernanceActionsCard(_ snapshot: ContainerSimulatorSnapshot) -> some View {
         SurfaceCard(
-            title: "受控安全治理动作（执行前后重测 APFS 空间）",
+            title: "放心清：不伤项目与数据库的临时废料",
             symbol: "slider.horizontal.below.square.and.square.filled",
             tint: CNTheme.accent
         ) {
@@ -228,12 +228,12 @@ struct ContainerSimulatorView: View {
     private func virtualDisksAndDockerSection(_ snapshot: ContainerSimulatorSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ContentSectionHeader(
-                "容器虚拟磁盘与守护进程账本",
-                detail: "离线亦可直接核验 APFS 真实物理块分配与稀疏文件表观体积",
+                "以前装过的容器虚拟硬盘",
+                detail: "就算现在没打开 Docker，也能看清哪块虚拟盘真正占了你的硬盘；不再需要可直接移入废纸篓（清空前随时能放回）",
                 symbol: "cylinder.split.1x2"
             )
 
-            SurfaceCard(title: "虚拟磁盘物理块对账（APFS Allocated vs Sparse Logical）", symbol: "internaldrive") {
+            SurfaceCard(title: "各款容器工具占了多少真空间", symbol: "internaldrive") {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(snapshot.virtualDisks.enumerated()), id: \.element.id) { idx, disk in
                         if idx > 0 {
@@ -244,7 +244,7 @@ struct ContainerSimulatorView: View {
                 }
             }
 
-            SurfaceCard(title: "Docker / OrbStack 守护分类账本", symbol: "shippingbox.circle") {
+            SurfaceCard(title: "容器内部明细（打开 Docker / OrbStack 时可见）", symbol: "shippingbox.circle") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         StatusPill(
@@ -325,9 +325,9 @@ struct ContainerSimulatorView: View {
                 Spacer()
                 if disk.exists {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(CNL10n.format("实际分配 %@", CleanNestFormatting.bytes(disk.allocatedBytes)))
+                        Text(CNL10n.format("真占空间 %@", CleanNestFormatting.bytes(disk.allocatedBytes)))
                             .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                        Text(CNL10n.format("稀疏表观 %@", CleanNestFormatting.bytes(disk.logicalBytes)))
+                        Text(CNL10n.format("访达上限 %@", CleanNestFormatting.bytes(disk.logicalBytes)))
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -385,12 +385,12 @@ struct ContainerSimulatorView: View {
     private func simulatorGovernanceSection(_ sim: SimulatorDeepAudit) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ContentSectionHeader(
-                "Xcode CoreSimulator 深层治理",
-                detail: "按设备运行态锁定保护，区分不可用旧设备、共享 dyld 缓存与系统级 Cryptex 运行时",
+                "Xcode 虚拟手机（iPhone / iPad 模拟器）",
+                detail: "以前在电脑屏幕上预览测试手机 App 留下的虚拟设备与手机系统包（删掉绝不影响任何项目代码）",
                 symbol: "iphone.gen3"
             )
 
-            SurfaceCard(title: "模拟器设备与共享缓存账本", symbol: "ipad.and.iphone") {
+            SurfaceCard(title: "虚拟手机设备与系统镜像包", symbol: "ipad.and.iphone") {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack(spacing: 8) {
                         StatusPill(

@@ -425,7 +425,7 @@ extension AppStore {
             parts.append(CNL10n.format("已将约 %@ 缓存与旧日志移入废纸篓（清空废纸篓前可随时放回）", CleanNestFormatting.bytes(movedToTrashBytes)))
         }
         if immediateDelta > 0 {
-            parts.append(CNL10n.format("APFS 即时可用空间已增加 %@", CleanNestFormatting.bytes(immediateDelta)))
+            parts.append(CNL10n.format("电脑可用空间已立即腾出 %@", CleanNestFormatting.bytes(immediateDelta)))
         }
         if parts.isEmpty && warnings.isEmpty {
             parts.append(CNL10n.string("安全清理已完成"))

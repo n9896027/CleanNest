@@ -331,14 +331,12 @@ struct OverviewView: View {
                     indicator: .warning,
                     title: CNL10n.string(
                         store.fullDiskAccessProbeResult == .permissionDenied
-                            ? "受保护目录访问未通过"
-                            : "确认受保护目录访问"
+                            ? "部分系统隐藏文件夹尚未开启访问（不影响日常清理）"
+                            : "查看隐私文件夹扫描范围"
                     ),
-                    badge: "TCC",
-                    note: CNL10n.string("扫描与隐私"),
-                    trailingText: CNL10n.string(
-                        store.fullDiskAccessProbeResult == .permissionDenied ? "未通过" : "待确认"
-                    )
+                    badge: "可选",
+                    note: CNL10n.string("只有想扫描系统深层隐藏目录时才需开启"),
+                    trailingText: CNL10n.string("去了解")
                 ) {
                     store.openSettings(.scanAndPrivacy)
                 }
@@ -347,11 +345,11 @@ struct OverviewView: View {
             CNOpenPaperRow(
                 indicator: lanCount > 0 ? .warning : .active,
                 title: lanCount > 0
-                    ? CNL10n.format("发现 %d 个非回环监听端点", lanCount)
-                    : CNL10n.string("端口与 Worktree"),
-                badge: lanCount > 0 ? "0.0.0.0" : "127.0.0.1",
-                note: CNL10n.format("共 %d 条监听端点", totalPorts),
-                trailingText: lanCount > 0 ? CNL10n.string("局域网暴露") : CNL10n.string("仅本机回环")
+                    ? CNL10n.format("有 %d 个本地测试网页/服务正对同一 Wi-Fi 开放", lanCount)
+                    : CNL10n.string("本地预览端口运行正常"),
+                badge: lanCount > 0 ? "Wi-Fi可见" : "仅本机",
+                note: CNL10n.format("当前共有 %d 个本地预览或服务端口运行中", totalPorts),
+                trailingText: lanCount > 0 ? CNL10n.string("去查看") : CNL10n.string("安全")
             ) {
                 if lanCount > 0 {
                     store.localPortRadarFilter = .lanExposed
@@ -367,17 +365,19 @@ struct OverviewView: View {
         let orphans = store.effectiveOrphanMCPCount
         let totals = store.activityLifetimeTotals
 
-        return CNOpenPaperSection("本机脉搏与快捷入口", trailing: {
+        return CNOpenPaperSection("常用工具与电脑脉搏", trailing: {
             Text(verbatim: "LIVE")
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(CNTheme.accent)
         }) {
             CNOpenPaperRow(
                 indicator: orphans > 0 ? .warning : .active,
-                title: CNL10n.string("孤儿与进程树"),
-                badge: "MCP",
+                title: CNL10n.string("AI 关掉后忘退出的后台程序"),
+                badge: "内存",
                 note: nil,
-                trailingText: CNL10n.format("孤儿 MCP %d", orphans)
+                trailingText: orphans > 0
+                    ? CNL10n.format("%d 个未退出", orphans)
+                    : CNL10n.string("很干净")
             ) {
                 store.selection = .runtimeProcesses
             }
@@ -385,7 +385,7 @@ struct OverviewView: View {
             CNOpenPaperRow(
                 indicator: (diskUsedFraction ?? 0) >= 0.80 ? .warning : .active,
                 title: CNL10n.string("省空间一键诊断"),
-                badge: "SPACE",
+                badge: "推荐",
                 note: nil,
                 trailingText: spaceAdvisorTrailingText
             ) {
@@ -394,10 +394,10 @@ struct OverviewView: View {
 
             CNOpenPaperRow(
                 indicator: .calm,
-                title: CNL10n.string("卸载 App"),
-                badge: "BUNDLE",
+                title: CNL10n.string("彻底卸载不用软件"),
+                badge: "连残留清",
                 note: nil,
-                trailingText: CNL10n.string("应用卸载")
+                trailingText: CNL10n.string("去挑选")
             ) {
                 store.selection = .applications
                 Task { if !store.applicationsHaveScanned { await store.scanApplications() } }
@@ -405,8 +405,8 @@ struct OverviewView: View {
 
             CNOpenPaperRow(
                 indicator: .calm,
-                title: CNL10n.string("新机与开发体检"),
-                badge: "IOKit",
+                title: CNL10n.string("电脑与环境健康体检"),
+                badge: "体检",
                 note: nil,
                 trailingText: doctorSummaryText
             ) {
@@ -415,11 +415,11 @@ struct OverviewView: View {
 
             CNOpenPaperRow(
                 indicator: .calm,
-                title: CNL10n.string("最近操作与累计成果"),
+                title: CNL10n.string("历史清理记录与找回"),
                 note: nil,
                 trailingText: totals.processedBytes > 0
                     ? CleanNestFormatting.bytes(totals.processedBytes)
-                    : CNL10n.string("活动记录"),
+                    : CNL10n.string("查看记录"),
                 showsDivider: false
             ) {
                 store.selection = .activity

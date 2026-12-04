@@ -1432,8 +1432,8 @@ extension AppStore {
             ),
             healthScore: 91,
             recommendations: [
-                "发现 1 个仅 Intel 架构的旧应用，可检查是否有 Apple Silicon 原生版本。",
-                "发现 1 个目标已不存在的用户 LaunchAgent，核对后可移入废纸篓并支持账本恢复。"
+                "发现 1 款老款 Intel 版软件，可看看官网有没有苹果芯片新版（运行更省电流畅）。",
+                "发现 1 个软件卸载后残留的开机自启项，勾选后可一键移入废纸篓（随时能恢复）。"
             ]
         )
 

@@ -65,7 +65,7 @@ struct DiskAnalyzeView: View {
                             Button {
                                 store.clearDiskScanCache()
                             } label: {
-                                Label("清空增量索引", systemImage: "trash")
+                                Label("清除上次扫描缓存", systemImage: "trash")
                             }
                             .disabled(store.isWorking)
                         } label: {
@@ -99,10 +99,10 @@ struct DiskAnalyzeView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(CNL10n.string(
                                     store.diskPrivacyNoticeWasBlocked
-                                        ? "当前隐私目录需开启完全磁盘访问"
+                                        ? "这个系统隐藏文件夹需要开启访问权限才能看"
                                         : (store.fullDiskAccessProbeIsRunning
-                                            ? "正在检测受保护目录访问"
-                                            : "免授权安全分析模式")
+                                            ? "正在检查隐藏文件夹权限"
+                                            : "快速免打扰扫描（已自动绕开隐私弹窗目录）")
                                 ))
                                 .font(.subheadline.weight(.semibold))
                                 Text(detail)
@@ -112,13 +112,13 @@ struct DiskAnalyzeView: View {
                             }
                             Spacer(minLength: 8)
                             HStack(spacing: 8) {
-                                Button("开启完全磁盘访问") {
+                                Button("去系统设置开启") {
                                     store.openFullDiskAccessSettings()
                                 }
                                 .controlSize(.small)
                                 .cnGlassButton()
 
-                                Button("已授权，重检补扫") {
+                                Button("我开好了，重扫一遍") {
                                     Task {
                                         await store.refreshFullDiskAccessProbe()
                                         if !store.isWorking {
