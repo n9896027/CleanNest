@@ -6,6 +6,7 @@ public enum CleanNestCLICommand: Equatable, Sendable {
     case orphans(json: Bool)
     case doctor(json: Bool)
     case containers(json: Bool)
+    case advisor(json: Bool)
     case scan(dryRun: Bool, json: Bool)
     case version(json: Bool)
     case help(topic: String?)
@@ -169,6 +170,21 @@ public enum CleanNestCLIParser {
             }
             return .containers(json: json)
 
+        case "advisor":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "advisor")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "advisor", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "advisor", argument: arg)
+                }
+            }
+            return .advisor(json: json)
+
         case "scan":
             var dryRun = false
             var json = false
@@ -238,6 +254,15 @@ public enum CleanNestCLIParser {
             volume protection), and Xcode CoreSimulator devices, runtimes, and shared caches.
             Strictly read-only: never prunes images, deletes simulators, or modifies files.
             """
+        case "advisor":
+            return """
+            Usage: cleannest advisor [--json]
+
+            Generate a 7-dimension plain-language Space-Saving Advisor report across system/dev caches,
+            hidden space traps (code_sign_clone, .turbo/.next, uninstalled App Support leftovers),
+            container virtual disks, Xcode simulators, AI agent caches, and local LLM weights.
+            Strictly read-only: never moves, modifies, or deletes any files.
+            """
         case "scan":
             return """
             Usage: cleannest scan [--dry-run] [--json]
@@ -258,6 +283,7 @@ public enum CleanNestCLIParser {
               orphans [--json]                                 Orphaned MCP & Agent process topology audit
               doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
               containers [--json]                              Container virtual disks & Xcode Simulator audit
+              advisor [--json]                                 7-dimension plain-language Space-Saving Advisor
               scan [--dry-run] [--json]                        Read-only cleanup candidate summary
               version [--json]                                 Print CleanNest version and build number
               help                                             Show this help message
@@ -308,6 +334,7 @@ public struct CleanNestCLIRunner: Sendable {
     public typealias OrphansProvider = @Sendable () async -> AgentProcessTopologySnapshot
     public typealias DoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainersProvider = @Sendable () async -> ContainerSimulatorSnapshot
+    public typealias AdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
     public typealias ScanProvider = @Sendable (_ dryRun: Bool) async -> CleanNestCLIScanResult
 
     private let homeDirectory: URL
@@ -316,6 +343,7 @@ public struct CleanNestCLIRunner: Sendable {
     private let orphansProvider: OrphansProvider
     private let doctorProvider: DoctorProvider
     private let containersProvider: ContainersProvider
+    private let advisorProvider: AdvisorProvider
     private let scanProvider: ScanProvider
 
     public init(
@@ -325,11 +353,14 @@ public struct CleanNestCLIRunner: Sendable {
         orphansProvider: OrphansProvider? = nil,
         doctorProvider: DoctorProvider? = nil,
         containersProvider: ContainersProvider? = nil,
+        advisorProvider: AdvisorProvider? = nil,
         scanProvider: ScanProvider? = nil,
-        cleanupPreviewURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot()
+        cleanupPreviewURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot(),
+        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot()
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
         let standardizedPreviewURL = cleanupPreviewURL.standardizedFileURL
+        let standardizedSystemDataURL = systemDataURL.standardizedFileURL
         self.homeDirectory = standardizedHome
         self.statusProvider = statusProvider ?? {
             await Self.captureLiveStatus()
@@ -347,6 +378,12 @@ public struct CleanNestCLIRunner: Sendable {
         }
         self.containersProvider = containersProvider ?? {
             await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
+        }
+        self.advisorProvider = advisorProvider ?? {
+            await Self.captureLiveAdvisor(
+                homeDirectory: standardizedHome,
+                systemDataURL: standardizedSystemDataURL
+            )
         }
         self.scanProvider = scanProvider ?? { dryRun in
             await Self.captureLiveScan(
@@ -454,6 +491,13 @@ public struct CleanNestCLIRunner: Sendable {
             }
             return CleanNestCLIResult(exitCode: 0, stdout: renderContainersHuman(snapshot))
 
+        case .advisor(let json):
+            let report = await advisorProvider()
+            if json {
+                return jsonResult(advisorJSON(report))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderAdvisorHuman(report))
+
         case .scan(let dryRun, let json):
             let scan = await scanProvider(dryRun)
             if json {
@@ -519,6 +563,65 @@ public struct CleanNestCLIRunner: Sendable {
         return CleanNestCLIScanResult(
             source: "live_bounded_dry_run",
             snapshot: preview
+        )
+    }
+
+    public static func captureLiveAdvisor(
+        homeDirectory: URL,
+        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot()
+    ) async -> SpaceSavingAdvisorReport {
+        let stdHome = homeDirectory.standardizedFileURL
+        async let volumeTask = Task.detached(priority: .utility) {
+            DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
+        }.value
+        async let cleanupTask = Task.detached(priority: .utility) {
+            await CleanupScanner(homeDirectory: stdHome).scan(includeApplicationCaches: false)
+        }.value
+        async let containersTask = ContainerSimulatorAuditor(homeDirectory: stdHome).audit()
+        async let nativeToolsTask = NativeDeveloperStorageInspector().inspect()
+        async let agentTask = try? AgentWorkspaceScanner().scan(homeDirectory: stdHome)
+        async let modelsTask = Task.detached(priority: .utility) {
+            LocalModelStorageInspector().inspect(homeDirectory: stdHome)
+        }.value
+        async let appsTask = ApplicationScanner().scan()
+        async let systemDataTask: SystemDataReport? = {
+            if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome) {
+                return persisted
+            }
+            return try? await SystemDataScanner(maximumEntriesPerLocation: 25_000).scan(
+                homeDirectory: stdHome,
+                protectedAccessConfirmed: false
+            )
+        }()
+        async let trapsTask = Task.detached(priority: .utility) {
+            let config = HiddenSpaceTrapScanner.Configuration(
+                homeDirectory: stdHome,
+                hasFullDiskAccess: false
+            )
+            return HiddenSpaceTrapScanner(configuration: config).scan()
+        }.value
+
+        let volume = await volumeTask
+        let cleanupCandidates = await cleanupTask
+        let containerSnapshot = await containersTask
+        let nativeTools = await nativeToolsTask
+        let agentResult = await agentTask
+        let modelLedger = await modelsTask
+        let applications = await appsTask
+        let systemData = await systemDataTask
+        let hiddenTraps = await trapsTask
+
+        return SpaceSavingAdvisor.evaluate(
+            volume: volume,
+            cleanupCandidates: cleanupCandidates,
+            containerSnapshot: containerSnapshot,
+            nativeTools: nativeTools,
+            agentSnapshot: agentResult?.snapshot,
+            modelLedger: modelLedger,
+            applications: applications,
+            systemData: systemData,
+            diskReport: nil,
+            hiddenTraps: hiddenTraps
         )
     }
 
@@ -1213,6 +1316,119 @@ public struct CleanNestCLIRunner: Sendable {
         }
         lines.append("")
         lines.append("Note: cleannest scan is strictly read-only. Review and confirm cleanup inside CleanNest GUI.")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    public func advisorJSON(_ report: SpaceSavingAdvisorReport, limit: Int = 50) -> JSONValue {
+        let clampedLimit = max(1, min(50, limit))
+        let volumeObj: JSONValue = .object([
+            "total_bytes": .number(Double(report.volumeTotalBytes)),
+            "used_bytes": .number(Double(report.volumeUsedBytes)),
+            "available_bytes": .number(Double(report.volumeAvailableBytes)),
+            "apfs_purgeable_bytes": .number(Double(report.apfsPurgeableBytes)),
+            "projected_available_after_safe_bytes": .number(Double(report.projectedAvailableBytesAfterSafeCleanup))
+        ])
+        let summaryObj: JSONValue = .object([
+            "safe_immediate_bytes": .number(Double(report.safeImmediateBytes)),
+            "reviewable_asset_bytes": .number(Double(report.reviewableAssetBytes)),
+            "total_actionable_bytes": .number(Double(report.totalActionableBytes)),
+            "ready_native_tool_count": .number(Double(report.readyNativeToolCount)),
+            "trash_pending_bytes": .number(Double(report.trashEvidence.effectivePendingBytes)),
+            "trash_tcc_restricted": .bool(report.trashEvidence.trashIsTCCRestricted)
+        ])
+        let recsArr: [JSONValue] = report.recommendations.prefix(clampedLimit).map { rec -> JSONValue in
+            let contextVal: JSONValue = rec.contextLabel.map { .string(redact($0)) } ?? .null
+            return .object([
+                "id": .string(rec.id),
+                "tier": .string(rec.tier.rawValue),
+                "badge": .string(rec.badge),
+                "title": .string(redact(rec.title)),
+                "context": contextVal,
+                "summary": .string(redact(rec.summary)),
+                "estimated_bytes": .number(Double(rec.estimatedBytes)),
+                "item_count": .number(Double(rec.itemCount))
+            ])
+        }
+        let trapsArr: [JSONValue] = report.safeTrapHighlights.prefix(clampedLimit).map { trap -> JSONValue in
+            let revealVal: JSONValue = trap.revealPath.isEmpty ? .null : .string(redact(trap.revealPath))
+            return .object([
+                "id": .string(redact(trap.id)),
+                "title": .string(redact(trap.title)),
+                "subtitle": .string(redact(trap.subtitle)),
+                "allocated_bytes": .number(Double(trap.allocatedBytes)),
+                "reveal_path": revealVal
+            ])
+        }
+        let heavyArr: [JSONValue] = report.heavyDecisions.prefix(clampedLimit).map { heavy -> JSONValue in
+            .object([
+                "id": .string(redact(heavy.id)),
+                "title": .string(redact(heavy.title)),
+                "status_tag": .string(redact(heavy.statusTag)),
+                "allocated_bytes": .number(Double(heavy.allocatedBytes)),
+                "is_active_or_locked": .bool(heavy.isActiveOrLocked),
+                "what_is_it": .string(redact(heavy.whatIsIt)),
+                "memory_clue": .string(redact(heavy.memoryClue)),
+                "deletion_impact": .string(redact(heavy.deletionImpact))
+            ])
+        }
+        return .object([
+            "schema_version": .number(1),
+            "version": .string(CleanNestVersion.current),
+            "build": .string(CleanNestVersion.build),
+            "generated_at": .string(Self.iso8601(report.generatedAt)),
+            "read_only": .bool(true),
+            "volume": volumeObj,
+            "summary": summaryObj,
+            "recommendations": .array(recsArr),
+            "safe_trap_highlights": .array(trapsArr),
+            "heavy_decisions": .array(heavyArr)
+        ])
+    }
+
+    private func renderAdvisorHuman(_ report: SpaceSavingAdvisorReport) -> String {
+        var lines: [String] = []
+        lines.append("CleanNest 7-Dimension Read-Only Space-Saving Advisor")
+        lines.append(String(repeating: "-", count: 76))
+        lines.append(
+            "Safe Immediate: \(CleanNestFormatting.bytes(report.safeImmediateBytes)) | "
+            + "Reviewable Assets: \(CleanNestFormatting.bytes(report.reviewableAssetBytes)) | "
+            + "APFS Available: \(CleanNestFormatting.bytes(report.volumeAvailableBytes))"
+        )
+        if report.trashEvidence.effectivePendingBytes > 0 {
+            lines.append("Pending in macOS Trash: \(CleanNestFormatting.bytes(report.trashEvidence.effectivePendingBytes)) (empty Trash in Finder to reclaim APFS blocks)")
+        }
+        if !report.recommendations.isEmpty {
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["TIER", "BADGE", "ESTIMATED", "ITEMS", "TITLE"],
+                rows: report.recommendations.prefix(20).map { rec in
+                    [
+                        rec.tier.rawValue,
+                        rec.badge,
+                        CleanNestFormatting.bytes(rec.estimatedBytes),
+                        "\(rec.itemCount)",
+                        redact(rec.title)
+                    ]
+                }
+            ))
+        }
+        if !report.heavyDecisions.isEmpty {
+            lines.append("")
+            lines.append("Top Heavy Space Items (Read-Only Evidence):")
+            lines.append(formatTable(
+                headers: ["SIZE", "STATUS", "ITEM", "CLUE"],
+                rows: report.heavyDecisions.prefix(12).map { item in
+                    [
+                        CleanNestFormatting.bytes(item.allocatedBytes),
+                        redact(item.statusTag),
+                        redact(item.title),
+                        redact(item.memoryClue)
+                    ]
+                }
+            ))
+        }
+        lines.append("")
+        lines.append("Note: cleannest advisor is 100% read-only. Open CleanNest GUI -> Space Advisor to move selected items to Trash.")
         return lines.joined(separator: "\n") + "\n"
     }
 

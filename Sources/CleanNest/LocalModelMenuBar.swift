@@ -113,6 +113,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         NSStatusBar.system.removeStatusItem(statusItem)
         self.statusItem = nil
         popover.performClose(nil)
+        popover.contentViewController = nil
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover.contentViewController = nil
     }
 
     @objc private func statusItemPressed(_ sender: NSStatusBarButton) {

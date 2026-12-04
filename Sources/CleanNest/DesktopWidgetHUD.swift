@@ -263,19 +263,11 @@ private final class DesktopWidgetPanel: NSPanel {
 // MARK: - Window-Server Occlusion Geometry Helper
 
 enum DesktopWidgetOcclusionProbe {
-    /// Converts a CoreGraphics global window bounds dictionary (origin at top-left of primary screen)
-    /// into AppKit global screen coordinates (origin at bottom-left of primary screen).
     static func appKitRect(fromCGWindowBounds boundsDict: NSDictionary, primaryScreenHeight: CGFloat) -> NSRect? {
-        var cgRect = CGRect.zero
-        guard CGRectMakeWithDictionaryRepresentation(boundsDict as CFDictionary, &cgRect),
-              cgRect.width.isFinite,
-              cgRect.height.isFinite,
-              cgRect.width >= 36,
-              cgRect.height >= 36 else {
-            return nil
-        }
-        let appKitY = primaryScreenHeight - cgRect.origin.y - cgRect.height
-        return NSRect(x: cgRect.origin.x, y: appKitY, width: cgRect.width, height: cgRect.height)
+        DesktopWidgetOcclusionGeometry.appKitRect(
+            fromCGWindowBounds: boundsDict,
+            primaryScreenHeight: primaryScreenHeight
+        )
     }
 
     /// Returns all currently visible normal-layer (`kCGWindowLayer == 0`) application window rects
@@ -308,31 +300,52 @@ enum DesktopWidgetOcclusionProbe {
         return rects
     }
 
-    /// Returns true when at least `minimumCoverageRatio` of `cardRect` is covered by the largest
-    /// intersecting normal window (or cumulative overlap).
     static func isCardOccluded(
         cardRect: NSRect,
         by windowRects: [NSRect],
-        minimumCoverageRatio: CGFloat = 0.12
+        minimumCoverageRatio: CGFloat = DesktopWidgetOcclusionGeometry.defaultMinimumCoverageRatio
     ) -> Bool {
-        let cardArea = cardRect.width * cardRect.height
-        guard cardArea > 1 else { return false }
-        var accumulatedOverlap: CGFloat = 0
-        for winRect in windowRects {
-            let intersection = cardRect.intersection(winRect)
-            guard !intersection.isNull, intersection.width > 0, intersection.height > 0 else {
-                continue
-            }
-            let area = intersection.width * intersection.height
-            if area / cardArea >= minimumCoverageRatio {
-                return true
-            }
-            accumulatedOverlap += area
-            if accumulatedOverlap / cardArea >= minimumCoverageRatio {
-                return true
-            }
+        DesktopWidgetOcclusionGeometry.isCardOccluded(
+            cardRect: cardRect,
+            by: windowRects,
+            minimumCoverageRatio: minimumCoverageRatio
+        )
+    }
+}
+
+@MainActor
+final class DesktopWidgetHUDViewModel: ObservableObject {
+    @Published private(set) var snapshot: CleanNestWidgetSnapshot
+    @Published private(set) var diskTotalBytes: Int64
+    @Published private(set) var isLocked: Bool
+    @Published private(set) var appearancePreference: AppAppearancePreference
+
+    init(
+        snapshot: CleanNestWidgetSnapshot,
+        diskTotalBytes: Int64,
+        isLocked: Bool,
+        appearancePreference: AppAppearancePreference
+    ) {
+        self.snapshot = snapshot
+        self.diskTotalBytes = diskTotalBytes
+        self.isLocked = isLocked
+        self.appearancePreference = appearancePreference
+    }
+
+    func update(from store: AppStore) {
+        let nextSnapshot = store.currentWidgetPreviewSnapshot()
+        if snapshot != nextSnapshot {
+            snapshot = nextSnapshot
         }
-        return false
+        if diskTotalBytes != store.diskTotalBytes {
+            diskTotalBytes = store.diskTotalBytes
+        }
+        if isLocked != store.desktopWidgetLockPosition {
+            isLocked = store.desktopWidgetLockPosition
+        }
+        if appearancePreference != store.appearancePreference {
+            appearancePreference = store.appearancePreference
+        }
     }
 }
 
@@ -341,6 +354,7 @@ enum DesktopWidgetOcclusionProbe {
 @MainActor
 final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private weak var store: AppStore?
+    private var hudViewModel: DesktopWidgetHUDViewModel?
     private var panels: [DesktopWidgetCardKind: DesktopWidgetPanel] = [:]
     private var hoveredCards = Set<DesktopWidgetCardKind>()
     private var draggingCards = Set<DesktopWidgetCardKind>()
@@ -356,6 +370,13 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         guard self.store !== store else { return }
         disconnect()
         self.store = store
+        let viewModel = DesktopWidgetHUDViewModel(
+            snapshot: store.currentWidgetPreviewSnapshot(),
+            diskTotalBytes: store.diskTotalBytes,
+            isLocked: store.desktopWidgetLockPosition,
+            appearancePreference: store.appearancePreference
+        )
+        self.hudViewModel = viewModel
 
         let visibilityStream = Publishers.CombineLatest4(
             store.$desktopWidgetsEnabled,
@@ -371,7 +392,10 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         Publishers.CombineLatest(visibilityStream, behaviorStream)
             .receive(on: RunLoop.main)
-            .sink { [weak self] visibility, behavior in
+            .sink { [weak self, weak store] visibility, behavior in
+                if let store {
+                    self?.hudViewModel?.update(from: store)
+                }
                 self?.syncPanels(
                     enabled: visibility.0,
                     showMemory: visibility.1,
@@ -381,6 +405,28 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                     locked: behavior.1,
                     appearancePreference: behavior.2
                 )
+            }
+            .store(in: &cancellables)
+
+        // Sync deduplicated HUD data only when snapshot-contributing state changes,
+        // completely isolating floating desktop cards from 2s CPU/network monitor ticks.
+        let snapshotSourceA = Publishers.CombineLatest4(
+            store.$latestWidgetSnapshot,
+            store.$unifiedMemorySandbox,
+            store.$runtimeGuardSummary,
+            store.$localModelRuntimeSnapshot
+        )
+        let snapshotSourceB = Publishers.CombineLatest4(
+            store.$diskFreeBytes,
+            store.$diskTotalBytes,
+            store.$spaceAdvisorReport,
+            store.$incidentSnapshots
+        )
+        Publishers.CombineLatest(snapshotSourceA, snapshotSourceB)
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak store] _, _ in
+                guard let self, let store, !self.panels.isEmpty else { return }
+                self.hudViewModel?.update(from: store)
             }
             .store(in: &cancellables)
 
@@ -413,6 +459,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         closeAllPanels()
         hasRequestedInitialHUDRefresh = false
+        hudViewModel = nil
         store = nil
     }
 
@@ -606,8 +653,28 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         }
         panel.appearance = store.appearancePreference.nsAppearance
 
+        let viewModel = hudViewModel ?? {
+            let created = DesktopWidgetHUDViewModel(
+                snapshot: store.currentWidgetPreviewSnapshot(),
+                diskTotalBytes: store.diskTotalBytes,
+                isLocked: store.desktopWidgetLockPosition,
+                appearancePreference: store.appearancePreference
+            )
+            hudViewModel = created
+            return created
+        }()
+        viewModel.update(from: store)
+
         let rootView = DesktopWidgetHUDCardView(
+            viewModel: viewModel,
             kind: kind,
+            onToggleLock: { [weak store] in
+                guard let store else { return }
+                store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+            },
+            onRefreshSnapshot: { [weak store] in
+                Task { await store?.refreshWidgetSnapshotNow() }
+            },
             onHoverChanged: { [weak self] hovered in
                 self?.setHovered(hovered, for: kind)
             },
@@ -630,7 +697,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 store?.setDesktopWidgetCardEnabled(kind, enabled: false)
             }
         )
-        .environmentObject(store)
 
         let hostingView = DesktopWidgetHostingView(rootView: rootView)
         hostingView.frame = NSRect(origin: .zero, size: size)
@@ -874,23 +940,21 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 // MARK: - Dual-Material Desktop HUD Card View (Obsidian Halo & Dehua Nacre Porcelain)
 
 struct DesktopWidgetHUDCardSurface: View {
-    @EnvironmentObject private var store: AppStore
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     let kind: DesktopWidgetCardKind
-    var snapshotOverride: CleanNestWidgetSnapshot? = nil
+    let snapshot: CleanNestWidgetSnapshot
+    var diskTotalBytes: Int64 = 0
+    var isLocked: Bool = false
     var useBehindWindowBlur: Bool = true
     var showsLockControl: Bool = true
+    var onToggleLock: (() -> Void)? = nil
     var onHoverChanged: ((Bool) -> Void)? = nil
     let onOpenDestination: (SidebarItem) -> Void
     let onOpenSpaceAdvisor: () -> Void
     var onHideCard: (() -> Void)? = nil
-
-    private var snapshot: CleanNestWidgetSnapshot {
-        snapshotOverride ?? store.currentWidgetPreviewSnapshot()
-    }
 
     private var isDark: Bool {
         colorScheme == .dark
@@ -933,28 +997,17 @@ struct DesktopWidgetHUDCardSurface: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 13.5)
         .frame(width: kind.cardSize.width, height: kind.cardSize.height, alignment: .topLeading)
-        .background {
-            cardBackdrop(shape: cardShape, radius: radius)
-        }
         .clipShape(cardShape)
+        .background {
+            ZStack {
+                cardOuterShadowLayer(shape: cardShape)
+                cardBackdrop(shape: cardShape, radius: radius)
+                    .clipShape(cardShape)
+            }
+        }
         .overlay {
             cardRimOverlay(shape: cardShape)
         }
-        .shadow(
-            color: isDark
-                ? (isHovering ? CNTheme.haloCyan.opacity(0.22) : Color.clear)
-                : (isHovering ? Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22) : Color.clear),
-            radius: 7,
-            x: isHovering ? 2 : 0,
-            y: 1
-        )
-        .shadow(
-            color: isDark
-                ? Color.black.opacity(0.46)
-                : Color(red: 0.26, green: 0.23, blue: 0.20).opacity(0.14),
-            radius: 7.5,
-            y: 3
-        )
         .contentShape(cardShape)
         .onTapGesture {
             if kind == .spaceAndWorkspace {
@@ -967,6 +1020,32 @@ struct DesktopWidgetHUDCardSurface: View {
         .onHover { hovering in
             isHovering = hovering
             onHoverChanged?(hovering)
+        }
+    }
+
+    @ViewBuilder
+    private func cardOuterShadowLayer(shape: RoundedRectangle) -> some View {
+        let shadowFill = isDark
+            ? Color(red: 0.031, green: 0.039, blue: 0.063).opacity(0.65)
+            : Color.white.opacity(0.85)
+        shape.fill(shadowFill)
+            .shadow(
+                color: isDark
+                    ? Color.black.opacity(0.46)
+                    : Color(red: 0.26, green: 0.23, blue: 0.20).opacity(0.14),
+                radius: 7.5,
+                y: 3
+            )
+        if isHovering && !reduceTransparency {
+            shape.fill(shadowFill)
+                .shadow(
+                    color: isDark
+                        ? CNTheme.haloCyan.opacity(0.22)
+                        : Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22),
+                    radius: 7,
+                    x: 2,
+                    y: 1
+                )
         }
     }
 
@@ -1118,17 +1197,17 @@ struct DesktopWidgetHUDCardSurface: View {
 
             if showsLockControl {
                 Button {
-                    store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+                    onToggleLock?()
                 } label: {
-                    Image(systemName: store.desktopWidgetLockPosition ? "lock.fill" : "lock.open")
+                    Image(systemName: isLocked ? "lock.fill" : "lock.open")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(store.desktopWidgetLockPosition ? readableSuccessTint : tertiaryTextColor)
+                        .foregroundStyle(isLocked ? readableSuccessTint : tertiaryTextColor)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(CNL10n.string(store.desktopWidgetLockPosition ? "已锁定位置（点击解锁拖动）" : "可拖动位置（点击锁定）"))
-                .accessibilityLabel(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置"))
+                .help(CNL10n.string(isLocked ? "已锁定位置（点击解锁拖动）" : "可拖动位置（点击锁定）"))
+                .accessibilityLabel(CNL10n.string(isLocked ? "解锁桌面卡片位置" : "锁定桌面卡片位置"))
             }
 
             Button {
@@ -1213,7 +1292,7 @@ struct DesktopWidgetHUDCardSurface: View {
     }
 
     private var storageCardBody: some View {
-        let totalBytes = max(store.diskTotalBytes, snapshot.apfsAvailableBytes + snapshot.reclaimableCandidateBytes)
+        let totalBytes = max(diskTotalBytes, snapshot.apfsAvailableBytes + snapshot.reclaimableCandidateBytes)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(
@@ -1371,9 +1450,11 @@ struct DesktopWidgetHUDCardSurface: View {
 }
 
 private struct DesktopWidgetHUDCardView: View {
-    @EnvironmentObject private var store: AppStore
+    @ObservedObject var viewModel: DesktopWidgetHUDViewModel
 
     let kind: DesktopWidgetCardKind
+    let onToggleLock: () -> Void
+    let onRefreshSnapshot: () -> Void
     let onHoverChanged: (Bool) -> Void
     let onOpenDestination: (SidebarItem) -> Void
     let onOpenSpaceAdvisor: () -> Void
@@ -1382,8 +1463,12 @@ private struct DesktopWidgetHUDCardView: View {
     var body: some View {
         DesktopWidgetHUDCardSurface(
             kind: kind,
+            snapshot: viewModel.snapshot,
+            diskTotalBytes: viewModel.diskTotalBytes,
+            isLocked: viewModel.isLocked,
             useBehindWindowBlur: true,
             showsLockControl: true,
+            onToggleLock: onToggleLock,
             onHoverChanged: onHoverChanged,
             onOpenDestination: onOpenDestination,
             onOpenSpaceAdvisor: onOpenSpaceAdvisor,
@@ -1391,7 +1476,7 @@ private struct DesktopWidgetHUDCardView: View {
         )
         .padding(DesktopWidgetCardKind.shadowOutset)
         .frame(width: kind.panelSize.width, height: kind.panelSize.height)
-        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+        .preferredColorScheme(viewModel.appearancePreference.preferredColorScheme)
         .contextMenu {
             Button(CNL10n.string("打开对应工作台")) {
                 if kind == .spaceAndWorkspace {
@@ -1400,11 +1485,11 @@ private struct DesktopWidgetHUDCardView: View {
                     onOpenDestination(kind.defaultDestination)
                 }
             }
-            Button(CNL10n.string(store.desktopWidgetLockPosition ? "解锁桌面卡片位置" : "锁定桌面卡片位置")) {
-                store.setDesktopWidgetLockPosition(!store.desktopWidgetLockPosition)
+            Button(CNL10n.string(viewModel.isLocked ? "解锁桌面卡片位置" : "锁定桌面卡片位置")) {
+                onToggleLock()
             }
             Button(CNL10n.string("立即刷新快照")) {
-                Task { await store.refreshWidgetSnapshotNow() }
+                onRefreshSnapshot()
             }
             Divider()
             Button(CNL10n.string("隐藏此卡片")) {

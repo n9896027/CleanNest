@@ -227,10 +227,15 @@ public struct ContainerSimulatorMutator: Sendable {
                 )
             }
 
-            let cacheRoot = homeDirectory.appendingPathComponent("Library/Developer/CoreSimulator/Caches", isDirectory: true)
+            let cacheRoot = homeDirectory.appendingPathComponent("Library/Developer/CoreSimulator/Caches", isDirectory: true).standardizedFileURL
             let allowedParent = homeDirectory.appendingPathComponent("Library/Developer/CoreSimulator", isDirectory: true).standardizedFileURL.path
-            guard cacheRoot.standardizedFileURL.path.hasPrefix(allowedParent + "/") else {
+            guard cacheRoot.path.hasPrefix(allowedParent + "/") else {
                 throw ContainerSimulatorMutationError.invalidTargetIdentity("缓存路径超出安全白名单，已拒绝处理。")
+            }
+            if FileManager.default.fileExists(atPath: cacheRoot.path) {
+                guard Self.hasNoSymlinksBetween(ancestor: homeDirectory, descendant: cacheRoot) else {
+                    throw ContainerSimulatorMutationError.invalidTargetIdentity("模拟器缓存父路径包含符号链接或非当前用户目录，已失败关闭中止。")
+                }
             }
 
             let fm = FileManager.default
@@ -401,7 +406,8 @@ public struct ContainerSimulatorMutator: Sendable {
         guard rootPath.withCString({ lstat($0, &st) }) == 0 else {
             throw ContainerSimulatorMutationError.invalidTargetIdentity("虚拟磁盘目录已不存在，无需重复移动。")
         }
-        guard (st.st_mode & S_IFMT) == S_IFDIR else {
+        guard (st.st_mode & S_IFMT) == S_IFDIR,
+              Self.hasNoSymlinksBetween(ancestor: homeDirectory, descendant: canonicalRoot) else {
             throw ContainerSimulatorMutationError.invalidTargetIdentity("目标包含符号链接或不是真实目录，已失败关闭中止操作。")
         }
         guard st.st_uid == getuid() else {
@@ -467,6 +473,34 @@ public struct ContainerSimulatorMutator: Sendable {
             trashedURL: trashedURL,
             summary: "已将 \(engine.displayName) 虚拟磁盘（\(CleanNestFormatting.bytes(estimatedBytes))）移入 macOS 废纸篓；清空废纸篓前可随时原样放回。"
         )
+    }
+
+    private static func hasNoSymlinksBetween(ancestor: URL, descendant: URL) -> Bool {
+        let baseComponents = ancestor.standardizedFileURL.pathComponents
+        let targetComponents = descendant.standardizedFileURL.pathComponents
+        guard targetComponents.count > baseComponents.count,
+              Array(targetComponents.prefix(baseComponents.count)) == baseComponents else {
+            return false
+        }
+        let uid = getuid()
+        var current = ancestor.standardizedFileURL
+        var rootStat = stat()
+        guard current.path.withCString({ lstat($0, &rootStat) }) == 0,
+              (rootStat.st_mode & S_IFMT) == S_IFDIR,
+              rootStat.st_uid == uid else {
+            return false
+        }
+        for comp in targetComponents.dropFirst(baseComponents.count) {
+            current.appendPathComponent(comp, isDirectory: true)
+            var st = stat()
+            guard current.path.withCString({ lstat($0, &st) }) == 0,
+                  (st.st_mode & S_IFMT) == S_IFDIR,
+                  st.st_uid == uid,
+                  st.st_dev == rootStat.st_dev else {
+                return false
+            }
+        }
+        return true
     }
 
     private static func currentFreeBytes(at path: String) -> Int64 {

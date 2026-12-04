@@ -2035,6 +2035,35 @@ struct SettingsView: View {
                     .padding(.vertical, 15)
 
                 HStack(spacing: 12) {
+                    CNIconTile(symbol: "doc.text.magnifyingglass", tint: CNTheme.mint, size: 30)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("开源协议与贡献者约定")
+                            .font(.subheadline.weight(.medium))
+                        Text("采用 GNU GPL v3.0 开源发布；外部代码贡献适用贡献者许可协议（CLA）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    HStack(spacing: 8) {
+                        Button("GPL-3.0") {
+                            if let url = URL(string: "https://github.com/n9896027/CleanNest/blob/main/LICENSE") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                        Button("CLA 说明") {
+                            if let url = URL(string: "https://github.com/n9896027/CleanNest/blob/main/CLA.md") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                Divider()
+                    .padding(.vertical, 15)
+
+                HStack(spacing: 12) {
                     CNIconTile(symbol: "arrow.counterclockwise", tint: CNTheme.warning, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("恢复安全默认设置")

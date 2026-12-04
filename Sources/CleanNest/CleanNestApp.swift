@@ -4,6 +4,90 @@ import SwiftUI
 
 enum CleanNestLaunchContext {
     static let menuBarOnly = ProcessInfo.processInfo.arguments.contains("--menubar-only")
+    static var isSnapshotOrDemoRun: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["CLEANNEST_SNAPSHOT"]?.isEmpty == false || env["CLEANNEST_DEMO"] == "1"
+    }
+}
+
+private struct MainWindowVisibilityObserver: NSViewRepresentable {
+    let store: AppStore
+
+    final class Coordinator: NSObject {
+        weak var store: AppStore?
+        private weak var observedWindow: NSWindow?
+        private var tokens: [NSObjectProtocol] = []
+
+        init(store: AppStore) {
+            self.store = store
+        }
+
+        deinit {
+            for token in tokens {
+                NotificationCenter.default.removeObserver(token)
+            }
+        }
+
+        @MainActor
+        func attach(to window: NSWindow?) {
+            guard let window, window !== observedWindow else { return }
+            for token in tokens {
+                NotificationCenter.default.removeObserver(token)
+            }
+            tokens.removeAll()
+            observedWindow = window
+
+            let center = NotificationCenter.default
+            let weakStore = store
+            tokens.append(
+                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak weakStore] _ in
+                    Task { @MainActor in
+                        weakStore?.setMainWindowVisible(false)
+                    }
+                }
+            )
+            tokens.append(
+                center.addObserver(forName: NSWindow.didMiniaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
+                    Task { @MainActor in
+                        weakStore?.setMainWindowVisible(false)
+                    }
+                }
+            )
+            tokens.append(
+                center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
+                    Task { @MainActor in
+                        weakStore?.setMainWindowVisible(true)
+                    }
+                }
+            )
+            tokens.append(
+                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak weakStore] _ in
+                    Task { @MainActor in
+                        weakStore?.setMainWindowVisible(true)
+                    }
+                }
+            )
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(store: store)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async {
+            context.coordinator.attach(to: view.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.store = store
+        DispatchQueue.main.async {
+            context.coordinator.attach(to: nsView.window)
+        }
+    }
 }
 
 @main
@@ -14,46 +98,56 @@ struct CleanNestApp: App {
 
     var body: some Scene {
         Window("CleanNest", id: "main") {
-            RootView()
-                .environmentObject(store)
-                .frame(
-                    minWidth: 900,
-                    idealWidth: 1120,
-                    maxWidth: .infinity,
-                    minHeight: 640,
-                    idealHeight: 760,
-                    maxHeight: .infinity
-                )
-                .tint(CNTheme.accentStrong)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
-                .onAppear {
-                    store.openMainWindowHandler = { [openWindow] in
-                        openWindow(id: "main")
-                    }
-                    appDelegate.connect(store: store)
-                    appDelegate.onWillTerminate = { store.shutdownForTermination() }
-                    appDelegate.onDidResignActive = { store.applicationDidResignActive() }
-                    appDelegate.onDidBecomeActive = {
-                        Task { await store.applicationDidBecomeActive() }
-                    }
-                    appDelegate.onSystemWillSleep = { store.systemWillSleep() }
-                    appDelegate.onSystemDidWake = {
-                        Task { await store.systemDidWake() }
-                    }
-                    SnapshotCapture.captureIfRequested(store: store)
-                    MemoryBudgetCapture.runIfRequested(store: store)
-                    if CleanNestLaunchContext.menuBarOnly {
-                        NSApp.setActivationPolicy(.accessory)
-                        DispatchQueue.main.async {
-                            NSApp.windows
-                                .filter { $0.canBecomeMain && !($0 is NSPanel) }
-                                .forEach { $0.orderOut(nil) }
-                        }
-                    } else {
-                        NSApp.setActivationPolicy(.regular)
-                        NSApp.activate(ignoringOtherApps: true)
-                    }
+            Group {
+                if store.isMainWindowVisible {
+                    RootView()
+                        .environmentObject(store)
+                } else {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            }
+            .background(MainWindowVisibilityObserver(store: store))
+            .frame(
+                minWidth: 900,
+                idealWidth: 1120,
+                maxWidth: .infinity,
+                minHeight: 640,
+                idealHeight: 760,
+                maxHeight: .infinity
+            )
+            .tint(CNTheme.accentStrong)
+            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+            .onAppear {
+                store.openMainWindowHandler = { [openWindow] in
+                    openWindow(id: "main")
+                }
+                appDelegate.connect(store: store)
+                appDelegate.onWillTerminate = { store.shutdownForTermination() }
+                appDelegate.onDidResignActive = { store.applicationDidResignActive() }
+                appDelegate.onDidBecomeActive = {
+                    Task { await store.applicationDidBecomeActive() }
+                }
+                appDelegate.onSystemWillSleep = { store.systemWillSleep() }
+                appDelegate.onSystemDidWake = {
+                    Task { await store.systemDidWake() }
+                }
+                SnapshotCapture.captureIfRequested(store: store)
+                MemoryBudgetCapture.runIfRequested(store: store)
+                if CleanNestLaunchContext.menuBarOnly {
+                    NSApp.setActivationPolicy(.accessory)
+                    store.setMainWindowVisible(false)
+                    DispatchQueue.main.async {
+                        NSApp.windows
+                            .filter { $0.canBecomeMain && !($0 is NSPanel) }
+                            .forEach { $0.orderOut(nil) }
+                    }
+                } else {
+                    store.setMainWindowVisible(true)
+                    NSApp.setActivationPolicy(.regular)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
@@ -167,8 +261,12 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        connectedStore?.setMainWindowVisible(true)
         sender.setActivationPolicy(.regular)
         if let mainWin = sender.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+            if mainWin.isMiniaturized {
+                mainWin.deminiaturize(nil)
+            }
             mainWin.makeKeyAndOrderFront(nil)
         } else {
             connectedStore?.openMainWindowHandler?()
@@ -202,8 +300,12 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { false }
-    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { false }
+    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool {
+        !CleanNestLaunchContext.isSnapshotOrDemoRun
+    }
+    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool {
+        !CleanNestLaunchContext.isSnapshotOrDemoRun
+    }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {

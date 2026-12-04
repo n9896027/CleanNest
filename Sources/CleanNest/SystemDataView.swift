@@ -225,23 +225,40 @@ struct SystemDataView: View {
     }
 
     @ViewBuilder private func summary(_ report: SystemDataReport) -> some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("已解释的占用").font(.caption).foregroundStyle(.secondary)
-                Text(CleanNestFormatting.bytes(report.measuredBytes)).font(.title.bold()).monospacedDigit()
-                Text(CNL10n.format("%d 个位置 · %d 处未完整扫描", report.items.filter { $0.allocatedBytes != nil }.count, report.incompleteCount))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let volume = report.volume {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("磁盘实际可用").font(.caption).foregroundStyle(.secondary)
-                    Text(CleanNestFormatting.bytes(volume.availableBytes)).font(.title2.bold()).monospacedDigit()
-                    if let estimate = volume.reclaimableCapacityBytes {
-                        Text(CNL10n.format("系统另估可回收 %@，不保证立即释放", CleanNestFormatting.bytes(estimate)))
+        let recon = report.reconciliationSummary()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 24) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("已解释的占用").font(.caption).foregroundStyle(.secondary)
+                    Text(CleanNestFormatting.bytes(report.measuredBytes)).font(.title.bold()).monospacedDigit()
+                    Text(CNL10n.format("%d 个位置 · %d 处未完整扫描", recon.measuredLocationCount, recon.incompleteLocationCount))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let share = recon.explainedShareOfVolumeUsed {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("已对账占整盘已用比例").font(.caption).foregroundStyle(.secondary)
+                        Text(CNL10n.format("%.1f%%", share * 100.0)).font(.title2.bold()).monospacedDigit()
+                        Text(CNL10n.format("合计解释 %@（含系统可回收估算）", CleanNestFormatting.bytes(recon.totalExplainedHiddenBytes)))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                if let volume = report.volume {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("磁盘实际可用").font(.caption).foregroundStyle(.secondary)
+                        Text(CleanNestFormatting.bytes(volume.availableBytes)).font(.title2.bold()).monospacedDigit()
+                        if let estimate = volume.reclaimableCapacityBytes {
+                            Text(CNL10n.format("系统另估可回收 %@，不保证立即释放", CleanNestFormatting.bytes(estimate)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if recon.protectedGapCount > 0 {
+                Text(CNL10n.format("当前尚有 %d 处隐私受保护位置（如应用缓存、邮件下载、信息附件、iCloud 云盘或手机备份）未纳入统计；开启完全磁盘访问权限后可补齐对账。", recon.protectedGapCount))
+                    .font(.caption)
+                    .foregroundStyle(CNTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -320,6 +337,24 @@ struct SystemDataView: View {
             if item.location.disposition == .rebuildable {
                 Button("去清理空间复核") { state.cancel(); dismiss(); store.selection = .cleanup }
                     .disabled(state.isScanning)
+            } else if item.id == "aerial-wallpapers" {
+                Button("打开系统壁纸设置") {
+                    if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.disabled(store.demoMode)
+            } else if item.id == "icloud-clouddocs" {
+                Button("打开系统储存空间管理") {
+                    if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.disabled(store.demoMode)
+            } else if ["ios-backups", "messages-attachments"].contains(item.id) {
+                Button("打开系统储存空间管理") {
+                    if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.disabled(store.demoMode)
             } else if ["ollama", "huggingface", "lmstudio", "claude-vm"].contains(item.id) {
                 Button(item.id == "claude-vm" ? "去 Agent 工作区" : "去本地模型管理") {
                     state.cancel(); dismiss()

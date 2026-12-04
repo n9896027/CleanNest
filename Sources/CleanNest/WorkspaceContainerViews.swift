@@ -432,7 +432,9 @@ struct DesktopWidgetsSettingsView: View {
     private func hudPreviewTile(_ kind: DesktopWidgetCardKind, snapshot: CleanNestWidgetSnapshot) -> some View {
         DesktopWidgetHUDCardSurface(
             kind: kind,
-            snapshotOverride: snapshot,
+            snapshot: snapshot,
+            diskTotalBytes: store.diskTotalBytes,
+            isLocked: store.desktopWidgetLockPosition,
             useBehindWindowBlur: false,
             showsLockControl: false,
             onOpenDestination: { destination in

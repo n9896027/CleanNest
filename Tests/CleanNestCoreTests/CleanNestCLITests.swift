@@ -22,6 +22,8 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(try CleanNestCLIParser.parse(["doctor", "--json"]), .doctor(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["containers"]), .containers(json: false))
         XCTAssertEqual(try CleanNestCLIParser.parse(["containers", "--json"]), .containers(json: true))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor"]), .advisor(json: false))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor", "--json"]), .advisor(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--dry-run", "--json"]), .scan(dryRun: true, json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--json"]), .scan(dryRun: false, json: true))
 
@@ -136,6 +138,15 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(containersJSON["read_only"], .bool(true))
         XCTAssertEqual(containersJSON["virtual_disks"]?.arrayValue?.count, ContainerEngineKind.allCases.count)
 
+        // 6c. advisor --json
+        let advisorRes = await runner.run(arguments: ["advisor", "--json"])
+        XCTAssertEqual(advisorRes.exitCode, 0)
+        XCTAssertTrue(advisorRes.stderr.isEmpty)
+        XCTAssertFalse(advisorRes.stdout.contains(root.path))
+        let advisorJSON = try decodeJSONObject(advisorRes.stdout)
+        XCTAssertEqual(advisorJSON["read_only"], .bool(true))
+        XCTAssertEqual(advisorJSON["summary"]?.objectValue?["safe_immediate_bytes"], .number(4_000_000_000))
+
         // 7. Unknown command returns exit code 64 and writes to stderr
         let invalidRes = await runner.run(arguments: ["delete"])
         XCTAssertEqual(invalidRes.exitCode, 64)
@@ -159,7 +170,7 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(helpOut.exitCode, 0)
         XCTAssertTrue(helpOut.stdout.contains("100% read-only"))
 
-        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["containers"], ["scan", "--dry-run"]] {
+        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["containers"], ["advisor"], ["scan", "--dry-run"]] {
             let result = await runner.run(arguments: cmd)
             XCTAssertEqual(result.exitCode, 0, "Command \(cmd) failed")
             XCTAssertTrue(result.stderr.isEmpty, "Command \(cmd) wrote unexpected stderr: \(result.stderr)")
@@ -423,6 +434,29 @@ final class CleanNestCLITests: XCTestCase {
                         runtimeDeletableBytes: 0,
                         diagnostic: "Simulators in \(home.path)"
                     )
+                )
+            },
+            advisorProvider: {
+                let candidate = CleanupCandidate(
+                    id: home.appendingPathComponent("Library/Caches/demo").path,
+                    name: "demo",
+                    url: home.appendingPathComponent("Library/Caches/demo"),
+                    kind: .developer,
+                    allocatedBytes: 4_000_000_000,
+                    modifiedAt: Date(),
+                    isRecommended: true,
+                    detail: "Cache in \(home.path)"
+                )
+                return SpaceSavingAdvisor.evaluate(
+                    volume: volume,
+                    cleanupCandidates: [candidate],
+                    containerSnapshot: nil,
+                    nativeTools: nil,
+                    agentSnapshot: nil,
+                    modelLedger: nil,
+                    applications: [],
+                    systemData: nil,
+                    diskReport: nil
                 )
             },
             scanProvider: { dryRun in

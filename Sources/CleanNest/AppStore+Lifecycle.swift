@@ -188,6 +188,74 @@ extension AppStore {
         selection = .activity
     }
 
+    func setMainWindowVisible(_ visible: Bool) {
+        if visible {
+            mainWindowReleaseTask?.cancel()
+            mainWindowReleaseTask = nil
+            if !isMainWindowVisible {
+                isMainWindowVisible = true
+            }
+            return
+        }
+
+        guard isMainWindowVisible || mainWindowReleaseTask == nil else { return }
+        if CleanNestLaunchContext.menuBarOnly && isMainWindowVisible {
+            isMainWindowVisible = false
+            releaseHiddenMainWindowResources()
+            return
+        }
+
+        mainWindowReleaseTask?.cancel()
+        mainWindowReleaseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            if let mainWin = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }),
+               mainWin.isVisible && !mainWin.isMiniaturized {
+                self.mainWindowReleaseTask = nil
+                return
+            }
+            if self.isMainWindowVisible {
+                self.isMainWindowVisible = false
+            }
+            self.releaseHiddenMainWindowResources()
+            self.mainWindowReleaseTask = nil
+        }
+    }
+
+    private func releaseHiddenMainWindowResources() {
+        deactivatePage(activeLifecyclePage)
+        activeLifecyclePage = nil
+        isSystemStatusProcessTabVisible = false
+        syncLiveProcessSampling()
+
+        if !isWorking && !cleanupScanIsActive && activeDiskScanTask == nil && !spaceAdvisorIsRunning {
+            diskReport = nil
+            diskPartialReport = nil
+            diskEvidenceReport = nil
+            diskPreviousEvidenceReport = nil
+            diskAIChildContexts.removeAll(keepingCapacity: false)
+            if !isMenuBarPopoverVisible {
+                memoryProcesses.removeAll(keepingCapacity: false)
+                memoryAnalysis = nil
+            }
+            metricHistory.removeAll(keepingCapacity: false)
+            runtimeGuardSummary.record(processTopology: agentProcessTopology)
+            agentProcessTopology = .empty
+            runtimeGuardSummary.record(portRadar: localPortRadar)
+            localPortRadar = .empty
+            agentWorkspaceState.releaseHeavyDetails()
+            FileThumbnailCache.shared.invalidate()
+        }
+
+        Task { [weak self] in
+            _ = await self?.relieveAllocatorPressure()
+        }
+    }
+
     func deactivatePage(_ page: SidebarItem?) {
         guard let page else { return }
         guard AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: page.lifecycleSurface) else {
@@ -422,6 +490,8 @@ extension AppStore {
         activeSpaceAdvisorTask = nil
         portRadarReleaseTask?.cancel()
         portRadarReleaseTask = nil
+        mainWindowReleaseTask?.cancel()
+        mainWindowReleaseTask = nil
         widgetSnapshotSyncTask?.cancel()
         widgetSnapshotSyncTask = nil
         runtimeProcessRefreshID = UUID()

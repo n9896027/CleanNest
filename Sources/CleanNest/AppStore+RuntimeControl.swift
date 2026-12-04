@@ -1,5 +1,8 @@
 import AppKit
 import Foundation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 import CleanNestCore
 import CleanNestMutation
 
@@ -769,6 +772,11 @@ extension AppStore {
             self.latestWidgetSnapshot = snapshot
             self.hasLoadedWidgetSnapshot = true
             if let byteCount {
+                #if canImport(WidgetKit)
+                if store.appGroupMirrorURL != nil {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+                #endif
                 self.widgetSnapshotDiagnostic = CNL10n.format(
                     "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
                     snapshot.generatedAt.formatted(date: .omitted, time: .shortened),
@@ -854,8 +862,11 @@ extension AppStore {
             compressedBytes: 0,
             processes: []
         )
+        let fallbackTimestamp = unifiedMemorySandbox?.capturedAt
+            ?? incidentSnapshots.last?.capturedAt
+            ?? Date(timeIntervalSince1970: 0)
         return CleanNestWidgetSnapshot(
-            generatedAt: Date(),
+            generatedAt: fallbackTimestamp,
             sandbox: sandbox,
             activeLocalModelNames: activeLocalModelDisplayNames(),
             apfsAvailableBytes: diskFreeBytes,
@@ -931,6 +942,11 @@ extension AppStore {
         hasLoadedWidgetSnapshot = true
         switch outcome {
         case .success(let byteCount):
+            #if canImport(WidgetKit)
+            if store.appGroupMirrorURL != nil {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            #endif
             widgetSnapshotDiagnostic = CNL10n.format(
                 "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
                 snapshot.generatedAt.formatted(date: .omitted, time: .shortened),

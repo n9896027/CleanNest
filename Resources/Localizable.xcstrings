@@ -5620,6 +5620,38 @@
         }
       }
     },
+    "Apple 信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Messages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 訊息"
+          }
+        }
+      }
+    },
+    "Apple 邮件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Mail"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 郵件"
+          }
+        }
+      }
+    },
     "AppleSMC CPU 温度": {
       "localizations": {
         "en": {
@@ -5792,6 +5824,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已核實精確 Bundle ID、有效簽名與開發者團隊"
+          }
+        }
+      }
+    },
+    "CLA 说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLA Terms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLA 說明"
           }
         }
       }
@@ -7800,6 +7848,38 @@
         }
       }
     },
+    "Safari 沙盒内缓存的网页资源、图片与音视频片段，不含书签和已存密码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed Safari web assets, images, and media segments — excludes bookmarks and saved passwords."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari 沙盒內快取的網頁資源、圖片與音影片片段，不含書籤和已存密碼。"
+          }
+        }
+      }
+    },
+    "Safari 网页与流媒体缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari Web & Media Cache"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari 網頁與串流媒體快取"
+          }
+        }
+      }
+    },
     "Swap 激增": {
       "localizations": {
         "en": {
@@ -8298,6 +8378,54 @@
         }
       }
     },
+    "iCloud 云盘已下载到本机的文件副本与同步状态索引，常被归入 macOS“系统数据”。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locally downloaded iCloud Drive files and sync metadata, often counted inside macOS System Data."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 雲碟已下載到本機的檔案副本與同步狀態索引，常被歸入 macOS「系統資料」。"
+          }
+        }
+      }
+    },
+    "iCloud 云盘本机同步缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive Local Sync Cache"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 雲碟本機同步快取"
+          }
+        }
+      }
+    },
+    "iMessage 与短信对话中收发并保存在本机的照片、视频和文档附件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos, videos, and documents sent or received in iMessage and SMS conversations stored on this Mac."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iMessage 與簡訊對話中收發並保存在本機的照片、影片和文件附件。"
+          }
+        }
+      }
+    },
     "iOS 18.2 (22C150) · 7.9 GB · Ready · 可在 Xcode 移除\niOS 17.5 (21F79) · 7.9 GB · Ready · 可在 Xcode 移除": {
       "localizations": {
         "en": {
@@ -8410,6 +8538,22 @@
         }
       }
     },
+    "macOS Sonoma / Sequoia 下载的 4K 航拍动态桌面壁纸与屏保视频包（常达数 GB 至数十 GB）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K aerial motion desktop wallpapers and screen saver video assets downloaded by macOS Sonoma / Sequoia."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Sonoma / Sequoia 下載的 4K 航拍動態桌面背景圖片與螢幕保護程式影片包（常達數 GB 至數十 GB）。"
+          }
+        }
+      }
+    },
     "macOS 仍有足够内存可供应用使用，无需为了降低“已用”百分比而关闭 App。": {
       "localizations": {
         "en": {
@@ -8442,6 +8586,22 @@
         }
       }
     },
+    "macOS 动态壁纸与屏保视频缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Aerial Wallpaper & Screen Saver Videos"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 動態背景圖片與螢幕保護程式影片快取"
+          }
+        }
+      }
+    },
     "macOS 只提供正常、警告、严重等级，不伪造百分比阈值。": {
       "localizations": {
         "en": {
@@ -8470,6 +8630,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 啓動卷容量"
+          }
+        }
+      }
+    },
+    "macOS 壁纸服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Wallpaper Agent"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 背景圖片服務"
           }
         }
       }
@@ -10908,6 +11084,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "嚴格證據門控範圍"
+          }
+        }
+      }
+    },
+    "严禁直接删除此底层目录（否则可能触发云端同步误删）！请在 Finder 的 iCloud 云盘对大文件夹右键点“移除下载项”安全释放本机空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never delete this underlying folder directly (doing so can propagate deletions to iCloud)! Right-click large folders in Finder → iCloud Drive and choose Remove Download."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "嚴禁直接刪除此底層目錄（否則可能觸發雲端同步誤刪）！請在 Finder 的 iCloud 雲碟對大資料夾按右鍵點「移除下載項目」安全釋放本機空間。"
           }
         }
       }
@@ -13828,6 +14020,22 @@
         }
       }
     },
+    "信息聊天图片与视频附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages Photo & Video Attachments"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訊息聊天圖片與影片附件"
+          }
+        }
+      }
+    },
     "修改于 %@": {
       "localizations": {
         "en": {
@@ -14802,6 +15010,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "先試 7 天 %@ 習慣"
+          }
+        }
+      }
+    },
+    "先退出“邮件”再复核；若使用的是纯本地 POP 邮箱且服务器已删原信，请先确认附件已另存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Mail before reviewing; if you use a local-only POP account where server messages were removed, save needed attachments first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先結束「郵件」再複核；若使用的是純本機 POP 信箱且伺服器已刪原信，請先確認附件已另存。"
           }
         }
       }
@@ -21568,6 +21792,22 @@
         }
       }
     },
+    "可在 Safari“开发 → 清空缓存”或退出 Safari 后清理；已保存密码与书签不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear via Safari Develop → Empty Caches or after quitting Safari; saved passwords and bookmarks remain intact."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在 Safari「開發 → 清空快取資料」或結束 Safari 後清理；已儲存密碼與書籤不受影響。"
+          }
+        }
+      }
+    },
     "可处理 %@ 项 · %@": {
       "localizations": {
         "en": {
@@ -22438,6 +22678,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "合計 en 系列物理網卡，避免把 VPN 隧道重復計數。"
+          }
+        }
+      }
+    },
+    "合计解释 %@（含系统可回收估算）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explained %@ total (incl. APFS purgeable estimate)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合計解釋 %@（含系統可回收估算）"
           }
         }
       }
@@ -24001,6 +24257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 ~/.local/bin 下建立指向目前 App 內建唯讀 CLI 的符號連結；若存在非 CleanNest 同名檔案會自動中止。"
+          }
+        }
+      }
+    },
+    "在“邮件”里预览或打开过的历史邮件附件临时本地副本，原件通常仍保存在邮件服务器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local copies of email attachments opened or previewed in Mail; originals normally remain on your mail server."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「郵件」中預覽或打開過的歷史郵件附件暫存本機副本，原件通常仍保存在郵件伺服器。"
           }
         }
       }
@@ -28975,6 +29247,22 @@
         }
       }
     },
+    "属于个人聊天资料，请勿直接整目录删除；建议在“系统设置 → 通用 → 储存空间 → 信息”中按大附件预览清理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal chat media — never delete the raw directory directly; review large attachments in System Settings → General → Storage → Messages."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屬於個人聊天資料，請勿直接整目錄刪除；建議在「系統設定 → 一般 → 儲存空間 → 訊息」中按大附件預覽清理。"
+          }
+        }
+      }
+    },
     "属于可重新下载的安装缓存，体积较大。": {
       "localizations": {
         "en": {
@@ -30161,6 +30449,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已對比 %d/%d 個 Agent 基線"
+          }
+        }
+      }
+    },
+    "已对账占整盘已用比例": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explained Share of Used Space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已對帳佔整碟已用比例"
           }
         }
       }
@@ -33415,6 +33719,22 @@
         }
       }
     },
+    "开源协议与贡献者约定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Source License & Contributor Terms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開源授權與貢獻者約定"
+          }
+        }
+      }
+    },
     "异常": {
       "localizations": {
         "en": {
@@ -34314,6 +34634,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前安裝包執行於零權限桌面輕卡片 HUD 模式（未內嵌 .appex）。建置腳本已接入雙端 Developer ID Provisioning Profile 自動發現：將 com.zone.cleannest 與 com.zone.cleannest.widgets 描述檔放入 Xcode Provisioning Profiles 目錄後重新打包即可自動啟用。"
+          }
+        }
+      }
+    },
+    "当前尚有 %d 处隐私受保护位置（如应用缓存、邮件下载、信息附件、iCloud 云盘或手机备份）未纳入统计；开启完全磁盘访问权限后可补齐对账。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d privacy-protected locations (such as app caches, Mail downloads, Messages attachments, iCloud Drive, or iOS backups) were skipped; grant Full Disk Access to include them."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前尚有 %d 處隱私受保護位置（如應用快取、郵件下載、訊息附件、iCloud 雲碟或手機備份）未納入統計；開啟完全磁碟取用權限後可補齊對帳。"
           }
         }
       }
@@ -37602,6 +37938,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "打開磁碟瀏覽"
+          }
+        }
+      }
+    },
+    "打开系统储存空间管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Storage Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開系統儲存空間管理"
+          }
+        }
+      }
+    },
+    "打开系统壁纸设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Wallpaper Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開系統背景圖片設定"
           }
         }
       }
@@ -61736,6 +62104,22 @@
         }
       }
     },
+    "系统级缓存目录；可在“系统设置 → 壁纸”切换静态壁纸，系统会在空间紧张时回收未使用的视频资产。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System-managed asset cache; switch to a static wallpaper in System Settings → Wallpaper and macOS will reclaim unused video assets under storage pressure."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統級快取目錄；可在「系統設定 → 背景圖片」切換靜態背景圖片，系統會在空間吃緊時回收未使用的影片資產。"
+          }
+        }
+      }
+    },
     "系统级自启项": {
       "localizations": {
         "en": {
@@ -69525,6 +69909,22 @@
         }
       }
     },
+    "邮件附件本地副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mail Attachment Downloads"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "郵件附件本機副本"
+          }
+        }
+      }
+    },
     "部分功能待设置": {
       "localizations": {
         "en": {
@@ -69881,6 +70281,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "採樣時間"
+          }
+        }
+      }
+    },
+    "采用 GNU GPL v3.0 开源发布；外部代码贡献适用贡献者许可协议（CLA）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Published under GNU GPL v3.0; external code contributions are governed by the Contributor License Agreement (CLA)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "採用 GNU GPL v3.0 開源發佈；外部程式碼貢獻適用貢獻者授權協議（CLA）。"
           }
         }
       }

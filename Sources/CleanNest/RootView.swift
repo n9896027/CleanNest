@@ -29,19 +29,23 @@ struct RootView: View {
                     OperationBanner()
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(CNTheme.stage)
+                        .shadow(
+                            color: colorScheme == .dark
+                                ? Color.black.opacity(0.42)
+                                : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.075),
+                            radius: 14,
+                            y: 4
+                        )
+                }
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(
                             colorScheme == .dark ? Color.white.opacity(0.068) : Color.white.opacity(0.94),
                             lineWidth: colorScheme == .dark ? 0.75 : 1.0
                         )
-                )
-                .shadow(
-                    color: colorScheme == .dark
-                        ? Color.black.opacity(0.42)
-                        : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.075),
-                    radius: 14,
-                    y: 4
                 )
                 .padding(.top, 10)
                 .padding(.bottom, 10)

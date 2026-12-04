@@ -25,16 +25,18 @@ public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
     public let impact: String
     public let disposition: SystemDataDisposition
     public let requiresProtectedAccess: Bool
+    public let isSystemRootRelative: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, relativePath, alternateRelativePaths, name, owner, purpose, impact, disposition, requiresProtectedAccess
+        case id, relativePath, alternateRelativePaths, name, owner, purpose, impact, disposition, requiresProtectedAccess, isSystemRootRelative
     }
 
     public init(
         id: String, relativePath: String, alternateRelativePaths: [String] = [],
         name: String, owner: String,
         purpose: String, impact: String, disposition: SystemDataDisposition,
-        requiresProtectedAccess: Bool = false
+        requiresProtectedAccess: Bool = false,
+        isSystemRootRelative: Bool = false
     ) {
         self.id = id
         self.relativePath = relativePath
@@ -45,6 +47,7 @@ public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
         self.impact = impact
         self.disposition = disposition
         self.requiresProtectedAccess = requiresProtectedAccess
+        self.isSystemRootRelative = isSystemRootRelative
     }
 
     public init(from decoder: Decoder) throws {
@@ -58,12 +61,18 @@ public struct SystemDataLocation: Codable, Equatable, Identifiable, Sendable {
             purpose: try container.decode(String.self, forKey: .purpose),
             impact: try container.decode(String.self, forKey: .impact),
             disposition: try container.decode(SystemDataDisposition.self, forKey: .disposition),
-            requiresProtectedAccess: try container.decode(Bool.self, forKey: .requiresProtectedAccess)
+            requiresProtectedAccess: try container.decode(Bool.self, forKey: .requiresProtectedAccess),
+            isSystemRootRelative: try container.decodeIfPresent(Bool.self, forKey: .isSystemRootRelative) ?? false
         )
     }
 
-    public func url(in home: URL) -> URL {
-        home.appendingPathComponent(relativePath).standardizedFileURL
+    public func url(in home: URL, systemRoot: URL = URL(fileURLWithPath: "/")) -> URL {
+        let base = isSystemRootRelative ? systemRoot : home
+        return base.appendingPathComponent(relativePath).standardizedFileURL
+    }
+
+    public var displayPath: String {
+        isSystemRootRelative ? ("/" + relativePath) : ("~/" + relativePath)
     }
 
     public var allRelativePaths: [String] {
@@ -176,22 +185,52 @@ public enum SystemDataCatalog {
               name: "Claude 隔离运行环境", owner: "Claude",
               purpose: "用于隔离执行任务的虚拟机资源，不是聊天文字。",
               impact: "任务运行时必须保留。优先在 Agent 工作区查看活跃保护和恢复方式，移除后可能需要重新准备环境。",
-              disposition: .ownerManaged, requiresProtectedAccess: true)
+              disposition: .ownerManaged, requiresProtectedAccess: true),
+        .init(id: "mail-downloads", relativePath: "Library/Containers/com.apple.mail/Data/Library/Mail Downloads",
+              name: "邮件附件本地副本", owner: "Apple 邮件",
+              purpose: "在“邮件”里预览或打开过的历史邮件附件临时本地副本，原件通常仍保存在邮件服务器。",
+              impact: "先退出“邮件”再复核；若使用的是纯本地 POP 邮箱且服务器已删原信，请先确认附件已另存。",
+              disposition: .rebuildable, requiresProtectedAccess: true),
+        .init(id: "messages-attachments", relativePath: "Library/Messages/Attachments",
+              name: "信息聊天图片与视频附件", owner: "Apple 信息",
+              purpose: "iMessage 与短信对话中收发并保存在本机的照片、视频和文档附件。",
+              impact: "属于个人聊天资料，请勿直接整目录删除；建议在“系统设置 → 通用 → 储存空间 → 信息”中按大附件预览清理。",
+              disposition: .review, requiresProtectedAccess: true),
+        .init(id: "icloud-clouddocs", relativePath: "Library/Application Support/CloudDocs",
+              name: "iCloud 云盘本机同步缓存", owner: "iCloud Drive",
+              purpose: "iCloud 云盘已下载到本机的文件副本与同步状态索引，常被归入 macOS“系统数据”。",
+              impact: "严禁直接删除此底层目录（否则可能触发云端同步误删）！请在 Finder 的 iCloud 云盘对大文件夹右键点“移除下载项”安全释放本机空间。",
+              disposition: .ownerManaged, requiresProtectedAccess: true),
+        .init(id: "safari-container-caches", relativePath: "Library/Containers/com.apple.Safari/Data/Library/Caches",
+              name: "Safari 网页与流媒体缓存", owner: "Safari",
+              purpose: "Safari 沙盒内缓存的网页资源、图片与音视频片段，不含书签和已存密码。",
+              impact: "可在 Safari“开发 → 清空缓存”或退出 Safari 后清理；已保存密码与书签不受影响。",
+              disposition: .rebuildable, requiresProtectedAccess: true),
+        .init(id: "aerial-wallpapers", relativePath: "Library/Application Support/com.apple.idleassetsd/Customer",
+              name: "macOS 动态壁纸与屏保视频缓存", owner: "macOS 壁纸服务",
+              purpose: "macOS Sonoma / Sequoia 下载的 4K 航拍动态桌面壁纸与屏保视频包（常达数 GB 至数十 GB）。",
+              impact: "系统级缓存目录；可在“系统设置 → 壁纸”切换静态壁纸，系统会在空间紧张时回收未使用的视频资产。",
+              disposition: .ownerManaged, requiresProtectedAccess: false, isSystemRootRelative: true)
     ]
 
     public static func isValid(_ locations: [SystemDataLocation]) -> Bool {
         guard locations.count <= 64, Set(locations.map(\.id)).count == locations.count else { return false }
-        let paths = locations.flatMap(\.allRelativePaths).map { $0.lowercased() }
-        guard paths.count <= 128, paths.allSatisfy({ path in
-            !path.isEmpty && !path.hasPrefix("/")
+        let scopedPaths: [(systemScoped: Bool, path: String)] = locations.flatMap { loc in
+            loc.allRelativePaths.map { (loc.isSystemRootRelative, $0.lowercased()) }
+        }
+        guard scopedPaths.count <= 128, scopedPaths.allSatisfy({ entry in
+            let path = entry.path
+            return !path.isEmpty && !path.hasPrefix("/")
                 && !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
                 && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
                     !$0.isEmpty && $0 != "." && $0 != ".."
                 }
         }) else { return false }
-        for (index, path) in paths.enumerated() {
-            for other in paths.dropFirst(index + 1) {
-                if path == other || path.hasPrefix(other + "/") || other.hasPrefix(path + "/") { return false }
+        for (index, lhs) in scopedPaths.enumerated() {
+            for rhs in scopedPaths.dropFirst(index + 1) where lhs.systemScoped == rhs.systemScoped {
+                if lhs.path == rhs.path || lhs.path.hasPrefix(rhs.path + "/") || rhs.path.hasPrefix(lhs.path + "/") {
+                    return false
+                }
             }
         }
         return true
@@ -243,6 +282,50 @@ public struct SystemDataItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct SystemDataReconciliationSummary: Codable, Equatable, Sendable {
+    public let measuredCatalogBytes: Int64
+    public let additionalNonOverlappingBytes: Int64
+    public let apfsPurgeableBytes: Int64
+    public let volumeUsedBytes: Int64?
+    public let volumeAvailableBytes: Int64?
+    public let measuredLocationCount: Int
+    public let protectedGapCount: Int
+    public let incompleteLocationCount: Int
+    public let localSnapshotCount: Int?
+
+    public var totalExplainedHiddenBytes: Int64 {
+        max(0, measuredCatalogBytes) + max(0, additionalNonOverlappingBytes) + max(0, apfsPurgeableBytes)
+    }
+
+    /// Fraction `[0, 1]` of total APFS used bytes accounted for by disjoint hidden-data probes + APFS purgeable delta.
+    public var explainedShareOfVolumeUsed: Double? {
+        guard let volumeUsedBytes, volumeUsedBytes > 0 else { return nil }
+        return min(1.0, max(0.0, Double(totalExplainedHiddenBytes) / Double(volumeUsedBytes)))
+    }
+
+    public init(
+        measuredCatalogBytes: Int64,
+        additionalNonOverlappingBytes: Int64 = 0,
+        apfsPurgeableBytes: Int64 = 0,
+        volumeUsedBytes: Int64?,
+        volumeAvailableBytes: Int64?,
+        measuredLocationCount: Int,
+        protectedGapCount: Int,
+        incompleteLocationCount: Int,
+        localSnapshotCount: Int? = nil
+    ) {
+        self.measuredCatalogBytes = max(0, measuredCatalogBytes)
+        self.additionalNonOverlappingBytes = max(0, additionalNonOverlappingBytes)
+        self.apfsPurgeableBytes = max(0, apfsPurgeableBytes)
+        self.volumeUsedBytes = volumeUsedBytes.map { max(0, $0) }
+        self.volumeAvailableBytes = volumeAvailableBytes.map { max(0, $0) }
+        self.measuredLocationCount = max(0, measuredLocationCount)
+        self.protectedGapCount = max(0, protectedGapCount)
+        self.incompleteLocationCount = max(0, incompleteLocationCount)
+        self.localSnapshotCount = localSnapshotCount.map { max(0, $0) }
+    }
+}
+
 public struct SystemDataReport: Codable, Equatable, Sendable {
     public let capturedAt: Date
     public let items: [SystemDataItem]
@@ -251,10 +334,30 @@ public struct SystemDataReport: Codable, Equatable, Sendable {
     public var incompleteCount: Int {
         items.filter { $0.status != .measured && $0.status != .notFound }.count
     }
+    public var protectedGapCount: Int {
+        items.filter { $0.status == .protectedLocation }.count
+    }
     public init(capturedAt: Date = Date(), items: [SystemDataItem], volume: DiskVolumeSnapshot?) {
         self.capturedAt = capturedAt
         self.items = items
         self.volume = volume
+    }
+
+    public func reconciliationSummary(
+        additionalNonOverlappingBytes: Int64 = 0,
+        localSnapshotCount: Int? = nil
+    ) -> SystemDataReconciliationSummary {
+        SystemDataReconciliationSummary(
+            measuredCatalogBytes: measuredBytes,
+            additionalNonOverlappingBytes: additionalNonOverlappingBytes,
+            apfsPurgeableBytes: volume?.reclaimableCapacityBytes ?? 0,
+            volumeUsedBytes: volume?.usedBytes,
+            volumeAvailableBytes: volume?.availableBytes,
+            measuredLocationCount: items.filter { $0.allocatedBytes != nil }.count,
+            protectedGapCount: protectedGapCount,
+            incompleteLocationCount: incompleteCount,
+            localSnapshotCount: localSnapshotCount
+        )
     }
 
     public func visibleItems(query: String, filter: SystemDataFilter, previous: SystemDataReport?) -> [SystemDataItem] {
@@ -316,9 +419,10 @@ public enum SystemDataReportPersistence {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let redactedItems = report.items.map { item in
-            SystemDataItem(
+            let prefix = item.location.isSystemRootRelative ? "/SystemVolume/" : "/RedactedHome/"
+            return SystemDataItem(
                 location: item.location,
-                url: URL(fileURLWithPath: "/RedactedHome/" + item.location.relativePath),
+                url: URL(fileURLWithPath: prefix + item.location.relativePath),
                 status: item.status,
                 allocatedBytes: item.allocatedBytes,
                 traversal: item.traversal,
@@ -350,9 +454,10 @@ public enum SystemDataReportPersistence {
 
     public static func load(
         from url: URL,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        systemRoot: URL = URL(fileURLWithPath: "/")
     ) throws -> SystemDataReport? {
-        guard homeDirectory.isFileURL else {
+        guard homeDirectory.isFileURL, systemRoot.isFileURL else {
             throw CocoaError(.fileReadInvalidFileName)
         }
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -367,10 +472,11 @@ public enum SystemDataReportPersistence {
             throw CocoaError(.fileReadCorruptFile)
         }
         let safeHome = homeDirectory.standardizedFileURL
+        let safeSystem = systemRoot.standardizedFileURL
         let hydratedItems = decoded.items.map { item in
             SystemDataItem(
                 location: item.location,
-                url: item.location.url(in: safeHome),
+                url: item.location.url(in: safeHome, systemRoot: safeSystem),
                 status: item.status,
                 allocatedBytes: item.allocatedBytes,
                 traversal: item.traversal,
@@ -393,27 +499,30 @@ public struct SystemDataScanner: Sendable {
 
     public func scan(
         homeDirectory: URL, protectedAccessConfirmed: Bool,
+        systemRoot: URL = URL(fileURLWithPath: "/"),
         locations: [SystemDataLocation] = SystemDataCatalog.locations,
         progress: (@Sendable (Int, Int, String) -> Void)? = nil
     ) async throws -> SystemDataReport {
         try Task.checkCancellation()
-        guard homeDirectory.isFileURL, SystemDataCatalog.isValid(locations) else {
+        guard homeDirectory.isFileURL, systemRoot.isFileURL, SystemDataCatalog.isValid(locations) else {
             throw CocoaError(.fileReadInvalidFileName)
         }
         let limit = maximumEntriesPerLocation
         let worker = Task.detached(priority: .utility) {
             let home = homeDirectory.standardizedFileURL
+            let sysRoot = systemRoot.standardizedFileURL
             var items: [SystemDataItem] = []
             for (index, location) in locations.enumerated() {
                 try Task.checkCancellation()
                 progress?(index, locations.count, location.name)
-                let url = location.url(in: home)
+                let baseRoot = location.isSystemRootRelative ? sysRoot : home
+                let url = location.url(in: home, systemRoot: sysRoot)
                 // Gate before even stat'ing protected paths. Unknown access is
                 // not permission to trigger a chain of per-container prompts.
                 if location.requiresProtectedAccess && !protectedAccessConfirmed {
                     items.append(SystemDataItem(location: location, url: url, status: .protectedLocation))
                 } else {
-                    items.append(try Self.measureLocation(location, home: home, limit: limit))
+                    items.append(try Self.measureLocation(location, baseRoot: baseRoot, limit: limit))
                 }
                 progress?(index + 1, locations.count, location.name)
             }
@@ -425,10 +534,10 @@ public struct SystemDataScanner: Sendable {
 
     private static func measureLocation(
         _ location: SystemDataLocation,
-        home: URL,
+        baseRoot: URL,
         limit: Int
     ) throws -> SystemDataItem {
-        let primaryURL = location.url(in: home)
+        let primaryURL = baseRoot.appendingPathComponent(location.relativePath).standardizedFileURL
         var measuredURL: URL?
         var totalAllocated: Int64 = 0
         var latestModified: Date?
@@ -444,8 +553,8 @@ public struct SystemDataScanner: Sendable {
 
         for relativePath in location.allRelativePaths {
             try Task.checkCancellation()
-            let candidateURL = home.appendingPathComponent(relativePath).standardizedFileURL
-            if let status = preflight(relativePath: relativePath, home: home) {
+            let candidateURL = baseRoot.appendingPathComponent(relativePath).standardizedFileURL
+            if let status = preflight(relativePath: relativePath, home: baseRoot) {
                 if status != .notFound && nonMissingFailure == nil {
                     nonMissingFailure = status
                 }
