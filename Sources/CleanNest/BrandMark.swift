@@ -1,109 +1,118 @@
 import SwiftUI
 
-/// CleanNest's canonical precision optical brand mark (Anodized Obsidian-Cobalt squircle
-/// with segmented orbital telemetry arcs and a Glacial Cyan optical core).
-/// Shared across the sidebar, About surface, MenuBar popover, and `CleanNestIconGenerator` (`AppIcon.icns`).
+/// CleanNest v0.14.5 Dual-Material Optical Brand Mark:
+/// - Dark Mode / AppIcon: Anodized Obsidian cabochon with Thin-Film Interference ring & Pearl core
+/// - Light Mode UI: Sculpted Glazed Porcelain cabochon with Akoya Mother-of-Pearl ring
 struct CNNestMark: View {
     var size: CGFloat = 40
     var castsShadow = true
+    var forceObsidianBase = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var useObsidian: Bool {
+        forceObsidianBase || colorScheme == .dark
+    }
 
     var body: some View {
-        let corner = size * 0.265
+        let corner = size * 0.275
         ZStack {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            CNNestBrandPalette.obsidian,
-                            CNNestBrandPalette.deepCobalt,
-                            CNNestBrandPalette.electricCobalt
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            if useObsidian {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color(red: 0.118, green: 0.149, blue: 0.220),
+                                Color(red: 0.039, green: 0.047, blue: 0.075)
+                            ],
+                            center: UnitPoint(x: 0.30, y: 0.25),
+                            startRadius: 0,
+                            endRadius: size * 0.85
+                        )
                     )
-                )
-
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            CNNestBrandPalette.glacialCyan.opacity(0.36),
-                            Color.clear
-                        ],
-                        center: .topTrailing,
-                        startRadius: 0,
-                        endRadius: size * 0.78
+            } else {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color.white,
+                                Color(red: 0.992, green: 0.969, blue: 0.976),
+                                Color(red: 0.918, green: 0.945, blue: 0.976)
+                            ],
+                            center: UnitPoint(x: 0.30, y: 0.22),
+                            startRadius: 0,
+                            endRadius: size * 0.90
+                        )
+                        .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.5))
+                        .shadow(.inner(color: Color(red: 0.69, green: 0.73, blue: 0.80).opacity(0.42), radius: 2.0, x: 0, y: -1.5))
                     )
-                )
+            }
 
-            // Outer precision segmented optical ring
+            // Thin-Film / Mother-of-Pearl Orbital Ring
             Circle()
-                .trim(from: 0.08, to: 0.84)
                 .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.95),
-                            CNNestBrandPalette.iceCyan.opacity(0.75)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                    AngularGradient(
+                        stops: useObsidian
+                            ? [
+                                .init(color: Color(red: 1.00, green: 0.48, blue: 0.35), location: 0.00),
+                                .init(color: Color(red: 0.98, green: 0.75, blue: 0.18), location: 0.22),
+                                .init(color: Color(red: 0.66, green: 0.35, blue: 0.97), location: 0.55),
+                                .init(color: Color(red: 0.22, green: 0.74, blue: 0.97), location: 0.82),
+                                .init(color: Color(red: 1.00, green: 0.48, blue: 0.35), location: 1.00)
+                            ]
+                            : [
+                                .init(color: Color(red: 0.949, green: 0.608, blue: 0.557), location: 0.00),
+                                .init(color: Color(red: 0.890, green: 0.722, blue: 0.471), location: 0.24),
+                                .init(color: Color(red: 0.718, green: 0.612, blue: 0.929), location: 0.56),
+                                .init(color: Color(red: 0.486, green: 0.776, blue: 0.875), location: 0.84),
+                                .init(color: Color(red: 0.949, green: 0.608, blue: 0.557), location: 1.00)
+                            ],
+                        center: .center,
+                        angle: .degrees(135)
                     ),
-                    style: StrokeStyle(
-                        lineWidth: max(1.1, size * 0.072),
-                        lineCap: .round
-                    )
+                    lineWidth: max(1.6, size * 0.072)
                 )
-                .frame(width: size * 0.58, height: size * 0.58)
-                .rotationEffect(.degrees(-42))
-
-            // Secondary inner telemetry arc
-            Circle()
-                .trim(from: 0.14, to: 0.62)
-                .stroke(
-                    CNNestBrandPalette.glacialCyan.opacity(0.62),
-                    style: StrokeStyle(
-                        lineWidth: max(0.85, size * 0.042),
-                        lineCap: .round
-                    )
+                .frame(width: size * 0.52, height: size * 0.52)
+                .shadow(
+                    color: useObsidian
+                        ? Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.45)
+                        : Color(red: 0.72, green: 0.61, blue: 0.93).opacity(0.28),
+                    radius: size * 0.09
                 )
-                .frame(width: size * 0.38, height: size * 0.38)
-                .rotationEffect(.degrees(135))
 
-            // Luminous Glacial Cyan optical core
+            // Center Akoya Pearl Core
             Circle()
                 .fill(
                     RadialGradient(
                         colors: [
                             Color.white,
-                            CNNestBrandPalette.glacialCyan
+                            useObsidian
+                                ? Color(red: 0.88, green: 0.93, blue: 0.99)
+                                : Color(red: 0.98, green: 0.90, blue: 0.94)
                         ],
-                        center: .topLeading,
+                        center: UnitPoint(x: 0.32, y: 0.28),
                         startRadius: 0,
-                        endRadius: size * 0.16
+                        endRadius: size * 0.14
                     )
                 )
-                .frame(width: size * 0.175, height: size * 0.175)
-                .shadow(color: CNNestBrandPalette.glacialCyan.opacity(0.7), radius: size * 0.08)
+                .frame(width: size * 0.16, height: size * 0.16)
         }
         .frame(width: size, height: size)
         .overlay {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.42),
-                            CNNestBrandPalette.glacialCyan.opacity(0.22),
-                            Color.white.opacity(0.08)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: max(0.7, size * 0.018)
+                    useObsidian
+                        ? Color.white.opacity(0.16)
+                        : Color.white.opacity(0.95),
+                    lineWidth: max(0.75, size * 0.022)
                 )
         }
         .shadow(
-            color: castsShadow ? CNNestBrandPalette.electricCobalt.opacity(0.26) : .clear,
-            radius: castsShadow ? size * 0.20 : 0,
+            color: castsShadow
+                ? (useObsidian
+                    ? Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.24)
+                    : Color(red: 0.32, green: 0.28, blue: 0.25).opacity(0.14))
+                : .clear,
+            radius: castsShadow ? size * 0.22 : 0,
             y: castsShadow ? size * 0.08 : 0
         )
         .accessibilityHidden(true)
@@ -115,15 +124,7 @@ struct CNNestAppIconArtwork: View {
     let size: CGFloat
 
     var body: some View {
-        CNNestMark(size: size * 0.89, castsShadow: false)
+        CNNestMark(size: size * 0.89, castsShadow: false, forceObsidianBase: true)
             .frame(width: size, height: size)
     }
-}
-
-private enum CNNestBrandPalette {
-    static let obsidian = Color(red: 0.047, green: 0.075, blue: 0.145)       // #0C1325
-    static let deepCobalt = Color(red: 0.098, green: 0.200, blue: 0.490)     // #19337D
-    static let electricCobalt = Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB
-    static let glacialCyan = Color(red: 0.220, green: 0.741, blue: 0.973)    // #38BDF8
-    static let iceCyan = Color(red: 0.729, green: 0.902, blue: 0.992)        // #BAE6FD
 }

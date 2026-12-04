@@ -186,7 +186,7 @@ public struct CleanNestWidgetSnapshot: Codable, Equatable, Sendable {
         self.listeningPortCount = max(0, listeningPortCount)
         if let rawSummary = latestIncidentSummary {
             let cleaned = RuntimeTelemetryRedactor.sanitizeSummaryText(
-                rawSummary,
+                IncidentSummaryNormalizer.humanized(rawSummary),
                 maxLength: Self.maximumIncidentSummaryLength
             )
             self.latestIncidentSummary = cleaned.isEmpty ? nil : cleaned
@@ -245,7 +245,8 @@ public struct CleanNestWidgetSnapshot: Codable, Equatable, Sendable {
         )
     }
 
-    /// Encodes the snapshot to compact deterministic JSON and enforces the `< 4 KB` budget.
+    /// Encodes the snapshot to compact deterministic JSON and enforces the `< 4 KB` budget,
+    /// progressively trimming multi-byte strings if needed before throwing.
     public func encodedJSONData() throws -> Data {
         guard schemaVersion == Self.currentSchemaVersion else {
             throw WidgetSnapshotStoreError.unsupportedSchemaVersion(schemaVersion)
@@ -254,13 +255,38 @@ public struct CleanNestWidgetSnapshot: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(self)
-        guard data.count < Self.maximumSerializedBytes else {
-            throw WidgetSnapshotStoreError.payloadTooLarge(
-                actualBytes: data.count,
-                maximumBytes: Self.maximumSerializedBytes
-            )
+        if data.count < Self.maximumSerializedBytes {
+            return data
         }
-        return data
+
+        // Progressive multi-byte UTF-8 / JSON-escape fallback so saving never fails due to CJK/Emoji strings
+        for (maxModels, maxModelChars, maxSummaryChars) in [(4, 40, 72), (2, 28, 48), (0, 0, 24)] {
+            let compactModels = Array(activeLocalModelNames.prefix(maxModels)).map { String($0.prefix(maxModelChars)) }
+            let compactSummary = latestIncidentSummary.map { String($0.prefix(maxSummaryChars)) }
+            let trimmed = CleanNestWidgetSnapshot(
+                schemaVersion: schemaVersion,
+                generatedAt: generatedAt,
+                memorySandbox: memorySandbox,
+                activeLocalModelNames: compactModels,
+                safeModelHeadroomBytes: safeModelHeadroomBytes,
+                apfsAvailableBytes: apfsAvailableBytes,
+                reclaimableCandidateBytes: reclaimableCandidateBytes,
+                orphanMCPCount: orphanMCPCount,
+                listeningPortCount: listeningPortCount,
+                latestIncidentSummary: compactSummary,
+                latestIncidentAt: latestIncidentAt,
+                pressureLevel: pressureLevel
+            )
+            let fallbackData = try encoder.encode(trimmed)
+            if fallbackData.count < Self.maximumSerializedBytes {
+                return fallbackData
+            }
+        }
+
+        throw WidgetSnapshotStoreError.payloadTooLarge(
+            actualBytes: data.count,
+            maximumBytes: Self.maximumSerializedBytes
+        )
     }
 
     /// Returns a copy updated with fresher listening-port or orphan-MCP counts

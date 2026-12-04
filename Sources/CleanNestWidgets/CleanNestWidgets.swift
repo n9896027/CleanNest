@@ -25,7 +25,7 @@ struct CleanNestWidgetTimelineEntry: TimelineEntry {
             activeLocalModelNames: ["Qwen3-14B-4bit"],
             safeModelHeadroomBytes: 9 * gib,
             apfsAvailableBytes: 248_000_000_000,
-            reclaimableCandidateBytes: 6_400_000_000,
+            reclaimableCandidateBytes: 16_400_000_000,
             orphanMCPCount: 0,
             listeningPortCount: 3,
             latestIncidentSummary: nil,
@@ -116,13 +116,58 @@ struct CleanNestWidgetTimelineProvider: TimelineProvider {
 }
 
 private enum WidgetPalette {
-    static let cyan = Color(red: 0.024, green: 0.714, blue: 0.831)    // #06B6D4 Optical Cyan
-    static let mint = Color(red: 0.220, green: 0.741, blue: 0.973)    // #38BDF8 Glacial Cyan
-    static let violet = Color(red: 0.310, green: 0.275, blue: 0.898)  // #4F46E5 Ultramarine
-    static let accent = Color(red: 0.145, green: 0.388, blue: 0.922)  // #2563EB Electric Cobalt
-    static let warning = Color(red: 0.851, green: 0.467, blue: 0.024) // #D97706 Signal Amber
-    static let success = Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB Electric Cobalt
-    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)  // #DC2626 Precision Red
+    static let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)     // Glacial Cyan
+    static let mint = Color(red: 0.255, green: 0.655, blue: 0.780)     // Celadon Ice
+    static let violet = Color(red: 0.725, green: 0.545, blue: 0.969)   // Opal Lavender
+    static let coral = Color(red: 0.969, green: 0.533, blue: 0.443)    // Thin-Film Coral
+    static let accent = Color(red: 0.212, green: 0.549, blue: 0.796)   // Celadon Cobalt
+    static let warning = Color(red: 0.945, green: 0.635, blue: 0.118)  // Kiln Amber
+
+    @ViewBuilder
+    static func containerBackdrop(isDark: Bool) -> some View {
+        if isDark {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.055, green: 0.067, blue: 0.102),
+                        Color(red: 0.031, green: 0.039, blue: 0.063)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [cyan.opacity(0.12), .clear],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 160
+                )
+            }
+        } else {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color.white,
+                        Color(red: 0.984, green: 0.976, blue: 0.965),
+                        Color(red: 0.949, green: 0.937, blue: 0.914)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                RadialGradient(
+                    colors: [Color(red: 0.988, green: 0.847, blue: 0.886).opacity(0.32), .clear],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 150
+                )
+                RadialGradient(
+                    colors: [Color(red: 0.784, green: 0.933, blue: 0.976).opacity(0.34), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 4,
+                    endRadius: 150
+                )
+            }
+        }
+    }
 }
 
 private struct WidgetSandboxBar: View {
@@ -140,7 +185,7 @@ private struct WidgetSandboxBar: View {
             let segments = computeSegments(totalWidth: width)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.secondary.opacity(0.18))
+                    .fill(Color.secondary.opacity(0.16))
                 HStack(spacing: 1.5) {
                     ForEach(segments) { segment in
                         RoundedRectangle(cornerRadius: 2.5, style: .continuous)
@@ -151,7 +196,7 @@ private struct WidgetSandboxBar: View {
                 .clipShape(Capsule())
             }
         }
-        .frame(height: 8)
+        .frame(height: 7.5)
     }
 
     private func computeSegments(totalWidth: CGFloat) -> [Segment] {
@@ -162,11 +207,11 @@ private struct WidgetSandboxBar: View {
             return []
         }
         let buckets: [(MemorySandboxBucketKind, Int64, Color)] = [
-            (.kernelWiredAndCompressed, summary.kernelWiredAndCompressedBytes, WidgetPalette.violet),
-            (.localModelRuntime, summary.localModelRuntimeBytes, WidgetPalette.cyan),
-            (.agentAndMCPStack, summary.agentAndMCPBytes, WidgetPalette.accent),
+            (.kernelWiredAndCompressed, summary.kernelWiredAndCompressedBytes, WidgetPalette.cyan),
+            (.localModelRuntime, summary.localModelRuntimeBytes, WidgetPalette.violet),
+            (.agentAndMCPStack, summary.agentAndMCPBytes, WidgetPalette.mint),
             (.containersAndVMs, summary.containersAndVMsBytes, WidgetPalette.warning),
-            (.generalApps, summary.generalAppsBytes, WidgetPalette.mint)
+            (.generalApps, summary.generalAppsBytes, WidgetPalette.accent)
         ]
         var result: [Segment] = []
         var consumed: CGFloat = 0
@@ -186,6 +231,7 @@ private struct WidgetSandboxBar: View {
 
 private struct MemoryModelsWidgetView: View {
     let entry: CleanNestWidgetTimelineEntry
+    @Environment(\.colorScheme) private var colorScheme
 
     private var mem: WidgetMemorySandboxSummary {
         entry.snapshot.memorySandbox
@@ -197,23 +243,23 @@ private struct MemoryModelsWidgetView: View {
                 Image(systemName: "memorychip")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(WidgetPalette.cyan)
-                Text("AI Memory & Models")
+                Text("AI 内存与模型")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
                 if let tier = mem.highestComfortableTier {
                     Text(tier.displayName)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(WidgetPalette.success)
+                        .foregroundStyle(WidgetPalette.cyan)
                 }
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 23, weight: .semibold))
-                    .tracking(-0.4)
+                    .font(.system(size: 24, weight: .light))
+                    .tracking(-0.6)
                     .monospacedDigit()
-                Text("Headroom \(CleanNestFormatting.memoryBytes(entry.snapshot.safeModelHeadroomBytes))")
+                Text("余量 \(CleanNestFormatting.memoryBytes(entry.snapshot.safeModelHeadroomBytes))")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -224,7 +270,7 @@ private struct MemoryModelsWidgetView: View {
             Spacer(minLength: 0)
 
             if entry.snapshot.activeLocalModelNames.isEmpty {
-                Text("No active local models")
+                Text("当前未检出驻留本地模型")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -236,12 +282,15 @@ private struct MemoryModelsWidgetView: View {
             }
         }
         .padding(2)
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(for: .widget) {
+            WidgetPalette.containerBackdrop(isDark: colorScheme == .dark)
+        }
     }
 }
 
 private struct SpaceWorkspaceWidgetView: View {
     let entry: CleanNestWidgetTimelineEntry
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -249,7 +298,7 @@ private struct SpaceWorkspaceWidgetView: View {
                 Image(systemName: "internaldrive")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(WidgetPalette.mint)
-                Text("Space & Workspace")
+                Text("可用空间与减负")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
@@ -260,11 +309,11 @@ private struct SpaceWorkspaceWidgetView: View {
                     ? CleanNestFormatting.bytes(entry.snapshot.apfsAvailableBytes)
                     : "—"
             )
-            .font(.system(size: 23, weight: .semibold))
-            .tracking(-0.4)
+            .font(.system(size: 24, weight: .light))
+            .tracking(-0.6)
             .monospacedDigit()
 
-            Text("APFS available · Candidates \(CleanNestFormatting.bytes(entry.snapshot.reclaimableCandidateBytes))")
+            Text("APFS 可用 · 可减负候选 \(CleanNestFormatting.bytes(entry.snapshot.reclaimableCandidateBytes))")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -276,12 +325,15 @@ private struct SpaceWorkspaceWidgetView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(2)
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(for: .widget) {
+            WidgetPalette.containerBackdrop(isDark: colorScheme == .dark)
+        }
     }
 }
 
 private struct RuntimeGuardWidgetView: View {
     let entry: CleanNestWidgetTimelineEntry
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -289,7 +341,7 @@ private struct RuntimeGuardWidgetView: View {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(WidgetPalette.violet)
-                Text("Runtime Guard")
+                Text("运行守卫")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
@@ -297,25 +349,25 @@ private struct RuntimeGuardWidgetView: View {
 
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Orphan MCP")
+                    Text("孤儿 MCP")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.snapshot.orphanMCPCount)")
-                        .font(.system(size: 21, weight: .semibold))
-                        .tracking(-0.35)
+                        .font(.system(size: 22, weight: .light))
+                        .tracking(-0.4)
                         .monospacedDigit()
-                        .foregroundStyle(entry.snapshot.orphanMCPCount > 0 ? WidgetPalette.warning : WidgetPalette.success)
+                        .foregroundStyle(entry.snapshot.orphanMCPCount > 0 ? WidgetPalette.warning : WidgetPalette.cyan)
                 }
 
                 Divider().frame(height: 26)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Ports")
+                    Text("监听端口")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.snapshot.listeningPortCount)")
-                        .font(.system(size: 21, weight: .semibold))
-                        .tracking(-0.35)
+                        .font(.system(size: 22, weight: .light))
+                        .tracking(-0.4)
                         .monospacedDigit()
                 }
                 Spacer()
@@ -324,19 +376,21 @@ private struct RuntimeGuardWidgetView: View {
             Spacer(minLength: 0)
 
             if let summary = entry.snapshot.latestIncidentSummary {
-                Text(summary)
+                Text(IncidentSummaryNormalizer.humanized(summary))
                     .font(.caption2)
                     .foregroundStyle(WidgetPalette.warning)
                     .lineLimit(1)
             } else {
-                Text("Flight Recorder: nominal")
+                Text("运行平稳 · 无异常抓拍")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
         .padding(2)
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(for: .widget) {
+            WidgetPalette.containerBackdrop(isDark: colorScheme == .dark)
+        }
     }
 }
 
@@ -347,8 +401,8 @@ struct CleanNestMemoryModelsWidget: Widget {
         StaticConfiguration(kind: kind, provider: CleanNestWidgetTimelineProvider()) { entry in
             MemoryModelsWidgetView(entry: entry)
         }
-        .configurationDisplayName("CleanNest AI Memory")
-        .description("Unified memory 5-bucket sandbox, local model headroom, and loaded models.")
+        .configurationDisplayName("CleanNest AI 内存与模型")
+        .description("统一内存五维占比、安全装载余量与当前驻留本地模型。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -360,8 +414,8 @@ struct CleanNestSpaceWorkspaceWidget: Widget {
         StaticConfiguration(kind: kind, provider: CleanNestWidgetTimelineProvider()) { entry in
             SpaceWorkspaceWidgetView(entry: entry)
         }
-        .configurationDisplayName("CleanNest Storage")
-        .description("APFS real available storage and scanned cleanup candidates.")
+        .configurationDisplayName("CleanNest 可用空间与减负")
+        .description("APFS 实时可用容量与可释放省空间候选。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -373,8 +427,8 @@ struct CleanNestRuntimeGuardWidget: Widget {
         StaticConfiguration(kind: kind, provider: CleanNestWidgetTimelineProvider()) { entry in
             RuntimeGuardWidgetView(entry: entry)
         }
-        .configurationDisplayName("CleanNest Runtime Guard")
-        .description("Orphaned MCP count, local listening ports, and flight recorder status.")
+        .configurationDisplayName("CleanNest 运行守卫")
+        .description("孤儿 MCP 进程计数、本机监听端口与黑匣子健康状态。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

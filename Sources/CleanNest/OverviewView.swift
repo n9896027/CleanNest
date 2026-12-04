@@ -46,6 +46,7 @@ struct OverviewView: View {
         case scanCleanup
         case openCleanup
         case openSystemStatus
+        case openSpaceAdvisor
         case openSettings(CleanNestSettingsSection)
         case openActivity(UUID)
     }
@@ -83,34 +84,53 @@ struct OverviewView: View {
     // MARK: - Top Header
 
     private var stageTopHeader: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 11) {
-                Text("总览")
-                    .font(.system(size: 24, weight: .semibold))
-                    .tracking(-0.5)
-
-                let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
-                if !hardwareLabel.isEmpty {
-                    Text(verbatim: hardwareLabel)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                stageTitleBlock
+                Spacer(minLength: 12)
+                stageHeaderCapsules
             }
+            VStack(alignment: .leading, spacing: 10) {
+                stageTitleBlock
+                stageHeaderCapsules
+            }
+        }
+    }
 
-            Spacer(minLength: 12)
+    private var stageTitleBlock: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 11) {
+            Text("总览")
+                .font(.system(size: 24, weight: .semibold))
+                .tracking(-0.5)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
+            let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
+            if !hardwareLabel.isEmpty {
+                Text(verbatim: hardwareLabel)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+    }
+
+    private var stageHeaderCapsules: some View {
+        HStack(spacing: 8) {
             Button {
                 store.selection = .status
             } label: {
                 Text(verbatim: liveTelemetryReadout)
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("查看实时系统状态与传感器曲线"))
 
             Button {
@@ -123,12 +143,14 @@ struct OverviewView: View {
                     Text(CNL10n.string(store.desktopWidgetsEnabled ? "桌面轻卡片已开" : "桌面轻卡片"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
             .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
 
@@ -143,10 +165,12 @@ struct OverviewView: View {
                 Text(headerPulseText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.primary.opacity(0.88))
+                    .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .cnLiquidGlassCapsule()
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -158,7 +182,7 @@ struct OverviewView: View {
         if let temp = realtimeHardware.roundedTempCelsius {
             parts.append(String(format: "%.1f°C", temp))
         }
-        parts.append("\(store.effectiveListeningPortCount) PORTS")
+        parts.append(CNL10n.format("%d 端口", store.effectiveListeningPortCount))
         return parts.joined(separator: " · ")
     }
 
@@ -204,6 +228,31 @@ struct OverviewView: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                : [
+                                    Color(red: 0.988, green: 0.776, blue: 0.831),
+                                    Color.white,
+                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.682, green: 0.898, blue: 0.961)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 14, height: 14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
+                    )
+                    .shadow(
+                        color: (colorScheme == .dark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        radius: 4
+                    )
+
                 Text(CNL10n.string(focus.eyebrow))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(CNTheme.isAlert(focus.tint) ? focus.tint : CNTheme.accent)
@@ -216,8 +265,8 @@ struct OverviewView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(focus.headlineStat)
-                    .font(.system(size: 41, weight: .semibold))
-                    .tracking(-1.45)
+                    .font(.system(size: 44, weight: .light))
+                    .tracking(-1.6)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -253,13 +302,13 @@ struct OverviewView: View {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .lineLimit(1)
             }
-            .padding(.top, 16)
+            .padding(.top, 14)
             .padding(.bottom, 16)
 
             Spacer(minLength: 4)
 
             HStack(spacing: 12) {
-                CNCeramicActionButton(title: focus.actionTitle) {
+                CNPrismActionButton(title: focus.actionTitle, badgeSymbol: "sparkles") {
                     perform(focus.action)
                 }
 
@@ -274,9 +323,9 @@ struct OverviewView: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundStyle(.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8.5)
-                    .cnLiquidGlass(cornerRadius: 10, interactive: true)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .cnLiquidGlassCapsule(interactive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -317,7 +366,7 @@ struct OverviewView: View {
                 CNOpenPaperRow(
                     indicator: .warning,
                     title: CNL10n.string("查看最近未完成的操作"),
-                    badge: "RETRY",
+                    badge: "待重试",
                     note: failed.title,
                     trailingText: CNL10n.string("待复核")
                 ) {
@@ -330,14 +379,12 @@ struct OverviewView: View {
                     indicator: .warning,
                     title: CNL10n.string(
                         store.fullDiskAccessProbeResult == .permissionDenied
-                            ? "受保护目录访问未通过"
-                            : "确认受保护目录访问"
+                            ? "部分系统隐藏文件夹尚未开启访问（不影响日常清理）"
+                            : "查看隐私文件夹扫描范围"
                     ),
-                    badge: "TCC",
-                    note: CNL10n.string("扫描与隐私"),
-                    trailingText: CNL10n.string(
-                        store.fullDiskAccessProbeResult == .permissionDenied ? "未通过" : "待确认"
-                    )
+                    badge: "可选",
+                    note: CNL10n.string("只有想扫描系统深层隐藏目录时才需开启"),
+                    trailingText: CNL10n.string("去了解")
                 ) {
                     store.openSettings(.scanAndPrivacy)
                 }
@@ -346,11 +393,11 @@ struct OverviewView: View {
             CNOpenPaperRow(
                 indicator: lanCount > 0 ? .warning : .active,
                 title: lanCount > 0
-                    ? CNL10n.format("发现 %d 个非回环监听端点", lanCount)
-                    : CNL10n.string("端口与 Worktree"),
-                badge: lanCount > 0 ? "0.0.0.0" : "127.0.0.1",
-                note: CNL10n.format("共 %d 条监听端点", totalPorts),
-                trailingText: lanCount > 0 ? CNL10n.string("局域网暴露") : CNL10n.string("仅本机回环")
+                    ? CNL10n.format("有 %d 个本地测试网页/服务正对同一 Wi-Fi 开放", lanCount)
+                    : CNL10n.string("本地预览端口运行正常"),
+                badge: lanCount > 0 ? "Wi-Fi可见" : "仅本机",
+                note: CNL10n.format("当前共有 %d 个本地预览或服务端口运行中", totalPorts),
+                trailingText: lanCount > 0 ? CNL10n.string("去查看") : CNL10n.string("安全")
             ) {
                 if lanCount > 0 {
                     store.localPortRadarFilter = .lanExposed
@@ -366,27 +413,39 @@ struct OverviewView: View {
         let orphans = store.effectiveOrphanMCPCount
         let totals = store.activityLifetimeTotals
 
-        return CNOpenPaperSection("本机脉搏与快捷入口", trailing: {
+        return CNOpenPaperSection("常用工具与电脑脉搏", trailing: {
             Text(verbatim: "LIVE")
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(CNTheme.accent)
         }) {
             CNOpenPaperRow(
                 indicator: orphans > 0 ? .warning : .active,
-                title: CNL10n.string("孤儿与进程树"),
-                badge: "MCP",
+                title: CNL10n.string("AI 关掉后忘退出的后台程序"),
+                badge: "内存",
                 note: nil,
-                trailingText: CNL10n.format("孤儿 MCP %d", orphans)
+                trailingText: orphans > 0
+                    ? CNL10n.format("%d 个未退出", orphans)
+                    : CNL10n.string("很干净")
             ) {
                 store.selection = .runtimeProcesses
             }
 
             CNOpenPaperRow(
-                indicator: .calm,
-                title: CNL10n.string("卸载 App"),
-                badge: "BUNDLE",
+                indicator: (diskUsedFraction ?? 0) >= 0.80 ? .warning : .active,
+                title: CNL10n.string("省空间一键诊断"),
+                badge: "推荐",
                 note: nil,
-                trailingText: CNL10n.string("应用卸载")
+                trailingText: spaceAdvisorTrailingText
+            ) {
+                perform(.openSpaceAdvisor)
+            }
+
+            CNOpenPaperRow(
+                indicator: .calm,
+                title: CNL10n.string("彻底卸载不用软件"),
+                badge: "连残留清",
+                note: nil,
+                trailingText: CNL10n.string("去挑选")
             ) {
                 store.selection = .applications
                 Task { if !store.applicationsHaveScanned { await store.scanApplications() } }
@@ -394,8 +453,8 @@ struct OverviewView: View {
 
             CNOpenPaperRow(
                 indicator: .calm,
-                title: CNL10n.string("新机与开发体检"),
-                badge: "IOKit",
+                title: CNL10n.string("电脑与环境健康体检"),
+                badge: "体检",
                 note: nil,
                 trailingText: doctorSummaryText
             ) {
@@ -404,11 +463,11 @@ struct OverviewView: View {
 
             CNOpenPaperRow(
                 indicator: .calm,
-                title: CNL10n.string("最近操作与累计成果"),
+                title: CNL10n.string("历史清理记录与找回"),
                 note: nil,
                 trailingText: totals.processedBytes > 0
                     ? CleanNestFormatting.bytes(totals.processedBytes)
-                    : CNL10n.string("活动记录"),
+                    : CNL10n.string("查看记录"),
                 showsDivider: false
             ) {
                 store.selection = .activity
@@ -421,6 +480,13 @@ struct OverviewView: View {
             return "\(report.healthScore) / 100"
         }
         return CNL10n.string("重新体检")
+    }
+
+    private var spaceAdvisorTrailingText: String {
+        if let report = store.spaceAdvisorReport, report.totalActionableBytes > 0 {
+            return CleanNestFormatting.bytes(report.totalActionableBytes)
+        }
+        return CNL10n.string("7 维扫描")
     }
 
     // MARK: - Focus State
@@ -465,6 +531,23 @@ struct OverviewView: View {
                 actionTitle: store.cleanupHasScanned ? "查看清理清单" : "扫描可清理内容",
                 action: store.cleanupHasScanned ? .openCleanup : .scanCleanup,
                 tint: CNTheme.warning
+            )
+        }
+
+        let recommendedCleanupBytes = store.cleanupCandidates
+            .filter(\.isRecommended)
+            .reduce(Int64(0)) { $0 + $1.allocatedBytes }
+
+        if let diskUsedFraction, diskUsedFraction >= 0.75,
+           store.cleanupHasScanned,
+           recommendedCleanupBytes < 500_000_000 {
+            return FocusState(
+                eyebrow: "磁盘占用较高 · 可深度减负",
+                headlineStat: freeSpaceHeadline,
+                headlineSub: freeSpaceSubheadline,
+                actionTitle: "一键省空间诊断",
+                action: .openSpaceAdvisor,
+                tint: diskUsedFraction >= 0.85 ? CNTheme.warning : CNTheme.accent
             )
         }
 
@@ -537,6 +620,12 @@ struct OverviewView: View {
             store.selection = .cleanup
         case .openSystemStatus:
             store.selection = .status
+        case .openSpaceAdvisor:
+            store.requestedSystemStatusSection = "省空间推荐"
+            store.selection = .status
+            if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                Task { await store.runSpaceSavingAdvisorScan() }
+            }
         case .openSettings(let section):
             store.openSettings(section)
         case .openActivity(let id):

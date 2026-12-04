@@ -105,6 +105,8 @@ public struct NativeDiskAnalyzer: Sendable {
         root: URL,
         cache: DiskScanCacheStore,
         mode: DiskScanMode = .reuseFreshCache,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        includeProtectedLocations: Bool = true,
         now: Date = Date(),
         progress: (@Sendable (DiskScanProgress) -> Void)? = nil
     ) async throws -> DiskScanOutcome {
@@ -114,6 +116,9 @@ public struct NativeDiskAnalyzer: Sendable {
         let cacheMaximumAge = self.cacheMaximumAge
         let maximumSignatureChildren = self.maximumSignatureChildren
         let maximumTraversalEntriesPerItem = self.maximumTraversalEntriesPerItem
+        let excludedPaths: Set<String> = includeProtectedLocations
+            ? []
+            : DiskPrivacyPolicy.protectedSubtreePathsWithoutFDA(homeDirectory: homeDirectory)
         let startedAt = DispatchTime.now().uptimeNanoseconds
         let worker = Task.detached(priority: .userInitiated) {
             let normalizedRoot = root.standardizedFileURL
@@ -161,27 +166,52 @@ public struct NativeDiskAnalyzer: Sendable {
                 let isSymbolicLink = values?.isSymbolicLink ?? false
                 let entryModifiedAt = values?.contentModificationDate
                 let entryID = DiskEvidenceIndexer.fingerprint(for: child)
-                let signature = Self.metadataSignature(
-                    for: child,
-                    isDirectory: isDirectory,
-                    isSymbolicLink: isSymbolicLink,
-                    maximumChildren: maximumSignatureChildren
-                )
+                let isDirectlyExcluded = isDirectory
+                    && !isSymbolicLink
+                    && DiskPrivacyPolicy.matchesProtectedSubtree(
+                        path: child.standardizedFileURL.path,
+                        excludedPaths: excludedPaths
+                    )
+                let signature = isDirectlyExcluded
+                    ? "protected-skipped:\(child.standardizedFileURL.path)"
+                    : Self.metadataSignature(
+                        for: child,
+                        isDirectory: isDirectory,
+                        isSymbolicLink: isSymbolicLink,
+                        maximumChildren: maximumSignatureChildren
+                    )
                 let cached = previousByID[entryID]
                 let cacheIsFresh = cached.map {
                     now.timeIntervalSince($0.sampledAt) >= 0
                         && now.timeIntervalSince($0.sampledAt) <= cacheMaximumAge
                 } ?? false
+                let cachedSkippedProtected = (cached?.traversal?.skippedProtectedSubtreeCount ?? 0) > 0
                 let mayReuse = mode == .reuseFreshCache
                     && cacheIsFresh
                     && cached?.metadataSignature == signature
                     && cached?.isDirectory == isDirectory
+                    && (!includeProtectedLocations || !cachedSkippedProtected)
 
                 let bytes: Int64
                 let sampledAt: Date
                 let effectiveModifiedAt: Date?
                 let traversal: FileTreeTraversalEvidence?
-                if mayReuse, let cached {
+                if isDirectlyExcluded {
+                    bytes = 0
+                    sampledAt = now
+                    effectiveModifiedAt = entryModifiedAt
+                    traversal = FileTreeTraversalEvidence(
+                        rootWasReadable: true,
+                        visitedEntryCount: 0,
+                        regularFileCount: 0,
+                        unreadableEntryCount: 0,
+                        crossVolumeEntryCount: 0,
+                        symbolicLinkCount: 0,
+                        skippedProtectedSubtreeCount: 1,
+                        reachedEntryLimit: false,
+                        entryLimit: traversalLimit
+                    )
+                } else if mayReuse, let cached {
                     bytes = max(0, cached.allocatedBytes)
                     sampledAt = cached.sampledAt
                     effectiveModifiedAt = cached.modifiedAt ?? entryModifiedAt
@@ -194,7 +224,8 @@ public struct NativeDiskAnalyzer: Sendable {
                         includeLatestModificationDate: false,
                         maximumEntries: traversalLimit,
                         stayOnFileSystem: true,
-                        largestFilesLimit: isDirectory ? 16 : 0
+                        largestFilesLimit: isDirectory ? 16 : 0,
+                        excludedDirectoryPaths: excludedPaths
                     )
                     bytes = max(0, metrics.allocatedBytes)
                     sampledAt = now

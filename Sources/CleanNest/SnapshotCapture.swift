@@ -41,14 +41,16 @@ enum SnapshotCapture {
             .map { min(12.0, max(0.4, $0)) } ?? (isLive ? 2.4 : 0.8)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if let window = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) ?? NSApp.windows.first {
+            if let window = mainSnapshotWindow() {
                 window.appearance = NSAppearance(named: appearanceName)
                 window.setContentSize(size)
+                window.makeKeyAndOrderFront(nil)
+                window.orderFrontRegardless()
             }
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + initialDelay) {
-            guard let window = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) ?? NSApp.windows.first(where: \.isVisible) else {
+            guard let window = mainSnapshotWindow() else {
                 fputs("CleanNest snapshot failed: no visible app window\n", stderr)
                 fflush(stderr)
                 exit(1)
@@ -60,6 +62,7 @@ enum SnapshotCapture {
             window.attachedSheet?.appearance = appearance
             window.setContentSize(size)
             window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
             window.layoutIfNeeded()
             window.contentView?.layoutSubtreeIfNeeded()
             window.attachedSheet?.layoutIfNeeded()
@@ -97,6 +100,14 @@ enum SnapshotCapture {
                 }
             }
         }
+    }
+
+    @MainActor
+    private static func mainSnapshotWindow() -> NSWindow? {
+        NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) && $0.canBecomeMain })
+            ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain })
+            ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.contentView != nil })
+            ?? NSApp.windows.first(where: \.isVisible)
     }
 
     private static func snapshotPage(_ rawValue: String?) -> SidebarItem {

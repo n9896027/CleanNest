@@ -8,7 +8,7 @@ struct HardwareLongevityCard: View {
 
     var body: some View {
         SurfaceCard(
-            title: "硬件寿命探针（电池与 NVMe SSD）",
+            title: "电池与内置硬盘健康寿命",
             symbol: "battery.100percent.bolt",
             tint: CNTheme.mint
         ) {
@@ -33,15 +33,15 @@ struct HardwareLongevityCard: View {
                 HStack(spacing: 12) {
                     if isRefreshing {
                         ProgressView().controlSize(.small)
-                        Text("正在通过 IOKit 读取电池循环、健康度与 NVMe S.M.A.R.T. 状态…")
+                        Text("正在读取电池循环次数、健康度与内置硬盘寿命状态…")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("尚未读取硬件寿命探针；点击右侧按钮按需采集。")
+                        Text("点右侧按钮一键查看电池循环健康度与内置硬盘磨损程度。")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("读取硬件寿命", action: onRefresh)
+                        Button("查看健康寿命", action: onRefresh)
                             .controlSize(.small)
                     }
                 }
@@ -123,7 +123,7 @@ struct HardwareLongevityCard: View {
     private func storageColumn(_ storage: StorageLongevitySnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("NVMe SSD 寿命", systemImage: "internaldrive")
+                Label("内置硬盘寿命", systemImage: "internaldrive")
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
                 StatusPill(
@@ -135,7 +135,7 @@ struct HardwareLongevityCard: View {
 
             VStack(spacing: 0) {
                 specLedgerRow(
-                    label: "控制器磨损百分比",
+                    label: "硬盘寿命已消耗比例",
                     value: storage.percentageUsed.map { "\($0)%" } ?? CNL10n.string("未公开")
                 )
                 specDivider
@@ -207,9 +207,9 @@ struct HardwareLongevityCard: View {
 
     private func smartStatusLabel(_ status: NVMeSmartStatus) -> String {
         switch status {
-        case .verified: return "S.M.A.R.T. 已验证"
-        case .failing: return "S.M.A.R.T. 故障告警"
-        case .unsupported: return "不支持 S.M.A.R.T."
+        case .verified: return "硬盘状态健康"
+        case .failing: return "硬盘预警"
+        case .unsupported: return "暂不支持检测"
         case .unknown: return "状态未知"
         }
     }
@@ -244,9 +244,9 @@ struct MacDevDoctorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
-                    title: "新机与开发体检",
-                    subtitle: "零子进程 Mach-O 架构筛查、LaunchAgents 审计、PATH 冲突诊断与 IOKit 硬件寿命。",
-                    eyebrow: "体检与状态 · 深度只读审计"
+                    title: "电脑与环境健康体检",
+                    subtitle: "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项，以及电池和硬盘健康度。",
+                    eyebrow: "体检与状态 · 只查不乱改"
                 ) {
                     HStack(spacing: 8) {
                         if store.macDevDoctorIsScanning {
@@ -291,9 +291,9 @@ struct MacDevDoctorView: View {
                         HStack(spacing: 12) {
                             ProgressView()
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("正在执行新机与开发环境体检…")
+                                Text("正在给电脑做健康体检…")
                                     .font(.system(size: 13, weight: .semibold))
-                                Text("正在读取应用与 CLI Mach-O 头、LaunchAgents 配置、PATH 链与 IOKit 电池/NVMe 指标。")
+                                Text("正在检查老旧软件兼容状态、开机自启项、AI 命令行环境与电池硬盘寿命。")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -303,8 +303,8 @@ struct MacDevDoctorView: View {
                 } else {
                     EmptyPanel(
                         symbol: "stethoscope",
-                        title: "尚未运行开发体检",
-                        detail: "检查 Rosetta 2 转译残留、失效 LaunchAgents、PATH 阴影断链及电池与 NVMe SSD 健康度。",
+                        title: "还没运行过电脑体检",
+                        detail: "一键检查有没有耗电卡顿的老旧版本软件、卸载残留的失效开机启动项，以及电池与硬盘寿命。",
                         actionTitle: "开始体检"
                     ) {
                         Task { await store.refreshMacDevDoctor(force: true) }
@@ -404,19 +404,19 @@ struct MacDevDoctorView: View {
 
     private func architectureAuditCard(_ audit: ArchitectureAuditSummary) -> some View {
         SurfaceCard(
-            title: "Apple Silicon / Rosetta 2 架构筛查",
+            title: "有没有拖慢苹果芯片的老旧软件",
             symbol: "cpu",
             tint: CNTheme.accent
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     StatusPill(
-                        text: audit.hostIsAppleSilicon ? "Apple Silicon 宿主机" : "Intel 宿主机",
+                        text: audit.hostIsAppleSilicon ? "苹果自研芯片 Mac" : "Intel 芯片 Mac",
                         symbol: "cpu",
                         style: .neutral
                     )
                     Text(CNL10n.format(
-                        "已扫描 %d 个应用与 %d 个 CLI：ARM64 原生 %d · Universal 2 %d · 仅 Intel %d",
+                        "已检查 %d 款软件与 %d 个命令行工具：原生流畅 %d · 双芯片通用 %d · 老旧 Intel 版 %d",
                         audit.scannedApplicationCount,
                         audit.scannedCLIBinaryCount,
                         audit.appleSiliconNativeCount,
@@ -430,7 +430,7 @@ struct MacDevDoctorView: View {
 
                 if !audit.runningRosettaProcesses.isEmpty {
                     InlineBanner(
-                        title: CNL10n.format("当前有 %d 个活跃进程正通过 Rosetta 2 转译运行", audit.runningRosettaProcesses.count),
+                        title: CNL10n.format("当前有 %d 个程序正靠兼容转译运行（比原生版更耗电占内存）", audit.runningRosettaProcesses.count),
                         detail: audit.runningRosettaProcesses.prefix(5).map { "\($0.name) (PID \($0.pid))" }.joined(separator: " · "),
                         kind: .warning
                     )
@@ -438,8 +438,8 @@ struct MacDevDoctorView: View {
 
                 if audit.intelOnlyApps.isEmpty && audit.intelOnlyCLIBinaries.isEmpty {
                     InlineBanner(
-                        title: "未发现仅 Intel (x86_64) 二进制残留",
-                        detail: "已扫描的应用与命令行工具均包含 ARM64 原生切片或为脚本。",
+                        title: "很棒，全部软件都已原生适配苹果芯片",
+                        detail: "没有发现需要转译运行的老旧 Intel 版软件。",
                         kind: .success
                     )
                 } else {
@@ -490,7 +490,7 @@ struct MacDevDoctorView: View {
                     .truncationMode(.middle)
             }
             Spacer()
-            StatusPill(text: "x86_64", symbol: nil, style: .warning)
+            StatusPill(text: "老款 Intel 版", symbol: nil, style: .warning)
             Button("Finder") {
                 store.revealInFinder(URL(fileURLWithPath: finding.path))
             }
@@ -510,7 +510,7 @@ struct MacDevDoctorView: View {
         }()
 
         return SurfaceCard(
-            title: "LaunchAgents 启动项审计",
+            title: "开机自启后台项检查（清理卸载残留）",
             symbol: "gearshape.2",
             tint: CNTheme.violet
         ) {
@@ -518,9 +518,9 @@ struct MacDevDoctorView: View {
                 HStack(spacing: 8) {
                     CNSegmentedFilterBar(
                         items: [
-                            CNSegmentedFilterItem(id: LaunchAgentFilter.all, title: CNL10n.string("全部启动项"), badgeCount: report.launchAgents.count),
-                            CNSegmentedFilterItem(id: LaunchAgentFilter.brokenUser, title: CNL10n.string("失效用户项"), badgeCount: report.orphanedUserLaunchAgents.count, isAlert: !report.orphanedUserLaunchAgents.isEmpty),
-                            CNSegmentedFilterItem(id: LaunchAgentFilter.systemOnly, title: CNL10n.string("系统项只读"), badgeCount: sysCount)
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.all, title: CNL10n.string("全部自启项"), badgeCount: report.launchAgents.count),
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.brokenUser, title: CNL10n.string("软件已删的残留项"), badgeCount: report.orphanedUserLaunchAgents.count, isAlert: !report.orphanedUserLaunchAgents.isEmpty),
+                            CNSegmentedFilterItem(id: LaunchAgentFilter.systemOnly, title: CNL10n.string("系统级自启项"), badgeCount: sysCount)
                         ],
                         selection: $launchAgentFilter
                     )
@@ -541,7 +541,7 @@ struct MacDevDoctorView: View {
                     }
                 }
 
-                Text("安全边界：仅允许手动勾选 ~/Library/LaunchAgents 中已核实目标程序不存在的单个失效 .plist 移入废纸篓（默认全不勾选，支持执行账本恢复）；/Library/LaunchAgents 始终 100% 只读。")
+                Text("说明：有些软件卸载后忘了删掉自己的开机自启配置文件。这里只允许你手动勾选“对应软件其实早就删了”的残留项放进废纸篓（清空前随时能恢复），正常软件和系统自启项不会乱动。")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -647,14 +647,14 @@ struct MacDevDoctorView: View {
 
     private func toolchainDoctorCard(_ toolchain: ToolchainHealthCheck) -> some View {
         SurfaceCard(
-            title: "工具链与 PATH 体检（只读诊断）",
+            title: "AI 写代码用的命令行环境检查",
             symbol: "wrench.and.screwdriver",
             tint: CNTheme.cyan
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
                     StatusPill(
-                        text: toolchain.isXcodeCLTInstalled ? "Xcode CLT 已安装" : "Xcode CLT 缺失",
+                        text: toolchain.isXcodeCLTInstalled ? "苹果基础开发组件已装好" : "未装苹果基础开发组件",
                         symbol: toolchain.isXcodeCLTInstalled ? "checkmark" : "exclamationmark.triangle",
                         style: toolchain.isXcodeCLTInstalled ? .success : .warning
                     )
@@ -670,7 +670,7 @@ struct MacDevDoctorView: View {
 
                 if toolchain.hasAppleSiliconPathOrderConflict, let detail = toolchain.pathOrderDetail {
                     InlineBanner(
-                        title: "检测到 Apple Silicon PATH 顺序冲突",
+                        title: "发现老版本路径排在了苹果芯片路径前面（可能拖慢终端命令）",
                         detail: detail,
                         kind: .warning
                     )
@@ -678,7 +678,7 @@ struct MacDevDoctorView: View {
 
                 if !toolchain.commandShadows.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(CNL10n.format("多版本命令遮蔽（%d）", toolchain.commandShadows.count))
+                        Text(CNL10n.format("电脑里装了多个版本的工具（%d 项 · 平时AI能正常跑就不用管）", toolchain.commandShadows.count))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         ForEach(toolchain.commandShadows) { shadow in
@@ -691,7 +691,7 @@ struct MacDevDoctorView: View {
                                         .font(.system(size: 11.5, design: .monospaced))
                                         .foregroundStyle(shadow.isSuspiciousOrder ? CNTheme.warning : .primary)
                                     Text(CNL10n.format(
-                                        "被遮蔽：%@",
+                                        "未启用的其他版本：%@",
                                         shadow.shadowedPaths.map(CleanNestDisplayPath.abbreviatingCurrentHome).joined(separator: ", ")
                                     ))
                                     .font(.system(size: 10.5, design: .monospaced))
@@ -700,7 +700,7 @@ struct MacDevDoctorView: View {
                                 }
                                 Spacer()
                                 if shadow.isSuspiciousOrder {
-                                    StatusPill(text: "顺序异常", symbol: "exclamationmark.triangle", style: .warning)
+                                    StatusPill(text: "旧版优先", symbol: "exclamationmark.triangle", style: .warning)
                                 }
                             }
                             .padding(.vertical, 3)
@@ -710,7 +710,7 @@ struct MacDevDoctorView: View {
 
                 if !toolchain.brokenSymlinks.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(CNL10n.format("失效软链接（%d，仅只读展示与定位）", toolchain.brokenSymlinks.count))
+                        Text(CNL10n.format("指向已删软件的残留快捷方式（%d 项）", toolchain.brokenSymlinks.count))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         ForEach(toolchain.brokenSymlinks.prefix(20)) { link in
@@ -718,7 +718,7 @@ struct MacDevDoctorView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(CleanNestDisplayPath.abbreviatingCurrentHome(link.symlinkPath))
                                         .font(.system(size: 11.5, design: .monospaced))
-                                    Text(CNL10n.format("指向缺失目标：%@", CleanNestDisplayPath.abbreviatingCurrentHome(link.targetPath)))
+                                    Text(CNL10n.format("原软件已不在：%@", CleanNestDisplayPath.abbreviatingCurrentHome(link.targetPath)))
                                         .font(.system(size: 10.5, design: .monospaced))
                                         .foregroundStyle(.tertiary)
                                         .lineLimit(1)
@@ -734,7 +734,7 @@ struct MacDevDoctorView: View {
                         }
                     }
                 } else {
-                    Text("在 /opt/homebrew/bin 与 ~/.local/bin 中未发现失效软链接。")
+                    Text("常用命令行目录很干净，没有指向已删软件的残留快捷方式。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }

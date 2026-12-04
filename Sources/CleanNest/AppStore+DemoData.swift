@@ -1432,9 +1432,54 @@ extension AppStore {
             ),
             healthScore: 91,
             recommendations: [
-                "发现 1 个仅 Intel 架构的旧应用，可检查是否有 Apple Silicon 原生版本。",
-                "发现 1 个目标已不存在的用户 LaunchAgent，核对后可移入废纸篓并支持账本恢复。"
+                "发现 1 款老款 Intel 版软件，可看看官网有没有苹果芯片新版（运行更省电流畅）。",
+                "发现 1 个软件卸载后残留的开机自启项，勾选后可一键移入废纸篓（随时能恢复）。"
             ]
+        )
+
+        hiddenSpaceTrapSnapshot = HiddenSpaceTrapSnapshot(
+            capturedAt: now,
+            codeSignCloneGroups: [
+                CodeSignCloneTrapGroup(
+                    id: "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone",
+                    bundleIdentifier: "com.google.Chrome",
+                    appDisplayName: "Google Chrome",
+                    containerPath: "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone",
+                    totalCloneCount: 18,
+                    staleClonePaths: (1...17).map { "/private/var/folders/demo/X/com.google.Chrome.code_sign_clone/code_sign_clone.\($0)" },
+                    reclaimableBytes: 27_400_000_000,
+                    oldestModifiedAt: now.addingTimeInterval(-10 * 86_400),
+                    latestModifiedAt: now.addingTimeInterval(-2 * 86_400)
+                )
+            ],
+            projectBuildCaches: [
+                ProjectBuildCacheTrapItem(
+                    id: home.appendingPathComponent("Documents/ai-quest/.turbo/cache").path,
+                    projectName: "ai-quest",
+                    projectPath: home.appendingPathComponent("Documents/ai-quest").path,
+                    cachePath: home.appendingPathComponent("Documents/ai-quest/.turbo/cache").path,
+                    kind: .turborepoCache,
+                    allocatedBytes: 34_800_000_000,
+                    lastModifiedAt: now.addingTimeInterval(-45 * 86_400)
+                )
+            ],
+            orphanedAppSupportItems: [
+                OrphanedAppSupportTrapItem(
+                    id: home.appendingPathComponent("Library/Application Support/com.netease.yysls.launcher").path,
+                    folderName: "com.netease.yysls.launcher",
+                    displayName: "《燕云十六声》游戏启动器数据包",
+                    directoryPath: home.appendingPathComponent("Library/Application Support/com.netease.yysls.launcher").path,
+                    allocatedBytes: 68_500_000_000,
+                    lastModifiedAt: now.addingTimeInterval(-95 * 86_400),
+                    isConfirmedUninstalled: true
+                )
+            ],
+            trashEvidence: TrashPendingSpaceEvidence(
+                measuredTrashBytes: 18_600_000_000,
+                measuredItemCount: 4,
+                recentCleanNestMovedBytes: 18_600_000_000,
+                trashIsTCCRestricted: false
+            )
         )
 
         latestWidgetSnapshot = CleanNestWidgetSnapshot(
@@ -1487,7 +1532,10 @@ extension AppStore {
                     exists: true,
                     allocatedBytes: 9_640_000_000,
                     logicalBytes: 68_719_476_736,
-                    fileCount: 18
+                    fileCount: 18,
+                    lastModifiedAt: now.addingTimeInterval(-86_400 * 96),
+                    isEngineRunning: false,
+                    forensicClues: ["虚拟磁盘文件：Docker.raw"]
                 ),
                 ContainerVirtualDiskFootprint(
                     engine: .podmanMachine,
@@ -1495,7 +1543,10 @@ extension AppStore {
                     exists: true,
                     allocatedBytes: 4_180_000_000,
                     logicalBytes: 34_359_738_368,
-                    fileCount: 12
+                    fileCount: 12,
+                    lastModifiedAt: now.addingTimeInterval(-86_400 * 142),
+                    isEngineRunning: false,
+                    forensicClues: ["环境目录：podman-machine-default"]
                 ),
                 ContainerVirtualDiskFootprint(
                     engine: .colima,
@@ -1626,7 +1677,8 @@ extension AppStore {
                         build: "22C150",
                         sizeBytes: 8_420_000_000,
                         state: "Ready",
-                        deletable: true
+                        deletable: true,
+                        lastUsedAt: now.addingTimeInterval(-86_400 * 18)
                     ),
                     SimulatorRuntimeRecord(
                         id: "com.apple.CoreSimulator.SimRuntime.iOS-17-5",
@@ -1636,7 +1688,8 @@ extension AppStore {
                         build: "21F79",
                         sizeBytes: 7_890_000_000,
                         state: "Ready",
-                        deletable: true
+                        deletable: true,
+                        lastUsedAt: now.addingTimeInterval(-86_400 * 84)
                     )
                 ],
                 runtimeTotalBytes: 16_310_000_000,
@@ -1644,5 +1697,6 @@ extension AppStore {
                 diagnostic: "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。"
             )
         )
+        recomputeSpaceSavingAdvisorReport()
     }
 }

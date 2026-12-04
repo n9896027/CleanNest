@@ -18,7 +18,7 @@ struct RootView: View {
 
             HStack(spacing: 0) {
                 SidebarView(onOpenSearch: { showingFeatureSearch = true })
-                    .frame(width: 226)
+                    .frame(width: 232)
 
                 ZStack(alignment: .bottom) {
                     AppCanvas()
@@ -28,15 +28,20 @@ struct RootView: View {
 
                     OperationBanner()
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(CNTheme.hairline, lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.068) : Color.white.opacity(0.94),
+                            lineWidth: colorScheme == .dark ? 0.75 : 1.0
+                        )
                 )
                 .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.045),
-                    radius: 10,
-                    y: 2
+                    color: colorScheme == .dark
+                        ? Color.black.opacity(0.42)
+                        : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.075),
+                    radius: 14,
+                    y: 4
                 )
                 .padding(.top, 10)
                 .padding(.bottom, 10)
@@ -60,16 +65,16 @@ struct RootView: View {
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingUpdateChecker) {
             UpdateCheckView()
                 .environmentObject(store)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+                .cnModalAppearance(store.appearancePreference)
         }
         .task(id: activeSelection) {
             await store.activatePage(activeSelection)
@@ -140,6 +145,10 @@ private struct SidebarView: View {
 
             Spacer(minLength: 16)
 
+            sidebarHudSwitchGroove
+                .padding(.horizontal, 13)
+                .padding(.bottom, 10)
+
             sidebarBottomBar
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -147,7 +156,8 @@ private struct SidebarView: View {
     }
 
     private var brand: some View {
-        HStack(spacing: 10) {
+        let isDark = (colorScheme == .dark)
+        return HStack(spacing: 10) {
             CNNestMark(size: 30, castsShadow: false)
             Text("CleanNest")
                 .font(.system(size: 15, weight: .semibold))
@@ -155,12 +165,34 @@ private struct SidebarView: View {
                 .foregroundStyle(.primary)
             Spacer(minLength: 4)
             Button(action: onOpenSearch) {
-                Text("⌘K")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .cnLiquidGlassCapsule(interactive: true)
+                HStack(spacing: 3.5) {
+                    Image(systemName: "sparkle.magnifyingglass")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isDark ? CNTheme.haloCyan : CNTheme.accent)
+                    Text("⌘K")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8.5)
+                .padding(.vertical, 4.5)
+                .cnLiquidGlassCapsule(interactive: true)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: isDark
+                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloViolet.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
+                                    : [
+                                        Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.75),
+                                        Color.white,
+                                        Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.75)
+                                    ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
+                }
             }
             .buttonStyle(.plain)
             .help("命令面板与快速跳转（⌘K）")
@@ -224,28 +256,63 @@ private struct SidebarView: View {
         .buttonStyle(.plain)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(CNTheme.glassActiveFill)
-                    .shadow(
-                        color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.06),
-                        radius: 6,
-                        y: 2
-                    )
+                if colorScheme == .dark {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.075, green: 0.090, blue: 0.133),
+                                    Color(red: 0.047, green: 0.059, blue: 0.086)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .shadow(color: CNTheme.haloCyan.opacity(0.14), radius: 8, x: 3, y: 2)
+                        .shadow(color: Color.black.opacity(0.42), radius: 7, y: 2)
+                } else {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white,
+                                    Color(red: 0.980, green: 0.973, blue: 0.957)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
+                            .shadow(.inner(color: Color(red: 0.75, green: 0.73, blue: 0.69).opacity(0.25), radius: 2.5, x: 0, y: -1.5))
+                        )
+                        .shadow(color: Color(red: 0.95, green: 0.68, blue: 0.64).opacity(0.14), radius: 8, x: -3, y: 1)
+                        .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.08), radius: 8, y: 3)
+                }
             } else if isHovered {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(CNTheme.rowHover)
             }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [CNTheme.glassRimTop, CNTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18)],
+                            colors: colorScheme == .dark
+                                ? [
+                                    CNTheme.haloCoral.opacity(0.75),
+                                    CNTheme.haloViolet.opacity(0.60),
+                                    CNTheme.haloCyan.opacity(0.82)
+                                ]
+                                : [
+                                    Color(red: 0.953, green: 0.667, blue: 0.627),
+                                    Color.white,
+                                    Color(red: 0.765, green: 0.694, blue: 0.941),
+                                    Color(red: 0.522, green: 0.812, blue: 0.902)
+                                ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 0.75
+                        lineWidth: colorScheme == .dark ? 1.05 : 1.25
                     )
             }
         }
@@ -260,12 +327,59 @@ private struct SidebarView: View {
         .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
     }
 
+    private var sidebarHudSwitchGroove: some View {
+        let isDark = (colorScheme == .dark)
+        return HStack(spacing: 8) {
+            Text("桌面轻卡片常驻")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Toggle(
+                "桌面轻卡片常驻",
+                isOn: Binding(
+                    get: { store.desktopWidgetsEnabled },
+                    set: { store.setDesktopWidgetsEnabled($0) }
+                )
+            )
+            .labelsHidden()
+            .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
+            .accessibilityLabel(CNL10n.string("桌面轻卡片常驻"))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7.5)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+            if isDark {
+                shape.fill(Color.white.opacity(0.025))
+            } else {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.894, green: 0.878, blue: 0.847),
+                            Color(red: 0.933, green: 0.918, blue: 0.894)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.14), radius: 3, x: 0, y: 1.5))
+                    .shadow(.inner(color: .white.opacity(0.90), radius: 0.8, x: 0, y: -1.0))
+                )
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(isDark ? Color.white.opacity(0.065) : Color.white.opacity(0.75), lineWidth: 0.7)
+        )
+    }
+
     private var sidebarBottomBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 store.selectWorkspace(.settings)
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 5.5) {
                     Image(systemName: activeWorkspace == .settings ? "gearshape.fill" : "gearshape")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(activeWorkspace == .settings ? CNTheme.accent : .secondary)
@@ -291,18 +405,24 @@ private struct SidebarView: View {
                 }
                 store.setAppearancePreference(next)
             } label: {
-                Image(systemName: appearanceSymbol)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .cnLiquidGlassCapsule(interactive: true)
+                HStack(spacing: 4.5) {
+                    Image(systemName: appearanceSymbol)
+                        .font(.system(size: 10.5, weight: .medium))
+                    Text(CNL10n.string(store.appearancePreference.displayName))
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8.5)
+                .padding(.vertical, 4)
+                .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
             .help(CNL10n.string(store.appearancePreference.displayName))
             .accessibilityLabel(CNL10n.string(store.appearancePreference.displayName))
 
             Text(AppMetadata.shortVersion.map { "v\($0)" } ?? "dev")
-                .font(.system(size: 11.5).monospacedDigit())
+                .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.tertiary)
         }
     }

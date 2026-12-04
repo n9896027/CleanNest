@@ -17,6 +17,7 @@ extension MemorySandboxBucketKind {
 struct UnifiedMemorySandboxBar: View {
     let totalPhysicalBytes: Int64
     let segments: [(kind: MemorySandboxBucketKind, bytes: Int64)]
+    @Environment(\.colorScheme) private var colorScheme
 
     private struct RenderSegment: Identifiable {
         let kind: MemorySandboxBucketKind
@@ -25,23 +26,52 @@ struct UnifiedMemorySandboxBar: View {
     }
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
         GeometryReader { proxy in
-            let totalWidth = proxy.size.width
+            let inset: CGFloat = isDark ? 0 : 1.5
+            let totalWidth = max(0, proxy.size.width - inset * 2)
             let validSegments = computeSegments(totalWidth: totalWidth)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.065))
+                if isDark {
+                    Capsule()
+                        .fill(
+                            Color(red: 0.082, green: 0.094, blue: 0.133)
+                                .shadow(.inner(color: .black.opacity(0.75), radius: 2, x: 0, y: 1))
+                        )
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.871, green: 0.851, blue: 0.816),
+                                    Color(red: 0.929, green: 0.914, blue: 0.886)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.20), radius: 2.5, x: 0, y: 1.5))
+                        )
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.88), lineWidth: 0.65))
+                }
                 HStack(spacing: 2) {
                     ForEach(validSegments) { segment in
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(segment.kind.themeColor)
-                            .frame(width: segment.width)
+                            .overlay(alignment: .top) {
+                                if !isDark {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.45))
+                                        .frame(height: 3)
+                                }
+                            }
+                            .frame(width: segment.width, height: isDark ? 9 : 8)
                     }
                 }
                 .clipShape(Capsule())
+                .padding(.horizontal, inset)
             }
         }
-        .frame(height: 9)
+        .frame(height: isDark ? 9 : 11)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CNL10n.string("统一内存五维分布条"))
     }
@@ -93,40 +123,36 @@ struct UnifiedMemorySandboxCard: View {
                 linearModelScale(sandbox)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("统一内存沙盘")
+                    Text("内存余量与本地模型参考")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if store.unifiedMemorySandboxIsRefreshing {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在读取统一内存五维分布…")
+                            Text("正在查看当前内存还剩多少余量…")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("点击刷新计算当前统一内存五维归因与本地模型安全装载余量。")
+                        Text("看看当前内存都被谁占了，以及如果你想在本机离线跑开源大模型，电脑能带得动多大尺寸。")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
-                        CNCeramicActionButton(title: "读取内存沙盘") {
+                        CNCeramicActionButton(title: "查看内存余量") {
                             Task { await store.refreshUnifiedMemorySandbox(force: true) }
                         }
                     }
                 }
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, minHeight: 222, alignment: .topLeading)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.7)
-        )
+        .padding(4)
+        .frame(maxWidth: .infinity, minHeight: 226, alignment: .topLeading)
+        .cnCard(prominence: .standard, tint: CNTheme.cyan)
     }
 
     private func topMetaRow(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
         HStack(spacing: 8) {
-            Text("统一内存沙盘")
+            Text("内存余量与本地模型参考")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
 
@@ -146,10 +172,11 @@ struct UnifiedMemorySandboxCard: View {
                     .cnLiquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
-            .help("查看五维内存明细与卸载试算")
-            .accessibilityLabel(CNL10n.string("查看五维内存明细与卸载试算"))
+            .help("查看内存都被谁占了")
+            .accessibilityLabel(CNL10n.string("查看内存都被谁占了"))
             .popover(isPresented: $showingBreakdownPopover, arrowEdge: .bottom) {
                 breakdownPopover(sandbox)
+                    .cnModalAppearance(store.appearancePreference)
             }
 
             Button {
@@ -163,7 +190,7 @@ struct UnifiedMemorySandboxCard: View {
             }
             .buttonStyle(.plain)
             .disabled(store.unifiedMemorySandboxIsRefreshing)
-            .accessibilityLabel(CNL10n.string("刷新内存沙盘"))
+            .accessibilityLabel(CNL10n.string("刷新内存余量"))
         }
     }
 
@@ -173,10 +200,10 @@ struct UnifiedMemorySandboxCard: View {
             : sandbox.safeModelHeadroomBytes
         return HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text(CleanNestFormatting.memoryBytes(activeHeadroom))
-                .font(.system(size: 29, weight: .semibold))
-                .tracking(-0.8)
+                .font(.system(size: 32, weight: .light))
+                .tracking(-1.0)
                 .monospacedDigit()
-            Text("本地模型安全装载余量")
+            Text("空闲可用内存（跑本地模型参考）")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -250,7 +277,7 @@ struct UnifiedMemorySandboxCard: View {
     private func breakdownPopover(_ sandbox: UnifiedMemorySandboxSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("统一内存五维归因")
+                Text("当前内存都被谁占了")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 StatusPill(
@@ -277,13 +304,13 @@ struct UnifiedMemorySandboxCard: View {
 
             Rectangle().fill(CNTheme.divider).frame(height: 0.7)
 
-            Toggle("假设先卸载当前驻留模型", isOn: $simulateModelsUnloaded)
+            Toggle("假设先关掉后台本地大模型", isOn: $simulateModelsUnloaded)
                 .font(.system(size: 12))
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .accessibilityLabel(CNL10n.string("假设先卸载当前驻留模型"))
+                .accessibilityLabel(CNL10n.string("假设先关掉后台本地大模型"))
 
-            Text("扣除系统保留余量后估算 Q4 量化模型 + KV 缓存可装载档位（二进制 GiB 口径）。")
+            Text("小提示：平时用云端 Claude / ChatGPT / Kimi 网页或客户端几乎不占多少内存；下方 3B～120B 仅在你打算离线下载跑开源大模型时作参考，打 ✓ 代表电脑带得动。")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -345,10 +372,10 @@ struct CockpitIncidentStrip: View {
             if let latest = store.incidentSnapshots.last {
                 CNOpenPaperRow(
                     indicator: .warning,
-                    title: CNL10n.string("最近异常黑匣子"),
-                    badge: "< 8KB",
-                    note: latest.triggerSummary,
-                    trailingText: CNL10n.string("回放快照"),
+                    title: CNL10n.string("最近一次电脑卡顿/高内存记录"),
+                    badge: "自动记录",
+                    note: IncidentSummaryNormalizer.humanized(latest.triggerSummary),
+                    trailingText: CNL10n.string("看看是谁占的"),
                     showsDivider: false
                 ) {
                     inspectedIncident = latest
@@ -356,10 +383,10 @@ struct CockpitIncidentStrip: View {
             } else {
                 CNOpenPaperRow(
                     indicator: .active,
-                    title: CNL10n.string("异常时刻黑匣子待命中"),
-                    badge: "< 8KB",
+                    title: CNL10n.string("近期电脑运行平稳，无卡顿告警"),
+                    badge: "流畅",
                     note: nil,
-                    trailingText: CNL10n.string("趋势时间线"),
+                    trailingText: CNL10n.string("查看曲线"),
                     showsDivider: false
                 ) {
                     store.openSystemStatusTrends()
@@ -368,6 +395,7 @@ struct CockpitIncidentStrip: View {
         }
         .sheet(item: $inspectedIncident) { snapshot in
             IncidentFlightRecorderDetailSheet(snapshot: snapshot)
+                .cnModalAppearance(store.appearancePreference)
         }
     }
 }
@@ -388,7 +416,7 @@ struct IncidentFlightRecorderDetailSheet: View {
                     Text(CNL10n.format(
                         "抓拍时间：%@ · %@",
                         snapshot.capturedAt.formatted(date: .abbreviated, time: .standard),
-                        snapshot.triggerSummary
+                        IncidentSummaryNormalizer.humanized(snapshot.triggerSummary)
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)

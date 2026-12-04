@@ -66,6 +66,7 @@ private final class CommandPaletteKeyMonitor: ObservableObject {
 struct FeatureSearchView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
     @StateObject private var keyMonitor = CommandPaletteKeyMonitor()
     @State private var query = ""
@@ -82,11 +83,10 @@ struct FeatureSearchView: View {
     var body: some View {
         let currentResults = results
         let safeIndex = CommandPaletteSelection.clamped(selectedIndex, count: currentResults.count)
+        let isDark = (colorScheme == .dark)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(CNTheme.accent)
+                CNAkoyaPearlOrb(diameter: 24, symbol: "magnifyingglass", symbolSize: 10.5, isEnergized: true)
                 TextField("搜索功能页、已载入 App、模型、Agent 或系统数据…", text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14.5))
@@ -118,9 +118,71 @@ struct FeatureSearchView: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("关闭")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .background(CNTheme.surfaceElevated)
+            .padding(.leading, 10)
+            .padding(.trailing, 14)
+            .padding(.vertical, 9)
+            .background {
+                if isDark {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.063, green: 0.078, blue: 0.114),
+                                    Color(red: 0.039, green: 0.047, blue: 0.071)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white,
+                                    Color(red: 0.988, green: 0.976, blue: 0.980),
+                                    Color(red: 0.953, green: 0.941, blue: 0.965)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
+                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.80).opacity(0.24), radius: 2, x: 0, y: -1.5))
+                        )
+                }
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: isDark
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                : [
+                                    Color(red: 0.949, green: 0.647, blue: 0.600),
+                                    Color.white,
+                                    Color(red: 0.725, green: 0.639, blue: 0.941),
+                                    Color(red: 0.494, green: 0.788, blue: 0.886)
+                                ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        lineWidth: 1.35
+                    )
+            }
+            .shadow(
+                color: isDark ? CNTheme.haloCoral.opacity(0.16) : Color(red: 0.95, green: 0.65, blue: 0.60).opacity(0.16),
+                radius: 10,
+                x: -4,
+                y: 2
+            )
+            .shadow(
+                color: isDark ? CNTheme.haloCyan.opacity(0.18) : Color(red: 0.49, green: 0.79, blue: 0.89).opacity(0.18),
+                radius: 11,
+                x: 5,
+                y: 3
+            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
             Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
@@ -170,11 +232,11 @@ struct FeatureSearchView: View {
                     .layoutPriority(1)
                 Spacer(minLength: 8)
                 if entityIndex.loadedEntityCount > 0 {
-                    Text(CNL10n.format("已索引功能页与 %d 个已载入对象（应用、模型、Agent、系统数据）", entityIndex.loadedEntityCount))
+                    Text(CNL10n.format("已索引 %d 个本机对象", entityIndex.loadedEntityCount))
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 16)
@@ -304,6 +366,9 @@ struct FeatureSearchView: View {
             if let settingsSection {
                 store.openSettings(settingsSection)
             } else {
+                if item.id == "feature:space-advisor" {
+                    store.requestedSystemStatusSection = "省空间推荐"
+                }
                 store.selection = page
             }
         case .installedApplication(let applicationID):

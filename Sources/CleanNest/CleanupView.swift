@@ -152,6 +152,17 @@ struct CleanupView: View {
                             subtitle: pageSubtitle
                         ) {
                             HStack(spacing: 8) {
+                                Button {
+                                    store.requestedSystemStatusSection = "省空间推荐"
+                                    store.selection = .status
+                                    if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                                        Task { await store.runSpaceSavingAdvisorScan() }
+                                    }
+                                } label: {
+                                    Label("深度省空间推荐", systemImage: "sparkles.rectangle.stack")
+                                }
+                                .cnGlassButton()
+
                                 Button("推荐项") {
                                     store.selectedCleanupIDs = Set(store.cleanupCandidates.filter(\.isRecommended).map(\.id))
                                 }

@@ -118,9 +118,25 @@ public struct DiskScanCoverage: Codable, Equatable, Sendable {
     public let unreadableEntryCount: Int
     public let crossVolumeEntryCount: Int
     public let symbolicLinkCount: Int
+    public let skippedProtectedSubtreeCount: Int
     public let limitedSubtreeCount: Int
     public let unknownCachedSubtreeCount: Int
     public let unboundedTraversal: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case rootEnumerationErrorCount
+        case topLevelEntryCount
+        case hiddenTopLevelEntryCount
+        case visitedEntryCount
+        case regularFileCount
+        case unreadableEntryCount
+        case crossVolumeEntryCount
+        case symbolicLinkCount
+        case skippedProtectedSubtreeCount
+        case limitedSubtreeCount
+        case unknownCachedSubtreeCount
+        case unboundedTraversal
+    }
 
     public init(
         rootEnumerationErrorCount: Int,
@@ -131,6 +147,7 @@ public struct DiskScanCoverage: Codable, Equatable, Sendable {
         unreadableEntryCount: Int,
         crossVolumeEntryCount: Int,
         symbolicLinkCount: Int,
+        skippedProtectedSubtreeCount: Int = 0,
         limitedSubtreeCount: Int,
         unknownCachedSubtreeCount: Int,
         unboundedTraversal: Bool
@@ -143,14 +160,34 @@ public struct DiskScanCoverage: Codable, Equatable, Sendable {
         self.unreadableEntryCount = max(0, unreadableEntryCount)
         self.crossVolumeEntryCount = max(0, crossVolumeEntryCount)
         self.symbolicLinkCount = max(0, symbolicLinkCount)
+        self.skippedProtectedSubtreeCount = max(0, skippedProtectedSubtreeCount)
         self.limitedSubtreeCount = max(0, limitedSubtreeCount)
         self.unknownCachedSubtreeCount = max(0, unknownCachedSubtreeCount)
         self.unboundedTraversal = unboundedTraversal
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            rootEnumerationErrorCount: try container.decode(Int.self, forKey: .rootEnumerationErrorCount),
+            topLevelEntryCount: try container.decode(Int.self, forKey: .topLevelEntryCount),
+            hiddenTopLevelEntryCount: try container.decode(Int.self, forKey: .hiddenTopLevelEntryCount),
+            visitedEntryCount: try container.decode(Int.self, forKey: .visitedEntryCount),
+            regularFileCount: try container.decode(Int.self, forKey: .regularFileCount),
+            unreadableEntryCount: try container.decode(Int.self, forKey: .unreadableEntryCount),
+            crossVolumeEntryCount: try container.decode(Int.self, forKey: .crossVolumeEntryCount),
+            symbolicLinkCount: try container.decode(Int.self, forKey: .symbolicLinkCount),
+            skippedProtectedSubtreeCount: try container.decodeIfPresent(Int.self, forKey: .skippedProtectedSubtreeCount) ?? 0,
+            limitedSubtreeCount: try container.decode(Int.self, forKey: .limitedSubtreeCount),
+            unknownCachedSubtreeCount: try container.decode(Int.self, forKey: .unknownCachedSubtreeCount),
+            unboundedTraversal: try container.decode(Bool.self, forKey: .unboundedTraversal)
+        )
+    }
+
     public var hasKnownLimitOrReadGap: Bool {
         rootEnumerationErrorCount > 0
             || unreadableEntryCount > 0
+            || skippedProtectedSubtreeCount > 0
             || limitedSubtreeCount > 0
             || unknownCachedSubtreeCount > 0
     }
@@ -158,6 +195,7 @@ public struct DiskScanCoverage: Codable, Equatable, Sendable {
     public var statusLabel: String {
         if limitedSubtreeCount > 0 { return "达到条目上限" }
         if rootEnumerationErrorCount + unreadableEntryCount > 0 { return "存在不可读项目" }
+        if skippedProtectedSubtreeCount > 0 { return "免授权有界遍历" }
         if unknownCachedSubtreeCount > 0 { return "旧索引完整度未知" }
         return unboundedTraversal ? "深度遍历完成" : "有界遍历完成"
     }
@@ -178,6 +216,7 @@ public struct DiskScanCoverage: Codable, Equatable, Sendable {
             unreadableEntryCount: known.reduce(0) { $0 + $1.unreadableEntryCount },
             crossVolumeEntryCount: known.reduce(0) { $0 + $1.crossVolumeEntryCount },
             symbolicLinkCount: known.reduce(0) { $0 + $1.symbolicLinkCount },
+            skippedProtectedSubtreeCount: known.reduce(0) { $0 + $1.skippedProtectedSubtreeCount },
             limitedSubtreeCount: known.filter(\.reachedEntryLimit).count,
             unknownCachedSubtreeCount: entries.count - known.count,
             unboundedTraversal: unboundedTraversal

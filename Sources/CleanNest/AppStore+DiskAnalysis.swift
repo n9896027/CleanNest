@@ -126,8 +126,17 @@ extension AppStore {
         diskVolumeSnapshot = DiskVolumeSnapshot.capture(for: target)
         diskScanCoverage = nil
 
-        guard !diskTraversalMayRequireFullDiskAccess(target) || fullDiskAccessProbePassed else {
-            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在扫描前停止：%@ 会遍历受 macOS 保护的应用数据。请到设置页由你手动打开系统设置；访问测试通过前不会启动递归扫描。", String(describing: target.path))
+        if fullDiskAccessProbeCompletedAt == nil {
+            await refreshFullDiskAccessProbe()
+        }
+
+        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        let isDirectlyProtected = DiskPrivacyPolicy.isDirectlyProtectedTarget(
+            root: target,
+            homeDirectory: homeDirectory
+        )
+        guard !isDirectlyProtected || fullDiskAccessProbePassed else {
+            diskPrivacyBlockMessage = CNL10n.format("已暂停进入受保护目录 %@：该目录本身属于 macOS 应用沙盒或隐私数据。点击右侧“开启完全磁盘访问”授权后即可分析，或切换到主目录 / 启动卷先行分析其余空间。", String(describing: target.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
             if let previousReport { diskRoot = previousReport.root }
             diskHasScanned = previousHasScanned
@@ -173,12 +182,14 @@ extension AppStore {
                 ?? DiskEvidenceHistoryStore()
             let previousHistorySnapshot = evidenceHistory.latestReliable(for: target)
             let previousEvidence = previousHistorySnapshot?.evidence
+            let includeProtectedLocations = fullDiskAccessProbePassed
             let request = DiskScannerRequest(
                 root: target,
-                homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
+                homeDirectory: homeDirectory,
                 cache: cache,
                 mode: mode,
-                previousEvidence: previousEvidence
+                previousEvidence: previousEvidence,
+                includeProtectedLocations: includeProtectedLocations
             )
             let response = try await scannerServiceClient.scanDisk(
                 request
@@ -341,8 +352,10 @@ extension AppStore {
               !isWorking,
               !diskAIPhase.isBusy else { return }
 
-        guard !diskTraversalMayRequireFullDiskAccess(report.root) || fullDiskAccessProbePassed else {
-            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在 AI 深度采样前停止：%@ 会遍历受 macOS 保护的应用数据。访问测试通过前不会启动深度采样或读取这些条目。", String(describing: report.root.path))
+        let aiHomeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        guard !DiskPrivacyPolicy.isDirectlyProtectedTarget(root: report.root, homeDirectory: aiHomeDirectory)
+            || fullDiskAccessProbePassed else {
+            diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在 AI 深度采样前停止：%@ 属于受 macOS 保护的应用数据目录。访问测试通过前不会读取这些条目。", String(describing: report.root.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
             diskAIPhase = .idle
             return

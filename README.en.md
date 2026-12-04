@@ -16,42 +16,42 @@ Unify orphan MCP process trees, listening ports and Git worktrees, Apple Silicon
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [Latest Release](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.2 Verification](docs/VERIFICATION-0.14.2.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [Latest Release](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.6 Verification](docs/VERIFICATION-0.14.6.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 0.13.2 Cockpit in Titanium Optical Light mode">
-      <p align="center"><sub><strong>Titanium Optical · Electric Cobalt (Default Light)</strong> · 44-tick APFS vernier gauge & hardware telemetry bar</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 0.14.6 Cockpit in Dehua Nacre Porcelain Light mode">
+      <p align="center"><sub><strong>Dehua Nacre Porcelain (Default Light)</strong> · Pure-white glaze lip, Akoya mother-of-pearl blush & concave bisque grooves</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.13.2 Cockpit in Space Black Obsidian Prism Dark mode">
-      <p align="center"><sub><strong>Space Black Obsidian · Glacial Cyan (Dark)</strong> · Native Liquid Glass & crisp tabular hierarchy</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.14.6 Cockpit in Obsidian Halo Dark mode">
+      <p align="center"><sub><strong>Obsidian Halo (Dark)</strong> · Matte obsidian stage, focal thin-film interference rim & 3D pearl spectrum bar</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>Synthetic demo mode (<code>CLEANNEST_DEMO=1</code>) · Real native macOS UI · Zero user files, private processes, or personal model data</sub></p>
 
-CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engineered for Macs running Claude Code, Codex, Cursor, parallel Git worktrees, local LLM servers (oMLX, MLX-LM, Ollama, LM Studio), and heavy developer toolchains — showing what is growing, which orphan MCP helper is leaking memory, which Git worktree owns a port, how large a quantized model fits into unified memory, whether battery/NVMe health is degrading, and what can be moved safely to the macOS Trash with per-item recovery.
+CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engineered for Macs running Claude Code, Codex, Cursor, parallel Git worktrees, local LLM servers (oMLX, MLX-LM, Ollama, LM Studio), and heavy developer toolchains — explaining in plain language what is secretly eating hundreds of GBs, which orphan MCP helper is leaking memory, which Git worktree owns a port, how large a quantized model fits into unified memory, whether battery/NVMe health is degrading, and what can be moved safely to the macOS Trash with per-item recovery.
 
-| Cockpit & Desktop HUD | AI Runtime Control | Unified Memory & Local LLMs | Containers, Simulators & Storage | Dev Doctor & Read-Only Automation |
+| Dual-Material Cockpit & HUD | 7-Dim Space Advisor & 4 Traps | AI Runtime & Unified Memory | Containers, Simulators & Storage | Dev Doctor & Read-Only Automation |
 | --- | --- | --- | --- | --- |
-| 44-tick APFS vernier gauge, notch-safe MenuBar & `GUARD` badge, magnetic HUD | Orphan MCP process reaper, zero-subprocess port & worktree radar | 5-bucket unified memory sandbox, `3B–120B` vernier scale, weight dedup | 6-stack container disk audit, Simulator & Homebrew prune, SHA-256 Trash ledger | IOKit battery/NVMe S.M.A.R.T., Homebrew Cask, 7-cmd CLI & 7-client MCP |
+| Nacre Porcelain & Obsidian Halo, `22pt` squircle frosted HUD, notch-safe `GUARD` bar | Finds `code_sign_clone`, `.turbo`/`.next`, uninstalled app leftovers & `.mlx-serve` | Orphan MCP reaper, zero-subprocess port & worktree radar, 5-way `3B–120B` sandbox | 6-stack container disk audit, Simulator & Homebrew prune, SHA-256 Trash ledger | IOKit battery/NVMe S.M.A.R.T., Homebrew Cask, 7-cmd CLI & 7-client MCP |
 
 > [!IMPORTANT]
 > Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
-## What's New in 0.14.2 (Build 65)
+## What's New in 0.14.6 (Build 71)
 
-**Version 0.14.2 (Build 65)** delivers a **Zero-Subprocess Background Idle Engine**, a **Notch-Safe Unified Optical MenuBar with `GUARD` Badge**, **6-Stack Container / Simulator / Homebrew Governance**, and **7-Client Controlled Read-Only MCP Onboarding** on top of the 0.14.0 Container/Homebrew foundation and 0.13.2 Titanium/Obsidian optical design. All **512 automated tests**, the strict **3,786-key** trilingual source audit, and `CleanNestSelfTest` pass (see [0.14.2 verification](docs/VERIFICATION-0.14.2.md) and [0.14.0 verification](docs/VERIFICATION-0.14.0.md)):
+**Version 0.14.6 (Build 71)** introduces the **Obsidian Halo × Dehua Nacre Porcelain Dual-Material Design System**, **7-Dimension Plain-Language Space Saving Advisor & 4 Hidden Space Traps**, and a **Re-Engineered `22pt` Continuous Squircle Frosted Desktop HUD** on top of the 0.14.2 Zero-Subprocess Engine and 6-Stack Container / 7-Client MCP foundation. All **525 automated tests**, the strict **4,323-key** trilingual source audit, and `CleanNestSelfTest` pass (see [0.14.6 verification](docs/VERIFICATION-0.14.6.md) and [0.14.2 verification](docs/VERIFICATION-0.14.2.md)):
 
-- **Zero-Subprocess Background Idle Engine**: Introduces a `< 1 ms` native Darwin `proc_pidinfo` + non-blocking loopback pre-gate (`fastActivityGate`) that eliminates background `lsof`, `ps`, `launchctl` subprocesses and closed-port HTTP probes when idle, paired with a two-stage kernel `SystemMemoryProbe` lazy edge gate (`recordQuietSampleIfNoTrigger`) in `IncidentFlightRecorder` that skips 4,096-PID sweeps during quiet ticks.
-- **Notch-Safe Unified Optical MenuBar & `GUARD` Badge**: Ships a single-item compact strip (~38% narrower width) with `1.0 / 0.56` two-tier optical contrast, fixed-slot stacked `↑ / ↓` network rates, automatic idle folding for `0 RPM` fans and stopped `MODEL`, free SSD capacity display, and memory-pressure-prioritized `1.5pt` micro-bars — plus a zero-idle-width `GUARD` badge for orphan MCP helpers or `0.0.0.0` LAN-exposed ports, inline active-port & Git worktree popover view, right-click quick toggles, and drag-to-reorder Settings strip.
-- **6-Stack Container Disk Reconciliation, Simulator Dry-Run & Homebrew Prune**: Expands offline APFS physical block vs sparse logical size reconciliation across **Docker Desktop, OrbStack, Podman Machine, Colima, Lima, and Apple Container** (keeping `Local Volumes` and running containers 100% read-only locked), adds itemized `unavailableDevices` dry-run previews for Xcode Simulators, and adds `brew cleanup --dry-run -s` preview + `brew cleanup -s` execution for Homebrew caches.
-- **7-Client Controlled Read-Only MCP Assistant & Official Homebrew Tap**: Install via `brew install --cask n9896027/tap/cleannest`, or use **Settings → Advanced** for diff-previewed, `0600`-backed-up, TOCTOU-checked MCP registration across **Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (`context_servers`)**.
+- **Obsidian Halo × Dehua Nacre Porcelain Dual-Material UI**: Dark mode pairs a matte `#08090D` obsidian canvas with a single focal `04 Rim Card` thin-film interference border and 3D pearl controls; Light mode pairs warm bisque sidebar porcelain (`#F4F1EB`) with a `1.5pt` white bone-china glaze lip, subsurface rose-champagne / opal / celadon mother-of-pearl sheen, and concave bisque grooves — switchable live from the sidebar footer.
+- **7-Dimension Space Saving Advisor & 4 Hidden Space Traps**: Permissionless disk browsing (`FTS_SKIP` pre-gate, zero cascading TCC popups) paired with plain-language Vibe-Coder explanations and Trash-first cleanup for 4 hidden space hogs: macOS `/private/var/folders/.../code_sign_clone` dead copies, workspace `.turbo`/`.next`/Playwright build caches (zero source/`.git` touch), uninstalled game/app `Application Support` leftovers (`>= 14d` idle, `<org>` namespace guarded), and `~/.mlx-serve` standalone LLMs — plus a `~/.Trash` pending-reclaim banner.
+- **`22pt` Continuous Squircle Frosted Desktop HUD & Codebase Precision Audit**: Eliminates rectangular `NSPanel` shadow bleed via `12pt` click-through shadow margins and `CALayer.cornerCurve = .continuous` `NSVisualEffectView(.behindWindow)` masking; replaces false app-deactivation dimming with `CGWindowListCopyWindowInfo` real window-overlap occlusion (`100%` crisp on desktop, gentle `0.78` recede only when covered), and heals raw `"nominal"` thermal snapshots, model ledger sync, and nested build-cache deduplication.
+- **Zero-Subprocess Idle Engine, 6-Stack Containers & 7-Client Read-Only MCP**: Retains `< 1 ms` Darwin `proc_pidinfo` pre-gates, notch-safe unified MenuBar with `GUARD` badge, Docker / OrbStack / Podman / Apple Container sparse disk audit, Homebrew `brew cleanup -s` prune, and `0600`-backed MCP setup for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed.
 
 ## Six Core Pillars in Action
 
@@ -82,9 +82,9 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/cleanup-review.png" alt="Evidence-Led Safe Cleanup with Titanium Review Bar">
-      <br><strong>5. Evidence-Led Cleanup & Per-Item Trash Ledger</strong><br>
-      <sub>Runs inside an independently signed XPC scanner with binary-indexed active-file preflight checks and full SHA-256 duplicate verification. Personal files are never preselected; every action moves items to macOS Trash with a persistent recovery ledger.</sub>
+      <img src="docs/images/readme/space-advisor.png" alt="7-Dimension Space Saving Advisor and 4 Hidden Space Traps in Nacre Porcelain Light mode">
+      <br><strong>5. 7-Dim Space Advisor · 4 Hidden Traps · Trash Recovery Ledger</strong><br>
+      <sub>Uncovers stale <code>code_sign_clone</code> bundles, workspace <code>.turbo/.next</code> caches, uninstalled app leftovers, and <code>.mlx-serve</code> weights with 100% preservation of logins, chats, and source code — moving every item safely to macOS Trash.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="Container Virtual Disks and Xcode Simulator Deep Governance">
@@ -116,8 +116,8 @@ brew install --cask n9896027/tap/cleannest
 
 **Option 2: Direct Apple-Notarized Installer**
 
-1. Open the [latest official GitHub Release](https://github.com/n9896027/CleanNest/releases/latest) or [cleannest.si](https://cleannest.si/) and download **`CleanNest-0.14.2-65.pkg`**.
-2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app` (`CleanNest-0.14.2-65.zip` is also provided).
+1. Open the [latest official GitHub Release](https://github.com/n9896027/CleanNest/releases/latest) or [cleannest.si](https://cleannest.si/) and download **`CleanNest-0.14.6-71.pkg`**.
+2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app` (`CleanNest-0.14.6-71.zip` is also provided).
 3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl` — **no Xcode, Command Line Tools, Homebrew, or Terminal required**.
 
 Bundled read-only CLI:
@@ -159,6 +159,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 
 | Document | Scope |
 | --- | --- |
+| [0.14.6 Verification Record](docs/VERIFICATION-0.14.6.md) | Obsidian Halo × Nacre Porcelain UI, 7-dim Space Advisor & 4 hidden traps, squircle frosted HUD, and 525-test evidence |
 | [0.14.2 Verification Record](docs/VERIFICATION-0.14.2.md) | Zero-subprocess idle gate, notch-safe MenuBar & `GUARD` badge, 6-stack container/Homebrew prune, 7-client MCP, and 512-test evidence |
 | [0.14.0 Verification Record](docs/VERIFICATION-0.14.0.md) | Container virtual disk reconciliation, Simulator governance, CLI/MCP assistant, and 504-test evidence |
 | [0.13.2 Verification Record](docs/VERIFICATION-0.13.2.md) | Titanium/Obsidian dual-mode UI, Liquid Glass, 44-tick vernier gauge, magnetic desktop HUD, and 495-test evidence |
@@ -172,7 +173,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [Metric History](docs/METRICS.md) | 60-second sampling, SQLite WAL retention, and incident flight-recorder bounds |
 | [Threat Model](docs/THREAT_MODEL.md) | Protected assets, attack surfaces, fail-closed controls, and explicit non-goals |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Permission recovery, Xcode toolchain selection, model discovery, and sensor notes |
-| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) 3,786-key String Catalog and strict source audit |
+| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) 4,323-key String Catalog and strict source audit |
 | [Changelog](CHANGELOG.md) | Complete version-by-version release history |
 | [Contributing](CONTRIBUTING.md) | Development workflow, CI gates, pull requests, and security rules |
 
@@ -185,4 +186,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-The current official release is **0.14.2 (Build 65)** under the [MIT License](LICENSE) (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs and strict direct-UI source audits pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Automated test suites and Apple Silicon notarized builds do not substitute for physical Intel hardware testing, clean macOS 14 installation, or live third-party client uninstallation — each boundary is documented explicitly in the verification records.
+The current official release is **0.14.6 (Build 71)** under the [MIT License](LICENSE) (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs and strict direct-UI source audits pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Automated test suites and Apple Silicon notarized builds do not substitute for physical Intel hardware testing, clean macOS 14 installation, or live third-party client uninstallation — each boundary is documented explicitly in the verification records.

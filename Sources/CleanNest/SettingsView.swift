@@ -272,9 +272,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("钛银光学与黑钛棱镜双态")
+                        Text("珠光白瓷与黑曜薄膜双材质")
                             .font(.system(size: 13.5, weight: .semibold))
-                        Text("默认采用冷冽钛银光学浅色与原生液态玻璃控件，也可一键切换为深空黑钛棱镜暗色或跟随 macOS 系统外观。")
+                        Text("支持德化白瓷与天然母贝珠光浅色、黑曜石干涉薄膜暗色，或跟随 macOS 系统外观自动切换。")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -355,7 +355,7 @@ struct SettingsView: View {
                         set: { store.setMenuBarMonitoringEnabled($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle())
                     .accessibilityLabel(CNL10n.string("启用菜单栏实时监测"))
                 }
 

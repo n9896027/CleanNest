@@ -16,134 +16,188 @@ enum CNTheme {
         )
     }
 
-    // Primary Brand & Precision Telemetry Spectrum — Titanium Electric Cobalt (Light) & Obsidian Glacial Cyan (Dark)
+    // MARK: - Primary Semantic Brand & Optical / Nacre Accents
+
     static let accent = dynamicColor(
-        light: (0.145, 0.388, 0.922, 1.0), // #2563EB Electric Cobalt
-        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
+        light: (0.165, 0.435, 0.592, 1.0), // #2A6F97 Deep Celadon Glaze Ink
+        dark: (0.310, 0.765, 0.969, 1.0)   // #4FC3F7 Glacial Prism Cyan
     )
     static let accentStrong = dynamicColor(
-        light: (0.114, 0.306, 0.847, 1.0), // #1D4ED8 Deep Cobalt
-        dark: (0.376, 0.647, 0.980, 1.0)   // #60A5FA Luminous Ice Blue
+        light: (0.129, 0.365, 0.514, 1.0), // #215D83 Celadon Cobalt
+        dark: (0.447, 0.690, 0.988, 1.0)   // #72B0FC Luminous Ice Blue
     )
     static let forestInk = dynamicColor(
-        light: (0.059, 0.090, 0.165, 1.0), // #0F172A Obsidian Titanium Primary CTA
-        dark: (0.945, 0.961, 0.976, 1.0)   // #F1F5F9 Pure Anodized Titanium White CTA
+        light: (0.094, 0.102, 0.125, 1.0), // #181A20 Deep Kiln Ink
+        dark: (0.957, 0.965, 0.984, 1.0)   // #F4F6FB Pearl White Ink
     )
     static let forestInkForeground = dynamicColor(
-        light: (0.973, 0.980, 0.988, 1.0), // #F8FAFC Crisp Ice White on Obsidian
-        dark: (0.035, 0.051, 0.086, 1.0)   // #090D16 Space Black Ink on Titanium White
+        light: (0.988, 0.984, 0.976, 1.0), // #FCFBF9 Warm Porcelain White
+        dark: (0.035, 0.043, 0.067, 1.0)   // #090B11 Obsidian Ink
     )
 
-    // Precision Optical Spectrum Categorical Palette (Zero Website Green)
+    // Categorical Optical / Nacre Palette
     static let cyan = dynamicColor(
-        light: (0.024, 0.714, 0.831, 1.0), // #06B6D4 Optical Cyan
+        light: (0.196, 0.545, 0.682, 1.0), // #328BAE Celadon Cyan
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
     static let mint = dynamicColor(
-        light: (0.008, 0.518, 0.780, 1.0), // #0284C7 Telemetry Cerulean
+        light: (0.235, 0.588, 0.647, 1.0), // #3C96A5 Qingbai Glaze
         dark: (0.490, 0.827, 0.988, 1.0)   // #7DD3FC Ice Cyan
     )
     static let violet = dynamicColor(
-        light: (0.310, 0.275, 0.898, 1.0), // #4F46E5 Precision Ultramarine
-        dark: (0.506, 0.549, 0.973, 1.0)   // #818CF8 Soft Indigo
+        light: (0.475, 0.412, 0.725, 1.0), // #7969B9 Opal Lavender Ink
+        dark: (0.753, 0.518, 0.988, 1.0)   // #C084FC Thin-Film Violet
     )
 
-    // Semantic States (Cobalt/Cyan Online, Signal Amber Warning, Coral Red Danger)
+    // Thin-Film Interference (Dark) & Akoya Mother-of-Pearl Nacre (Light) Tokens
+    static let haloCoral = dynamicColor(
+        light: (0.953, 0.667, 0.627, 1.0), // #F3AAA0 Akoya Rose-Champagne
+        dark: (1.000, 0.478, 0.349, 1.0)   // #FF7A59 Thin-Film Coral
+    )
+    static let haloAmber = dynamicColor(
+        light: (0.965, 0.808, 0.651, 1.0), // #F6CEA6 Warm Champagne Gold
+        dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Prism Amber
+    )
+    static let haloViolet = dynamicColor(
+        light: (0.765, 0.694, 0.941, 1.0), // #C3B1F0 Opal Lavender Nacre
+        dark: (0.831, 0.475, 0.976, 1.0)   // #D479F9 Thin-Film Orchid
+    )
+    static let haloCyan = dynamicColor(
+        light: (0.522, 0.812, 0.902, 1.0), // #85CFE6 Celadon Ice Nacre
+        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Thin-Film Ice Cyan
+    )
+
+    // Semantic States
     static let success = dynamicColor(
-        light: (0.145, 0.388, 0.922, 1.0), // #2563EB Electric Cobalt Healthy/Ready
-        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan Healthy/Ready
+        light: (0.165, 0.490, 0.620, 1.0), // #2A7D9E Calm Celadon
+        dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
     static let warning = dynamicColor(
-        light: (0.851, 0.467, 0.024, 1.0), // #D97706 Signal Amber
-        dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Luminous Signal Amber
+        light: (0.722, 0.420, 0.098, 1.0), // #B86B19 Warm Kiln Amber
+        dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Luminous Amber
     )
     static let danger = dynamicColor(
-        light: (0.863, 0.149, 0.149, 1.0), // #DC2626 Precision Red
+        light: (0.780, 0.220, 0.196, 1.0), // #C73832 Cinnabar Red
         dark: (0.973, 0.443, 0.443, 1.0)   // #F87171 Soft Coral Red
     )
 
-    // Titanium Cobalt (Light) & Space Black Obsidian Prism (Dark) Surface Architecture:
-    // 1. Anodized Aluminum / Space-Black Outer Chassis (`#E6ECF4` Light / `#090C13` Dark)
-    // 2. Optical Ice-White / Dark Prism Inset Stage (`#F9FBFF` Light / `#0F1521` Dark)
-    // 3. Refractive Titanium Focal Cards & Machined Panels
+    // MARK: - Dual-Material Chassis & Surface Architecture
+    // Light: Dehua Glazed Bone China (`#F8F6F1` stage, `#FFFFFF` thick glaze tile, `#EAE5DD` bisque groove)
+    // Dark:  Anodized Matte Obsidian (`#07080C` stage, `#0D1017` matte obsidian card, `#050609` outer shell)
+
     static let shellBackdrop = dynamicColor(
-        light: (0.898, 0.922, 0.953, 1.0), // #E5EBF3 Anodized Silver-Ice
-        dark: (0.035, 0.047, 0.075, 1.0)   // #090C13 Space Black Chassis
+        light: (0.922, 0.906, 0.878, 1.0), // #EBE7E0 Matte Bisque Porcelain Chassis
+        dark: (0.024, 0.027, 0.043, 1.0)   // #06070B Pure Obsidian Chassis
     )
     static let stage = dynamicColor(
-        light: (0.976, 0.984, 1.000, 1.0), // #F9FBFF Optical White Stage
-        dark: (0.059, 0.082, 0.129, 1.0)   // #0F1521 Dark Prism Stage
+        light: (0.973, 0.965, 0.945, 1.0), // #F8F6F1 Glazed Alabaster Stage
+        dark: (0.031, 0.035, 0.051, 1.0)   // #08090D Matte Obsidian Stage
     )
     static let canvas = stage
     static let sidebar = Color.clear
 
     static let ceramicHeroStart = dynamicColor(
-        light: (1.000, 1.000, 1.000, 1.0), // #FFFFFF Specular Titanium Top
-        dark: (0.090, 0.125, 0.192, 1.0)   // #172031 Deep Prism Top
+        light: (1.000, 1.000, 1.000, 1.0), // #FFFFFF Pure Glaze Top
+        dark: (0.059, 0.071, 0.102, 1.0)   // #0F121A Obsidian Hero Top
     )
     static let ceramicHeroEnd = dynamicColor(
-        light: (0.937, 0.961, 0.992, 1.0), // #EFF5FD Cool Cobalt-Ice Sheen
-        dark: (0.067, 0.094, 0.149, 1.0)   // #111826 Space Obsidian Base
+        light: (0.961, 0.949, 0.929, 1.0), // #F5F2ED Creamy Bone China Base
+        dark: (0.039, 0.047, 0.067, 1.0)   // #0A0C11 Deep Obsidian Base
     )
     static let ceramicHeroBorder = dynamicColor(
-        light: (0.145, 0.388, 0.922, 0.18),
-        dark: (0.220, 0.741, 0.973, 0.24)
+        light: (0.765, 0.694, 0.941, 0.45),
+        dark: (0.220, 0.741, 0.973, 0.35)
     )
 
-    // Machined Titanium & Obsidian Panel Surfaces
     static let surface = dynamicColor(
-        light: (0.953, 0.969, 0.992, 1.0), // #F3F7FD Cool Brushed Panel
-        dark: (0.082, 0.110, 0.165, 1.0)   // #151C2A Elevated Obsidian Panel
+        light: (0.992, 0.988, 0.980, 1.0), // #FDFCFA Glazed Porcelain Tile
+        dark: (0.051, 0.063, 0.090, 1.0)   // #0D1017 Quiet Matte Obsidian Card
     )
     static let surfaceElevated = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.98),
-        dark: (0.102, 0.137, 0.204, 0.98)  // #1A2334
+        light: (1.000, 1.000, 1.000, 0.99), // #FFFFFF Pure Specular Glaze
+        dark: (0.075, 0.090, 0.129, 0.98)   // #131721 Elevated Obsidian
     )
     static let surfaceSubtle = dynamicColor(
-        light: (0.918, 0.941, 0.973, 0.96), // #EAF0F8 Recessed Titanium Track
-        dark: (0.067, 0.090, 0.137, 0.96)  // #111723 Recessed Obsidian Track
+        light: (0.914, 0.898, 0.867, 0.97), // #E9E5DD Carved Bisque Groove
+        dark: (0.043, 0.051, 0.075, 0.96)   // #0B0D13 Recessed Obsidian Groove
     )
     static let rowHover = dynamicColor(
-        light: (0.059, 0.090, 0.165, 0.036),
+        light: (0.949, 0.898, 0.918, 0.28), // Subtle Rose-Nacre Hover Blush
         dark: (0.220, 0.741, 0.973, 0.055)
     )
     static let divider = dynamicColor(
-        light: (0.059, 0.090, 0.165, 0.072),
+        light: (0.420, 0.388, 0.349, 0.11), // Soft Warm Bisque Hairline
         dark: (1.000, 1.000, 1.000, 0.068)
     )
     static let hairline = dynamicColor(
-        light: (0.059, 0.090, 0.165, 0.082),
-        dark: (0.780, 0.890, 1.000, 0.095)
+        light: (0.450, 0.416, 0.376, 0.13), // Delicate Ceramic Rim Line
+        dark: (0.850, 0.910, 1.000, 0.082)
     )
 
-    // Glisse (`0kzh/glisse`) Calibrated Liquid Glass Optical Tokens
     static let glassFill = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.76), // Cool Optical Glass Light
-        dark: (0.102, 0.137, 0.208, 0.68)   // Smoked Prism Glass Dark
+        light: (1.000, 0.996, 0.990, 0.88), // Translucent Glazed Porcelain
+        dark: (0.067, 0.082, 0.118, 0.82)   // Smoked Obsidian Glass
     )
     static let glassActiveFill = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.95), // Specular White Lens
-        dark: (0.153, 0.204, 0.302, 0.88)   // Luminous Obsidian Lens
+        light: (1.000, 1.000, 1.000, 0.98), // Raised White Porcelain Pill
+        dark: (0.090, 0.110, 0.157, 0.94)   // Active Matte Obsidian Pill
     )
     static let glassRimTop = dynamicColor(
-        light: (1.000, 1.000, 1.000, 0.96), // --lg-rim-shine top lip
-        dark: (0.880, 0.950, 1.000, 0.24)   // Specular Ice Rim
+        light: (1.000, 1.000, 1.000, 1.00), // Thick White Porcelain Glaze Lip
+        dark: (0.920, 0.960, 1.000, 0.18)   // Specular Obsidian Micro-Bevel
     )
     static let glassRimBottom = dynamicColor(
-        light: (0.145, 0.388, 0.922, 0.12), // Cool Cobalt Refraction Edge
-        dark: (0.220, 0.741, 0.973, 0.12)   // Glacial Cyan Refraction Edge
+        light: (0.720, 0.690, 0.650, 0.22), // Bisque Base Thickness
+        dark: (0.220, 0.741, 0.973, 0.14)   // Glacial Cyan Edge Hint
     )
     static let specularHighlight = glassRimTop
     static let secondaryText = Color(nsColor: .secondaryLabelColor)
 
     static let pagePadding: CGFloat = 30
     static let cardPadding: CGFloat = 20
-    static let cardRadius: CGFloat = 16
-    static let controlRadius: CGFloat = 10
+    static let cardRadius: CGFloat = 18
+    static let controlRadius: CGFloat = 11
     static let contentMaxWidth: CGFloat = 1_160
 
     static func isAlert(_ color: Color) -> Bool {
         color == warning || color == danger || color == .orange || color == .red
+    }
+
+    // MARK: - Canonical Optical / Nacre Gradient Builders
+
+    static func thinFilmRimGradient(isDark: Bool, angleOffset: Double = 0) -> AngularGradient {
+        if isDark {
+            return AngularGradient(
+                stops: [
+                    .init(color: Color(red: 1.00, green: 0.47, blue: 0.31), location: 0.00),
+                    .init(color: Color(red: 0.98, green: 0.72, blue: 0.18), location: 0.11),
+                    .init(color: Color.white.opacity(0.14), location: 0.26),
+                    .init(color: Color(red: 0.22, green: 0.74, blue: 0.97), location: 0.48),
+                    .init(color: Color(red: 0.51, green: 0.55, blue: 0.97), location: 0.66),
+                    .init(color: Color(red: 0.91, green: 0.47, blue: 0.98), location: 0.80),
+                    .init(color: Color.white.opacity(0.14), location: 0.91),
+                    .init(color: Color(red: 1.00, green: 0.47, blue: 0.31), location: 1.00)
+                ],
+                center: .center,
+                angle: .degrees(152 + angleOffset)
+            )
+        } else {
+            // Natural Akoya Mother-of-Pearl Nacre Rim (Rose Champagne -> Pure White Glaze -> Celadon -> Opal Lavender)
+            return AngularGradient(
+                stops: [
+                    .init(color: Color(red: 0.953, green: 0.667, blue: 0.627), location: 0.00),
+                    .init(color: Color(red: 0.969, green: 0.808, blue: 0.651), location: 0.11),
+                    .init(color: Color.white, location: 0.25),
+                    .init(color: Color(red: 0.522, green: 0.812, blue: 0.902), location: 0.47),
+                    .init(color: Color(red: 0.765, green: 0.694, blue: 0.941), location: 0.66),
+                    .init(color: Color(red: 0.953, green: 0.741, blue: 0.820), location: 0.81),
+                    .init(color: Color.white, location: 0.92),
+                    .init(color: Color(red: 0.953, green: 0.667, blue: 0.627), location: 1.00)
+                ],
+                center: .center,
+                angle: .degrees(148 + angleOffset)
+            )
+        }
     }
 }
 
@@ -157,8 +211,8 @@ enum AppAppearancePreference: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .system: return "跟随系统"
-        case .light: return "钛银浅色"
-        case .dark: return "黑钛深色"
+        case .light: return "珠光白瓷"
+        case .dark: return "黑曜薄膜"
         }
     }
 
@@ -209,7 +263,7 @@ enum AppMetadata {
     }
 }
 
-/// Optical White (Light) & Dark Prism (Dark) Stage Backdrop.
+/// Glazed Alabaster-Nacre (Light) & Matte Optical Obsidian (Dark) Stage Backdrop.
 struct AppCanvas: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -219,22 +273,44 @@ struct AppCanvas: View {
             CNTheme.stage
 
             if !reduceTransparency {
-                RadialGradient(
-                    colors: [
-                        CNTheme.accent.opacity(colorScheme == .dark ? 0.065 : 0.032),
-                        Color.clear
-                    ],
-                    center: colorScheme == .dark ? .top : .topTrailing,
-                    startRadius: 16,
-                    endRadius: 560
-                )
+                if colorScheme == .dark {
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.35, green: 0.51, blue: 0.98).opacity(0.055),
+                            Color.clear
+                        ],
+                        center: .top,
+                        startRadius: 12,
+                        endRadius: 520
+                    )
+                } else {
+                    // Subtle subsurface rose-champagne & celadon-ice porcelain ambient light
+                    RadialGradient(
+                        colors: [
+                            Color(red: 1.00, green: 0.91, blue: 0.94).opacity(0.52),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.25, y: 0.0),
+                        startRadius: 10,
+                        endRadius: 520
+                    )
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.85, green: 0.95, blue: 0.99).opacity(0.48),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.82, y: 0.06),
+                        startRadius: 10,
+                        endRadius: 520
+                    )
+                }
             }
         }
         .ignoresSafeArea()
     }
 }
 
-/// Anodized Silver-Ice (Light) & Space-Black Obsidian (Dark) Outer Chassis Backdrop.
+/// Matte Bisque Porcelain (Light) & Pure Anodized Obsidian (Dark) Outer Chassis Backdrop.
 struct CNShellBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -244,15 +320,27 @@ struct CNShellBackdrop: View {
             CNTheme.shellBackdrop
 
             if !reduceTransparency {
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(colorScheme == .dark ? 0.025 : 0.42),
-                        Color.clear,
-                        CNTheme.accent.opacity(colorScheme == .dark ? 0.035 : 0.028)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottomTrailing
-                )
+                if colorScheme == .dark {
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.018),
+                            Color.clear,
+                            CNTheme.haloCyan.opacity(0.022)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            Color(red: 1.00, green: 0.95, blue: 0.96).opacity(0.55),
+                            Color.clear
+                        ],
+                        center: .topLeading,
+                        startRadius: 8,
+                        endRadius: 380
+                    )
+                }
             }
         }
         .ignoresSafeArea()
@@ -306,22 +394,47 @@ struct CNWindowChromeConfigurator: NSViewRepresentable {
     }
 }
 
-/// Restrained warm-linen glyph badge — whisper-quiet neutral stone by default,
-/// warming to soft amber/terracotta only on real alerts.
+struct CNModalAppearanceConfigurator: NSViewRepresentable {
+    var appearanceOverride: NSAppearance?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async {
+            if ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"] == nil {
+                view.window?.appearance = appearanceOverride
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"] == nil {
+                view.window?.appearance = appearanceOverride
+            }
+        }
+    }
+}
+
 struct CNIconTile: View {
     let symbol: String
     var tint: Color = CNTheme.accent
     var size: CGFloat = 28
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isAlertTint: Bool {
         CNTheme.isAlert(tint)
     }
 
     var body: some View {
-        let radius = max(6.5, size * 0.26)
+        let radius = max(7.0, size * 0.28)
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(isAlertTint ? tint.opacity(0.12) : CNTheme.surfaceSubtle)
+                .fill(
+                    isAlertTint
+                        ? AnyShapeStyle(tint.opacity(colorScheme == .dark ? 0.14 : 0.11))
+                        : AnyShapeStyle(CNTheme.surfaceSubtle)
+                )
             Image(systemName: symbol)
                 .font(.system(size: size * 0.44, weight: .medium))
                 .foregroundStyle(isAlertTint ? tint : .secondary)
@@ -329,12 +442,17 @@ struct CNIconTile: View {
         .frame(width: size, height: size)
         .overlay(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(isAlertTint ? tint.opacity(0.22) : CNTheme.hairline, lineWidth: 0.6)
+                .strokeBorder(
+                    isAlertTint
+                        ? tint.opacity(0.26)
+                        : (colorScheme == .dark ? CNTheme.hairline : Color.white.opacity(0.9)),
+                    lineWidth: 0.75
+                )
         )
     }
 }
 
-// MARK: - Apple Liquid Glass (`macOS 26+` native `.glassEffect` + Glisse optical fallback)
+// MARK: - Optical Capsule & Carved Porcelain Surface Primitives
 
 private struct CNLiquidGlassModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
@@ -345,46 +463,74 @@ private struct CNLiquidGlassModifier: ViewModifier {
     let tint: Color?
 
     func body(content: Content) -> some View {
-        if reduceTransparency {
+        if colorScheme == .light && !reduceTransparency {
+            porcelainCapsuleOrTile(content)
+        } else if reduceTransparency {
             opaqueFallback(content)
         } else {
-            glassBody(content)
+            darkObsidianGlass(content)
         }
     }
 
     @ViewBuilder
-    private func glassBody(_ content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            let baseGlass: Glass = {
-                var g: Glass = .regular
-                if let tint { g = g.tint(tint) }
-                if interactive { g = g.interactive() }
-                return g
-            }()
-            if isCapsule {
-                content.glassEffect(baseGlass, in: .capsule)
-            } else {
-                content.glassEffect(
-                    baseGlass,
-                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    private func porcelainCapsuleOrTile(_ content: Content) -> some View {
+        let fillGradient = LinearGradient(
+            colors: [
+                Color.white,
+                Color(red: 0.969, green: 0.957, blue: 0.937)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        if isCapsule {
+            content
+                .background {
+                    Capsule()
+                        .fill(
+                            fillGradient
+                                .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.5))
+                                .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.28), radius: 2, x: 0, y: -1.5))
+                        )
+                        .overlay {
+                            if let tint {
+                                Capsule().fill(tint.opacity(0.08))
+                            }
+                        }
+                }
+                .overlay(
+                    Capsule().strokeBorder(Color(red: 0.48, green: 0.45, blue: 0.40).opacity(0.14), lineWidth: 0.65)
                 )
-            }
+                .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 6, y: 2.5)
         } else {
-            glisseFallback(content)
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content
+                .background {
+                    shape
+                        .fill(
+                            fillGradient
+                                .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 1.8))
+                                .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.26), radius: 2.5, x: 0, y: -1.5))
+                        )
+                        .overlay {
+                            if let tint {
+                                shape.fill(tint.opacity(0.08))
+                            }
+                        }
+                }
+                .overlay(
+                    shape.strokeBorder(Color(red: 0.48, green: 0.45, blue: 0.40).opacity(0.14), lineWidth: 0.65)
+                )
+                .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.07), radius: 8, y: 3)
         }
-        #else
-        glisseFallback(content)
-        #endif
     }
 
     @ViewBuilder
-    private func glisseFallback(_ content: Content) -> some View {
+    private func darkObsidianGlass(_ content: Content) -> some View {
         let rimGradient = LinearGradient(
             colors: [
-                CNTheme.glassRimTop,
-                CNTheme.glassRimTop.opacity(0.25),
-                CNTheme.glassRimBottom
+                Color.white.opacity(0.16),
+                Color.white.opacity(0.05),
+                CNTheme.haloCyan.opacity(0.14)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -393,27 +539,25 @@ private struct CNLiquidGlassModifier: ViewModifier {
             content
                 .background {
                     ZStack {
-                        CNVisualEffectBackground(material: .hudWindow, blendingMode: .withinWindow)
-                        CNTheme.glassFill
-                        if let tint { tint.opacity(colorScheme == .dark ? 0.16 : 0.10) }
+                        Color(red: 0.055, green: 0.067, blue: 0.094)
+                        if let tint { tint.opacity(0.15) }
                     }
                     .clipShape(Capsule())
                 }
-                .overlay(Capsule().strokeBorder(rimGradient, lineWidth: 0.8))
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07), radius: 8, y: 3)
+                .overlay(Capsule().strokeBorder(rimGradient, lineWidth: 0.75))
+                .shadow(color: Color.black.opacity(0.42), radius: 8, y: 3)
         } else {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             content
                 .background {
                     ZStack {
-                        CNVisualEffectBackground(material: .hudWindow, blendingMode: .withinWindow)
-                        CNTheme.glassFill
-                        if let tint { tint.opacity(colorScheme == .dark ? 0.16 : 0.10) }
+                        Color(red: 0.055, green: 0.067, blue: 0.094)
+                        if let tint { tint.opacity(0.15) }
                     }
                     .clipShape(shape)
                 }
-                .overlay(shape.strokeBorder(rimGradient, lineWidth: 0.8))
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07), radius: 10, y: 3)
+                .overlay(shape.strokeBorder(rimGradient, lineWidth: 0.75))
+                .shadow(color: Color.black.opacity(0.42), radius: 10, y: 3)
         }
     }
 
@@ -438,10 +582,16 @@ enum CNSurfaceProminence {
     case quiet
 }
 
-/// Scheme C Surface Modifier:
-/// - `.prominent`: Sculptural Ceramic Glaze Card (Sage-Alabaster gradient + 1pt soft glaze rim, zero heavy shadow)
-/// - `.standard`: Calm Warm-Stone Sheet (`#F6F5F0` Light / `#1D2220` Dark, whisper-faint edge, zero wireframe clutter)
-/// - `.quiet`: Soft Recessed Linen (`#F2F1EC` Light / `#141816` Dark)
+/// v0.14.5 Dual-Material Surface Modifier:
+/// - `.prominent` (04 Rim Card):
+///   - Dark: Matte Obsidian Focal Card + 1.35pt Thin-Film Interference Rim + Localized Corner Bloom
+///   - Light: Dehua Thick-Glazed Bone China Vessel + Subsurface Akoya Mother-of-Pearl Blush + 2.2pt Pure White Glaze Lip
+/// - `.standard`:
+///   - Dark: Whisper-quiet Matte Obsidian (`#0D1017`) — zero rainbow clutter
+///   - Light: Sculpted Glazed White Porcelain Tile (`2pt` white glaze top lip + warm bisque contact shadow)
+/// - `.quiet`:
+///   - Dark: Recessed Obsidian Well (`#0B0D13`)
+///   - Light: Carved Concave Bisque Porcelain Groove (`.shadow(.inner(...))`)
 private struct CNCeramicSurfaceModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -450,9 +600,9 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
 
     private var radius: CGFloat {
         switch prominence {
-        case .prominent: return 16
-        case .standard: return 14
-        case .quiet: return 11
+        case .prominent: return 20
+        case .standard: return 17
+        case .quiet: return 13
         }
     }
 
@@ -470,47 +620,327 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let isDark = (colorScheme == .dark)
+
         content
             .padding(paddingAmount)
             .background {
-                switch prominence {
-                case .prominent:
-                    if isAlertTint {
+                surfaceBackground(shape: shape, isDark: isDark)
+            }
+            .overlay {
+                surfaceBorderOverlay(shape: shape, isDark: isDark)
+            }
+            .modifier(ProminentOuterAuraModifier(
+                isEnabled: prominence == .prominent && !reduceTransparency && !isAlertTint,
+                isDark: isDark
+            ))
+    }
+
+    @ViewBuilder
+    private func surfaceBackground(shape: RoundedRectangle, isDark: Bool) -> some View {
+        switch prominence {
+        case .prominent:
+            if isAlertTint {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            tint.opacity(isDark ? 0.14 : 0.09),
+                            CNTheme.surface
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            } else if isDark {
+                ZStack {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.055, green: 0.067, blue: 0.098),
+                                Color(red: 0.035, green: 0.043, blue: 0.063)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    if !reduceTransparency {
                         shape.fill(
-                            LinearGradient(
-                                colors: [
-                                    tint.opacity(colorScheme == .dark ? 0.14 : 0.085),
-                                    CNTheme.stage
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                            RadialGradient(
+                                colors: [CNTheme.haloCoral.opacity(0.085), .clear],
+                                center: UnitPoint(x: 0.10, y: 0.0),
+                                startRadius: 6,
+                                endRadius: 280
                             )
                         )
-                    } else if reduceTransparency {
-                        shape.fill(CNTheme.surface)
-                    } else {
                         shape.fill(
-                            LinearGradient(
-                                colors: [CNTheme.ceramicHeroStart, CNTheme.ceramicHeroEnd],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                            RadialGradient(
+                                colors: [CNTheme.haloCyan.opacity(0.095), .clear],
+                                center: UnitPoint(x: 0.90, y: 1.0),
+                                startRadius: 6,
+                                endRadius: 300
                             )
                         )
                     }
-                case .standard:
-                    shape.fill(CNTheme.surface)
-                case .quiet:
-                    shape.fill(CNTheme.surfaceSubtle)
+                }
+            } else {
+                // Light Mode: Glazed Bone China + Subsurface Akoya Mother-of-Pearl Blush + Thick 2.2pt Glaze Lip
+                ZStack {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white,
+                                Color(red: 0.988, green: 0.984, blue: 0.976),
+                                Color(red: 0.961, green: 0.949, blue: 0.925)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 2.4))
+                        .shadow(.inner(color: Color(red: 0.73, green: 0.71, blue: 0.78).opacity(0.28), radius: 4.5, x: 0, y: -2.5))
+                    )
+                    if !reduceTransparency {
+                        // Subsurface Rose-Champagne Blush
+                        shape.fill(
+                            RadialGradient(
+                                colors: [Color(red: 0.988, green: 0.839, blue: 0.882).opacity(0.38), .clear],
+                                center: UnitPoint(x: 0.07, y: 0.14),
+                                startRadius: 8,
+                                endRadius: 290
+                            )
+                        )
+                        // Subsurface Opal-Lavender Sheen
+                        shape.fill(
+                            RadialGradient(
+                                colors: [Color(red: 0.863, green: 0.831, blue: 0.988).opacity(0.30), .clear],
+                                center: UnitPoint(x: 0.55, y: 1.0),
+                                startRadius: 8,
+                                endRadius: 270
+                            )
+                        )
+                        // Subsurface Celadon-Ice Corner Luster
+                        shape.fill(
+                            RadialGradient(
+                                colors: [Color(red: 0.776, green: 0.933, blue: 0.973).opacity(0.42), .clear],
+                                center: UnitPoint(x: 0.94, y: 0.84),
+                                startRadius: 8,
+                                endRadius: 300
+                            )
+                        )
+                        // Gallery Window Curved Specular Glaze Highlight
+                        shape.fill(
+                            RadialGradient(
+                                colors: [Color.white.opacity(0.95), .clear],
+                                center: UnitPoint(x: 0.26, y: 0.0),
+                                startRadius: 4,
+                                endRadius: 260
+                            )
+                        )
+                    }
+                }
+            }
+
+        case .standard:
+            if isDark {
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.055, green: 0.067, blue: 0.094),
+                            Color(red: 0.039, green: 0.047, blue: 0.071)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            } else {
+                // Sculpted Glazed Porcelain Tile
+                ZStack {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white,
+                                Color(red: 0.984, green: 0.976, blue: 0.965),
+                                Color(red: 0.953, green: 0.941, blue: 0.918)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 2.0))
+                        .shadow(.inner(color: Color(red: 0.76, green: 0.74, blue: 0.70).opacity(0.24), radius: 3.5, x: 0, y: -2.0))
+                    )
+                    if !reduceTransparency {
+                        shape.fill(
+                            RadialGradient(
+                                colors: [Color.white.opacity(0.85), .clear],
+                                center: UnitPoint(x: 0.22, y: 0.0),
+                                startRadius: 2,
+                                endRadius: 200
+                            )
+                        )
+                    }
+                }
+                .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.062), radius: 12, y: 5)
+            }
+
+        case .quiet:
+            if isDark {
+                shape.fill(CNTheme.surfaceSubtle)
+            } else {
+                // Carved Concave Bisque Porcelain Groove
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.894, green: 0.878, blue: 0.847),
+                            Color(red: 0.933, green: 0.918, blue: 0.894)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.16), radius: 3.5, x: 0, y: 2.0))
+                    .shadow(.inner(color: .white.opacity(0.90), radius: 1.0, x: 0, y: -1.0))
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func surfaceBorderOverlay(shape: RoundedRectangle, isDark: Bool) -> some View {
+        switch prominence {
+        case .prominent:
+            if isAlertTint {
+                shape.strokeBorder(tint.opacity(0.32), lineWidth: 1.1)
+            } else {
+                shape.strokeBorder(
+                    CNTheme.thinFilmRimGradient(isDark: isDark),
+                    lineWidth: isDark ? 1.35 : 1.75
+                )
+            }
+        case .standard:
+            if isDark {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+            } else {
+                shape.strokeBorder(
+                    Color(red: 0.52, green: 0.49, blue: 0.45).opacity(0.13),
+                    lineWidth: 0.7
+                )
+            }
+        case .quiet:
+            shape.strokeBorder(
+                isDark ? CNTheme.hairline : Color.white.opacity(0.75),
+                lineWidth: 0.65
+            )
+        }
+    }
+}
+
+private struct ProminentOuterAuraModifier: ViewModifier {
+    let isEnabled: Bool
+    let isDark: Bool
+
+    func body(content: Content) -> some View {
+        if !isEnabled {
+            content
+        } else if isDark {
+            content
+                .shadow(color: Color(red: 1.00, green: 0.47, blue: 0.31).opacity(0.15), radius: 18, x: -10, y: -6)
+                .shadow(color: Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), radius: 20, x: 12, y: 8)
+                .shadow(color: Color.black.opacity(0.62), radius: 22, y: 12)
+        } else {
+            content
+                .shadow(color: Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.20), radius: 15, x: -8, y: -4)
+                .shadow(color: Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.22), radius: 17, x: 10, y: 7)
+                .shadow(color: Color(red: 0.34, green: 0.30, blue: 0.27).opacity(0.09), radius: 20, y: 10)
+        }
+    }
+}
+
+/// Interactive Subordinate Card Modifier: Quiet at rest, awakens delicate Thin-Film (Dark) or Nacre Blush (Light) on hover.
+private struct CNHoverHaloTileModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let cornerRadius: CGFloat
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isDark = (colorScheme == .dark)
+
+        content
+            .background {
+                if isDark {
+                    shape.fill(
+                        LinearGradient(
+                            colors: isHovered
+                                ? [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.043, green: 0.055, blue: 0.082)]
+                                : [Color(red: 0.055, green: 0.067, blue: 0.094), Color(red: 0.039, green: 0.047, blue: 0.071)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                } else {
+                    ZStack {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white,
+                                    Color(red: 0.988, green: 0.980, blue: 0.969),
+                                    Color(red: 0.957, green: 0.945, blue: 0.922)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 2.0))
+                            .shadow(.inner(color: Color(red: 0.76, green: 0.74, blue: 0.70).opacity(0.24), radius: 3.0, x: 0, y: -1.8))
+                        )
+                        if isHovered && !reduceTransparency {
+                            shape.fill(
+                                RadialGradient(
+                                    colors: [Color(red: 0.988, green: 0.855, blue: 0.894).opacity(0.32), .clear],
+                                    center: .topLeading,
+                                    startRadius: 4,
+                                    endRadius: 210
+                                )
+                            )
+                            shape.fill(
+                                RadialGradient(
+                                    colors: [Color(red: 0.796, green: 0.933, blue: 0.976).opacity(0.34), .clear],
+                                    center: .bottomTrailing,
+                                    startRadius: 4,
+                                    endRadius: 210
+                                )
+                            )
+                        }
+                    }
+                    .shadow(
+                        color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(isHovered ? 0.09 : 0.055),
+                        radius: isHovered ? 14 : 9,
+                        y: isHovered ? 6 : 4
+                    )
                 }
             }
             .overlay {
-                shape.strokeBorder(
-                    prominence == .prominent
-                        ? (isAlertTint ? tint.opacity(0.24) : CNTheme.ceramicHeroBorder)
-                        : CNTheme.hairline,
-                    lineWidth: prominence == .prominent ? 1.0 : 0.65
-                )
+                if isHovered && !reduceTransparency {
+                    shape.strokeBorder(
+                        CNTheme.thinFilmRimGradient(isDark: isDark),
+                        lineWidth: isDark ? 1.15 : 1.4
+                    )
+                } else {
+                    shape.strokeBorder(
+                        isDark
+                            ? Color.white.opacity(0.08)
+                            : Color(red: 0.52, green: 0.49, blue: 0.45).opacity(0.13),
+                        lineWidth: 0.7
+                    )
+                }
             }
+            .animation(.easeOut(duration: 0.18), value: isHovered)
+            .onHover { isHovered = $0 }
     }
 }
 
@@ -526,14 +956,12 @@ extension View {
         cnCard(prominence: .prominent, tint: CNTheme.accent)
     }
 
+    func cnHoverHaloCard(cornerRadius: CGFloat = 15) -> some View {
+        modifier(CNHoverHaloTileModifier(cornerRadius: cornerRadius))
+    }
+
     func cnInsetPanel() -> some View {
-        self
-            .padding(13)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-            )
+        cnCard(prominence: .quiet, tint: CNTheme.accent)
     }
 
     func cnLiquidGlass(
@@ -598,6 +1026,12 @@ extension View {
 
     func monospacedMetric() -> some View {
         self.monospacedDigit()
+    }
+
+    func cnModalAppearance(_ preference: AppAppearancePreference) -> some View {
+        self
+            .preferredColorScheme(preference.preferredColorScheme)
+            .background(CNModalAppearanceConfigurator(appearanceOverride: preference.nsAppearance))
     }
 }
 

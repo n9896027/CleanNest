@@ -26,6 +26,14 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
         popover.contentSize = NSSize(width: 380, height: 430)
+        popover.appearance = store.appearancePreference.nsAppearance
+
+        store.$appearancePreference
+            .receive(on: RunLoop.main)
+            .sink { [weak self] pref in
+                self?.popover.appearance = pref.nsAppearance
+            }
+            .store(in: &cancellables)
 
         Publishers.CombineLatest4(
             store.$localModelRuntimeSnapshot,
@@ -118,9 +126,11 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
             return
         }
         guard let store else { return }
+        popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
             rootView: LocalModelMenuBarPopover()
                 .environmentObject(store)
+                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()

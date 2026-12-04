@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -37,6 +38,23 @@ public enum ContainerEngineKind: String, CaseIterable, Codable, Identifiable, Se
             return homeDirectory.appendingPathComponent("Library/Application Support/com.apple.container", isDirectory: true)
         }
     }
+
+    public var plainPurposeDescription: String {
+        switch self {
+        case .dockerDesktop:
+            return "以前让 AI 搭网站后端、跑本地测试数据库或沙盒服务时，Docker 自动创建的一块“虚拟硬盘文件”（相当于电脑里的小沙盒硬盘）。"
+        case .orbStack:
+            return "以前用 OrbStack 在本机跑容器服务、测试数据库或轻量虚拟机时留下的虚拟存储盘。"
+        case .colima:
+            return "以前 AI 或终端脚本用 Colima 启动本地容器环境时创建的虚拟硬盘。"
+        case .lima:
+            return "以前在本地启动轻量 Linux 虚拟环境（Lima）时留下的磁盘文件。"
+        case .podmanMachine:
+            return "以前用 Podman 跑本地容器服务时创建的虚拟硬盘文件。"
+        case .appleContainer:
+            return "以前让 AI 或命令行用苹果自带容器工具跑本地接口服务时留下的运行环境目录。"
+        }
+    }
 }
 
 public struct ContainerVirtualDiskFootprint: Identifiable, Codable, Equatable, Sendable {
@@ -46,6 +64,9 @@ public struct ContainerVirtualDiskFootprint: Identifiable, Codable, Equatable, S
     public let allocatedBytes: Int64
     public let logicalBytes: Int64
     public let fileCount: Int
+    public let lastModifiedAt: Date?
+    public let isEngineRunning: Bool
+    public let forensicClues: [String]
 
     public var id: String { engine.rawValue }
 
@@ -54,13 +75,31 @@ public struct ContainerVirtualDiskFootprint: Identifiable, Codable, Equatable, S
         max(0, logicalBytes - allocatedBytes)
     }
 
+    public var canMoveToTrashWhenStopped: Bool {
+        exists && allocatedBytes > 0 && !isEngineRunning
+    }
+
+    public func idleDays(from now: Date = Date()) -> Int? {
+        guard let lastModifiedAt else { return nil }
+        let seconds = max(0, now.timeIntervalSince(lastModifiedAt))
+        return Int(seconds / 86_400)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case engine, path, exists, allocatedBytes, logicalBytes, fileCount
+        case lastModifiedAt, isEngineRunning, forensicClues
+    }
+
     public init(
         engine: ContainerEngineKind,
         path: String,
         exists: Bool,
         allocatedBytes: Int64,
         logicalBytes: Int64,
-        fileCount: Int
+        fileCount: Int,
+        lastModifiedAt: Date? = nil,
+        isEngineRunning: Bool = false,
+        forensicClues: [String] = []
     ) {
         self.engine = engine
         self.path = path
@@ -68,6 +107,22 @@ public struct ContainerVirtualDiskFootprint: Identifiable, Codable, Equatable, S
         self.allocatedBytes = max(0, allocatedBytes)
         self.logicalBytes = max(0, logicalBytes)
         self.fileCount = max(0, fileCount)
+        self.lastModifiedAt = lastModifiedAt
+        self.isEngineRunning = isEngineRunning
+        self.forensicClues = forensicClues
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.engine = try c.decode(ContainerEngineKind.self, forKey: .engine)
+        self.path = try c.decode(String.self, forKey: .path)
+        self.exists = try c.decode(Bool.self, forKey: .exists)
+        self.allocatedBytes = max(0, try c.decode(Int64.self, forKey: .allocatedBytes))
+        self.logicalBytes = max(0, try c.decode(Int64.self, forKey: .logicalBytes))
+        self.fileCount = max(0, try c.decode(Int.self, forKey: .fileCount))
+        self.lastModifiedAt = try c.decodeIfPresent(Date.self, forKey: .lastModifiedAt)
+        self.isEngineRunning = try c.decodeIfPresent(Bool.self, forKey: .isEngineRunning) ?? false
+        self.forensicClues = try c.decodeIfPresent([String].self, forKey: .forensicClues) ?? []
     }
 }
 
@@ -196,6 +251,57 @@ public struct SimulatorDeepAudit: Codable, Equatable, Sendable {
         coreSimulatorCacheBytes > 0 && bootedDeviceCount == 0
     }
 
+    public func devices(for runtime: SimulatorRuntimeRecord) -> [SimulatorDeviceRecord] {
+        let targetKey = Self.normalizedRuntimeMatchKey(runtime.name)
+        let altKey = Self.normalizedRuntimeMatchKey(runtime.runtimeIdentifier)
+        var seen = Set<String>()
+        var matched: [SimulatorDeviceRecord] = []
+        for dev in (topDevices + unavailableDevices) {
+            guard seen.insert(dev.id).inserted else { continue }
+            let devKey = Self.normalizedRuntimeMatchKey(dev.runtimeDisplayName)
+            if (!targetKey.isEmpty && devKey == targetKey)
+                || (!altKey.isEmpty && devKey == altKey) {
+                matched.append(dev)
+            }
+        }
+        return matched
+    }
+
+    public func bootedDevices(for runtime: SimulatorRuntimeRecord) -> [SimulatorDeviceRecord] {
+        devices(for: runtime).filter(\.isBooted)
+    }
+
+    public func notableDeviceNames(for runtime: SimulatorRuntimeRecord, limit: Int = 3) -> [String] {
+        let list = devices(for: runtime)
+        let sorted = list.sorted { lhs, rhs in
+            if lhs.isBooted != rhs.isBooted { return lhs.isBooted && !rhs.isBooted }
+            let lhsCustom = Self.isCustomDeviceName(lhs.name)
+            let rhsCustom = Self.isCustomDeviceName(rhs.name)
+            if lhsCustom != rhsCustom { return lhsCustom && !rhsCustom }
+            if lhs.dataBytes != rhs.dataBytes { return lhs.dataBytes > rhs.dataBytes }
+            return lhs.name < rhs.name
+        }
+        var names: [String] = []
+        for dev in sorted where !names.contains(dev.name) {
+            names.append(dev.name)
+            if names.count >= max(1, limit) { break }
+        }
+        return names
+    }
+
+    private static func normalizedRuntimeMatchKey(_ raw: String) -> String {
+        let stripped = raw
+            .replacingOccurrences(of: "com.apple.CoreSimulator.SimRuntime.", with: "")
+            .lowercased()
+        let scalars = stripped.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    private static func isCustomDeviceName(_ name: String) -> Bool {
+        let prefixes = ["iPhone", "iPad", "Apple Watch", "Apple TV", "Apple Vision"]
+        return !prefixes.contains(where: { name.hasPrefix($0) })
+    }
+
     public init(
         simctlExecutablePath: String?,
         totalDeviceCount: Int,
@@ -242,13 +348,13 @@ public enum ContainerSimulatorActionKind: String, CaseIterable, Codable, Identif
     public var title: String {
         switch self {
         case .pruneDockerBuildCache:
-            return "回收 BuildKit 悬空构建缓存"
+            return "清理容器打包留下的临时废料"
         case .pruneDockerDanglingImages:
-            return "回收无标签悬空镜像层（<none>）"
+            return "清理更新后作废的旧容器碎片"
         case .deleteUnavailableSimulators:
-            return "移除旧版 Xcode 不可用模拟器"
+            return "删掉升级后已打不开的旧虚拟手机"
         case .trashCoreSimulatorCaches:
-            return "将 CoreSimulator 共享缓存移入废纸篓"
+            return "清理虚拟手机的临时加速缓存（移入废纸篓）"
         }
     }
 
@@ -268,13 +374,13 @@ public enum ContainerSimulatorActionKind: String, CaseIterable, Codable, Identif
     public var safetyBoundaryNote: String {
         switch self {
         case .pruneDockerBuildCache:
-            return "仅清理未被当前构建引用的 BuildKit 缓存层；运行中容器、已命名镜像与所有数据卷（Volumes）100% 保持不变。"
+            return "以前让 AI 构建容器镜像时攒下的中间过程文件；清掉不影响正在跑的服务、已有镜像和你的本地数据库。"
         case .pruneDockerDanglingImages:
-            return "严格只清理无仓库名且无标签的 <none> 悬空中间层（绝不传 -a）；所有带标签基础镜像与数据卷不受影响。"
+            return "只清理镜像重新打包后被替换下来的无用旧碎片；所有正在用和有名字的正常镜像都完整保留。"
         case .deleteUnavailableSimulators:
-            return "执行前再次核验全部目标处于 Shutdown 且当前无已启动模拟器；可用模拟器及其沙盒数据保持只读。"
+            return "系统或 Xcode 升级后已经无法使用的旧款虚拟手机记录；你现在还能正常打开的虚拟手机不受影响。"
         case .trashCoreSimulatorCaches:
-            return "执行前强制确认 0 台模拟器处于 Booted 且 Simulator.app 未运行；所有缓存子项移入 macOS 废纸篓，下次启动模拟器按需重建 dyld 缓存。"
+            return "确认没有虚拟手机在后台运行时才会放进废纸篓；以后再打开虚拟手机时系统会自动重新生成。"
         }
     }
 }
@@ -351,7 +457,10 @@ public struct ContainerSimulatorSnapshot: Codable, Equatable, Sendable {
                 exists: disk.exists,
                 allocatedBytes: disk.allocatedBytes,
                 logicalBytes: disk.logicalBytes,
-                fileCount: disk.fileCount
+                fileCount: disk.fileCount,
+                lastModifiedAt: disk.lastModifiedAt,
+                isEngineRunning: disk.isEngineRunning,
+                forensicClues: []
             )
         }
         let redactedDevices = simulator.topDevices.map { dev in
@@ -432,13 +541,30 @@ public struct ContainerSimulatorAuditor: Sendable {
 
     public func audit() async -> ContainerSimulatorSnapshot {
         let home = homeDirectory
+        let runningEngines = Self.activeRunningEngines()
         async let disksTask = Task.detached(priority: .utility) {
-            Self.measureVirtualDisks(homeDirectory: home)
+            Self.measureVirtualDisks(homeDirectory: home, runningEngines: runningEngines)
         }.value
         async let dockerTask = inspectDockerDaemon()
         async let simTask = inspectSimulators()
 
-        let (disks, docker, sim) = await (disksTask, dockerTask, simTask)
+        let (rawDisks, docker, sim) = await (disksTask, dockerTask, simTask)
+        let disks: [ContainerVirtualDiskFootprint] = rawDisks.map { disk in
+            if disk.engine == .dockerDesktop && docker.status == .running && !disk.isEngineRunning {
+                return ContainerVirtualDiskFootprint(
+                    engine: disk.engine,
+                    path: disk.path,
+                    exists: disk.exists,
+                    allocatedBytes: disk.allocatedBytes,
+                    logicalBytes: disk.logicalBytes,
+                    fileCount: disk.fileCount,
+                    lastModifiedAt: disk.lastModifiedAt,
+                    isEngineRunning: true,
+                    forensicClues: disk.forensicClues
+                )
+            }
+            return disk
+        }
         return ContainerSimulatorSnapshot(
             capturedAt: Date(),
             virtualDisks: disks,
@@ -447,14 +573,81 @@ public struct ContainerSimulatorAuditor: Sendable {
         )
     }
 
-    public static func measureVirtualDisks(homeDirectory: URL) -> [ContainerVirtualDiskFootprint] {
+    public static func activeRunningEngines() -> Set<ContainerEngineKind> {
+        let maxCount = proc_listallpids(nil, 0)
+        guard maxCount > 0 else { return [] }
+        let capacity = Int(maxCount) + 64
+        var pids = [pid_t](repeating: 0, count: capacity)
+        let bytesFilled = pids.withUnsafeMutableBufferPointer { buf -> Int32 in
+            guard let base = buf.baseAddress else { return 0 }
+            return proc_listallpids(base, Int32(capacity * MemoryLayout<pid_t>.stride))
+        }
+        guard bytesFilled > 0 else { return [] }
+        let count = min(capacity, Int(bytesFilled) / MemoryLayout<pid_t>.stride)
+
+        var running = Set<ContainerEngineKind>()
+        var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+
+        for idx in 0..<count {
+            let pid = pids[idx]
+            guard pid > 0 else { continue }
+            let length = pathBuffer.withUnsafeMutableBufferPointer { buf -> Int32 in
+                guard let base = buf.baseAddress else { return 0 }
+                return proc_pidpath(pid, base, UInt32(buf.count))
+            }
+            guard length > 0 else { continue }
+            let path = String(cString: pathBuffer)
+            // Explicitly ignore macOS socket-activated privileged root helper com.docker.vmnetd,
+            // which stays resident even when Docker Desktop has been closed for months.
+            if path == "/Library/PrivilegedHelperTools/com.docker.vmnetd" {
+                continue
+            }
+            let lower = path.lowercased()
+            let last = (path as NSString).lastPathComponent.lowercased()
+
+            if lower.hasPrefix("/applications/docker.app/")
+                || last == "com.docker.backend"
+                || last == "com.docker.virtualization"
+                || last == "docker desktop" {
+                running.insert(.dockerDesktop)
+            }
+            if lower.hasPrefix("/applications/orbstack.app/")
+                || last == "orbstack"
+                || last == "orbstack-vm"
+                || lower.contains("/orbstack.app/contents/") {
+                running.insert(.orbStack)
+            }
+            if last == "colima" || lower.contains("/.colima/") {
+                running.insert(.colima)
+            }
+            if last == "limactl" || lower.contains("/.lima/") {
+                running.insert(.lima)
+            }
+            if last == "podman" || last == "gvproxy" || lower.contains("/containers/podman/") {
+                running.insert(.podmanMachine)
+            }
+            if lower.contains("com.apple.container")
+                || last == "container-apiserver"
+                || lower.contains("/libexec/container/") {
+                running.insert(.appleContainer)
+            }
+        }
+        return running
+    }
+
+    public static func measureVirtualDisks(
+        homeDirectory: URL,
+        runningEngines: Set<ContainerEngineKind>? = nil
+    ) -> [ContainerVirtualDiskFootprint] {
         let fm = FileManager.default
+        let activeSet = runningEngines ?? activeRunningEngines()
         let keys: Set<URLResourceKey> = [
             .isRegularFileKey,
             .isSymbolicLinkKey,
             .fileSizeKey,
             .totalFileAllocatedSizeKey,
-            .fileAllocatedSizeKey
+            .fileAllocatedSizeKey,
+            .contentModificationDateKey
         ]
 
         return ContainerEngineKind.allCases.map { engine in
@@ -467,13 +660,20 @@ public struct ContainerSimulatorAuditor: Sendable {
                     exists: false,
                     allocatedBytes: 0,
                     logicalBytes: 0,
-                    fileCount: 0
+                    fileCount: 0,
+                    lastModifiedAt: nil,
+                    isEngineRunning: activeSet.contains(engine),
+                    forensicClues: []
                 )
             }
 
             var allocated: Int64 = 0
             var logical: Int64 = 0
             var count = 0
+            var latestModified: Date?
+            var largestFileName: String?
+            var largestFileAlloc: Int64 = 0
+
             if let enumerator = fm.enumerator(
                 at: root,
                 includingPropertiesForKeys: Array(keys),
@@ -491,8 +691,29 @@ public struct ContainerSimulatorAuditor: Sendable {
                     let fileAlloc = Int64(vals.totalFileAllocatedSize ?? vals.fileAllocatedSize ?? vals.fileSize ?? 0)
                     logical += max(0, fileLogical)
                     allocated += max(0, fileAlloc)
+                    if let mod = vals.contentModificationDate {
+                        if let current = latestModified {
+                            if mod > current { latestModified = mod }
+                        } else {
+                            latestModified = mod
+                        }
+                    }
+                    if fileAlloc > largestFileAlloc {
+                        largestFileAlloc = fileAlloc
+                        largestFileName = fileURL.lastPathComponent
+                    }
                 }
             }
+
+            if latestModified == nil {
+                latestModified = (try? root.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            }
+
+            let clues = collectForensicClues(
+                engine: engine,
+                root: root,
+                largestFileName: largestFileName
+            )
 
             return ContainerVirtualDiskFootprint(
                 engine: engine,
@@ -500,9 +721,78 @@ public struct ContainerSimulatorAuditor: Sendable {
                 exists: true,
                 allocatedBytes: allocated,
                 logicalBytes: max(allocated, logical),
-                fileCount: count
+                fileCount: count,
+                lastModifiedAt: latestModified,
+                isEngineRunning: activeSet.contains(engine),
+                forensicClues: clues
             )
         }
+    }
+
+    private static func collectForensicClues(
+        engine: ContainerEngineKind,
+        root: URL,
+        largestFileName: String?
+    ) -> [String] {
+        let fm = FileManager.default
+        var clues: [String] = []
+
+        func visibleSubdirectoryNames(at dir: URL, excluding ignored: Set<String> = [], limit: Int = 4) -> [String] {
+            guard let items = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            ) else {
+                return []
+            }
+            var names: [String] = []
+            for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let name = item.lastPathComponent
+                if ignored.contains(name) { continue }
+                guard let vals = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                      vals.isSymbolicLink != true,
+                      vals.isDirectory == true else {
+                    continue
+                }
+                names.append(name)
+                if names.count >= limit { break }
+            }
+            return names
+        }
+
+        switch engine {
+        case .appleContainer:
+            let containerNames = visibleSubdirectoryNames(at: root.appendingPathComponent("containers", isDirectory: true))
+            if !containerNames.isEmpty {
+                clues.append("容器目录：\(containerNames.joined(separator: "、"))")
+            }
+            let volumeNames = visibleSubdirectoryNames(at: root.appendingPathComponent("volumes", isDirectory: true))
+            if volumeNames.isEmpty {
+                clues.append("无独立持久化数据卷")
+            } else {
+                clues.append("含数据卷：\(volumeNames.joined(separator: "、"))")
+            }
+        case .dockerDesktop:
+            if let largestFileName, !largestFileName.isEmpty {
+                clues.append("虚拟磁盘文件：\(largestFileName)")
+            }
+        case .colima, .lima:
+            let profiles = visibleSubdirectoryNames(
+                at: root,
+                excluding: ["_caches", "_networks", "_config", " caches", "networks"]
+            )
+            if !profiles.isEmpty {
+                clues.append("实例名称：\(profiles.joined(separator: "、"))")
+            }
+        case .orbStack, .podmanMachine:
+            let machines = visibleSubdirectoryNames(at: root)
+            if !machines.isEmpty {
+                clues.append("环境目录：\(machines.joined(separator: "、"))")
+            } else if let largestFileName, !largestFileName.isEmpty {
+                clues.append("磁盘镜像：\(largestFileName)")
+            }
+        }
+        return clues
     }
 
     public static func locateDockerCLI() -> URL? {
@@ -670,6 +960,10 @@ public struct ContainerSimulatorAuditor: Sendable {
 
         allRecords.sort { lhs, rhs in
             if lhs.isBooted != rhs.isBooted { return lhs.isBooted && !rhs.isBooted }
+            let defaultPrefixes = ["iPhone", "iPad", "Apple Watch", "Apple TV", "Apple Vision"]
+            let lhsCustom = !defaultPrefixes.contains(where: { lhs.name.hasPrefix($0) })
+            let rhsCustom = !defaultPrefixes.contains(where: { rhs.name.hasPrefix($0) })
+            if lhsCustom != rhsCustom { return lhsCustom && !rhsCustom }
             if lhs.dataBytes != rhs.dataBytes { return lhs.dataBytes > rhs.dataBytes }
             return lhs.name < rhs.name
         }
@@ -681,7 +975,7 @@ public struct ContainerSimulatorAuditor: Sendable {
             unavailableShutdown: unavailableShutdown,
             unavailableBytes: unavailableBytes,
             availableBytes: availableBytes,
-            topDevices: Array(allRecords.prefix(12))
+            topDevices: Array(allRecords.prefix(36))
         )
     }
 
@@ -695,7 +989,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "本机未安装 docker CLI；上表仍展示离线探测到的容器虚拟磁盘实际 APFS 物理块占用。"
+                diagnostic: "本机未安装 Docker 命令行工具；上方仍如实展示以前留下的容器虚拟盘实际占了多少空间。"
             )
         }
 
@@ -715,7 +1009,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                     danglingImageBytes: 0,
                     buildCacheReclaimableBytes: 0,
                     runningContainerCount: 0,
-                    diagnostic: "容器守护进程当前未运行（离线模式仅只读展示虚拟磁盘稀疏体积与真实物理块差额）。"
+                    diagnostic: "Docker / 容器软件当前没有打开运行。如果这整块虚拟硬盘你已经很久不用了，可以在上方直接移入废纸篓。"
                 )
             }
 
@@ -750,7 +1044,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: danglingBytes,
                 buildCacheReclaimableBytes: buildCacheBytes,
                 runningContainerCount: runningContainers,
-                diagnostic: "已连接容器守护进程；数据卷（Volumes）与运行中容器全程硬编码只读保护。"
+                diagnostic: "容器服务当前正在运行；你正在跑的容器和本地数据库已自动保护，不会误删。"
             )
         } catch {
             return DockerDaemonAudit(
@@ -761,7 +1055,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "容器守护进程响应超时，已自动回退只读展示。"
+                diagnostic: "容器软件响应较慢，当前仅展示安全只读信息。"
             )
         }
     }
@@ -848,8 +1142,8 @@ public struct ContainerSimulatorAuditor: Sendable {
             runtimeTotalBytes: parsedRuntimes?.totalBytes ?? 0,
             runtimeDeletableBytes: parsedRuntimes?.deletableBytes ?? 0,
             diagnostic: (parsedDevices?.booted ?? 0) > 0
-                ? "检测到运行中的模拟器，CoreSimulator 共享缓存与设备回收已自动加锁。"
-                : "当前所有模拟器均处于关机态，可安全复核失效设备与 dyld 共享缓存。"
+                ? "有虚拟手机正在后台运行中；为防误伤，临时缓存和旧设备清理已自动暂停保护。"
+                : "当前没有虚拟手机在后台运行，可放心清理已打不开的旧设备与临时加速缓存。"
         )
     }
 

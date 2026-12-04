@@ -109,6 +109,12 @@ extension AppStore {
         cleanupLedgerRefreshToken = UUID()
 
         if updated.status == .restored {
+            refreshDiskCapacity()
+            if spaceAdvisorReport != nil {
+                recomputeSpaceSavingAdvisorReport()
+            } else {
+                scheduleWidgetSnapshotSync()
+            }
             phase = .success(CNL10n.format("已恢复“%@”", item.name))
             addActivity(
                 title: "恢复清理项目",
@@ -192,6 +198,14 @@ extension AppStore {
                 category: .other,
                 executionID: record.id
             )
+        }
+        if restoredCount > 0 {
+            refreshDiskCapacity()
+            if spaceAdvisorReport != nil {
+                recomputeSpaceSavingAdvisorReport()
+            } else {
+                scheduleWidgetSnapshotSync()
+            }
         }
     }
 

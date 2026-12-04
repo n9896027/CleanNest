@@ -73,7 +73,31 @@ private struct WorkspaceSubTabBar: View {
                     }
                 }
                 .padding(3.5)
-                .cnLiquidGlassCapsule()
+                .background {
+                    if colorScheme == .dark {
+                        Capsule()
+                            .fill(
+                                Color(red: 0.043, green: 0.051, blue: 0.075)
+                                    .shadow(.inner(color: .black.opacity(0.75), radius: 2, x: 0, y: 1))
+                            )
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
+                    } else {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.890, green: 0.875, blue: 0.843),
+                                        Color(red: 0.933, green: 0.922, blue: 0.898)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.15), radius: 2.5, x: 0, y: 1.5))
+                                .shadow(.inner(color: .white.opacity(0.92), radius: 0.8, x: 0, y: -1.0))
+                            )
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.80), lineWidth: 0.65))
+                    }
+                }
             }
 
             Spacer(minLength: 8)
@@ -151,19 +175,34 @@ private struct WorkspaceSubTabBar: View {
             .padding(.vertical, 5.5)
             .background {
                 if isSelected {
-                    Capsule()
-                        .fill(CNTheme.glassActiveFill)
-                        .shadow(
-                            color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.07),
-                            radius: 4,
-                            y: 1
-                        )
+                    if colorScheme == .dark {
+                        Capsule()
+                            .fill(CNTheme.glassActiveFill)
+                            .shadow(color: Color.black.opacity(0.32), radius: 4, y: 1.5)
+                    } else {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white,
+                                        Color(red: 0.980, green: 0.973, blue: 0.957)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .shadow(.inner(color: .white, radius: 0.8, x: 0, y: 1.4))
+                            )
+                            .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.10), radius: 5, y: 2)
+                    }
                 }
             }
             .overlay {
                 if isSelected {
                     Capsule()
-                        .strokeBorder(CNTheme.glassRimTop, lineWidth: 0.7)
+                        .strokeBorder(
+                            colorScheme == .dark ? CNTheme.glassRimTop : Color.white,
+                            lineWidth: 0.75
+                        )
                 }
             }
             .contentShape(Capsule())
@@ -244,7 +283,7 @@ struct DesktopWidgetsSettingsView: View {
                         set: { store.setDesktopWidgetsEnabled($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle())
                     .accessibilityLabel(CNL10n.string("启用桌面轻卡片 HUD"))
                 }
 
@@ -309,21 +348,31 @@ struct DesktopWidgetsSettingsView: View {
 
     @ViewBuilder
     private var behaviorToggles: some View {
-        Toggle("窗口覆盖时自动降透明度", isOn: Binding(
-            get: { store.desktopWidgetAutoDimWhenCovered },
-            set: { store.setDesktopWidgetAutoDim($0) }
-        ))
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .accessibilityLabel(CNL10n.string("窗口覆盖时自动降透明度"))
+        HStack(spacing: 8) {
+            Toggle("窗口覆盖时自动降透明度", isOn: Binding(
+                get: { store.desktopWidgetAutoDimWhenCovered },
+                set: { store.setDesktopWidgetAutoDim($0) }
+            ))
+            .labelsHidden()
+            .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
+            .accessibilityLabel(CNL10n.string("窗口覆盖时自动降透明度"))
+            Text("窗口覆盖时自动降透明度")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
 
-        Toggle("锁定卡片桌面位置", isOn: Binding(
-            get: { store.desktopWidgetLockPosition },
-            set: { store.setDesktopWidgetLockPosition($0) }
-        ))
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .accessibilityLabel(CNL10n.string("锁定卡片桌面位置"))
+        HStack(spacing: 8) {
+            Toggle("锁定卡片桌面位置", isOn: Binding(
+                get: { store.desktopWidgetLockPosition },
+                set: { store.setDesktopWidgetLockPosition($0) }
+            ))
+            .labelsHidden()
+            .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
+            .accessibilityLabel(CNL10n.string("锁定卡片桌面位置"))
+            Text("锁定卡片桌面位置")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func widgetToggleRow(
@@ -348,7 +397,7 @@ struct DesktopWidgetsSettingsView: View {
             Spacer(minLength: 10)
             Toggle(CNL10n.string(title), isOn: isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
                 .accessibilityLabel(CNL10n.string(title))
         }
     }
@@ -358,127 +407,45 @@ struct DesktopWidgetsSettingsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             ContentSectionHeader(
                 "实时脱敏卡片预览",
-                detail: "数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）",
+                detail: "1:1 预览桌面轻卡片实机外观；数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）",
                 symbol: "sparkles.rectangle.stack"
             )
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 270), spacing: 12)],
-                spacing: 12
+                columns: [GridItem(.adaptive(minimum: 316), spacing: 14)],
+                alignment: .leading,
+                spacing: 14
             ) {
                 if store.desktopWidgetShowMemoryCard {
-                    memoryWidgetPreview(snapshot)
+                    hudPreviewTile(.memoryAndModels, snapshot: snapshot)
                 }
                 if store.desktopWidgetShowStorageCard {
-                    storageWidgetPreview(snapshot)
+                    hudPreviewTile(.spaceAndWorkspace, snapshot: snapshot)
                 }
                 if store.desktopWidgetShowGuardCard {
-                    guardWidgetPreview(snapshot)
+                    hudPreviewTile(.runtimeGuard, snapshot: snapshot)
                 }
             }
         }
     }
 
-    private func memoryWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
-        SurfaceCard(title: "AI 内存与模型卡", symbol: "memorychip", prominence: .quiet, tint: CNTheme.cyan) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(CleanNestFormatting.percent(snapshot.memorySandbox.usedPercent))
-                        .font(.system(size: 21, weight: .semibold))
-                        .tracking(-0.4)
-                        .monospacedMetric()
-                    Spacer()
-                    StatusPill(
-                        text: snapshot.memorySandbox.highestComfortableTier?.displayName ?? "余量受限",
-                        symbol: "cpu",
-                        style: snapshot.memorySandbox.highestComfortableTier != nil ? .success : .warning
-                    )
-                }
-                Text(CNL10n.format(
-                    "安全模型余量 %@ · 总内存 %@",
-                    CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes),
-                    CleanNestFormatting.memoryBytes(snapshot.memorySandbox.totalPhysicalBytes)
-                ))
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                if snapshot.activeLocalModelNames.isEmpty {
-                    Text("当前未检出驻留本地模型")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(snapshot.activeLocalModelNames.joined(separator: " · "))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+    private func hudPreviewTile(_ kind: DesktopWidgetCardKind, snapshot: CleanNestWidgetSnapshot) -> some View {
+        DesktopWidgetHUDCardSurface(
+            kind: kind,
+            snapshotOverride: snapshot,
+            useBehindWindowBlur: false,
+            showsLockControl: false,
+            onOpenDestination: { destination in
+                store.selection = destination
+            },
+            onOpenSpaceAdvisor: {
+                store.requestedSystemStatusSection = "省空间推荐"
+                store.selection = .status
+                if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                    Task { await store.runSpaceSavingAdvisorScan() }
                 }
             }
-        }
-    }
-
-    private func storageWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
-        SurfaceCard(title: "空间与工作区卡", symbol: "internaldrive", prominence: .quiet, tint: CNTheme.mint) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(snapshot.apfsAvailableBytes > 0
-                     ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
-                     : CNL10n.string("等待读取"))
-                    .font(.system(size: 21, weight: .semibold))
-                    .tracking(-0.4)
-                    .monospacedMetric()
-                Text(CNL10n.format(
-                    "APFS 可用空间 · 待复核清理候选 %@",
-                    CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes)
-                ))
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                Button("前往空间治理") {
-                    store.selectWorkspace(.storage)
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11.5, weight: .medium))
-            }
-        }
-    }
-
-    private func guardWidgetPreview(_ snapshot: CleanNestWidgetSnapshot) -> some View {
-        SurfaceCard(title: "运行守卫卡", symbol: "shield.lefthalf.filled", prominence: .quiet, tint: CNTheme.violet) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("孤儿 MCP")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 20, weight: .semibold))
-                            .tracking(-0.35)
-                            .monospacedMetric()
-                            .foregroundStyle(snapshot.orphanMCPCount > 0 ? CNTheme.warning : CNTheme.success)
-                    }
-                    Rectangle().fill(CNTheme.divider).frame(width: 0.75, height: 26)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("监听端口")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 20, weight: .semibold))
-                            .tracking(-0.35)
-                            .monospacedMetric()
-                    }
-                    Spacer()
-                }
-                if let incident = snapshot.latestIncidentSummary {
-                    Text(CNL10n.format("最近黑匣子：%@", incident))
-                        .font(.system(size: 11))
-                        .foregroundStyle(CNTheme.warning)
-                        .lineLimit(2)
-                } else {
-                    Text("最近黑匣子：暂无异常抓拍")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
+        )
     }
 
     private var isWidgetKitExtensionEmbedded: Bool {

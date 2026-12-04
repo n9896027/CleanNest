@@ -130,21 +130,21 @@ struct AgentWorkspaceView: View {
     }
 
     private var pageTitle: String {
-        if showingNativeTools { return "Agent 工具账本" }
+        if showingNativeTools { return "AI 配环境工具清理" }
         if let provider = store.selectedAgentWorkspaceProvider {
-            return CNL10n.format("%@ 工作区", String(describing: provider.displayName))
+            return CNL10n.format("%@ 占用详情", String(describing: provider.displayName))
         }
-        return "Agent 工作区"
+        return "AI 助手工作区"
     }
 
     private var pageSubtitle: String {
         if showingNativeTools {
-            return "查看开发工具的占用和清理预览。"
+            return "以前 AI 写代码配环境时自动装的下载器（如 Homebrew / uv / pnpm），在这里一键清掉升级剩下的旧安装包备份。"
         }
         if store.selectedAgentWorkspaceProvider != nil {
-            return "查看各类文件，选择范围后再预览处理。"
+            return "分门别类看清缓存、旧备份与聊天数据；正在用的对话和登录账号已自动锁定保护。"
         }
-        return "看看编程助手留下了什么，哪些仍在使用。"
+        return "看看你装过的各款 AI 助手分别占了多少空间，哪些正在用、哪些缓存可以放心瘦身。"
     }
 
     private var headerActions: some View {
@@ -162,14 +162,14 @@ struct AgentWorkspaceView: View {
                 Button {
                     presentation.showingNativeTools = true
                 } label: {
-                    Label("工具账本", systemImage: "wrench.and.screwdriver")
+                    Label("配环境工具清理", systemImage: "wrench.and.screwdriver")
                 }
                 .cnGlassButton()
             }
             StatusPill(
                 text: store.agentWorkspacePhase.isScanning
-                    ? "正在采样"
-                    : (store.selectedAgentWorkspaceProvider == nil ? "概览不建文件明细" : "详情已绑定身份"),
+                    ? "正在扫描"
+                    : (store.selectedAgentWorkspaceProvider == nil ? "只看大小 · 不读聊天内容" : "正在使用的文件已保护"),
                 symbol: store.agentWorkspacePhase.isScanning ? "arrow.triangle.2.circlepath" : "checkmark.shield",
                 style: store.agentWorkspacePhase.isScanning ? .neutral : .success
             )
@@ -197,13 +197,13 @@ struct AgentWorkspaceView: View {
         VStack(alignment: .leading, spacing: 18) {
             SurfaceCard(prominence: .prominent, tint: ledgerTint(snapshot)) {
                 ContentSectionHeader(
-                    "Agent 占用概览",
+                    "AI 助手空间总览",
                     detail: scanTiming(snapshot),
                     symbol: "square.grid.2x2",
                     tint: ledgerTint(snapshot)
                 ) {
                     StatusPill(
-                        text: snapshot.isComplete ? "聚合账本已验证" : "部分路径不完整",
+                        text: snapshot.isComplete ? "已实时统计" : "部分目录未读取",
                         symbol: snapshot.isComplete ? "checkmark.seal" : "exclamationmark.triangle",
                         style: snapshot.isComplete ? .success : .warning
                     )
@@ -211,21 +211,21 @@ struct AgentWorkspaceView: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 0) {
-                        overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "目录分配块")
+                        overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "真实占用空间")
                         overviewDivider
                         overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
                         overviewDivider
-                        overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "不会进入处置")
+                        overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "聊天与运行中自动保护")
                         overviewDivider
                         overviewMetric("异常", CNL10n.format("%@ 条", String(describing: snapshot.alerts.filter { $0.level >= .warning }.count)), "先看高优先级")
                     }
                     VStack(spacing: 12) {
                         HStack(spacing: 12) {
-                            overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "目录分配块")
+                            overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "真实占用空间")
                             overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
                         }
                         HStack(spacing: 12) {
-                            overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "不会进入处置")
+                            overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "聊天与运行中自动保护")
                             overviewMetric("异常", CNL10n.format("%@ 条", String(describing: snapshot.alerts.filter { $0.level >= .warning }.count)), "先看高优先级")
                         }
                     }
@@ -235,8 +235,8 @@ struct AgentWorkspaceView: View {
             }
 
             ContentSectionHeader(
-                "选择一个 Agent 深入查看",
-                detail: "进入后才构建该 Agent 的文件级证据",
+                "点进任一 AI 助手查看详情与一键瘦身",
+                detail: "默认只看大小不读聊天记录，正在使用的会话自动锁定保护",
                 symbol: "rectangle.grid.2x2",
                 tint: CNTheme.cyan
             )
@@ -305,7 +305,7 @@ struct AgentWorkspaceView: View {
     private func aggregateChangeDetail(_ snapshot: AgentWorkspaceSnapshot) -> String {
         guard let aggregate = snapshot.aggregateAllocatedBytesDelta,
               aggregate.isPartialCoverage else {
-            return CNL10n.string("同一元数据口径")
+            return CNL10n.string("下次刷新自动对比增减")
         }
         return CNL10n.format(
             "已对比 %d/%d 个 Agent 基线",

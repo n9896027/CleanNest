@@ -527,6 +527,9 @@ extension AppStore {
         localModelMenuBarEnabled = enabled
         guard !demoMode else { return }
         settings.set(enabled, forKey: "localModelMenuBarEnabled")
+        if enabled {
+            startLocalModelRuntimeMonitoring()
+        }
     }
 
     func startConfiguredLocalModelRuntime() async {

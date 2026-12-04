@@ -64,6 +64,16 @@ public enum NativeThermalState: String, Codable, Sendable {
     case critical
     case unknown
 
+    public var displayName: String {
+        switch self {
+        case .nominal: return "未触发降频"
+        case .fair: return "温升"
+        case .serious: return "高温降频"
+        case .critical: return "严重过热"
+        case .unknown: return "未知"
+        }
+    }
+
     var healthLevel: NativeMetricHealthLevel {
         switch self {
         case .nominal, .unknown: return .normal
@@ -584,7 +594,7 @@ public struct NativeMonitorSample: Equatable, Sendable {
                 level: level,
                 reason: reason,
                 observedValue: Double(level.rawValue),
-                observedDescription: memoryPressureLevel.rawValue,
+                observedDescription: memoryPressureLevel.displayName,
                 riskDirection: .higherIsWorse
             )
         case .temperature:
@@ -608,8 +618,8 @@ public struct NativeMonitorSample: Equatable, Sendable {
             if thermalState.healthLevel >= max(cpuLevel, batteryLevel),
                thermalState.healthLevel != .normal {
                 observed = temperatureCelsius ?? batteryTemperatureCelsius
-                description = "macOS 热状态 " + thermalState.rawValue
-                reason = "macOS 热状态已达到 " + thermalState.rawValue + "。"
+                description = "macOS 热状态：" + thermalState.displayName
+                reason = "macOS 热状态已达到“" + thermalState.displayName + "”。"
             } else if batteryLevel > cpuLevel, let batteryTemperatureCelsius {
                 observed = batteryTemperatureCelsius
                 description = String(format: "电池 %.1f°C", batteryTemperatureCelsius)
@@ -642,7 +652,7 @@ public struct NativeMonitorSample: Equatable, Sendable {
                 )
             } else {
                 observed = nil
-                description = "macOS 热状态 " + thermalState.rawValue
+                description = "macOS 热状态：" + thermalState.displayName
                 reason = level == .normal ? "macOS 热状态正常。" : "macOS 热状态异常。"
             }
             return NativeMetricHealthAssessment(
@@ -1394,10 +1404,11 @@ public actor NativeSystemMonitor {
                 values.append((key, value))
             }
         }
-        let filtered = Self.filterPlausibleProcessorTemperatures(values)
-        if workingTemperatureKeys == nil, !filtered.isEmpty {
-            workingTemperatureKeys = filtered.map(\.0)
+        // Cache all supported hardware keys first so a real core temporarily at 40.0°C is never permanently dropped.
+        if workingTemperatureKeys == nil, !values.isEmpty {
+            workingTemperatureKeys = values.map(\.0)
         }
+        let filtered = Self.filterPlausibleProcessorTemperatures(values)
         guard !filtered.isEmpty else { return (nil, nil) }
         return (
             filtered.map(\.1).reduce(0, +) / Double(filtered.count),
@@ -1489,10 +1500,10 @@ public actor NativeSystemMonitor {
                 status = "正在充电"
             } else if state == "AC Power" {
                 status = "连接电源"
-            } else if state == "Battery Power" {
+            } else if state == "Battery Power" || state == "Off Line" {
                 status = "使用电池"
             } else {
-                status = state
+                status = "电源状态未知"
             }
             let rawMinutes: Int?
             if charging == true {
@@ -1536,7 +1547,7 @@ public actor NativeSystemMonitor {
     }
 
     static func normalizedBatteryTemperature(_ rawValue: Double) -> Double? {
-        guard rawValue.isFinite else { return nil }
+        guard rawValue.isFinite, abs(rawValue) > 0.001 else { return nil }
         let value = rawValue > 120 ? rawValue / 100 : rawValue
         guard (-20...100).contains(value) else { return nil }
         return value

@@ -380,7 +380,7 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
                     applicationNames: ["Claude"],
                     processMarkers: ["claude"],
                     artifactRules: [
-                        .init(kind: .activeSessions, exact: ["projects", "local-agent-mode-sessions", "session-env", "shell-snapshots", "todos", "history.jsonl"], suffixes: [".jsonl"]),
+                        .init(kind: .activeSessions, exact: ["projects", "local-agent-mode-sessions", "claude-code-sessions", "session-env", "shell-snapshots", "todos", "history.jsonl"], suffixes: [".jsonl"]),
                         .init(kind: .memoryAndPlans, exact: ["file-history", "plans", "memory"]),
                         .init(kind: .virtualMachines, exact: ["vm_bundles", "claude-code-vm"]),
                         .init(kind: .runtime, exact: ["claude-code"])

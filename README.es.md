@@ -16,31 +16,31 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 
-[Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación 0.14.2](docs/VERIFICATION-0.14.2.md) · [Seguridad](SECURITY.md)
+[Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Verificación 0.14.6](docs/VERIFICATION-0.14.6.md) · [Seguridad](SECURITY.md)
 
 </div>
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 0.13.2 en modo claro Titanium Optical">
-      <p align="center"><sub><strong>Titanium Optical · Electric Cobalt (Claro predeterminado)</strong> · Calibre APFS de 44 marcas y telemetría de hardware</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 0.14.6 en modo claro Dehua Nacre Porcelain">
+      <p align="center"><sub><strong>Dehua Nacre Porcelain (Claro predeterminado)</strong> · Porcelana blanca esmaltada, brillo nacarado Akoya y ranuras bisque</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.13.2 en modo oscuro Space Black Obsidian">
-      <p align="center"><sub><strong>Space Black Obsidian · Glacial Cyan (Oscuro)</strong> · Liquid Glass nativo y jerarquía tabular de alto contraste</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.14.6 en modo oscuro Obsidian Halo">
+      <p align="center"><sub><strong>Obsidian Halo (Oscuro)</strong> · Obsidiana mate, borde de interferencia óptica y barra espectral con perla 3D</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>Datos sintéticos de demostración (<code>CLEANNEST_DEMO=1</code>) · Interfaz nativa real en macOS · Sin archivos ni procesos privados</sub></p>
 
-## Novedades de 0.14.2 (Build 65)
+## Novedades de 0.14.6 (Build 71)
 
-**La versión 0.14.2 (Build 65)** incorpora un **motor de segundo plano sin subprocesos** (`< 1 ms` mediante Darwin `proc_pidinfo`), una **barra de menús óptica unificada libre del notch con insignia `GUARD`**, **conciliación APFS en 6 pilas de contenedores (Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container) y limpieza de Homebrew**, además del **asistente integrado de MCP de solo lectura para 7 clientes** (Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI y Zed) y el **Homebrew Tap oficial** (`brew install --cask n9896027/tap/cleannest`). Supera **512 pruebas automatizadas**, la auditoría trilingüe estricta de **3,786 claves** y `CleanNestSelfTest` ([verificación 0.14.2](docs/VERIFICATION-0.14.2.md)):
+**La versión 0.14.6 (Build 71)** incorpora el **sistema visual de doble material Obsidian Halo × Dehua Nacre Porcelain**, el **asesor de ahorro de espacio de 7 dimensiones en lenguaje claro con detección de 4 trampas ocultas de disco** (`code_sign_clone`, cachés `.turbo`/`.next`, residuos de apps desinstaladas y `~/.mlx-serve`) y **tarjetas HUD de escritorio con cristal esmerilado squircle de `22pt` y detección real de oclusión**, sobre el motor sin subprocesos, 6 pilas de contenedores y MCP de solo lectura para 7 clientes. Supera **525 pruebas automatizadas**, la auditoría trilingüe estricta de **4,323 claves** y `CleanNestSelfTest` ([verificación 0.14.6](docs/VERIFICATION-0.14.6.md)):
 
-- **Motor ultrabajo consumo y barra de menús `GUARD`**: elimina `lsof`/`ps` en reposo y muestra alertas instantáneas ante procesos MCP huérfanos o puertos `0.0.0.0` expuestos en LAN.
-- **6 pilas de contenedores, Homebrew, CLI de 7 comandos y MCP 3.0 de 14 herramientas**: bloquea volúmenes en modo 100% solo lectura, previsualiza `brew cleanup --dry-run -s` e integra copia de seguridad `0600` antes de registrar MCP.
+- **Diseño Obsidian Halo / Nacre Porcelain y HUD squircle `22pt`**: alterna en vivo entre obsidiana con borde prismático y porcelana nacarada; elimina bordes rectangulares en el escritorio y mantiene nitidez del 100% salvo cobertura real por ventanas.
+- **7 dimensiones de ahorro, 6 pilas de contenedores, Homebrew y MCP para 7 clientes**: preserva al 100% sesiones, chats y código fuente enviando cachés regenerables a la Papelera de macOS.
 
 ## Descargar e instalar
 
@@ -48,7 +48,7 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. O abre la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) o [cleannest.si](https://cleannest.si/) y descarga **`CleanNest-0.14.2-65.pkg`** (o el archivo alternativo `CleanNest-0.14.2-65.zip`).
+1. O abre la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) o [cleannest.si](https://cleannest.si/) y descarga **`CleanNest-0.14.6-71.pkg`** (o el archivo alternativo `CleanNest-0.14.6-71.zip`).
 2. Comprueba el hash SHA-256 con `SHA256SUMS` y confirma la instalación en `/Applications/CleanNest.app`.
 3. No requiere Xcode, Command Line Tools, Homebrew ni Terminal; las actualizaciones verifican firmas mediante `pkgutil` y `spctl` integrados en macOS (requiere macOS 14 Sonoma o posterior, Universal 2 `arm64 + x86_64`).
 

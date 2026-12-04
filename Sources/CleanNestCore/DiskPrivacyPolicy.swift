@@ -30,6 +30,42 @@ public struct DiskPrivacyAssessment: Equatable, Sendable {
 }
 
 public enum DiskPrivacyPolicy {
+    private static let nonFDASkippedLibraryRelativePaths: [String] = [
+        "Library/Containers",
+        "Library/Group Containers",
+        "Library/Daemon Containers",
+        "Library/Mobile Documents",
+        "Library/CloudStorage",
+        "Library/Application Support",
+        "Library/Caches",
+        "Library/Mail",
+        "Library/Messages",
+        "Library/Safari",
+        "Library/Calendars",
+        "Library/Reminders",
+        "Library/Photos",
+        "Library/Cookies",
+        "Library/IdentityServices",
+        "Library/HomeKit",
+        "Library/Sharing",
+        "Library/Suggestions",
+        "Library/Biome",
+        "Library/IntelligencePlatform",
+        "Library/PersonalizationPortrait",
+        "Library/Trial",
+        "Library/Accounts",
+        "Library/Autosave Information",
+        "Library/Metadata/CoreSpotlight",
+        "Pictures/Photos Library.photoslibrary"
+    ]
+
+    private static let nonFDASkippedSystemPaths: [String] = [
+        "/Library/Application Support/com.apple.TCC",
+        "/System/Volumes/Data/Library/Application Support/com.apple.TCC",
+        "/private/var/db/ConfigurationProfiles",
+        "/System/Volumes/Data/private/var/db/ConfigurationProfiles"
+    ]
+
     /// Reports sensitive Library areas that are either inside `root` or contain
     /// `root`. Both lexical and symlink-resolved paths are checked so a symlink
     /// cannot make a protected traversal look ordinary (or vice versa).
@@ -49,6 +85,85 @@ public enum DiskPrivacyPolicy {
                 || intersectsTraversal(resolvedRoot, resolvedArea)
         }
         return DiskPrivacyAssessment(sensitiveAreas: matches)
+    }
+
+    /// Returns `true` only when `root` itself is equal to or inside a protected
+    /// TCC directory. Ancestor roots such as `/`, `/Users`, `~`, or `~/Library`
+    /// return `false` because they can be scanned immediately while skipping
+    /// protected child subtrees via `protectedSubtreePathsWithoutFDA`.
+    public static func isDirectlyProtectedTarget(
+        root: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let lexicalRoot = root.standardizedFileURL
+        let resolvedRoot = lexicalRoot.resolvingSymlinksInPath().standardizedFileURL
+        let protectedPaths = protectedSubtreePathsWithoutFDA(homeDirectory: homeDirectory)
+        return matchesOrDescendsFromAny(lexicalRoot.path, ancestors: protectedPaths)
+            || matchesOrDescendsFromAny(resolvedRoot.path, ancestors: protectedPaths)
+    }
+
+    /// Standardized directory paths (both lexical `/Users/...` and APFS Data-volume
+    /// firmlink `/System/Volumes/Data/Users/...` forms) skipped before `opendir`
+    /// when Full Disk Access has not been confirmed, preventing sequential macOS
+    /// `NSAppDataUsageDescription` / TCC prompt storms while allowing `/` and `~`
+    /// analysis to complete immediately.
+    public static func protectedSubtreePathsWithoutFDA(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Set<String> {
+        let lexicalHome = homeDirectory.standardizedFileURL
+        let resolvedHome = lexicalHome.resolvingSymlinksInPath().standardizedFileURL
+        var paths = Set<String>(nonFDASkippedSystemPaths)
+        let dataVolumeHomePrefix: String? = {
+            let p = lexicalHome.path
+            guard p.hasPrefix("/Users/") else { return nil }
+            return "/System/Volumes/Data" + p
+        }()
+
+        for relative in nonFDASkippedLibraryRelativePaths {
+            let lexicalURL = relative.split(separator: "/").reduce(lexicalHome) { url, part in
+                url.appendingPathComponent(String(part), isDirectory: true)
+            }.standardizedFileURL
+            paths.insert(normalizedPath(lexicalURL.path))
+
+            let resolvedURL = relative.split(separator: "/").reduce(resolvedHome) { url, part in
+                url.appendingPathComponent(String(part), isDirectory: true)
+            }.standardizedFileURL
+            paths.insert(normalizedPath(resolvedURL.path))
+
+            if let dataVolumeHomePrefix {
+                paths.insert(normalizedPath(dataVolumeHomePrefix + "/" + relative))
+            }
+        }
+        return paths
+    }
+
+    public static func matchesProtectedSubtree(
+        path: String,
+        excludedPaths: Set<String>
+    ) -> Bool {
+        guard !excludedPaths.isEmpty else { return false }
+        let clean = normalizedPath(path)
+        if excludedPaths.contains(clean) { return true }
+        return matchesOrDescendsFromAny(clean, ancestors: excludedPaths)
+    }
+
+    private static func normalizedPath(_ path: String) -> String {
+        guard path.count > 1, path.hasSuffix("/") else { return path }
+        var copy = path
+        while copy.count > 1 && copy.hasSuffix("/") {
+            copy.removeLast()
+        }
+        return copy
+    }
+
+    private static func matchesOrDescendsFromAny(_ candidatePath: String, ancestors: Set<String>) -> Bool {
+        let clean = normalizedPath(candidatePath)
+        if ancestors.contains(clean) { return true }
+        for ancestor in ancestors {
+            let prefix = ancestor == "/" ? "/" : ancestor + "/"
+            if clean.hasPrefix(prefix) { return true }
+        }
+        return false
     }
 
     private static func intersectsTraversal(_ lhs: URL, _ rhs: URL) -> Bool {

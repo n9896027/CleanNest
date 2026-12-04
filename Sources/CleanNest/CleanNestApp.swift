@@ -9,10 +9,11 @@ enum CleanNestLaunchContext {
 @main
 struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var store = AppStore()
 
     var body: some Scene {
-        WindowGroup("CleanNest") {
+        Window("CleanNest", id: "main") {
             RootView()
                 .environmentObject(store)
                 .frame(
@@ -26,6 +27,9 @@ struct CleanNestApp: App {
                 .tint(CNTheme.accentStrong)
                 .preferredColorScheme(store.appearancePreference.preferredColorScheme)
                 .onAppear {
+                    store.openMainWindowHandler = { [openWindow] in
+                        openWindow(id: "main")
+                    }
                     appDelegate.connect(store: store)
                     appDelegate.onWillTerminate = { store.shutdownForTermination() }
                     appDelegate.onDidResignActive = { store.applicationDidResignActive() }
@@ -41,7 +45,9 @@ struct CleanNestApp: App {
                     if CleanNestLaunchContext.menuBarOnly {
                         NSApp.setActivationPolicy(.accessory)
                         DispatchQueue.main.async {
-                            NSApp.windows.filter { !($0 is NSPanel) }.forEach { $0.orderOut(nil) }
+                            NSApp.windows
+                                .filter { $0.canBecomeMain && !($0 is NSPanel) }
+                                .forEach { $0.orderOut(nil) }
                         }
                     } else {
                         NSApp.setActivationPolicy(.regular)
@@ -100,12 +106,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     var onDidBecomeActive: (() -> Void)?
     var onSystemWillSleep: (() -> Void)?
     var onSystemDidWake: (() -> Void)?
+    private weak var connectedStore: AppStore?
     private var menuBarMonitorController: MenuBarMonitorController?
     private var localModelMenuBarController: LocalModelMenuBarController?
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var workspaceNotificationsConnected = false
 
     func connect(store: AppStore) {
+        connectedStore = store
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
@@ -143,20 +151,28 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         guard !CleanNestLaunchContext.menuBarOnly else {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async {
-                NSApp.windows.filter { !($0 is NSPanel) }.forEach { $0.orderOut(nil) }
+                NSApp.windows
+                    .filter { $0.canBecomeMain && !($0 is NSPanel) }
+                    .forEach { $0.orderOut(nil) }
             }
             return
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
-            NSApp.windows.first?.makeKeyAndOrderFront(nil)
+            NSApp.windows
+                .first(where: { $0.canBecomeMain && !($0 is NSPanel) })?
+                .makeKeyAndOrderFront(nil)
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         sender.setActivationPolicy(.regular)
-        sender.windows.first?.makeKeyAndOrderFront(nil)
+        if let mainWin = sender.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+            mainWin.makeKeyAndOrderFront(nil)
+        } else {
+            connectedStore?.openMainWindowHandler?()
+        }
         sender.activate(ignoringOtherApps: true)
         return true
     }
@@ -186,6 +202,8 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { false }
+    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { false }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
