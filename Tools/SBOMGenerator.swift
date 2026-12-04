@@ -94,8 +94,8 @@ func run() throws {
             "versionInfo": appVersion,
             "downloadLocation": "NOASSERTION",
             "filesAnalyzed": true,
-            "licenseConcluded": "MIT",
-            "licenseDeclared": "MIT",
+            "licenseConcluded": "GPL-3.0-only",
+            "licenseDeclared": "GPL-3.0-only",
             "copyrightText": "Copyright (c) 2026 CleanNest contributors",
             "supplier": "Organization: CleanNest contributors"
         ]],

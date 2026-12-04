@@ -14,7 +14,7 @@
 [![CodeQL](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/n9896027/CleanNest/actions/workflows/codeql.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-0F172A?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
-[![MIT License](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
+[![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
 [공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.6 검증 기록](docs/VERIFICATION-0.14.6.md) · [보안](SECURITY.md)
 
@@ -97,4 +97,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료나 물리적 Intel 실기·클린 macOS 14 설치 검증 대체를 의미하지 않습니다. 코드는 [MIT License](LICENSE)를 따릅니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료나 물리적 Intel 실기·클린 macOS 14 설치 검증 대체를 의미하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.
