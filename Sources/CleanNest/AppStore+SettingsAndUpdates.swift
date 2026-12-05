@@ -337,6 +337,16 @@ extension AppStore {
         }
     }
 
+    func openOfficialDownloadPage() {
+        guard NSWorkspace.shared.open(GitHubAppUpdateClient.officialWebsiteDownloadURL) else {
+            appUpdateState = .failed(
+                currentVersion: AppMetadata.shortVersion ?? CNL10n.string("未知"),
+                message: CNL10n.string("未能在浏览器中打开 CleanNest 官网下载页。")
+            )
+            return
+        }
+    }
+
     func scheduleAutomaticAppUpdateCheck() {
         guard automaticallyChecksForUpdates, !demoMode,
               automaticAppUpdateCheckTask == nil, !appUpdateState.isChecking,

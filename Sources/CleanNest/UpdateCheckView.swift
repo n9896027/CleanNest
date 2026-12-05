@@ -74,7 +74,7 @@ struct UpdateCheckView: View {
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "network")
-                Text("自动检查可在设置中关闭。检查只读取公开 Release；只有你确认后才会下载 PKG，不会发送文件清单或扫描结果。GitHub 可看到当前 App 版本、IP 等常规网络信息。")
+                Text("自动检查可在设置中关闭。优先直连 CleanNest 官方镜像清单并自动回退 GitHub Release；只有你确认后才会断点续传下载 PKG，不会发送文件清单或扫描结果。")
             }
             .font(.caption2)
             .foregroundStyle(.tertiary)
@@ -92,6 +92,10 @@ struct UpdateCheckView: View {
                 }
 
                 Spacer()
+
+                Button("官网下载页") {
+                    store.openOfficialDownloadPage()
+                }
 
                 if showsGitHubButton {
                     Button(gitHubButtonTitle) {
@@ -118,7 +122,7 @@ struct UpdateCheckView: View {
         } message: {
             if let package = store.appUpdateState.release?.installerPackage {
                 Text(CNL10n.format(
-                    "将从 CleanNest 官方 GitHub Release 下载 %@ 安装包，核对 SHA-256 与 Developer ID Installer 签名，并进行 macOS Gatekeeper 系统评估。校验通过后仍需你点击“打开安装器”，并在 macOS 安装器中最终确认。",
+                    "将从 CleanNest 官方镜像（自动回退 GitHub Release）下载 %@ 安装包，核对 SHA-256 与 Developer ID Installer 签名，并进行 macOS Gatekeeper 系统评估。校验通过后仍需你点击“打开安装器”，并在 macOS 安装器中最终确认。",
                     CleanNestFormatting.bytes(package.byteCount)
                 ))
             }
@@ -237,9 +241,9 @@ struct UpdateCheckView: View {
     private var statusTitle: String {
         switch store.appUpdateState {
         case .idle, .checking:
-            return CNL10n.string("正在检查 GitHub 最新版本…")
+            return CNL10n.string("正在检查最新版本…")
         case .noPublishedRelease:
-            return CNL10n.string("GitHub 尚未发布正式版本")
+            return CNL10n.string("尚未发布正式版本")
         case .updateAvailable(_, let release):
             return CNL10n.format("发现新版本 %@", release.tagName)
         case .upToDate:
@@ -256,7 +260,7 @@ struct UpdateCheckView: View {
         case .idle:
             return AppMetadata.displayVersion
         case .checking(let currentVersion):
-            return CNL10n.format("当前版本 %@，正在读取公开的 GitHub Release。", currentVersion)
+            return CNL10n.format("当前版本 %@，正在依次读取官方镜像与 GitHub 公开清单。", currentVersion)
         case .noPublishedRelease(let currentVersion):
             return CNL10n.format(
                 "当前版本为 %@。仓库目前没有正式 Release；维护者发布后，这里会自动参与版本比较。",
@@ -265,22 +269,28 @@ struct UpdateCheckView: View {
         case .updateAvailable(let currentVersion, let release):
             if release.installerPackage != nil {
                 return CNL10n.format(
-                    "当前版本 %@，最新正式版本 %@。自动检查不会下载；只有你确认后才会获取并校验安装包。",
+                    "当前版本 %@，最新正式版本 %@（来源：%@）。自动检查不会下载；确认后支持断点续传并自动回退下载源。",
                     currentVersion,
-                    release.version.description
+                    release.version.description,
+                    CNL10n.string(release.source.displayName)
                 )
             }
             return CNL10n.format(
-                "当前版本 %@，最新正式版本 %@。这个 Release 没有符合要求的 PKG，请前往 GitHub 核对说明并手动下载。",
+                "当前版本 %@，最新正式版本 %@。这个 Release 没有符合要求的 PKG，请前往官网或 GitHub 核对说明并手动下载。",
                 currentVersion,
                 release.version.description
             )
-        case .upToDate(let currentVersion, _):
-            return CNL10n.format("当前版本 %@ 已与 GitHub 最新正式版本一致。", currentVersion)
+        case .upToDate(let currentVersion, let release):
+            return CNL10n.format(
+                "当前版本 %@ 已与 %@ 最新正式版本一致。",
+                currentVersion,
+                CNL10n.string(release.source.displayName)
+            )
         case .localVersionAhead(let currentVersion, let release):
             return CNL10n.format(
-                "当前版本 %@，GitHub 最新正式版本 %@。你可能正在使用开发构建。",
+                "当前版本 %@，%@ 最新正式版本 %@。你可能正在使用开发构建。",
                 currentVersion,
+                CNL10n.string(release.source.displayName),
                 release.version.description
             )
         case .failed(_, let message):

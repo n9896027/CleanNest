@@ -30,6 +30,10 @@ public struct LocalModelSupervisorSnapshot: Identifiable, Equatable, Codable, Se
     public let isLoaded: Bool
     public let isDisabled: Bool
     public let processID: Int32?
+    /// Actual model runtime PID supervised by this launchd job. Equals `processID`
+    /// when launchd launches the binary directly, or the child runtime PID when
+    /// launchd invokes a wrapper script.
+    public let managedProcessID: Int32?
     public let isOwnedByCurrentUser: Bool
     public let platform: LocalModelPlatform
 
@@ -47,7 +51,8 @@ public struct LocalModelSupervisorSnapshot: Identifiable, Equatable, Codable, Se
         isDisabled: Bool,
         processID: Int32?,
         isOwnedByCurrentUser: Bool,
-        platform: LocalModelPlatform
+        platform: LocalModelPlatform,
+        managedProcessID: Int32? = nil
     ) {
         self.label = label
         self.domain = domain
@@ -61,6 +66,7 @@ public struct LocalModelSupervisorSnapshot: Identifiable, Equatable, Codable, Se
         self.isLoaded = isLoaded
         self.isDisabled = isDisabled
         self.processID = processID
+        self.managedProcessID = managedProcessID ?? processID
         self.isOwnedByCurrentUser = isOwnedByCurrentUser
         self.platform = platform
     }
@@ -128,12 +134,21 @@ public struct LocalModelSupervisorInventory: Sendable {
     public var byProcessID: [Int32: LocalModelSupervisorSnapshot] {
         // 同名 Label 可同时存在于用户与系统 LaunchAgents 根目录，映射到同一
         // 进程；Dictionary(uniqueKeysWithValues:) 遇重复键会直接崩溃。
-        Dictionary(
-            supervisors.compactMap { supervisor in
-                supervisor.processID.map { ($0, supervisor) }
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
+        // 优先保留直接 launchd PID，再补齐通过包装脚本衍生的子模型 PID。
+        var pairs: [(Int32, LocalModelSupervisorSnapshot)] = []
+        pairs.reserveCapacity(supervisors.count * 2)
+        for supervisor in supervisors {
+            if let pid = supervisor.processID {
+                pairs.append((pid, supervisor))
+            }
+        }
+        for supervisor in supervisors {
+            if let managedPID = supervisor.managedProcessID,
+               managedPID != supervisor.processID {
+                pairs.append((managedPID, supervisor))
+            }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -156,7 +171,8 @@ public enum LocalModelSupervisorControlPolicy {
               let supervisor = runtime.supervisor else {
             return "没有取得进程与守护服务的精确对应关系。"
         }
-        guard supervisor.processID == process.pid else {
+        guard supervisor.processID != nil,
+              supervisor.processID == process.pid || supervisor.managedProcessID == process.pid else {
             return "守护服务记录的 PID 与当前模型进程不一致。"
         }
         guard supervisor.kind == .userLaunchAgent,
@@ -225,7 +241,98 @@ public enum LocalModelSupervisorControlPolicy {
 }
 
 public enum LocalModelSupervisorDiscovery {
-    public static func capture() -> LocalModelSupervisorInventory {
+    public static func classifySupervisor(
+        label: String,
+        program: String?,
+        arguments: [String]
+    ) -> LocalModelPlatform? {
+        // Pass 1: classify the actual executable and its arguments WITHOUT
+        // prepending `label`, because `classifyPlatform` inspects token 0.
+        let remainingArgs: [String]
+        if let program, !program.isEmpty, arguments.first == program {
+            remainingArgs = Array(arguments.dropFirst())
+        } else {
+            remainingArgs = arguments
+        }
+        let commandParts = [program].compactMap { $0 }.filter { !$0.isEmpty } + remainingArgs
+        if !commandParts.isEmpty {
+            let commandText = commandParts.joined(separator: " ")
+            if let direct = LocalModelRuntimeDiscovery.classifyPlatform(text: commandText) {
+                return direct
+            }
+            // Pass 2: inspect shell-wrapper / launcher arguments (e.g.
+            // `/bin/zsh -lc "exec ~/.mlx-serve/bin/mlx-serve --serve"`).
+            let separatorSet = CharacterSet.whitespacesAndNewlines
+                .union(CharacterSet(charactersIn: "\"';&|="))
+            for rawToken in commandText.components(separatedBy: separatorSet) where !rawToken.isEmpty {
+                let loweredToken = rawToken.lowercased()
+                let basename = URL(fileURLWithPath: rawToken).lastPathComponent.lowercased()
+                if basename == "mlx-serve" { return .mlxServe }
+                if basename == "mlx_lm.server"
+                    || basename == "mlx-lm-server"
+                    || loweredToken.hasSuffix("/mlx_lm/server.py") {
+                    return .mlxLM
+                }
+                if basename == "omlx" || basename == "omlx-server" { return .omlx }
+                if basename == "ollama" || loweredToken.contains("/ollama.app/") { return .ollama }
+                if basename == "lm-studio"
+                    || basename == "lmstudio"
+                    || loweredToken.contains("/lm studio.app/") {
+                    return .lmStudio
+                }
+                if basename == "llama-server"
+                    || basename == "llama_server"
+                    || basename == "llama.cpp" {
+                    return .llamaCPP
+                }
+            }
+        }
+
+        // Pass 3: conservative reverse-DNS label fallback for loaded/fallback jobs.
+        let loweredLabel = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !loweredLabel.isEmpty else { return nil }
+        if loweredLabel.contains("mlx-serve") || loweredLabel.contains("mlx_serve") { return .mlxServe }
+        if loweredLabel.contains("mlx-lm") || loweredLabel.contains("mlx_lm") { return .mlxLM }
+        if loweredLabel.contains("lmstudio") || loweredLabel.contains("lm-studio") { return .lmStudio }
+        if loweredLabel.contains("llama-server")
+            || loweredLabel.contains("llama_server")
+            || loweredLabel.contains("llamacpp") {
+            return .llamaCPP
+        }
+        let segments = loweredLabel.split { $0 == "." || $0 == "-" || $0 == "_" }.map(String.init)
+        if segments.contains("omlx") { return .omlx }
+        if segments.contains("ollama") { return .ollama }
+        return nil
+    }
+
+    static func matchedRuntime(
+        forJobPID jobPID: Int32,
+        activeRuntimePlatformsByPID: [Int32: LocalModelPlatform],
+        parentPIDByPID: [Int32: Int32]
+    ) -> (platform: LocalModelPlatform, runtimePID: Int32)? {
+        if let directPlatform = activeRuntimePlatformsByPID[jobPID] {
+            return (directPlatform, jobPID)
+        }
+        for runtimePID in activeRuntimePlatformsByPID.keys.sorted() {
+            guard let platform = activeRuntimePlatformsByPID[runtimePID] else { continue }
+            var visited: Set<Int32> = [runtimePID]
+            var cursor = parentPIDByPID[runtimePID]
+            for _ in 0..<8 {
+                guard let current = cursor, current > 1, !visited.contains(current) else { break }
+                if current == jobPID {
+                    return (platform, runtimePID)
+                }
+                visited.insert(current)
+                cursor = parentPIDByPID[current]
+            }
+        }
+        return nil
+    }
+
+    public static func capture(
+        activeRuntimePlatformsByPID: [Int32: LocalModelPlatform] = [:],
+        parentPIDByPID: [Int32: Int32] = [:]
+    ) -> LocalModelSupervisorInventory {
         let uid = UInt32(Darwin.getuid())
         let domain = "gui/\(uid)"
         // A native GUI app can run inside an application bootstrap subset.
@@ -263,7 +370,9 @@ public enum LocalModelSupervisorDiscovery {
                         domain: launchdDomain,
                         jobsByLabel: jobsByLabel,
                         disabledLabels: disabledLabels,
-                        currentUserID: uid
+                        currentUserID: uid,
+                        activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+                        parentPIDByPID: parentPIDByPID
                       ) else { continue }
                 supervisors.append(supervisor)
                 representedLabels.insert(supervisor.label)
@@ -275,7 +384,15 @@ public enum LocalModelSupervisorDiscovery {
             fallbackJobs.append(LocalModelLaunchdJob(label: label, processID: nil))
         }
         for job in fallbackJobs where !representedLabels.contains(job.label) {
-            guard let platform = LocalModelRuntimeDiscovery.classifyPlatform(text: job.label) else {
+            let matched = job.processID.flatMap {
+                matchedRuntime(
+                    forJobPID: $0,
+                    activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+                    parentPIDByPID: parentPIDByPID
+                )
+            }
+            guard let platform = classifySupervisor(label: job.label, program: nil, arguments: [])
+                    ?? matched?.platform else {
                 continue
             }
             if let printed = decodeLaunchctlService(
@@ -283,7 +400,9 @@ public enum LocalModelSupervisorDiscovery {
                 domain: domain,
                 job: job,
                 disabledLabels: disabledLabels,
-                currentUserID: uid
+                currentUserID: uid,
+                activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+                parentPIDByPID: parentPIDByPID
             ) {
                 supervisors.append(printed)
             } else {
@@ -300,7 +419,8 @@ public enum LocalModelSupervisorDiscovery {
                         isDisabled: disabledLabels.contains(job.label),
                         processID: job.processID,
                         isOwnedByCurrentUser: false,
-                        platform: platform
+                        platform: platform,
+                        managedProcessID: matched?.runtimePID ?? job.processID
                     )
                 )
             }
@@ -338,7 +458,9 @@ public enum LocalModelSupervisorDiscovery {
         domain: String,
         job: LocalModelLaunchdJob,
         disabledLabels: Set<String>,
-        currentUserID: UInt32
+        currentUserID: UInt32,
+        activeRuntimePlatformsByPID: [Int32: LocalModelPlatform],
+        parentPIDByPID: [Int32: Int32]
     ) -> LocalModelSupervisorSnapshot? {
         let result = run("/bin/launchctl", ["print", "\(domain)/\(label)"])
         guard result.exitCode == 0 else { return nil }
@@ -348,8 +470,15 @@ public enum LocalModelSupervisorDiscovery {
         let type = value(after: "type = ", in: output)?.lowercased() ?? ""
         let properties = value(after: "properties = ", in: output)?.lowercased() ?? ""
         let processID = value(after: "pid = ", in: output).flatMap(Int32.init) ?? job.processID
-        let classification = [label, program].compactMap { $0 }.joined(separator: " ")
-        guard let platform = LocalModelRuntimeDiscovery.classifyPlatform(text: classification) else {
+        let matched = processID.flatMap {
+            matchedRuntime(
+                forJobPID: $0,
+                activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+                parentPIDByPID: parentPIDByPID
+            )
+        }
+        guard let platform = classifySupervisor(label: label, program: program, arguments: [])
+                ?? matched?.platform else {
             return nil
         }
         let kind: LocalModelSupervisorKind
@@ -378,7 +507,8 @@ public enum LocalModelSupervisorDiscovery {
             isDisabled: disabledLabels.contains(label),
             processID: processID,
             isOwnedByCurrentUser: kind == .userLaunchAgent && ownerID == currentUserID,
-            platform: platform
+            platform: platform,
+            managedProcessID: matched?.runtimePID ?? processID
         )
     }
 
@@ -421,7 +551,9 @@ public enum LocalModelSupervisorDiscovery {
         domain: String,
         jobsByLabel: [String: LocalModelLaunchdJob],
         disabledLabels: Set<String>,
-        currentUserID: UInt32
+        currentUserID: UInt32,
+        activeRuntimePlatformsByPID: [Int32: LocalModelPlatform],
+        parentPIDByPID: [Int32: Int32]
     ) -> LocalModelSupervisorSnapshot? {
         guard url.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
               let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
@@ -436,8 +568,16 @@ public enum LocalModelSupervisorDiscovery {
 
         let arguments = dictionary["ProgramArguments"] as? [String] ?? []
         let program = (dictionary["Program"] as? String) ?? arguments.first
-        let classification = ([label, program].compactMap { $0 } + arguments).joined(separator: " ")
-        guard let platform = LocalModelRuntimeDiscovery.classifyPlatform(text: classification) else { return nil }
+        let job = jobsByLabel[label]
+        let matched = job?.processID.flatMap {
+            matchedRuntime(
+                forJobPID: $0,
+                activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+                parentPIDByPID: parentPIDByPID
+            )
+        }
+        guard let platform = classifySupervisor(label: label, program: program, arguments: arguments)
+                ?? matched?.platform else { return nil }
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         let ownerID = (attributes?[.ownerAccountID] as? NSNumber)?.uint32Value
         let deviceID = (attributes?[.systemNumber] as? NSNumber)?.uint64Value
@@ -449,7 +589,6 @@ public enum LocalModelSupervisorDiscovery {
             keepAlive = dictionary["KeepAlive"] is [String: Any]
         }
 
-        let job = jobsByLabel[label]
         return LocalModelSupervisorSnapshot(
             label: label,
             domain: domain,
@@ -464,7 +603,8 @@ public enum LocalModelSupervisorDiscovery {
             isDisabled: disabledLabels.contains(label),
             processID: job?.processID,
             isOwnedByCurrentUser: kind == .userLaunchAgent && ownerID == currentUserID,
-            platform: platform
+            platform: platform,
+            managedProcessID: matched?.runtimePID ?? job?.processID
         )
     }
 

@@ -131,6 +131,97 @@ final class LocalModelSupervisorTests: XCTestCase {
         XCTAssertNotNil(LocalModelSupervisorControlPolicy.enableRefusalReason(supervisor: staleLoaded))
     }
 
+    func testSupervisorClassifierIgnoresLabelPrefixAndSupportsWrapperAndPIDAncestorMatching() {
+        XCTAssertEqual(
+            LocalModelSupervisorDiscovery.classifySupervisor(
+                label: "com.zone.mlx-serve-flash",
+                program: "/Users/zone/.mlx-serve/bin/mlx-serve",
+                arguments: [
+                    "/Users/zone/.mlx-serve/bin/mlx-serve",
+                    "--model", "/Users/zone/.mlx-serve/models/Qwen",
+                    "--serve", "--port", "11234"
+                ]
+            ),
+            .mlxServe
+        )
+        XCTAssertEqual(
+            LocalModelSupervisorDiscovery.classifySupervisor(
+                label: "homebrew.mxcl.ollama",
+                program: "/opt/homebrew/opt/ollama/bin/ollama",
+                arguments: ["/opt/homebrew/opt/ollama/bin/ollama", "serve"]
+            ),
+            .ollama
+        )
+        XCTAssertEqual(
+            LocalModelSupervisorDiscovery.classifySupervisor(
+                label: "com.example.wrapper-agent",
+                program: "/bin/zsh",
+                arguments: ["/bin/zsh", "-lc", "exec ~/.mlx-serve/bin/mlx-serve --serve --port 11234"]
+            ),
+            .mlxServe
+        )
+        XCTAssertNil(
+            LocalModelSupervisorDiscovery.classifySupervisor(
+                label: "com.example.custom-service",
+                program: "/usr/local/bin/start-custom-llm.sh",
+                arguments: []
+            )
+        )
+
+        let matched = LocalModelSupervisorDiscovery.matchedRuntime(
+            forJobPID: 9_001,
+            activeRuntimePlatformsByPID: [9_003: .mlxServe],
+            parentPIDByPID: [9_003: 9_002, 9_002: 9_001, 9_001: 1]
+        )
+        XCTAssertEqual(matched?.platform, .mlxServe)
+        XCTAssertEqual(matched?.runtimePID, 9_003)
+
+        let wrapperSupervisor = LocalModelSupervisorSnapshot(
+            label: "com.example.custom-wrapper",
+            domain: "gui/501",
+            kind: .userLaunchAgent,
+            sourcePath: "/Users/test/Library/LaunchAgents/com.example.custom-wrapper.plist",
+            sourceDeviceID: 1,
+            sourceFileID: 42,
+            programName: "zsh",
+            keepAlive: true,
+            runAtLoad: true,
+            isLoaded: true,
+            isDisabled: false,
+            processID: 9_001,
+            isOwnedByCurrentUser: true,
+            platform: .mlxServe,
+            managedProcessID: 9_003
+        )
+        let inventory = LocalModelSupervisorInventory(supervisors: [wrapperSupervisor], commandFailed: false)
+        XCTAssertEqual(inventory.byProcessID[9_001]?.label, "com.example.custom-wrapper")
+        XCTAssertEqual(inventory.byProcessID[9_003]?.label, "com.example.custom-wrapper")
+
+        let childRuntime = LocalModelRuntimeInstance(
+            id: "mlxServe:9003:11234",
+            platform: .mlxServe,
+            phase: .runningHealthy,
+            modelIDs: ["Qwen"],
+            defaultModelID: "Qwen",
+            process: LocalModelProcessSnapshot(
+                pid: 9_003,
+                commandName: "mlx-serve",
+                executablePath: "/Users/zone/.mlx-serve/bin/mlx-serve",
+                residentMemoryBytes: nil,
+                startedAt: Date(timeIntervalSince1970: 100),
+                ownerUserID: UInt32(getuid()),
+                parentPID: 9_001
+            ),
+            supervisor: wrapperSupervisor,
+            listeners: [LocalModelListener(host: "127.0.0.1", port: 11_234)],
+            exposure: .localOnly,
+            localNetworkAddresses: [],
+            evidence: [.process, .supervisor, .listener, .platformAPI],
+            diagnostic: "healthy"
+        )
+        XCTAssertNil(LocalModelSupervisorControlPolicy.disableRefusalReason(runtime: childRuntime))
+    }
+
     private func makeSupervisor(
         processID: Int32?,
         fileID: UInt64 = 10,

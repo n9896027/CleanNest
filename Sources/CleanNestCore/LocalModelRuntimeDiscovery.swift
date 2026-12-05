@@ -112,6 +112,9 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
     public let startedAt: Date?
     public let ownerUserID: UInt32?
     public let physicalFootprintBytes: Int64?
+    public let parentPID: Int32?
+    public let parentCommandName: String?
+    public let parentExecutablePath: String?
 
     public init(
         pid: Int32,
@@ -120,7 +123,10 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
         residentMemoryBytes: Int64?,
         startedAt: Date?,
         ownerUserID: UInt32? = nil,
-        physicalFootprintBytes: Int64? = nil
+        physicalFootprintBytes: Int64? = nil,
+        parentPID: Int32? = nil,
+        parentCommandName: String? = nil,
+        parentExecutablePath: String? = nil
     ) {
         self.pid = pid
         self.commandName = commandName
@@ -129,6 +135,9 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
         self.startedAt = startedAt
         self.ownerUserID = ownerUserID
         self.physicalFootprintBytes = physicalFootprintBytes
+        self.parentPID = parentPID
+        self.parentCommandName = parentCommandName
+        self.parentExecutablePath = parentExecutablePath
     }
 }
 
@@ -489,13 +498,11 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         )
         let processResult = Self.runSystemCommand(
             executable: "/bin/ps",
-            arguments: ["-axo", "pid=,uid=,rss=,lstart=,comm=,args="]
+            arguments: ["-axo", "pid=,ppid=,uid=,rss=,lstart=,comm=,args="]
         )
         let listenerRecords = Self.parseLsofFieldOutput(lsofResult.output)
         let establishedConnections = Self.parseEstablishedFieldOutput(establishedResult.output)
         let processRecords = Self.parseProcessList(processResult.output)
-        let supervisorInventory = LocalModelSupervisorDiscovery.capture()
-        let supervisorsByProcessID = supervisorInventory.byProcessID
         let localAddresses = Self.localIPv4Addresses()
 
         let activeListenerPorts = Set(listenerRecords.map { $0.listener.port })
@@ -559,6 +566,35 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             for await value in group { values.append(value) }
             return values
         }
+
+        var activeRuntimePlatformsByPID: [Int32: LocalModelPlatform] = [:]
+        for (candidate, apiProbe) in probePairs {
+            guard let pid = candidate.processID else { continue }
+            let process = processRecords[pid]
+            guard apiProbe != nil || process?.platform != nil else { continue }
+            let platform = apiProbe?.platform
+                ?? process?.platform
+                ?? candidate.platformHint
+                ?? .openAICompatible
+            activeRuntimePlatformsByPID[pid] = platform
+        }
+        for process in processRecords.values {
+            if let platform = process.platform,
+               activeRuntimePlatformsByPID[process.snapshot.pid] == nil {
+                activeRuntimePlatformsByPID[process.snapshot.pid] = platform
+            }
+        }
+        var parentPIDByPID: [Int32: Int32] = [:]
+        for (pid, record) in processRecords {
+            if let ppid = record.snapshot.parentPID {
+                parentPIDByPID[pid] = ppid
+            }
+        }
+        let supervisorInventory = LocalModelSupervisorDiscovery.capture(
+            activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
+            parentPIDByPID: parentPIDByPID
+        )
+        let supervisorsByProcessID = supervisorInventory.byProcessID
 
         var instances: [LocalModelRuntimeInstance] = []
         var representedProcessIDs = Set<Int32>()
@@ -632,6 +668,9 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         for process in processRecords.values where process.platform != nil {
             guard !representedProcessIDs.contains(process.snapshot.pid) else { continue }
             let platform = process.platform ?? .openAICompatible
+            let supervisor = supervisorsByProcessID[process.snapshot.pid]
+            var evidence: [LocalModelEvidenceKind] = [.process]
+            if supervisor != nil { evidence.append(.supervisor) }
             instances.append(
                 LocalModelRuntimeInstance(
                     id: "\(platform.rawValue):\(process.snapshot.pid):process",
@@ -640,11 +679,11 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     modelIDs: [],
                     defaultModelID: nil,
                     process: process.snapshot,
-                    supervisor: supervisorsByProcessID[process.snapshot.pid],
+                    supervisor: supervisor,
                     listeners: [],
                     exposure: .unknown,
                     localNetworkAddresses: [],
-                    evidence: [.process],
+                    evidence: evidence,
                     diagnostic: "发现模型相关进程，但没有确认到监听地址或可用模型。"
                 )
             )
@@ -862,6 +901,22 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 detail: "\(supervisor.label) · \(supervisor.restartDescription)。",
                 isWarning: true
             ))
+        } else if supervisor == nil,
+                  let snapshot = process?.snapshot,
+                  let ppid = snapshot.parentPID,
+                  ppid > 1 {
+            let parentLabel = snapshot.parentExecutablePath
+                .map { URL(fileURLWithPath: $0).lastPathComponent }
+                ?? snapshot.parentCommandName
+            if let parentLabel, !parentLabel.isEmpty,
+               !Self.isInteractiveShellOrSystemParent(parentLabel) {
+                issues.append(.init(
+                    kind: .automaticRestart,
+                    title: "父守护进程仍在运行",
+                    detail: "父进程 PID \(ppid)（\(parentLabel)）正在管理该进程；仅关闭子进程可能被重新拉起。",
+                    isWarning: true
+                ))
+            }
         }
         if !clients.isEmpty {
             issues.append(.init(
@@ -916,20 +971,51 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         return formatter
     }()
 
+    private static func isInteractiveShellOrSystemParent(_ name: String) -> Bool {
+        let lower = URL(fileURLWithPath: name).lastPathComponent.lowercased()
+        return [
+            "launchd", "zsh", "bash", "sh", "fish", "tmux", "screen",
+            "login", "sshd", "sudo"
+        ].contains(lower)
+    }
+
     static func parseProcessList(_ output: String) -> [Int32: ProcessRecord] {
         psDateFormatterLock.lock()
         defer { psDateFormatterLock.unlock() }
-        var records: [Int32: ProcessRecord] = [:]
+        var rawRecords: [Int32: ProcessRecord] = [:]
         for rawLine in output.split(whereSeparator: \.isNewline) {
             let components = rawLine.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
             guard components.count >= 9,
-                  let pid = Int32(components[0]),
-                  let ownerUserID = UInt32(components[1]),
-                  let rssKiB = Int64(components[2]) else { continue }
-            let dateText = components[3...7].joined(separator: " ")
-            let command = sanitizedProcessLabel(String(components[8]))
-            let arguments = components.count > 9
-                ? components[9...].joined(separator: " ")
+                  let pid = Int32(components[0]) else { continue }
+
+            let hasPPIDColumn = components.count >= 10 && Int64(components[3]) != nil
+            let parentPID: Int32?
+            let ownerUserID: UInt32
+            let rssKiB: Int64
+            let dateStartIndex: Int
+            if hasPPIDColumn {
+                guard let parsedPPID = Int32(components[1]),
+                      let parsedUID = UInt32(components[2]),
+                      let parsedRSS = Int64(components[3]) else { continue }
+                parentPID = parsedPPID
+                ownerUserID = parsedUID
+                rssKiB = parsedRSS
+                dateStartIndex = 4
+            } else {
+                guard let parsedUID = UInt32(components[1]),
+                      let parsedRSS = Int64(components[2]) else { continue }
+                parentPID = nil
+                ownerUserID = parsedUID
+                rssKiB = parsedRSS
+                dateStartIndex = 3
+            }
+
+            let commandIndex = dateStartIndex + 5
+            guard components.count > commandIndex else { continue }
+            let dateText = components[dateStartIndex..<commandIndex].joined(separator: " ")
+            let command = sanitizedProcessLabel(String(components[commandIndex]))
+            let arguments = components.count > commandIndex + 1
+                ? components[(commandIndex + 1)...].joined(separator: " ")
                 : ""
             let executable = Self.executablePathFromProcessArguments(
                 command: command,
@@ -939,7 +1025,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             let classificationText = arguments.isEmpty ? primaryCommand : arguments
             let platform = classifyPlatform(text: classificationText) ?? classifyPlatform(text: primaryCommand)
             let footprint = ProcessMemoryInspector.memoryFootprint(pid: pid)
-            records[pid] = ProcessRecord(
+            rawRecords[pid] = ProcessRecord(
                 snapshot: LocalModelProcessSnapshot(
                     pid: pid,
                     commandName: command,
@@ -947,12 +1033,46 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     residentMemoryBytes: max(0, rssKiB) * 1_024,
                     startedAt: psDateFormatter.date(from: dateText),
                     ownerUserID: ownerUserID,
-                    physicalFootprintBytes: footprint?.physicalFootprintBytes
+                    physicalFootprintBytes: footprint?.physicalFootprintBytes,
+                    parentPID: parentPID
                 ),
                 platform: platform
             )
         }
-        return records
+
+        // Second pass: resolve parent command/executable metadata only for model
+        // runtime processes so we never incur extra kernel calls per process.
+        var enriched: [Int32: ProcessRecord] = [:]
+        enriched.reserveCapacity(rawRecords.count)
+        for (pid, record) in rawRecords {
+            guard record.platform != nil,
+                  let ppid = record.snapshot.parentPID,
+                  ppid > 1 else {
+                enriched[pid] = record
+                continue
+            }
+            let parentRecord = rawRecords[ppid]
+            let parentExecutable = parentRecord?.snapshot.executablePath
+                ?? LocalPortRadarScanner.executablePath(pid: ppid)
+            let parentCommand = parentRecord?.snapshot.commandName
+                ?? parentExecutable.map { URL(fileURLWithPath: $0).lastPathComponent }
+            enriched[pid] = ProcessRecord(
+                snapshot: LocalModelProcessSnapshot(
+                    pid: record.snapshot.pid,
+                    commandName: record.snapshot.commandName,
+                    executablePath: record.snapshot.executablePath,
+                    residentMemoryBytes: record.snapshot.residentMemoryBytes,
+                    startedAt: record.snapshot.startedAt,
+                    ownerUserID: record.snapshot.ownerUserID,
+                    physicalFootprintBytes: record.snapshot.physicalFootprintBytes,
+                    parentPID: ppid,
+                    parentCommandName: parentCommand,
+                    parentExecutablePath: parentExecutable
+                ),
+                platform: record.platform
+            )
+        }
+        return enriched
     }
 
     private static func executablePathFromProcessArguments(

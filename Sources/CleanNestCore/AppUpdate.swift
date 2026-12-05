@@ -93,11 +93,26 @@ public struct SemanticVersion: Comparable, CustomStringConvertible, Sendable {
     }
 }
 
+public enum AppUpdateSourceKind: String, Codable, Equatable, Sendable {
+    case edgeMirror
+    case officialWebsite
+    case githubReleases
+
+    public var displayName: String {
+        switch self {
+        case .edgeMirror: return "官方高速镜像"
+        case .officialWebsite: return "官网静态源"
+        case .githubReleases: return "GitHub Release"
+        }
+    }
+}
+
 public struct AppUpdatePackage: Equatable, Sendable {
     public static let maximumByteCount: Int64 = 512 * 1_024 * 1_024
 
     public let name: String
     public let downloadURL: URL
+    public let fallbackDownloadURLs: [URL]
     public let byteCount: Int64
     public let sha256: String
     /// Asset identity is more precise than the marketing version alone. These
@@ -109,6 +124,7 @@ public struct AppUpdatePackage: Equatable, Sendable {
     public init(
         name: String,
         downloadURL: URL,
+        fallbackDownloadURLs: [URL] = [],
         byteCount: Int64,
         sha256: String,
         version: String? = nil,
@@ -116,15 +132,39 @@ public struct AppUpdatePackage: Equatable, Sendable {
     ) {
         self.name = name
         self.downloadURL = downloadURL
+        self.fallbackDownloadURLs = fallbackDownloadURLs
         self.byteCount = byteCount
         self.sha256 = sha256
         self.version = version
         self.build = build
     }
 
+    public var candidateDownloadURLs: [URL] {
+        var urls: [URL] = []
+        var seen = Set<String>()
+        for url in [downloadURL] + fallbackDownloadURLs {
+            if seen.insert(url.absoluteString).inserted {
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    /// Prefers China-accessible edge mirror (`dl.cleannest.si`) before GitHub
+    /// Releases regardless of which metadata endpoint returned the release.
+    public var prioritizedDownloadURLs: [URL] {
+        let candidates = candidateDownloadURLs
+        let mirrors = candidates.filter {
+            $0.host?.lowercased() == GitHubReleaseParser.officialMirrorDownloadHost
+        }
+        let others = candidates.filter {
+            $0.host?.lowercased() != GitHubReleaseParser.officialMirrorDownloadHost
+        }
+        return mirrors + others
+    }
+
     public func isSameAsset(as other: AppUpdatePackage) -> Bool {
         name == other.name
-            && downloadURL == other.downloadURL
             && byteCount == other.byteCount
             && sha256.lowercased() == other.sha256.lowercased()
             && version == other.version
@@ -140,6 +180,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
     public let pageURL: URL
     public let publishedAt: Date?
     public let installerPackage: AppUpdatePackage?
+    public let source: AppUpdateSourceKind
 
     public init(
         version: SemanticVersion,
@@ -148,7 +189,8 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         notes: String,
         pageURL: URL,
         publishedAt: Date?,
-        installerPackage: AppUpdatePackage? = nil
+        installerPackage: AppUpdatePackage? = nil,
+        source: AppUpdateSourceKind = .githubReleases
     ) {
         self.version = version
         self.tagName = tagName
@@ -157,6 +199,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         self.pageURL = pageURL
         self.publishedAt = publishedAt
         self.installerPackage = installerPackage
+        self.source = source
     }
 }
 
@@ -191,11 +234,14 @@ public enum GitHubReleaseParsingError: LocalizedError, Equatable, Sendable {
 
 public enum GitHubReleaseParser {
     public static let maximumResponseBytes = 1_048_576
+    public static let officialMirrorDownloadHost = "dl.cleannest.si"
+    public static let officialWebsiteHost = "cleannest.si"
 
     public static func parse(
         data: Data,
         owner: String,
-        repository: String
+        repository: String,
+        source: AppUpdateSourceKind = .githubReleases
     ) throws -> GitHubReleaseInfo {
         guard data.count <= maximumResponseBytes else {
             throw GitHubReleaseParsingError.responseTooLarge
@@ -217,16 +263,7 @@ public enum GitHubReleaseParser {
             throw GitHubReleaseParsingError.invalidVersionTag(response.tagName)
         }
         guard let pageURL = URL(string: response.htmlURL),
-              pageURL.scheme?.lowercased() == "https",
-              pageURL.host?.lowercased() == "github.com",
-              pageURL.port == nil,
-              pageURL.user == nil,
-              pageURL.password == nil else {
-            throw GitHubReleaseParsingError.untrustedReleaseURL
-        }
-
-        let expectedPrefix = "/\(owner)/\(repository)/releases/tag/".lowercased()
-        guard pageURL.path.lowercased().hasPrefix(expectedPrefix) else {
+              isTrustedReleasePageURL(pageURL, owner: owner, repository: repository, source: source) else {
             throw GitHubReleaseParsingError.untrustedReleaseURL
         }
 
@@ -249,8 +286,27 @@ public enum GitHubReleaseParser {
             notes: String(trimmedNotes.prefix(12_000)),
             pageURL: pageURL,
             publishedAt: response.publishedAt,
-            installerPackage: package
+            installerPackage: package,
+            source: source
         )
+    }
+
+    private static func isTrustedReleasePageURL(
+        _ url: URL,
+        owner: String,
+        repository: String,
+        source: AppUpdateSourceKind
+    ) -> Bool {
+        guard hasSecureURLShape(url) else { return false }
+        let host = url.host?.lowercased()
+        if host == "github.com" {
+            let expectedPrefix = "/\(owner)/\(repository)/releases/tag/".lowercased()
+            return url.path.lowercased().hasPrefix(expectedPrefix)
+        }
+        if source != .githubReleases && host == officialWebsiteHost {
+            return url.path.isEmpty || url.path == "/" || url.path.lowercased().hasPrefix("/releases")
+        }
+        return false
     }
 
     public static func isTrustedPackageURL(
@@ -261,8 +317,13 @@ public enum GitHubReleaseParser {
         tagName: String
     ) -> Bool {
         guard hasSecureURLShape(url), url.query == nil, url.fragment == nil else { return false }
+        let host = url.host?.lowercased()
+        if host == officialMirrorDownloadHost {
+            let expectedMirrorPath = "/releases/download/\(tagName)/\(package.name)"
+            return url.path == expectedMirrorPath
+        }
         let expectedPath = "/\(owner)/\(repository)/releases/download/\(tagName)/\(package.name)"
-        return url.host?.lowercased() == "github.com" && url.path == expectedPath
+        return host == "github.com" && url.path == expectedPath
     }
 
     public static func isTrustedPackageResponseURL(
@@ -270,10 +331,20 @@ public enum GitHubReleaseParser {
         package: AppUpdatePackage,
         owner: String,
         repository: String,
-        tagName: String
+        tagName: String,
+        initialHost: String? = nil
     ) -> Bool {
         guard hasSecureURLShape(url) else { return false }
         let host = url.host?.lowercased()
+        if host == officialMirrorDownloadHost {
+            return isTrustedPackageURL(
+                url,
+                package: package,
+                owner: owner,
+                repository: repository,
+                tagName: tagName
+            )
+        }
         if host == "github.com" {
             return isTrustedPackageURL(
                 url,
@@ -282,6 +353,9 @@ public enum GitHubReleaseParser {
                 repository: repository,
                 tagName: tagName
             )
+        }
+        if let initialHost, initialHost != "github.com" {
+            return false
         }
         return host == "release-assets.githubusercontent.com"
             || host == "objects.githubusercontent.com"
@@ -328,22 +402,50 @@ public enum GitHubReleaseParser {
             throw GitHubReleaseParsingError.invalidInstallerPackage
         }
         let build = String(asset.name.dropFirst(expectedPrefix.count).dropLast(4))
+
+        var explicitFallbacks: [URL] = []
+        if let rawFallbacks = asset.fallbackDownloadURLs {
+            for rawURL in rawFallbacks {
+                guard let parsed = URL(string: rawURL) else {
+                    throw GitHubReleaseParsingError.untrustedPackageURL
+                }
+                explicitFallbacks.append(parsed)
+            }
+        }
+
+        let siblingMirrorURL = URL(
+            string: "https://\(officialMirrorDownloadHost)/releases/download/\(tagName)/\(asset.name)"
+        )
+        let siblingGitHubURL = URL(
+            string: "https://github.com/\(owner)/\(repository)/releases/download/\(tagName)/\(asset.name)"
+        )
+        var fallbacks: [URL] = []
+        var seenURLStrings: Set<String> = [downloadURL.absoluteString]
+        for candidate in explicitFallbacks + [siblingMirrorURL, siblingGitHubURL].compactMap({ $0 }) {
+            if seenURLStrings.insert(candidate.absoluteString).inserted {
+                fallbacks.append(candidate)
+            }
+        }
+
         let package = AppUpdatePackage(
             name: asset.name,
             downloadURL: downloadURL,
+            fallbackDownloadURLs: fallbacks,
             byteCount: asset.size,
             sha256: sha256,
             version: version.description,
             build: build
         )
-        guard isTrustedPackageURL(
-            downloadURL,
-            package: package,
-            owner: owner,
-            repository: repository,
-            tagName: tagName
-        ) else {
-            throw GitHubReleaseParsingError.untrustedPackageURL
+        for candidateURL in package.candidateDownloadURLs {
+            guard isTrustedPackageURL(
+                candidateURL,
+                package: package,
+                owner: owner,
+                repository: repository,
+                tagName: tagName
+            ) else {
+                throw GitHubReleaseParsingError.untrustedPackageURL
+            }
         }
         return package
     }
@@ -376,6 +478,7 @@ public enum GitHubReleaseParser {
         let size: Int64
         let digest: String?
         let browserDownloadURL: String
+        let fallbackDownloadURLs: [String]?
 
         enum CodingKeys: String, CodingKey {
             case name
@@ -383,6 +486,7 @@ public enum GitHubReleaseParser {
             case size
             case digest
             case browserDownloadURL = "browser_download_url"
+            case fallbackDownloadURLs = "fallback_download_urls"
         }
     }
 }
@@ -508,5 +612,252 @@ public enum AppUpdatePackageVerifier {
         guard actualDigest == package.sha256 else {
             throw AppUpdatePackageVerificationError.digestMismatch
         }
+    }
+}
+
+public struct AppUpdateMetadataEndpoint: Equatable, Sendable {
+    public let url: URL
+    public let expectedHost: String
+    public let source: AppUpdateSourceKind
+    public let requestTimeout: TimeInterval
+    public let resourceTimeout: TimeInterval
+
+    public init(
+        url: URL,
+        expectedHost: String,
+        source: AppUpdateSourceKind,
+        requestTimeout: TimeInterval,
+        resourceTimeout: TimeInterval
+    ) {
+        self.url = url
+        self.expectedHost = expectedHost.lowercased()
+        self.source = source
+        self.requestTimeout = requestTimeout
+        self.resourceTimeout = resourceTimeout
+    }
+
+    public static func standardEndpoints(
+        owner: String = "n9896027",
+        repository: String = "CleanNest"
+    ) -> [AppUpdateMetadataEndpoint] {
+        [
+            AppUpdateMetadataEndpoint(
+                url: URL(string: "https://dl.cleannest.si/releases/latest.json")!,
+                expectedHost: GitHubReleaseParser.officialMirrorDownloadHost,
+                source: .edgeMirror,
+                requestTimeout: 6,
+                resourceTimeout: 8
+            ),
+            AppUpdateMetadataEndpoint(
+                url: URL(string: "https://cleannest.si/releases/latest.json")!,
+                expectedHost: GitHubReleaseParser.officialWebsiteHost,
+                source: .officialWebsite,
+                requestTimeout: 6,
+                resourceTimeout: 8
+            ),
+            AppUpdateMetadataEndpoint(
+                url: URL(string: "https://api.github.com/repos/\(owner)/\(repository)/releases/latest")!,
+                expectedHost: "api.github.com",
+                source: .githubReleases,
+                requestTimeout: 15,
+                resourceTimeout: 20
+            )
+        ]
+    }
+}
+
+public struct AppUpdateHTTPMetadataResponse: Sendable {
+    public let statusCode: Int
+    public let headers: [String: String]
+    public let responseURL: URL?
+    public let data: Data
+
+    public init(
+        statusCode: Int,
+        headers: [String: String],
+        responseURL: URL?,
+        data: Data
+    ) {
+        self.statusCode = statusCode
+        self.headers = headers
+        self.responseURL = responseURL
+        self.data = data
+    }
+}
+
+public enum AppUpdateTransportError: Error, Equatable, Sendable {
+    case untrustedResponseOrigin
+    case rateLimited(retryAt: Date?)
+    case serverError(Int)
+}
+
+public enum AppUpdateMetadataFailover {
+    public static func fetchLatestRelease(
+        endpoints: [AppUpdateMetadataEndpoint] = AppUpdateMetadataEndpoint.standardEndpoints(),
+        owner: String,
+        repository: String,
+        now: Date = Date(),
+        transport: @Sendable (AppUpdateMetadataEndpoint) async throws -> AppUpdateHTTPMetadataResponse
+    ) async throws -> GitHubReleaseInfo? {
+        var lastRateLimitError: Error?
+        var lastError: Error?
+
+        for endpoint in endpoints {
+            try Task.checkCancellation()
+            do {
+                let response = try await transport(endpoint)
+                guard let responseURL = response.responseURL,
+                      responseURL.scheme?.lowercased() == "https",
+                      responseURL.host?.lowercased() == endpoint.expectedHost,
+                      responseURL.port == nil,
+                      responseURL.user == nil,
+                      responseURL.password == nil else {
+                    lastError = AppUpdateTransportError.untrustedResponseOrigin
+                    continue
+                }
+
+                switch response.statusCode {
+                case 200:
+                    return try GitHubReleaseParser.parse(
+                        data: response.data,
+                        owner: owner,
+                        repository: repository,
+                        source: endpoint.source
+                    )
+                case 404:
+                    if endpoint.source == .githubReleases {
+                        return nil
+                    }
+                    // Mirror not yet populated; fall through cleanly.
+                    continue
+                default:
+                    if let retryAt = AppUpdateRateLimitPolicy.retryAt(
+                        statusCode: response.statusCode,
+                        headers: response.headers,
+                        now: now
+                    ) {
+                        let error = AppUpdateTransportError.rateLimited(retryAt: retryAt)
+                        lastRateLimitError = error
+                        lastError = error
+                    } else {
+                        lastError = AppUpdateTransportError.serverError(response.statusCode)
+                    }
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+
+        if let lastRateLimitError {
+            throw lastRateLimitError
+        }
+        if let lastError {
+            throw lastError
+        }
+        return nil
+    }
+}
+
+public struct AppUpdateContentRange: Equatable, Sendable {
+    public let start: Int64
+    public let end: Int64
+    public let totalLength: Int64?
+
+    public static func parse(_ rawHeader: String?) -> AppUpdateContentRange? {
+        guard let rawHeader else { return nil }
+        let trimmed = rawHeader.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }
+        let spec = trimmed.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = spec.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        let rangeParts = parts[0].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard rangeParts.count == 2,
+              let start = Int64(rangeParts[0]), start >= 0,
+              let end = Int64(rangeParts[1]), end >= start else { return nil }
+        let total: Int64?
+        if parts[1] == "*" {
+            total = nil
+        } else {
+            guard let parsedTotal = Int64(parts[1]), parsedTotal > end else { return nil }
+            total = parsedTotal
+        }
+        return AppUpdateContentRange(start: start, end: end, totalLength: total)
+    }
+}
+
+public enum AppUpdatePartialDownloadDecision: Equatable, Sendable {
+    case appendFromOffset(Int64)
+    case restartFromZero
+    case verifyCompletedFile
+    case tryNextOrigin
+}
+
+public enum AppUpdateDownloadRangePlanner {
+    public static let retryBackoffNanoseconds: [UInt64] = [
+        1_000_000_000,
+        2_000_000_000
+    ]
+
+    public static func existingPartialByteCount(at url: URL) -> Int64 {
+        var info = stat()
+        guard url.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size >= 0 else {
+            return 0
+        }
+        return Int64(info.st_size)
+    }
+
+    public static func planResponse(
+        statusCode: Int,
+        requestedOffset: Int64,
+        contentRangeHeader: String?,
+        expectedTotalBytes: Int64
+    ) -> AppUpdatePartialDownloadDecision {
+        switch statusCode {
+        case 200:
+            return .restartFromZero
+        case 206:
+            guard requestedOffset > 0 else {
+                return .restartFromZero
+            }
+            if let range = AppUpdateContentRange.parse(contentRangeHeader) {
+                guard range.start == requestedOffset else {
+                    return .restartFromZero
+                }
+                if let total = range.totalLength, total != expectedTotalBytes {
+                    return .tryNextOrigin
+                }
+            }
+            return .appendFromOffset(requestedOffset)
+        case 416:
+            return requestedOffset > 0 ? .verifyCompletedFile : .tryNextOrigin
+        default:
+            return .tryNextOrigin
+        }
+    }
+
+    public static func isRetryableError(_ error: Error) -> Bool {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut,
+                 .networkConnectionLost,
+                 .cannotConnectToHost,
+                 .cannotFindHost,
+                 .dnsLookupFailed,
+                 .notConnectedToInternet,
+                 .secureConnectionFailed,
+                 .resourceUnavailable:
+                return true
+            default:
+                return false
+            }
+        }
+        if case let AppUpdateTransportError.serverError(status) = error {
+            return status == 408 || status == 429 || (500...599).contains(status)
+        }
+        return false
     }
 }

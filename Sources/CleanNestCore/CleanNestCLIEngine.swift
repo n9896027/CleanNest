@@ -713,7 +713,10 @@ public struct CleanNestCLIRunner: Sendable {
                         "exposure": .string(instance.exposure.rawValue),
                         "default_model_id": instance.defaultModelID.map { .string(redact($0)) } ?? .null,
                         "model_ids": .array(instance.modelIDs.map { .string(redact($0)) }),
-                        "pid": instance.process.map { .number(Double($0.pid)) } ?? .null
+                        "pid": instance.process.map { .number(Double($0.pid)) } ?? .null,
+                        "supervisor_label": instance.supervisor.map { .string($0.label) } ?? .null,
+                        "supervisor_disabled": instance.supervisor.map { .bool($0.isDisabled) } ?? .null,
+                        "evidence": .array(instance.evidence.map { .string($0.rawValue) })
                     ])
                 })
             ])

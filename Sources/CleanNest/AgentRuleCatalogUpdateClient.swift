@@ -24,65 +24,165 @@ struct AgentRuleCatalogUpdateClient: Sendable {
         }
     }
 
-    static let downloadURL = URL(string: "https://github.com/n9896027/CleanNest/releases/latest/download/CleanNestAgentRules.zip")!
+    private struct Endpoint {
+        let url: URL
+        let trustedFinalHosts: Set<String>
+        let requestTimeout: TimeInterval
+        let resourceTimeout: TimeInterval
+    }
+
+    private static let candidateEndpoints: [Endpoint] = [
+        Endpoint(
+            url: URL(string: "https://dl.cleannest.si/releases/latest/download/CleanNestAgentRules.zip")!,
+            trustedFinalHosts: ["dl.cleannest.si"],
+            requestTimeout: 8,
+            resourceTimeout: 20
+        ),
+        Endpoint(
+            url: URL(string: "https://cleannest.si/releases/CleanNestAgentRules.zip")!,
+            trustedFinalHosts: ["cleannest.si"],
+            requestTimeout: 8,
+            resourceTimeout: 20
+        ),
+        Endpoint(
+            url: URL(string: "https://github.com/n9896027/CleanNest/releases/latest/download/CleanNestAgentRules.zip")!,
+            trustedFinalHosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+            requestTimeout: 25,
+            resourceTimeout: 90
+        )
+    ]
+
     let store: AgentRuleCatalogStore
 
     func checkForUpdate(current: AgentRuleCatalog) async throws -> AgentRuleCatalog? {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 30
-        configuration.timeoutIntervalForResource = 90
-        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        configuration.httpShouldSetCookies = false
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: Self.downloadURL)
-        request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
-        let (temporaryURL, response) = try await session.download(for: request)
-        guard let response = response as? HTTPURLResponse else { throw UpdateError.invalidResponse }
-        if response.statusCode == 404 { throw UpdateError.notPublished }
-        guard response.statusCode == 200 else { throw UpdateError.transport(response.statusCode) }
-        guard let finalURL = response.url,
-              finalURL.scheme?.lowercased() == "https",
-              let host = finalURL.host?.lowercased(),
-              host == "github.com" || host == "release-assets.githubusercontent.com" || host == "objects.githubusercontent.com" else {
-            throw UpdateError.untrustedRedirect
-        }
-        let attributes = try FileManager.default.attributesOfItem(atPath: temporaryURL.path)
-        guard let size = (attributes[.size] as? NSNumber)?.int64Value, size <= 2_097_152 else {
-            throw UpdateError.tooLarge
+        var lastError: Error = UpdateError.notPublished
+        var allNotPublished = true
+
+        for endpoint in Self.candidateEndpoints {
+            try Task.checkCancellation()
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = endpoint.requestTimeout
+            configuration.timeoutIntervalForResource = endpoint.resourceTimeout
+            configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            configuration.httpShouldSetCookies = false
+            let redirectDelegate = AgentRuleRedirectDelegate(
+                trustedHosts: endpoint.trustedFinalHosts
+            )
+            let session = URLSession(
+                configuration: configuration,
+                delegate: redirectDelegate,
+                delegateQueue: nil
+            )
+            defer { session.invalidateAndCancel() }
+
+            var request = URLRequest(url: endpoint.url)
+            request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
+
+            let temporaryURL: URL
+            let response: URLResponse
+            do {
+                (temporaryURL, response) = try await session.download(for: request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                allNotPublished = false
+                lastError = error
+                continue
+            }
+            guard let response = response as? HTTPURLResponse else {
+                allNotPublished = false
+                lastError = UpdateError.invalidResponse
+                continue
+            }
+            if response.statusCode == 404 {
+                continue
+            }
+            guard response.statusCode == 200 else {
+                allNotPublished = false
+                lastError = UpdateError.transport(response.statusCode)
+                continue
+            }
+            allNotPublished = false
+            guard let finalURL = response.url,
+                  finalURL.scheme?.lowercased() == "https",
+                  finalURL.port == nil,
+                  finalURL.user == nil,
+                  finalURL.password == nil,
+                  let host = finalURL.host?.lowercased(),
+                  endpoint.trustedFinalHosts.contains(host) else {
+                lastError = UpdateError.untrustedRedirect
+                continue
+            }
+            let attributes = try FileManager.default.attributesOfItem(atPath: temporaryURL.path)
+            guard let size = (attributes[.size] as? NSNumber)?.int64Value, size <= 2_097_152 else {
+                throw UpdateError.tooLarge
+            }
+
+            let workspace = FileManager.default.temporaryDirectory
+                .appendingPathComponent("CleanNestAgentRules-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: workspace) }
+            try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            _ = try await CommandRunner().runChecked(
+                executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                arguments: ["-x", "-k", temporaryURL.path, workspace.path],
+                timeout: 30
+            )
+            let entries = try FileManager.default.contentsOfDirectory(
+                at: workspace,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+            guard entries.count == 1,
+                  let bundle = entries.first,
+                  bundle.lastPathComponent == "CleanNestAgentRules.bundle" else {
+                throw UpdateError.invalidArchive
+            }
+            let bundleValues = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard bundleValues.isDirectory == true, bundleValues.isSymbolicLink != true else {
+                throw UpdateError.invalidArchive
+            }
+            let catalogStore = store
+            let candidate = try await Task.detached(priority: .userInitiated) {
+                try catalogStore.inspect(source: bundle)
+            }.value
+            guard candidate.issuedAt >= current.issuedAt else { throw UpdateError.olderThanCurrent }
+            guard candidate.revision != current.revision || candidate != current else { return nil }
+            return try await Task.detached(priority: .userInitiated) {
+                try catalogStore.install(from: bundle)
+            }.value
         }
 
-        let workspace = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CleanNestAgentRules-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: workspace) }
-        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
-        _ = try await CommandRunner().runChecked(
-            executable: URL(fileURLWithPath: "/usr/bin/ditto"),
-            arguments: ["-x", "-k", temporaryURL.path, workspace.path],
-            timeout: 30
-        )
-        let entries = try FileManager.default.contentsOfDirectory(
-            at: workspace,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
-        )
-        guard entries.count == 1,
-              let bundle = entries.first,
-              bundle.lastPathComponent == "CleanNestAgentRules.bundle" else {
-            throw UpdateError.invalidArchive
+        if allNotPublished {
+            throw UpdateError.notPublished
         }
-        let bundleValues = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard bundleValues.isDirectory == true, bundleValues.isSymbolicLink != true else {
-            throw UpdateError.invalidArchive
+        throw lastError
+    }
+}
+
+private final class AgentRuleRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let trustedHosts: Set<String>
+
+    init(trustedHosts: Set<String>) {
+        self.trustedHosts = trustedHosts
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let url = request.url,
+              url.scheme?.lowercased() == "https",
+              url.port == nil,
+              url.user == nil,
+              url.password == nil,
+              let host = url.host?.lowercased(),
+              trustedHosts.contains(host) else {
+            completionHandler(nil)
+            return
         }
-        let catalogStore = store
-        let candidate = try await Task.detached(priority: .userInitiated) {
-            try catalogStore.inspect(source: bundle)
-        }.value
-        guard candidate.issuedAt >= current.issuedAt else { throw UpdateError.olderThanCurrent }
-        guard candidate.revision != current.revision || candidate != current else { return nil }
-        return try await Task.detached(priority: .userInitiated) {
-            try catalogStore.install(from: bundle)
-        }.value
+        completionHandler(request)
     }
 }

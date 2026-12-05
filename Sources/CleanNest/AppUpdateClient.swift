@@ -93,11 +93,11 @@ enum AppUpdateClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidEndpoint:
-            return CNL10n.string("CleanNest 的 GitHub 更新地址无效。")
+            return CNL10n.string("CleanNest 的官方更新地址无效。")
         case .invalidResponse:
-            return CNL10n.string("GitHub 没有返回有效的更新响应。")
+            return CNL10n.string("更新服务器没有返回有效响应。")
         case .untrustedResponseOrigin:
-            return CNL10n.string("更新响应没有来自 GitHub 官方 API。")
+            return CNL10n.string("更新响应没有来自 CleanNest 官方镜像或 GitHub 官方 API。")
         case .untrustedDownloadOrigin:
             return CNL10n.string("安装包下载被重定向到不受信任的地址，已停止下载。")
         case .downloadCacheUnavailable:
@@ -111,7 +111,7 @@ enum AppUpdateClientError: LocalizedError {
             }
             return CNL10n.string("GitHub 暂时限制了检查频率，请稍后再试。")
         case .serverError(let statusCode):
-            return CNL10n.format("GitHub 更新服务暂时不可用（HTTP %d）。", statusCode)
+            return CNL10n.format("更新服务暂时不可用（HTTP %d）。", statusCode)
         case .signatureValidationFailed:
             return CNL10n.string("安装包未通过 CleanNest 团队的 Developer ID Installer 签名校验，已停止安装。")
         case .gatekeeperValidationFailed:
@@ -128,19 +128,19 @@ func localizedAppUpdateError(_ error: Error) -> String {
     if let parsingError = error as? GitHubReleaseParsingError {
         switch parsingError {
         case .responseTooLarge:
-            return CNL10n.string("GitHub 返回的数据超出允许范围。")
+            return CNL10n.string("更新清单数据超出允许范围。")
         case .invalidResponse:
-            return CNL10n.string("GitHub 返回了无法识别的发布信息。")
+            return CNL10n.string("更新源返回了无法识别的发布信息。")
         case .unpublishedRelease:
-            return CNL10n.string("GitHub 返回的不是正式公开版本。")
+            return CNL10n.string("更新源返回的不是正式公开版本。")
         case .invalidVersionTag(let tag):
-            return CNL10n.format("GitHub 版本标签格式无法识别：%@", tag)
+            return CNL10n.format("发布版本标签格式无法识别：%@", tag)
         case .untrustedReleaseURL:
-            return CNL10n.string("GitHub 返回的下载页面不属于 CleanNest 官方仓库。")
+            return CNL10n.string("返回页面不属于 CleanNest 官方发布地址。")
         case .invalidInstallerPackage:
-            return CNL10n.string("GitHub Release 的安装包命名、大小或 SHA-256 摘要不符合要求，不能自动下载。")
+            return CNL10n.string("发布清单中的安装包命名、大小或 SHA-256 摘要不符合要求，不能自动下载。")
         case .untrustedPackageURL:
-            return CNL10n.string("安装包下载地址不属于 CleanNest 官方 Release。")
+            return CNL10n.string("安装包下载地址不属于 CleanNest 官方镜像或 GitHub Release。")
         }
     }
     if let verificationError = error as? AppUpdatePackageVerificationError {
@@ -148,9 +148,19 @@ func localizedAppUpdateError(_ error: Error) -> String {
         case .invalidFile:
             return CNL10n.string("下载结果不是可读取的普通安装包文件。")
         case .sizeMismatch:
-            return CNL10n.string("安装包实际大小与 GitHub Release 记录不一致，已删除下载文件。")
+            return CNL10n.string("安装包实际大小与发布清单不一致，已删除下载文件。")
         case .digestMismatch:
-            return CNL10n.string("安装包 SHA-256 与 GitHub Release 摘要不一致，已删除下载文件。")
+            return CNL10n.string("安装包 SHA-256 与发布清单摘要不一致，已删除下载文件。")
+        }
+    }
+    if let transportError = error as? AppUpdateTransportError {
+        switch transportError {
+        case .untrustedResponseOrigin:
+            return AppUpdateClientError.untrustedResponseOrigin.localizedDescription
+        case .rateLimited(let retryAt):
+            return AppUpdateClientError.rateLimited(retryAt: retryAt).localizedDescription
+        case .serverError(let code):
+            return AppUpdateClientError.serverError(code).localizedDescription
         }
     }
     if let clientError = error as? AppUpdateClientError {
@@ -160,7 +170,7 @@ func localizedAppUpdateError(_ error: Error) -> String {
         return CNL10n.string("更新操作已取消。")
     }
     if error is URLError {
-        return CNL10n.string("无法连接 GitHub，请检查网络后重试。")
+        return CNL10n.string("无法连接 CleanNest 官方镜像与 GitHub，请检查网络后重试。")
     }
     return error.localizedDescription
 }
@@ -168,72 +178,77 @@ func localizedAppUpdateError(_ error: Error) -> String {
 struct GitHubAppUpdateClient: Sendable {
     static let owner = "n9896027"
     static let repository = "CleanNest"
+    static let officialWebsiteDownloadURL = URL(string: "https://cleannest.si/#download")!
     static let releasesPageURL = URL(string: "https://github.com/n9896027/CleanNest/releases")!
 
     func latestRelease() async throws -> GitHubReleaseInfo? {
-        guard let endpoint = URL(
-            string: "https://api.github.com/repos/\(Self.owner)/\(Self.repository)/releases/latest"
-        ) else {
-            throw AppUpdateClientError.invalidEndpoint
-        }
-
-        let session = Self.makeSession(resourceTimeout: 20)
-        defer { session.invalidateAndCancel() }
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "GET"
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
-        request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
-        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AppUpdateClientError.invalidResponse
-        }
-        guard httpResponse.url?.scheme?.lowercased() == "https",
-              httpResponse.url?.host?.lowercased() == "api.github.com",
-              httpResponse.url?.port == nil,
-              httpResponse.url?.user == nil,
-              httpResponse.url?.password == nil else {
-            throw AppUpdateClientError.untrustedResponseOrigin
-        }
-
-        switch httpResponse.statusCode {
-        case 200:
-            return try GitHubReleaseParser.parse(
-                data: data,
+        let endpoints = AppUpdateMetadataEndpoint.standardEndpoints(
+            owner: Self.owner,
+            repository: Self.repository
+        )
+        do {
+            return try await AppUpdateMetadataFailover.fetchLatestRelease(
+                endpoints: endpoints,
                 owner: Self.owner,
                 repository: Self.repository
-            )
-        case 404:
-            return nil
-        default:
-            var headers: [String: String] = [:]
-            for (key, value) in httpResponse.allHeaderFields {
-                headers[String(describing: key)] = String(describing: value)
+            ) { endpoint in
+                let session = Self.makeMetadataSession(endpoint: endpoint)
+                defer { session.invalidateAndCancel() }
+
+                var request = URLRequest(url: endpoint.url)
+                request.httpMethod = "GET"
+                if endpoint.source == .githubReleases {
+                    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                    request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
+                } else {
+                    request.setValue("application/json", forHTTPHeaderField: "Accept")
+                }
+                request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+                let (data, response) = try await session.data(for: request)
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    throw AppUpdateClientError.invalidResponse
+                }
+                var headers: [String: String] = [:]
+                for (key, value) in httpResponse.allHeaderFields {
+                    headers[String(describing: key)] = String(describing: value)
+                }
+                return AppUpdateHTTPMetadataResponse(
+                    statusCode: httpResponse.statusCode,
+                    headers: headers,
+                    responseURL: httpResponse.url,
+                    data: data
+                )
             }
-            if let retryAt = AppUpdateRateLimitPolicy.retryAt(
-                statusCode: httpResponse.statusCode,
-                headers: headers
-            ) {
+        } catch let transportError as AppUpdateTransportError {
+            switch transportError {
+            case .untrustedResponseOrigin:
+                throw AppUpdateClientError.untrustedResponseOrigin
+            case .rateLimited(let retryAt):
                 throw AppUpdateClientError.rateLimited(retryAt: retryAt)
+            case .serverError(let code):
+                throw AppUpdateClientError.serverError(code)
             }
-            throw AppUpdateClientError.serverError(httpResponse.statusCode)
         }
     }
 
     func downloadInstallerPackage(
         for release: GitHubReleaseInfo
     ) async throws -> (packageURL: URL, package: AppUpdatePackage) {
-        guard let package = release.installerPackage,
-              GitHubReleaseParser.isTrustedPackageURL(
-                package.downloadURL,
+        guard let package = release.installerPackage else {
+            throw AppUpdateClientError.untrustedDownloadOrigin
+        }
+        let trustedCandidates = package.prioritizedDownloadURLs.filter { url in
+            GitHubReleaseParser.isTrustedPackageURL(
+                url,
                 package: package,
                 owner: Self.owner,
                 repository: Self.repository,
                 tagName: release.tagName
-              ) else {
+            )
+        }
+        guard !trustedCandidates.isEmpty else {
             throw AppUpdateClientError.untrustedDownloadOrigin
         }
         guard let cacheRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
@@ -244,8 +259,9 @@ struct GitHubAppUpdateClient: Sendable {
             .appendingPathComponent("CleanNest", isDirectory: true)
             .appendingPathComponent("Updates", isDirectory: true)
         try FileManager.default.createDirectory(at: updatesDirectory, withIntermediateDirectories: true)
-        let uniqueName = UUID().uuidString
-        let partialURL = updatesDirectory.appendingPathComponent("\(uniqueName).download")
+        let partURL = updatesDirectory.appendingPathComponent(
+            "\(package.sha256.prefix(16))-\(package.name).part"
+        )
         let packageURL = updatesDirectory.appendingPathComponent(
             "\(package.sha256.prefix(16))-\(package.name)"
         )
@@ -260,87 +276,261 @@ struct GitHubAppUpdateClient: Sendable {
             }
         }
 
-        let downloadDelegate = AppUpdateDownloadSessionDelegate(
+        var lastError: Error = AppUpdateClientError.invalidResponse
+        let maxAttemptsPerOrigin = 3
+
+        for candidateURL in trustedCandidates {
+            let initialHost = candidateURL.host?.lowercased()
+            let requestTimeout: TimeInterval = initialHost == GitHubReleaseParser.officialMirrorDownloadHost ? 12 : 30
+            let resourceTimeout: TimeInterval = initialHost == GitHubReleaseParser.officialMirrorDownloadHost ? 8 * 60 : 15 * 60
+
+            for attempt in 0..<maxAttemptsPerOrigin {
+                try Task.checkCancellation()
+
+                var currentPartialBytes = AppUpdateDownloadRangePlanner.existingPartialByteCount(at: partURL)
+                if currentPartialBytes > package.byteCount {
+                    try? FileManager.default.removeItem(at: partURL)
+                    currentPartialBytes = 0
+                } else if currentPartialBytes == package.byteCount {
+                    do {
+                        try await Task.detached(priority: .utility) {
+                            try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
+                        }.value
+                        try? FileManager.default.removeItem(at: packageURL)
+                        try FileManager.default.moveItem(at: partURL, to: packageURL)
+                        return (packageURL, package)
+                    } catch {
+                        try? FileManager.default.removeItem(at: partURL)
+                        currentPartialBytes = 0
+                    }
+                }
+
+                let outcome: AppUpdateStreamingDownloadDelegate.Outcome
+                do {
+                    outcome = try await downloadSingleAttempt(
+                        from: candidateURL,
+                        partURL: partURL,
+                        requestedOffset: currentPartialBytes,
+                        package: package,
+                        tagName: release.tagName,
+                        requestTimeout: requestTimeout,
+                        resourceTimeout: resourceTimeout
+                    )
+                } catch is CancellationError {
+                    try? FileManager.default.removeItem(at: partURL)
+                    throw CancellationError()
+                } catch let verificationError as AppUpdatePackageVerificationError {
+                    try? FileManager.default.removeItem(at: partURL)
+                    lastError = verificationError
+                    break
+                } catch {
+                    lastError = error
+                    if AppUpdateDownloadRangePlanner.isRetryableError(error),
+                       attempt + 1 < maxAttemptsPerOrigin {
+                        let delay = AppUpdateDownloadRangePlanner.retryBackoffNanoseconds[
+                            min(attempt, AppUpdateDownloadRangePlanner.retryBackoffNanoseconds.count - 1)
+                        ]
+                        try await Task.sleep(nanoseconds: delay)
+                        continue
+                    }
+                    break
+                }
+
+                switch outcome {
+                case .completedTransfer:
+                    do {
+                        try Task.checkCancellation()
+                        try await Task.detached(priority: .utility) {
+                            try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
+                        }.value
+                        try Task.checkCancellation()
+                        try? FileManager.default.removeItem(at: packageURL)
+                        try FileManager.default.moveItem(at: partURL, to: packageURL)
+                        return (packageURL, package)
+                    } catch is CancellationError {
+                        try? FileManager.default.removeItem(at: partURL)
+                        throw CancellationError()
+                    } catch {
+                        // Fail closed: remove tampered or corrupted partial file before next origin.
+                        try? FileManager.default.removeItem(at: partURL)
+                        lastError = error
+                    }
+                case .rangeNotSatisfiable416:
+                    if (try? await Task.detached(priority: .utility) {
+                        try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
+                    }.value) != nil {
+                        try? FileManager.default.removeItem(at: packageURL)
+                        try FileManager.default.moveItem(at: partURL, to: packageURL)
+                        return (packageURL, package)
+                    }
+                    try? FileManager.default.removeItem(at: partURL)
+                    lastError = AppUpdateClientError.serverError(416)
+                    if attempt + 1 < maxAttemptsPerOrigin {
+                        continue
+                    }
+                case .httpError(let statusCode):
+                    let err = AppUpdateTransportError.serverError(statusCode)
+                    lastError = AppUpdateClientError.serverError(statusCode)
+                    if AppUpdateDownloadRangePlanner.isRetryableError(err),
+                       attempt + 1 < maxAttemptsPerOrigin {
+                        let delay = AppUpdateDownloadRangePlanner.retryBackoffNanoseconds[
+                            min(attempt, AppUpdateDownloadRangePlanner.retryBackoffNanoseconds.count - 1)
+                        ]
+                        try await Task.sleep(nanoseconds: delay)
+                        continue
+                    }
+                    // Non-retryable HTTP (403/404/410) fails over to the next candidate URL immediately.
+                    break
+                }
+            }
+        }
+
+        try? FileManager.default.removeItem(at: packageURL)
+        throw lastError
+    }
+
+    private func downloadSingleAttempt(
+        from url: URL,
+        partURL: URL,
+        requestedOffset: Int64,
+        package: AppUpdatePackage,
+        tagName: String,
+        requestTimeout: TimeInterval,
+        resourceTimeout: TimeInterval
+    ) async throws -> AppUpdateStreamingDownloadDelegate.Outcome {
+        let delegate = AppUpdateStreamingDownloadDelegate(
             package: package,
             owner: Self.owner,
             repository: Self.repository,
-            tagName: release.tagName
+            tagName: tagName,
+            initialHost: url.host?.lowercased(),
+            partURL: partURL,
+            requestedOffset: requestedOffset
         )
-        let configuration = Self.downloadConfiguration()
+        let configuration = Self.downloadConfiguration(
+            requestTimeout: requestTimeout,
+            resourceTimeout: resourceTimeout
+        )
         let session = URLSession(
             configuration: configuration,
-            delegate: downloadDelegate,
+            delegate: delegate,
             delegateQueue: nil
         )
         defer { session.invalidateAndCancel() }
 
-        var request = URLRequest(url: package.downloadURL)
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
         request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-
-        do {
-            let (temporaryURL, response) = try await session.download(for: request)
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw AppUpdateClientError.invalidResponse
-            }
-            guard httpResponse.statusCode == 200 else {
-                throw AppUpdateClientError.serverError(httpResponse.statusCode)
-            }
-            guard let finalURL = httpResponse.url,
-                  GitHubReleaseParser.isTrustedPackageResponseURL(
-                    finalURL,
-                    package: package,
-                    owner: Self.owner,
-                    repository: Self.repository,
-                    tagName: release.tagName
-                  ) else {
-                throw AppUpdateClientError.untrustedDownloadOrigin
-            }
-            try Task.checkCancellation()
-            try FileManager.default.moveItem(at: temporaryURL, to: partialURL)
-            try await Task.detached(priority: .utility) {
-                try AppUpdatePackageVerifier.verify(fileAt: partialURL, package: package)
-            }.value
-            try Task.checkCancellation()
-            try FileManager.default.moveItem(at: partialURL, to: packageURL)
-            return (packageURL, package)
-        } catch {
-            try? FileManager.default.removeItem(at: partialURL)
-            try? FileManager.default.removeItem(at: packageURL)
-            throw error
+        if requestedOffset > 0 {
+            request.setValue("bytes=\(requestedOffset)-", forHTTPHeaderField: "Range")
         }
+
+        return try await delegate.run(with: session, request: request)
     }
 
-    private static func makeSession(resourceTimeout: TimeInterval) -> URLSession {
-        URLSession(configuration: downloadConfiguration(resourceTimeout: resourceTimeout))
+    private static func makeMetadataSession(endpoint: AppUpdateMetadataEndpoint) -> URLSession {
+        URLSession(
+            configuration: downloadConfiguration(
+                requestTimeout: endpoint.requestTimeout,
+                resourceTimeout: endpoint.resourceTimeout
+            )
+        )
     }
 
     private static func downloadConfiguration(
+        requestTimeout: TimeInterval = 30,
         resourceTimeout: TimeInterval = 15 * 60
     ) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForRequest = requestTimeout
         configuration.timeoutIntervalForResource = resourceTimeout
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.httpShouldSetCookies = false
-        configuration.httpMaximumConnectionsPerHost = 1
+        configuration.httpMaximumConnectionsPerHost = 2
         return configuration
     }
 }
 
-private final class AppUpdateDownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    enum Outcome {
+        case completedTransfer
+        case rangeNotSatisfiable416
+        case httpError(Int)
+    }
+
+    private let lock = NSLock()
     private let package: AppUpdatePackage
     private let owner: String
     private let repository: String
     private let tagName: String
+    private let initialHost: String?
+    private let partURL: URL
+    private let requestedOffset: Int64
 
-    init(package: AppUpdatePackage, owner: String, repository: String, tagName: String) {
+    private var continuation: CheckedContinuation<Outcome, Error>?
+    private var activeTask: URLSessionDataTask?
+    private var fileHandle: FileHandle?
+    private var writtenBytesTotal: Int64 = 0
+    private var terminalOutcome: Result<Outcome, Error>?
+
+    init(
+        package: AppUpdatePackage,
+        owner: String,
+        repository: String,
+        tagName: String,
+        initialHost: String?,
+        partURL: URL,
+        requestedOffset: Int64
+    ) {
         self.package = package
         self.owner = owner
         self.repository = repository
         self.tagName = tagName
+        self.initialHost = initialHost
+        self.partURL = partURL
+        self.requestedOffset = requestedOffset
+    }
+
+    func run(with session: URLSession, request: URLRequest) async throws -> Outcome {
+        let task = session.dataTask(with: request)
+        lock.withLock {
+            activeTask = task
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let earlyResult: Result<Outcome, Error>? = lock.withLock {
+                    if let terminalOutcome {
+                        return terminalOutcome
+                    }
+                    self.continuation = continuation
+                    return nil
+                }
+                if let earlyResult {
+                    continuation.resume(with: earlyResult)
+                    return
+                }
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func finish(_ result: Result<Outcome, Error>) {
+        let pendingContinuation: CheckedContinuation<Outcome, Error>? = lock.withLock {
+            if let handle = fileHandle {
+                try? handle.close()
+                fileHandle = nil
+            }
+            guard terminalOutcome == nil else { return nil }
+            terminalOutcome = result
+            let cont = continuation
+            continuation = nil
+            return cont
+        }
+        pendingContinuation?.resume(with: result)
     }
 
     func urlSession(
@@ -356,8 +546,10 @@ private final class AppUpdateDownloadSessionDelegate: NSObject, URLSessionDownlo
                 package: package,
                 owner: owner,
                 repository: repository,
-                tagName: tagName
+                tagName: tagName,
+                initialHost: initialHost
               ) else {
+            finish(.failure(AppUpdateClientError.untrustedDownloadOrigin))
             completionHandler(nil)
             return
         }
@@ -366,23 +558,129 @@ private final class AppUpdateDownloadSessionDelegate: NSObject, URLSessionDownlo
 
     func urlSession(
         _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64,
-        totalBytesExpectedToWrite: Int64
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        if totalBytesWritten > package.byteCount
-            || totalBytesWritten > AppUpdatePackage.maximumByteCount {
-            downloadTask.cancel()
+        guard let httpResponse = response as? HTTPURLResponse else {
+            finish(.failure(AppUpdateClientError.invalidResponse))
+            completionHandler(.cancel)
+            return
+        }
+        guard let finalURL = httpResponse.url,
+              GitHubReleaseParser.isTrustedPackageResponseURL(
+                finalURL,
+                package: package,
+                owner: owner,
+                repository: repository,
+                tagName: tagName,
+                initialHost: initialHost
+              ) else {
+            finish(.failure(AppUpdateClientError.untrustedDownloadOrigin))
+            completionHandler(.cancel)
+            return
+        }
+
+        let contentRange = httpResponse.value(forHTTPHeaderField: "Content-Range")
+        let decision = AppUpdateDownloadRangePlanner.planResponse(
+            statusCode: httpResponse.statusCode,
+            requestedOffset: requestedOffset,
+            contentRangeHeader: contentRange,
+            expectedTotalBytes: package.byteCount
+        )
+
+        switch decision {
+        case .appendFromOffset(let offset):
+            do {
+                let actualOffset = AppUpdateDownloadRangePlanner.existingPartialByteCount(at: partURL)
+                guard actualOffset == offset else {
+                    try prepareFreshFile()
+                    completionHandler(.allow)
+                    return
+                }
+                let handle = try FileHandle(forWritingTo: partURL)
+                _ = try handle.seekToEnd()
+                lock.withLock {
+                    fileHandle = handle
+                    writtenBytesTotal = offset
+                }
+                completionHandler(.allow)
+            } catch {
+                finish(.failure(error))
+                completionHandler(.cancel)
+            }
+
+        case .restartFromZero:
+            do {
+                try prepareFreshFile()
+                completionHandler(.allow)
+            } catch {
+                finish(.failure(error))
+                completionHandler(.cancel)
+            }
+
+        case .verifyCompletedFile:
+            finish(.success(.rangeNotSatisfiable416))
+            completionHandler(.cancel)
+
+        case .tryNextOrigin:
+            finish(.success(.httpError(httpResponse.statusCode)))
+            completionHandler(.cancel)
+        }
+    }
+
+    private func prepareFreshFile() throws {
+        FileManager.default.createFile(atPath: partURL.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: partURL)
+        try handle.truncate(atOffset: 0)
+        lock.withLock {
+            fileHandle = handle
+            writtenBytesTotal = 0
         }
     }
 
     func urlSession(
         _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didFinishDownloadingTo location: URL
+        dataTask: URLSessionDataTask,
+        didReceive data: Data
     ) {
-        // The async URLSession download API owns the temporary-file handoff.
+        guard !data.isEmpty else { return }
+        do {
+            try lock.withLock {
+                guard terminalOutcome == nil, let handle = fileHandle else { return }
+                let (nextTotal, overflow) = writtenBytesTotal.addingReportingOverflow(Int64(data.count))
+                if overflow
+                    || nextTotal > package.byteCount
+                    || nextTotal > AppUpdatePackage.maximumByteCount {
+                    throw AppUpdatePackageVerificationError.sizeMismatch(
+                        expected: package.byteCount,
+                        actual: overflow ? Int64.max : nextTotal
+                    )
+                }
+                try handle.write(contentsOf: data)
+                writtenBytesTotal = nextTotal
+            }
+        } catch {
+            finish(.failure(error))
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        if let error {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+                finish(.failure(CancellationError()))
+            } else {
+                finish(.failure(error))
+            }
+            return
+        }
+        finish(.success(.completedTransfer))
     }
 }
 
