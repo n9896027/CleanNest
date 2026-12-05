@@ -156,25 +156,50 @@ public struct ModelFitAssessment: Codable, Equatable, Hashable, Identifiable, Se
     }
 }
 
+public struct HostVMMemoryBreakdown: Equatable, Sendable {
+    public let wiredBytes: Int64
+    public let compressedBytes: Int64
+    public let appMemoryBytes: Int64
+    public let cachedFilesBytes: Int64
+    public let systemUsedBytes: Int64
+
+    public init(
+        wiredBytes: Int64,
+        compressedBytes: Int64,
+        appMemoryBytes: Int64,
+        cachedFilesBytes: Int64,
+        systemUsedBytes: Int64
+    ) {
+        self.wiredBytes = max(0, wiredBytes)
+        self.compressedBytes = max(0, compressedBytes)
+        self.appMemoryBytes = max(0, appMemoryBytes)
+        self.cachedFilesBytes = max(0, cachedFilesBytes)
+        self.systemUsedBytes = max(0, systemUsedBytes)
+    }
+}
+
 public struct MemorySandboxProcessInput: Equatable, Sendable {
     public let pid: Int32
     public let name: String
     public let applicationName: String?
     public let executablePath: String?
     public let physicalFootprintBytes: Int64
+    public let wiredBytes: Int64
 
     public init(
         pid: Int32,
         name: String,
         applicationName: String? = nil,
         executablePath: String? = nil,
-        physicalFootprintBytes: Int64
+        physicalFootprintBytes: Int64,
+        wiredBytes: Int64 = 0
     ) {
         self.pid = pid
         self.name = name
         self.applicationName = applicationName
         self.executablePath = executablePath
         self.physicalFootprintBytes = max(0, physicalFootprintBytes)
+        self.wiredBytes = max(0, wiredBytes)
     }
 
     public init(snapshot: MemoryProcessSnapshot) {
@@ -183,7 +208,8 @@ public struct MemorySandboxProcessInput: Equatable, Sendable {
             name: snapshot.name,
             applicationName: snapshot.applicationName,
             executablePath: snapshot.executablePath,
-            physicalFootprintBytes: snapshot.physicalFootprintBytes
+            physicalFootprintBytes: snapshot.physicalFootprintBytes,
+            wiredBytes: snapshot.wiredBytes
         )
     }
 }
@@ -371,29 +397,14 @@ public enum UnifiedMemorySandboxCalculator {
         swapUsedBytes: Int64 = 0,
         swapTotalBytes: Int64 = 0,
         pressureLevel: MemoryPressureLevel = .unknown,
-        capturedAt: Date = Date()
+        capturedAt: Date = Date(),
+        systemUsedBytes: Int64? = nil
     ) -> UnifiedMemorySandboxSnapshot {
         let total = max(0, totalPhysicalBytes)
         let rawWired = max(0, wiredBytes)
         let rawCompressed = max(0, compressedBytes)
 
-        // 1. Clamp kernel wired + compressed against total physical memory.
-        var overlapClamped: Int64 = 0
-        let kernelWired: Int64
-        let kernelCompressed: Int64
-        let rawKernelTotal = saturatingAdd(rawWired, rawCompressed)
-        if rawKernelTotal <= total {
-            kernelWired = rawWired
-            kernelCompressed = rawCompressed
-        } else {
-            overlapClamped = saturatingAdd(overlapClamped, rawKernelTotal - total)
-            let scaled = clampProportionally([rawWired, rawCompressed], to: total)
-            kernelWired = scaled[0]
-            kernelCompressed = scaled[1]
-        }
-        let kernelTotal = saturatingAdd(kernelWired, kernelCompressed)
-
-        // 2. Deduplicate processes by positive PID (skip PID <= 0 such as kernel_task).
+        // 1. Deduplicate processes by positive PID (skip PID <= 0 such as kernel_task).
         var uniqueByPID: [Int32: MemorySandboxProcessInput] = [:]
         uniqueByPID.reserveCapacity(processes.count)
         for process in processes where process.pid > 0 {
@@ -406,11 +417,14 @@ public enum UnifiedMemorySandboxCalculator {
             }
         }
 
-        // 3. Bucket each unique process into exactly one of the 4 user-space buckets.
+        // 2. Bucket each unique process into exactly one of the 4 user-space buckets,
+        //    and accumulate user-owned wired GPU/locked memory (`ri_wired_size`) so
+        //    Apple Silicon unified-memory buffers are not double-counted in kernel wired.
         var rawLocalModel: Int64 = 0
         var rawAgent: Int64 = 0
         var rawContainers: Int64 = 0
         var rawGeneral: Int64 = 0
+        var userWiredTotal: Int64 = 0
 
         var localModelCount = 0
         var agentCount = 0
@@ -419,6 +433,8 @@ public enum UnifiedMemorySandboxCalculator {
 
         for process in uniqueByPID.values {
             let footprint = max(0, process.physicalFootprintBytes)
+            let userWired = min(footprint, max(0, process.wiredBytes))
+            userWiredTotal = saturatingAdd(userWiredTotal, userWired)
             switch classifyBucket(
                 process: process,
                 localModelPIDs: localModelPIDs,
@@ -439,31 +455,88 @@ public enum UnifiedMemorySandboxCalculator {
             }
         }
 
-        // 4. Clamp the 4 process buckets cleanly into remaining physical budget if footprints overlap
-        //    with kernel compressed/wired pages or shared mappings.
-        let remainingBudget = max(0, total - kernelTotal)
-        let rawProcessTotal = saturatingSum([rawLocalModel, rawAgent, rawContainers, rawGeneral])
+        // Subtract user-owned wired pages (primarily Metal GPU allocations) from system wired.
+        let dedupedWired = rawWired > userWiredTotal ? (rawWired - userWiredTotal) : 0
+        var overlapClamped = rawWired - dedupedWired
 
+        // 3. Reconcile kernel + user buckets either against authoritative Activity-Monitor
+        //    `systemUsedBytes` or via the standalone clamping path when `systemUsedBytes == nil`.
+        let kernelWired: Int64
+        let kernelCompressed: Int64
+        let kernelTotal: Int64
         let finalLocalModel: Int64
         let finalAgent: Int64
         let finalContainers: Int64
         let finalGeneral: Int64
 
-        if rawProcessTotal <= remainingBudget {
-            finalLocalModel = rawLocalModel
-            finalAgent = rawAgent
-            finalContainers = rawContainers
-            finalGeneral = rawGeneral
+        let rawProcessTotal = saturatingSum([rawLocalModel, rawAgent, rawContainers, rawGeneral])
+
+        if let sysUsed = systemUsedBytes {
+            let authoritativeUsed = min(total, max(0, sysUsed))
+            let baseWired = min(authoritativeUsed, dedupedWired)
+            let maxUserBudget = max(0, authoritativeUsed - baseWired)
+
+            if rawProcessTotal <= maxUserBudget {
+                finalLocalModel = rawLocalModel
+                finalAgent = rawAgent
+                finalContainers = rawContainers
+                finalGeneral = rawGeneral
+
+                let remainingSystem = authoritativeUsed - baseWired - rawProcessTotal
+                let naiveSum = saturatingSum([baseWired, rawCompressed, rawProcessTotal])
+                if naiveSum > authoritativeUsed {
+                    overlapClamped = saturatingAdd(overlapClamped, naiveSum - authoritativeUsed)
+                }
+                kernelCompressed = min(rawCompressed, remainingSystem)
+                kernelWired = baseWired + (remainingSystem - kernelCompressed)
+                kernelTotal = baseWired + remainingSystem
+            } else {
+                overlapClamped = saturatingAdd(
+                    overlapClamped,
+                    saturatingAdd(rawCompressed, rawProcessTotal - maxUserBudget)
+                )
+                kernelWired = baseWired
+                kernelCompressed = 0
+                kernelTotal = baseWired
+                let clamped = clampProportionally(
+                    [rawLocalModel, rawAgent, rawContainers, rawGeneral],
+                    to: maxUserBudget
+                )
+                finalLocalModel = clamped[0]
+                finalAgent = clamped[1]
+                finalContainers = clamped[2]
+                finalGeneral = clamped[3]
+            }
         } else {
-            overlapClamped = saturatingAdd(overlapClamped, rawProcessTotal - remainingBudget)
-            let clamped = clampProportionally(
-                [rawLocalModel, rawAgent, rawContainers, rawGeneral],
-                to: remainingBudget
-            )
-            finalLocalModel = clamped[0]
-            finalAgent = clamped[1]
-            finalContainers = clamped[2]
-            finalGeneral = clamped[3]
+            let rawKernelTotal = saturatingAdd(dedupedWired, rawCompressed)
+            if rawKernelTotal <= total {
+                kernelWired = dedupedWired
+                kernelCompressed = rawCompressed
+            } else {
+                overlapClamped = saturatingAdd(overlapClamped, rawKernelTotal - total)
+                let scaled = clampProportionally([dedupedWired, rawCompressed], to: total)
+                kernelWired = scaled[0]
+                kernelCompressed = scaled[1]
+            }
+            kernelTotal = saturatingAdd(kernelWired, kernelCompressed)
+
+            let remainingBudget = max(0, total - kernelTotal)
+            if rawProcessTotal <= remainingBudget {
+                finalLocalModel = rawLocalModel
+                finalAgent = rawAgent
+                finalContainers = rawContainers
+                finalGeneral = rawGeneral
+            } else {
+                overlapClamped = saturatingAdd(overlapClamped, rawProcessTotal - remainingBudget)
+                let clamped = clampProportionally(
+                    [rawLocalModel, rawAgent, rawContainers, rawGeneral],
+                    to: remainingBudget
+                )
+                finalLocalModel = clamped[0]
+                finalAgent = clamped[1]
+                finalContainers = clamped[2]
+                finalGeneral = clamped[3]
+            }
         }
 
         let usedTotal = saturatingSum([
@@ -575,7 +648,8 @@ public enum UnifiedMemorySandboxCalculator {
         swapUsedBytes: Int64 = 0,
         swapTotalBytes: Int64 = 0,
         pressureLevel: MemoryPressureLevel = .unknown,
-        capturedAt: Date = Date()
+        capturedAt: Date = Date(),
+        systemUsedBytes: Int64? = nil
     ) -> UnifiedMemorySandboxSnapshot {
         calculate(
             totalPhysicalBytes: totalPhysicalBytes,
@@ -587,7 +661,8 @@ public enum UnifiedMemorySandboxCalculator {
             swapUsedBytes: swapUsedBytes,
             swapTotalBytes: swapTotalBytes,
             pressureLevel: pressureLevel,
-            capturedAt: capturedAt
+            capturedAt: capturedAt,
+            systemUsedBytes: systemUsedBytes
         )
     }
 
@@ -601,21 +676,22 @@ public enum UnifiedMemorySandboxCalculator {
         capturedAt: Date = Date()
     ) -> UnifiedMemorySandboxSnapshot {
         let totalPhysical = physicalMemoryBytes()
-        let vmBytes = vmWiredAndCompressedBytes()
+        let vmBreakdown = vmMemoryBreakdown()
         let probe = SystemMemoryProbe.sample()
         let processes = inspector.topProcesses(limit: 4_096)
 
         return calculate(
             totalPhysicalBytes: totalPhysical,
-            wiredBytes: vmBytes?.wiredBytes ?? 0,
-            compressedBytes: vmBytes?.compressedBytes ?? probe.compressedBytes ?? 0,
+            wiredBytes: vmBreakdown?.wiredBytes ?? 0,
+            compressedBytes: vmBreakdown?.compressedBytes ?? probe.compressedBytes ?? 0,
             processSnapshots: processes,
             localModelPIDs: localModelPIDs,
             agentPIDs: agentPIDs,
             swapUsedBytes: probe.swapUsedBytes ?? 0,
             swapTotalBytes: probe.swapTotalBytes ?? 0,
             pressureLevel: probe.pressureLevel,
-            capturedAt: capturedAt
+            capturedAt: capturedAt,
+            systemUsedBytes: vmBreakdown?.systemUsedBytes
         )
     }
 
@@ -630,7 +706,7 @@ public enum UnifiedMemorySandboxCalculator {
         return Int64(clamping: ProcessInfo.processInfo.physicalMemory)
     }
 
-    public static func vmWiredAndCompressedBytes() -> (wiredBytes: Int64, compressedBytes: Int64)? {
+    public static func vmMemoryBreakdown() -> HostVMMemoryBreakdown? {
         var statistics = vm_statistics64()
         var count = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride
@@ -643,14 +719,38 @@ public enum UnifiedMemorySandboxCalculator {
         guard result == KERN_SUCCESS else { return nil }
 
         let pageSize = CleanNestMachHost.pageSize
-        let (wiredRaw, wiredOverflow) = UInt64(statistics.wire_count)
-            .multipliedReportingOverflow(by: pageSize)
-        let (compressedRaw, compressedOverflow) = UInt64(statistics.compressor_page_count)
-            .multipliedReportingOverflow(by: pageSize)
-        return (
-            wiredBytes: wiredOverflow ? Int64.max : Int64(clamping: wiredRaw),
-            compressedBytes: compressedOverflow ? Int64.max : Int64(clamping: compressedRaw)
+        func scaledBytes(_ pages: UInt64) -> Int64 {
+            let (raw, overflow) = pages.multipliedReportingOverflow(by: pageSize)
+            return overflow ? Int64.max : Int64(clamping: raw)
+        }
+
+        let appPages: UInt64
+        if statistics.internal_page_count > statistics.purgeable_count {
+            appPages = UInt64(statistics.internal_page_count - statistics.purgeable_count)
+        } else if statistics.internal_page_count == 0 && statistics.active_count > 0 {
+            appPages = UInt64(statistics.active_count)
+        } else {
+            appPages = 0
+        }
+
+        let wiredBytes = scaledBytes(UInt64(statistics.wire_count))
+        let compressedBytes = scaledBytes(UInt64(statistics.compressor_page_count))
+        let appMemoryBytes = scaledBytes(appPages)
+        let cachedPages = UInt64(statistics.external_page_count) &+ UInt64(statistics.purgeable_count)
+        let cachedFilesBytes = scaledBytes(cachedPages)
+        let systemUsedBytes = saturatingSum([appMemoryBytes, wiredBytes, compressedBytes])
+
+        return HostVMMemoryBreakdown(
+            wiredBytes: wiredBytes,
+            compressedBytes: compressedBytes,
+            appMemoryBytes: appMemoryBytes,
+            cachedFilesBytes: cachedFilesBytes,
+            systemUsedBytes: systemUsedBytes
         )
+    }
+
+    public static func vmWiredAndCompressedBytes() -> (wiredBytes: Int64, compressedBytes: Int64)? {
+        vmMemoryBreakdown().map { ($0.wiredBytes, $0.compressedBytes) }
     }
 
     // MARK: - Classification Helpers

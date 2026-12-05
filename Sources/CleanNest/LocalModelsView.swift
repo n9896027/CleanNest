@@ -1202,11 +1202,13 @@ struct LocalModelsView: View {
 
     private func memoryDescription(_ runtime: LocalModelRuntimeInstance) -> String {
         var parts: [String] = []
-        if let resident = runtime.process?.residentMemoryBytes {
-            parts.append(CNL10n.format("进程 RSS %@", String(describing: CleanNestFormatting.bytes(resident))))
+        if let footprint = runtime.process?.physicalFootprintBytes, footprint > 0 {
+            parts.append(CNL10n.format("统一内存 %@", String(describing: CleanNestFormatting.memoryBytes(footprint))))
+        } else if let resident = runtime.process?.residentMemoryBytes {
+            parts.append(CNL10n.format("进程 RSS %@", String(describing: CleanNestFormatting.memoryBytes(resident))))
         }
         if let engine = runtime.engineMemoryBytes {
-            parts.append(CNL10n.format("引擎报告 %@", String(describing: CleanNestFormatting.bytes(engine))))
+            parts.append(CNL10n.format("引擎报告 %@", String(describing: CleanNestFormatting.memoryBytes(engine))))
         }
         return parts.nilIfEmpty ?? "平台未提供"
     }

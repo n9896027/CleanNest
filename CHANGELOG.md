@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-12-05
+
+> 统一内存双计根治 + `mlx-serve` 模型识别修复正式版：修复 Apple Silicon Metal/IOKit `wired` GPU 缓冲与系统 `wire_count` 重复扣减导致的 `100% / 0 KB 安全余量 / 受限` 误报，对齐 macOS 活动监视器内存口径并恢复 `system_snapshot.cachedBytes` 读数；修复上游 `mlx-serve` `/v1/models` `yarn` 序列化多余右花括号（`}}}}`）导致的 JSON 解析失败，支持按 `loaded`/`state`/`bytes_resident` 过滤常驻与未加载模型、按 `ri_phys_footprint` 展示统一内存并在模型上线切换时即时刷新桌面轻卡片与 `WidgetKit` 快照；全套组件统一为 0.14.8（Build 73）。
+
+### Fixed
+
+- **Apple Silicon 统一内存去重与活动监视器口径对齐（`UnifiedMemorySandbox`、`ProcessMemoryInspector`、`NativeSystemMonitor` & `NativeSystemSnapshotBuilder`）**：在 `MemoryProcessSnapshot` / `MemorySandboxProcessInput` 中采集每进程 `ri_wired_size`，从 `vm_statistics64.wire_count` 中扣减已被进程独占持有的用户态 Metal `wired` 页，并以活动监视器 `(internal - purgeable) + wired + compressed` 对齐系统已用与安全余量，不再把文件缓存页或 Metal 共享页双计入已用（`128 GiB Mac16,6` 加载 `70.77 GiB` 模型实测从误报 `100% / 0 KB` 恢复为 `77.65% / 9.41 GiB 可装载 7B/8B Q4`）；同步恢复 `memoryCachedBytes` 输出。
+- **`mlx-serve` `/v1/models` 容错解析、驻留过滤与实时快照联动（`LocalModelRuntimeDiscovery`、`LocalAIClient`、`LocalModelsView` & `AppStore+LocalModels`）**：新增栈平衡扫描修复器 `OpenAIModelsResponseParser` 自动剔除多余容器闭合符、识别 `owned_by = "mlx-serve"`、仅将 `loaded != false` 且非 `unloaded` 状态的模型计为活跃驻留，并将 `ri_phys_footprint` 与 `bytes_resident` 接入详情展示及 `refreshLocalModelRuntimes` 即时沙盘刷新链路。
+
+### Verification
+
+- 全量 XCTest 执行 **575 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（简/英/繁各 **4,350** 键，缺失与待复审均为 `0`）。详见 `docs/VERIFICATION-0.14.8.md`。
+
 ## [0.14.7] - 2026-12-05
 
 > 后台常驻内存根治（`-88.9%`）+ 官方 `WidgetKit` `.appex` 双端签名合入 + 删除安全门禁 47 项单测扩容 + `System Data` 盲区 v2 与解释率对账 + 第 8 命令 `cleannest advisor` / 第 15 工具 `cleannest.space_advisor_report` + `GPL-3.0` 首版正式发版：彻底消除 `CoreAnimation 282 MB` 离屏渲染缓冲滞留，将后台常驻物理 Footprint 从 `422.0 MB` 压降至 **`47.0 MB`**（`CoreAnimation` 降至 **`3.88 MB`**）；正式内嵌经双端 Developer ID 描述文件与共享 App Group（`group.com.zone.cleannest`）签名的 `CleanNestWidgets.appex`（6/6 组件全 Universal 2）；扩充 `System Data` 目录清单至 30 处并新增整盘解释率对账；App、扫描服务、登录项、CLI、小组件扩展与 MCP 统一为 0.14.7（Build 72）。

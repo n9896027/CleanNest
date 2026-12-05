@@ -32,6 +32,7 @@ public enum MemoryPressureLevel: String, Codable, Equatable, Sendable {
 
 public struct SystemMemoryProbeSnapshot: Equatable, Sendable {
     public let compressedBytes: Int64?
+    public let cachedBytes: Int64?
     public let pressureLevel: MemoryPressureLevel
     public let swapUsedBytes: Int64?
     public let swapTotalBytes: Int64?
@@ -40,9 +41,11 @@ public struct SystemMemoryProbeSnapshot: Equatable, Sendable {
         compressedBytes: Int64?,
         pressureLevel: MemoryPressureLevel,
         swapUsedBytes: Int64? = nil,
-        swapTotalBytes: Int64? = nil
+        swapTotalBytes: Int64? = nil,
+        cachedBytes: Int64? = nil
     ) {
         self.compressedBytes = compressedBytes
+        self.cachedBytes = cachedBytes
         self.pressureLevel = pressureLevel
         self.swapUsedBytes = swapUsedBytes
         self.swapTotalBytes = swapTotalBytes
@@ -51,12 +54,14 @@ public struct SystemMemoryProbeSnapshot: Equatable, Sendable {
 
 public enum SystemMemoryProbe {
     public static func sample() -> SystemMemoryProbeSnapshot {
+        let vmCounts = vmCompressedAndCachedBytes()
         let swap = swapUsage()
         return SystemMemoryProbeSnapshot(
-            compressedBytes: compressedMemoryBytes(),
+            compressedBytes: vmCounts?.compressedBytes,
             pressureLevel: currentPressureLevel(),
             swapUsedBytes: swap?.usedBytes,
-            swapTotalBytes: swap?.totalBytes
+            swapTotalBytes: swap?.totalBytes,
+            cachedBytes: vmCounts?.cachedBytes
         )
     }
 
@@ -64,7 +69,7 @@ public enum SystemMemoryProbe {
         currentPressureLevel()
     }
 
-    private static func compressedMemoryBytes() -> Int64? {
+    private static func vmCompressedAndCachedBytes() -> (compressedBytes: Int64, cachedBytes: Int64)? {
         var statistics = vm_statistics64()
         var count = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride
@@ -76,10 +81,16 @@ public enum SystemMemoryProbe {
         }
         guard result == KERN_SUCCESS else { return nil }
 
-        let (bytes, overflowed) = UInt64(statistics.compressor_page_count)
-            .multipliedReportingOverflow(by: CleanNestMachHost.pageSize)
-        guard !overflowed else { return Int64.max }
-        return clampedInt64(bytes)
+        let pageSize = CleanNestMachHost.pageSize
+        let (compressedRaw, compressedOverflow) = UInt64(statistics.compressor_page_count)
+            .multipliedReportingOverflow(by: pageSize)
+        let compressedBytes = compressedOverflow ? Int64.max : clampedInt64(compressedRaw)
+
+        let cachedPages = UInt64(statistics.external_page_count) &+ UInt64(statistics.purgeable_count)
+        let (cachedRaw, cachedOverflow) = cachedPages.multipliedReportingOverflow(by: pageSize)
+        let cachedBytes = cachedOverflow ? Int64.max : clampedInt64(cachedRaw)
+
+        return (compressedBytes: compressedBytes, cachedBytes: cachedBytes)
     }
 
     private static func currentPressureLevel() -> MemoryPressureLevel {
@@ -182,6 +193,7 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
     public let executablePath: String?
     public let physicalFootprintBytes: Int64
     public let residentBytes: Int64
+    public let wiredBytes: Int64
     public let cpuPercent: Double?
     public let ownerUserID: UInt32
     public let startSeconds: UInt64
@@ -218,7 +230,8 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
         startMicroseconds: UInt64,
         purpose: String,
         terminationImpact: String,
-        protectionReason: String?
+        protectionReason: String?,
+        wiredBytes: Int64 = 0
     ) {
         self.pid = pid
         self.parentPID = parentPID
@@ -227,6 +240,7 @@ public struct MemoryProcessSnapshot: Identifiable, Equatable, Sendable {
         self.executablePath = executablePath
         self.physicalFootprintBytes = physicalFootprintBytes
         self.residentBytes = residentBytes
+        self.wiredBytes = max(0, wiredBytes)
         self.cpuPercent = cpuPercent
         self.ownerUserID = ownerUserID
         self.startSeconds = startSeconds
@@ -273,10 +287,10 @@ public struct ProcessMemoryInspector: Sendable {
 
     public func topProcesses(limit: Int = 12) -> [MemoryProcessSnapshot] {
         guard limit > 0 else { return [] }
-        let ranked = allProcessIDs().compactMap { pid -> (pid: Int32, info: proc_bsdinfo, memory: (physicalFootprint: Int64, resident: Int64))? in
+        let ranked = allProcessIDs().compactMap { pid -> (pid: Int32, info: proc_bsdinfo, memory: (physicalFootprint: Int64, resident: Int64, wired: Int64))? in
             guard pid > 0, let info = Self.bsdInfo(pid: pid) else { return nil }
             let usage = Self.resourceUsage(pid: pid)
-            return (pid, info, (usage.physicalFootprint, usage.resident))
+            return (pid, info, (usage.physicalFootprint, usage.resident, usage.wired))
         }
         .sorted {
             if $0.memory.physicalFootprint == $1.memory.physicalFootprint {
@@ -335,6 +349,7 @@ public struct ProcessMemoryInspector: Sendable {
             let identityKey: ProcessIdentityKey
             let physicalFootprint: Int64
             let resident: Int64
+            let wired: Int64
             let cpuPercent: Double?
         }
 
@@ -372,6 +387,7 @@ public struct ProcessMemoryInspector: Sendable {
                     identityKey: key,
                     physicalFootprint: usage.physicalFootprint,
                     resident: usage.resident,
+                    wired: usage.wired,
                     cpuPercent: cpuPercent
                 )
             )
@@ -423,7 +439,7 @@ public struct ProcessMemoryInspector: Sendable {
             makeSnapshot(
                 pid: entry.pid,
                 info: entry.info,
-                memory: (entry.physicalFootprint, entry.resident),
+                memory: (entry.physicalFootprint, entry.resident, entry.wired),
                 cpuPercent: entry.cpuPercent
             )
         }
@@ -455,7 +471,7 @@ public struct ProcessMemoryInspector: Sendable {
         return makeSnapshot(
             pid: pid,
             info: info,
-            memory: (usage.physicalFootprint, usage.resident),
+            memory: (usage.physicalFootprint, usage.resident, usage.wired),
             cpuPercent: nil
         )
     }
@@ -463,7 +479,7 @@ public struct ProcessMemoryInspector: Sendable {
     private func makeSnapshot(
         pid: Int32,
         info: proc_bsdinfo,
-        memory: (physicalFootprint: Int64, resident: Int64),
+        memory: (physicalFootprint: Int64, resident: Int64, wired: Int64),
         cpuPercent: Double?
     ) -> MemoryProcessSnapshot {
         let path = Self.executablePath(pid: pid)
@@ -496,7 +512,8 @@ public struct ProcessMemoryInspector: Sendable {
             startMicroseconds: info.pbi_start_tvusec,
             purpose: explanation.purpose,
             terminationImpact: explanation.impact,
-            protectionReason: protection
+            protectionReason: protection,
+            wiredBytes: memory.wired
         )
     }
 
@@ -648,9 +665,31 @@ public struct ProcessMemoryInspector: Sendable {
         )
     }
 
+    public static func memoryFootprint(
+        pid: Int32
+    ) -> (physicalFootprintBytes: Int64, residentBytes: Int64, wiredBytes: Int64)? {
+        guard pid > 0 else { return nil }
+        var usage = rusage_info_v4()
+        let usageResult = withUnsafeMutablePointer(to: &usage) { pointer in
+            pointer.withMemoryRebound(to: Optional<UnsafeMutableRawPointer>.self, capacity: 1) {
+                proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+            }
+        }
+        guard usageResult == 0 else { return nil }
+        let footprint = clampedInt64(usage.ri_phys_footprint)
+        let resident = clampedInt64(usage.ri_resident_size)
+        let wired = clampedInt64(usage.ri_wired_size)
+        guard footprint > 0 || resident > 0 else { return nil }
+        return (
+            physicalFootprintBytes: footprint > 0 ? footprint : resident,
+            residentBytes: resident,
+            wiredBytes: wired
+        )
+    }
+
     private static func resourceUsage(
         pid: Int32
-    ) -> (physicalFootprint: Int64, resident: Int64, cpuTime: ProcessCPUTimeReading?) {
+    ) -> (physicalFootprint: Int64, resident: Int64, wired: Int64, cpuTime: ProcessCPUTimeReading?) {
         var usage = rusage_info_v4()
         let usageResult = withUnsafeMutablePointer(to: &usage) { pointer in
             pointer.withMemoryRebound(to: Optional<UnsafeMutableRawPointer>.self, capacity: 1) {
@@ -661,6 +700,7 @@ public struct ProcessMemoryInspector: Sendable {
         if usageResult == 0 {
             let rusageResident = clampedInt64(usage.ri_resident_size)
             let reportedFootprint = clampedInt64(usage.ri_phys_footprint)
+            let reportedWired = clampedInt64(usage.ri_wired_size)
             let cpuTime = ProcessCPUTimeReading(
                 userTicks: usage.ri_user_time,
                 systemTicks: usage.ri_system_time
@@ -669,6 +709,7 @@ public struct ProcessMemoryInspector: Sendable {
                 return (
                     reportedFootprint > 0 ? reportedFootprint : rusageResident,
                     rusageResident,
+                    reportedWired,
                     cpuTime
                 )
             }
@@ -678,7 +719,7 @@ public struct ProcessMemoryInspector: Sendable {
                 proc_pidinfo(pid, PROC_PIDTASKINFO, 0, $0, expectedTaskSize)
             }
             let taskResident = taskResult == expectedTaskSize ? clampedInt64(taskInfo.pti_resident_size) : 0
-            return (taskResident, taskResident, cpuTime)
+            return (taskResident, taskResident, 0, cpuTime)
         }
 
         var taskInfo = proc_taskinfo()
@@ -686,13 +727,13 @@ public struct ProcessMemoryInspector: Sendable {
         let taskResult = withUnsafeMutablePointer(to: &taskInfo) {
             proc_pidinfo(pid, PROC_PIDTASKINFO, 0, $0, expectedTaskSize)
         }
-        guard taskResult == expectedTaskSize else { return (0, 0, nil) }
+        guard taskResult == expectedTaskSize else { return (0, 0, 0, nil) }
         let taskResident = clampedInt64(taskInfo.pti_resident_size)
         let cpuTime = ProcessCPUTimeReading(
             userTicks: taskInfo.pti_total_user,
             systemTicks: taskInfo.pti_total_system
         )
-        return (taskResident, taskResident, cpuTime)
+        return (taskResident, taskResident, 0, cpuTime)
     }
 
     private static func executablePath(pid: Int32) -> String? {

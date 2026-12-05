@@ -298,4 +298,44 @@ final class UnifiedMemorySandboxTests: XCTestCase {
         let decoded = try decoder.decode(UnifiedMemorySandboxSnapshot.self, from: data)
         XCTAssertEqual(decoded, snapshot)
     }
+
+    func testAppleSiliconMetalWiredMemoryIsNotDoubleCountedAgainstKernelBucket() throws {
+        let total = 128 * giB
+        let reserve = UnifiedMemorySandboxCalculator.safetyReserveBytes(forTotalPhysicalBytes: total)
+        let processes: [MemorySandboxProcessInput] = [
+            .init(
+                pid: 42_415,
+                name: "mlx-serve",
+                executablePath: "/Users/example/.mlx-serve/bin/mlx-serve",
+                physicalFootprintBytes: 71 * giB,
+                wiredBytes: 70 * giB
+            ),
+            .init(
+                pid: 901,
+                name: "Safari",
+                applicationName: "Safari",
+                physicalFootprintBytes: 13 * giB,
+                wiredBytes: 1 * giB
+            )
+        ]
+
+        let snapshot = UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: total,
+            wiredBytes: 77 * giB,
+            compressedBytes: 2 * giB,
+            processes: processes,
+            localModelPIDs: [42_415],
+            pressureLevel: .normal,
+            systemUsedBytes: 101 * giB
+        )
+
+        XCTAssertEqual(snapshot.totalUsedBytes, 101 * giB)
+        XCTAssertEqual(snapshot.localModelRuntimeBytes, 71 * giB)
+        XCTAssertEqual(snapshot.generalAppsBytes, 13 * giB)
+        XCTAssertEqual(snapshot.freeAndReclaimableBytes, 27 * giB)
+        XCTAssertEqual(snapshot.safeModelHeadroomBytes, total - (101 * giB) - reserve)
+        XCTAssertGreaterThan(snapshot.safeModelHeadroomBytes, 7 * giB)
+        XCTAssertEqual(snapshot.highestComfortableTier, .q4_7B)
+        XCTAssertEqual(snapshot.highestComfortableTierIfUnloaded, .q4_70B)
+    }
 }

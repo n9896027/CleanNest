@@ -62726,6 +62726,22 @@
         }
       }
     },
+    "统一内存 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Memory %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體 %@"
+          }
+        }
+      }
+    },
     "统一内存五维分布条": {
       "localizations": {
         "en": {
