@@ -16,7 +16,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方网站 cleannest.si](https://cleannest.si/) · [下载正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.6 验证记录](docs/VERIFICATION-0.14.6.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
+[官方网站 cleannest.si](https://cleannest.si/) · [下载正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.9 验证记录](docs/VERIFICATION-0.14.9.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
 
 </div>
 
@@ -116,8 +116,8 @@ brew install --cask n9896027/tap/cleannest
 
 **方式二：直接下载 Apple 公证安装包**
 
-1. 前往 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 或官网 [cleannest.si](https://cleannest.si/) 下载 **`CleanNest-0.14.6-71.pkg`**。
-2. 对照同页 `SHA256SUMS` 校验文件摘要，双击打开 macOS 安装器确认安装至 `/Applications/CleanNest.app`（备用免安装归档为 `CleanNest-0.14.6-71.zip`）。
+1. 前往官网 [cleannest.si](https://cleannest.si/)（通过 `dl.cleannest.si` 全球边缘镜像，中国大陆免代理高速直连）或 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 下载 **`CleanNest-0.14.9-74.pkg`**。
+2. 对照同页 `SHA256SUMS` 校验文件摘要，双击打开 macOS 安装器确认安装至 `/Applications/CleanNest.app`（备用免安装归档为 `CleanNest-0.14.9-74.zip`）。
 3. 普通安装、运行与应用内更新校验均使用 macOS 自带的 `pkgutil` 与 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或终端工具**。
 
 命令行只读诊断（Homebrew 安装后直接运行 `cleannest`，或在「设置 → 高级」一键创建 `~/.local/bin/cleannest` 软链）：

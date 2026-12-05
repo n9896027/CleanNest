@@ -65,13 +65,8 @@ extension AppStore {
     func checkForUpdates(automatic: Bool = false) async {
         guard !appUpdateState.isChecking, !appUpdateDownloadState.isBusy else { return }
         let now = Date()
-        if let nextAppUpdateAttemptAt, now < nextAppUpdateAttemptAt {
-            if !automatic {
-                appUpdateNotice = CNL10n.format(
-                    "请在 %@ 后再检查；等待期内不会重复请求 GitHub。",
-                    nextAppUpdateAttemptAt.formatted(date: .abbreviated, time: .shortened)
-                )
-            }
+        let activeGitHubCooldown = nextAppUpdateAttemptAt.flatMap { now < $0 ? $0 : nil }
+        if automatic, activeGitHubCooldown != nil {
             return
         }
         if !automatic {
@@ -103,7 +98,9 @@ extension AppStore {
         }
 
         do {
-            guard let release = try await appUpdateClient.latestRelease() else {
+            guard let release = try await appUpdateClient.latestRelease(
+                allowGitHubAPIFallback: activeGitHubCooldown == nil
+            ) else {
                 guard appUpdateCheckID == checkID else { return }
                 appUpdateState = .noPublishedRelease(currentVersion: currentVersion)
                 lastSuccessfulAppUpdateState = appUpdateState
@@ -134,10 +131,15 @@ extension AppStore {
             markAppUpdateCheckSucceeded(at: Date())
         } catch {
             guard appUpdateCheckID == checkID else { return }
-            let message = localizedAppUpdateError(error)
+            var message = localizedAppUpdateError(error)
             if case AppUpdateClientError.rateLimited(let retryAt) = error {
                 nextAppUpdateAttemptAt = retryAt ?? Date().addingTimeInterval(AppUpdateRateLimitPolicy.fallbackDelay)
                 settings.set(nextAppUpdateAttemptAt, forKey: "nextAppUpdateAttemptAt")
+            } else if let activeGitHubCooldown {
+                // Keep the existing GitHub rate-limit cooldown timestamp while mirrors are unreachable or unpopulated.
+                nextAppUpdateAttemptAt = activeGitHubCooldown
+                settings.set(activeGitHubCooldown, forKey: "nextAppUpdateAttemptAt")
+                message = AppUpdateClientError.rateLimited(retryAt: activeGitHubCooldown).localizedDescription
             }
             // A transient query failure never invalidates the last known Release
             // or the separately persisted, verified download.
@@ -332,6 +334,16 @@ extension AppStore {
             appUpdateState = .failed(
                 currentVersion: AppMetadata.shortVersion ?? CNL10n.string("未知"),
                 message: CNL10n.string("未能在浏览器中打开 CleanNest 发布页。")
+            )
+            return
+        }
+    }
+
+    func openOfficialDownloadPage() {
+        guard NSWorkspace.shared.open(GitHubAppUpdateClient.officialWebsiteDownloadURL) else {
+            appUpdateState = .failed(
+                currentVersion: AppMetadata.shortVersion ?? CNL10n.string("未知"),
+                message: CNL10n.string("未能在浏览器中打开 CleanNest 官网下载页。")
             )
             return
         }

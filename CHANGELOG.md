@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+## [0.14.9] - 2026-12-05
+
+> 国内免翻墙双通道更新下载（参考星尘架构并补齐端到端 CDN/R2 分发）+ 本地模型守护进程 / 父进程追踪修复正式版：彻底修复外部 `LaunchAgent` 在 `classifyPlatform` 时因拼接 `label` 前缀导致的 `nil` 漏判及关闭后秒重启问题；上线 `dl.cleannest.si` / `cleannest.si` 静态更新清单与安装包优先直连、自动多源回退及 HTTP `206` Range 流式断点续传（零 GitHub API 60 次/小时限流），同步在官网与 `homebrew-tap` 脚本支持高速镜像源与原子发布编排；全套组件统一为 0.14.9（Build 74）。
+
+### Fixed
+
+- **本地模型守护服务与父进程追踪根治（`LocalModelSupervisor`、`LocalModelRuntimeDiscovery`、`AppStore+LocalModels` & `ExternalLocalModelStopConfirmation`）**：
+  - 拆分 `LocalModelSupervisorDiscovery.classifySupervisor(label:program:arguments:)` 三阶段分类器，优先按真实可执行文件与 Shell 包装参数识别 `mlx-serve` / `mlx_lm.server` / `omlx` / `ollama` / `llama-server`，彻底消除原先 `[label, program]` 拼接导致 `com.zone.mlx-serve-flash` 等全部 `LaunchAgent` 漏判（仅发 `SIGTERM` 后被 `KeepAlive` 秒拉起）的缺陷。
+  - 新增运行期 `PID` 与 `ppid` 祖先链关联（`managedProcessID`），兼容 `/bin/zsh -lc` 包装脚本与自定义命名 `LaunchAgent`；将 `ps` 采样扩展为兼容 3/4 列的 `pid, ppid, uid, rss`，补充 `.supervisor` 证据标识，并在无 `LaunchAgent` 但存在 `Ollama.app` 等伴随父守护进程时给出明确风险披露与协同退出控制；延长 `launchctl bootout` 后大显存模型退出的宽限轮询，并支持非 `RunAtLoad` 服务的 `kickstart` 重启。
+- **国内免翻墙双通道更新、规则同步与 HTTP `206` Range 断点续传（`AppUpdate`、`AppUpdateClient`、`AgentRuleCatalogUpdateClient` & `UpdateCheckView`）**：
+  - 将检查更新从单一 `api.github.com`（60 req/hr 限流且国内直连受阻）升级为分级多源 Failover：`https://dl.cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://api.github.com/repos/n9896027/CleanNest/releases/latest`（15s/20s 国际回退）；同步为 `CleanNestAgentRules.zip` 增加官方镜像与官网静态源回退，并支持手动检查在 GitHub 限流冷却期内放行直查官方双镜像，以及镜像遇失效系统代理报错（`URLError`）时自动切换无代理直连重试。
+  - 参考 T3 Stardust `electron-updater` Range 续传补丁重构安装包下载器为分块直写磁盘的 `URLSessionDataDelegate` 流式传输，支持同源重试（最多 3 次指数退避）与跨源无缝 HTTP `206` 断点续传，同时保持全链路 HTTPS 主机/路径严格校验（`dl.cleannest.si` 禁止跳转第三方域名）、文件大小上限、整包 SHA-256 校验（失败即删除 `.part`）、`pkgutil --check-signature`（`NC33STD88A`）与 `spctl` 评估；更新弹窗新增明确来源展示与“官网下载页”直达入口。
+
+### Added
+
+- **镜像清单同步与 R2 原子发布编排（`scripts/sync-release-metadata.sh` & `scripts/publish-release-mirror.sh`）**：支持生成通过 `GitHubReleaseParser` 严格校验的 `latest.json`（含 `fallback_download_urls`）、自动联动官网 `content.ts` / `public/releases/` 与 Homebrew Cask 镜像地址，并通过签名与校验和门禁按“版本化资产优先、静态指针 `latest.json` 压轴”的安全顺序同步至 Cloudflare R2。
+
+### Verification
+
+- 全量 XCTest 执行 **581 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（简/英/繁各 **4,381** 键，缺失与待复审均为 `0`）。详见 `docs/VERIFICATION-0.14.9.md`。
+
 ## [0.14.8] - 2026-12-05
 
 > 统一内存双计根治 + `mlx-serve` 模型识别修复正式版：修复 Apple Silicon Metal/IOKit `wired` GPU 缓冲与系统 `wire_count` 重复扣减导致的 `100% / 0 KB 安全余量 / 受限` 误报，对齐 macOS 活动监视器内存口径并恢复 `system_snapshot.cachedBytes` 读数；修复上游 `mlx-serve` `/v1/models` `yarn` 序列化多余右花括号（`}}}}`）导致的 JSON 解析失败，支持按 `loaded`/`state`/`bytes_resident` 过滤常驻与未加载模型、按 `ri_phys_footprint` 展示统一内存并在模型上线切换时即时刷新桌面轻卡片与 `WidgetKit` 快照；全套组件统一为 0.14.8（Build 73）。

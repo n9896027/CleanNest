@@ -668,8 +668,26 @@ extension AppStore {
             return
         }
 
+        let parentOllamaCompanion: MemoryProcessSnapshot?
+        if currentRuntime.supervisor == nil,
+           currentRuntime.platform == .ollama,
+           let ppid = currentProcess.parentPID,
+           ppid > 1,
+           let parent = await Task.detached(priority: .userInitiated, operation: {
+               inspector.process(pid: ppid)
+           }).value,
+           parent.executablePath == "/Applications/Ollama.app/Contents/MacOS/Ollama",
+           parent.protectionReason == nil {
+            parentOllamaCompanion = parent
+        } else {
+            parentOllamaCompanion = nil
+        }
+
         let result = await Task.detached(priority: .userInitiated) {
-            inspector.terminate(observedProcess, force: force)
+            if let parentOllamaCompanion {
+                _ = inspector.terminate(parentOllamaCompanion, force: force)
+            }
+            return inspector.terminate(observedProcess, force: force)
         }.value
         let actionTitle = force ? "强制结束外部模型服务" : "关闭外部模型服务"
         let activityDetail = "\(currentRuntime.platform.displayName) · PID \(currentProcess.pid)"
@@ -822,7 +840,14 @@ extension AppStore {
                 arguments: ["bootout", currentSupervisor.serviceTarget],
                 timeout: 8
             )
-            try? await Task.sleep(for: .milliseconds(450))
+            // Large local models (e.g. 70GB+ MLX weights) may take ~1-2s to
+            // unmap Metal wired pages on SIGTERM before exiting.
+            for _ in 0..<6 {
+                if Darwin.kill(currentProcess.pid, 0) != 0 && errno == ESRCH {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
             await refreshLocalModelRuntimes(force: true)
 
             let stillRunning = localModelRuntimeSnapshot.instances.contains { instance in
@@ -942,6 +967,15 @@ extension AppStore {
                 arguments: ["bootstrap", currentSupervisor.domain, sourcePath],
                 timeout: 8
             )
+            if bootstrapResult.exitCode == 0,
+               !currentSupervisor.runAtLoad,
+               !currentSupervisor.keepAlive {
+                _ = try? await commandRunner.run(
+                    executable: launchctl,
+                    arguments: ["kickstart", currentSupervisor.serviceTarget],
+                    timeout: 5
+                )
+            }
             try? await Task.sleep(for: .milliseconds(650))
             await refreshLocalModelRuntimes(force: true)
             let running = localModelRuntimeSnapshot.instances.first { instance in

@@ -374,6 +374,226 @@ final class AppUpdateTests: XCTestCase {
         }
     }
 
+    func testMirrorManifestParsingAndPrioritizedCandidateURLs() throws {
+        let mirrorAsset: [String: Any] = [
+            "name": "CleanNest-0.14.9-74.pkg",
+            "state": "uploaded",
+            "size": 2_048,
+            "digest": "sha256:\(String(repeating: "b", count: 64))",
+            "browser_download_url": "https://dl.cleannest.si/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg",
+            "fallback_download_urls": [
+                "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg"
+            ]
+        ]
+        let data = releaseData(tag: "v0.14.9", assets: [mirrorAsset])
+        let mirrorRelease = try GitHubReleaseParser.parse(
+            data: data,
+            owner: "n9896027",
+            repository: "CleanNest",
+            source: .edgeMirror
+        )
+        XCTAssertEqual(mirrorRelease.source, .edgeMirror)
+        let pkg = try XCTUnwrap(mirrorRelease.installerPackage)
+        XCTAssertEqual(pkg.prioritizedDownloadURLs.map(\.host), ["dl.cleannest.si", "github.com"])
+        XCTAssertFalse(
+            GitHubReleaseParser.isTrustedPackageResponseURL(
+                URL(string: "https://objects.githubusercontent.com/attacker.pkg")!,
+                package: pkg,
+                owner: "n9896027",
+                repository: "CleanNest",
+                tagName: "v0.14.9",
+                initialHost: "dl.cleannest.si"
+            )
+        )
+
+        var badFallback = mirrorAsset
+        badFallback["fallback_download_urls"] = ["https://evil.example.com/CleanNest-0.14.9-74.pkg"]
+        XCTAssertThrowsError(
+            try GitHubReleaseParser.parse(
+                data: releaseData(tag: "v0.14.9", assets: [badFallback]),
+                owner: "n9896027",
+                repository: "CleanNest",
+                source: .edgeMirror
+            )
+        ) { error in
+            XCTAssertEqual(error as? GitHubReleaseParsingError, .untrustedPackageURL)
+        }
+
+        // Cache remains valid across mirror and GitHub origins when digest/build match.
+        let githubOnlyPkg = AppUpdatePackage(
+            name: pkg.name,
+            downloadURL: URL(string: "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg")!,
+            fallbackDownloadURLs: [pkg.downloadURL],
+            byteCount: pkg.byteCount,
+            sha256: pkg.sha256,
+            version: pkg.version,
+            build: pkg.build
+        )
+        XCTAssertTrue(pkg.isSameAsset(as: githubOnlyPkg))
+        XCTAssertEqual(githubOnlyPkg.prioritizedDownloadURLs.map(\.host), ["dl.cleannest.si", "github.com"])
+    }
+
+    func testMetadataFailoverFallsThroughMirrorTimeoutAndNotFoundToGitHub() async throws {
+        let validData = releaseData(tag: "v0.14.9", assets: [[
+            "name": "CleanNest-0.14.9-74.pkg",
+            "state": "uploaded",
+            "size": 1_024,
+            "digest": "sha256:\(String(repeating: "c", count: 64))",
+            "browser_download_url": "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg"
+        ]])
+
+        let recorder = MetadataHostRecorder()
+        let release = try await AppUpdateMetadataFailover.fetchLatestRelease(
+            owner: "n9896027",
+            repository: "CleanNest"
+        ) { endpoint in
+            recorder.append(endpoint.expectedHost)
+            switch endpoint.source {
+            case .edgeMirror:
+                throw URLError(.timedOut)
+            case .officialWebsite:
+                return AppUpdateHTTPMetadataResponse(
+                    statusCode: 404,
+                    headers: [:],
+                    responseURL: endpoint.url,
+                    data: Data()
+                )
+            case .githubReleases:
+                return AppUpdateHTTPMetadataResponse(
+                    statusCode: 200,
+                    headers: [:],
+                    responseURL: endpoint.url,
+                    data: validData
+                )
+            }
+        }
+
+        XCTAssertEqual(recorder.snapshot(), ["dl.cleannest.si", "cleannest.si", "api.github.com"])
+        XCTAssertEqual(release?.source, .githubReleases)
+        XCTAssertEqual(release?.installerPackage?.prioritizedDownloadURLs.first?.host, "dl.cleannest.si")
+    }
+
+    func testStandardEndpointsWithoutGitHubAPISucceedsOnMirrorAndThrowsOnMirror404() async throws {
+        let mirrorOnlyEndpoints = AppUpdateMetadataEndpoint.standardEndpoints(
+            owner: "n9896027",
+            repository: "CleanNest",
+            includeGitHubAPI: false
+        )
+        XCTAssertEqual(mirrorOnlyEndpoints.map(\.expectedHost), ["dl.cleannest.si", "cleannest.si"])
+
+        let validData = releaseData(tag: "v0.14.9", assets: [[
+            "name": "CleanNest-0.14.9-74.pkg",
+            "state": "uploaded",
+            "size": 1_024,
+            "digest": "sha256:\(String(repeating: "d", count: 64))",
+            "browser_download_url": "https://dl.cleannest.si/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg",
+            "fallback_download_urls": [
+                "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg"
+            ]
+        ]])
+
+        let hitRecorder = MetadataHostRecorder()
+        let mirrorRelease = try await AppUpdateMetadataFailover.fetchLatestRelease(
+            endpoints: mirrorOnlyEndpoints,
+            owner: "n9896027",
+            repository: "CleanNest"
+        ) { endpoint in
+            hitRecorder.append(endpoint.expectedHost)
+            return AppUpdateHTTPMetadataResponse(
+                statusCode: 200,
+                headers: [:],
+                responseURL: endpoint.url,
+                data: validData
+            )
+        }
+        XCTAssertEqual(hitRecorder.snapshot(), ["dl.cleannest.si"])
+        XCTAssertEqual(mirrorRelease?.source, .edgeMirror)
+
+        let missRecorder = MetadataHostRecorder()
+        do {
+            _ = try await AppUpdateMetadataFailover.fetchLatestRelease(
+                endpoints: mirrorOnlyEndpoints,
+                owner: "n9896027",
+                repository: "CleanNest"
+            ) { endpoint in
+                missRecorder.append(endpoint.expectedHost)
+                return AppUpdateHTTPMetadataResponse(
+                    statusCode: 404,
+                    headers: [:],
+                    responseURL: endpoint.url,
+                    data: Data()
+                )
+            }
+            XCTFail("Expected serverError(404) when all mirror endpoints return 404 without GitHub fallback")
+        } catch let error as AppUpdateTransportError {
+            XCTAssertEqual(error, .serverError(404))
+        }
+        XCTAssertEqual(missRecorder.snapshot(), ["dl.cleannest.si", "cleannest.si"])
+    }
+
+    private final class MetadataHostRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var hosts: [String] = []
+
+        func append(_ host: String) {
+            lock.withLock { hosts.append(host) }
+        }
+
+        func snapshot() -> [String] {
+            lock.withLock { hosts }
+        }
+    }
+
+    func testDownloadRangePlannerHandles206Resume200ResetAnd416Verification() {
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 1024-4095/4096",
+                expectedTotalBytes: 4_096
+            ),
+            .appendFromOffset(1_024)
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 200,
+                requestedOffset: 1_024,
+                contentRangeHeader: nil,
+                expectedTotalBytes: 4_096
+            ),
+            .restartFromZero
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 416,
+                requestedOffset: 4_096,
+                contentRangeHeader: "bytes */4096",
+                expectedTotalBytes: 4_096
+            ),
+            .verifyCompletedFile
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 0-4095/9999",
+                expectedTotalBytes: 4_096
+            ),
+            .restartFromZero
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 1024-2047/9999",
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        XCTAssertTrue(AppUpdateDownloadRangePlanner.isRetryableError(URLError(.timedOut)))
+        XCTAssertFalse(AppUpdateDownloadRangePlanner.isRetryableError(AppUpdateTransportError.serverError(404)))
+    }
+
     private func assertInvalidPackage(
         assets: [[String: Any]],
         file: StaticString = #filePath,

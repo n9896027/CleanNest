@@ -266,4 +266,18 @@ final class LocalModelRuntimeDiscoveryTests: XCTestCase {
         XCTAssertEqual(parsed.count, 2)
         XCTAssertTrue(parsed.filter(\.isResidentInMemory).isEmpty)
     }
+
+    func testProcessParserHandlesFourColumnFormatWithParentPID() throws {
+        let output = """
+        48000 1 501 8192 Sat Dec 5 15:40:00 2026 /Applications/Ollama.app/Contents/MacOS/Ollama /Applications/Ollama.app/Contents/MacOS/Ollama
+        48001 48000 501 123456 Sat Dec 5 15:40:01 2026 /opt/homebrew/bin/ollama /opt/homebrew/bin/ollama serve
+        """
+        let parsed = LocalModelRuntimeDiscovery.parseProcessList(output)
+        let server = try XCTUnwrap(parsed[48_001])
+
+        XCTAssertEqual(server.platform, .ollama)
+        XCTAssertEqual(server.snapshot.parentPID, 48_000)
+        XCTAssertEqual(server.snapshot.parentExecutablePath, "/Applications/Ollama.app/Contents/MacOS/Ollama")
+        XCTAssertEqual(server.snapshot.residentMemoryBytes, 123_456 * 1_024)
+    }
 }

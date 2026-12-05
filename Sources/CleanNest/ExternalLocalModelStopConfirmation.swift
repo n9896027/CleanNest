@@ -228,6 +228,12 @@ struct ExternalLocalModelStopConfirmation: View {
                         supervisor.displaySourcePath ?? "未确认",
                         "doc.badge.gearshape"
                     )
+                } else if let parentPID = process?.parentPID, parentPID > 1 {
+                    let parentLabel = process?.parentExecutablePath
+                        .map { URL(fileURLWithPath: $0).lastPathComponent }
+                        ?? process?.parentCommandName
+                        ?? "未知进程"
+                    identityFact("父进程", "PID \(parentPID) · \(parentLabel)", "arrow.turn.up.left")
                 }
             }
         }
@@ -272,6 +278,16 @@ struct ExternalLocalModelStopConfirmation: View {
                             supervisor.label,
                             CNL10n.string(supervisor.restartDescription)
                         ),
+                    symbol: "arrow.triangle.2.circlepath"
+                )
+            } else if runtime.platform == .ollama,
+                      process?.parentExecutablePath == "/Applications/Ollama.app/Contents/MacOS/Ollama",
+                      let parentPID = process?.parentPID {
+                riskRow(
+                    CNL10n.format(
+                        "父进程 Ollama.app（PID %@）正在托管该服务；确认后会同时退出该伴随应用以防止立刻重启。",
+                        String(describing: parentPID)
+                    ),
                     symbol: "arrow.triangle.2.circlepath"
                 )
             }
