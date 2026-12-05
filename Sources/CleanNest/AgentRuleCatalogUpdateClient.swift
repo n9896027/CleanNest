@@ -60,28 +60,24 @@ struct AgentRuleCatalogUpdateClient: Sendable {
 
         for endpoint in Self.candidateEndpoints {
             try Task.checkCancellation()
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = endpoint.requestTimeout
-            configuration.timeoutIntervalForResource = endpoint.resourceTimeout
-            configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-            configuration.httpShouldSetCookies = false
-            let redirectDelegate = AgentRuleRedirectDelegate(
-                trustedHosts: endpoint.trustedFinalHosts
-            )
-            let session = URLSession(
-                configuration: configuration,
-                delegate: redirectDelegate,
-                delegateQueue: nil
-            )
-            defer { session.invalidateAndCancel() }
-
-            var request = URLRequest(url: endpoint.url)
-            request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
-
+            let allowsDirectRetry = !endpoint.trustedFinalHosts.contains("github.com")
             let temporaryURL: URL
             let response: URLResponse
             do {
-                (temporaryURL, response) = try await session.download(for: request)
+                do {
+                    (temporaryURL, response) = try await Self.downloadCandidate(
+                        endpoint: endpoint,
+                        bypassSystemProxy: false
+                    )
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let urlError as URLError where allowsDirectRetry {
+                    _ = urlError
+                    (temporaryURL, response) = try await Self.downloadCandidate(
+                        endpoint: endpoint,
+                        bypassSystemProxy: true
+                    )
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -156,6 +152,33 @@ struct AgentRuleCatalogUpdateClient: Sendable {
             throw UpdateError.notPublished
         }
         throw lastError
+    }
+
+    private static func downloadCandidate(
+        endpoint: Endpoint,
+        bypassSystemProxy: Bool
+    ) async throws -> (URL, URLResponse) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = endpoint.requestTimeout
+        configuration.timeoutIntervalForResource = endpoint.resourceTimeout
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.httpShouldSetCookies = false
+        if bypassSystemProxy {
+            configuration.connectionProxyDictionary = [:]
+        }
+        let redirectDelegate = AgentRuleRedirectDelegate(
+            trustedHosts: endpoint.trustedFinalHosts
+        )
+        let session = URLSession(
+            configuration: configuration,
+            delegate: redirectDelegate,
+            delegateQueue: nil
+        )
+        defer { session.invalidateAndCancel() }
+
+        var request = URLRequest(url: endpoint.url)
+        request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
+        return try await session.download(for: request)
     }
 }
 

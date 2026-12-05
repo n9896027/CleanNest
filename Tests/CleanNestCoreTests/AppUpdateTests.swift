@@ -442,17 +442,7 @@ final class AppUpdateTests: XCTestCase {
             "browser_download_url": "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg"
         ]])
 
-        final class HostRecorder: @unchecked Sendable {
-            private let lock = NSLock()
-            private var hosts: [String] = []
-            func append(_ host: String) {
-                lock.withLock { hosts.append(host) }
-            }
-            func snapshot() -> [String] {
-                lock.withLock { hosts }
-            }
-        }
-        let recorder = HostRecorder()
+        let recorder = MetadataHostRecorder()
         let release = try await AppUpdateMetadataFailover.fetchLatestRelease(
             owner: "n9896027",
             repository: "CleanNest"
@@ -481,6 +471,77 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertEqual(recorder.snapshot(), ["dl.cleannest.si", "cleannest.si", "api.github.com"])
         XCTAssertEqual(release?.source, .githubReleases)
         XCTAssertEqual(release?.installerPackage?.prioritizedDownloadURLs.first?.host, "dl.cleannest.si")
+    }
+
+    func testStandardEndpointsWithoutGitHubAPISucceedsOnMirrorAndThrowsOnMirror404() async throws {
+        let mirrorOnlyEndpoints = AppUpdateMetadataEndpoint.standardEndpoints(
+            owner: "n9896027",
+            repository: "CleanNest",
+            includeGitHubAPI: false
+        )
+        XCTAssertEqual(mirrorOnlyEndpoints.map(\.expectedHost), ["dl.cleannest.si", "cleannest.si"])
+
+        let validData = releaseData(tag: "v0.14.9", assets: [[
+            "name": "CleanNest-0.14.9-74.pkg",
+            "state": "uploaded",
+            "size": 1_024,
+            "digest": "sha256:\(String(repeating: "d", count: 64))",
+            "browser_download_url": "https://dl.cleannest.si/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg",
+            "fallback_download_urls": [
+                "https://github.com/n9896027/CleanNest/releases/download/v0.14.9/CleanNest-0.14.9-74.pkg"
+            ]
+        ]])
+
+        let hitRecorder = MetadataHostRecorder()
+        let mirrorRelease = try await AppUpdateMetadataFailover.fetchLatestRelease(
+            endpoints: mirrorOnlyEndpoints,
+            owner: "n9896027",
+            repository: "CleanNest"
+        ) { endpoint in
+            hitRecorder.append(endpoint.expectedHost)
+            return AppUpdateHTTPMetadataResponse(
+                statusCode: 200,
+                headers: [:],
+                responseURL: endpoint.url,
+                data: validData
+            )
+        }
+        XCTAssertEqual(hitRecorder.snapshot(), ["dl.cleannest.si"])
+        XCTAssertEqual(mirrorRelease?.source, .edgeMirror)
+
+        let missRecorder = MetadataHostRecorder()
+        do {
+            _ = try await AppUpdateMetadataFailover.fetchLatestRelease(
+                endpoints: mirrorOnlyEndpoints,
+                owner: "n9896027",
+                repository: "CleanNest"
+            ) { endpoint in
+                missRecorder.append(endpoint.expectedHost)
+                return AppUpdateHTTPMetadataResponse(
+                    statusCode: 404,
+                    headers: [:],
+                    responseURL: endpoint.url,
+                    data: Data()
+                )
+            }
+            XCTFail("Expected serverError(404) when all mirror endpoints return 404 without GitHub fallback")
+        } catch let error as AppUpdateTransportError {
+            XCTAssertEqual(error, .serverError(404))
+        }
+        XCTAssertEqual(missRecorder.snapshot(), ["dl.cleannest.si", "cleannest.si"])
+    }
+
+    private final class MetadataHostRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var hosts: [String] = []
+
+        func append(_ host: String) {
+            lock.withLock { hosts.append(host) }
+        }
+
+        func snapshot() -> [String] {
+            lock.withLock { hosts }
+        }
     }
 
     func testDownloadRangePlannerHandles206Resume200ResetAnd416Verification() {

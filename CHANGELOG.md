@@ -14,7 +14,7 @@
   - 拆分 `LocalModelSupervisorDiscovery.classifySupervisor(label:program:arguments:)` 三阶段分类器，优先按真实可执行文件与 Shell 包装参数识别 `mlx-serve` / `mlx_lm.server` / `omlx` / `ollama` / `llama-server`，彻底消除原先 `[label, program]` 拼接导致 `com.zone.mlx-serve-flash` 等全部 `LaunchAgent` 漏判（仅发 `SIGTERM` 后被 `KeepAlive` 秒拉起）的缺陷。
   - 新增运行期 `PID` 与 `ppid` 祖先链关联（`managedProcessID`），兼容 `/bin/zsh -lc` 包装脚本与自定义命名 `LaunchAgent`；将 `ps` 采样扩展为兼容 3/4 列的 `pid, ppid, uid, rss`，补充 `.supervisor` 证据标识，并在无 `LaunchAgent` 但存在 `Ollama.app` 等伴随父守护进程时给出明确风险披露与协同退出控制；延长 `launchctl bootout` 后大显存模型退出的宽限轮询，并支持非 `RunAtLoad` 服务的 `kickstart` 重启。
 - **国内免翻墙双通道更新、规则同步与 HTTP `206` Range 断点续传（`AppUpdate`、`AppUpdateClient`、`AgentRuleCatalogUpdateClient` & `UpdateCheckView`）**：
-  - 将检查更新从单一 `api.github.com`（60 req/hr 限流且国内直连受阻）升级为分级多源 Failover：`https://dl.cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://api.github.com/repos/n9896027/CleanNest/releases/latest`（15s/20s 国际回退）；同步为 `CleanNestAgentRules.zip` 增加官方镜像与官网静态源回退。
+  - 将检查更新从单一 `api.github.com`（60 req/hr 限流且国内直连受阻）升级为分级多源 Failover：`https://dl.cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://cleannest.si/releases/latest.json`（6s/8s 超时）→ `https://api.github.com/repos/n9896027/CleanNest/releases/latest`（15s/20s 国际回退）；同步为 `CleanNestAgentRules.zip` 增加官方镜像与官网静态源回退，并支持手动检查在 GitHub 限流冷却期内放行直查官方双镜像，以及镜像遇失效系统代理报错（`URLError`）时自动切换无代理直连重试。
   - 参考 T3 Stardust `electron-updater` Range 续传补丁重构安装包下载器为分块直写磁盘的 `URLSessionDataDelegate` 流式传输，支持同源重试（最多 3 次指数退避）与跨源无缝 HTTP `206` 断点续传，同时保持全链路 HTTPS 主机/路径严格校验（`dl.cleannest.si` 禁止跳转第三方域名）、文件大小上限、整包 SHA-256 校验（失败即删除 `.part`）、`pkgutil --check-signature`（`NC33STD88A`）与 `spctl` 评估；更新弹窗新增明确来源展示与“官网下载页”直达入口。
 
 ### Added
@@ -23,7 +23,7 @@
 
 ### Verification
 
-- 全量 XCTest 执行 **580 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（简/英/繁各 **4,381** 键，缺失与待复审均为 `0`）。详见 `docs/VERIFICATION-0.14.9.md`。
+- 全量 XCTest 执行 **581 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语言严格源码审计通过（简/英/繁各 **4,381** 键，缺失与待复审均为 `0`）。详见 `docs/VERIFICATION-0.14.9.md`。
 
 ## [0.14.8] - 2026-12-05
 

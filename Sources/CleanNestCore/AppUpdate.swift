@@ -638,9 +638,10 @@ public struct AppUpdateMetadataEndpoint: Equatable, Sendable {
 
     public static func standardEndpoints(
         owner: String = "n9896027",
-        repository: String = "CleanNest"
+        repository: String = "CleanNest",
+        includeGitHubAPI: Bool = true
     ) -> [AppUpdateMetadataEndpoint] {
-        [
+        var endpoints: [AppUpdateMetadataEndpoint] = [
             AppUpdateMetadataEndpoint(
                 url: URL(string: "https://dl.cleannest.si/releases/latest.json")!,
                 expectedHost: GitHubReleaseParser.officialMirrorDownloadHost,
@@ -654,15 +655,20 @@ public struct AppUpdateMetadataEndpoint: Equatable, Sendable {
                 source: .officialWebsite,
                 requestTimeout: 6,
                 resourceTimeout: 8
-            ),
-            AppUpdateMetadataEndpoint(
-                url: URL(string: "https://api.github.com/repos/\(owner)/\(repository)/releases/latest")!,
-                expectedHost: "api.github.com",
-                source: .githubReleases,
-                requestTimeout: 15,
-                resourceTimeout: 20
             )
         ]
+        if includeGitHubAPI {
+            endpoints.append(
+                AppUpdateMetadataEndpoint(
+                    url: URL(string: "https://api.github.com/repos/\(owner)/\(repository)/releases/latest")!,
+                    expectedHost: "api.github.com",
+                    source: .githubReleases,
+                    requestTimeout: 15,
+                    resourceTimeout: 20
+                )
+            )
+        }
+        return endpoints
     }
 }
 
@@ -728,7 +734,8 @@ public enum AppUpdateMetadataFailover {
                     if endpoint.source == .githubReleases {
                         return nil
                     }
-                    // Mirror not yet populated; fall through cleanly.
+                    // Mirror not yet populated; fall through cleanly unless GitHub API fallback is disabled.
+                    lastError = AppUpdateTransportError.serverError(404)
                     continue
                 default:
                     if let retryAt = AppUpdateRateLimitPolicy.retryAt(

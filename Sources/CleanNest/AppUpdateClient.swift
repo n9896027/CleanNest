@@ -181,10 +181,11 @@ struct GitHubAppUpdateClient: Sendable {
     static let officialWebsiteDownloadURL = URL(string: "https://cleannest.si/#download")!
     static let releasesPageURL = URL(string: "https://github.com/n9896027/CleanNest/releases")!
 
-    func latestRelease() async throws -> GitHubReleaseInfo? {
+    func latestRelease(allowGitHubAPIFallback: Bool = true) async throws -> GitHubReleaseInfo? {
         let endpoints = AppUpdateMetadataEndpoint.standardEndpoints(
             owner: Self.owner,
-            repository: Self.repository
+            repository: Self.repository,
+            includeGitHubAPI: allowGitHubAPIFallback
         )
         do {
             return try await AppUpdateMetadataFailover.fetchLatestRelease(
@@ -192,34 +193,20 @@ struct GitHubAppUpdateClient: Sendable {
                 owner: Self.owner,
                 repository: Self.repository
             ) { endpoint in
-                let session = Self.makeMetadataSession(endpoint: endpoint)
-                defer { session.invalidateAndCancel() }
-
-                var request = URLRequest(url: endpoint.url)
-                request.httpMethod = "GET"
-                if endpoint.source == .githubReleases {
-                    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                    request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
-                } else {
-                    request.setValue("application/json", forHTTPHeaderField: "Accept")
+                do {
+                    return try await Self.performMetadataRequest(
+                        endpoint: endpoint,
+                        bypassSystemProxy: false
+                    )
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let urlError as URLError where endpoint.source != .githubReleases {
+                    _ = urlError
+                    return try await Self.performMetadataRequest(
+                        endpoint: endpoint,
+                        bypassSystemProxy: true
+                    )
                 }
-                request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
-                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-
-                let (data, response) = try await session.data(for: request)
-                guard let httpResponse = response as? HTTPURLResponse else {
-                    throw AppUpdateClientError.invalidResponse
-                }
-                var headers: [String: String] = [:]
-                for (key, value) in httpResponse.allHeaderFields {
-                    headers[String(describing: key)] = String(describing: value)
-                }
-                return AppUpdateHTTPMetadataResponse(
-                    statusCode: httpResponse.statusCode,
-                    headers: headers,
-                    responseURL: httpResponse.url,
-                    data: data
-                )
             }
         } catch let transportError as AppUpdateTransportError {
             switch transportError {
@@ -231,6 +218,43 @@ struct GitHubAppUpdateClient: Sendable {
                 throw AppUpdateClientError.serverError(code)
             }
         }
+    }
+
+    private static func performMetadataRequest(
+        endpoint: AppUpdateMetadataEndpoint,
+        bypassSystemProxy: Bool
+    ) async throws -> AppUpdateHTTPMetadataResponse {
+        let session = makeMetadataSession(
+            endpoint: endpoint,
+            bypassSystemProxy: bypassSystemProxy
+        )
+        defer { session.invalidateAndCancel() }
+
+        var request = URLRequest(url: endpoint.url)
+        request.httpMethod = "GET"
+        if endpoint.source == .githubReleases {
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
+        } else {
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+        }
+        request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw AppUpdateClientError.invalidResponse
+        }
+        var headers: [String: String] = [:]
+        for (key, value) in httpResponse.allHeaderFields {
+            headers[String(describing: key)] = String(describing: value)
+        }
+        return AppUpdateHTTPMetadataResponse(
+            statusCode: httpResponse.statusCode,
+            headers: headers,
+            responseURL: httpResponse.url,
+            data: data
+        )
     }
 
     func downloadInstallerPackage(
@@ -314,7 +338,8 @@ struct GitHubAppUpdateClient: Sendable {
                         package: package,
                         tagName: release.tagName,
                         requestTimeout: requestTimeout,
-                        resourceTimeout: resourceTimeout
+                        resourceTimeout: resourceTimeout,
+                        bypassSystemProxy: initialHost == GitHubReleaseParser.officialMirrorDownloadHost && attempt > 0
                     )
                 } catch is CancellationError {
                     try? FileManager.default.removeItem(at: partURL)
@@ -396,7 +421,8 @@ struct GitHubAppUpdateClient: Sendable {
         package: AppUpdatePackage,
         tagName: String,
         requestTimeout: TimeInterval,
-        resourceTimeout: TimeInterval
+        resourceTimeout: TimeInterval,
+        bypassSystemProxy: Bool
     ) async throws -> AppUpdateStreamingDownloadDelegate.Outcome {
         let delegate = AppUpdateStreamingDownloadDelegate(
             package: package,
@@ -409,7 +435,8 @@ struct GitHubAppUpdateClient: Sendable {
         )
         let configuration = Self.downloadConfiguration(
             requestTimeout: requestTimeout,
-            resourceTimeout: resourceTimeout
+            resourceTimeout: resourceTimeout,
+            bypassSystemProxy: bypassSystemProxy
         )
         let session = URLSession(
             configuration: configuration,
@@ -430,18 +457,23 @@ struct GitHubAppUpdateClient: Sendable {
         return try await delegate.run(with: session, request: request)
     }
 
-    private static func makeMetadataSession(endpoint: AppUpdateMetadataEndpoint) -> URLSession {
+    private static func makeMetadataSession(
+        endpoint: AppUpdateMetadataEndpoint,
+        bypassSystemProxy: Bool = false
+    ) -> URLSession {
         URLSession(
             configuration: downloadConfiguration(
                 requestTimeout: endpoint.requestTimeout,
-                resourceTimeout: endpoint.resourceTimeout
+                resourceTimeout: endpoint.resourceTimeout,
+                bypassSystemProxy: bypassSystemProxy
             )
         )
     }
 
     private static func downloadConfiguration(
         requestTimeout: TimeInterval = 30,
-        resourceTimeout: TimeInterval = 15 * 60
+        resourceTimeout: TimeInterval = 15 * 60,
+        bypassSystemProxy: Bool = false
     ) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = requestTimeout
@@ -449,6 +481,9 @@ struct GitHubAppUpdateClient: Sendable {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.httpShouldSetCookies = false
         configuration.httpMaximumConnectionsPerHost = 2
+        if bypassSystemProxy {
+            configuration.connectionProxyDictionary = [:]
+        }
         return configuration
     }
 }
