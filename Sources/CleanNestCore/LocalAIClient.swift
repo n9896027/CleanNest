@@ -45,11 +45,16 @@ public final class MLXOpenAIClient: @unchecked Sendable {
             var modelsRequest = URLRequest(url: endpoint.modelsURL)
             modelsRequest.httpMethod = "GET"
             modelsRequest.timeoutInterval = 6
-            let modelsData = try await perform(modelsRequest, maximumBytes: 256 * 1_024)
-            let models = try JSONDecoder().decode(ModelsResponse.self, from: modelsData)
+            let modelsData = try await perform(modelsRequest, maximumBytes: 512 * 1_024)
+            guard let parsed = OpenAIModelsResponseParser.parse(modelsData) else {
+                throw LocalAIError.invalidResponse("无法解析 /v1/models 返回列表")
+            }
+            let resident = parsed.filter(\.isResidentInMemory)
+            let nonResident = parsed.filter { !$0.isResidentInMemory }
+            let orderedIDs = (resident + nonResident).map(\.id)
             return LocalAIProbeResult(
-                modelIDs: models.data.map(\.id),
-                defaultModelID: health.defaultModelID
+                modelIDs: orderedIDs,
+                defaultModelID: health.defaultModelID ?? resident.first?.id
             )
         } catch let error as LocalAIError {
             throw error
@@ -333,10 +338,6 @@ private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate,
     }
 }
 
-private struct ModelsResponse: Decodable {
-    let data: [ModelEntry]
-}
-
 private struct HealthResponse: Decodable {
     let status: String
     let defaultModelID: String?
@@ -345,10 +346,6 @@ private struct HealthResponse: Decodable {
         case status
         case defaultModelID = "default_model"
     }
-}
-
-private struct ModelEntry: Decodable {
-    let id: String
 }
 
 private struct ChatRequest: Encodable {

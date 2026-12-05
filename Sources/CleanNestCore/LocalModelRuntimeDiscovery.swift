@@ -111,6 +111,7 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
     public let residentMemoryBytes: Int64?
     public let startedAt: Date?
     public let ownerUserID: UInt32?
+    public let physicalFootprintBytes: Int64?
 
     public init(
         pid: Int32,
@@ -118,7 +119,8 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
         executablePath: String?,
         residentMemoryBytes: Int64?,
         startedAt: Date?,
-        ownerUserID: UInt32? = nil
+        ownerUserID: UInt32? = nil,
+        physicalFootprintBytes: Int64? = nil
     ) {
         self.pid = pid
         self.commandName = commandName
@@ -126,6 +128,7 @@ public struct LocalModelProcessSnapshot: Equatable, Codable, Sendable {
         self.residentMemoryBytes = residentMemoryBytes
         self.startedAt = startedAt
         self.ownerUserID = ownerUserID
+        self.physicalFootprintBytes = physicalFootprintBytes
     }
 }
 
@@ -329,6 +332,25 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         let defaultModelID: String?
         let diagnostic: String
         let engineMemoryBytes: Int64?
+        let hasUnloadedCatalogOnly: Bool
+
+        init(
+            platform: LocalModelPlatform,
+            phase: LocalModelRuntimePhase,
+            modelIDs: [String],
+            defaultModelID: String?,
+            diagnostic: String,
+            engineMemoryBytes: Int64?,
+            hasUnloadedCatalogOnly: Bool = false
+        ) {
+            self.platform = platform
+            self.phase = phase
+            self.modelIDs = modelIDs
+            self.defaultModelID = defaultModelID
+            self.diagnostic = diagnostic
+            self.engineMemoryBytes = engineMemoryBytes
+            self.hasUnloadedCatalogOnly = hasUnloadedCatalogOnly
+        }
     }
 
     public struct FastActivityGateResult: Equatable, Sendable {
@@ -857,7 +879,14 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 isWarning: true
             ))
         }
-        if let apiProbe, platform == .ollama, apiProbe.modelIDs.isEmpty {
+        if let apiProbe, apiProbe.hasUnloadedCatalogOnly {
+            issues.append(.init(
+                kind: .noLoadedModel,
+                title: "服务在运行，但没有模型驻留",
+                detail: "模型 API 响应正常，但所有模型当前均为未加载状态（unloaded）。",
+                isWarning: false
+            ))
+        } else if let apiProbe, platform == .ollama, apiProbe.modelIDs.isEmpty {
             issues.append(.init(
                 kind: .noLoadedModel,
                 title: "服务在运行，但没有模型驻留",
@@ -909,6 +938,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             let primaryCommand = executable ?? command
             let classificationText = arguments.isEmpty ? primaryCommand : arguments
             let platform = classifyPlatform(text: classificationText) ?? classifyPlatform(text: primaryCommand)
+            let footprint = ProcessMemoryInspector.memoryFootprint(pid: pid)
             records[pid] = ProcessRecord(
                 snapshot: LocalModelProcessSnapshot(
                     pid: pid,
@@ -916,7 +946,8 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     executablePath: executable,
                     residentMemoryBytes: max(0, rssKiB) * 1_024,
                     startedAt: psDateFormatter.date(from: dateText),
-                    ownerUserID: ownerUserID
+                    ownerUserID: ownerUserID,
+                    physicalFootprintBytes: footprint?.physicalFootprintBytes
                 ),
                 platform: platform
             )
@@ -948,7 +979,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         hint: LocalModelPlatform?
     ) async -> APIProbe? {
         guard let modelsURL = URL(string: "http://127.0.0.1:\(port)/v1/models") else { return nil }
-        let modelsResponse = await request(modelsURL, timeout: 1.8, maximumBytes: 256 * 1_024)
+        let modelsResponse = await request(modelsURL, timeout: 1.8, maximumBytes: 512 * 1_024)
         guard let modelsResponse else { return nil }
         guard (200...299).contains(modelsResponse.statusCode) else {
             let diagnostic = modelsResponse.statusCode == 401 || modelsResponse.statusCode == 403
@@ -964,7 +995,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             )
         }
 
-        guard let envelope = try? JSONDecoder().decode(OpenAIModelsEnvelope.self, from: modelsResponse.data) else {
+        guard let parsedModels = OpenAIModelsResponseParser.parse(modelsResponse.data) else {
             return APIProbe(
                 platform: hint ?? .openAICompatible,
                 phase: .runningUnverified,
@@ -974,13 +1005,20 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 engineMemoryBytes: nil
             )
         }
-        let ownerNames = envelope.data.compactMap(\.ownedBy).map { $0.lowercased() }
+        let ownerNames = parsedModels.compactMap(\.ownedBy).map { $0.lowercased() }
         let platform: LocalModelPlatform
         if ownerNames.contains(where: { $0.contains("omlx") }) {
             platform = .omlx
+        } else if ownerNames.contains(where: { $0.contains("mlx-serve") || $0.contains("mlx_serve") }) {
+            platform = .mlxServe
         } else {
             platform = hint ?? .openAICompatible
         }
+
+        let residentModels = parsedModels.filter(\.isResidentInMemory)
+        let residentBytesSum = UnifiedMemorySandboxCalculator.saturatingSum(
+            residentModels.compactMap(\.bytesResident).filter { $0 > 0 }
+        )
 
         var defaultModelID: String?
         var engineMemoryBytes: Int64?
@@ -991,16 +1029,40 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             defaultModelID = decoded.defaultModel
             engineMemoryBytes = decoded.enginePool?.currentModelMemory
         }
+        if engineMemoryBytes == nil, residentBytesSum > 0 {
+            engineMemoryBytes = residentBytesSum
+        }
 
-        let modelIDs = envelope.data.map(\.id)
+        if residentModels.isEmpty, !parsedModels.isEmpty {
+            return APIProbe(
+                platform: platform,
+                phase: .runningUnverified,
+                modelIDs: [],
+                defaultModelID: nil,
+                diagnostic: "服务正在运行，但当前没有已驻留内存的模型（共列出 \(parsedModels.count) 个未加载模型）。",
+                engineMemoryBytes: nil,
+                hasUnloadedCatalogOnly: true
+            )
+        }
+
+        let loadedIDs = residentModels.map(\.id)
+        let resolvedDefault = defaultModelID.flatMap { def in
+            loadedIDs.first { $0.caseInsensitiveCompare(def) == .orderedSame } ?? def
+        } ?? loadedIDs.first
+        let diagnostic: String
+        if loadedIDs.isEmpty {
+            diagnostic = "模型 API 可读，但当前没有列出可用模型。"
+        } else if parsedModels.count > residentModels.count {
+            diagnostic = "模型 API 已确认：当前驻留 \(residentModels.count) 个模型（目录共 \(parsedModels.count) 个）。"
+        } else {
+            diagnostic = "模型 API 已确认，共列出 \(loadedIDs.count) 个短 ID。"
+        }
         return APIProbe(
             platform: platform,
-            phase: modelIDs.isEmpty ? .runningUnverified : .runningHealthy,
-            modelIDs: modelIDs,
-            defaultModelID: defaultModelID,
-            diagnostic: modelIDs.isEmpty
-                ? "模型 API 可读，但当前没有列出可用模型。"
-                : "模型 API 已确认，共列出 \(modelIDs.count) 个短 ID。",
+            phase: loadedIDs.isEmpty ? .runningUnverified : .runningHealthy,
+            modelIDs: loadedIDs,
+            defaultModelID: resolvedDefault,
+            diagnostic: diagnostic,
             engineMemoryBytes: engineMemoryBytes
         )
     }
@@ -1176,18 +1238,174 @@ private struct HTTPResult {
     let data: Data
 }
 
-private struct OpenAIModelsEnvelope: Decodable {
-    struct Model: Decodable {
+public struct ParsedOpenAIModelEntry: Equatable, Sendable {
+    public let id: String
+    public let ownedBy: String?
+    public let loaded: Bool?
+    public let state: String?
+    public let bytesResident: Int64?
+
+    public init(
+        id: String,
+        ownedBy: String? = nil,
+        loaded: Bool? = nil,
+        state: String? = nil,
+        bytesResident: Int64? = nil
+    ) {
+        self.id = id
+        self.ownedBy = ownedBy
+        self.loaded = loaded
+        self.state = state
+        self.bytesResident = bytesResident
+    }
+
+    public var isResidentInMemory: Bool {
+        if loaded == false {
+            return false
+        }
+        if let normalizedState = state?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           Self.nonResidentStates.contains(normalizedState) {
+            return false
+        }
+        return true
+    }
+
+    private static let nonResidentStates: Set<String> = [
+        "unloaded",
+        "not-loaded",
+        "not_loaded",
+        "idle_unloaded",
+        "stopped",
+        "evicted",
+        "offline"
+    ]
+}
+
+public enum OpenAIModelsResponseParser {
+    public static let maximumPayloadBytes = 512 * 1_024
+
+    private struct RawModel: Decodable {
         let id: String
         let ownedBy: String?
+        let loaded: Bool?
+        let state: String?
+        let bytesResident: Int64?
 
         enum CodingKeys: String, CodingKey {
             case id
             case ownedBy = "owned_by"
+            case loaded
+            case state
+            case bytesResident = "bytes_resident"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try container.decode(String.self, forKey: .id)
+            self.ownedBy = try container.decodeIfPresent(String.self, forKey: .ownedBy)
+            self.loaded = try container.decodeIfPresent(Bool.self, forKey: .loaded)
+            self.state = try container.decodeIfPresent(String.self, forKey: .state)
+            if let value = try? container.decodeIfPresent(Int64.self, forKey: .bytesResident) {
+                self.bytesResident = max(0, value)
+            } else if let value = try? container.decodeIfPresent(UInt64.self, forKey: .bytesResident) {
+                self.bytesResident = value > UInt64(Int64.max) ? Int64.max : Int64(value)
+            } else if let value = try? container.decodeIfPresent(Double.self, forKey: .bytesResident),
+                      value.isFinite,
+                      value >= 0 {
+                self.bytesResident = value >= Double(Int64.max) ? Int64.max : Int64(value)
+            } else {
+                self.bytesResident = nil
+            }
         }
     }
 
-    let data: [Model]
+    private struct FlexibleEnvelope: Decodable {
+        let data: [RawModel]?
+        let models: [RawModel]?
+
+        var resolvedEntries: [ParsedOpenAIModelEntry]? {
+            guard let rawModels = data ?? models else { return nil }
+            return rawModels.compactMap { raw in
+                let trimmed = raw.id.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return nil }
+                return ParsedOpenAIModelEntry(
+                    id: trimmed,
+                    ownedBy: raw.ownedBy,
+                    loaded: raw.loaded,
+                    state: raw.state,
+                    bytesResident: raw.bytesResident
+                )
+            }
+        }
+    }
+
+    public static func parse(_ data: Data) -> [ParsedOpenAIModelEntry]? {
+        guard !data.isEmpty, data.count <= maximumPayloadBytes else { return nil }
+        let decoder = JSONDecoder()
+        if let envelope = try? decoder.decode(FlexibleEnvelope.self, from: data),
+           let entries = envelope.resolvedEntries {
+            return entries
+        }
+
+        guard let firstNonWhitespace = data.first(where: { byte in
+            byte != 0x20 && byte != 0x0A && byte != 0x0D && byte != 0x09
+        }),
+              firstNonWhitespace == UInt8(ascii: "{") || firstNonWhitespace == UInt8(ascii: "[") else {
+            return nil
+        }
+
+        let sanitized = sanitizeMalformedJSONContainerClosers(data)
+        guard sanitized != data,
+              let envelope = try? decoder.decode(FlexibleEnvelope.self, from: sanitized),
+              let entries = envelope.resolvedEntries else {
+            return nil
+        }
+        return entries
+    }
+
+    static func sanitizeMalformedJSONContainerClosers(_ data: Data) -> Data {
+        var out: [UInt8] = []
+        out.reserveCapacity(data.count)
+        var stack: [UInt8] = []
+        var inString = false
+        var escaped = false
+
+        for byte in data {
+            if inString {
+                out.append(byte)
+                if escaped {
+                    escaped = false
+                } else if byte == UInt8(ascii: "\\") {
+                    escaped = true
+                } else if byte == UInt8(ascii: "\"") {
+                    inString = false
+                }
+                continue
+            }
+
+            switch byte {
+            case UInt8(ascii: "\""):
+                inString = true
+                out.append(byte)
+            case UInt8(ascii: "{"), UInt8(ascii: "["):
+                stack.append(byte)
+                out.append(byte)
+            case UInt8(ascii: "}"):
+                if stack.last == UInt8(ascii: "{") {
+                    stack.removeLast()
+                    out.append(byte)
+                }
+            case UInt8(ascii: "]"):
+                if stack.last == UInt8(ascii: "[") {
+                    stack.removeLast()
+                    out.append(byte)
+                }
+            default:
+                out.append(byte)
+            }
+        }
+        return Data(out)
+    }
 }
 
 private struct OpenAIHealthEnvelope: Decodable {

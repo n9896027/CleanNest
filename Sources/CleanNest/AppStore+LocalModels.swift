@@ -128,14 +128,23 @@ extension AppStore {
         }.value
         guard localModelDiscoveryID == discoveryID else { return }
         let verified = snapshot.markingOwned(processID: localAIRuntime.ownedProcessIdentifier)
+        let previousActiveIDs = previousSnapshot.instances
+            .filter { $0.phase == .runningHealthy || $0.phase == .runningUnverified }
+            .flatMap(\.modelIDs)
+        let nextActiveIDs = verified.instances
+            .filter { $0.phase == .runningHealthy || $0.phase == .runningUnverified }
+            .flatMap(\.modelIDs)
+        let previousPIDs = Set(previousSnapshot.instances.compactMap { $0.process?.pid })
+        let nextPIDs = Set(verified.instances.compactMap { $0.process?.pid })
+        let modelIdentityChanged = previousActiveIDs != nextActiveIDs
+            || previousPIDs != nextPIDs
+            || previousSnapshot.phase != verified.phase
+            || isInitialCheck
         let topologyChanged = previousSnapshot.instances != verified.instances
             || previousSnapshot.diagnostic != verified.diagnostic
             || isInitialCheck
         if topologyChanged || force || selection == .models {
             localModelRuntimeSnapshot = verified
-        }
-        if topologyChanged {
-            scheduleWidgetSnapshotSync()
         }
         if localModelDiscoveryPhase != verified.phase {
             localModelDiscoveryPhase = verified.phase
@@ -144,6 +153,11 @@ extension AppStore {
             localModelRuntimeDiagnostic = verified.diagnostic
         }
         localModelDiscoveryIsRunning = false
+        if modelIdentityChanged {
+            await refreshUnifiedMemorySandbox(force: true)
+        } else if topologyChanged {
+            scheduleWidgetSnapshotSync()
+        }
         let transitions = LocalModelRuntimeTransitionDetector.compare(
             previous: previousSnapshot,
             current: verified

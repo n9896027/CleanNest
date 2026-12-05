@@ -1094,33 +1094,20 @@ public actor NativeSystemMonitor {
         totalBytes: Int64,
         pressure: MemoryPressureLevel
     )? {
-        var statistics = vm_statistics64()
-        var count = mach_msg_type_number_t(
-            MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride
-        )
-        let result = withUnsafeMutablePointer(to: &statistics) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(CleanNestMachHost.port, HOST_VM_INFO64, $0, &count)
-            }
+        guard let breakdown = UnifiedMemorySandboxCalculator.vmMemoryBreakdown() else {
+            return nil
         }
-        guard result == KERN_SUCCESS else { return nil }
 
-        let total = ProcessInfo.processInfo.physicalMemory
-        guard total > 0 else { return nil }
+        let totalBytes = UnifiedMemorySandboxCalculator.physicalMemoryBytes()
+        guard totalBytes > 0 else { return nil }
 
-        // Active + wired + compressed is a stable, local approximation of memory
-        // that is not immediately reclaimable. Inactive/cache pages are excluded.
-        let pages = UInt64(statistics.active_count)
-            + UInt64(statistics.wire_count)
-            + UInt64(statistics.compressor_page_count)
-        let (rawUsed, overflowed) = pages.multipliedReportingOverflow(by: CleanNestMachHost.pageSize)
-        let boundedUsed = min(total, overflowed ? total : rawUsed)
-        let used = Int64(clamping: boundedUsed)
-        let totalBytes = Int64(clamping: total)
+        // Align with macOS Activity Monitor "Memory Used":
+        // App Memory (internal - purgeable) + Wired + Compressed, excluding clean file caches.
+        let boundedUsed = min(totalBytes, max(0, breakdown.systemUsedBytes))
         let pressure = SystemMemoryProbe.pressureLevel()
         return (
-            Double(boundedUsed) / Double(total) * 100,
-            used,
+            Double(boundedUsed) / Double(totalBytes) * 100,
+            boundedUsed,
             totalBytes,
             pressure
         )

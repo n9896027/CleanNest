@@ -238,4 +238,32 @@ final class LocalModelRuntimeDiscoveryTests: XCTestCase {
 
         XCTAssertNil(LocalModelRuntimeNetworkPolicy.redirectedRequest(proposed))
     }
+
+    func testOpenAIModelsParserRecoversMalformedMLXServeYarnBracesAndFiltersUnloadedModels() throws {
+        // Exact upstream `mlx-serve` malformed JSON pattern: `yarn` overrides serialize
+        // an extra `}` (`}}}}`) inside the first element of `data`.
+        let payload = #"""
+        {"object":"list","data":[{"id":"Veedy-Qwen3.8-Flash-Next-heretic-2-MLX-Serve-iQ-MLX-4.7bpw","object":"model","created":1796454858,"owned_by":"mlx-serve","loaded":true,"state":"ready","bytes_resident":75303252216,"meta":{"yarn":{"overrides":{"text_config":{"rope_parameters":{"rope_type":"yarn","factor":4},"max_position_embeddings":1048576}},"window":1048576}}}},{"id":"vanch007-Qwen4-35B-A3B-Uncensored-oQ6e-mtp","object":"model","created":0,"owned_by":"mlx-serve","loaded":false,"state":"unloaded","bytes_resident":0}]}
+        """#
+        let parsed = try XCTUnwrap(OpenAIModelsResponseParser.parse(Data(payload.utf8)))
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[0].id, "Veedy-Qwen3.8-Flash-Next-heretic-2-MLX-Serve-iQ-MLX-4.7bpw")
+        XCTAssertEqual(parsed[0].ownedBy, "mlx-serve")
+        XCTAssertEqual(parsed[0].bytesResident, 75_303_252_216)
+        XCTAssertTrue(parsed[0].isResidentInMemory)
+        XCTAssertEqual(parsed[1].id, "vanch007-Qwen4-35B-A3B-Uncensored-oQ6e-mtp")
+        XCTAssertFalse(parsed[1].isResidentInMemory)
+
+        let resident = parsed.filter(\.isResidentInMemory)
+        XCTAssertEqual(resident.map(\.id), ["Veedy-Qwen3.8-Flash-Next-heretic-2-MLX-Serve-iQ-MLX-4.7bpw"])
+    }
+
+    func testOpenAIModelsParserMarksAllUnloadedCatalogModelsNonResident() throws {
+        let payload = #"""
+        {"object":"list","data":[{"id":"model-a","owned_by":"mlx-serve","loaded":false,"state":"unloaded","bytes_resident":0},{"id":"model-b","owned_by":"mlx-serve","state":"not-loaded"}]}
+        """#
+        let parsed = try XCTUnwrap(OpenAIModelsResponseParser.parse(Data(payload.utf8)))
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertTrue(parsed.filter(\.isResidentInMemory).isEmpty)
+    }
 }

@@ -394,19 +394,20 @@ extension AppStore {
             }
 
             let totalPhysical = UnifiedMemorySandboxCalculator.physicalMemoryBytes()
-            let vmBytes = UnifiedMemorySandboxCalculator.vmWiredAndCompressedBytes()
+            let vmBreakdown = UnifiedMemorySandboxCalculator.vmMemoryBreakdown()
             let processes = inspector.topProcesses(limit: 4_096)
             let sandbox = UnifiedMemorySandboxCalculator.calculate(
                 totalPhysicalBytes: totalPhysical,
-                wiredBytes: vmBytes?.wiredBytes ?? 0,
-                compressedBytes: vmBytes?.compressedBytes ?? memProbe.compressedBytes ?? 0,
+                wiredBytes: vmBreakdown?.wiredBytes ?? 0,
+                compressedBytes: vmBreakdown?.compressedBytes ?? memProbe.compressedBytes ?? 0,
                 processSnapshots: processes,
                 localModelPIDs: modelPIDs,
                 agentPIDs: agentPIDs,
                 swapUsedBytes: memProbe.swapUsedBytes ?? 0,
                 swapTotalBytes: memProbe.swapTotalBytes ?? 0,
                 pressureLevel: memProbe.pressureLevel,
-                capturedAt: sampledAt
+                capturedAt: sampledAt,
+                systemUsedBytes: vmBreakdown?.systemUsedBytes
             )
 
             let culprits = IncidentCulpritProcess.topCulprits(

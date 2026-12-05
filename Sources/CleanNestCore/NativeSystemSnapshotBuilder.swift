@@ -86,7 +86,7 @@ public enum NativeSystemSnapshotBuilder {
             memoryTotalBytes: monitor.memoryTotalBytes,
             memoryUsedPercent: monitor.memoryUsedPercent,
             memoryAvailableBytes: memoryAvailableBytes,
-            memoryCachedBytes: nil,
+            memoryCachedBytes: memoryProbe?.cachedBytes,
             memoryCompressedBytes: memoryProbe?.compressedBytes,
             memorySwapUsedBytes: memoryProbe?.swapUsedBytes,
             memorySwapTotalBytes: memoryProbe?.swapTotalBytes,
