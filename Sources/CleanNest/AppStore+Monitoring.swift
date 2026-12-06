@@ -475,7 +475,26 @@ extension AppStore {
         includeProcesses: Bool = true
     ) async {
         guard !demoMode else { return }
-        if !silent { phase = .scanning("正在读取这台 Mac 的状态…") }
+        let requestID = UUID()
+        let scanningMessage = CNL10n.string("正在读取这台 Mac 的状态…")
+        let ownedScanningPhase: OperationPhase = .scanning(scanningMessage)
+        let didClaimPhase = systemStatusPhaseLock.begin(
+            requestID: requestID,
+            silent: silent,
+            currentPhaseIsBusy: phase.isBusy
+        )
+        if didClaimPhase {
+            phase = ownedScanningPhase
+        }
+        defer {
+            if systemStatusPhaseLock.end(
+                requestID: requestID,
+                didClaimPhase: didClaimPhase,
+                currentPhaseMatchesOwnedScanningPhase: phase == ownedScanningPhase
+            ) {
+                phase = .idle
+            }
+        }
 
         let inspector = processMemoryInspector
         let attributionSampler = processAttributionSampler
@@ -554,9 +573,6 @@ extension AppStore {
             monitorSample: monitor,
             systemSnapshot: snapshot
         )
-        if phase != .idle {
-            phase = .idle
-        }
     }
 
     func terminateMemoryProcess(_ process: MemoryProcessSnapshot, force: Bool = false) async {

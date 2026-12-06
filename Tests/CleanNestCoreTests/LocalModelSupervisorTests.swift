@@ -222,6 +222,83 @@ final class LocalModelSupervisorTests: XCTestCase {
         XCTAssertNil(LocalModelSupervisorControlPolicy.disableRefusalReason(runtime: childRuntime))
     }
 
+    func testFallbackServiceSourceInspectionRestrictsControlToRegularUserLaunchAgentPlists() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestSupervisorFallback-\(UUID().uuidString)", isDirectory: true)
+        let userAgents = tempRoot.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        let embeddedAgents = tempRoot.appendingPathComponent("Example.app/Contents/Library/LaunchAgents", isDirectory: true)
+        try FileManager.default.createDirectory(at: userAgents, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: embeddedAgents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let regularPlist = userAgents.appendingPathComponent("com.example.mlx.plist")
+        try Data("{}".utf8).write(to: regularPlist)
+
+        let embeddedPlist = embeddedAgents.appendingPathComponent("com.example.embedded.plist")
+        try Data("{}".utf8).write(to: embeddedPlist)
+
+        let symlinkPlist = userAgents.appendingPathComponent("com.example.symlink.plist")
+        try FileManager.default.createSymbolicLink(at: symlinkPlist, withDestinationURL: embeddedPlist)
+
+        let uid = UInt32(getuid())
+
+        let regularMeta = LocalModelSupervisorDiscovery.inspectFallbackServiceSource(
+            sourcePath: regularPlist.path,
+            launchctlType: "LaunchAgent",
+            userLaunchAgentsRoot: userAgents,
+            currentUserID: uid
+        )
+        XCTAssertEqual(regularMeta.kind, .userLaunchAgent)
+        XCTAssertTrue(regularMeta.isOwnedByCurrentUser)
+        XCTAssertNotNil(regularMeta.deviceID)
+        XCTAssertNotNil(regularMeta.fileID)
+
+        let symlinkMeta = LocalModelSupervisorDiscovery.inspectFallbackServiceSource(
+            sourcePath: symlinkPlist.path,
+            launchctlType: "LaunchAgent",
+            userLaunchAgentsRoot: userAgents,
+            currentUserID: uid
+        )
+        XCTAssertEqual(symlinkMeta.kind, .launchdUnknown)
+        XCTAssertFalse(symlinkMeta.isOwnedByCurrentUser)
+        XCTAssertNil(symlinkMeta.deviceID)
+        XCTAssertNil(symlinkMeta.fileID)
+
+        let embeddedMeta = LocalModelSupervisorDiscovery.inspectFallbackServiceSource(
+            sourcePath: embeddedPlist.path,
+            launchctlType: "LaunchAgent",
+            userLaunchAgentsRoot: userAgents,
+            currentUserID: uid
+        )
+        XCTAssertEqual(embeddedMeta.kind, .launchdUnknown)
+        XCTAssertFalse(embeddedMeta.isOwnedByCurrentUser)
+        XCTAssertNil(embeddedMeta.deviceID)
+        XCTAssertNil(embeddedMeta.fileID)
+
+        // Symlinked parent directory in ~/Library/LaunchAgents chain must fail closed.
+        let symlinkedLibraryParent = tempRoot.appendingPathComponent("SymlinkHome/Library", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: symlinkedLibraryParent.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: symlinkedLibraryParent,
+            withDestinationURL: tempRoot.appendingPathComponent("Library", isDirectory: true)
+        )
+        let symlinkedAgentsRoot = symlinkedLibraryParent.appendingPathComponent("LaunchAgents", isDirectory: true)
+        let plistThroughSymlinkParent = symlinkedAgentsRoot.appendingPathComponent("com.example.mlx.plist")
+        let symlinkParentMeta = LocalModelSupervisorDiscovery.inspectFallbackServiceSource(
+            sourcePath: plistThroughSymlinkParent.path,
+            launchctlType: "LaunchAgent",
+            userLaunchAgentsRoot: symlinkedAgentsRoot,
+            currentUserID: uid
+        )
+        XCTAssertEqual(symlinkParentMeta.kind, .launchdUnknown)
+        XCTAssertFalse(symlinkParentMeta.isOwnedByCurrentUser)
+        XCTAssertNil(symlinkParentMeta.deviceID)
+        XCTAssertNil(symlinkParentMeta.fileID)
+    }
+
     private func makeSupervisor(
         processID: Int32?,
         fileID: UInt64 = 10,

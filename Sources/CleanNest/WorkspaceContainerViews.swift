@@ -10,50 +10,87 @@ struct WorkspaceDetailContainerView: View {
     }
 
     var body: some View {
-        Group {
-            switch activeItem {
-            case .overview:
-                OverviewView()
-            case .runtimeProcesses:
-                RuntimeProcessTreeView()
-            case .portRadar:
-                LocalPortRadarView()
-            case .cleanup:
-                CleanupView()
-            case .containersAndSimulators:
-                ContainerSimulatorView()
-            case .applications:
-                ApplicationsView()
-            case .analyze:
-                DiskAnalyzeView()
-            case .devDoctor:
-                MacDevDoctorView()
-            case .status:
-                SystemStatusView()
-            case .maintenance:
-                MaintenanceView()
-            case .agentWorkspace:
-                AgentWorkspaceView(presentation: store.agentWorkspaceState)
-            case .models:
-                LocalModelsView()
-            case .evolution:
-                EvolutionView()
-            case .activity:
-                ActivityView()
-            case .desktopWidgets:
-                DesktopWidgetsSettingsView()
-            case .settings:
-                SettingsView()
+        detailContent
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if activeWorkspace.subItems.count > 1 {
+                    WorkspaceSubTabBar(
+                        workspace: activeWorkspace,
+                        activeItem: activeItem
+                    )
+                }
             }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        switch activeWorkspace {
+        case .cockpit:
+            OverviewView()
+        case .runtime:
+            runtimeDetailContent
+        case .storage:
+            storageDetailContent
+        case .health:
+            healthDetailContent
+        case .ledger:
+            ledgerDetailContent
+        case .settings:
+            SettingsView()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if activeWorkspace.subItems.count > 1 {
-                WorkspaceSubTabBar(
-                    workspace: activeWorkspace,
-                    activeItem: activeItem
-                )
-            }
+    }
+
+    @ViewBuilder
+    private var runtimeDetailContent: some View {
+        switch activeItem {
+        case .runtimeProcesses:
+            RuntimeProcessTreeView()
+        case .portRadar:
+            LocalPortRadarView()
+        case .agentWorkspace:
+            AgentWorkspaceView(presentation: store.agentWorkspaceState)
+        default:
+            LocalModelsView()
+        }
+    }
+
+    @ViewBuilder
+    private var storageDetailContent: some View {
+        switch activeItem {
+        case .cleanup:
+            CleanupView()
+        case .spaceAdvisor:
+            SpaceSavingAdvisorPageView()
+        case .containersAndSimulators:
+            ContainerSimulatorView()
+        case .applications:
+            ApplicationsView()
+        default:
+            DiskAnalyzeView()
+        }
+    }
+
+    @ViewBuilder
+    private var healthDetailContent: some View {
+        switch activeItem {
+        case .devDoctor:
+            MacDevDoctorView()
+        case .status:
+            SystemStatusView()
+        default:
+            MaintenanceView()
+        }
+    }
+
+    @ViewBuilder
+    private var ledgerDetailContent: some View {
+        switch activeItem {
+        case .activity:
+            ActivityView()
+        case .evolution:
+            EvolutionView()
+        default:
+            DesktopWidgetsSettingsView()
         }
     }
 }
@@ -136,6 +173,9 @@ private struct WorkspaceSubTabBar: View {
         case .portRadar:
             let lanCount = store.effectiveLANExposedPortCount
             return lanCount > 0 ? ("\(lanCount)", CNTheme.warning) : nil
+        case .spaceAdvisor:
+            let count = store.spaceAdvisorReport?.recommendations.filter { $0.tier != .accountingDisclosure }.count ?? 0
+            return count > 0 ? ("\(count)", CNTheme.accent) : nil
         case .devDoctor:
             let broken = store.macDevDoctorReport?.orphanedUserLaunchAgents.count ?? 0
             return broken > 0 ? ("\(broken)", CNTheme.warning) : nil
@@ -441,8 +481,7 @@ struct DesktopWidgetsSettingsView: View {
                 store.selection = destination
             },
             onOpenSpaceAdvisor: {
-                store.requestedSystemStatusSection = "省空间推荐"
-                store.selection = .status
+                store.selection = .spaceAdvisor
                 if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
                     Task { await store.runSpaceSavingAdvisorScan() }
                 }

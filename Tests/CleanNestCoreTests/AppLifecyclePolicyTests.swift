@@ -31,6 +31,10 @@ final class AppLifecyclePolicyTests: XCTestCase {
             [.containerSimulatorAudit]
         )
         XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .spaceAdvisor),
+            [.fullDiskAccessProbe]
+        )
+        XCTAssertEqual(
             AppLifecyclePolicy.foregroundWorkloads(for: .agentWorkspace),
             [.agentWorkspaceScan, .agentDependencyGraph, .nativeDeveloperStorage]
         )

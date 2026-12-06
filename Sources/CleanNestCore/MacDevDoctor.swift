@@ -632,18 +632,24 @@ public struct BrokenSymlinkFinding: Codable, Equatable, Identifiable, Sendable {
     public let symlinkPath: String
     public let targetPath: String
     public let reason: String
+    public let canSafelyMoveToTrash: Bool
+    public let symlinkIdentity: CleanupExecutionIdentity?
 
     public init(
         directory: String,
         symlinkPath: String,
         targetPath: String,
-        reason: String
+        reason: String,
+        canSafelyMoveToTrash: Bool = false,
+        symlinkIdentity: CleanupExecutionIdentity? = nil
     ) {
         self.id = symlinkPath
         self.directory = directory
         self.symlinkPath = symlinkPath
         self.targetPath = targetPath
         self.reason = reason
+        self.canSafelyMoveToTrash = canSafelyMoveToTrash
+        self.symlinkIdentity = symlinkIdentity
     }
 }
 
@@ -972,7 +978,8 @@ public struct MacDevDoctorScanner: Sendable {
             )
             let brokenSymlinks = Self.findBrokenSymlinks(
                 in: config.brokenSymlinkDirectories,
-                maximumEntriesPerDirectory: Self.maximumSymlinkEntriesPerDirectory
+                maximumEntriesPerDirectory: Self.maximumSymlinkEntriesPerDirectory,
+                homeDirectory: config.homeDirectory
             )
 
             return ToolchainHealthCheck(
@@ -1350,14 +1357,21 @@ public struct MacDevDoctorScanner: Sendable {
     public static func findBrokenSymlinks(
         in directories: [URL],
         maximumEntriesPerDirectory: Int = maximumSymlinkEntriesPerDirectory,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        allowedTrashDirectories: [URL]? = nil,
         fileManager: FileManager = .default
     ) -> [BrokenSymlinkFinding] {
         let cap = max(1, maximumEntriesPerDirectory)
+        let policy = SafePathPolicy(homeDirectory: homeDirectory)
         var findings: [BrokenSymlinkFinding] = []
         var seenLinks = Set<String>()
 
         for directory in directories {
             let standardizedDir = directory.standardizedFileURL
+            let dirAllowsTrash = policy.isUserWritableBrokenSymlinkDirectory(
+                standardizedDir,
+                allowedDirectories: allowedTrashDirectories
+            )
             guard let children = try? fileManager.contentsOfDirectory(
                 at: standardizedDir,
                 includingPropertiesForKeys: nil,
@@ -1369,9 +1383,10 @@ public struct MacDevDoctorScanner: Sendable {
                 $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
             }
             for entry in sortedChildren.prefix(cap) {
-                let linkPath = standardizedDir
+                let linkURL = standardizedDir
                     .appendingPathComponent(entry.lastPathComponent, isDirectory: false)
-                    .standardizedFileURL.path
+                    .standardizedFileURL
+                let linkPath = linkURL.path
                 guard seenLinks.insert(linkPath).inserted else { continue }
 
                 var linkInfo = stat()
@@ -1394,12 +1409,15 @@ public struct MacDevDoctorScanner: Sendable {
                     default:
                         reason = "符号链接指向的目标已不存在。"
                     }
+                    let identity = try? CleanupExecutionIdentity.captureSymbolicLink(at: linkURL)
                     findings.append(
                         BrokenSymlinkFinding(
                             directory: standardizedDir.path,
                             symlinkPath: linkPath,
                             targetPath: rawTarget,
-                            reason: reason
+                            reason: reason,
+                            canSafelyMoveToTrash: dirAllowsTrash && identity != nil,
+                            symlinkIdentity: identity
                         )
                     )
                 }

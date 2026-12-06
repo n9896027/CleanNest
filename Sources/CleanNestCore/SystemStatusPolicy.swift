@@ -289,3 +289,37 @@ public enum MemoryApplicationGrouper {
         }
     }
 }
+
+/// Tracks ownership of the global `OperationPhase` for foreground system status
+/// refreshes so silent background ticks never overwrite an active cleanup or
+/// maintenance busy state, and cancelled foreground refreshes always restore `.idle`.
+public struct SystemStatusRefreshPhaseLock: Equatable, Sendable {
+    public private(set) var activeRequestID: UUID?
+
+    public init(activeRequestID: UUID? = nil) {
+        self.activeRequestID = activeRequestID
+    }
+
+    public mutating func begin(
+        requestID: UUID,
+        silent: Bool,
+        currentPhaseIsBusy: Bool
+    ) -> Bool {
+        guard !silent else { return false }
+        if currentPhaseIsBusy, activeRequestID == nil {
+            return false
+        }
+        activeRequestID = requestID
+        return true
+    }
+
+    public mutating func end(
+        requestID: UUID,
+        didClaimPhase: Bool,
+        currentPhaseMatchesOwnedScanningPhase: Bool
+    ) -> Bool {
+        guard didClaimPhase, activeRequestID == requestID else { return false }
+        activeRequestID = nil
+        return currentPhaseMatchesOwnedScanningPhase
+    }
+}

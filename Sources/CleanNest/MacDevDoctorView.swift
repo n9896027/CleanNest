@@ -235,6 +235,8 @@ struct MacDevDoctorView: View {
     @EnvironmentObject private var store: AppStore
     @State private var launchAgentFilter: LaunchAgentFilter = .all
     @State private var showingTrashConfirmation = false
+    @State private var showingBrokenSymlinkTrashConfirmation = false
+    @State private var showAllBrokenSymlinks = false
 
     private var report: MacDevDoctorReport? {
         store.macDevDoctorReport
@@ -255,7 +257,7 @@ struct MacDevDoctorView: View {
                         CNCeramicActionButton(
                             title: "重新体检",
                             symbol: "arrow.clockwise",
-                            disabled: store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents
+                            disabled: store.macDevDoctorIsScanning || store.trashingBrokenLaunchAgents || store.trashingBrokenSymlinks
                         ) {
                             Task { await store.refreshMacDevDoctor(force: true) }
                         }
@@ -270,6 +272,19 @@ struct MacDevDoctorView: View {
                         actionTitle: store.lastLaunchAgentCleanupExecutionID == nil ? nil : "查看恢复账本"
                     ) {
                         if let recordID = store.lastLaunchAgentCleanupExecutionID {
+                            store.openCleanupExecutionLedger(recordID: recordID)
+                        }
+                    }
+                }
+
+                if let symlinkMessage = store.brokenSymlinkCleanupMessage {
+                    InlineBanner(
+                        title: store.brokenSymlinkCleanupMessageIsWarning ? "快捷方式清理提示" : "已安全移入废纸篓",
+                        detail: symlinkMessage,
+                        kind: store.brokenSymlinkCleanupMessageIsWarning ? .warning : .success,
+                        actionTitle: store.lastBrokenSymlinkCleanupExecutionID == nil ? nil : "查看恢复账本"
+                    ) {
+                        if let recordID = store.lastBrokenSymlinkCleanupExecutionID {
                             store.openCleanupExecutionLedger(recordID: recordID)
                         }
                     }
@@ -313,6 +328,11 @@ struct MacDevDoctorView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
+        }
+        .onAppear {
+            if !showAllBrokenSymlinks, let links = report?.toolchainHealth.brokenSymlinks {
+                store.retainBrokenSymlinkSelections(in: Array(links.prefix(20)))
+            }
         }
         .confirmationDialog(
             "将选中的失效用户 LaunchAgent 移入废纸篓？",
@@ -709,12 +729,82 @@ struct MacDevDoctorView: View {
                 }
 
                 if !toolchain.brokenSymlinks.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(CNL10n.format("指向已删软件的残留快捷方式（%d 项）", toolchain.brokenSymlinks.count))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(toolchain.brokenSymlinks.prefix(20)) { link in
+                    let visibleBrokenSymlinks = showAllBrokenSymlinks
+                        ? toolchain.brokenSymlinks
+                        : Array(toolchain.brokenSymlinks.prefix(20))
+                    let visibleTrashableLinks = visibleBrokenSymlinks.filter(\.canSafelyMoveToTrash)
+                    let visibleSelectedCount = visibleTrashableLinks.filter {
+                        store.selectedBrokenSymlinkIDs.contains($0.id)
+                    }.count
+                    let selectedCount = store.selectedBrokenSymlinks.count
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(CNL10n.format("指向已删软件的残留快捷方式（%d 项）", toolchain.brokenSymlinks.count))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            if toolchain.brokenSymlinks.count > 20 && !showAllBrokenSymlinks {
+                                Text(CNL10n.format("当前显示前 %d 项", visibleBrokenSymlinks.count))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Spacer()
+                            if !visibleTrashableLinks.isEmpty {
+                                Button(
+                                    visibleSelectedCount == visibleTrashableLinks.count
+                                        ? CNL10n.string("取消全选")
+                                        : CNL10n.format("全选当前可见（%d）", visibleTrashableLinks.count)
+                                ) {
+                                    if visibleSelectedCount == visibleTrashableLinks.count {
+                                        store.clearBrokenSymlinkSelection()
+                                    } else {
+                                        store.selectBrokenSymlinks(visibleTrashableLinks)
+                                    }
+                                }
+                                .cnGlassButton()
+                                .controlSize(.small)
+                                .disabled(store.trashingBrokenSymlinks)
+
+                                Button {
+                                    showingBrokenSymlinkTrashConfirmation = true
+                                } label: {
+                                    Label(
+                                        selectedCount > 0
+                                            ? CNL10n.format("移入废纸篓（%d）", selectedCount)
+                                            : CNL10n.string("移入废纸篓"),
+                                        systemImage: "trash"
+                                    )
+                                }
+                                .cnGlassButton(prominent: selectedCount > 0)
+                                .controlSize(.small)
+                                .disabled(selectedCount == 0 || store.trashingBrokenSymlinks || store.isWorking)
+                            }
+                        }
+
+                        Text("仅允许清理用户可写目录中的失效符号链接；执行前不跟随软链复核身份，移入废纸篓后可在清理执行账本恢复。")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+
+                        ForEach(visibleBrokenSymlinks) { link in
+                            let isSelected = store.selectedBrokenSymlinkIDs.contains(link.id)
                             HStack(spacing: 10) {
+                                if link.canSafelyMoveToTrash {
+                                    Button {
+                                        store.toggleBrokenSymlinkSelection(link)
+                                    } label: {
+                                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(store.trashingBrokenSymlinks)
+                                    .accessibilityLabel(CNL10n.format("选择失效快捷方式 %@", URL(fileURLWithPath: link.symlinkPath).lastPathComponent))
+                                } else {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.tertiary)
+                                        .frame(width: 16)
+                                }
+
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(CleanNestDisplayPath.abbreviatingCurrentHome(link.symlinkPath))
                                         .font(.system(size: 11.5, design: .monospaced))
@@ -725,13 +815,46 @@ struct MacDevDoctorView: View {
                                         .truncationMode(.middle)
                                 }
                                 Spacer()
+                                if !link.canSafelyMoveToTrash {
+                                    StatusPill(text: "只读目录", symbol: "lock", style: .neutral)
+                                }
                                 Button("Finder") {
                                     store.revealInFinder(URL(fileURLWithPath: link.symlinkPath))
                                 }
+                                .cnGlassButton()
                                 .controlSize(.small)
                             }
                             .padding(.vertical, 3)
                         }
+
+                        if toolchain.brokenSymlinks.count > 20 {
+                            Button(
+                                showAllBrokenSymlinks
+                                    ? CNL10n.string("收起至前 20 项")
+                                    : CNL10n.format("展开全部（共 %d 项）", toolchain.brokenSymlinks.count)
+                            ) {
+                                showAllBrokenSymlinks.toggle()
+                                if !showAllBrokenSymlinks {
+                                    store.retainBrokenSymlinkSelections(
+                                        in: Array(toolchain.brokenSymlinks.prefix(20))
+                                    )
+                                }
+                            }
+                            .cnGlassButton()
+                            .controlSize(.small)
+                            .disabled(store.trashingBrokenSymlinks)
+                        }
+                    }
+                    .alert(
+                        Text(CNL10n.format("将 %d 个失效快捷方式移入废纸篓？", store.selectedBrokenSymlinks.count)),
+                        isPresented: $showingBrokenSymlinkTrashConfirmation
+                    ) {
+                        Button("取消", role: .cancel) {}
+                        Button("移入废纸篓", role: .destructive) {
+                            Task { await store.trashSelectedBrokenSymlinks() }
+                        }
+                    } message: {
+                        Text("仅移动用户可写目录中的失效符号链接本身，不会跟随软链删除其他文件；移入废纸篓后可在清理执行账本中恢复。")
                     }
                 } else {
                     Text("常用命令行目录很干净，没有指向已删软件的残留快捷方式。")

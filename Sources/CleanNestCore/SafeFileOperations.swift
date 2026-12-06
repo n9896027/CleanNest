@@ -624,6 +624,127 @@ public struct SafePathPolicy: Sendable {
     /// `.plist` directly inside `~/Library/LaunchAgents`.
     /// Refuses `/Library/LaunchAgents`, subdirectories, symlinks, non-regular files,
     /// non-`.plist` names, cross-volume directories, and oversized files.
+    /// Normalizes only macOS's fixed Apple system root symlinks
+    /// (`/var` -> `/private/var`, `/tmp` -> `/private/tmp`, `/etc` -> `/private/etc`)
+    /// into a canonical POSIX path string without calling `resolvingSymlinksInPath()`
+    /// on any user-controlled component (and without `standardizedFileURL` stripping `/private`).
+    public static func normalizedRealPOSIXPath(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        for prefix in ["/var", "/tmp", "/etc"] {
+            if path == prefix || path.hasPrefix(prefix + "/") {
+                return "/private" + path
+            }
+        }
+        return path
+    }
+
+    /// Walks every path component from `/` down to `directory` with `lstat`
+    /// (never following symlinks) and returns true only when every component is a real `S_IFDIR`.
+    public static func isRealDirectoryChainWithoutSymlinks(_ directory: URL) -> Bool {
+        let normalizedPath = normalizedRealPOSIXPath(directory)
+        guard normalizedPath.hasPrefix("/") else { return false }
+        let segments = normalizedPath.split(separator: "/", omittingEmptySubsequences: true)
+        guard !segments.isEmpty else { return false }
+
+        var cursor = ""
+        for segment in segments {
+            let component = String(segment)
+            guard !component.isEmpty, component != ".", component != ".." else { return false }
+            cursor += "/" + component
+            var info = stat()
+            guard cursor.withCString({ Darwin.lstat($0, &info) }) == 0,
+                  (info.st_mode & S_IFMT) == S_IFDIR else {
+                return false
+            }
+        }
+        return true
+    }
+
+    public func allowedBrokenSymlinkDirectories() -> [URL] {
+        [
+            homeDirectory.appendingPathComponent(".local/bin", isDirectory: true).standardizedFileURL,
+            URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true).standardizedFileURL
+        ]
+    }
+
+    /// Returns true only when `directory` is an explicit allowlisted user-writable
+    /// CLI bin directory whose entire parent chain from `/` contains no symlinks (`lstat`),
+    /// owned by and writable by current UID.
+    public func isUserWritableBrokenSymlinkDirectory(
+        _ directory: URL,
+        allowedDirectories: [URL]? = nil
+    ) -> Bool {
+        let normalizedPath = Self.normalizedRealPOSIXPath(directory)
+        let allowedPaths = (allowedDirectories ?? allowedBrokenSymlinkDirectories())
+            .map(Self.normalizedRealPOSIXPath)
+        guard allowedPaths.contains(normalizedPath) else { return false }
+        guard Self.isRealDirectoryChainWithoutSymlinks(directory) else { return false }
+
+        var dirInfo = stat()
+        guard normalizedPath.withCString({ Darwin.lstat($0, &dirInfo) }) == 0,
+              (dirInfo.st_mode & S_IFMT) == S_IFDIR,
+              dirInfo.st_uid == UInt32(Darwin.getuid()),
+              normalizedPath.withCString({ Darwin.access($0, W_OK | X_OK) }) == 0 else {
+            return false
+        }
+
+        // For `~/.local/bin`, also enforce same-volume invariant against `homeDirectory`.
+        let normalizedHomePath = Self.normalizedRealPOSIXPath(homeDirectory)
+        let localBinPath = normalizedHomePath + "/.local/bin"
+        if normalizedPath == localBinPath {
+            var homeInfo = stat()
+            guard normalizedHomePath.withCString({ Darwin.lstat($0, &homeInfo) }) == 0,
+                  (homeInfo.st_mode & S_IFMT) == S_IFDIR,
+                  dirInfo.st_dev == homeInfo.st_dev else {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Fail-closed preflight for moving a single broken symlink to Trash:
+    /// - Parent directory must be an allowlisted user-writable non-symlink directory
+    /// - Target itself MUST be a symbolic link (`lstat` -> `S_IFLNK`, never following the link)
+    /// - Target's destination MUST still be broken (`stat` fails with `ENOENT`/`ENOTDIR`/`ELOOP`)
+    public func resolvedBrokenSymlinkTarget(
+        _ target: URL,
+        allowedDirectories: [URL]? = nil
+    ) throws -> URL {
+        let standardized = target.standardizedFileURL
+        let fileName = standardized.lastPathComponent
+        guard !fileName.isEmpty,
+              !fileName.contains("/"),
+              fileName != ".",
+              fileName != ".." else {
+            throw SafePathError.outsideAllowedRoots
+        }
+
+        let parent = standardized.deletingLastPathComponent().standardizedFileURL
+        guard isUserWritableBrokenSymlinkDirectory(parent, allowedDirectories: allowedDirectories) else {
+            throw SafePathError.protectedPath
+        }
+
+        var linkInfo = stat()
+        guard standardized.path.withCString({ lstat($0, &linkInfo) }) == 0 else {
+            throw SafePathError.missing
+        }
+        guard (linkInfo.st_mode & S_IFMT) == S_IFLNK else {
+            throw CleanupEvidenceError.targetChanged
+        }
+
+        var targetInfo = stat()
+        guard standardized.path.withCString({ stat($0, &targetInfo) }) != 0 else {
+            // Symlink now resolves to an existing target — refuse to trash.
+            throw CleanupEvidenceError.targetChanged
+        }
+        let err = errno
+        guard err == ENOENT || err == ENOTDIR || err == ELOOP else {
+            throw SafePathError.protectedPath
+        }
+
+        return standardized
+    }
+
     public func resolvedOrphanedUserLaunchAgentPlistTarget(_ target: URL) throws -> URL {
         let standardized = target.standardizedFileURL
         let fileName = standardized.lastPathComponent
@@ -864,6 +985,57 @@ public struct TrashService: Sendable {
                         == policy.homeDirectory.appendingPathComponent(".Trash", isDirectory: true)
                             .resolvingSymlinksInPath().standardizedFileURL,
                       try CleanupExecutionIdentity.capture(at: destination) == identityBefore else {
+                    throw WorkspaceRecycleError.missingResult
+                }
+                return TrashOutcome(
+                    source: source,
+                    trashedURL: destination,
+                    errorDescription: nil
+                )
+            } catch {
+                return Self.cleanupFailureOutcome(source: source, error: error)
+            }
+        }.value
+    }
+
+    /// Moves a single verified broken symbolic link inside an allowlisted user-writable
+    /// directory (`~/.local/bin` or user-owned `/opt/homebrew/bin`) to Trash without
+    /// following the symlink, re-verifying `lstat` (`S_IFLNK`), broken target (`stat`),
+    /// and `CleanupExecutionIdentity` immediately before recycling.
+    public func trashBrokenSymlink(
+        _ finding: BrokenSymlinkFinding,
+        allowedDirectories: [URL]? = nil
+    ) async -> TrashOutcome {
+        let source = URL(fileURLWithPath: finding.symlinkPath, isDirectory: false).standardizedFileURL
+        guard finding.canSafelyMoveToTrash,
+              let expectedIdentity = finding.symlinkIdentity else {
+            return Self.cleanupFailureOutcome(source: source, error: SafePathError.protectedPath)
+        }
+
+        let policy = self.policy
+        let recycler = self.cleanupRecycler
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                let validated = try policy.resolvedBrokenSymlinkTarget(
+                    source,
+                    allowedDirectories: allowedDirectories
+                )
+                let identityBefore = try CleanupExecutionIdentity.captureSymbolicLink(at: validated)
+                guard identityBefore == expectedIdentity else {
+                    throw CleanupEvidenceError.targetChanged
+                }
+
+                let resultingURL = try recycler(validated)
+                var sourceCheck = stat()
+                var destCheck = stat()
+                guard let destination = resultingURL?.standardizedFileURL,
+                      source.path.withCString({ lstat($0, &sourceCheck) }) != 0,
+                      destination.path.withCString({ lstat($0, &destCheck) }) == 0,
+                      (destCheck.st_mode & S_IFMT) == S_IFLNK,
+                      destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+                        == policy.homeDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                            .resolvingSymlinksInPath().standardizedFileURL,
+                      try CleanupExecutionIdentity.captureSymbolicLink(at: destination) == identityBefore else {
                     throw WorkspaceRecycleError.missingResult
                 }
                 return TrashOutcome(

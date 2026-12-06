@@ -401,6 +401,7 @@ public enum LocalModelSupervisorDiscovery {
                 job: job,
                 disabledLabels: disabledLabels,
                 currentUserID: uid,
+                userLaunchAgentsRoot: home.appendingPathComponent("Library/LaunchAgents", isDirectory: true),
                 activeRuntimePlatformsByPID: activeRuntimePlatformsByPID,
                 parentPIDByPID: parentPIDByPID
             ) {
@@ -453,12 +454,105 @@ public enum LocalModelSupervisorDiscovery {
         }
     }
 
+    struct FallbackServiceSourceMetadata: Equatable {
+        let kind: LocalModelSupervisorKind
+        let deviceID: UInt64?
+        let fileID: UInt64?
+        let isOwnedByCurrentUser: Bool
+    }
+
+    static func inspectFallbackServiceSource(
+        sourcePath: String?,
+        launchctlType: String,
+        userLaunchAgentsRoot: URL,
+        currentUserID: UInt32
+    ) -> FallbackServiceSourceMetadata {
+        let normalizedType = launchctlType.lowercased()
+        let normalizedUserRootPath = SafePathPolicy.normalizedRealPOSIXPath(userLaunchAgentsRoot)
+
+        if let sourcePath, !sourcePath.isEmpty {
+            let url = URL(fileURLWithPath: sourcePath).standardizedFileURL
+            let normalizedFilePath = SafePathPolicy.normalizedRealPOSIXPath(url)
+            let parent = url.deletingLastPathComponent().standardizedFileURL
+            let normalizedParentPath = SafePathPolicy.normalizedRealPOSIXPath(parent)
+            let fileName = url.lastPathComponent
+            let isDirectPlistInUserRoot = normalizedParentPath == normalizedUserRootPath
+                && url.pathExtension.lowercased() == "plist"
+                && !fileName.isEmpty
+                && fileName != ".plist"
+                && !fileName.contains("/")
+                && fileName != "."
+                && fileName != ".."
+
+            var st = stat()
+            var rootStat = stat()
+            let parentChainSafe = isDirectPlistInUserRoot
+                && SafePathPolicy.isRealDirectoryChainWithoutSymlinks(userLaunchAgentsRoot)
+                && normalizedUserRootPath.withCString({ Darwin.lstat($0, &rootStat) }) == 0
+                && (rootStat.st_mode & S_IFMT) == S_IFDIR
+            let lstatOK = normalizedFilePath.withCString { Darwin.lstat($0, &st) } == 0
+            let isRegularNonSymlink = lstatOK
+                && (st.st_mode & S_IFMT) == S_IFREG
+                && st.st_dev == rootStat.st_dev
+
+            if parentChainSafe, isRegularNonSymlink {
+                return FallbackServiceSourceMetadata(
+                    kind: .userLaunchAgent,
+                    deviceID: UInt64(st.st_dev),
+                    fileID: UInt64(st.st_ino),
+                    isOwnedByCurrentUser: st.st_uid == currentUserID
+                )
+            }
+
+            if parent == URL(fileURLWithPath: "/Library/LaunchAgents", isDirectory: true).standardizedFileURL {
+                return FallbackServiceSourceMetadata(
+                    kind: .systemLaunchAgent,
+                    deviceID: nil,
+                    fileID: nil,
+                    isOwnedByCurrentUser: false
+                )
+            }
+            if parent == URL(fileURLWithPath: "/Library/LaunchDaemons", isDirectory: true).standardizedFileURL {
+                return FallbackServiceSourceMetadata(
+                    kind: .systemLaunchDaemon,
+                    deviceID: nil,
+                    fileID: nil,
+                    isOwnedByCurrentUser: false
+                )
+            }
+            // Embedded SMAppService plists, symlinks, or files outside ~/Library/LaunchAgents
+            // are kept read-only and never promoted to controllable userLaunchAgent entries.
+            return FallbackServiceSourceMetadata(
+                kind: .launchdUnknown,
+                deviceID: nil,
+                fileID: nil,
+                isOwnedByCurrentUser: false
+            )
+        }
+
+        if normalizedType.contains("launchdaemon") {
+            return FallbackServiceSourceMetadata(
+                kind: .systemLaunchDaemon,
+                deviceID: nil,
+                fileID: nil,
+                isOwnedByCurrentUser: false
+            )
+        }
+        return FallbackServiceSourceMetadata(
+            kind: .launchdUnknown,
+            deviceID: nil,
+            fileID: nil,
+            isOwnedByCurrentUser: false
+        )
+    }
+
     private static func decodeLaunchctlService(
         label: String,
         domain: String,
         job: LocalModelLaunchdJob,
         disabledLabels: Set<String>,
         currentUserID: UInt32,
+        userLaunchAgentsRoot: URL,
         activeRuntimePlatformsByPID: [Int32: LocalModelPlatform],
         parentPIDByPID: [Int32: Int32]
     ) -> LocalModelSupervisorSnapshot? {
@@ -481,32 +575,26 @@ public enum LocalModelSupervisorDiscovery {
                 ?? matched?.platform else {
             return nil
         }
-        let kind: LocalModelSupervisorKind
-        if type.contains("launchagent") {
-            kind = .userLaunchAgent
-        } else if type.contains("launchdaemon") {
-            kind = .systemLaunchDaemon
-        } else {
-            kind = .launchdUnknown
-        }
-        let attributes = sourcePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0) }
-        let ownerID = (attributes?[.ownerAccountID] as? NSNumber)?.uint32Value
-        let deviceID = (attributes?[.systemNumber] as? NSNumber)?.uint64Value
-        let fileID = (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
+        let sourceMetadata = inspectFallbackServiceSource(
+            sourcePath: sourcePath,
+            launchctlType: type,
+            userLaunchAgentsRoot: userLaunchAgentsRoot,
+            currentUserID: currentUserID
+        )
         return LocalModelSupervisorSnapshot(
             label: label,
             domain: domain,
-            kind: kind,
+            kind: sourceMetadata.kind,
             sourcePath: sourcePath,
-            sourceDeviceID: deviceID,
-            sourceFileID: fileID,
+            sourceDeviceID: sourceMetadata.deviceID,
+            sourceFileID: sourceMetadata.fileID,
             programName: program.map { URL(fileURLWithPath: $0).lastPathComponent },
             keepAlive: properties.contains("keepalive"),
             runAtLoad: properties.contains("runatload"),
             isLoaded: true,
             isDisabled: disabledLabels.contains(label),
             processID: processID,
-            isOwnedByCurrentUser: kind == .userLaunchAgent && ownerID == currentUserID,
+            isOwnedByCurrentUser: sourceMetadata.isOwnedByCurrentUser,
             platform: platform,
             managedProcessID: matched?.runtimePID ?? processID
         )

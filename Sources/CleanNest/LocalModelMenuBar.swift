@@ -51,6 +51,22 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
             )
         }
         .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .cleanNestSystemUIReloaded)
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak store] _ in
+                guard let self, let store else { return }
+                self.popover.performClose(nil)
+                self.lastRenderSignature = nil
+                self.statusItem?.isVisible = true
+                self.update(
+                    snapshot: store.localModelRuntimeSnapshot,
+                    phase: store.localModelDiscoveryPhase,
+                    enabled: store.localModelMenuBarEnabled,
+                    autoHideIdle: store.menuBarConfiguration.autoHideIdleMetrics
+                )
+            }
+            .store(in: &cancellables)
     }
 
     private func update(

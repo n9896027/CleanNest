@@ -708,4 +708,153 @@ final class MacDevDoctorTests: XCTestCase {
             XCTAssertFalse(item.contains("`"), "Unexpected literal Markdown backtick in recommendation: \(item)")
         }
     }
+
+    func testBrokenSymlinkTrashAndLedgerRestoreFailClosedAndPreserveSymlinkWithoutFollowingTarget() async throws {
+        let sandbox = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestBrokenSymlinkTrash-\(UUID().uuidString)", isDirectory: true)
+        let localBin = sandbox.appendingPathComponent(".local/bin", isDirectory: true)
+        let disallowedDir = sandbox.appendingPathComponent("DisallowedBin", isDirectory: true)
+        let trashDir = sandbox.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: localBin, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: disallowedDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+
+        let brokenLink = localBin.appendingPathComponent("stale-cli")
+        try FileManager.default.createSymbolicLink(
+            atPath: brokenLink.path,
+            withDestinationPath: sandbox.appendingPathComponent("removed-target").path
+        )
+
+        let disallowedLink = disallowedDir.appendingPathComponent("disallowed-cli")
+        try FileManager.default.createSymbolicLink(
+            atPath: disallowedLink.path,
+            withDestinationPath: sandbox.appendingPathComponent("removed-target-2").path
+        )
+
+        let findings = MacDevDoctorScanner.findBrokenSymlinks(
+            in: [localBin, disallowedDir],
+            homeDirectory: sandbox
+        )
+        let allowedFinding = try XCTUnwrap(findings.first { $0.symlinkPath == brokenLink.path })
+        let disallowedFinding = try XCTUnwrap(findings.first { $0.symlinkPath == disallowedLink.path })
+        XCTAssertTrue(allowedFinding.canSafelyMoveToTrash)
+        XCTAssertNotNil(allowedFinding.symlinkIdentity)
+        XCTAssertFalse(disallowedFinding.canSafelyMoveToTrash)
+
+        let policy = SafePathPolicy(homeDirectory: sandbox)
+        let service = TrashService(
+            policy: policy,
+            applicationRecycler: { _ in nil },
+            dependencyRecycler: { _ in nil },
+            cleanupRecycler: { source in
+                let dest = trashDir.appendingPathComponent(source.lastPathComponent)
+                try FileManager.default.moveItem(at: source, to: dest)
+                return dest
+            }
+        )
+
+        // 1. Disallowed directory is refused fail-closed.
+        let refusedDisallowed = await service.trashBrokenSymlink(disallowedFinding)
+        XCTAssertFalse(refusedDisallowed.succeeded)
+
+        // 2. If target reappears (link is no longer broken), trash refuses fail-closed.
+        let reappearingTarget = sandbox.appendingPathComponent("reappearing-target")
+        let reappearingLink = localBin.appendingPathComponent("reappearing-cli")
+        try FileManager.default.createSymbolicLink(
+            atPath: reappearingLink.path,
+            withDestinationPath: reappearingTarget.path
+        )
+        let reappearingFinding = try XCTUnwrap(
+            MacDevDoctorScanner.findBrokenSymlinks(in: [localBin], homeDirectory: sandbox)
+                .first { $0.symlinkPath == reappearingLink.path }
+        )
+        try Data("back".utf8).write(to: reappearingTarget)
+        let refusedHealed = await service.trashBrokenSymlink(reappearingFinding)
+        XCTAssertFalse(refusedHealed.succeeded)
+
+        // 3. Valid broken symlink in ~/.local/bin moves to Trash and restores cleanly via CleanupRestoreService.
+        let candidate = CleanupCandidate(
+            id: "broken-symlink:\(brokenLink.path)",
+            name: brokenLink.lastPathComponent,
+            url: brokenLink,
+            kind: .leftover,
+            allocatedBytes: 0,
+            modifiedAt: nil,
+            isRecommended: false,
+            detail: allowedFinding.reason
+        )
+        let execution = CleanupExecutionRecord(
+            candidates: [candidate],
+            freeBytesBefore: 1_000
+        )
+        let trashOutcome = await service.trashBrokenSymlink(allowedFinding)
+        XCTAssertTrue(trashOutcome.succeeded, trashOutcome.errorDescription ?? "")
+        let trashedURL = try XCTUnwrap(trashOutcome.trashedURL)
+
+        var sourceStat = stat()
+        var trashedStat = stat()
+        XCTAssertNotEqual(brokenLink.path.withCString { lstat($0, &sourceStat) }, 0)
+        XCTAssertEqual(trashedURL.path.withCString { lstat($0, &trashedStat) }, 0)
+        XCTAssertEqual(trashedStat.st_mode & S_IFMT, S_IFLNK)
+
+        let completed = execution.applying(
+            outcomes: [trashOutcome],
+            trashDirectory: trashDir,
+            freeBytesAfter: 1_000
+        )
+        let movedItem = try XCTUnwrap(completed.items.first)
+        XCTAssertEqual(movedItem.status, .movedToTrash)
+        XCTAssertEqual(movedItem.liveTrashPresence(), .inTrash)
+
+        let restorer = CleanupRestoreService(
+            homeDirectory: sandbox,
+            trashDirectory: trashDir
+        )
+        let restored = restorer.restore(movedItem)
+        XCTAssertEqual(restored.status, .restored, restored.errorDescription ?? "")
+        var restoredStat = stat()
+        XCTAssertEqual(brokenLink.path.withCString { lstat($0, &restoredStat) }, 0)
+        XCTAssertEqual(restoredStat.st_mode & S_IFMT, S_IFLNK)
+
+        // 4. Replacing symlink with a regular file before trash must fail closed (`lstat` != S_IFLNK).
+        let replacedLink = localBin.appendingPathComponent("replaced-cli")
+        try FileManager.default.createSymbolicLink(
+            atPath: replacedLink.path,
+            withDestinationPath: sandbox.appendingPathComponent("gone-target").path
+        )
+        let replacedFinding = try XCTUnwrap(
+            MacDevDoctorScanner.findBrokenSymlinks(in: [localBin], homeDirectory: sandbox)
+                .first { $0.symlinkPath == replacedLink.path }
+        )
+        try FileManager.default.removeItem(at: replacedLink)
+        try Data("not a symlink".utf8).write(to: replacedLink)
+        let refusedRegularFile = await service.trashBrokenSymlink(replacedFinding)
+        XCTAssertFalse(refusedRegularFile.succeeded)
+
+        // 5. Symlinked parent directory (e.g. ~/.local or /opt/homebrew replaced with symlink)
+        // must be refused fail-closed via component-by-component lstat walk.
+        let realTargetBin = sandbox.appendingPathComponent("RealExternalBin", isDirectory: true)
+        try FileManager.default.createDirectory(at: realTargetBin, withIntermediateDirectories: true)
+        let fakeBrewRoot = sandbox.appendingPathComponent("fakeopt", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeBrewRoot, withIntermediateDirectories: true)
+        let symlinkedHomebrew = fakeBrewRoot.appendingPathComponent("homebrew", isDirectory: false)
+        try FileManager.default.createSymbolicLink(at: symlinkedHomebrew, withDestinationURL: realTargetBin)
+        let realNestedBin = realTargetBin.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: realNestedBin, withIntermediateDirectories: true)
+        let symlinkedParentBin = symlinkedHomebrew.appendingPathComponent("bin", isDirectory: true)
+
+        XCTAssertFalse(
+            policy.isUserWritableBrokenSymlinkDirectory(
+                symlinkedParentBin,
+                allowedDirectories: [symlinkedParentBin]
+            )
+        )
+        XCTAssertTrue(
+            policy.isUserWritableBrokenSymlinkDirectory(
+                realNestedBin,
+                allowedDirectories: [realNestedBin]
+            )
+        )
+    }
 }

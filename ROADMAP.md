@@ -26,17 +26,28 @@
   - **容器虚拟盘与构建缓存治理（Docker Desktop / OrbStack / Colima / Lima）**：离线比对 APFS 稀疏文件逻辑大小与真实物理块占用；在线解析运行容器锁、停止容器、悬空 `<none>` 镜像层、命名数据卷（只读保护）与 BuildKit 构建缓存，开放有明确预演范围且不伤数据卷/带标签镜像的分项受控回收（`docker builder prune` / 悬空 `docker image prune`）
   - **Xcode Simulator 与 CoreSimulator 深度治理**：逐设备盘点 Booted 锁定态、可用关机设备沙盒体积、旧版失效 `unavailable` 设备回收、CoreSimulator `dyld` 共享缓存审计及 `deletable` 运行时非提权安全移除指引
   - **应用内 CLI 软链与 MCP 客户端受控一键助手**：支持一键创建/解绑 `~/.local/bin/cleannest`，并对 Claude Desktop、Claude Code、Cursor、Codex 提供变更 Diff 预览、原配置时间戳备份与原子写入/移除
-  - **生态分发与 `WidgetKit` 双端签名自检**：上线官方 `n9896027/homebrew-tap`（`brew install --cask`），补齐 `WidgetKit` 双端 `Developer ID` Provisioning Profile 自动探测门禁，启动真机 48 小时常驻耐久采样
+  - **生态分发与 `WidgetKit` 双端签名自检**：上线官方 `n9896027/homebrew-tap`（`brew install --cask`），补齐 `WidgetKit` 双端 `Developer ID` Provisioning Profile 自动探测门禁
 - **0.14.2：后台零子进程超低功耗引擎、菜单栏一体式运行守卫与工具链/MCP 扩面**：
   - 本地模型发现接入 `< 1 ms` 原生 Darwin 端口/进程前置门禁，异常黑匣子接入两段式惰性边沿判定，消除 `--menubar-only` 静置期后台子进程开销
   - 菜单栏升级为一体式光学紧凑条、固定槽宽双行网速、闲置风扇/模型自动折叠、按需浮现 `GUARD` 风险角标、下拉端口/Worktree 速览、右键菜单与拖拽排序
   - 容器虚拟盘扩充 Podman Machine 与 Apple Container 对账，补齐旧模拟器预演清单与 Homebrew `brew cleanup --dry-run -s` 受控瘦身，只读 MCP 助手扩展至 Windsurf、Gemini CLI 与 Zed（共 7 款客户端）
+- **0.14.6：Obsidian Halo × Nacre Porcelain 双材质语言、7 维省空间顾问与圆角桌面 HUD**：
+  - 落地深色 Obsidian Halo / 浅色 Nacre Porcelain 陶瓷光晕双材质视觉与 `CNCeramicActionButton` 统一操作胶囊
+  - 上线 7 维省空间一键诊断顾问（系统缓存、容器虚拟盘与模拟器、AI 助手缓存、本地大模型与大软件等），配合逐项预演与可恢复废纸篓清理
+  - 桌面 HUD 升级为无直角溢出的连续圆角（Squircle）壁纸磨砂轻卡片
+- **0.14.7：47 MB 稳态内存收敛、正式签名 `CleanNestWidgets.appex` 与 System Data v2**：
+  - 正式随包嵌入双端 `Developer ID` Provisioning Profile 签名的原生 `CleanNestWidgets.appex`（App Group `group.com.zone.cleannest` 脱敏快照），打通 macOS 原生桌面/通知中心小组件
+  - 收敛常驻与页面切换内存释放周期，实机静置稳态内存降至约 47 MB，并升级 System Data v2 清单与 572+ 自动化单测覆盖
+- **0.14.8：Apple Silicon 统一内存去重与 MLX Serve 发现增强**：
+  - 修复 Apple Silicon 统一内存重复计费边界，增强 `mlx-serve` 进程与模型驻留态发现
+- **0.14.9：国内直连更新镜像、HTTP 206 断点续传与 `launchd` 守护追踪**：
+  - 上线官方国内直连更新与安装包下载镜像容灾、HTTP `206 Range` 断点续传与 `launchd` 本地模型守护进程追踪；主仓库完成 GPL-3.0 + CLA 开源协议迁移
 
 ## 近期重点
 
-- 完成双端 `Developer ID Provisioning Profile`（`com.zone.cleannest` + `com.zone.cleannest.widgets` 共享 `group.com.zone.cleannest`）开发者后台签发，激活随包嵌入原生 `CleanNestWidgets.appex`
 - 收官本机公证版 48 小时连续常驻耐久报告（覆盖休眠/唤醒、多显示器切换与菜单栏内存上限 `< 512 MB` 门禁）
 - 补齐物理 Intel Mac 真机、无电池/无风扇台式 Mac 与 `macOS 14` Sonoma 干净系统首装人工验收记录
+- 持续推进核心闭环收敛与可信加固（系统维护 ControlCenter/零子进程预检/稳定持久化键、HTTP 206 Fail-Closed 校验、体检断链废纸篓恢复闭环与 WidgetKit 后台刷新）
 - 持续扩充可验证的第三方桌面 AI 客户端签名样本库与官方只读会话索引规范
 
 ## 明确不承诺（安全红线）

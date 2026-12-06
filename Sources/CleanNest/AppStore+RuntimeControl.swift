@@ -27,6 +27,14 @@ extension AppStore {
         }
     }
 
+    func openPortRadar(searchQuery: String? = nil) {
+        if let searchQuery, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            localPortRadarFilter = .all
+            requestedPortRadarSearchQuery = searchQuery
+        }
+        showMainWindow(selection: .portRadar)
+    }
+
     func openSystemStatusTrends() {
         requestedSystemStatusSection = "趋势与告警"
         selection = .status
@@ -333,12 +341,21 @@ extension AppStore {
         let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
         let activeModelNames = activeLocalModelDisplayNames()
         let retainedListeningPortCount = effectiveListeningPortCount
+        let hasAppGroupMirror = widgetSnapshotStore.appGroupMirrorURL != nil
+        let needsAppGroupWidgetRefresh = WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+            desktopWidgetsEnabled: desktopWidgetsEnabled,
+            hasAppGroupMirror: hasAppGroupMirror,
+            lastSnapshotAt: latestWidgetSnapshot?.generatedAt,
+            now: systemSnapshot.sampledAt
+        )
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || needsAppGroupWidgetRefresh
                 || menuBarConfiguration.isEnabled
         ) && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
         let shouldProbeOrphansInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || needsAppGroupWidgetRefresh
                 || menuBarConfiguration.isEnabled
         ) && runtimeGuardSummary.isOrphanSampleStale(maxAge: 60)
         var latestTopologyNodes = agentProcessTopology.nodes
@@ -354,6 +371,7 @@ extension AppStore {
         let orphanCount = effectiveOrphanMCPCount
         let agentPIDs = Set(latestTopologyNodes.map(\.pid))
         let needsFullSandboxUpdate = desktopWidgetsEnabled
+            || needsAppGroupWidgetRefresh
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil
         let portScanner = localPortRadarScanner
@@ -461,6 +479,16 @@ extension AppStore {
             latestWidgetSnapshot = widget
             hasLoadedWidgetSnapshot = true
             if let bytes = result.widgetBytes {
+                #if canImport(WidgetKit)
+                if WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                    hasAppGroupMirror: widgetSnapshotStore.appGroupMirrorURL != nil,
+                    lastReloadAt: lastWidgetKitTimelineReloadAt,
+                    now: widget.generatedAt
+                ) {
+                    WidgetCenter.shared.reloadAllTimelines()
+                    lastWidgetKitTimelineReloadAt = widget.generatedAt
+                }
+                #endif
                 widgetSnapshotDiagnostic = CNL10n.format(
                     "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
                     widget.generatedAt.formatted(date: .omitted, time: .shortened),
@@ -527,6 +555,12 @@ extension AppStore {
 
         let validTrashableIDs = Set(report.orphanedUserLaunchAgents.map(\.id))
         selectedBrokenLaunchAgentIDs = selectedBrokenLaunchAgentIDs.intersection(validTrashableIDs)
+        let validBrokenSymlinkIDs = Set(
+            report.toolchainHealth.brokenSymlinks
+                .filter(\.canSafelyMoveToTrash)
+                .map(\.id)
+        )
+        selectedBrokenSymlinkIDs = selectedBrokenSymlinkIDs.intersection(validBrokenSymlinkIDs)
     }
 
     var selectedBrokenLaunchAgents: [LaunchAgentAuditEntry] {
@@ -659,6 +693,140 @@ extension AppStore {
         await refreshMacDevDoctor(force: true)
     }
 
+    var trashableBrokenSymlinks: [BrokenSymlinkFinding] {
+        (macDevDoctorReport?.toolchainHealth.brokenSymlinks ?? []).filter(\.canSafelyMoveToTrash)
+    }
+
+    var selectedBrokenSymlinks: [BrokenSymlinkFinding] {
+        trashableBrokenSymlinks.filter { selectedBrokenSymlinkIDs.contains($0.id) }
+    }
+
+    func toggleBrokenSymlinkSelection(_ finding: BrokenSymlinkFinding) {
+        guard finding.canSafelyMoveToTrash else { return }
+        if selectedBrokenSymlinkIDs.contains(finding.id) {
+            selectedBrokenSymlinkIDs.remove(finding.id)
+        } else {
+            selectedBrokenSymlinkIDs.insert(finding.id)
+        }
+    }
+
+    func selectBrokenSymlinks(_ findings: [BrokenSymlinkFinding]) {
+        let validIDs = Set(findings.filter(\.canSafelyMoveToTrash).map(\.id))
+        selectedBrokenSymlinkIDs = validIDs
+    }
+
+    func retainBrokenSymlinkSelections(in visibleFindings: [BrokenSymlinkFinding]) {
+        let visibleIDs = Set(visibleFindings.filter(\.canSafelyMoveToTrash).map(\.id))
+        selectedBrokenSymlinkIDs = selectedBrokenSymlinkIDs.intersection(visibleIDs)
+    }
+
+    func clearBrokenSymlinkSelection() {
+        selectedBrokenSymlinkIDs.removeAll()
+    }
+
+    func trashSelectedBrokenSymlinks() async {
+        let targets = selectedBrokenSymlinks
+        guard !targets.isEmpty else { return }
+        guard !demoMode else {
+            brokenSymlinkCleanupMessage = CNL10n.string("演示模式不会移动任何残留快捷方式。")
+            brokenSymlinkCleanupMessageIsWarning = false
+            return
+        }
+        guard !trashingBrokenSymlinks, !isWorking else { return }
+
+        trashingBrokenSymlinks = true
+        brokenSymlinkCleanupMessage = nil
+        brokenSymlinkCleanupMessageIsWarning = false
+        phase = .executing(CNL10n.format("正在复核并移入废纸篓（%d 个失效快捷方式）…", targets.count))
+
+        let candidates: [CleanupCandidate] = targets.map { finding in
+            let url = URL(fileURLWithPath: finding.symlinkPath, isDirectory: false).standardizedFileURL
+            return CleanupCandidate(
+                id: "broken-symlink:\(url.path)",
+                name: url.lastPathComponent,
+                url: url,
+                kind: .leftover,
+                allocatedBytes: 0,
+                modifiedAt: nil,
+                isRecommended: false,
+                detail: finding.reason
+            )
+        }
+
+        let freeBefore = diskFreeSpaceBytes()
+        let executionRecord = beginCleanupExecution(
+            candidates: candidates,
+            freeBytesBefore: freeBefore
+        )
+
+        let service = makeCleanupTrashService()
+        var outcomes: [TrashOutcome] = []
+        outcomes.reserveCapacity(targets.count)
+        for finding in targets {
+            let outcome = await service.trashBrokenSymlink(finding)
+            outcomes.append(outcome)
+        }
+
+        let freeAfter = diskFreeSpaceBytes()
+        let completedRecord = completeCleanupExecution(
+            executionRecord,
+            outcomes: outcomes,
+            freeBytesAfter: freeAfter
+        )
+
+        let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
+        let failedCount = completedRecord.items.count - movedCount
+
+        trashingBrokenSymlinks = false
+        selectedBrokenSymlinkIDs.removeAll()
+        lastBrokenSymlinkCleanupExecutionID = completedRecord.id
+
+        if movedCount > 0 && failedCount == 0 {
+            let message = CNL10n.format("已将 %d 个失效快捷方式移入废纸篓，可在执行账本中恢复。", movedCount)
+            brokenSymlinkCleanupMessage = message
+            brokenSymlinkCleanupMessageIsWarning = false
+            phase = .success(message)
+            addActivity(
+                title: "清理失效快捷方式",
+                detail: message,
+                outcome: .success,
+                affectedItems: movedCount,
+                bytes: 0,
+                category: .cleanup,
+                executionID: completedRecord.id
+            )
+        } else if movedCount > 0 {
+            let message = CNL10n.format("已移入废纸篓 %d 项，另有 %d 项因身份或目录权限变化未移动。", movedCount, failedCount)
+            brokenSymlinkCleanupMessage = message
+            brokenSymlinkCleanupMessageIsWarning = true
+            phase = .success(message)
+            addActivity(
+                title: "清理失效快捷方式",
+                detail: message,
+                outcome: .partial,
+                affectedItems: movedCount,
+                bytes: 0,
+                category: .cleanup,
+                executionID: completedRecord.id
+            )
+        } else {
+            let firstError = outcomes.compactMap(\.errorDescription).first
+                ?? CNL10n.string("目标快捷方式已恢复有效、身份已变更或不在用户可写目录中。")
+            brokenSymlinkCleanupMessage = firstError
+            brokenSymlinkCleanupMessageIsWarning = true
+            phase = .failed(firstError)
+        }
+
+        lastTechnicalDetail = outcomes.map { outcome in
+            if outcome.succeeded {
+                return "\(outcome.source.lastPathComponent) -> \(outcome.trashedURL?.lastPathComponent ?? ".Trash")"
+            }
+            return "\(outcome.source.lastPathComponent): \(outcome.errorDescription ?? "failed")"
+        }.joined(separator: "\n")
+
+        await refreshMacDevDoctor(force: true)
+    }
+
     // MARK: - Module 5: Desktop Widget Preferences & Snapshot Store
 
     func setDesktopWidgetsEnabled(_ enabled: Bool) {
@@ -776,6 +944,7 @@ extension AppStore {
                 #if canImport(WidgetKit)
                 if store.appGroupMirrorURL != nil {
                     WidgetCenter.shared.reloadAllTimelines()
+                    self.lastWidgetKitTimelineReloadAt = snapshot.generatedAt
                 }
                 #endif
                 self.widgetSnapshotDiagnostic = CNL10n.format(
@@ -946,6 +1115,7 @@ extension AppStore {
             #if canImport(WidgetKit)
             if store.appGroupMirrorURL != nil {
                 WidgetCenter.shared.reloadAllTimelines()
+                lastWidgetKitTimelineReloadAt = snapshot.generatedAt
             }
             #endif
             widgetSnapshotDiagnostic = CNL10n.format(

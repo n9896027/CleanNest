@@ -4,6 +4,33 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-07
+
+> 「收敛与可信」工程加固与交互闭环版本（Draft PR 预备态）：不新增任何维护项或高危动作，聚焦收敛并发状态锁、HTTP `206` Range Fail-Closed 校验、WidgetKit 后台节流同步、`launchd` 兜底安全边界与含空格模型路径复核；将「系统维护」现有 4 项与 `ControlCenter` 补齐为零子进程 Darwin 真信号预检、缺失进程安全拉起、逐目标前后 PID 复核账本与稳定英文持久化键无损迁移；完成「省空间推荐」提级归位、体检断链废纸篓恢复闭环与菜单栏端口直达筛选；全套组件统一为 0.15.0（Build 75）。
+
+### Fixed
+
+- **60 秒静默采样并发锁与清理互斥守卫（`SystemStatusPolicy`、`AppStore+Monitoring` & `AppStore+Cleanup`）**：新增 `SystemStatusRefreshPhaseLock`，确保静默采样与取消路径仅在 `!silent` 且匹配 `requestID` 且未被其他任务接管时才复原 `phase = .idle`，绝不覆写在途清理/维护的 busy 状态；为 `trashSelectedCleanup` 补齐 `!isWorking` 互斥守卫。
+- **HTTP `206` Range 断点续传 Fail-Closed 校验（`AppUpdate` & `AppUpdateClient`）**：`AppUpdateDownloadRangePlanner` 对 206 响应强制解析并核验 `Content-Range`、`totalLength == expectedTotalBytes`、`range.start == requestedOffset` 及落盘前 `actualOffset == offset`；缺头、畸形、总长或偏移失配时一律 `cancel`、清理 `.part` 并重试或切源，杜绝非 0 偏移正文写入偏移 0；修正并补全负向单测。
+- **WidgetKit 默认关闭桌面 HUD 时的后台节流同步（`WidgetSnapshotStore` & `AppStore+RuntimeControl`）**：新增 `WidgetBackgroundRefreshPolicy`（5 分钟节流），在 `desktopWidgetsEnabled == false` 且存在 `appGroupMirrorURL` 时继续按节流写入脱敏快照并在写盘后触发 `#if canImport(WidgetKit)` 保护下的 `WidgetCenter.shared.reloadAllTimelines()`。
+- **`launchd` 兜底父目录逐级 `lstat` 边界与含空格模型路径（`LocalModelSupervisor`、`LocalModelRuntimeDiscovery` & `SafeFileOperations`）**：限制 `decodeLaunchctlService` 仅对 `~/Library/LaunchAgents` 完整真实父目录链（逐级 `lstat` 无软链、同卷）下当前用户普通 `.plist` 赋权，内嵌 `SMAppService` 与软链保持只读；多实例停用时保留已停用守护项以维持重启入口；实时发现改用 `proc_pidpath` 避免含空格可执行路径（如 LM Studio）被 `args=` 截断导致停服复核失败。
+- **系统维护取消重入竞态、部分重启判定与 QuickLook 0-helper 诚实降级（`MaintenanceDiagnostic` & `AppStore+Maintenance`）**：引入 `MaintenanceOperationTokenLock` 防止取消后旧任务覆写新任务状态与句柄；`menuBar` 按 `processName` 逐目标核实旧 PID 退出与新 PID 返回，部分换新诚实降级为 `.inconclusive`（`.processPartiallyRecovered`）并点名具体进程；0 个活跃 QuickLook helper 时诚实标注仅完成进程快照采样、未直接测试预览接口响应。
+
+### Changed & Polished
+
+- **「系统维护」现有 4 项 + `ControlCenter` 完整闭环（`Models`、`MaintenanceDiagnostic`、`AppStore+Maintenance`、`AppStore+Lifecycle`、`SystemViews`、`MenuBarMonitor`、`LocalModelMenuBar` & `DesktopWidgetHUD`）**：
+  - 缺失目标进程时禁止 `killall`（`Finder` 改 `open -a Finder`，`Dock`/`SystemUIServer`/`ControlCenter` 改用户域 `launchctl kickstart gui/<uid>/...`）；`menuBar` 在 macOS 11+ 纳入 `ControlCenter` 诊断、执行与前后复核，重载后同步协调自身 `NSStatusItem` 与桌面 HUD 可见性。
+  - 进页执行零子进程 Darwin `proc_pid_rusage` 预检，采样 Finder / Dock / `SystemUIServer` / `ControlCenter` / QuickLook helpers 与 `mds_stores` 真实 CPU/内存信号；界面接入 `maintenanceStage` 行内进度与取消、结果卡 `recovery` 与 `TechnicalDetailSheet`、40 条前后 PID 复核账本与 `CNCeramicActionButton`，并修正 `⌘K` 中违背先诊断原则的“一键修复”文案。
+  - `MaintenanceAction` 与历史记录持久化改为稳定英文 ID 与结构化原因码，支持向后兼容解码迁移旧版中文历史；修复多处确认框、`phase` 与无障碍标签直传中文。
+- **信息架构精修、体检断链废纸篓闭环与文档对账（`AppStoreModels`、`WorkspaceContainerViews`、`SpaceSavingAdvisorCard`、`SystemViews`、`MacDevDoctor`、`MacDevDoctorView`、`CleanupExecutionLedger`、`MenuBarMonitor`、`LocalPortRadarView` & `ROADMAP.md`）**：
+  - 将「省空间推荐」提级为「空间治理」一级子栏，同步 `⌘K` 与全应用入口，并将「系统状态 → 设备信息」中重复的 `HardwareLongevityCard` 收敛为跳转「电脑与环境体检」的精简入口卡。
+  - 为开发体检 `brokenSymlinks` 补齐用户可写目录（`~/.local/bin`、当前用户可写 `/opt/homebrew/bin`，逐级 `lstat` 校验父链无软链）可见项勾选移入废纸篓与 `CleanupExecutionLedger` 恢复闭环（执行前 `lstat` 不跟随软链复核，Fail-Closed；超 20 项支持展开/收起并自动修剪隐藏勾选）。
+  - 菜单栏点击端口行直达「端口与 Worktree」并自动带入端口筛选，统一弹窗底部按钮样式；同步 `ROADMAP.md` 对齐 `0.14.6–0.14.9` 实况（含 `CleanNestWidgets.appex`）。
+
+### Verification
+
+- 本机静态与单元测试通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充公证真机验收）：全量 XCTest **594 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部通过；三语言严格源码审计通过（简/英/繁各 **4,439** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）。待正式发布前补齐真机 `ControlCenter` 重载恢复、签名版 `WidgetKit` 后台刷新与 48 小时公证常驻浸泡验收。
+
 ## [0.14.9] - 2026-12-05
 
 > 国内免翻墙双通道更新下载（参考星尘架构并补齐端到端 CDN/R2 分发）+ 本地模型守护进程 / 父进程追踪修复正式版：彻底修复外部 `LaunchAgent` 在 `classifyPlatform` 时因拼接 `label` 前缀导致的 `nil` 漏判及关闭后秒重启问题；上线 `dl.cleannest.si` / `cleannest.si` 静态更新清单与安装包优先直连、自动多源回退及 HTTP `206` Range 流式断点续传（零 GitHub API 60 次/小时限流），同步在官网与 `homebrew-tap` 脚本支持高速镜像源与原子发布编排；全套组件统一为 0.14.9（Build 74）。

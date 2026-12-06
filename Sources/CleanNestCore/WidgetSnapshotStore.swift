@@ -569,3 +569,33 @@ public struct WidgetSnapshotStore: Sendable {
         try data.write(to: url, options: .atomic)
     }
 }
+
+/// Throttling policy for background App Group snapshot mirroring and WidgetKit
+/// timeline reloads when the floating Desktop HUD is disabled.
+public enum WidgetBackgroundRefreshPolicy {
+    public static let defaultAppGroupRefreshInterval: TimeInterval = 5 * 60
+    public static let defaultTimelineReloadInterval: TimeInterval = 5 * 60
+
+    public static func shouldRefreshAppGroupSnapshot(
+        desktopWidgetsEnabled: Bool,
+        hasAppGroupMirror: Bool,
+        lastSnapshotAt: Date?,
+        now: Date = Date(),
+        minimumInterval: TimeInterval = defaultAppGroupRefreshInterval
+    ) -> Bool {
+        guard !desktopWidgetsEnabled, hasAppGroupMirror else { return false }
+        guard let lastSnapshotAt else { return true }
+        return now.timeIntervalSince(lastSnapshotAt) >= minimumInterval
+    }
+
+    public static func shouldReloadWidgetKitTimelines(
+        hasAppGroupMirror: Bool,
+        lastReloadAt: Date?,
+        now: Date = Date(),
+        minimumInterval: TimeInterval = defaultTimelineReloadInterval
+    ) -> Bool {
+        guard hasAppGroupMirror else { return false }
+        guard let lastReloadAt else { return true }
+        return now.timeIntervalSince(lastReloadAt) >= minimumInterval
+    }
+}

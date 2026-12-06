@@ -7,6 +7,10 @@ import CleanNestCore
 import CleanNestMutation
 
 
+extension Notification.Name {
+    static let cleanNestSystemUIReloaded = Notification.Name("CleanNestSystemUIReloaded")
+}
+
 @MainActor
 final class AppStore: ObservableObject {
     static let startupDiskRoot = URL(fileURLWithPath: "/", isDirectory: true).standardizedFileURL
@@ -384,6 +388,7 @@ final class AppStore: ObservableObject {
     @Published var localPortRadar: LocalPortRadarSnapshot = .empty
     @Published var localPortRadarIsScanning = false
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
+    @Published var requestedPortRadarSearchQuery: String?
 
     @Published var unifiedMemorySandbox: UnifiedMemorySandboxSnapshot?
     @Published var unifiedMemorySandboxIsRefreshing = false
@@ -399,6 +404,11 @@ final class AppStore: ObservableObject {
     @Published var launchAgentCleanupMessage: String?
     @Published var launchAgentCleanupMessageIsWarning = false
     @Published var lastLaunchAgentCleanupExecutionID: String?
+    @Published var selectedBrokenSymlinkIDs = Set<String>()
+    @Published var trashingBrokenSymlinks = false
+    @Published var brokenSymlinkCleanupMessage: String?
+    @Published var brokenSymlinkCleanupMessageIsWarning = false
+    @Published var lastBrokenSymlinkCleanupExecutionID: String?
 
     @Published var desktopWidgetsEnabled = false
     @Published var desktopWidgetShowMemoryCard = true
@@ -494,6 +504,9 @@ final class AppStore: ObservableObject {
     var liveProcessSamplingID = UUID()
     var activeCleanupScanTask: Task<Void, Never>?
     var activeDiskScanTask: Task<Void, Never>?
+    var activeMaintenanceTask: Task<Void, Never>?
+    var maintenanceTokenLock = MaintenanceOperationTokenLock()
+    var hasLoadedMaintenanceHistory = false
     var appUpdateCheckID = UUID()
     var appUpdateCheckIsAutomatic = false
     var appUpdateDownloadID = UUID()
@@ -519,6 +532,8 @@ final class AppStore: ObservableObject {
     var devDoctorRefreshID = UUID()
     var hardwareLongevityRefreshID = UUID()
     var widgetSnapshotRefreshID = UUID()
+    var lastWidgetKitTimelineReloadAt: Date?
+    var systemStatusPhaseLock = SystemStatusRefreshPhaseLock()
     var hasLoadedIncidentSnapshots = false
     var hasLoadedWidgetSnapshot = false
     var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]
