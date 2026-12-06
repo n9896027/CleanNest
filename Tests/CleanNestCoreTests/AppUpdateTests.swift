@@ -675,6 +675,97 @@ final class AppUpdateTests: XCTestCase {
         )
     }
 
+    func testDownloadRangePlannerClearsPartialAcrossOriginsAndValidatesStrongETag() throws {
+        let mirrorURL = URL(string: "https://dl.cleannest.si/releases/download/v0.15.0/CleanNest-0.15.0-75.pkg")!
+        let githubURL = URL(string: "https://github.com/n9896027/CleanNest/releases/download/v0.15.0/CleanNest-0.15.0-75.pkg")!
+        let mirrorOrigin = AppUpdateDownloadRangePlanner.canonicalOrigin(for: mirrorURL)
+        let githubOrigin = AppUpdateDownloadRangePlanner.canonicalOrigin(for: githubURL)
+
+        XCTAssertEqual(mirrorOrigin, "https://dl.cleannest.si")
+        XCTAssertEqual(githubOrigin, "https://github.com")
+
+        // Cross-origin switch must discard existing partial rather than splicing prefixes.
+        let mirrorMeta = AppUpdatePartialMetadata(origin: "https://dl.cleannest.si", strongETag: "\"etag-v1\"")
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialReuse(
+                existingPartialBytes: 1_024,
+                recordedMetadata: mirrorMeta,
+                currentOrigin: githubOrigin
+            ),
+            .discardPartialAndStartFresh
+        )
+        // Legacy partial without origin metadata must also fail closed and start fresh.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialReuse(
+                existingPartialBytes: 1_024,
+                recordedMetadata: nil,
+                currentOrigin: mirrorOrigin
+            ),
+            .discardPartialAndStartFresh
+        )
+        // Same-origin partial with strong ETag is eligible for Range resume.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialReuse(
+                existingPartialBytes: 1_024,
+                recordedMetadata: mirrorMeta,
+                currentOrigin: mirrorOrigin
+            ),
+            .reusePartial(offset: 1_024, strongETag: "\"etag-v1\"")
+        )
+
+        // Same-origin 206 with matching strong ETag allows resume.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 1024-4095/4096",
+                expectedTotalBytes: 4_096,
+                cachedETag: "\"etag-v1\"",
+                responseETag: "\"etag-v1\""
+            ),
+            .appendFromOffset(1_024)
+        )
+        // Same-origin 206 with conflicting strong ETag must fail closed and reset to offset 0.
+        let conflictDecision = AppUpdateDownloadRangePlanner.planResponse(
+            statusCode: 206,
+            requestedOffset: 1_024,
+            contentRangeHeader: "bytes 1024-4095/4096",
+            expectedTotalBytes: 4_096,
+            cachedETag: "\"etag-v1\"",
+            responseETag: "\"etag-v2\""
+        )
+        XCTAssertEqual(conflictDecision, .resetPartialAndRetrySameOrigin)
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                decision: conflictDecision,
+                actualPartialBytes: 1_024
+            ),
+            .cancelAndDiscardPartial
+        )
+        // Weak ETags (W/) are ignored by strong-ETag normalization.
+        XCTAssertNil(AppUpdateDownloadRangePlanner.normalizedStrongETag("W/\"etag-v1\""))
+        XCTAssertNil(AppUpdateDownloadRangePlanner.normalizedStrongETag("w/\"etag-v1\""))
+        XCTAssertEqual(AppUpdateDownloadRangePlanner.normalizedStrongETag(" \"etag-v1\" "), "\"etag-v1\"")
+
+        // Metadata sidecar persistence and clean removal of both .part and .part.meta.json.
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestRangeMetaTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let partURL = tempDir.appendingPathComponent("pkg.part")
+        try Data("partial".utf8).write(to: partURL)
+        AppUpdateDownloadRangePlanner.savePartialMetadata(mirrorMeta, for: partURL)
+        XCTAssertEqual(AppUpdateDownloadRangePlanner.loadPartialMetadata(for: partURL), mirrorMeta)
+
+        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partURL.path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: AppUpdateDownloadRangePlanner.metadataURL(for: partURL).path
+            )
+        )
+    }
+
     private func assertInvalidPackage(
         assets: [[String: Any]],
         file: StaticString = #filePath,

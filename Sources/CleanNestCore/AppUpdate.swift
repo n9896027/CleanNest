@@ -798,6 +798,7 @@ public enum AppUpdatePartialDownloadDecision: Equatable, Sendable {
     case appendFromOffset(Int64)
     case restartFromZero
     case verifyCompletedFile
+    case resetPartialAndRetrySameOrigin
     case tryNextOrigin
 }
 
@@ -807,11 +808,89 @@ public enum AppUpdatePartialWriteAction: Equatable, Sendable {
     case cancelAndDiscardPartial
 }
 
+public struct AppUpdatePartialMetadata: Codable, Equatable, Sendable {
+    public let origin: String
+    public let strongETag: String?
+
+    public init(origin: String, strongETag: String? = nil) {
+        self.origin = origin
+        self.strongETag = strongETag
+    }
+}
+
+public enum AppUpdatePartialOriginDecision: Equatable, Sendable {
+    case reusePartial(offset: Int64, strongETag: String?)
+    case discardPartialAndStartFresh
+}
+
 public enum AppUpdateDownloadRangePlanner {
     public static let retryBackoffNanoseconds: [UInt64] = [
         1_000_000_000,
         2_000_000_000
     ]
+
+    public static func canonicalOrigin(for url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), !scheme.isEmpty,
+              let host = url.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
+        if let port = url.port {
+            return "\(scheme)://\(host):\(port)"
+        }
+        return "\(scheme)://\(host)"
+    }
+
+    /// Returns a trimmed strong ETag per RFC 9110 §8.8.3, rejecting weak tags (`W/`).
+    public static func normalizedStrongETag(_ rawHeader: String?) -> String? {
+        guard let rawHeader else { return nil }
+        let trimmed = rawHeader.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("W/") || trimmed.hasPrefix("w/") {
+            return nil
+        }
+        return trimmed
+    }
+
+    public static func planPartialReuse(
+        existingPartialBytes: Int64,
+        recordedMetadata: AppUpdatePartialMetadata?,
+        currentOrigin: String?
+    ) -> AppUpdatePartialOriginDecision {
+        guard existingPartialBytes > 0,
+              let currentOrigin, !currentOrigin.isEmpty,
+              let recordedMetadata,
+              recordedMetadata.origin.lowercased() == currentOrigin.lowercased() else {
+            return .discardPartialAndStartFresh
+        }
+        return .reusePartial(
+            offset: existingPartialBytes,
+            strongETag: normalizedStrongETag(recordedMetadata.strongETag)
+        )
+    }
+
+    public static func metadataURL(for partURL: URL) -> URL {
+        partURL.appendingPathExtension("meta.json")
+    }
+
+    public static func loadPartialMetadata(for partURL: URL) -> AppUpdatePartialMetadata? {
+        let metaURL = metadataURL(for: partURL)
+        guard let data = try? Data(contentsOf: metaURL) else { return nil }
+        return try? JSONDecoder().decode(AppUpdatePartialMetadata.self, from: data)
+    }
+
+    public static func savePartialMetadata(
+        _ metadata: AppUpdatePartialMetadata,
+        for partURL: URL
+    ) {
+        let metaURL = metadataURL(for: partURL)
+        guard let data = try? JSONEncoder().encode(metadata) else { return }
+        try? data.write(to: metaURL, options: .atomic)
+    }
+
+    public static func removePartialFiles(at partURL: URL) {
+        try? FileManager.default.removeItem(at: partURL)
+        try? FileManager.default.removeItem(at: metadataURL(for: partURL))
+    }
 
     public static func existingPartialByteCount(at url: URL) -> Int64 {
         var info = stat()
@@ -827,7 +906,9 @@ public enum AppUpdateDownloadRangePlanner {
         statusCode: Int,
         requestedOffset: Int64,
         contentRangeHeader: String?,
-        expectedTotalBytes: Int64
+        expectedTotalBytes: Int64,
+        cachedETag: String? = nil,
+        responseETag: String? = nil
     ) -> AppUpdatePartialDownloadDecision {
         switch statusCode {
         case 200:
@@ -840,6 +921,11 @@ public enum AppUpdateDownloadRangePlanner {
                   totalLength == expectedTotalBytes,
                   range.start == requestedOffset else {
                 return .tryNextOrigin
+            }
+            if let responseStrong = normalizedStrongETag(responseETag),
+               let cachedStrong = normalizedStrongETag(cachedETag),
+               responseStrong != cachedStrong {
+                return .resetPartialAndRetrySameOrigin
             }
             return .appendFromOffset(requestedOffset)
         case 416:
@@ -861,7 +947,7 @@ public enum AppUpdateDownloadRangePlanner {
             return .appendAtOffset(expectedOffset)
         case .restartFromZero:
             return .writeFromZero
-        case .verifyCompletedFile, .tryNextOrigin:
+        case .verifyCompletedFile, .resetPartialAndRetrySameOrigin, .tryNextOrigin:
             return .cancelAndDiscardPartial
         }
     }

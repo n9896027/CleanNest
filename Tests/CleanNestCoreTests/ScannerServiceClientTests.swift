@@ -147,6 +147,63 @@ final class ScannerServiceClientTests: XCTestCase {
         XCTAssertTrue(connection.didInvalidate)
     }
 
+    func testIdleExitCoordinatorIgnoresStaleTimerAfterNewConnectionAccepted() {
+        let box = IdleExitTestRecorder()
+
+        let coordinator = XPCIdleExitCoordinator(
+            idleGraceInterval: 0.05,
+            scheduleWorkItem: { _, item in box.recordScheduled(item) },
+            onExit: { box.recordExit() }
+        )
+
+        // Connection 1 connects and invalidates, scheduling exit timer for generation 1.
+        coordinator.connectionAccepted()
+        coordinator.connectionDidInvalidate()
+        let firstItem = box.scheduledItems().first
+        XCTAssertNotNil(firstItem)
+        XCTAssertEqual(firstItem?.isCancelled, false)
+
+        // Connection 2 arrives before timer 1 fires: timer 1 must be cancelled immediately.
+        coordinator.connectionAccepted()
+        XCTAssertEqual(firstItem?.isCancelled, true)
+
+        // Even if connection 2 also invalidates and stale timer 1's closure runs
+        // (simulating an in-flight GCD callback racing with cancel), generation guard blocks exit.
+        coordinator.connectionDidInvalidate()
+        let items = box.scheduledItems()
+        XCTAssertEqual(items.count, 2)
+
+        items[0].perform()
+        coordinator.fireScheduledExitIfStillIdle(expectedGeneration: 1)
+        XCTAssertEqual(box.exitCount(), 0)
+
+        // Only the latest generation timer triggers exit once idle.
+        items[1].perform()
+        XCTAssertEqual(box.exitCount(), 1)
+    }
+
+    func testIdleExitCoordinatorWaitsForAllConcurrentConnectionsToInvalidate() {
+        let box = IdleExitTestRecorder()
+
+        let coordinator = XPCIdleExitCoordinator(
+            idleGraceInterval: 0.05,
+            scheduleWorkItem: { _, item in box.recordScheduled(item) },
+            onExit: { box.recordExit() }
+        )
+
+        coordinator.connectionAccepted()
+        coordinator.connectionAccepted()
+        coordinator.connectionDidInvalidate()
+        XCTAssertEqual(box.scheduledItems().count, 0)
+        XCTAssertEqual(box.exitCount(), 0)
+
+        coordinator.connectionDidInvalidate()
+        let items = box.scheduledItems()
+        XCTAssertEqual(items.count, 1)
+        items.last?.perform()
+        XCTAssertEqual(box.exitCount(), 1)
+    }
+
     private func makeRequest() -> CleanupScannerRequest {
         CleanupScannerRequest(
             requestID: "client-test",
@@ -231,5 +288,27 @@ private final class FakeScannerProxy: NSObject, CleanNestScannerXPCProtocol {
         )
         pendingCleanupReply = nil
         reply()
+    }
+}
+
+private final class IdleExitTestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [DispatchWorkItem] = []
+    private var exits = 0
+
+    func recordScheduled(_ item: DispatchWorkItem) {
+        lock.withLock { items.append(item) }
+    }
+
+    func recordExit() {
+        lock.withLock { exits += 1 }
+    }
+
+    func scheduledItems() -> [DispatchWorkItem] {
+        lock.withLock { items }
+    }
+
+    func exitCount() -> Int {
+        lock.withLock { exits }
     }
 }

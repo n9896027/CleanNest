@@ -183,6 +183,7 @@ enum OperationPhase: Equatable {
     case scanning(String)
     case executing(String)
     case success(String)
+    case warning(String)
     case failed(String)
 
     var isBusy: Bool {
@@ -196,7 +197,7 @@ enum OperationPhase: Equatable {
         switch self {
         case .idle: return nil
         case .checking: return "正在检查本地引擎…"
-        case .scanning(let value), .executing(let value), .success(let value), .failed(let value): return value
+        case .scanning(let value), .executing(let value), .success(let value), .warning(let value), .failed(let value): return value
         }
     }
 }

@@ -1025,6 +1025,60 @@ public enum MaintenanceDiagnosticPolicy {
     }
 }
 
+public enum MaintenanceBatchDiagnosticOutcome: Equatable, Sendable {
+    case noAnomalyDetected
+    case uncertainOnly(uncertainCount: Int)
+    case anomalyDetected(anomalyCount: Int, uncertainCount: Int)
+}
+
+public struct MaintenanceBatchDiagnosticSummary: Equatable, Sendable {
+    public let totalCount: Int
+    public let anomalyCount: Int
+    public let uncertainCount: Int
+    public let outcome: MaintenanceBatchDiagnosticOutcome
+
+    public init(
+        totalCount: Int,
+        anomalyCount: Int,
+        uncertainCount: Int,
+        outcome: MaintenanceBatchDiagnosticOutcome
+    ) {
+        self.totalCount = totalCount
+        self.anomalyCount = anomalyCount
+        self.uncertainCount = uncertainCount
+        self.outcome = outcome
+    }
+
+    public static func summarize(_ evidences: [MaintenanceEvidence]) -> MaintenanceBatchDiagnosticSummary {
+        var anomalyCount = 0
+        var uncertainCount = 0
+        for evidence in evidences {
+            switch evidence.state {
+            case .anomalyDetected:
+                anomalyCount += 1
+            case .uncertain:
+                uncertainCount += 1
+            case .noAnomalyDetected:
+                break
+            }
+        }
+        let outcome: MaintenanceBatchDiagnosticOutcome
+        if anomalyCount > 0 {
+            outcome = .anomalyDetected(anomalyCount: anomalyCount, uncertainCount: uncertainCount)
+        } else if uncertainCount > 0 {
+            outcome = .uncertainOnly(uncertainCount: uncertainCount)
+        } else {
+            outcome = .noAnomalyDetected
+        }
+        return MaintenanceBatchDiagnosticSummary(
+            totalCount: evidences.count,
+            anomalyCount: anomalyCount,
+            uncertainCount: uncertainCount,
+            outcome: outcome
+        )
+    }
+}
+
 public enum MaintenanceHistoryPersistence {
     public static let maximumRecords = 40
 
