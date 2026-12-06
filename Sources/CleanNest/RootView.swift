@@ -440,7 +440,7 @@ private struct SidebarView: View {
     }
 }
 
-private struct TechnicalDetailSheet: View {
+struct TechnicalDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let detail: String
 

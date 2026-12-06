@@ -69,7 +69,9 @@ extension AppStore {
             if unifiedMemorySandbox == nil || runtimeGuardSummary.portSampledAt == nil {
                 await refreshWidgetSnapshotNow()
             }
-        case .maintenance, .activity:
+        case .maintenance:
+            await preflightAllMaintenanceIfNeeded()
+        case .activity:
             break
         case .cleanup:
             ensureEvolutionMemoryLoaded()

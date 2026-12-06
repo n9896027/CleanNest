@@ -1688,6 +1688,7 @@ struct MaintenanceView: View {
     @EnvironmentObject private var store: AppStore
     @State private var pendingAction: MaintenanceAction?
     @State private var selectedAction: MaintenanceAction = .quickLook
+    @State private var technicalDetailContent: String?
 
     private var latestMaintenanceRecord: MaintenanceRunRecord? {
         store.maintenanceHistory.first
@@ -1701,19 +1702,23 @@ struct MaintenanceView: View {
                     subtitle: "选择遇到的问题，先诊断，再决定是否修复。"
                 ) {
                     HStack(spacing: 8) {
-                        Button {
-                            Task { await store.diagnoseAllMaintenance() }
-                        } label: {
-                            Label("全部只读诊断", systemImage: "stethoscope")
+                        CNCeramicActionButton(
+                            title: "全部只读诊断",
+                            symbol: "stethoscope",
+                            disabled: store.isWorking || store.maintenanceIsBusy
+                        ) {
+                            store.startDiagnoseAllMaintenance()
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking)
                         StatusPill(
                             text: CNL10n.format("%d 项本机任务", MaintenanceAction.allCases.count),
                             symbol: "checkmark.shield",
                             style: .success
                         )
                     }
+                }
+
+                if let activeStageText = activeMaintenanceStageText {
+                    maintenanceStageBanner(activeStageText)
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
@@ -1726,7 +1731,7 @@ struct MaintenanceView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(CNL10n.string(action.symptom)).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                                         HStack(spacing: 6) {
-                                            Text(CNL10n.string(action.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                            Text(CNL10n.string(action.displayName)).font(.caption).foregroundStyle(.secondary)
                                             if let evidence {
                                                 Text("·")
                                                     .font(.caption2)
@@ -1757,6 +1762,17 @@ struct MaintenanceView: View {
                 if let latestMaintenanceRecord {
                     latestResult(latestMaintenanceRecord)
                 }
+
+                if !store.maintenanceHistory.isEmpty {
+                    CNDetailSection(
+                        title: "前后 PID 复核账本",
+                        summary: CNL10n.format("最近 %d 条维护记录（上限 40 条）", store.maintenanceHistory.count),
+                        symbol: "list.bullet.rectangle"
+                    ) {
+                        maintenanceLedgerList
+                    }
+                }
+
                 CNDetailSection(title: "维护会做什么？", summary: "不删除个人文件；每次只运行一项", symbol: "info.circle") {
                     scopePanel
                 }
@@ -1766,13 +1782,56 @@ struct MaintenanceView: View {
         }
         .alert(item: $pendingAction) { action in
             Alert(
-                title: Text(CNL10n.format("执行“%@”？", CNL10n.string(action.rawValue))),
+                title: Text(CNL10n.format("执行“%@”？", CNL10n.string(action.displayName))),
                 message: Text(confirmationMessage(action)),
                 primaryButton: .default(Text("确认运行")) {
-                    Task { await store.runMaintenance(action) }
+                    store.startRunMaintenance(action)
                 },
                 secondaryButton: .cancel(Text("取消"))
             )
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { technicalDetailContent != nil },
+                set: { if !$0 { technicalDetailContent = nil } }
+            )
+        ) {
+            TechnicalDetailSheet(detail: technicalDetailContent ?? store.lastTechnicalDetail)
+        }
+    }
+
+    private var activeMaintenanceStageText: String? {
+        switch store.maintenanceStage {
+        case .diagnosing(let action):
+            return CNL10n.format("正在只读检查%@…", CNL10n.string(action.displayName))
+        case .executing(let action):
+            return CNL10n.format("正在%@…", CNL10n.string(action.displayName))
+        case .verifying(let action):
+            return CNL10n.format("正在复核%@是否恢复…", CNL10n.string(action.displayName))
+        case .idle, .ready, .finished:
+            return nil
+        }
+    }
+
+    private func maintenanceStageBanner(_ stageText: String) -> some View {
+        SurfaceCard(prominence: .quiet, tint: CNTheme.accent) {
+            HStack(spacing: 12) {
+                ProgressView()
+                    .controlSize(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(stageText)
+                        .font(.subheadline.weight(.medium))
+                    Text("只操作当前用户会话的界面服务，不会删除个人文件。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("取消") {
+                    store.cancelMaintenance()
+                }
+                .cnGlassButton()
+                .controlSize(.small)
+            }
         }
     }
 
@@ -1839,14 +1898,14 @@ struct MaintenanceView: View {
                 maintenanceDetails(action)
                     .frame(minWidth: 360, maxWidth: .infinity, alignment: .leading)
                 maintenanceControls(action)
-                    .frame(width: 154, alignment: .trailing)
+                    .frame(width: 184, alignment: .trailing)
             }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
                     maintenanceIcon(action)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            Text(CNL10n.string(action.rawValue))
+                            Text(CNL10n.string(action.displayName))
                                 .font(.headline)
                             interruptionStatus(action)
                         }
@@ -1872,7 +1931,7 @@ struct MaintenanceView: View {
         VStack(alignment: .leading, spacing: 7) {
             if includesTitle {
                 HStack(spacing: 8) {
-                    Text(CNL10n.string(action.rawValue))
+                    Text(CNL10n.string(action.displayName))
                         .font(.headline)
                     interruptionStatus(action)
                 }
@@ -1905,6 +1964,11 @@ struct MaintenanceView: View {
                 .foregroundStyle(.primary)
             Text(CNL10n.maintenanceText(evidence.detail))
                 .foregroundStyle(.secondary)
+            if let note = evidence.supplementaryNote, !note.isEmpty {
+                Text(CNL10n.maintenanceText(note))
+                    .foregroundStyle(CNTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.caption)
         .padding(9)
@@ -1987,38 +2051,41 @@ struct MaintenanceView: View {
 
     @ViewBuilder
     private func runButton(_ action: MaintenanceAction) -> some View {
+        let busy = store.isWorking || store.maintenanceIsBusy
+        let localizedTitle = CNL10n.string(action.displayName)
         if store.maintenanceEvidence[action] == nil {
-            Button {
-                Task { await store.diagnoseMaintenance(action) }
-            } label: {
-                Label("先诊断", systemImage: "stethoscope")
+            CNCeramicActionButton(
+                title: "先诊断",
+                symbol: "stethoscope",
+                disabled: busy
+            ) {
+                store.startDiagnoseMaintenance(action)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(store.isWorking)
-            .accessibilityLabel(CNL10n.format("诊断 %@", action.rawValue))
+            .accessibilityLabel(CNL10n.format("诊断 %@", localizedTitle))
         } else {
-            VStack(alignment: .trailing, spacing: 5) {
-                Button {
+            VStack(alignment: .trailing, spacing: 6) {
+                CNCeramicActionButton(
+                    title: "查看影响并执行…",
+                    symbol: "play.fill",
+                    disabled: busy
+                ) {
                     pendingAction = action
-                } label: {
-                    Label("查看影响并执行…", systemImage: "play.fill")
                 }
-                .buttonStyle(.bordered)
-                .disabled(store.isWorking)
-                .accessibilityLabel(CNL10n.format("运行 %@", action.rawValue))
+                .accessibilityLabel(CNL10n.format("运行 %@", localizedTitle))
 
                 Button("重新诊断") {
-                    Task { await store.diagnoseMaintenance(action) }
+                    store.startDiagnoseMaintenance(action)
                 }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .disabled(store.isWorking)
+                .cnGlassButton()
+                .controlSize(.small)
+                .disabled(busy)
             }
         }
     }
 
     private func latestResult(_ record: MaintenanceRunRecord) -> some View {
-        SurfaceCard(
+        let emptyLabel = CNL10n.string("无进程")
+        return SurfaceCard(
             title: "最近一次维护",
             symbol: "clock.arrow.circlepath",
             prominence: .quiet,
@@ -2030,9 +2097,9 @@ struct MaintenanceView: View {
                     tint: record.outcome.isSuccessful ? CNTheme.mint : CNTheme.warning,
                     size: 34
                 )
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
-                        Text(CNL10n.string(record.action.rawValue))
+                        Text(CNL10n.string(record.action.displayName))
                             .font(.subheadline.weight(.semibold))
                         StatusPill(
                             text: record.outcome.title,
@@ -2048,18 +2115,88 @@ struct MaintenanceView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        CNL10n.format(
+                            "PID 变化：%@ → %@",
+                            record.before.pidSummary(emptyLabel: emptyLabel),
+                            record.after.pidSummary(emptyLabel: emptyLabel)
+                        )
+                    )
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
                     Text(CNL10n.maintenanceText(record.summary))
                         .font(.caption.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "lifepreserver")
+                            .font(.caption)
+                            .foregroundStyle(record.outcome.isSuccessful ? CNTheme.accent : CNTheme.warning)
+                        Text(CNL10n.format("恢复建议：%@", CNL10n.string(record.action.recovery)))
+                            .font(.caption)
+                            .foregroundStyle(record.outcome.isSuccessful ? .secondary : CNTheme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(record.finishedAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
-                Button("查看全部记录") {
-                    store.selection = .activity
+                VStack(alignment: .trailing, spacing: 6) {
+                    Button("诊断详情") {
+                        technicalDetailContent = store.technicalDetailText(for: record)
+                    }
+                    .cnGlassButton()
+                    .controlSize(.small)
+                    Button("查看全部记录") {
+                        store.selection = .activity
+                    }
+                    .cnGlassButton()
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private var maintenanceLedgerList: some View {
+        let emptyLabel = CNL10n.string("无进程")
+        return SurfaceCard(prominence: .quiet) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(store.maintenanceHistory.prefix(MaintenanceHistoryPersistence.maximumRecords).enumerated()), id: \.element.id) { index, record in
+                    if index > 0 {
+                        Divider().padding(.vertical, 8)
+                    }
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 7) {
+                                Text(CNL10n.string(record.action.displayName))
+                                    .font(.caption.weight(.semibold))
+                                StatusPill(
+                                    text: record.outcome.title,
+                                    symbol: nil,
+                                    style: record.outcome.isSuccessful ? .success : .warning
+                                )
+                                Text(record.finishedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Text(
+                                CNL10n.format(
+                                    "PID 变化：%@ → %@",
+                                    record.before.pidSummary(emptyLabel: emptyLabel),
+                                    record.after.pidSummary(emptyLabel: emptyLabel)
+                                )
+                            )
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("诊断详情") {
+                            technicalDetailContent = store.technicalDetailText(for: record)
+                        }
+                        .cnGlassButton()
+                        .controlSize(.mini)
+                    }
+                }
             }
         }
     }
@@ -2067,10 +2204,15 @@ struct MaintenanceView: View {
     private func confirmationMessage(_ action: MaintenanceAction) -> String {
         let evidence = store.maintenanceEvidence[action]
         let diagnosis = evidence.map {
-            CNL10n.format("只读检查：%@\n%@\n%@", String(describing: $0.state.title), String(describing: $0.headline), String(describing: $0.detail))
-        } ?? "只读检查：尚未完成。"
+            CNL10n.format(
+                "只读检查：%@\n%@\n%@",
+                CNL10n.maintenanceText($0.state.title),
+                CNL10n.maintenanceText($0.headline),
+                CNL10n.maintenanceText($0.detail)
+            )
+        } ?? CNL10n.string("只读检查：尚未完成。")
         let noAnomalyWarning = evidence?.state == .noAnomalyDetected
-            ? "\n\n提醒：基础检查没有发现明确异常。反复重启不会让 Mac 更快。"
+            ? CNL10n.string("\n\n提醒：基础检查没有发现明确异常。反复重启不会让 Mac 更快。")
             : ""
         return CNL10n.format(
             "%@%@\n\n适用于：%@\n\n会发生：%@\n\n安全边界：%@\n\n如果未恢复：%@",

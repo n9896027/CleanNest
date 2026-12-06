@@ -49,13 +49,22 @@ enum CNL10n {
         let templates = [
             "无法读取 %@ 的进程状态。",
             "%@ 正在运行（PID %@）。",
+            "%@ 正在运行。",
             "没有发现当前用户的 %@ 进程。",
-            "旧进程已退出，%@ 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。"
+            "其余相关服务正在运行，但缺少 %@；执行时将安全拉起缺失服务并重载关联组件。",
+            "%@（PID %@）资源占用异常（%@）。",
+            "检测到 %@ 个 Quick Look 辅助进程堆积。",
+            "Quick Look 辅助进程运行正常（%@ 个，占用 %@）。",
+            "当前物理内存约 %@。进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。",
+            "旧进程已退出，%@ 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。",
+            "缺失的 %@ 已重新拉起并恢复运行。",
+            "附注：Spotlight 索引进程 mds_stores（PID %@）当前负载偏高（%@），可能同时影响文件预览或访达刷新。"
         ]
         for key in templates {
             guard let arguments = interpolationArguments(for: value, template: key) else { continue }
             if arguments.count == 1 { return format(key, arguments[0]) }
             if arguments.count == 2 { return format(key, arguments[0], arguments[1]) }
+            if arguments.count == 3 { return format(key, arguments[0], arguments[1], arguments[2]) }
         }
         return string(value)
     }

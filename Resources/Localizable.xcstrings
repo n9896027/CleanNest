@@ -1733,6 +1733,22 @@
         }
       }
     },
+    "%@ 正在运行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is running."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在執行。"
+          }
+        }
+      }
+    },
     "%@ 正在运行（PID %@）。": {
       "localizations": {
         "en": {
@@ -2353,6 +2369,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@（%@）已靜置超過 24 小時。移動前會透過 lsof 與檔案身分複核確認無程序佔用；清空垃圾桶前可隨時放回原位置。"
+          }
+        }
+      }
+    },
+    "%@（PID %@）资源占用异常（%@）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (PID %@) shows abnormal resource usage (%@)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（PID %@）資源佔用異常（%@）。"
           }
         }
       }
@@ -6523,6 +6555,22 @@
         }
       }
     },
+    "CleanNest 的官方更新地址无效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest’s official update endpoint URL is invalid."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 的官方更新網址無效。"
+          }
+        }
+      }
+    },
     "CleanNest 的活动记录位于 Application Support；清空明细不会删除文件或清空废纸篓。": {
       "localizations": {
         "en": {
@@ -6990,6 +7038,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git 有未提交變更"
+          }
+        }
+      }
+    },
+    "GitHub Release": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub Release"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub Release"
           }
         }
       }
@@ -7704,6 +7768,22 @@
         }
       }
     },
+    "PID 变化：%@ → %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID change: %@ → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID 變化：%@ → %@"
+          }
+        }
+      }
+    },
     "Pictures/截屏2026-08-20 10.18.42.png": {
       "localizations": {
         "en": {
@@ -7780,6 +7860,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick Look 基礎接口沒有正常響應。"
+          }
+        }
+      }
+    },
+    "Quick Look 辅助进程内存或 CPU 偏高，重建预览缓存有明确依据；原文件不会被修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look helper CPU or memory usage is elevated, giving a clear reason to reset the preview cache; original files will not be modified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look 輔助程序記憶體或 CPU 偏高，重建預覽快取有明確依據；原始檔案不會被修改。"
+          }
+        }
+      }
+    },
+    "Quick Look 辅助进程运行正常（%@ 个，占用 %@）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look helper processes look healthy (%@ active, using %@)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look 輔助程序執行正常（%@ 個，佔用 %@）。"
           }
         }
       }
@@ -14982,6 +15094,22 @@
         }
       }
     },
+    "先诊断再确认，处理空格预览卡死、访达、程序坞或控制中心显示异常": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnose first, then confirm to resolve stuck Quick Look previews or Finder, Dock, and Control Center UI glitches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先診斷再確認，處理空白鍵預覽卡死、Finder、Dock 或控制中心顯示異常"
+          }
+        }
+      }
+    },
     "先试 7 天": {
       "localizations": {
         "en": {
@@ -16172,6 +16300,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他進程"
+          }
+        }
+      }
+    },
+    "其余相关服务正在运行，但缺少 %@；执行时将安全拉起缺失服务并重载关联组件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Related services are running, but %@ is missing; running this action will safely launch it and reload companion components."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其餘相關服務正在執行，但缺少 %@；執行時將安全啟動缺失服務並重新載入關聯元件。"
           }
         }
       }
@@ -17605,6 +17749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "前 16 個證據目錄沒有可見變化。"
+          }
+        }
+      }
+    },
+    "前后 PID 复核账本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before / After PID Verification Ledger"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前後 PID 覆核帳本"
           }
         }
       }
@@ -19411,6 +19571,38 @@
         }
       }
     },
+    "发布清单中的安装包命名、大小或 SHA-256 摘要不符合要求，不能自动下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installer name, size, or SHA-256 digest in the release manifest failed validation."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發佈清單中的安裝包命名、大小或 SHA-256 摘要不符合要求，無法自動下載。"
+          }
+        }
+      }
+    },
+    "发布版本标签格式无法识别：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unrecognized release version tag: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發佈版本標籤格式無法辨識：%@"
+          }
+        }
+      }
+    },
     "发布页": {
       "localizations": {
         "en": {
@@ -20549,6 +20741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "只接受與當前 CleanNest 同一簽名者簽署、且通過嚴格路徑校驗的規則包"
+          }
+        }
+      }
+    },
+    "只操作当前用户会话的界面服务，不会删除个人文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only touches user-session UI services and never deletes personal files."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅操作目前使用者工作階段的介面服務，不會刪除個人檔案。"
           }
         }
       }
@@ -23607,6 +23815,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "命令已完成，但預期服務沒有在復核時間內返回。"
+          }
+        }
+      }
+    },
+    "命令已返回成功：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command succeeded: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指令已回傳成功：%@"
           }
         }
       }
@@ -26947,6 +27171,22 @@
         }
       }
     },
+    "安装包 SHA-256 与发布清单摘要不一致，已删除下载文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded installer SHA-256 digest did not match the release manifest; the file was removed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝包 SHA-256 與發佈清單摘要不一致，已刪除下載檔案。"
+          }
+        }
+      }
+    },
     "安装包/归档": {
       "localizations": {
         "en": {
@@ -26975,6 +27215,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "安裝套件下載位址不屬於 CleanNest 官方 Release。"
+          }
+        }
+      }
+    },
+    "安装包下载地址不属于 CleanNest 官方镜像或 GitHub Release。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installer download URL does not belong to CleanNest’s official mirror or GitHub Releases."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝包下載網址不屬於 CleanNest 官方鏡像或 GitHub Release。"
           }
         }
       }
@@ -27039,6 +27295,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "安裝套件實際大小與 GitHub Release 記錄不符，已刪除下載檔案。"
+          }
+        }
+      }
+    },
+    "安装包实际大小与发布清单不一致，已删除下载文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded installer size did not match the release manifest; the file was removed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝包實際大小與發佈清單不一致，已刪除下載檔案。"
           }
         }
       }
@@ -27414,6 +27686,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "官方預演就緒"
+          }
+        }
+      }
+    },
+    "官方高速镜像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official Edge Mirror"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官方高速鏡像"
+          }
+        }
+      }
+    },
+    "官网下载页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official Download Page"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官網下載頁"
+          }
+        }
+      }
+    },
+    "官网静态源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official Website Mirror"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官網靜態來源"
           }
         }
       }
@@ -28385,6 +28705,22 @@
         }
       }
     },
+    "将从 CleanNest 官方镜像（自动回退 GitHub Release）下载 %@ 安装包，核对 SHA-256 与 Developer ID Installer 签名，并进行 macOS Gatekeeper 系统评估。校验通过后仍需你点击“打开安装器”，并在 macOS 安装器中最终确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest will download the %@ installer from the official mirror (falling back automatically to GitHub Releases), verify SHA-256 and Developer ID Installer signatures, and run macOS Gatekeeper assessment. You must still click Open Installer and confirm in macOS Installer."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將從 CleanNest 官方鏡像（自動回退 GitHub Release）下載 %@ 安裝包，核對 SHA-256 與 Developer ID Installer 簽章，並進行 macOS Gatekeeper 系統評估。驗證通過後仍需你點擊「開啟安裝器」，並在 macOS 安裝器中最終確認。"
+          }
+        }
+      }
+    },
     "将再次核对 %d 个进程的四元组身份与孤儿条件后发送 SIGKILL；未保存状态可能丢失，但不会影响活跃宿主。": {
       "localizations": {
         "en": {
@@ -28575,6 +28911,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未載入容器與模擬器帳本"
+          }
+        }
+      }
+    },
+    "尚未发布正式版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No published release yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未發佈正式版本"
           }
         }
       }
@@ -35337,6 +35689,22 @@
         }
       }
     },
+    "当前版本 %@ 已与 %@ 最新正式版本一致。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current version %@ matches the latest release from %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前版本 %@ 已與 %@ 最新正式版本一致。"
+          }
+        }
+      }
+    },
     "当前版本 %@ 已与 GitHub 最新正式版本一致。": {
       "localizations": {
         "en": {
@@ -35349,6 +35717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前版本 %@ 已與 GitHub 最新正式版本一致。"
+          }
+        }
+      }
+    },
+    "当前版本 %@，%@ 最新正式版本 %@。你可能正在使用开发构建。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current version %@, %@ latest release %@. You may be running a development build."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前版本 %@，%@ 最新正式版本 %@。你可能正在使用開發建置。"
           }
         }
       }
@@ -35417,6 +35801,54 @@
         }
       }
     },
+    "当前版本 %@，最新正式版本 %@。这个 Release 没有符合要求的 PKG，请前往官网或 GitHub 核对说明并手动下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current version %@, latest release %@. No verified PKG asset was attached; please inspect and download from the official site or GitHub."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前版本 %@，最新正式版本 %@。此 Release 沒有符合要求的 PKG，請前往官網或 GitHub 核對說明並手動下載。"
+          }
+        }
+      }
+    },
+    "当前版本 %@，最新正式版本 %@（来源：%@）。自动检查不会下载；确认后支持断点续传并自动回退下载源。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current version %@, latest release %@ (via %@). Automatic checks never download; confirmation starts a resumable verified download with automatic origin failover."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前版本 %@，最新正式版本 %@（來源：%@）。自動檢查不會下載；確認後支援斷點續傳並自動回退下載來源。"
+          }
+        }
+      }
+    },
+    "当前版本 %@，正在依次读取官方镜像与 GitHub 公开清单。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current version %@. Querying the official mirror and GitHub release manifests in order."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前版本 %@，正依序讀取官方鏡像與 GitHub 公開清單。"
+          }
+        }
+      }
+    },
     "当前版本 %@，正在读取公开的 GitHub Release。": {
       "localizations": {
         "en": {
@@ -35477,6 +35909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前版本比最新 Release 更新"
+          }
+        }
+      }
+    },
+    "当前物理内存约 %@。进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current physical footprint is about %@. A running process does not guarantee a responsive UI; CleanNest cannot inspect your clicks or window contents."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前實體記憶體約 %@。程序存在不等於介面一定回應；CleanNest 無法讀取你的點擊或視窗內容。"
           }
         }
       }
@@ -36812,6 +37260,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢復安全默認設定？"
+          }
+        }
+      }
+    },
+    "恢复建议：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復建議：%@"
           }
         }
       }
@@ -38587,6 +39051,22 @@
         }
       }
     },
+    "执行前进程：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before PIDs: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前程序：%@"
+          }
+        }
+      }
+    },
     "执行前重新通过官方 dry-run；APFS 前后实测增加 %@。": {
       "localizations": {
         "en": {
@@ -38670,6 +39150,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行後仍未恢復"
+          }
+        }
+      }
+    },
+    "执行后进程：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After PIDs: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行後程序：%@"
           }
         }
       }
@@ -42122,6 +42618,22 @@
         }
       }
     },
+    "无法连接 CleanNest 官方镜像与 GitHub，请检查网络后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not connect to CleanNest’s official mirror or GitHub. Check your network and try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 CleanNest 官方鏡像與 GitHub，請檢查網路後重試。"
+          }
+        }
+      }
+    },
     "无法连接 GitHub，请检查网络后重试。": {
       "localizations": {
         "en": {
@@ -42150,6 +42662,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "無活躍寫入"
+          }
+        }
+      }
+    },
+    "无进程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No process"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無程序"
           }
         }
       }
@@ -43251,6 +43779,22 @@
         }
       }
     },
+    "更新响应没有来自 CleanNest 官方镜像或 GitHub 官方 API。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update response did not originate from CleanNest’s official mirror or GitHub’s official API."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新回應並非來自 CleanNest 官方鏡像或 GitHub 官方 API。"
+          }
+        }
+      }
+    },
     "更新响应没有来自 GitHub 官方 API。": {
       "localizations": {
         "en": {
@@ -43283,6 +43827,38 @@
         }
       }
     },
+    "更新服务器没有返回有效响应。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update server did not return a valid HTTP response."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新伺服器沒有傳回有效的回應。"
+          }
+        }
+      }
+    },
+    "更新服务暂时不可用（HTTP %d）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update service is temporarily unavailable (HTTP %d)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新服務暫時無法使用（HTTP %d）。"
+          }
+        }
+      }
+    },
     "更新没有完成": {
       "localizations": {
         "en": {
@@ -43299,6 +43875,22 @@
         }
       }
     },
+    "更新清单数据超出允许范围。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update manifest exceeded the maximum allowed size."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新清單資料超出允許上限。"
+          }
+        }
+      }
+    },
     "更新清理引擎": {
       "localizations": {
         "en": {
@@ -43311,6 +43903,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新清理引擎"
+          }
+        }
+      }
+    },
+    "更新源返回了无法识别的发布信息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update source returned unrecognized release metadata."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新來源傳回了無法辨識的發佈資訊。"
+          }
+        }
+      }
+    },
+    "更新源返回的不是正式公开版本。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update source did not return a published stable release."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新來源傳回的不是正式公開版本。"
           }
         }
       }
@@ -43525,6 +44149,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 %@ 條"
+          }
+        }
+      }
+    },
+    "最近 %d 条维护记录（上限 40 条）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent %d maintenance runs (up to 40)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %d 筆維護記錄（上限 40 筆）"
           }
         }
       }
@@ -44954,6 +45594,22 @@
         }
       }
     },
+    "未知进程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown Process"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知處理序"
+          }
+        }
+      }
+    },
     "未知错误": {
       "localizations": {
         "en": {
@@ -45094,6 +45750,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能在瀏覽器中開啟 CleanNest 發布頁。"
+          }
+        }
+      }
+    },
+    "未能在浏览器中打开 CleanNest 官网下载页。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open CleanNest’s official download page in your browser."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法在瀏覽器中開啟 CleanNest 官網下載頁。"
           }
         }
       }
@@ -48744,6 +49416,22 @@
         }
       }
     },
+    "检测到 %@ 个 Quick Look 辅助进程堆积。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected %@ accumulated Quick Look helper processes."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到 %@ 個 Quick Look 輔助程序堆積。"
+          }
+        }
+      }
+    },
     "检测到 Apple Silicon PATH 顺序冲突": {
       "localizations": {
         "en": {
@@ -50865,6 +51553,22 @@
         }
       }
     },
+    "正在检查最新版本…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for the latest version…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查最新版本…"
+          }
+        }
+      }
+    },
     "正在检查本地引擎…": {
       "localizations": {
         "en": {
@@ -52878,6 +53582,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有可展示的歸屬證據"
+          }
+        }
+      }
+    },
+    "没有可用的安全执行命令。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No safe unprivileged command is available to run."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可用的安全執行指令。"
           }
         }
       }
@@ -56310,6 +57030,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "熱狀態須留意"
+          }
+        }
+      }
+    },
+    "父进程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent Process"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "父處理序"
+          }
+        }
+      }
+    },
+    "父进程 Ollama.app（PID %@）正在托管该服务；确认后会同时退出该伴随应用以防止立刻重启。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent process Ollama.app (PID %@) supervises this server; confirming will also quit that companion app to prevent immediate respawn."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "父處理序 Ollama.app（PID %@）正在託管此服務；確認後會一併結束該伴隨 App 以防止立即重啟。"
           }
         }
       }
@@ -63092,6 +63844,38 @@
         }
       }
     },
+    "缩略图与预览工作进程数量偏多，重建预览缓存有明确依据；原文件不会被修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multiple thumbnail and preview helpers have accumulated, giving a clear reason to reset the preview cache; original files will not be modified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮圖與預覽工作程序數量偏多，重建預覽快取有明確依據；原始檔案不會被修改。"
+          }
+        }
+      }
+    },
+    "缺失的 %@ 已重新拉起并恢复运行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing %@ has been relaunched and verified running."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺失的 %@ 已重新啟動並恢復執行。"
+          }
+        }
+      }
+    },
     "缺少可复核的扫描身份，未改动任何文件。": {
       "localizations": {
         "en": {
@@ -63362,6 +64146,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動標出屬於哪個專案分支"
+          }
+        }
+      }
+    },
+    "自动检查可在设置中关闭。优先直连 CleanNest 官方镜像清单并自动回退 GitHub Release；只有你确认后才会断点续传下载 PKG，不会发送文件清单或扫描结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic checks can be turned off in Settings. Checks prefer CleanNest’s official mirror manifest with automatic GitHub fallback, use resumable Range downloads for the PKG only after confirmation, and never upload file lists or scan results."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動檢查可在設定中關閉。檢查優先直連 CleanNest 官方鏡像清單並自動回退 GitHub Release；僅在你確認後才會斷點續傳下載 PKG，不會傳送檔案清單或掃描結果。"
           }
         }
       }
@@ -65132,6 +65932,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "該次執行中已沒有仍在垃圾桶內的可復原項目"
+          }
+        }
+      }
+    },
+    "该界面服务的 CPU 或物理内存占用明显偏高；确认重启后将复核新进程是否恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This UI service has elevated CPU or memory footprint; after you confirm a restart, CleanNest will verify that a fresh process returns."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該介面服務的 CPU 或實體記憶體佔用明顯偏高；確認重啟後將覆核新程序是否恢復。"
           }
         }
       }
@@ -67277,6 +68093,22 @@
         }
       }
     },
+    "返回页面不属于 CleanNest 官方发布地址。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The release page URL does not belong to CleanNest’s official distribution."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳回的頁面不屬於 CleanNest 官方發佈網址。"
+          }
+        }
+      }
+    },
     "还有 %@ 可用": {
       "localizations": {
         "en": {
@@ -68175,6 +69007,22 @@
         }
       }
     },
+    "这是可验证的异常；执行时将安全拉起服务并复核新进程是否返回。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a verifiable anomaly; running this action will safely relaunch the service and verify that a new process returns."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是可驗證的異常；執行時將安全啟動服務並覆核新程序是否返回。"
+          }
+        }
+      }
+    },
     "这是干啥的：": {
       "localizations": {
         "en": {
@@ -68663,6 +69511,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "程序狀態已更新"
+          }
+        }
+      }
+    },
+    "进程资源正常不等于某个文件的旧缩略图未过期；如按空格仍显示旧预览，可确认重建缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Healthy helper resource usage does not rule out a stale thumbnail; if Spacebar still shows an outdated preview, you can confirm a cache reset."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序資源正常不等於某個檔案的舊縮圖未過期；如按空白鍵仍顯示舊預覽，可確認重建快取。"
           }
         }
       }
@@ -71251,6 +72115,22 @@
         }
       }
     },
+    "附注：Spotlight 索引进程 mds_stores（PID %@）当前负载偏高（%@），可能同时影响文件预览或访达刷新。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: Spotlight indexing worker mds_stores (PID %@) is under high load (%@), which may also affect Quick Look previews or Finder responsiveness."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附註：Spotlight 索引程序 mds_stores（PID %@）目前負載偏高（%@），可能同時影響檔案預覽或 Finder 重新整理。"
+          }
+        }
+      }
+    },
     "随 App 内置的只读终端诊断工具": {
       "localizations": {
         "en": {
@@ -73099,502 +73979,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "；建議切換為「一體式緊湊條」或開啟靜息自動收合。"
-          }
-        }
-      }
-    },
-    "官方高速镜像": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Official Edge Mirror"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "官方高速鏡像"
-          }
-        }
-      }
-    },
-    "官网静态源": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Official Website Mirror"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "官網靜態來源"
-          }
-        }
-      }
-    },
-    "GitHub Release": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub Release"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub Release"
-          }
-        }
-      }
-    },
-    "未知进程": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unknown Process"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未知處理序"
-          }
-        }
-      }
-    },
-    "父进程": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parent Process"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "父處理序"
-          }
-        }
-      }
-    },
-    "父进程 Ollama.app（PID %@）正在托管该服务；确认后会同时退出该伴随应用以防止立刻重启。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parent process Ollama.app (PID %@) supervises this server; confirming will also quit that companion app to prevent immediate respawn."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "父處理序 Ollama.app（PID %@）正在託管此服務；確認後會一併結束該伴隨 App 以防止立即重啟。"
-          }
-        }
-      }
-    },
-    "未能在浏览器中打开 CleanNest 官网下载页。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not open CleanNest’s official download page in your browser."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法在瀏覽器中開啟 CleanNest 官網下載頁。"
-          }
-        }
-      }
-    },
-    "CleanNest 的官方更新地址无效。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CleanNest’s official update endpoint URL is invalid."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CleanNest 的官方更新網址無效。"
-          }
-        }
-      }
-    },
-    "更新服务器没有返回有效响应。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update server did not return a valid HTTP response."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新伺服器沒有傳回有效的回應。"
-          }
-        }
-      }
-    },
-    "更新响应没有来自 CleanNest 官方镜像或 GitHub 官方 API。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update response did not originate from CleanNest’s official mirror or GitHub’s official API."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新回應並非來自 CleanNest 官方鏡像或 GitHub 官方 API。"
-          }
-        }
-      }
-    },
-    "更新服务暂时不可用（HTTP %d）。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update service is temporarily unavailable (HTTP %d)."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新服務暫時無法使用（HTTP %d）。"
-          }
-        }
-      }
-    },
-    "更新清单数据超出允许范围。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update manifest exceeded the maximum allowed size."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新清單資料超出允許上限。"
-          }
-        }
-      }
-    },
-    "更新源返回了无法识别的发布信息。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update source returned unrecognized release metadata."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新來源傳回了無法辨識的發佈資訊。"
-          }
-        }
-      }
-    },
-    "更新源返回的不是正式公开版本。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The update source did not return a published stable release."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新來源傳回的不是正式公開版本。"
-          }
-        }
-      }
-    },
-    "发布版本标签格式无法识别：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unrecognized release version tag: %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發佈版本標籤格式無法辨識：%@"
-          }
-        }
-      }
-    },
-    "返回页面不属于 CleanNest 官方发布地址。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The release page URL does not belong to CleanNest’s official distribution."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "傳回的頁面不屬於 CleanNest 官方發佈網址。"
-          }
-        }
-      }
-    },
-    "发布清单中的安装包命名、大小或 SHA-256 摘要不符合要求，不能自动下载。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The installer name, size, or SHA-256 digest in the release manifest failed validation."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "發佈清單中的安裝包命名、大小或 SHA-256 摘要不符合要求，無法自動下載。"
-          }
-        }
-      }
-    },
-    "安装包下载地址不属于 CleanNest 官方镜像或 GitHub Release。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The installer download URL does not belong to CleanNest’s official mirror or GitHub Releases."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝包下載網址不屬於 CleanNest 官方鏡像或 GitHub Release。"
-          }
-        }
-      }
-    },
-    "安装包实际大小与发布清单不一致，已删除下载文件。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The downloaded installer size did not match the release manifest; the file was removed."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝包實際大小與發佈清單不一致，已刪除下載檔案。"
-          }
-        }
-      }
-    },
-    "安装包 SHA-256 与发布清单摘要不一致，已删除下载文件。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The downloaded installer SHA-256 digest did not match the release manifest; the file was removed."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝包 SHA-256 與發佈清單摘要不一致，已刪除下載檔案。"
-          }
-        }
-      }
-    },
-    "无法连接 CleanNest 官方镜像与 GitHub，请检查网络后重试。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not connect to CleanNest’s official mirror or GitHub. Check your network and try again."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法連線至 CleanNest 官方鏡像與 GitHub，請檢查網路後重試。"
-          }
-        }
-      }
-    },
-    "自动检查可在设置中关闭。优先直连 CleanNest 官方镜像清单并自动回退 GitHub Release；只有你确认后才会断点续传下载 PKG，不会发送文件清单或扫描结果。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic checks can be turned off in Settings. Checks prefer CleanNest’s official mirror manifest with automatic GitHub fallback, use resumable Range downloads for the PKG only after confirmation, and never upload file lists or scan results."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動檢查可在設定中關閉。檢查優先直連 CleanNest 官方鏡像清單並自動回退 GitHub Release；僅在你確認後才會斷點續傳下載 PKG，不會傳送檔案清單或掃描結果。"
-          }
-        }
-      }
-    },
-    "官网下载页": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Official Download Page"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "官網下載頁"
-          }
-        }
-      }
-    },
-    "将从 CleanNest 官方镜像（自动回退 GitHub Release）下载 %@ 安装包，核对 SHA-256 与 Developer ID Installer 签名，并进行 macOS Gatekeeper 系统评估。校验通过后仍需你点击“打开安装器”，并在 macOS 安装器中最终确认。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CleanNest will download the %@ installer from the official mirror (falling back automatically to GitHub Releases), verify SHA-256 and Developer ID Installer signatures, and run macOS Gatekeeper assessment. You must still click Open Installer and confirm in macOS Installer."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "將從 CleanNest 官方鏡像（自動回退 GitHub Release）下載 %@ 安裝包，核對 SHA-256 與 Developer ID Installer 簽章，並進行 macOS Gatekeeper 系統評估。驗證通過後仍需你點擊「開啟安裝器」，並在 macOS 安裝器中最終確認。"
-          }
-        }
-      }
-    },
-    "正在检查最新版本…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking for the latest version…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在檢查最新版本…"
-          }
-        }
-      }
-    },
-    "尚未发布正式版本": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No published release yet"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未發佈正式版本"
-          }
-        }
-      }
-    },
-    "当前版本 %@，正在依次读取官方镜像与 GitHub 公开清单。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current version %@. Querying the official mirror and GitHub release manifests in order."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前版本 %@，正依序讀取官方鏡像與 GitHub 公開清單。"
-          }
-        }
-      }
-    },
-    "当前版本 %@，最新正式版本 %@（来源：%@）。自动检查不会下载；确认后支持断点续传并自动回退下载源。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current version %@, latest release %@ (via %@). Automatic checks never download; confirmation starts a resumable verified download with automatic origin failover."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前版本 %@，最新正式版本 %@（來源：%@）。自動檢查不會下載；確認後支援斷點續傳並自動回退下載來源。"
-          }
-        }
-      }
-    },
-    "当前版本 %@，最新正式版本 %@。这个 Release 没有符合要求的 PKG，请前往官网或 GitHub 核对说明并手动下载。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current version %@, latest release %@. No verified PKG asset was attached; please inspect and download from the official site or GitHub."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前版本 %@，最新正式版本 %@。此 Release 沒有符合要求的 PKG，請前往官網或 GitHub 核對說明並手動下載。"
-          }
-        }
-      }
-    },
-    "当前版本 %@ 已与 %@ 最新正式版本一致。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current version %@ matches the latest release from %@."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前版本 %@ 已與 %@ 最新正式版本一致。"
-          }
-        }
-      }
-    },
-    "当前版本 %@，%@ 最新正式版本 %@。你可能正在使用开发构建。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current version %@, %@ latest release %@. You may be running a development build."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前版本 %@，%@ 最新正式版本 %@。你可能正在使用開發建置。"
           }
         }
       }

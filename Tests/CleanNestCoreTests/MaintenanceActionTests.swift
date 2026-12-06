@@ -2,29 +2,35 @@ import XCTest
 @testable import CleanNestCore
 
 final class MaintenanceActionTests: XCTestCase {
-    func testMaintenanceActionsUseOnlyExplicitUnprivilegedCommands() {
+    func testMaintenanceActionsUseOnlyExplicitUnprivilegedCommandsAndStableIDs() {
         XCTAssertEqual(
             MaintenanceAction.allCases,
             [.quickLook, .finder, .dock, .menuBar]
         )
+        XCTAssertEqual(MaintenanceAction.quickLook.rawValue, "quicklook_cache")
+        XCTAssertEqual(MaintenanceAction.finder.rawValue, "finder_restart")
+        XCTAssertEqual(MaintenanceAction.dock.rawValue, "dock_restart")
+        XCTAssertEqual(MaintenanceAction.menuBar.rawValue, "menubar_restart")
+
         XCTAssertEqual(MaintenanceAction.quickLook.executable.path, "/usr/bin/qlmanage")
         XCTAssertEqual(MaintenanceAction.quickLook.arguments, ["-r", "cache"])
         XCTAssertNil(MaintenanceAction.quickLook.verificationProcessName)
 
-        let restartActions: [(MaintenanceAction, String)] = [
-            (.finder, "Finder"),
-            (.dock, "Dock"),
-            (.menuBar, "SystemUIServer")
-        ]
-        for (action, processName) in restartActions {
-            XCTAssertEqual(action.executable.path, "/usr/bin/killall")
-            XCTAssertEqual(action.arguments, [processName])
-            XCTAssertEqual(action.verificationProcessName, processName)
-        }
+        XCTAssertEqual(MaintenanceAction.finder.targetProcessNames(osMajorVersion: 14), ["Finder"])
+        XCTAssertEqual(MaintenanceAction.dock.targetProcessNames(osMajorVersion: 14), ["Dock"])
+        XCTAssertEqual(
+            MaintenanceAction.menuBar.targetProcessNames(osMajorVersion: 14),
+            ["SystemUIServer", "ControlCenter"]
+        )
+        XCTAssertEqual(
+            MaintenanceAction.menuBar.targetProcessNames(osMajorVersion: 10),
+            ["SystemUIServer"]
+        )
     }
 
     func testEveryMaintenanceActionExplainsSymptomImpactSafetyAndRecovery() {
         for action in MaintenanceAction.allCases {
+            XCTAssertFalse(action.displayName.isEmpty)
             XCTAssertFalse(action.symptom.isEmpty)
             XCTAssertFalse(action.effect.isEmpty)
             XCTAssertFalse(action.safetyNote.isEmpty)
@@ -32,6 +38,69 @@ final class MaintenanceActionTests: XCTestCase {
             XCTAssertFalse(action.explanation.isEmpty)
             XCTAssertFalse(action.interruptionSummary.isEmpty)
         }
+    }
+
+    func testMissingProcessExecutionNeverRunsKillallAndUsesSafeUserDomainRelaunch() {
+        let missingFinder = MaintenanceDiagnosticPolicy.assess(
+            action: .finder,
+            processIDs: [],
+            readOnlyProbeSucceeded: true
+        )
+        let finderSteps = MaintenanceExecutionPlanner.plan(action: .finder, before: missingFinder, uid: 501)
+        XCTAssertEqual(finderSteps.count, 1)
+        XCTAssertEqual(finderSteps[0].executable.path, "/usr/bin/open")
+        XCTAssertEqual(finderSteps[0].arguments, ["-a", "Finder"])
+
+        let missingDock = MaintenanceDiagnosticPolicy.assess(
+            action: .dock,
+            processIDs: [],
+            readOnlyProbeSucceeded: true
+        )
+        let dockSteps = MaintenanceExecutionPlanner.plan(action: .dock, before: missingDock, uid: 501)
+        XCTAssertEqual(dockSteps.count, 1)
+        XCTAssertEqual(dockSteps[0].executable.path, "/bin/launchctl")
+        XCTAssertEqual(dockSteps[0].arguments, ["kickstart", "gui/501/com.apple.Dock.agent"])
+
+        let missingMenuBar = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [],
+            readOnlyProbeSucceeded: true,
+            osMajorVersion: 14
+        )
+        let menuBarSteps = MaintenanceExecutionPlanner.plan(
+            action: .menuBar,
+            before: missingMenuBar,
+            uid: 501,
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(menuBarSteps.count, 2)
+        XCTAssertTrue(menuBarSteps.allSatisfy { $0.executable.path == "/bin/launchctl" })
+        XCTAssertEqual(menuBarSteps[0].arguments, ["kickstart", "gui/501/com.apple.SystemUIServer.agent"])
+        XCTAssertEqual(menuBarSteps[1].arguments, ["kickstart", "gui/501/com.apple.controlcenter"])
+
+        // Partial missing: SystemUIServer running, ControlCenter missing -> killall SystemUIServer + kickstart ControlCenter.
+        let partialMenuBar = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [300],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(processName: "SystemUIServer", pid: 300, physicalFootprintBytes: 20_000_000)
+            ],
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(partialMenuBar.state, .anomalyDetected)
+        XCTAssertEqual(partialMenuBar.reasonCode, .processPartialMissing)
+        let partialSteps = MaintenanceExecutionPlanner.plan(
+            action: .menuBar,
+            before: partialMenuBar,
+            uid: 501,
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(partialSteps.count, 2)
+        XCTAssertEqual(partialSteps[0].executable.path, "/usr/bin/killall")
+        XCTAssertEqual(partialSteps[0].arguments, ["SystemUIServer"])
+        XCTAssertEqual(partialSteps[1].executable.path, "/bin/launchctl")
+        XCTAssertEqual(partialSteps[1].arguments, ["kickstart", "gui/501/com.apple.controlcenter"])
     }
 
     func testEveryMaintenanceActionHasNoAnomalyAndAnomalyPreflightPaths() {
@@ -53,6 +122,48 @@ final class MaintenanceActionTests: XCTestCase {
             XCTAssertEqual(abnormal.state, .anomalyDetected, action.rawValue)
             XCTAssertFalse(abnormal.headline.isEmpty)
         }
+    }
+
+    func testResourceAnomalyAndMdsStoresContextAreSurfacedInPreflight() {
+        let hotQuickLook = MaintenanceDiagnosticPolicy.assess(
+            action: .quickLook,
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(
+                    processName: "QuickLookUIService",
+                    pid: 888,
+                    physicalFootprintBytes: 700 * 1_024 * 1_024,
+                    cpuPercent: 75.0
+                )
+            ],
+            mdsStoresTelemetry: [
+                MaintenanceProcessTelemetry(
+                    processName: "mds_stores",
+                    pid: 99,
+                    physicalFootprintBytes: 300 * 1_024 * 1_024,
+                    cpuPercent: 120.0
+                )
+            ]
+        )
+        XCTAssertEqual(hotQuickLook.state, .anomalyDetected)
+        XCTAssertEqual(hotQuickLook.reasonCode, .quickLookProcessHighResource)
+        XCTAssertNotNil(hotQuickLook.supplementaryNote)
+        XCTAssertTrue(hotQuickLook.supplementaryNote?.contains("mds_stores") == true)
+
+        let hotFinder = MaintenanceDiagnosticPolicy.assess(
+            action: .finder,
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(
+                    processName: "Finder",
+                    pid: 512,
+                    physicalFootprintBytes: 2_000_000_000,
+                    cpuPercent: 12.0
+                )
+            ]
+        )
+        XCTAssertEqual(hotFinder.state, .anomalyDetected)
+        XCTAssertEqual(hotFinder.reasonCode, .processHighResourceAnomaly)
     }
 
     func testEveryMaintenanceActionHasVerifiedExecutionPath() {
@@ -83,6 +194,31 @@ final class MaintenanceActionTests: XCTestCase {
             XCTAssertTrue(record.outcome.isSuccessful)
             XCTAssertFalse(record.summary.isEmpty)
         }
+
+        // Relaunch from missing process verifies as recovered with relaunch reason code.
+        let beforeMissing = MaintenanceDiagnosticPolicy.assess(
+            action: .finder,
+            processIDs: [],
+            readOnlyProbeSucceeded: true
+        )
+        let afterRelaunched = MaintenanceDiagnosticPolicy.assess(
+            action: .finder,
+            processIDs: [404],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(processName: "Finder", pid: 404, physicalFootprintBytes: 80_000_000)
+            ]
+        )
+        let relaunchRecord = MaintenanceDiagnosticPolicy.verify(
+            action: .finder,
+            startedAt: Date(timeIntervalSince1970: 100),
+            before: beforeMissing,
+            after: afterRelaunched,
+            commandSucceeded: true,
+            finishedAt: Date(timeIntervalSince1970: 102)
+        )
+        XCTAssertEqual(relaunchRecord.outcome, .verifiedRecovered)
+        XCTAssertEqual(relaunchRecord.reasonCode, .processRelaunchedFromMissing)
     }
 
     func testEveryMaintenanceActionRefusesToCallMissingRecoverySuccess() {
@@ -128,14 +264,94 @@ final class MaintenanceActionTests: XCTestCase {
                 finishedAt: Date(timeIntervalSince1970: 101)
             )
             XCTAssertEqual(record.outcome, .commandFailed)
+            XCTAssertEqual(record.reasonCode, .commandFailed)
         }
     }
 
-    func testMaintenanceHistoryRoundTripsAndCapsRecords() throws {
+    func testMaintenanceHistoryRoundTripsCapsRecordsAndMigratesLegacyChineseKeys() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("CleanNestMaintenanceTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("maintenance.json")
+
+        // 1. Verify legacy v0.14.x Chinese rawValue payload decodes transparently.
+        let legacyJSON = #"""
+        [
+          {
+            "action": "重新启动 Finder",
+            "after": {
+              "action": "重新启动 Finder",
+              "checkedAt": "2026-12-01T10:00:02Z",
+              "detail": "进程存在不等于界面一定响应。",
+              "headline": "Finder 正在运行（PID 202）。",
+              "id": "11111111-1111-1111-1111-111111111111",
+              "processIDs": [202],
+              "state": "noAnomalyDetected"
+            },
+            "before": {
+              "action": "重新启动 Finder",
+              "checkedAt": "2026-12-01T10:00:00Z",
+              "detail": "进程存在不等于界面一定响应。",
+              "headline": "Finder 正在运行（PID 101）。",
+              "id": "22222222-2222-2222-2222-222222222222",
+              "processIDs": [101],
+              "state": "noAnomalyDetected"
+            },
+            "commandSucceeded": true,
+            "finishedAt": "2026-12-01T10:00:03Z",
+            "id": "33333333-3333-3333-3333-333333333333",
+            "outcome": "verifiedRecovered",
+            "startedAt": "2026-12-01T10:00:00Z",
+            "summary": "旧进程已退出，Finder 已以新 PID 恢复。"
+          },
+          {
+            "action": "重新启动菜单栏服务",
+            "after": {
+              "action": "重新启动菜单栏服务",
+              "checkedAt": "2026-12-01T10:01:02Z",
+              "detail": "ok",
+              "headline": "SystemUIServer 正在运行（PID 404）。",
+              "id": "44444444-4444-4444-4444-444444444444",
+              "processIDs": [404],
+              "state": "noAnomalyDetected"
+            },
+            "before": {
+              "action": "重新启动菜单栏服务",
+              "checkedAt": "2026-12-01T10:01:00Z",
+              "detail": "ok",
+              "headline": "SystemUIServer 正在运行（PID 303）。",
+              "id": "55555555-5555-5555-5555-555555555555",
+              "processIDs": [303],
+              "state": "noAnomalyDetected"
+            },
+            "commandSucceeded": true,
+            "finishedAt": "2026-12-01T10:01:03Z",
+            "id": "66666666-6666-6666-6666-666666666666",
+            "outcome": "verifiedRecovered",
+            "startedAt": "2026-12-01T10:01:00Z",
+            "summary": "ok"
+          }
+        ]
+        """#
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(legacyJSON.utf8).write(to: url)
+
+        let migrated = try MaintenanceHistoryPersistence.load(from: url)
+        XCTAssertEqual(migrated.count, 2)
+        XCTAssertEqual(migrated[0].action, .finder)
+        XCTAssertEqual(migrated[0].before.action, .finder)
+        XCTAssertEqual(migrated[0].reasonCode, .legacyMigrated)
+        XCTAssertEqual(migrated[1].action, .menuBar)
+
+        // Re-save and ensure persisted action IDs are stable English keys.
+        try MaintenanceHistoryPersistence.save(migrated, to: url)
+        let savedText = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(savedText.contains("\"finder_restart\""))
+        XCTAssertTrue(savedText.contains("\"menubar_restart\""))
+        XCTAssertFalse(savedText.contains("\"重新启动 Finder\""))
+        XCTAssertFalse(savedText.contains("\"重新启动菜单栏服务\""))
+
+        // 2. Verify record cap at 40 entries.
         let evidence = MaintenanceDiagnosticPolicy.assess(
             action: .finder,
             processIDs: [101],
@@ -166,5 +382,10 @@ final class MaintenanceActionTests: XCTestCase {
         XCTAssertEqual(loaded.count, MaintenanceHistoryPersistence.maximumRecords)
         XCTAssertEqual(loaded.first?.action, .finder)
         XCTAssertEqual(loaded.first?.outcome, .verifiedRecovered)
+    }
+
+    func testNativeProbeCapturesWithoutSpawningSubprocesses() {
+        let snapshot = MaintenanceNativeProbe.capture(sampleCPUWindowMilliseconds: 0)
+        XCTAssertTrue(snapshot.probeSucceeded)
     }
 }

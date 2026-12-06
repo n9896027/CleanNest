@@ -534,6 +534,22 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             }
         }
         appObservers.append(screenToken)
+
+        let uiReloadToken = appCenter.addObserver(
+            forName: .cleanNestSystemUIReloaded,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.clampAllPanelsToVisibleScreen()
+                for panel in self.panels.values {
+                    panel.orderFrontRegardless()
+                }
+                self.updatePanelOpacity(animated: false)
+            }
+        }
+        appObservers.append(uiReloadToken)
     }
 
     private func syncOcclusionPollingTimer() {

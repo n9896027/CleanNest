@@ -518,12 +518,54 @@ public struct TrashOutcome: Identifiable, Sendable {
 }
 
 public enum MaintenanceAction: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case quickLook = "重建快速预览缓存"
-    case finder = "重新启动 Finder"
-    case dock = "重新启动 Dock"
-    case menuBar = "重新启动菜单栏服务"
+    case quickLook = "quicklook_cache"
+    case finder = "finder_restart"
+    case dock = "dock_restart"
+    case menuBar = "menubar_restart"
 
     public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .quickLook: return "重建快速预览缓存"
+        case .finder: return "重新启动 Finder"
+        case .dock: return "重新启动 Dock"
+        case .menuBar: return "重新启动菜单栏服务"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if let resolved = Self.fromPersistedIdentifier(raw) {
+            self = resolved
+            return
+        }
+        throw DecodingError.dataCorruptedError(
+            in: container,
+            debugDescription: "Unknown MaintenanceAction identifier: \(raw)"
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    /// Maps both current stable English IDs and legacy v0.14.x Chinese rawValue
+    /// strings so persisted maintenance history migrates transparently.
+    public static func fromPersistedIdentifier(_ raw: String) -> MaintenanceAction? {
+        if let direct = MaintenanceAction(rawValue: raw) {
+            return direct
+        }
+        switch raw {
+        case "重建快速预览缓存", "quickLook": return .quickLook
+        case "重新启动 Finder", "finder": return .finder
+        case "重新启动 Dock", "dock": return .dock
+        case "重新启动菜单栏服务", "menuBar": return .menuBar
+        default: return nil
+        }
+    }
 
     public var symbolName: String {
         switch self {
@@ -614,7 +656,7 @@ public enum MaintenanceAction: String, CaseIterable, Codable, Hashable, Identifi
         case .quickLook: return ["-r", "cache"]
         case .finder: return ["Finder"]
         case .dock: return ["Dock"]
-        case .menuBar: return ["SystemUIServer"]
+        case .menuBar: return ["SystemUIServer", "ControlCenter"]
         }
     }
 
@@ -623,7 +665,47 @@ public enum MaintenanceAction: String, CaseIterable, Codable, Hashable, Identifi
         case .quickLook: return nil
         case .finder: return "Finder"
         case .dock: return "Dock"
-        case .menuBar: return "SystemUIServer"
+        case .menuBar: return "SystemUIServer / ControlCenter"
+        }
+    }
+
+    /// Exact target process names monitored and controlled for this action.
+    /// On macOS 11+, `.menuBar` includes both `SystemUIServer` and `ControlCenter`.
+    public func targetProcessNames(
+        osMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) -> [String] {
+        switch self {
+        case .quickLook:
+            return []
+        case .finder:
+            return ["Finder"]
+        case .dock:
+            return ["Dock"]
+        case .menuBar:
+            return osMajorVersion >= 11 ? ["SystemUIServer", "ControlCenter"] : ["SystemUIServer"]
+        }
+    }
+
+    /// QuickLook helper processes sampled via Darwin `proc_pid_rusage` during preflight.
+    public static let quickLookHelperProcessNames: Set<String> = [
+        "QuickLookUIService",
+        "quicklookd",
+        "QuickLookSatellite",
+        "com.apple.quicklook.ThumbnailsAgent"
+    ]
+
+    public var memoryAnomalyThresholdBytes: Int64 {
+        switch self {
+        case .quickLook: return 512 * 1_024 * 1_024
+        case .finder: return 1_536 * 1_024 * 1_024
+        case .dock, .menuBar: return 1_024 * 1_024 * 1_024
+        }
+    }
+
+    public var cpuAnomalyThresholdPercent: Double {
+        switch self {
+        case .quickLook: return 60.0
+        case .finder, .dock, .menuBar: return 80.0
         }
     }
 }

@@ -7,6 +7,10 @@ import CleanNestCore
 import CleanNestMutation
 
 
+extension Notification.Name {
+    static let cleanNestSystemUIReloaded = Notification.Name("CleanNestSystemUIReloaded")
+}
+
 @MainActor
 final class AppStore: ObservableObject {
     static let startupDiskRoot = URL(fileURLWithPath: "/", isDirectory: true).standardizedFileURL
@@ -494,6 +498,8 @@ final class AppStore: ObservableObject {
     var liveProcessSamplingID = UUID()
     var activeCleanupScanTask: Task<Void, Never>?
     var activeDiskScanTask: Task<Void, Never>?
+    var activeMaintenanceTask: Task<Void, Never>?
+    var hasLoadedMaintenanceHistory = false
     var appUpdateCheckID = UUID()
     var appUpdateCheckIsAutomatic = false
     var appUpdateDownloadID = UUID()

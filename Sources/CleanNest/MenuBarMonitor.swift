@@ -608,6 +608,25 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                 )
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .cleanNestSystemUIReloaded)
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak store] _ in
+                guard let self, let store else { return }
+                self.popover.performClose(nil)
+                self.lastUnifiedRenderKey = nil
+                self.lastGuardIndividualCount = 0
+                self.lastIndividualRenderKeys.removeAll(keepingCapacity: true)
+                for item in self.statusItems.values {
+                    item.isVisible = true
+                }
+                self.updateStatusItems(
+                    configuration: store.menuBarConfiguration,
+                    sample: store.nativeMonitorSample,
+                    history: store.nativeMonitorHistory
+                )
+            }
+            .store(in: &cancellables)
     }
 
     private func syncHotKey(configuration: MenuBarMonitorConfiguration) {
