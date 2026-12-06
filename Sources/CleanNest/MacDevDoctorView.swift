@@ -329,6 +329,11 @@ struct MacDevDoctorView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
+        .onAppear {
+            if !showAllBrokenSymlinks, let links = report?.toolchainHealth.brokenSymlinks {
+                store.retainBrokenSymlinkSelections(in: Array(links.prefix(20)))
+            }
+        }
         .confirmationDialog(
             "将选中的失效用户 LaunchAgent 移入废纸篓？",
             isPresented: $showingTrashConfirmation,
