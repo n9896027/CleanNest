@@ -801,6 +801,12 @@ public enum AppUpdatePartialDownloadDecision: Equatable, Sendable {
     case tryNextOrigin
 }
 
+public enum AppUpdatePartialWriteAction: Equatable, Sendable {
+    case appendAtOffset(Int64)
+    case writeFromZero
+    case cancelAndDiscardPartial
+}
+
 public enum AppUpdateDownloadRangePlanner {
     public static let retryBackoffNanoseconds: [UInt64] = [
         1_000_000_000,
@@ -827,22 +833,36 @@ public enum AppUpdateDownloadRangePlanner {
         case 200:
             return .restartFromZero
         case 206:
-            guard requestedOffset > 0 else {
-                return .restartFromZero
-            }
-            if let range = AppUpdateContentRange.parse(contentRangeHeader) {
-                guard range.start == requestedOffset else {
-                    return .restartFromZero
-                }
-                if let total = range.totalLength, total != expectedTotalBytes {
-                    return .tryNextOrigin
-                }
+            guard requestedOffset > 0,
+                  expectedTotalBytes > 0,
+                  let range = AppUpdateContentRange.parse(contentRangeHeader),
+                  let totalLength = range.totalLength,
+                  totalLength == expectedTotalBytes,
+                  range.start == requestedOffset else {
+                return .tryNextOrigin
             }
             return .appendFromOffset(requestedOffset)
         case 416:
             return requestedOffset > 0 ? .verifyCompletedFile : .tryNextOrigin
         default:
             return .tryNextOrigin
+        }
+    }
+
+    public static func planPartialFileWrite(
+        decision: AppUpdatePartialDownloadDecision,
+        actualPartialBytes: Int64
+    ) -> AppUpdatePartialWriteAction {
+        switch decision {
+        case .appendFromOffset(let expectedOffset):
+            guard expectedOffset > 0, actualPartialBytes == expectedOffset else {
+                return .cancelAndDiscardPartial
+            }
+            return .appendAtOffset(expectedOffset)
+        case .restartFromZero:
+            return .writeFromZero
+        case .verifyCompletedFile, .tryNextOrigin:
+            return .cancelAndDiscardPartial
         }
     }
 

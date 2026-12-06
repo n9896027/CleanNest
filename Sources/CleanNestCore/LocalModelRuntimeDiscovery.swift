@@ -502,7 +502,10 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         )
         let listenerRecords = Self.parseLsofFieldOutput(lsofResult.output)
         let establishedConnections = Self.parseEstablishedFieldOutput(establishedResult.output)
-        let processRecords = Self.parseProcessList(processResult.output)
+        let processRecords = Self.parseProcessList(
+            processResult.output,
+            executablePathResolver: LocalPortRadarScanner.executablePath(pid:)
+        )
         let localAddresses = Self.localIPv4Addresses()
 
         let activeListenerPorts = Set(listenerRecords.map { $0.listener.port })
@@ -691,29 +694,13 @@ public struct LocalModelRuntimeDiscovery: Sendable {
 
         let representedSupervisorIDs = Set(instances.compactMap { $0.supervisor?.id })
         let activePlatforms = Set(instances.filter { $0.phase != .stopped }.map(\.platform))
-        for supervisor in supervisorInventory.supervisors
-            where !representedSupervisorIDs.contains(supervisor.id)
-                && supervisor.processID == nil
-                && !activePlatforms.contains(supervisor.platform) {
-            instances.append(
-                LocalModelRuntimeInstance(
-                    id: "supervisor:\(supervisor.id)",
-                    platform: supervisor.platform,
-                    phase: .stopped,
-                    modelIDs: [],
-                    defaultModelID: nil,
-                    process: nil,
-                    supervisor: supervisor,
-                    listeners: [],
-                    exposure: .unknown,
-                    localNetworkAddresses: [],
-                    evidence: [.supervisor],
-                    diagnostic: supervisor.isDisabled
-                        ? "已发现停用的 \(supervisor.kind.displayName)，当前不会自动拉起模型服务。"
-                        : "已发现模型守护配置，但当前没有对应进程。"
-                )
+        instances.append(
+            contentsOf: Self.stoppedSupervisorInstances(
+                from: supervisorInventory.supervisors,
+                representedSupervisorIDs: representedSupervisorIDs,
+                activePlatforms: activePlatforms
             )
-        }
+        )
 
         instances.sort { lhs, rhs in
             let lhsRank = Self.phaseRank(lhs.phase)
@@ -979,7 +966,40 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         ].contains(lower)
     }
 
-    static func parseProcessList(_ output: String) -> [Int32: ProcessRecord] {
+    static func stoppedSupervisorInstances(
+        from supervisors: [LocalModelSupervisorSnapshot],
+        representedSupervisorIDs: Set<String>,
+        activePlatforms: Set<LocalModelPlatform>
+    ) -> [LocalModelRuntimeInstance] {
+        supervisors.compactMap { supervisor in
+            guard !representedSupervisorIDs.contains(supervisor.id),
+                  supervisor.processID == nil,
+                  !activePlatforms.contains(supervisor.platform) || supervisor.isDisabled else {
+                return nil
+            }
+            return LocalModelRuntimeInstance(
+                id: "supervisor:\(supervisor.id)",
+                platform: supervisor.platform,
+                phase: .stopped,
+                modelIDs: [],
+                defaultModelID: nil,
+                process: nil,
+                supervisor: supervisor,
+                listeners: [],
+                exposure: .unknown,
+                localNetworkAddresses: [],
+                evidence: [.supervisor],
+                diagnostic: supervisor.isDisabled
+                    ? "已发现停用的 \(supervisor.kind.displayName)，当前不会自动拉起模型服务。"
+                    : "已发现模型守护配置，但当前没有对应进程。"
+            )
+        }
+    }
+
+    static func parseProcessList(
+        _ output: String,
+        executablePathResolver: ((Int32) -> String?)? = nil
+    ) -> [Int32: ProcessRecord] {
         psDateFormatterLock.lock()
         defer { psDateFormatterLock.unlock() }
         var rawRecords: [Int32: ProcessRecord] = [:]
@@ -1017,13 +1037,18 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             let arguments = components.count > commandIndex + 1
                 ? components[(commandIndex + 1)...].joined(separator: " ")
                 : ""
-            let executable = Self.executablePathFromProcessArguments(
-                command: command,
-                arguments: arguments
-            )
+            let kernelExecutable = executablePathResolver?(pid)
+                .flatMap { $0.isEmpty ? nil : $0 }
+            let executable = kernelExecutable
+                ?? Self.executablePathFromProcessArguments(
+                    command: command,
+                    arguments: arguments
+                )
             let primaryCommand = executable ?? command
             let classificationText = arguments.isEmpty ? primaryCommand : arguments
-            let platform = classifyPlatform(text: classificationText) ?? classifyPlatform(text: primaryCommand)
+            let platform = classifyPlatform(text: classificationText)
+                ?? executable.flatMap { classifyPlatform(text: $0) }
+                ?? classifyPlatform(text: primaryCommand)
             let footprint = ProcessMemoryInspector.memoryFootprint(pid: pid)
             rawRecords[pid] = ProcessRecord(
                 snapshot: LocalModelProcessSnapshot(
@@ -1053,7 +1078,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             }
             let parentRecord = rawRecords[ppid]
             let parentExecutable = parentRecord?.snapshot.executablePath
-                ?? LocalPortRadarScanner.executablePath(pid: ppid)
+                ?? executablePathResolver?(ppid)
             let parentCommand = parentRecord?.snapshot.commandName
                 ?? parentExecutable.map { URL(fileURLWithPath: $0).lastPathComponent }
             enriched[pid] = ProcessRecord(

@@ -477,4 +477,74 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         XCTAssertEqual(cache.resolvedLANExposedPortCount(activeSnapshot: .empty), 7)
         XCTAssertEqual(cache.resolvedOrphanMCPCount(activeSnapshot: .empty), 3)
     }
+
+    func testBackgroundWidgetRefreshPolicyThrottlesAppGroupWritesWhenHUDDisabled() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+
+        // When Desktop HUD is off and App Group mirror exists, first tick writes immediately.
+        XCTAssertTrue(
+            WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+                desktopWidgetsEnabled: false,
+                hasAppGroupMirror: true,
+                lastSnapshotAt: nil,
+                now: start
+            )
+        )
+        // Within throttle window (60s < 300s), skip redundant heavy snapshot.
+        XCTAssertFalse(
+            WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+                desktopWidgetsEnabled: false,
+                hasAppGroupMirror: true,
+                lastSnapshotAt: start,
+                now: start.addingTimeInterval(60)
+            )
+        )
+        // At or beyond throttle window (300s), refresh App Group snapshot.
+        XCTAssertTrue(
+            WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+                desktopWidgetsEnabled: false,
+                hasAppGroupMirror: true,
+                lastSnapshotAt: start,
+                now: start.addingTimeInterval(300)
+            )
+        )
+        // Without App Group mirror, background refresh stays off.
+        XCTAssertFalse(
+            WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+                desktopWidgetsEnabled: false,
+                hasAppGroupMirror: false,
+                lastSnapshotAt: nil,
+                now: start
+            )
+        )
+        // Timeline reload policy honors App Group mirror presence and throttle window.
+        XCTAssertFalse(
+            WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                hasAppGroupMirror: false,
+                lastReloadAt: nil,
+                now: start
+            )
+        )
+        XCTAssertTrue(
+            WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                hasAppGroupMirror: true,
+                lastReloadAt: nil,
+                now: start
+            )
+        )
+        XCTAssertFalse(
+            WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                hasAppGroupMirror: true,
+                lastReloadAt: start,
+                now: start.addingTimeInterval(120)
+            )
+        )
+        XCTAssertTrue(
+            WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                hasAppGroupMirror: true,
+                lastReloadAt: start,
+                now: start.addingTimeInterval(300)
+            )
+        )
+    }
 }

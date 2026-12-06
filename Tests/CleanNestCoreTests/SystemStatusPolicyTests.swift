@@ -169,6 +169,66 @@ final class SystemStatusPolicyTests: XCTestCase {
         XCTAssertTrue(timeline.events.allSatisfy { $0.duration(at: start.addingTimeInterval(48 * 3_600)) >= 0 })
         XCTAssertLessThanOrEqual(timeline.events.filter(\.isActive).count, 2)
     }
+
+    func testRefreshPhaseLockProtectsActiveBusyOperationsFromSilentTicks() {
+        var lock = SystemStatusRefreshPhaseLock()
+        let silentID = UUID()
+
+        // Silent 60s refresh never claims or resets an active cleanup/maintenance busy phase.
+        XCTAssertFalse(lock.begin(requestID: silentID, silent: true, currentPhaseIsBusy: true))
+        XCTAssertNil(lock.activeRequestID)
+        XCTAssertFalse(
+            lock.end(
+                requestID: silentID,
+                didClaimPhase: false,
+                currentPhaseMatchesOwnedScanningPhase: true
+            )
+        )
+
+        // Foreground refresh also does not clobber an unrelated busy phase.
+        let fgID1 = UUID()
+        XCTAssertFalse(lock.begin(requestID: fgID1, silent: false, currentPhaseIsBusy: true))
+        XCTAssertNil(lock.activeRequestID)
+
+        // Foreground refresh when idle claims phase, and supersedes cleanly on concurrent refresh.
+        let fgID2 = UUID()
+        XCTAssertTrue(lock.begin(requestID: fgID1, silent: false, currentPhaseIsBusy: false))
+        XCTAssertEqual(lock.activeRequestID, fgID1)
+        XCTAssertTrue(lock.begin(requestID: fgID2, silent: false, currentPhaseIsBusy: true))
+        XCTAssertEqual(lock.activeRequestID, fgID2)
+
+        // Earlier request finishing/cancelling must not reset phase owned by newer request.
+        XCTAssertFalse(
+            lock.end(
+                requestID: fgID1,
+                didClaimPhase: true,
+                currentPhaseMatchesOwnedScanningPhase: true
+            )
+        )
+        XCTAssertEqual(lock.activeRequestID, fgID2)
+
+        // Matching request restores idle when phase still matches owned scanning phase.
+        XCTAssertTrue(
+            lock.end(
+                requestID: fgID2,
+                didClaimPhase: true,
+                currentPhaseMatchesOwnedScanningPhase: true
+            )
+        )
+        XCTAssertNil(lock.activeRequestID)
+
+        // If another operation overwrote phase mid-flight, ending clears ownership without resetting.
+        let fgID3 = UUID()
+        XCTAssertTrue(lock.begin(requestID: fgID3, silent: false, currentPhaseIsBusy: false))
+        XCTAssertFalse(
+            lock.end(
+                requestID: fgID3,
+                didClaimPhase: true,
+                currentPhaseMatchesOwnedScanningPhase: false
+            )
+        )
+        XCTAssertNil(lock.activeRequestID)
+    }
 }
 
 private func sample(

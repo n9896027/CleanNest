@@ -333,12 +333,21 @@ extension AppStore {
         let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
         let activeModelNames = activeLocalModelDisplayNames()
         let retainedListeningPortCount = effectiveListeningPortCount
+        let hasAppGroupMirror = widgetSnapshotStore.appGroupMirrorURL != nil
+        let needsAppGroupWidgetRefresh = WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
+            desktopWidgetsEnabled: desktopWidgetsEnabled,
+            hasAppGroupMirror: hasAppGroupMirror,
+            lastSnapshotAt: latestWidgetSnapshot?.generatedAt,
+            now: systemSnapshot.sampledAt
+        )
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || needsAppGroupWidgetRefresh
                 || menuBarConfiguration.isEnabled
         ) && runtimeGuardSummary.isPortSampleStale(maxAge: 45)
         let shouldProbeOrphansInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+                || needsAppGroupWidgetRefresh
                 || menuBarConfiguration.isEnabled
         ) && runtimeGuardSummary.isOrphanSampleStale(maxAge: 60)
         var latestTopologyNodes = agentProcessTopology.nodes
@@ -354,6 +363,7 @@ extension AppStore {
         let orphanCount = effectiveOrphanMCPCount
         let agentPIDs = Set(latestTopologyNodes.map(\.pid))
         let needsFullSandboxUpdate = desktopWidgetsEnabled
+            || needsAppGroupWidgetRefresh
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil
         let portScanner = localPortRadarScanner
@@ -461,6 +471,16 @@ extension AppStore {
             latestWidgetSnapshot = widget
             hasLoadedWidgetSnapshot = true
             if let bytes = result.widgetBytes {
+                #if canImport(WidgetKit)
+                if WidgetBackgroundRefreshPolicy.shouldReloadWidgetKitTimelines(
+                    hasAppGroupMirror: widgetSnapshotStore.appGroupMirrorURL != nil,
+                    lastReloadAt: lastWidgetKitTimelineReloadAt,
+                    now: widget.generatedAt
+                ) {
+                    WidgetCenter.shared.reloadAllTimelines()
+                    lastWidgetKitTimelineReloadAt = widget.generatedAt
+                }
+                #endif
                 widgetSnapshotDiagnostic = CNL10n.format(
                     "已于 %@ 写入脱敏快照（%d 字节，上限 4096 字节）。",
                     widget.generatedAt.formatted(date: .omitted, time: .shortened),
@@ -776,6 +796,7 @@ extension AppStore {
                 #if canImport(WidgetKit)
                 if store.appGroupMirrorURL != nil {
                     WidgetCenter.shared.reloadAllTimelines()
+                    self.lastWidgetKitTimelineReloadAt = snapshot.generatedAt
                 }
                 #endif
                 self.widgetSnapshotDiagnostic = CNL10n.format(
@@ -946,6 +967,7 @@ extension AppStore {
             #if canImport(WidgetKit)
             if store.appGroupMirrorURL != nil {
                 WidgetCenter.shared.reloadAllTimelines()
+                lastWidgetKitTimelineReloadAt = snapshot.generatedAt
             }
             #endif
             widgetSnapshotDiagnostic = CNL10n.format(

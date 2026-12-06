@@ -210,7 +210,7 @@ extension AppStore {
             phase = .success("演示模式不会更改任何文件")
             return
         }
-        guard !cleanupScanIsActive else { return }
+        guard !cleanupScanIsActive, !isWorking else { return }
         let currentIDs = Set(cleanupCandidates.map(\.id))
         let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
         let selected = cleanupCandidates.filter { effectiveIDs.contains($0.id) }

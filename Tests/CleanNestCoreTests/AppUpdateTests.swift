@@ -579,7 +579,7 @@ final class AppUpdateTests: XCTestCase {
                 contentRangeHeader: "bytes 0-4095/9999",
                 expectedTotalBytes: 4_096
             ),
-            .restartFromZero
+            .tryNextOrigin
         )
         XCTAssertEqual(
             AppUpdateDownloadRangePlanner.planResponse(
@@ -592,6 +592,87 @@ final class AppUpdateTests: XCTestCase {
         )
         XCTAssertTrue(AppUpdateDownloadRangePlanner.isRetryableError(URLError(.timedOut)))
         XCTAssertFalse(AppUpdateDownloadRangePlanner.isRetryableError(AppUpdateTransportError.serverError(404)))
+    }
+
+    func testDownloadRangePlannerFailsClosedOnMissingMalformedOrMismatched206() {
+        // Missing Content-Range on 206 must fail closed, never append.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: nil,
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        // Malformed or unknown total ("*") Content-Range must fail closed.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 1024-4095/*",
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "items 1024-4095/4096",
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        // Start offset mismatch with matching total length must never restartFromZero on a 206 body.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 1_024,
+                contentRangeHeader: "bytes 512-4095/4096",
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        // Unexpected 206 when requesting from offset 0 must fail closed.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planResponse(
+                statusCode: 206,
+                requestedOffset: 0,
+                contentRangeHeader: "bytes 0-4095/4096",
+                expectedTotalBytes: 4_096
+            ),
+            .tryNextOrigin
+        )
+        // Partial file offset mismatch at write time must cancel and discard partial, never write to offset 0.
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                decision: .appendFromOffset(1_024),
+                actualPartialBytes: 1_024
+            ),
+            .appendAtOffset(1_024)
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                decision: .appendFromOffset(1_024),
+                actualPartialBytes: 512
+            ),
+            .cancelAndDiscardPartial
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                decision: .appendFromOffset(1_024),
+                actualPartialBytes: 0
+            ),
+            .cancelAndDiscardPartial
+        )
+        XCTAssertEqual(
+            AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                decision: .restartFromZero,
+                actualPartialBytes: 512
+            ),
+            .writeFromZero
+        )
     }
 
     private func assertInvalidPackage(

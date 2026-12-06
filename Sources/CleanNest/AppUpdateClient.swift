@@ -393,6 +393,17 @@ struct GitHubAppUpdateClient: Sendable {
                     if attempt + 1 < maxAttemptsPerOrigin {
                         continue
                     }
+                case .invalidPartialResponse(let retrySameOrigin):
+                    try? FileManager.default.removeItem(at: partURL)
+                    lastError = AppUpdateClientError.invalidResponse
+                    if retrySameOrigin, attempt + 1 < maxAttemptsPerOrigin {
+                        let delay = AppUpdateDownloadRangePlanner.retryBackoffNanoseconds[
+                            min(attempt, AppUpdateDownloadRangePlanner.retryBackoffNanoseconds.count - 1)
+                        ]
+                        try await Task.sleep(nanoseconds: delay)
+                        continue
+                    }
+                    break
                 case .httpError(let statusCode):
                     let err = AppUpdateTransportError.serverError(statusCode)
                     lastError = AppUpdateClientError.serverError(statusCode)
@@ -492,6 +503,7 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
     enum Outcome {
         case completedTransfer
         case rangeNotSatisfiable416
+        case invalidPartialResponse(retrySameOrigin: Bool)
         case httpError(Int)
     }
 
@@ -628,9 +640,13 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         case .appendFromOffset(let offset):
             do {
                 let actualOffset = AppUpdateDownloadRangePlanner.existingPartialByteCount(at: partURL)
-                guard actualOffset == offset else {
-                    try prepareFreshFile()
-                    completionHandler(.allow)
+                guard AppUpdateDownloadRangePlanner.planPartialFileWrite(
+                    decision: decision,
+                    actualPartialBytes: actualOffset
+                ) == .appendAtOffset(offset) else {
+                    try? FileManager.default.removeItem(at: partURL)
+                    finish(.success(.invalidPartialResponse(retrySameOrigin: true)))
+                    completionHandler(.cancel)
                     return
                 }
                 let handle = try FileHandle(forWritingTo: partURL)
@@ -659,7 +675,12 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
             completionHandler(.cancel)
 
         case .tryNextOrigin:
-            finish(.success(.httpError(httpResponse.statusCode)))
+            if httpResponse.statusCode == 206 {
+                try? FileManager.default.removeItem(at: partURL)
+                finish(.success(.invalidPartialResponse(retrySameOrigin: false)))
+            } else {
+                finish(.success(.httpError(httpResponse.statusCode)))
+            }
             completionHandler(.cancel)
         }
     }

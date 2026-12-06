@@ -280,4 +280,86 @@ final class LocalModelRuntimeDiscoveryTests: XCTestCase {
         XCTAssertEqual(server.snapshot.parentExecutablePath, "/Applications/Ollama.app/Contents/MacOS/Ollama")
         XCTAssertEqual(server.snapshot.residentMemoryBytes, 123_456 * 1_024)
     }
+
+    func testProcessParserPrefersProcPidpathForPathsContainingSpaces() throws {
+        let output = """
+        49123 1 501 65536 Sat Dec 5 15:40:00 2026 /Applications/LM /Applications/LM Studio.app/Contents/MacOS/LM Studio --headless
+        """
+        let fullPath = "/Applications/LM Studio.app/Contents/MacOS/LM Studio"
+        let parsed = LocalModelRuntimeDiscovery.parseProcessList(output) { pid in
+            pid == 49_123 ? fullPath : nil
+        }
+        let record = try XCTUnwrap(parsed[49_123])
+        XCTAssertEqual(record.platform, .lmStudio)
+        XCTAssertEqual(record.snapshot.executablePath, fullPath)
+
+        // Re-verification against proc_pidpath-sourced MemoryProcessSnapshot succeeds.
+        let observed = MemoryProcessSnapshot(
+            pid: 49_123,
+            parentPID: 1,
+            name: "LM Studio",
+            applicationName: "LM Studio",
+            executablePath: fullPath,
+            physicalFootprintBytes: 65_536 * 1_024,
+            residentBytes: 65_536 * 1_024,
+            cpuPercent: nil,
+            ownerUserID: 501,
+            startSeconds: UInt64(max(0, Int64(record.snapshot.startedAt?.timeIntervalSince1970 ?? 0))),
+            startMicroseconds: 0,
+            purpose: "model",
+            terminationImpact: "stops model",
+            protectionReason: nil
+        )
+        XCTAssertNil(
+            LocalModelExternalControlPolicy.identityMismatchReason(
+                expected: record.snapshot,
+                observed: observed
+            )
+        )
+    }
+
+    func testDisabledSupervisorPreservesRestartEntryWhenAnotherSamePlatformInstanceRuns() {
+        let disabledSupervisor = LocalModelSupervisorSnapshot(
+            label: "com.zone.mlx-serve-coder",
+            domain: "gui/501",
+            kind: .userLaunchAgent,
+            sourcePath: "/Users/test/Library/LaunchAgents/com.zone.mlx-serve-coder.plist",
+            sourceDeviceID: 1,
+            sourceFileID: 99,
+            programName: "mlx-serve",
+            keepAlive: true,
+            runAtLoad: true,
+            isLoaded: false,
+            isDisabled: true,
+            processID: nil,
+            isOwnedByCurrentUser: true,
+            platform: .mlxServe
+        )
+        let idleEnabledSupervisor = LocalModelSupervisorSnapshot(
+            label: "com.zone.mlx-serve-idle",
+            domain: "gui/501",
+            kind: .userLaunchAgent,
+            sourcePath: "/Users/test/Library/LaunchAgents/com.zone.mlx-serve-idle.plist",
+            sourceDeviceID: 1,
+            sourceFileID: 100,
+            programName: "mlx-serve",
+            keepAlive: false,
+            runAtLoad: false,
+            isLoaded: false,
+            isDisabled: false,
+            processID: nil,
+            isOwnedByCurrentUser: true,
+            platform: .mlxServe
+        )
+
+        let stopped = LocalModelRuntimeDiscovery.stoppedSupervisorInstances(
+            from: [disabledSupervisor, idleEnabledSupervisor],
+            representedSupervisorIDs: ["gui/501/com.zone.mlx-serve-flash"],
+            activePlatforms: [.mlxServe]
+        )
+
+        XCTAssertEqual(stopped.count, 1)
+        XCTAssertEqual(stopped.first?.supervisor?.label, "com.zone.mlx-serve-coder")
+        XCTAssertEqual(stopped.first?.supervisor?.canEnable, true)
+    }
 }

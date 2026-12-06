@@ -519,6 +519,8 @@ final class AppStore: ObservableObject {
     var devDoctorRefreshID = UUID()
     var hardwareLongevityRefreshID = UUID()
     var widgetSnapshotRefreshID = UUID()
+    var lastWidgetKitTimelineReloadAt: Date?
+    var systemStatusPhaseLock = SystemStatusRefreshPhaseLock()
     var hasLoadedIncidentSnapshots = false
     var hasLoadedWidgetSnapshot = false
     var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]
