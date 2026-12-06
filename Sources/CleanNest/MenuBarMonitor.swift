@@ -1996,7 +1996,7 @@ private struct MenuBarMonitorPopover: View {
                     } label: {
                         Label("打开系统状态", systemImage: "waveform.path.ecg")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnGlassButton(prominent: true)
                     Spacer()
                     Button {
                         onClosePopover()
@@ -2005,6 +2005,7 @@ private struct MenuBarMonitorPopover: View {
                     } label: {
                         Label("菜单栏设置", systemImage: "slider.horizontal.3")
                     }
+                    .cnGlassButton()
                 }
                 .controlSize(.small)
                 .padding(14)
@@ -2184,7 +2185,7 @@ private struct MenuBarMonitorPopover: View {
                         HStack(spacing: 7) {
                             Button {
                                 onClosePopover()
-                                store.showMainWindow(selection: .portRadar)
+                                store.openPortRadar(searchQuery: String(entry.port))
                             } label: {
                                 HStack(spacing: 7) {
                                     Text(verbatim: ":\(entry.port)")

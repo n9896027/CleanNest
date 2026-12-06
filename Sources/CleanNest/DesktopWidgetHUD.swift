@@ -53,7 +53,7 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     var defaultDestination: SidebarItem {
         switch self {
         case .memoryAndModels: return .overview
-        case .spaceAndWorkspace: return .status
+        case .spaceAndWorkspace: return .spaceAdvisor
         case .runtimeGuard: return .runtimeProcesses
         }
     }
@@ -696,15 +696,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             },
             onOpenDestination: { [weak store] destination in
                 guard let store else { return }
-                if destination == .status && (store.spaceAdvisorReport?.totalActionableBytes ?? 0) > 0 {
-                    store.requestedSystemStatusSection = "省空间推荐"
-                }
                 store.showMainWindow(selection: destination)
             },
             onOpenSpaceAdvisor: { [weak store] in
                 guard let store else { return }
-                store.requestedSystemStatusSection = "省空间推荐"
-                store.showMainWindow(selection: .status)
+                store.showMainWindow(selection: .spaceAdvisor)
                 if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
                     Task { await store.runSpaceSavingAdvisorScan() }
                 }

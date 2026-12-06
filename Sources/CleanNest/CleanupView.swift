@@ -153,8 +153,7 @@ struct CleanupView: View {
                         ) {
                             HStack(spacing: 8) {
                                 Button {
-                                    store.requestedSystemStatusSection = "省空间推荐"
-                                    store.selection = .status
+                                    store.selection = .spaceAdvisor
                                     if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
                                         Task { await store.runSpaceSavingAdvisorScan() }
                                     }

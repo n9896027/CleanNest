@@ -388,6 +388,7 @@ final class AppStore: ObservableObject {
     @Published var localPortRadar: LocalPortRadarSnapshot = .empty
     @Published var localPortRadarIsScanning = false
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
+    @Published var requestedPortRadarSearchQuery: String?
 
     @Published var unifiedMemorySandbox: UnifiedMemorySandboxSnapshot?
     @Published var unifiedMemorySandboxIsRefreshing = false
@@ -403,6 +404,11 @@ final class AppStore: ObservableObject {
     @Published var launchAgentCleanupMessage: String?
     @Published var launchAgentCleanupMessageIsWarning = false
     @Published var lastLaunchAgentCleanupExecutionID: String?
+    @Published var selectedBrokenSymlinkIDs = Set<String>()
+    @Published var trashingBrokenSymlinks = false
+    @Published var brokenSymlinkCleanupMessage: String?
+    @Published var brokenSymlinkCleanupMessageIsWarning = false
+    @Published var lastBrokenSymlinkCleanupExecutionID: String?
 
     @Published var desktopWidgetsEnabled = false
     @Published var desktopWidgetShowMemoryCard = true

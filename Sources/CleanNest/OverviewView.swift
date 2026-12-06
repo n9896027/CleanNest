@@ -621,8 +621,7 @@ struct OverviewView: View {
         case .openSystemStatus:
             store.selection = .status
         case .openSpaceAdvisor:
-            store.requestedSystemStatusSection = "省空间推荐"
-            store.selection = .status
+            store.selection = .spaceAdvisor
             if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
                 Task { await store.runSpaceSavingAdvisorScan() }
             }

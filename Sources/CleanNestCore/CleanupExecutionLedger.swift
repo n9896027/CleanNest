@@ -25,13 +25,18 @@ public struct CleanupExecutionIdentity: Codable, Equatable, Sendable {
         self.modificationNanoseconds = modificationNanoseconds
     }
 
-    public static func capture(at url: URL) throws -> CleanupExecutionIdentity {
+    public static func capture(
+        at url: URL,
+        allowSymbolicLink: Bool = false
+    ) throws -> CleanupExecutionIdentity {
         var information = stat()
         guard url.path.withCString({ lstat($0, &information) }) == 0 else {
             throw CocoaError(.fileReadUnknown)
         }
         let type = information.st_mode & S_IFMT
-        guard type == S_IFREG || type == S_IFDIR else {
+        let allowed = (type == S_IFREG || type == S_IFDIR)
+            || (allowSymbolicLink && type == S_IFLNK)
+        guard allowed else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         return CleanupExecutionIdentity(
@@ -42,6 +47,14 @@ public struct CleanupExecutionIdentity: Codable, Equatable, Sendable {
             modificationSeconds: Int64(information.st_mtimespec.tv_sec),
             modificationNanoseconds: Int64(information.st_mtimespec.tv_nsec)
         )
+    }
+
+    public static func captureSymbolicLink(at url: URL) throws -> CleanupExecutionIdentity {
+        let identity = try capture(at: url, allowSymbolicLink: true)
+        guard identity.fileType == UInt32(S_IFLNK) else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        return identity
     }
 }
 
@@ -90,7 +103,10 @@ public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
         sourceURL = candidate.url.standardizedFileURL
         candidateAllocatedBytes = max(0, candidate.allocatedBytes)
         candidateFileIdentity = candidate.fileIdentity
-        sourceIdentity = try? CleanupExecutionIdentity.capture(at: candidate.url)
+        sourceIdentity = try? CleanupExecutionIdentity.capture(
+            at: candidate.url,
+            allowSymbolicLink: candidate.id.hasPrefix("broken-symlink:")
+        )
         self.status = status
         trashURL = nil
         trashIdentity = nil
@@ -112,11 +128,12 @@ public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
             technicalDescription = outcome.technicalDescription
             return
         }
+        let allowSymlink = sourceIdentity?.fileType == UInt32(S_IFLNK)
         guard let destination = outcome.trashedURL?.standardizedFileURL,
-              !FileManager.default.fileExists(atPath: sourceURL.path),
+              !Self.entryExistsWithoutFollowingSymlink(at: sourceURL),
               Self.isDirectChild(destination, of: trashDirectory),
-              FileManager.default.fileExists(atPath: destination.path),
-              let identity = try? CleanupExecutionIdentity.capture(at: destination),
+              Self.entryExistsWithoutFollowingSymlink(at: destination),
+              let identity = try? CleanupExecutionIdentity.capture(at: destination, allowSymbolicLink: allowSymlink),
               sourceIdentity == nil || sourceIdentity == identity else {
             status = .indeterminate
             trashURL = outcome.trashedURL?.standardizedFileURL
@@ -152,7 +169,7 @@ public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
         case .restored:
             return .restored
         case .movedToTrash, .restoreFailed:
-            guard let trashURL, fileManager.fileExists(atPath: trashURL.path) else {
+            guard let trashURL, Self.entryExistsWithoutFollowingSymlink(at: trashURL) else {
                 return .emptiedFromTrash
             }
             return .inTrash
@@ -164,6 +181,11 @@ public struct CleanupExecutionItem: Codable, Equatable, Identifiable, Sendable {
     private static func isDirectChild(_ url: URL, of directory: URL) -> Bool {
         url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
             == directory.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    static func entryExistsWithoutFollowingSymlink(at url: URL) -> Bool {
+        var information = stat()
+        return url.path.withCString { lstat($0, &information) } == 0
     }
 }
 
@@ -283,7 +305,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
         }
         guard trashItems.allSatisfy({ item in
             guard let url = item.trashURL else { return false }
-            return !fileManager.fileExists(atPath: url.path)
+            return !CleanupExecutionItem.entryExistsWithoutFollowingSymlink(at: url)
         }) else {
             copy.finalAPFSFreeBytesDelta = nil
             copy.finalAPFSObservedAt = nil
@@ -437,12 +459,14 @@ public struct CleanupRestoreService: Sendable {
     public let homeDirectory: URL
     public let trashDirectory: URL
     public let optedInWorkspaceRoots: [URL]
+    public let allowedBrokenSymlinkDirectories: [URL]?
     private let mover: Mover
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         trashDirectory: URL? = nil,
         optedInWorkspaceRoots: [URL] = [],
+        allowedBrokenSymlinkDirectories: [URL]? = nil,
         mover: @escaping Mover = { source, destination in
             try FileManager.default.moveItem(at: source, to: destination)
         }
@@ -451,6 +475,7 @@ public struct CleanupRestoreService: Sendable {
         self.trashDirectory = (trashDirectory ?? homeDirectory.appendingPathComponent(".Trash", isDirectory: true))
             .standardizedFileURL
         self.optedInWorkspaceRoots = optedInWorkspaceRoots.map(\.standardizedFileURL)
+        self.allowedBrokenSymlinkDirectories = allowedBrokenSymlinkDirectories?.map(\.standardizedFileURL)
         self.mover = mover
     }
 
@@ -467,19 +492,20 @@ public struct CleanupRestoreService: Sendable {
             guard isDirectChild(destination, of: trashDirectory) else {
                 throw CleanupRestoreError.outsideCurrentUserTrash
             }
-            guard FileManager.default.fileExists(atPath: destination.path) else {
+            guard lexists(destination) else {
                 throw CleanupRestoreError.missingTrashItem
             }
-            guard try CleanupExecutionIdentity.capture(at: destination) == expectedIdentity else {
+            let allowSymlink = expectedIdentity.fileType == UInt32(S_IFLNK)
+            guard try CleanupExecutionIdentity.capture(at: destination, allowSymbolicLink: allowSymlink) == expectedIdentity else {
                 throw CleanupRestoreError.trashIdentityChanged
             }
             let source = item.sourceURL.standardizedFileURL
-            try validateRestoreSource(source)
+            try validateRestoreSource(source, trashItem: destination)
             guard !lexists(source) else { throw CleanupRestoreError.sourceAlreadyExists }
 
             try mover(destination, source)
             guard !lexists(destination),
-                  try CleanupExecutionIdentity.capture(at: source) == expectedIdentity else {
+                  try CleanupExecutionIdentity.capture(at: source, allowSymbolicLink: allowSymlink) == expectedIdentity else {
                 throw CleanupRestoreError.resultIndeterminate
             }
             item.applyRestoreResult(status: .restored, error: nil, now: now)
@@ -501,7 +527,7 @@ public struct CleanupRestoreService: Sendable {
         return item
     }
 
-    private func validateRestoreSource(_ source: URL) throws {
+    private func validateRestoreSource(_ source: URL, trashItem: URL) throws {
         let policy = SafePathPolicy(
             homeDirectory: homeDirectory,
             optedInWorkspaceRoots: optedInWorkspaceRoots
@@ -576,6 +602,23 @@ public struct CleanupRestoreService: Sendable {
                resolvedParent == cursor.resolvingSymlinksInPath().standardizedFileURL {
                 return
             }
+        }
+
+        // Strict broken-symlink restore branch: only allows restoring a verified
+        // symbolic link (`S_IFLNK` via `lstat`) back into an allowlisted user-writable
+        // CLI bin directory (`~/.local/bin` or user-owned `/opt/homebrew/bin`).
+        var trashInfo = stat()
+        if trashItem.path.withCString({ lstat($0, &trashInfo) }) == 0,
+           (trashInfo.st_mode & S_IFMT) == S_IFLNK,
+           !fileName.isEmpty,
+           !fileName.contains("/"),
+           fileName != ".",
+           fileName != "..",
+           policy.isUserWritableBrokenSymlinkDirectory(
+                parent,
+                allowedDirectories: allowedBrokenSymlinkDirectories
+           ) {
+            return
         }
 
         // Explicit opt-in workspace artifact restore branch: must match a

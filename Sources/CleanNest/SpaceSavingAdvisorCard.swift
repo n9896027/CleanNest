@@ -1,6 +1,16 @@
 import SwiftUI
 import CleanNestCore
 
+struct SpaceSavingAdvisorPageView: View {
+    var body: some View {
+        ScrollView {
+            SpaceSavingAdvisorCard()
+                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                .padding(CNTheme.pagePadding)
+        }
+    }
+}
+
 struct SpaceSavingAdvisorCard: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme

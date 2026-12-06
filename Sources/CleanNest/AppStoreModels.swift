@@ -21,8 +21,8 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         switch self {
         case .cockpit: return CNL10n.string("总览与电脑余量")
         case .runtime: return CNL10n.string("后台残留、端口与 AI")
-        case .storage: return CNL10n.string("清理、虚拟盘与大文件")
-        case .health: return CNL10n.string("省空间、体检与状态")
+        case .storage: return CNL10n.string("清理、省空间、虚拟盘与大文件")
+        case .health: return CNL10n.string("体检、状态与系统维护")
         case .ledger: return CNL10n.string("操作记录与小组件")
         case .settings: return CNL10n.string("偏好与连接设置")
         }
@@ -46,7 +46,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         case .runtime:
             return [.runtimeProcesses, .portRadar, .models, .agentWorkspace]
         case .storage:
-            return [.cleanup, .containersAndSimulators, .analyze, .applications]
+            return [.cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications]
         case .health:
             return [.devDoctor, .status, .maintenance]
         case .ledger:
@@ -86,6 +86,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case runtimeProcesses = "孤儿与进程树"
     case portRadar = "端口与 Worktree"
     case cleanup = "清理空间"
+    case spaceAdvisor = "省空间推荐"
     case containersAndSimulators = "容器与模拟器"
     case applications = "应用卸载"
     case analyze = "磁盘浏览"
@@ -117,7 +118,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
             return .cockpit
         case .runtimeProcesses, .portRadar, .models, .agentWorkspace:
             return .runtime
-        case .cleanup, .containersAndSimulators, .analyze, .applications:
+        case .cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications:
             return .storage
         case .devDoctor, .status, .maintenance:
             return .health
@@ -134,6 +135,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .runtimeProcesses: return "point.3.connected.trianglepath.dotted"
         case .portRadar: return "dot.radiowaves.left.and.right"
         case .cleanup: return "sparkles"
+        case .spaceAdvisor: return "sparkles.rectangle.stack"
         case .containersAndSimulators: return "shippingbox"
         case .applications: return "app.dashed"
         case .analyze: return "chart.pie"
@@ -149,7 +151,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
-    static let spaceItems: [SidebarItem] = [.cleanup, .containersAndSimulators, .analyze, .applications]
+    static let spaceItems: [SidebarItem] = [.cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications]
     static let workshopItems: [SidebarItem] = [.runtimeProcesses, .portRadar, .models, .agentWorkspace, .devDoctor, .status, .maintenance, .evolution]
 
     var lifecycleSurface: CleanNestSurface {
@@ -158,6 +160,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .runtimeProcesses: return .runtimeProcesses
         case .portRadar: return .portRadar
         case .cleanup: return .cleanup
+        case .spaceAdvisor: return .spaceAdvisor
         case .containersAndSimulators: return .containersAndSimulators
         case .applications: return .applications
         case .analyze: return .disk

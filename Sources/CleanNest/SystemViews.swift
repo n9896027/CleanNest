@@ -30,7 +30,6 @@ struct SystemStatusView: View {
     init() {
         let envSubtab = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased()
         switch envSubtab {
-        case "space", "storage", "advisor": _selectedSection = State(initialValue: "省空间推荐")
         case "memory": _selectedSection = State(initialValue: "内存进程")
         case "alerts", "trends": _selectedSection = State(initialValue: "趋势与告警")
         case "device", "hardware": _selectedSection = State(initialValue: "设备信息")
@@ -48,30 +47,28 @@ struct SystemStatusView: View {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
                     title: "系统状态",
-                    subtitle: "实时用量、省空间推荐、占用进程与异常记录。"
+                    subtitle: "实时用量、占用进程、告警与设备信息。"
                 ) {
                     HStack(spacing: 8) {
-                        if selectedSection != "省空间推荐" {
-                            Button {
-                                selectedSection = "省空间推荐"
-                                if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
-                                    Task { await store.runSpaceSavingAdvisorScan() }
-                                }
-                            } label: {
-                                HStack(spacing: 5.5) {
-                                    Image(systemName: "sparkles.rectangle.stack")
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundStyle(CNTheme.accent)
-                                    Text("一键省空间")
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .cnLiquidGlassCapsule(interactive: true)
+                        Button {
+                            store.selection = .spaceAdvisor
+                            if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
+                                Task { await store.runSpaceSavingAdvisorScan() }
                             }
-                            .buttonStyle(.plain)
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: "sparkles.rectangle.stack")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(CNTheme.accent)
+                                Text("一键省空间")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .cnLiquidGlassCapsule(interactive: true)
                         }
+                        .buttonStyle(.plain)
 
                         CNCeramicActionButton(
                             title: "刷新",
@@ -86,14 +83,9 @@ struct SystemStatusView: View {
                 }
 
                 CNSegmentedFilterBar(
-                    items: ["实时监测", "省空间推荐", "内存进程", "趋势与告警", "设备信息"].map { title in
+                    items: ["实时监测", "内存进程", "趋势与告警", "设备信息"].map { title in
                         let alertCount = store.systemAlertEvents.filter(\.isActive).count
-                        let spaceCount = store.spaceAdvisorReport?.recommendations.filter { $0.tier != .accountingDisclosure }.count ?? 0
-                        let badge: Int? = {
-                            if title == "趋势与告警", alertCount > 0 { return alertCount }
-                            if title == "省空间推荐", spaceCount > 0 { return spaceCount }
-                            return nil
-                        }()
+                        let badge: Int? = (title == "趋势与告警" && alertCount > 0) ? alertCount : nil
                         return CNSegmentedFilterItem(
                             id: title,
                             title: CNL10n.string(title),
@@ -112,8 +104,6 @@ struct SystemStatusView: View {
                 if selectedSection == "实时监测" {
                     nativeRealtimeCard
                     systemDiskQuickAdvisorBanner
-                } else if selectedSection == "省空间推荐" {
-                    SpaceSavingAdvisorCard()
                 } else if selectedSection == "趋势与告警" {
                     metricHistoryCard
                     systemAlertTimelineCard
@@ -161,12 +151,7 @@ struct SystemStatusView: View {
 
                     systemDiskQuickAdvisorBanner
 
-                    HardwareLongevityCard(
-                        snapshot: store.hardwareLongevity,
-                        isRefreshing: store.hardwareLongevityIsRefreshing
-                    ) {
-                        Task { await store.refreshHardwareLongevity(force: true) }
-                    }
+                    hardwareLongevityEntryCard
                 } else {
                     EmptyPanel(
                         symbol: "waveform.path.ecg",
@@ -309,11 +294,41 @@ struct SystemStatusView: View {
                     symbol: "sparkles.rectangle.stack",
                     disabled: store.spaceAdvisorIsRunning
                 ) {
-                    selectedSection = "省空间推荐"
+                    store.selection = .spaceAdvisor
                     if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
                         Task { await store.runSpaceSavingAdvisorScan() }
                     }
                 }
+            }
+        }
+    }
+
+    private var hardwareLongevityEntryCard: some View {
+        SurfaceCard(title: "电池与硬盘寿命", symbol: "heart.text.square", prominence: .quiet, tint: CNTheme.accent) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let longevity = store.hardwareLongevity {
+                        let batteryText = longevity.battery.healthPercent.map {
+                            CNL10n.format("电池健康度 %.0f%%", $0)
+                        } ?? CNL10n.string("未检测到内置电池")
+                        let storageText = CNL10n.string(longevity.storage.status.displayName)
+                        Text(CNL10n.format("%@ · 硬盘状态：%@", batteryText, storageText))
+                            .font(.subheadline.weight(.semibold))
+                    } else {
+                        Text("电池循环寿命与 NVMe 硬盘健康详情已归并到电脑体检页。")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("在“电脑与环境体检”中查看完整电池循环、充放电功率、SSD S.M.A.R.T. 指标与健康评分。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    store.selection = .devDoctor
+                } label: {
+                    Label("前往电脑体检", systemImage: "stethoscope")
+                }
+                .cnGlassButton()
             }
         }
     }

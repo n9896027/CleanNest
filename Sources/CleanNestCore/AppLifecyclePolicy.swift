@@ -5,6 +5,7 @@ public enum CleanNestSurface: String, CaseIterable, Codable, Sendable {
     case runtimeProcesses
     case portRadar
     case cleanup
+    case spaceAdvisor
     case containersAndSimulators
     case applications
     case disk
@@ -77,7 +78,7 @@ public enum AppLifecyclePolicy {
             return [.macDevDoctor, .hardwareLongevity]
         case .containersAndSimulators:
             return [.containerSimulatorAudit]
-        case .cleanup, .applications, .disk:
+        case .cleanup, .spaceAdvisor, .applications, .disk:
             return [.fullDiskAccessProbe]
         case .systemStatus:
             return [.metricHistory, .processInspection]

@@ -110,6 +110,19 @@ struct LocalPortRadarView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
+        .onAppear {
+            applyRequestedPortSearchIfNeeded()
+        }
+        .onChange(of: store.requestedPortRadarSearchQuery) { _, _ in
+            applyRequestedPortSearchIfNeeded()
+        }
+    }
+
+    private func applyRequestedPortSearchIfNeeded() {
+        guard let requested = store.requestedPortRadarSearchQuery else { return }
+        searchQuery = requested
+        store.localPortRadarFilter = .all
+        store.requestedPortRadarSearchQuery = nil
     }
 
     private var telemetryRibbon: some View {

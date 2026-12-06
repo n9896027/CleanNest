@@ -759,6 +759,22 @@
         }
       }
     },
+    "%@ · 硬盘状态：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Storage status: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 硬碟狀態：%@"
+          }
+        }
+      }
+    },
     "%@ · 身份已变化": {
       "localizations": {
         "en": {
@@ -11999,6 +12015,22 @@
         }
       }
     },
+    "仅允许清理用户可写目录中的失效符号链接；执行前不跟随软链复核身份，移入废纸篓后可在清理执行账本恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only broken symlinks inside user-writable directories can be moved to Trash; CleanNest verifies identity via lstat without following the link, and items remain restorable from the execution ledger."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅允許清理使用者可寫目錄中的失效符號連結；執行前不跟隨軟連結覆核身分，移至垃圾桶後可在清理執行帳本恢復。"
+          }
+        }
+      }
+    },
     "仅关停手机": {
       "localizations": {
         "en": {
@@ -12414,6 +12446,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅移動 ~/Library/LaunchAgents 下經複核目標已不存在的 %d 個 .plist 檔案，不觸碰 /Library/LaunchAgents。移入後可透過「清理執行帳本」按身分複核一鍵復原。"
+          }
+        }
+      }
+    },
+    "仅移动用户可写目录中的失效符号链接本身，不会跟随软链删除其他文件；移入废纸篓后可在清理执行账本中恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the broken symbolic link entries inside user-writable directories are moved to Trash without following targets; you can restore them anytime from the execution ledger."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅移動使用者可寫目錄中的失效符號連結本身，不會跟隨軟連結刪除其他檔案；移至垃圾桶後可在清理執行帳本中恢復。"
           }
         }
       }
@@ -13314,6 +13362,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "體檢"
+          }
+        }
+      }
+    },
+    "体检、状态与系统维护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doctor, status & system maintenance"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "體檢、狀態與系統維護"
           }
         }
       }
@@ -15303,6 +15367,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全選可回收"
+          }
+        }
+      }
+    },
+    "全选可清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All Eligible"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全選可清理"
           }
         }
       }
@@ -17804,6 +17884,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "前往安全清理頁"
+          }
+        }
+      }
+    },
+    "前往电脑体检": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Mac Health Check"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往電腦體檢"
           }
         }
       }
@@ -21674,6 +21770,22 @@
         }
       }
     },
+    "只读目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-Only Directory"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀目錄"
+          }
+        }
+      }
+    },
     "只读统计，%@：%@。%@": {
       "localizations": {
         "en": {
@@ -24481,6 +24593,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 ~/.local/bin 下建立指向目前 App 內建唯讀 CLI 的符號連結；若存在非 CleanNest 同名檔案會自動中止。"
+          }
+        }
+      }
+    },
+    "在“电脑与环境体检”中查看完整电池循环、充放电功率、SSD S.M.A.R.T. 指标与健康评分。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View full battery cycles, power draw, SSD S.M.A.R.T. telemetry, and overall health score in Mac & Dev Doctor."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「電腦與環境體檢」中檢視完整電池循環、充放電功率、SSD S.M.A.R.T. 指標與健康評分。"
           }
         }
       }
@@ -27889,6 +28017,38 @@
         }
       }
     },
+    "实时温度风扇、吃内存大户排行、设备信息与异常告警记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live thermals and fans, top memory consumers, device details, and alert history"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時溫度風扇、記憶體佔用排行、裝置資訊與異常告警記錄"
+          }
+        }
+      }
+    },
+    "实时用量、占用进程、告警与设备信息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live usage, active processes, alerts, and device details."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時用量、佔用程序、告警與裝置資訊。"
+          }
+        }
+      }
+    },
     "实时用量、占用进程与异常记录。": {
       "localizations": {
         "en": {
@@ -28621,6 +28781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "將 %@ 項移到垃圾桶？"
+          }
+        }
+      }
+    },
+    "将 %d 个失效快捷方式移入废纸篓？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %d broken symlinks to Trash?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 %d 個失效捷徑移至垃圾桶？"
           }
         }
       }
@@ -30837,6 +31013,22 @@
         }
       }
     },
+    "已将 %d 个失效快捷方式移入废纸篓，可在执行账本中恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %d broken symlinks to Trash; you can restore them from the execution ledger."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將 %d 個失效捷徑移至垃圾桶，可在執行帳本中恢復。"
+          }
+        }
+      }
+    },
     "已将 %d 个失效用户 LaunchAgent 移入废纸篓，可在执行账本中恢复。": {
       "localizations": {
         "en": {
@@ -32350,6 +32542,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已移至垃圾桶 %d 項，另有 %d 項因身分或狀態變化未移動。"
+          }
+        }
+      }
+    },
+    "已移入废纸篓 %d 项，另有 %d 项因身份或目录权限变化未移动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %d items to Trash; %d items were skipped due to changed identity or directory permissions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移至垃圾桶 %d 項，另有 %d 項因身分或目錄權限變更未移動。"
           }
         }
       }
@@ -36788,6 +36996,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "快速入口"
+          }
+        }
+      }
+    },
+    "快捷方式清理提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broken Symlink Cleanup Notice"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捷徑清理提示"
           }
         }
       }
@@ -45492,6 +45716,22 @@
         }
       }
     },
+    "未检测到内置电池": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internal battery detected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到內建電池"
+          }
+        }
+      }
+    },
     "未检测到所属 Git 仓库。": {
       "localizations": {
         "en": {
@@ -50614,6 +50854,22 @@
         }
       }
     },
+    "正在复核并移入废纸篓（%d 个失效快捷方式）…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying and moving %d broken symlinks to Trash…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在覆核並移至垃圾桶（%d 個失效捷徑）…"
+          }
+        }
+      }
+    },
     "正在复核并移入废纸篓（%d 个失效用户 LaunchAgent）…": {
       "localizations": {
         "en": {
@@ -54620,6 +54876,22 @@
         }
       }
     },
+    "清理、省空间、虚拟盘与大文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup, space advisor, virtual disks & large files"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理、省空間、虛擬磁碟與大檔案"
+          }
+        }
+      }
+    },
     "清理、磁盘、系统数据、Agent 与系统状态均由随 App 安装的原生组件完成，不需要下载额外引擎。": {
       "localizations": {
         "en": {
@@ -54773,6 +55045,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理決策中心"
+          }
+        }
+      }
+    },
+    "清理失效快捷方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up Broken Symlinks"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理失效捷徑"
           }
         }
       }
@@ -56227,6 +56515,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "示範模式不會移動任何檔案。"
+          }
+        }
+      }
+    },
+    "演示模式不会移动任何残留快捷方式。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode does not move any dangling symlinks."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式不會移動任何殘留捷徑。"
           }
         }
       }
@@ -58154,6 +58458,22 @@
         }
       }
     },
+    "电池与硬盘寿命": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery & Storage Longevity"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電池與硬碟壽命"
+          }
+        }
+      }
+    },
     "电池余量": {
       "localizations": {
         "en": {
@@ -58182,6 +58502,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "電池健康"
+          }
+        }
+      }
+    },
+    "电池健康度 %.0f%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery health %.0f%%"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電池健康度 %.0f%%"
+          }
+        }
+      }
+    },
+    "电池循环寿命与 NVMe 硬盘健康详情已归并到电脑体检页。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery cycle life and NVMe storage health details are consolidated in Mac Health Check."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電池循環壽命與 NVMe 硬碟健康詳情已歸併至電腦體檢頁。"
           }
         }
       }
@@ -58823,6 +59175,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目標已失效"
+          }
+        }
+      }
+    },
+    "目标快捷方式已恢复有效、身份已变更或不在用户可写目录中。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The target symlink is now valid, changed identity, or is outside a user-writable directory."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標捷徑已恢復有效、身分已變更或不在使用者可寫目錄中。"
           }
         }
       }
@@ -70283,6 +70651,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇失效啟動項 %@"
+          }
+        }
+      }
+    },
+    "选择失效快捷方式 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select broken symlink %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇失效捷徑 %@"
           }
         }
       }

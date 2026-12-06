@@ -115,6 +115,7 @@ enum SnapshotCapture {
         case "runtime", "processes", "orphans": return .runtimeProcesses
         case "ports", "radar", "worktrees": return .portRadar
         case "cleanup": return .cleanup
+        case "space", "advisor", "spaceadvisor": return .spaceAdvisor
         case "containers", "simulators", "docker": return .containersAndSimulators
         case "applications": return .applications
         case "disk", "analyze": return .analyze

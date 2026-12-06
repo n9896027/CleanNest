@@ -9,6 +9,7 @@ final class FeatureNavigationTests: XCTestCase {
             "孤儿与进程树",
             "端口与 Worktree",
             "清理空间",
+            "省空间推荐",
             "容器与模拟器",
             "应用卸载",
             "磁盘浏览",
@@ -22,6 +23,13 @@ final class FeatureNavigationTests: XCTestCase {
             "桌面小组件",
             "设置"
         ]))
+        XCTAssertEqual(
+            FeatureDirectory.destinations.first(where: { $0.id == "space-advisor" })?.page,
+            "省空间推荐"
+        )
+        XCTAssertFalse(
+            FeatureDirectory.destinations.first(where: { $0.id == "maintenance" })?.detail.contains("一键修复") == true
+        )
         XCTAssertEqual(Set(FeatureDirectory.destinations.map(\.id)).count, FeatureDirectory.destinations.count)
     }
 

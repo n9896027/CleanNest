@@ -73,7 +73,7 @@ extension AppStore {
             await preflightAllMaintenanceIfNeeded()
         case .activity:
             break
-        case .cleanup:
+        case .cleanup, .spaceAdvisor:
             ensureEvolutionMemoryLoaded()
             refreshCleanupExecutionLedgerPresence()
             if workloads.contains(.fullDiskAccessProbe) {
@@ -103,10 +103,6 @@ extension AppStore {
             guard !Task.isCancelled else { return }
             if workloads.contains(.processInspection) {
                 await refreshSystemStatus()
-            }
-            guard !Task.isCancelled else { return }
-            if hardwareLongevity == nil {
-                await refreshHardwareLongevity()
             }
         case .agentWorkspace:
             agentWorkspaceReleaseTask?.cancel()
