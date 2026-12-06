@@ -17,6 +17,7 @@ public enum MaintenanceEvidenceState: String, Codable, Equatable, Sendable {
 
 public enum MaintenanceEvidenceReasonCode: String, Codable, Equatable, Sendable {
     case quickLookResponsive = "quicklook_responsive"
+    case quickLookIdleNoActiveHelpers = "quicklook_idle_no_helpers"
     case quickLookProcessHighResource = "quicklook_high_resource"
     case quickLookProbeFailed = "quicklook_probe_failed"
     case quickLookProbeUncertain = "quicklook_probe_uncertain"
@@ -31,13 +32,50 @@ public enum MaintenanceEvidenceReasonCode: String, Codable, Equatable, Sendable 
 public enum MaintenanceRunReasonCode: String, Codable, Equatable, Sendable {
     case commandFailed = "command_failed"
     case quickLookBasicVerified = "quicklook_basic_verified"
+    case quickLookCacheResetSnapshotClean = "quicklook_cache_reset_snapshot_clean"
     case quickLookNotRecovered = "quicklook_not_recovered"
     case quickLookInconclusive = "quicklook_inconclusive"
     case processReplacedWithNewPID = "process_replaced_new_pid"
     case processRelaunchedFromMissing = "process_relaunched_from_missing"
+    case processPartiallyRecovered = "process_partially_recovered"
     case processNotRecovered = "process_not_recovered"
     case processUnchangedInconclusive = "process_unchanged_inconclusive"
     case legacyMigrated = "legacy_migrated"
+}
+
+/// Tracks active maintenance operation ownership via UUID tokens so cancelling an
+/// in-flight operation and immediately starting a new one never lets the cancelled
+/// task's unwind or `defer` clobber the newer operation's state or task handle.
+public struct MaintenanceOperationTokenLock: Equatable, Sendable {
+    public private(set) var activeToken: UUID?
+
+    public init(activeToken: UUID? = nil) {
+        self.activeToken = activeToken
+    }
+
+    @discardableResult
+    public mutating func begin(token: UUID = UUID()) -> UUID {
+        activeToken = token
+        return token
+    }
+
+    public func isCurrent(_ token: UUID) -> Bool {
+        activeToken == token
+    }
+
+    @discardableResult
+    public mutating func cancelActive() -> Bool {
+        guard activeToken != nil else { return false }
+        activeToken = nil
+        return true
+    }
+
+    @discardableResult
+    public mutating func finish(token: UUID) -> Bool {
+        guard activeToken == token else { return false }
+        activeToken = nil
+        return true
+    }
 }
 
 public struct MaintenanceProcessTelemetry: Codable, Equatable, Sendable {
@@ -585,6 +623,7 @@ public enum MaintenanceDiagnosticPolicy {
             checkedAt: nativeSnapshot.capturedAt,
             processTelemetry: telemetry,
             mdsStoresTelemetry: nativeSnapshot.mdsStoresTelemetry,
+            quickLookInterfaceVerified: nil,
             osMajorVersion: osMajorVersion
         )
     }
@@ -596,6 +635,7 @@ public enum MaintenanceDiagnosticPolicy {
         checkedAt: Date = Date(),
         processTelemetry: [MaintenanceProcessTelemetry] = [],
         mdsStoresTelemetry: [MaintenanceProcessTelemetry] = [],
+        quickLookInterfaceVerified: Bool? = nil,
         osMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
     ) -> MaintenanceEvidence {
         let mdsNote = mdsStoresSupplementaryNote(
@@ -672,13 +712,24 @@ public enum MaintenanceDiagnosticPolicy {
                     supplementaryNote: mdsNote
                 )
             }
+            if quickLookInterfaceVerified == true {
+                return MaintenanceEvidence(
+                    action: action,
+                    checkedAt: checkedAt,
+                    state: .noAnomalyDetected,
+                    reasonCode: .quickLookResponsive,
+                    headline: "Quick Look 基础接口可以响应。",
+                    detail: "这只能证明基础接口可用，不能判断你正在看的某个文件是否仍用了旧缩略图。",
+                    supplementaryNote: mdsNote
+                )
+            }
             return MaintenanceEvidence(
                 action: action,
                 checkedAt: checkedAt,
                 state: .noAnomalyDetected,
-                reasonCode: .quickLookResponsive,
-                headline: "Quick Look 基础接口可以响应。",
-                detail: "这只能证明基础接口可用，不能判断你正在看的某个文件是否仍用了旧缩略图。",
+                reasonCode: .quickLookIdleNoActiveHelpers,
+                headline: "未见活跃 Quick Look 辅助进程（仅完成进程快照采样）。",
+                detail: "Quick Look 辅助进程由 macOS 按需拉起，本次仅确认无高负载或堆积进程，未直接测试预览接口响应；如按空格仍显示旧预览，可确认重建缓存。",
                 supplementaryNote: mdsNote
             )
 
@@ -781,6 +832,63 @@ public enum MaintenanceDiagnosticPolicy {
         }
     }
 
+    public struct TargetRecoveryAssessment: Equatable, Sendable {
+        public let targetName: String
+        public let beforePIDs: Set<Int32>
+        public let afterPIDs: Set<Int32>
+
+        public init(targetName: String, beforePIDs: Set<Int32>, afterPIDs: Set<Int32>) {
+            self.targetName = targetName
+            self.beforePIDs = beforePIDs
+            self.afterPIDs = afterPIDs
+        }
+
+        /// True only when at least one post-run PID is running AND every prior PID
+        /// for this target has exited (or the target was missing before and is now running).
+        public var isRecovered: Bool {
+            guard !afterPIDs.isEmpty else { return false }
+            if beforePIDs.isEmpty { return true }
+            return afterPIDs.isDisjoint(with: beforePIDs)
+        }
+
+        public var wasMissingBefore: Bool {
+            beforePIDs.isEmpty
+        }
+    }
+
+    public static func perTargetRecoveryAssessments(
+        action: MaintenanceAction,
+        before: MaintenanceEvidence,
+        after: MaintenanceEvidence,
+        osMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    ) -> [TargetRecoveryAssessment] {
+        let targets = action.targetProcessNames(osMajorVersion: osMajorVersion)
+        guard !targets.isEmpty else { return [] }
+
+        let hasNamedTelemetry = !before.processTelemetry.isEmpty || !after.processTelemetry.isEmpty
+        if hasNamedTelemetry {
+            return targets.map { target in
+                let beforePIDs = Set(before.processTelemetry.filter { $0.processName == target }.map(\.pid))
+                let afterPIDs = Set(after.processTelemetry.filter { $0.processName == target }.map(\.pid))
+                return TargetRecoveryAssessment(
+                    targetName: target,
+                    beforePIDs: beforePIDs,
+                    afterPIDs: afterPIDs
+                )
+            }
+        }
+
+        // Legacy/flat-PID fallback when callers provide only `processIDs` without named telemetry.
+        let displayTarget = targets.joined(separator: " / ")
+        return [
+            TargetRecoveryAssessment(
+                targetName: displayTarget,
+                beforePIDs: Set(before.processIDs),
+                afterPIDs: Set(after.processIDs)
+            )
+        ]
+    }
+
     public static func verify(
         action: MaintenanceAction,
         startedAt: Date,
@@ -804,12 +912,20 @@ public enum MaintenanceDiagnosticPolicy {
             switch after.state {
             case .noAnomalyDetected:
                 outcome = .basicVerificationPassed
-                reasonCode = .quickLookBasicVerified
-                summary = "缓存重建命令已完成，Quick Look 基础接口也能响应；请重新按空格确认目标文件的预览是否更新。"
+                if after.reasonCode == .quickLookIdleNoActiveHelpers {
+                    reasonCode = .quickLookCacheResetSnapshotClean
+                    summary = "缓存重建命令已完成；进程快照未见异常或堆积的 Quick Look 辅助进程（未直接测试预览接口响应），请重新按空格确认目标文件的预览是否更新。"
+                } else if !after.processTelemetry.isEmpty {
+                    reasonCode = .quickLookBasicVerified
+                    summary = "缓存重建命令已完成，活跃 Quick Look 辅助进程资源正常；请重新按空格确认目标文件的预览是否更新。"
+                } else {
+                    reasonCode = .quickLookBasicVerified
+                    summary = "缓存重建命令已完成，Quick Look 基础接口也能响应；请重新按空格确认目标文件的预览是否更新。"
+                }
             case .anomalyDetected:
                 outcome = .notRecovered
                 reasonCode = .quickLookNotRecovered
-                summary = "缓存重建命令已完成，但 Quick Look 基础复核仍失败。"
+                summary = "缓存重建命令已完成，但 Quick Look 复核仍检出异常。"
             case .uncertain:
                 outcome = .inconclusive
                 reasonCode = .quickLookInconclusive
@@ -820,15 +936,31 @@ public enum MaintenanceDiagnosticPolicy {
             reasonCode = .processNotRecovered
             summary = "命令已完成，但预期服务没有在复核时间内返回。"
         } else if after.state == .noAnomalyDetected {
-            let newPIDs = Set(after.processIDs).subtracting(Set(before.processIDs))
-            if before.processIDs.isEmpty, !after.processIDs.isEmpty {
-                outcome = .verifiedRecovered
-                reasonCode = .processRelaunchedFromMissing
-                summary = "缺失的 \(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已重新拉起并恢复运行。"
-            } else if !newPIDs.isEmpty {
-                outcome = .verifiedRecovered
-                reasonCode = .processReplacedWithNewPID
-                summary = "旧进程已退出，\(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。"
+            let assessments = perTargetRecoveryAssessments(
+                action: action,
+                before: before,
+                after: after,
+                osMajorVersion: osMajorVersion
+            )
+            let recoveredTargets = assessments.filter(\.isRecovered)
+            let unrecoveredTargets = assessments.filter { !$0.isRecovered }
+
+            if !assessments.isEmpty, unrecoveredTargets.isEmpty {
+                if assessments.allSatisfy(\.wasMissingBefore) {
+                    outcome = .verifiedRecovered
+                    reasonCode = .processRelaunchedFromMissing
+                    summary = "缺失的 \(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已重新拉起并恢复运行。"
+                } else {
+                    outcome = .verifiedRecovered
+                    reasonCode = .processReplacedWithNewPID
+                    summary = "旧进程已退出，\(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。"
+                }
+            } else if !recoveredTargets.isEmpty, !unrecoveredTargets.isEmpty {
+                let recoveredNames = recoveredTargets.map(\.targetName).joined(separator: " / ")
+                let unrecoveredNames = unrecoveredTargets.map(\.targetName).joined(separator: " / ")
+                outcome = .inconclusive
+                reasonCode = .processPartiallyRecovered
+                summary = "仅部分服务已换新（\(recoveredNames)），\(unrecoveredNames) 仍保留旧进程 PID；若画面仍异常，请按恢复说明处理。"
             } else {
                 outcome = .inconclusive
                 reasonCode = .processUnchangedInconclusive

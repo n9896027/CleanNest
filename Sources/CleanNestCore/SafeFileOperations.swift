@@ -624,6 +624,42 @@ public struct SafePathPolicy: Sendable {
     /// `.plist` directly inside `~/Library/LaunchAgents`.
     /// Refuses `/Library/LaunchAgents`, subdirectories, symlinks, non-regular files,
     /// non-`.plist` names, cross-volume directories, and oversized files.
+    /// Normalizes only macOS's fixed Apple system root symlinks
+    /// (`/var` -> `/private/var`, `/tmp` -> `/private/tmp`, `/etc` -> `/private/etc`)
+    /// into a canonical POSIX path string without calling `resolvingSymlinksInPath()`
+    /// on any user-controlled component (and without `standardizedFileURL` stripping `/private`).
+    public static func normalizedRealPOSIXPath(_ url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        for prefix in ["/var", "/tmp", "/etc"] {
+            if path == prefix || path.hasPrefix(prefix + "/") {
+                return "/private" + path
+            }
+        }
+        return path
+    }
+
+    /// Walks every path component from `/` down to `directory` with `lstat`
+    /// (never following symlinks) and returns true only when every component is a real `S_IFDIR`.
+    public static func isRealDirectoryChainWithoutSymlinks(_ directory: URL) -> Bool {
+        let normalizedPath = normalizedRealPOSIXPath(directory)
+        guard normalizedPath.hasPrefix("/") else { return false }
+        let segments = normalizedPath.split(separator: "/", omittingEmptySubsequences: true)
+        guard !segments.isEmpty else { return false }
+
+        var cursor = ""
+        for segment in segments {
+            let component = String(segment)
+            guard !component.isEmpty, component != ".", component != ".." else { return false }
+            cursor += "/" + component
+            var info = stat()
+            guard cursor.withCString({ Darwin.lstat($0, &info) }) == 0,
+                  (info.st_mode & S_IFMT) == S_IFDIR else {
+                return false
+            }
+        }
+        return true
+    }
+
     public func allowedBrokenSymlinkDirectories() -> [URL] {
         [
             homeDirectory.appendingPathComponent(".local/bin", isDirectory: true).standardizedFileURL,
@@ -632,40 +668,35 @@ public struct SafePathPolicy: Sendable {
     }
 
     /// Returns true only when `directory` is an explicit allowlisted user-writable
-    /// CLI bin directory (non-symlink real directory, owned by and writable by current UID).
+    /// CLI bin directory whose entire parent chain from `/` contains no symlinks (`lstat`),
+    /// owned by and writable by current UID.
     public func isUserWritableBrokenSymlinkDirectory(
         _ directory: URL,
         allowedDirectories: [URL]? = nil
     ) -> Bool {
-        let standardized = directory.standardizedFileURL
-        let allowed = (allowedDirectories ?? allowedBrokenSymlinkDirectories()).map(\.standardizedFileURL)
-        guard allowed.contains(standardized) else { return false }
+        let normalizedPath = Self.normalizedRealPOSIXPath(directory)
+        let allowedPaths = (allowedDirectories ?? allowedBrokenSymlinkDirectories())
+            .map(Self.normalizedRealPOSIXPath)
+        guard allowedPaths.contains(normalizedPath) else { return false }
+        guard Self.isRealDirectoryChainWithoutSymlinks(directory) else { return false }
 
         var dirInfo = stat()
-        guard standardized.path.withCString({ lstat($0, &dirInfo) }) == 0,
+        guard normalizedPath.withCString({ Darwin.lstat($0, &dirInfo) }) == 0,
               (dirInfo.st_mode & S_IFMT) == S_IFDIR,
               dirInfo.st_uid == UInt32(Darwin.getuid()),
-              standardized.path.withCString({ Darwin.access($0, W_OK | X_OK) }) == 0 else {
+              normalizedPath.withCString({ Darwin.access($0, W_OK | X_OK) }) == 0 else {
             return false
         }
 
-        // For `~/.local/bin`, verify the entire parent chain inside homeDirectory has no symlinks.
-        let localBin = homeDirectory.appendingPathComponent(".local/bin", isDirectory: true).standardizedFileURL
-        if standardized == localBin {
+        // For `~/.local/bin`, also enforce same-volume invariant against `homeDirectory`.
+        let normalizedHomePath = Self.normalizedRealPOSIXPath(homeDirectory)
+        let localBinPath = normalizedHomePath + "/.local/bin"
+        if normalizedPath == localBinPath {
             var homeInfo = stat()
-            guard homeDirectory.path.withCString({ lstat($0, &homeInfo) }) == 0,
-                  (homeInfo.st_mode & S_IFMT) == S_IFDIR else {
+            guard normalizedHomePath.withCString({ Darwin.lstat($0, &homeInfo) }) == 0,
+                  (homeInfo.st_mode & S_IFMT) == S_IFDIR,
+                  dirInfo.st_dev == homeInfo.st_dev else {
                 return false
-            }
-            var cursor = homeDirectory
-            for component in [".local", "bin"] {
-                cursor.appendPathComponent(component, isDirectory: true)
-                var info = stat()
-                guard cursor.path.withCString({ lstat($0, &info) }) == 0,
-                      (info.st_mode & S_IFMT) == S_IFDIR,
-                      info.st_dev == homeInfo.st_dev else {
-                    return false
-                }
             }
         }
         return true

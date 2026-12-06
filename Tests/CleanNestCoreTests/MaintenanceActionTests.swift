@@ -388,4 +388,133 @@ final class MaintenanceActionTests: XCTestCase {
         let snapshot = MaintenanceNativeProbe.capture(sampleCPUWindowMilliseconds: 0)
         XCTAssertTrue(snapshot.probeSucceeded)
     }
+
+    func testMaintenanceOperationTokenLockPreventsCancelledTaskFromClobberingNewOperation() {
+        var lock = MaintenanceOperationTokenLock()
+        let firstToken = lock.begin()
+        XCTAssertTrue(lock.isCurrent(firstToken))
+
+        // Cancel first operation and immediately start a second one before first unwinds.
+        XCTAssertTrue(lock.cancelActive())
+        XCTAssertFalse(lock.isCurrent(firstToken))
+        let secondToken = lock.begin()
+        XCTAssertTrue(lock.isCurrent(secondToken))
+
+        // Late completion/defer from first operation must not clear second operation's lock.
+        XCTAssertFalse(lock.finish(token: firstToken))
+        XCTAssertEqual(lock.activeToken, secondToken)
+
+        // Matching second token releases the lock cleanly.
+        XCTAssertTrue(lock.finish(token: secondToken))
+        XCTAssertNil(lock.activeToken)
+    }
+
+    func testMenuBarPartialRestartWhenControlCenterKeepsOldPIDIsNotMarkedRecovered() {
+        let before = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [300, 301],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(processName: "SystemUIServer", pid: 300, physicalFootprintBytes: 25_000_000),
+                MaintenanceProcessTelemetry(processName: "ControlCenter", pid: 301, physicalFootprintBytes: 40_000_000)
+            ],
+            osMajorVersion: 14
+        )
+        let partialAfter = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [400, 301],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(processName: "SystemUIServer", pid: 400, physicalFootprintBytes: 25_000_000),
+                MaintenanceProcessTelemetry(processName: "ControlCenter", pid: 301, physicalFootprintBytes: 40_000_000)
+            ],
+            osMajorVersion: 14
+        )
+
+        let partialAssessments = MaintenanceDiagnosticPolicy.perTargetRecoveryAssessments(
+            action: .menuBar,
+            before: before,
+            after: partialAfter,
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(partialAssessments.first(where: { $0.targetName == "SystemUIServer" })?.isRecovered, true)
+        XCTAssertEqual(partialAssessments.first(where: { $0.targetName == "ControlCenter" })?.isRecovered, false)
+
+        let partialRecord = MaintenanceDiagnosticPolicy.verify(
+            action: .menuBar,
+            startedAt: Date(timeIntervalSince1970: 100),
+            before: before,
+            after: partialAfter,
+            commandSucceeded: true,
+            finishedAt: Date(timeIntervalSince1970: 103),
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(partialRecord.outcome, .inconclusive)
+        XCTAssertFalse(partialRecord.outcome.isSuccessful)
+        XCTAssertEqual(partialRecord.reasonCode, .processPartiallyRecovered)
+        XCTAssertTrue(partialRecord.summary.contains("SystemUIServer"))
+        XCTAssertTrue(partialRecord.summary.contains("ControlCenter"))
+
+        // Once both SystemUIServer and ControlCenter exit their old PIDs and return with new PIDs:
+        let fullAfter = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [400, 401],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(processName: "SystemUIServer", pid: 400, physicalFootprintBytes: 25_000_000),
+                MaintenanceProcessTelemetry(processName: "ControlCenter", pid: 401, physicalFootprintBytes: 40_000_000)
+            ],
+            osMajorVersion: 14
+        )
+        let fullRecord = MaintenanceDiagnosticPolicy.verify(
+            action: .menuBar,
+            startedAt: Date(timeIntervalSince1970: 100),
+            before: before,
+            after: fullAfter,
+            commandSucceeded: true,
+            finishedAt: Date(timeIntervalSince1970: 104),
+            osMajorVersion: 14
+        )
+        XCTAssertEqual(fullRecord.outcome, .verifiedRecovered)
+        XCTAssertTrue(fullRecord.outcome.isSuccessful)
+        XCTAssertEqual(fullRecord.reasonCode, .processReplacedWithNewPID)
+    }
+
+    func testQuickLookZeroHelpersDoesNotClaimInterfaceResponsiveness() {
+        let idleSnapshot = MaintenanceNativeSnapshot(
+            capturedAt: Date(timeIntervalSince1970: 1_000),
+            probeSucceeded: true,
+            telemetryByProcessName: [:],
+            mdsStoresTelemetry: []
+        )
+        let before = MaintenanceDiagnosticPolicy.assess(
+            action: .quickLook,
+            nativeSnapshot: idleSnapshot
+        )
+        XCTAssertEqual(before.state, .noAnomalyDetected)
+        XCTAssertEqual(before.reasonCode, .quickLookIdleNoActiveHelpers)
+        XCTAssertFalse(before.headline.contains("基础接口可以响应"))
+        XCTAssertTrue(before.headline.contains("未见活跃 Quick Look 辅助进程"))
+
+        let record = MaintenanceDiagnosticPolicy.verify(
+            action: .quickLook,
+            startedAt: Date(timeIntervalSince1970: 1_000),
+            before: before,
+            after: before,
+            commandSucceeded: true,
+            finishedAt: Date(timeIntervalSince1970: 1_001)
+        )
+        XCTAssertEqual(record.outcome, .basicVerificationPassed)
+        XCTAssertEqual(record.reasonCode, .quickLookCacheResetSnapshotClean)
+        XCTAssertFalse(record.summary.contains("基础接口也能响应"))
+        XCTAssertTrue(record.summary.contains("未直接测试预览接口响应"))
+
+        // Explicit interface verification retains `.quickLookResponsive`.
+        let explicitInterface = MaintenanceDiagnosticPolicy.assess(
+            action: .quickLook,
+            readOnlyProbeSucceeded: true,
+            quickLookInterfaceVerified: true
+        )
+        XCTAssertEqual(explicitInterface.reasonCode, .quickLookResponsive)
+    }
 }

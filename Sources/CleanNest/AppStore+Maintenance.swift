@@ -19,12 +19,19 @@ extension AppStore {
     }
 
     func cancelMaintenance() {
+        let hadActive = maintenanceTokenLock.cancelActive()
         activeMaintenanceTask?.cancel()
         activeMaintenanceTask = nil
-        if maintenanceIsBusy {
+        if hadActive || maintenanceIsBusy {
             maintenanceStage = .idle
-            phase = .idle
+            if phase.isBusy {
+                phase = .idle
+            }
         }
+    }
+
+    private func isMaintenanceActive(_ token: UUID) -> Bool {
+        !Task.isCancelled && maintenanceTokenLock.isCurrent(token)
     }
 
     func preflightAllMaintenanceIfNeeded() async {
@@ -32,11 +39,11 @@ extension AppStore {
             loadMaintenanceHistory()
         }
         guard !demoMode else { return }
-        guard !maintenanceIsBusy else { return }
+        guard !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
         let snapshot = await Task.detached(priority: .utility) {
             MaintenanceNativeProbe.capture(sampleCPUWindowMilliseconds: 150)
         }.value
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
         for action in MaintenanceAction.allCases {
             maintenanceEvidence[action] = MaintenanceDiagnosticPolicy.assess(
                 action: action,
@@ -46,64 +53,94 @@ extension AppStore {
     }
 
     func startDiagnoseMaintenance(_ action: MaintenanceAction) {
-        guard !isWorking, !maintenanceIsBusy else { return }
-        activeMaintenanceTask?.cancel()
+        guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+        let token = maintenanceTokenLock.begin()
         activeMaintenanceTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.diagnoseMaintenance(action)
-            self.activeMaintenanceTask = nil
+            await self.diagnoseMaintenance(action, operationToken: token)
         }
     }
 
     func startDiagnoseAllMaintenance() {
-        guard !isWorking, !maintenanceIsBusy else { return }
-        activeMaintenanceTask?.cancel()
+        guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+        let token = maintenanceTokenLock.begin()
         activeMaintenanceTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.diagnoseAllMaintenance()
-            self.activeMaintenanceTask = nil
+            await self.diagnoseAllMaintenance(operationToken: token)
         }
     }
 
     func startRunMaintenance(_ action: MaintenanceAction) {
-        guard !isWorking, !maintenanceIsBusy else { return }
-        activeMaintenanceTask?.cancel()
+        guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+        let token = maintenanceTokenLock.begin()
         activeMaintenanceTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.runMaintenance(action)
-            self.activeMaintenanceTask = nil
+            await self.runMaintenance(action, operationToken: token)
         }
     }
 
-    func diagnoseMaintenance(_ action: MaintenanceAction) async {
-        guard !isWorking else { return }
+    func diagnoseMaintenance(
+        _ action: MaintenanceAction,
+        operationToken: UUID? = nil
+    ) async {
+        let token: UUID
+        if let operationToken {
+            guard maintenanceTokenLock.isCurrent(operationToken) else { return }
+            token = operationToken
+        } else {
+            guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+            token = maintenanceTokenLock.begin()
+        }
+        var completedNormally = false
+        defer {
+            if maintenanceTokenLock.finish(token: token) {
+                activeMaintenanceTask = nil
+                if !completedNormally {
+                    maintenanceStage = .idle
+                    if phase.isBusy { phase = .idle }
+                }
+            }
+        }
+
         let actionTitle = CNL10n.string(action.displayName)
         maintenanceStage = .diagnosing(action)
         phase = .scanning(CNL10n.format("正在只读检查%@…", actionTitle))
         let evidence = demoMode
             ? demoMaintenanceEvidence(action)
             : await maintenanceEvidenceSnapshot(action, sampleCPUWindowMilliseconds: 180)
-        if Task.isCancelled {
-            maintenanceStage = .idle
-            phase = .idle
-            return
-        }
+        guard isMaintenanceActive(token) else { return }
+
         maintenanceEvidence[action] = evidence
         maintenanceStage = .ready(evidence)
         phase = .idle
+        completedNormally = true
     }
 
-    func diagnoseAllMaintenance() async {
-        guard !isWorking else { return }
+    func diagnoseAllMaintenance(operationToken: UUID? = nil) async {
+        let token: UUID
+        if let operationToken {
+            guard maintenanceTokenLock.isCurrent(operationToken) else { return }
+            token = operationToken
+        } else {
+            guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+            token = maintenanceTokenLock.begin()
+        }
+        var completedNormally = false
+        defer {
+            if maintenanceTokenLock.finish(token: token) {
+                activeMaintenanceTask = nil
+                if !completedNormally {
+                    maintenanceStage = .idle
+                    if phase.isBusy { phase = .idle }
+                }
+            }
+        }
+
         phase = .scanning(CNL10n.string("正在对全部维护项执行只读诊断…"))
         var anomalyCount = 0
         if demoMode {
             for action in MaintenanceAction.allCases {
-                if Task.isCancelled {
-                    maintenanceStage = .idle
-                    phase = .idle
-                    return
-                }
+                guard isMaintenanceActive(token) else { return }
                 maintenanceStage = .diagnosing(action)
                 let evidence = demoMaintenanceEvidence(action)
                 maintenanceEvidence[action] = evidence
@@ -116,11 +153,7 @@ extension AppStore {
             let snapshot = await Task.detached(priority: .userInitiated) {
                 MaintenanceNativeProbe.capture(sampleCPUWindowMilliseconds: 180)
             }.value
-            if Task.isCancelled {
-                maintenanceStage = .idle
-                phase = .idle
-                return
-            }
+            guard isMaintenanceActive(token) else { return }
             for action in MaintenanceAction.allCases {
                 let evidence = MaintenanceDiagnosticPolicy.assess(
                     action: action,
@@ -132,6 +165,7 @@ extension AppStore {
                 }
             }
         }
+        guard isMaintenanceActive(token) else { return }
         if let first = MaintenanceAction.allCases.first, let evidence = maintenanceEvidence[first] {
             maintenanceStage = .ready(evidence)
         } else {
@@ -140,10 +174,32 @@ extension AppStore {
         phase = anomalyCount > 0
             ? .success(CNL10n.format("已完成全部诊断，发现 %d 项异常", anomalyCount))
             : .success(CNL10n.string("已完成全部只读诊断，未发现明显异常"))
+        completedNormally = true
     }
 
-    func runMaintenance(_ action: MaintenanceAction) async {
-        guard !isWorking else { return }
+    func runMaintenance(
+        _ action: MaintenanceAction,
+        operationToken: UUID? = nil
+    ) async {
+        let token: UUID
+        if let operationToken {
+            guard maintenanceTokenLock.isCurrent(operationToken) else { return }
+            token = operationToken
+        } else {
+            guard !isWorking, !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
+            token = maintenanceTokenLock.begin()
+        }
+        var completedNormally = false
+        defer {
+            if maintenanceTokenLock.finish(token: token) {
+                activeMaintenanceTask = nil
+                if !completedNormally {
+                    maintenanceStage = .idle
+                    if phase.isBusy { phase = .idle }
+                }
+            }
+        }
+
         let startedAt = Date()
         let actionTitle = CNL10n.string(action.displayName)
         maintenanceStage = .diagnosing(action)
@@ -151,11 +207,7 @@ extension AppStore {
         let before = demoMode
             ? demoMaintenanceEvidence(action)
             : await maintenanceEvidenceSnapshot(action, sampleCPUWindowMilliseconds: 120)
-        if Task.isCancelled {
-            maintenanceStage = .idle
-            phase = .idle
-            return
-        }
+        guard isMaintenanceActive(token) else { return }
         maintenanceEvidence[action] = before
 
         maintenanceStage = .executing(action)
@@ -174,11 +226,7 @@ extension AppStore {
         } else {
             var allStepsSucceeded = true
             for step in steps {
-                if Task.isCancelled {
-                    maintenanceStage = .idle
-                    phase = .idle
-                    return
-                }
+                guard isMaintenanceActive(token) else { return }
                 do {
                     let result = try await commandRunner.runChecked(
                         executable: step.executable,
@@ -191,8 +239,6 @@ extension AppStore {
                         commandOutputParts.append(trimmed)
                     }
                 } catch is CancellationError {
-                    maintenanceStage = .idle
-                    phase = .idle
                     return
                 } catch {
                     allStepsSucceeded = false
@@ -202,24 +248,16 @@ extension AppStore {
             commandSucceeded = allStepsSucceeded
         }
 
-        if Task.isCancelled {
-            maintenanceStage = .idle
-            phase = .idle
-            return
-        }
+        guard isMaintenanceActive(token) else { return }
 
         maintenanceStage = .verifying(action)
         phase = .scanning(CNL10n.format("正在复核%@是否恢复…", actionTitle))
         let after = if demoMode {
             demoMaintenanceEvidence(action, afterExecution: true)
         } else {
-            await maintenancePostflight(action, before: before)
+            await maintenancePostflight(action, before: before, operationToken: token)
         }
-        if Task.isCancelled {
-            maintenanceStage = .idle
-            phase = .idle
-            return
-        }
+        guard isMaintenanceActive(token) else { return }
         maintenanceEvidence[action] = after
 
         if !demoMode && (action == .menuBar || action == .dock) {
@@ -260,6 +298,7 @@ extension AppStore {
             outcome: activityOutcome,
             affectedItems: commandSucceeded ? 1 : 0
         )
+        completedNormally = true
     }
 
     func technicalDetailText(
@@ -303,26 +342,38 @@ extension AppStore {
 
     func maintenancePostflight(
         _ action: MaintenanceAction,
-        before: MaintenanceEvidence
+        before: MaintenanceEvidence,
+        operationToken: UUID? = nil
     ) async -> MaintenanceEvidence {
+        let stillActive: () -> Bool = {
+            if let operationToken {
+                return self.isMaintenanceActive(operationToken)
+            }
+            return !Task.isCancelled
+        }
+
         if action == .quickLook {
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return before }
+            guard stillActive() else { return before }
             return await maintenanceEvidenceSnapshot(action, sampleCPUWindowMilliseconds: 0)
         }
 
-        let requiredNames = Set(action.targetProcessNames())
         var latest = await maintenanceEvidenceSnapshot(action, sampleCPUWindowMilliseconds: 0)
         for attempt in 0..<18 {
-            guard !Task.isCancelled else { return latest }
-            let newPIDs = Set(latest.processIDs).subtracting(Set(before.processIDs))
-            let presentNames = Set(latest.processTelemetry.map(\.processName))
-            let allTargetsPresent = requiredNames.isSubset(of: presentNames)
-            if latest.state == .noAnomalyDetected, allTargetsPresent, !newPIDs.isEmpty {
+            guard stillActive() else { return latest }
+            let assessments = MaintenanceDiagnosticPolicy.perTargetRecoveryAssessments(
+                action: action,
+                before: before,
+                after: latest
+            )
+            if latest.state == .noAnomalyDetected,
+               !assessments.isEmpty,
+               assessments.allSatisfy(\.isRecovered) {
                 return latest
             }
             if attempt < 17 {
                 try? await Task.sleep(for: .milliseconds(250))
+                guard stillActive() else { return latest }
                 latest = await maintenanceEvidenceSnapshot(action, sampleCPUWindowMilliseconds: 0)
             }
         }

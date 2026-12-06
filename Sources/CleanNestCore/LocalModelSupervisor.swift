@@ -468,18 +468,34 @@ public enum LocalModelSupervisorDiscovery {
         currentUserID: UInt32
     ) -> FallbackServiceSourceMetadata {
         let normalizedType = launchctlType.lowercased()
-        let standardizedUserRoot = userLaunchAgentsRoot.standardizedFileURL
+        let normalizedUserRootPath = SafePathPolicy.normalizedRealPOSIXPath(userLaunchAgentsRoot)
 
         if let sourcePath, !sourcePath.isEmpty {
             let url = URL(fileURLWithPath: sourcePath).standardizedFileURL
+            let normalizedFilePath = SafePathPolicy.normalizedRealPOSIXPath(url)
             let parent = url.deletingLastPathComponent().standardizedFileURL
-            var st = stat()
-            let lstatOK = sourcePath.withCString { Darwin.lstat($0, &st) } == 0
-            let isRegularNonSymlink = lstatOK && (st.st_mode & S_IFMT) == S_IFREG
-            let isInUserLaunchAgents = parent == standardizedUserRoot
+            let normalizedParentPath = SafePathPolicy.normalizedRealPOSIXPath(parent)
+            let fileName = url.lastPathComponent
+            let isDirectPlistInUserRoot = normalizedParentPath == normalizedUserRootPath
                 && url.pathExtension.lowercased() == "plist"
+                && !fileName.isEmpty
+                && fileName != ".plist"
+                && !fileName.contains("/")
+                && fileName != "."
+                && fileName != ".."
 
-            if isInUserLaunchAgents, isRegularNonSymlink {
+            var st = stat()
+            var rootStat = stat()
+            let parentChainSafe = isDirectPlistInUserRoot
+                && SafePathPolicy.isRealDirectoryChainWithoutSymlinks(userLaunchAgentsRoot)
+                && normalizedUserRootPath.withCString({ Darwin.lstat($0, &rootStat) }) == 0
+                && (rootStat.st_mode & S_IFMT) == S_IFDIR
+            let lstatOK = normalizedFilePath.withCString { Darwin.lstat($0, &st) } == 0
+            let isRegularNonSymlink = lstatOK
+                && (st.st_mode & S_IFMT) == S_IFREG
+                && st.st_dev == rootStat.st_dev
+
+            if parentChainSafe, isRegularNonSymlink {
                 return FallbackServiceSourceMetadata(
                     kind: .userLaunchAgent,
                     deviceID: UInt64(st.st_dev),

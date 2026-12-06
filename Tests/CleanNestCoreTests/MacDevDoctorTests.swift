@@ -831,5 +831,30 @@ final class MacDevDoctorTests: XCTestCase {
         try Data("not a symlink".utf8).write(to: replacedLink)
         let refusedRegularFile = await service.trashBrokenSymlink(replacedFinding)
         XCTAssertFalse(refusedRegularFile.succeeded)
+
+        // 5. Symlinked parent directory (e.g. ~/.local or /opt/homebrew replaced with symlink)
+        // must be refused fail-closed via component-by-component lstat walk.
+        let realTargetBin = sandbox.appendingPathComponent("RealExternalBin", isDirectory: true)
+        try FileManager.default.createDirectory(at: realTargetBin, withIntermediateDirectories: true)
+        let fakeBrewRoot = sandbox.appendingPathComponent("fakeopt", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeBrewRoot, withIntermediateDirectories: true)
+        let symlinkedHomebrew = fakeBrewRoot.appendingPathComponent("homebrew", isDirectory: false)
+        try FileManager.default.createSymbolicLink(at: symlinkedHomebrew, withDestinationURL: realTargetBin)
+        let realNestedBin = realTargetBin.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: realNestedBin, withIntermediateDirectories: true)
+        let symlinkedParentBin = symlinkedHomebrew.appendingPathComponent("bin", isDirectory: true)
+
+        XCTAssertFalse(
+            policy.isUserWritableBrokenSymlinkDirectory(
+                symlinkedParentBin,
+                allowedDirectories: [symlinkedParentBin]
+            )
+        )
+        XCTAssertTrue(
+            policy.isUserWritableBrokenSymlinkDirectory(
+                realNestedBin,
+                allowedDirectories: [realNestedBin]
+            )
+        )
     }
 }

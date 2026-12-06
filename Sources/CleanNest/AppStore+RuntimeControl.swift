@@ -710,8 +710,14 @@ extension AppStore {
         }
     }
 
-    func selectAllTrashableBrokenSymlinks() {
-        selectedBrokenSymlinkIDs = Set(trashableBrokenSymlinks.map(\.id))
+    func selectBrokenSymlinks(_ findings: [BrokenSymlinkFinding]) {
+        let validIDs = Set(findings.filter(\.canSafelyMoveToTrash).map(\.id))
+        selectedBrokenSymlinkIDs = validIDs
+    }
+
+    func retainBrokenSymlinkSelections(in visibleFindings: [BrokenSymlinkFinding]) {
+        let visibleIDs = Set(visibleFindings.filter(\.canSafelyMoveToTrash).map(\.id))
+        selectedBrokenSymlinkIDs = selectedBrokenSymlinkIDs.intersection(visibleIDs)
     }
 
     func clearBrokenSymlinkSelection() {

@@ -7896,6 +7896,22 @@
         }
       }
     },
+    "Quick Look 辅助进程由 macOS 按需拉起，本次仅确认无高负载或堆积进程，未直接测试预览接口响应；如按空格仍显示旧预览，可确认重建缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look helpers are launched on demand by macOS; this snapshot only confirms no high-load or accumulated helpers and did not directly test the preview interface. If Spacebar still shows stale previews, confirm a cache reset."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Look 輔助程序由 macOS 按需啟動，本次僅確認無高負載或堆積程序，未直接測試預覽介面回應；如按空白鍵仍顯示舊預覽，可確認重建快取。"
+          }
+        }
+      }
+    },
     "Quick Look 辅助进程运行正常（%@ 个，占用 %@）。": {
       "localizations": {
         "en": {
@@ -12584,6 +12600,22 @@
         }
       }
     },
+    "仅部分服务已换新（%@），%@ 仍保留旧进程 PID；若画面仍异常，请按恢复说明处理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only part of the services restarted (%@); %@ still kept its previous PID. If the UI remains stuck, follow the recovery steps."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅部分服務已換新（%@），%@ 仍保留舊程序 PID；若畫面仍異常，請依恢復說明處理。"
+          }
+        }
+      }
+    },
     "仅限独立 AI / Agent 产品；身份或卸载验收未通过": {
       "localizations": {
         "en": {
@@ -15383,6 +15415,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全選可清理"
+          }
+        }
+      }
+    },
+    "全选当前可见（%d）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Visible (%d)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全選目前可見（%d）"
           }
         }
       }
@@ -29577,6 +29625,22 @@
         }
       }
     },
+    "展开全部（共 %d 项）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All (%d Total)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開全部（共 %d 項）"
+          }
+        }
+      }
+    },
     "展开其余 %d 项": {
       "localizations": {
         "en": {
@@ -35549,6 +35613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前顯示 %d–%d / %d 項。為避免大型清單卡住，每頁最多載入 %d 項。"
+          }
+        }
+      }
+    },
+    "当前显示前 %d 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing first %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前顯示前 %d 項"
           }
         }
       }
@@ -41977,6 +42057,22 @@
         }
       }
     },
+    "收起至前 20 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show First 20 Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收合至前 20 項"
+          }
+        }
+      }
+    },
     "收起至前 24 项": {
       "localizations": {
         "en": {
@@ -46156,6 +46252,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未裝蘋果基礎開發組件"
+          }
+        }
+      }
+    },
+    "未见活跃 Quick Look 辅助进程（仅完成进程快照采样）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active Quick Look helper processes detected (process snapshot only)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未見活躍 Quick Look 輔助程序（僅完成程序快照取樣）。"
           }
         }
       }
@@ -64116,6 +64228,22 @@
         }
       }
     },
+    "缓存重建命令已完成，但 Quick Look 复核仍检出异常。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cache reset command completed, but post-check still detected a Quick Look anomaly."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取重建指令已完成，但 Quick Look 覆核仍檢出異常。"
+          }
+        }
+      }
+    },
     "缓存重建命令已完成，但自动复核无法确认结果。": {
       "localizations": {
         "en": {
@@ -64128,6 +64256,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "緩存重建命令已完成，但自動復核無法確認結果。"
+          }
+        }
+      }
+    },
+    "缓存重建命令已完成，活跃 Quick Look 辅助进程资源正常；请重新按空格确认目标文件的预览是否更新。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cache reset command completed and active Quick Look helpers look healthy; press Spacebar on the target file to confirm the preview updated."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取重建指令已完成，活躍 Quick Look 輔助程序資源正常；請重新按空白鍵確認目標檔案的預覽是否更新。"
+          }
+        }
+      }
+    },
+    "缓存重建命令已完成；进程快照未见异常或堆积的 Quick Look 辅助进程（未直接测试预览接口响应），请重新按空格确认目标文件的预览是否更新。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cache reset command completed; the process snapshot shows no abnormal or accumulated Quick Look helpers (preview interface was not directly probed). Press Spacebar on the target file to confirm the preview updated."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取重建指令已完成；程序快照未見異常或堆積的 Quick Look 輔助程序（未直接測試預覽介面回應），請重新按空白鍵確認目標檔案的預覽是否更新。"
           }
         }
       }

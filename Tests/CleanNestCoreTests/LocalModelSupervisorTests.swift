@@ -274,6 +274,29 @@ final class LocalModelSupervisorTests: XCTestCase {
         XCTAssertFalse(embeddedMeta.isOwnedByCurrentUser)
         XCTAssertNil(embeddedMeta.deviceID)
         XCTAssertNil(embeddedMeta.fileID)
+
+        // Symlinked parent directory in ~/Library/LaunchAgents chain must fail closed.
+        let symlinkedLibraryParent = tempRoot.appendingPathComponent("SymlinkHome/Library", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: symlinkedLibraryParent.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: symlinkedLibraryParent,
+            withDestinationURL: tempRoot.appendingPathComponent("Library", isDirectory: true)
+        )
+        let symlinkedAgentsRoot = symlinkedLibraryParent.appendingPathComponent("LaunchAgents", isDirectory: true)
+        let plistThroughSymlinkParent = symlinkedAgentsRoot.appendingPathComponent("com.example.mlx.plist")
+        let symlinkParentMeta = LocalModelSupervisorDiscovery.inspectFallbackServiceSource(
+            sourcePath: plistThroughSymlinkParent.path,
+            launchctlType: "LaunchAgent",
+            userLaunchAgentsRoot: symlinkedAgentsRoot,
+            currentUserID: uid
+        )
+        XCTAssertEqual(symlinkParentMeta.kind, .launchdUnknown)
+        XCTAssertFalse(symlinkParentMeta.isOwnedByCurrentUser)
+        XCTAssertNil(symlinkParentMeta.deviceID)
+        XCTAssertNil(symlinkParentMeta.fileID)
     }
 
     private func makeSupervisor(

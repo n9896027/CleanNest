@@ -505,6 +505,7 @@ final class AppStore: ObservableObject {
     var activeCleanupScanTask: Task<Void, Never>?
     var activeDiskScanTask: Task<Void, Never>?
     var activeMaintenanceTask: Task<Void, Never>?
+    var maintenanceTokenLock = MaintenanceOperationTokenLock()
     var hasLoadedMaintenanceHistory = false
     var appUpdateCheckID = UUID()
     var appUpdateCheckIsAutomatic = false

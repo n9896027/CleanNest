@@ -236,6 +236,7 @@ struct MacDevDoctorView: View {
     @State private var launchAgentFilter: LaunchAgentFilter = .all
     @State private var showingTrashConfirmation = false
     @State private var showingBrokenSymlinkTrashConfirmation = false
+    @State private var showAllBrokenSymlinks = false
 
     private var report: MacDevDoctorReport? {
         store.macDevDoctorReport
@@ -723,20 +724,35 @@ struct MacDevDoctorView: View {
                 }
 
                 if !toolchain.brokenSymlinks.isEmpty {
-                    let trashableCount = toolchain.brokenSymlinks.filter(\.canSafelyMoveToTrash).count
+                    let visibleBrokenSymlinks = showAllBrokenSymlinks
+                        ? toolchain.brokenSymlinks
+                        : Array(toolchain.brokenSymlinks.prefix(20))
+                    let visibleTrashableLinks = visibleBrokenSymlinks.filter(\.canSafelyMoveToTrash)
+                    let visibleSelectedCount = visibleTrashableLinks.filter {
+                        store.selectedBrokenSymlinkIDs.contains($0.id)
+                    }.count
                     let selectedCount = store.selectedBrokenSymlinks.count
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Text(CNL10n.format("指向已删软件的残留快捷方式（%d 项）", toolchain.brokenSymlinks.count))
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.secondary)
+                            if toolchain.brokenSymlinks.count > 20 && !showAllBrokenSymlinks {
+                                Text(CNL10n.format("当前显示前 %d 项", visibleBrokenSymlinks.count))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.tertiary)
+                            }
                             Spacer()
-                            if trashableCount > 0 {
-                                Button(selectedCount == trashableCount ? "取消全选" : "全选可清理") {
-                                    if selectedCount == trashableCount {
+                            if !visibleTrashableLinks.isEmpty {
+                                Button(
+                                    visibleSelectedCount == visibleTrashableLinks.count
+                                        ? CNL10n.string("取消全选")
+                                        : CNL10n.format("全选当前可见（%d）", visibleTrashableLinks.count)
+                                ) {
+                                    if visibleSelectedCount == visibleTrashableLinks.count {
                                         store.clearBrokenSymlinkSelection()
                                     } else {
-                                        store.selectAllTrashableBrokenSymlinks()
+                                        store.selectBrokenSymlinks(visibleTrashableLinks)
                                     }
                                 }
                                 .cnGlassButton()
@@ -763,7 +779,7 @@ struct MacDevDoctorView: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
 
-                        ForEach(toolchain.brokenSymlinks.prefix(20)) { link in
+                        ForEach(visibleBrokenSymlinks) { link in
                             let isSelected = store.selectedBrokenSymlinkIDs.contains(link.id)
                             HStack(spacing: 10) {
                                 if link.canSafelyMoveToTrash {
@@ -804,6 +820,24 @@ struct MacDevDoctorView: View {
                                 .controlSize(.small)
                             }
                             .padding(.vertical, 3)
+                        }
+
+                        if toolchain.brokenSymlinks.count > 20 {
+                            Button(
+                                showAllBrokenSymlinks
+                                    ? CNL10n.string("收起至前 20 项")
+                                    : CNL10n.format("展开全部（共 %d 项）", toolchain.brokenSymlinks.count)
+                            ) {
+                                showAllBrokenSymlinks.toggle()
+                                if !showAllBrokenSymlinks {
+                                    store.retainBrokenSymlinkSelections(
+                                        in: Array(toolchain.brokenSymlinks.prefix(20))
+                                    )
+                                }
+                            }
+                            .cnGlassButton()
+                            .controlSize(.small)
+                            .disabled(store.trashingBrokenSymlinks)
                         }
                     }
                     .alert(
