@@ -16,18 +16,18 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.6 검증 기록](docs/VERIFICATION-0.14.6.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 변경 내역](CHANGELOG.md) · [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md) · [보안](SECURITY.md)
 
 </div>
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 0.14.6 조종석 (덕화 진주 백자 라이트 모드)">
+      <img src="docs/images/readme/overview.png" alt="CleanNest 조종석 (덕화 진주 백자 라이트 모드)">
       <p align="center"><sub><strong>덕화 진주 백자 (기본 라이트)</strong> · 순백 유약 립, 아코야 진주층 광채 및 비스크 홈</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.14.6 조종석 (옵시디언 헤일로 다크 모드)">
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 조종석 (옵시디언 헤일로 다크 모드)">
       <p align="center"><sub><strong>옵시디언 헤일로 (다크)</strong> · 매트 흑요석 캔버스, 박막 간섭 림 라이트 및 3D 진주 스펙트럼 바</sub></p>
     </td>
   </tr>
@@ -35,12 +35,12 @@
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## 0.14.6(Build 71) 주요 업데이트
+## 0.15.0(Build 75) 주요 업데이트
 
-**0.14.6(Build 71)**은 **옵시디언 헤일로 × 덕화 진주 백자 듀얼 머티리얼 디자인 시스템**, **쉬운 설명의 7차원 공간 절약 진단 및 4대 숨겨진 용량 함정 탐지**, **`22pt` 연속 스쿼클 반투명 데스크톱 HUD**를 도입했습니다. **525개 자동화 테스트**, 3개 언어(4,323개 키) 엄격 소스 감사 및 자체 검사를 모두 통과했습니다([0.14.6 검증 기록](docs/VERIFICATION-0.14.6.md)):
+**0.15.0(Build 75)**은 **「수렴과 신뢰」** 엔지니어링 강화 버전으로, 새로운 고위험 작업을 추가하지 않고 동시성 상태 잠금, HTTP `206` Range 이어받기 Fail-Closed 검증, `WidgetKit` 백그라운드 동기화, `launchd` 안전 경계, 기존 4종 시스템 유지보수＋`ControlCenter` 완전 폐쇄 루프, 공간 절약 진단 승격 및 개발 닥터 깨진 심볼릭 링크 휴지통 복구 원장을 완성했습니다. 로컬에서 **594개 자동화 테스트**(실패 0, 조건부 건너뜀 2), 3개 언어 **4,439개 키** 엄격 소스 감사(누락 0, 검토 필요 0), `CleanNestSelfTest`를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / 최신 공증 검증 기록 [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md)):
 
-- **듀얼 머티리얼 UI & `22pt` 스쿼클 데스크톱 HUD**: 다크(흑요석 박막 간섭)와 라이트(진주 백자)를 실시간 전환하며, 실제 창 겹침(`CGWindowListCopyWindowInfo`) 감지 기반 네이티브 블러 카드를 제공합니다.
-- **7차원 공간 절약 & 4대 숨겨진 함정 · 6종 컨테이너 · 7클라이언트 MCP**: `code_sign_clone`, `.turbo`/`.next`, 삭제된 앱 잔여물, `~/.mlx-serve`를 로그인·대화·코드 손실 없이 휴지통 우선으로 정리합니다.
+- **동시성 잠금 · HTTP `206` Fail-Closed · `WidgetKit` 동기화 · `launchd` 경계 강화**: 60초 무음 샘플링이 진행 중인 정리/유지보수 상태를 덮어쓰지 않도록 잠금과 상호 배제를 도입하고, `206` 이어받기 시 `Content-Range` 전체 길이·오프셋 불일치면 즉시 중단 후 `.part`를 삭제합니다. 데스크톱 HUD가 꺼져 있어도 5분 스로틀로 `WidgetKit` 스냅샷을 동기화하며, `launchd` 제어 대상을 `~/Library/LaunchAgents` 실제 상위 경로(`lstat` 검증)의 일반 `.plist`로 제한하고 `proc_pidpath`로 공백 포함 실행 경로(LM Studio 등)를 정확히 검증합니다.
+- **시스템 유지보수 4종＋`ControlCenter` 폐쇄 루프 및 IA·휴지통 복구 개선**: 제로 서브프로세스 Darwin `proc_pid_rusage` 사전 점검, 대상 프로세스 부재 시 안전 재기동(`killall` 대신 `open -a Finder` / `launchctl kickstart`), macOS 11+ `ControlCenter` 대상별 전후 PID 대조와 40건 감사 원장, 안정 영어 ID 마이그레이션을 구현했습니다. 공간 절약 진단을 스토리지 거버넌스 1차 하위 탭으로 승격하고, 개발 닥터의 깨진 심볼릭 링크(사용자 쓰기 가능 `~/.local/bin`, `/opt/homebrew/bin`)를 휴지통 복구 원장에 연결했으며 메뉴바 포트 행 클릭 시 해당 포트 필터로 바로 이동합니다.
 
 ## 6대 핵심 기능
 
@@ -77,8 +77,8 @@
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="컨테이너 가상 디스크 및 Xcode 시뮬레이터 거버넌스">
-      <br><strong>6. 컨테이너 & 시뮬레이터 · 7명령 CLI · 14도구 MCP 3.0</strong><br>
-      <sub>Docker / OrbStack 가상 디스크 APFS 블록 대조 및 휴지통 우선 시뮬레이터 정리. 7명령 읽기 전용 <code>cleannest</code> CLI와 14개 도구 <code>CleanNestMCP</code>를 제공합니다.</sub>
+      <br><strong>6. 컨테이너 & 시뮬레이터 · 8명령 CLI · 15도구 MCP 3.0</strong><br>
+      <sub>Docker / OrbStack 가상 디스크 APFS 블록 대조 및 휴지통 우선 시뮬레이터 정리. 8명령 읽기 전용 <code>cleannest</code> CLI와 15개 도구 <code>CleanNestMCP</code>를 제공합니다.</sub>
     </td>
   </tr>
 </table>
@@ -89,7 +89,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest) 및 [cleannest.si](https://cleannest.si/)에서 **`CleanNest-0.14.6-71.pkg`**(또는 `CleanNest-0.14.6-71.zip`)를 다운로드합니다.
+1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.15.0-75.pkg`**(또는 `CleanNest-0.15.0-75.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 
@@ -97,4 +97,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료나 물리적 Intel 실기·클린 macOS 14 설치 검증 대체를 의미하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,439개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(594개) 및 정적 점검은 공증 실기 검증(`ControlCenter` 재로드 복구, 서명된 `WidgetKit` 백그라운드 갱신, 48시간 상주 테스트, 물리적 Intel 실기·클린 macOS 14 설치)을 대체하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.

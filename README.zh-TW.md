@@ -16,18 +16,18 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [下載正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.14.6 驗證記錄](docs/VERIFICATION-0.14.6.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [下載正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 更新記錄](CHANGELOG.md) · [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 0.14.6 駕駛艙（德化珠光白瓷預設淺色模式）">
+      <img src="docs/images/readme/overview.png" alt="CleanNest 駕駛艙（德化珠光白瓷預設淺色模式）">
       <p align="center"><sub><strong>德化珠光白瓷（預設淺色）</strong> · 白瓷厚釉唇口、次表面 Akoya 母貝暈彩與內凹素胎瓷槽</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 0.14.6 駕駛艙（黑曜薄膜干涉深色模式）">
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 駕駛艙（黑曜薄膜干涉深色模式）">
       <p align="center"><sub><strong>黑曜薄膜（Obsidian Halo 深色）</strong> · 消光黑曜舞台、單焦點薄膜干涉光邊與 3D 珍珠游標尺</sub></p>
     </td>
   </tr>
@@ -37,14 +37,14 @@
 
 CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執行 Claude Code、Codex、Cursor、多分支 Git Worktree、oMLX / Ollama 本機模型與開發工具鏈的 Mac 打造：用白話看清誰在偷偷吃掉數百 GB 空間、哪個孤兒 MCP 仍在消耗記憶體、連接埠綁在哪個 Worktree、統一記憶體還能載入多大模型、電池與 NVMe 健康是否退化，以及哪些項目能安全移入垃圾桶並逐項復原。
 
-## 0.14.6（Build 71）：「黑曜薄膜 × 德化珠光白瓷」雙材質視覺、7 維白話省空間與 4 大隱藏陷阱、超橢圓毛玻璃桌面 HUD
+## 0.15.0（Build 75）：「收斂與可信」並發與續傳加固、系統維護全閉環、省空間提級與體檢斷鏈復原
 
-**0.14.6（Build 71）** 在 **0.14.2 零子程序低功耗引擎與 6 類容器/MCP 生態**基礎上，完成雙材質光學設計系統煥新、全應用白話說明重構、7 維省空間推薦與 4 類隱蔽吞盤大戶直掃，以及 `22pt` 連續超橢圓桌面輕卡片 HUD 重鑄與全倉精修；**525 項自動化測試**、三語 **4,323 鍵**嚴格原始碼審計與內建自檢全部通過（詳見 [0.14.6 驗證記錄](docs/VERIFICATION-0.14.6.md) 與 [0.14.2 驗證記錄](docs/VERIFICATION-0.14.2.md)）：
+**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（雙材質 UI、`-88.9%` 背景常駐記憶體治理、雙端簽章 `WidgetKit`、統一記憶體去重與 `dl.cleannest.si` 雙通道更新）基礎上聚焦**工程收斂與互動閉環**，不新增高危維護項目；目前本機靜態/單元測試門禁（**594 項 XCTest** 全通過、2 項條件跳過，三語 **4,439 鍵**嚴格原始碼審計 0 缺失/0 待複審，`CleanNestSelfTest` 通過）已就緒，詳見 [CHANGELOG.md](CHANGELOG.md)（最近一次已發佈公證驗證記錄見 [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md)）：
 
-- **「黑曜薄膜 × 德化珠光白瓷」雙材質光學體系**：深色模式採用消光黑曜舞台（`#08090D`）、全頁唯一 `04 Rim Card` 薄膜干涉邊緣光與 3D 珍珠游標控制項；淺色模式採用溫潤素胎側欄（`#F4F1EB`）、`1.5pt` 純白厚釉唇口、次表面玫瑰香檳/蛋白紫/天青母貝柔暈與內凹素胎瓷槽，支援側欄底部一鍵即時切換。
-- **7 維白話「省空間推薦」與 4 大隱藏吞盤陷阱直掃**：免授權零連環彈窗直掃啟動卷與家目錄（`FTS_SKIP` 自動跳過隱私目錄），100% 保留登入態、聊天記錄與專案原始碼，新增自動檢出 `/private/var/folders/.../code_sign_clone` 簽章死副本、專案內 `.turbo`/`.next`/Playwright 編譯快取、已移除軟體 `Application Support` 孤立資料包與 `~/.mlx-serve` 隱藏大模型目錄，並提示垃圾桶待清空容量。
-- **`22pt` 連續超橢圓毛玻璃桌面輕卡片 HUD 與全倉精修**：消除透明 `NSPanel` 直角外框陰影溢出，以原生 `NSVisualEffectView(.behindWindow)` 超橢圓遮罩呈現桌面毛玻璃；接入 `CGWindowListCopyWindowInfo` 真實視窗遮擋感知，並修復黑盒子歷史熱狀態歸一化、模型帳本聯動與巢狀快取去重。
-- **零子程序引擎、6 類容器治理與 7 用戶端唯讀 MCP**：支援 `brew install --cask n9896027/tap/cleannest`，並於「設定 → 進階」提供去識別化 Diff 預覽 + `0600` 原檔案備份的 **Claude Desktop、Cursor、Claude Code、Codex、Windsurf、Gemini CLI 與 Zed（`context_servers`）** 一鍵接入。
+- **並發狀態鎖、HTTP `206` Range Fail-Closed、`WidgetKit` 背景同步與 `launchd` 邊界加固**：新增 `SystemStatusRefreshPhaseLock` 與清理互斥守衛，確保 60 秒靜默取樣絕不覆寫在途清理/維護狀態；斷點續傳嚴格校驗 `Content-Range` 總長、起止偏移與寫盤偏移，失配即中斷並清理 `.part`；桌面輕卡片關閉時仍按 5 分鐘節流同步脫敏 `WidgetKit` 快照；`launchd` 兜底操作收斂至 `~/Library/LaunchAgents` 真實父鏈逐級 `lstat` 無軟鏈普通 `.plist`，模型即時發現改用 `proc_pidpath` 消除含空格路徑（如 LM Studio）截斷失配。
+- **「系統維護」既有 4 項 + `ControlCenter` 完整閉環**：進頁執行零子程序 Darwin `proc_pid_rusage` 真訊號預檢；目標程序缺失時禁止 `killall`（改用 `open -a Finder` 與使用者域 `launchctl kickstart`）；macOS 11+ 將 `ControlCenter` 納入選單列重載與前後逐目標 PID 複核（部分換新誠實降級為 `.inconclusive`，QuickLook 0-helper 誠實標註僅完成程序取樣），補齊 40 條前後 PID 複核帳本、行內進度/取消、`TechnicalDetailSheet` 及穩定英文持久化 ID（相容遷移舊中文歷史）。
+- **資訊架構精修、體檢斷鏈垃圾桶復原與選單列連接埠直達**：將「省空間推薦」提級為「空間治理」一級子欄並收斂重複硬體壽命卡片；為開發體檢 `brokenSymlinks` 補齊使用者可寫目錄（`~/.local/bin`、使用者可寫 `/opt/homebrew/bin`）可見項移入垃圾桶與 `CleanupExecutionLedger` 復原閉環（逐級 `lstat` Fail-Closed）；選單列點擊連接埠列直達「連接埠與 Worktree」並自動帶入連接埠篩選。
+- **延續核心底座**：保留黑曜薄膜 × 德化白瓷雙材質、`22pt` 超橢圓桌面 HUD、8 指令唯讀 `cleannest` CLI（含 `cleannest advisor`）、15 工具唯讀 stdio `CleanNestMCP`（7 用戶端脫敏一鍵接入）與 6 類容器稀疏磁碟對帳。
 
 ## 六大核心能力
 
@@ -81,8 +81,8 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="容器虛擬磁碟與 Xcode 模擬器深層治理">
-      <br><strong>6. 容器與模擬器治理 · 7 指令 CLI · 14 工具 MCP 3.0</strong><br>
-      <sub>對帳 Docker / OrbStack 虛擬磁碟真實 APFS 實體區塊與稀疏體積，資料卷 100% 唯讀鎖保護；內建 7 指令唯讀 <code>cleannest</code> CLI 與 14 工具唯讀 stdio <code>CleanNestMCP</code>。</sub>
+      <br><strong>6. 容器與模擬器治理 · 8 指令 CLI · 15 工具 MCP 3.0</strong><br>
+      <sub>對帳 Docker / OrbStack 虛擬磁碟真實 APFS 實體區塊與稀疏體積，資料卷 100% 唯讀鎖保護；內建 8 指令唯讀 <code>cleannest</code> CLI 與 15 工具唯讀 stdio <code>CleanNestMCP</code>。</sub>
     </td>
   </tr>
 </table>
@@ -94,7 +94,7 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 或開啟 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest) 及官網 [cleannest.si](https://cleannest.si/)，下載 **`CleanNest-0.14.6-71.pkg`**（備用壓縮檔為 `CleanNest-0.14.6-71.zip`）。
+1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.15.0-75.pkg`**（備用壓縮檔為 `CleanNest-0.15.0-75.zip`）。
 2. 依同頁 `SHA256SUMS` 核對雜湊值，開啟 PKG 於 macOS 安裝器確認安裝至 `/Applications/CleanNest.app`。
 3. 一般安裝、日常使用與 App 內更新校驗皆使用 macOS 內建 `pkgutil` 與 `spctl`，**不需要安裝 Xcode、Command Line Tools、Homebrew 或終端機工具**。
 
@@ -122,12 +122,15 @@ cleannest doctor
 
 | 文件 | 內容 |
 | --- | --- |
+| [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` 雙通道更新、HTTP 206 續傳、`launchd` 守護追蹤與 581 項測試證據 |
+| [0.14.8 驗證記錄](docs/VERIFICATION-0.14.8.md) | 統一記憶體去重、活動監視器口徑對齊、`mlx-serve` 容錯解析與 575 項測試證據 |
+| [0.14.7 驗證記錄](docs/VERIFICATION-0.14.7.md) | 背景常駐記憶體 `-88.9%`（`47 MB`）、雙端簽章 `WidgetKit`、8 指令 CLI / 15 工具 MCP 與 572 項測試證據 |
 | [0.14.6 驗證記錄](docs/VERIFICATION-0.14.6.md) | 黑曜薄膜 × 德化珠光白瓷雙材質、7 維省空間與 4 大隱藏陷阱、超橢圓毛玻璃 HUD 與 525 項測試證據 |
 | [0.14.2 驗證記錄](docs/VERIFICATION-0.14.2.md) | 零子程序靜默門禁、一體式選單列與 `GUARD` 角標、6 類容器/Homebrew 治理、7 用戶端 MCP 與 512 項測試證據 |
 | [0.14.0 驗證記錄](docs/VERIFICATION-0.14.0.md) | 容器虛擬磁碟對帳、Xcode 模擬器治理、CLI/MCP 助手與 504 項測試證據 |
 | [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md) | 鈦銀/黑曜石雙模視覺、Liquid Glass、44 格游標尺、自由拖曳磁吸 HUD 與 495 項測試證據 |
 | [0.13.0 驗證記錄](docs/VERIFICATION-0.13.0.md) | 五大工作區、孤兒程序樹、Darwin 連接埠雷達、5 路記憶體沙箱、IOKit 體檢、CLI 與 MCP 3.0 |
-| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、14 個唯讀診斷工具與信任邊界 |
+| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、唯讀診斷工具（目前 15 項）與信任邊界 |
 | [架構說明](docs/ARCHITECTURE.md) | 模組邊界、XPC 隔離、資料流與失敗關閉控制 |
 | [權限說明](docs/PERMISSIONS.md) | 完全磁碟存取、資料夾授權與 Developer ID 簽章身分影響 |
 | [更新記錄](CHANGELOG.md) | 歷次發佈版本與架構變更記錄 |
@@ -140,4 +143,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前正式版本為 **0.14.6（Build 71）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 4,323 鍵 String Catalog 與嚴格原始碼審計已全部通過；自動化測試與 Apple Silicon 公證建置不等同於實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於驗證記錄中據實揭露。
+目前版本為 **0.15.0（Build 75）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,439 鍵** String Catalog 與嚴格原始碼審計、以及 **594 項**本機自動化單元測試皆已通過；靜態檢查、單元測試與本機建置不等同於公證實機驗收（含 `ControlCenter` 重載復原、簽章版 `WidgetKit` 背景刷新與 48 小時常駐浸泡）、實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與驗證記錄中據實揭露。
