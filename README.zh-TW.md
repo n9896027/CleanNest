@@ -39,10 +39,10 @@ CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執
 
 ## 0.15.0（Build 75）：「收斂與可信」並發與續傳加固、系統維護全閉環、省空間提級與體檢斷鏈復原
 
-**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（雙材質 UI、`-88.9%` 背景常駐記憶體治理、雙端簽章 `WidgetKit`、統一記憶體去重與 `dl.cleannest.si` 雙通道更新）基礎上聚焦**工程收斂與互動閉環**，不新增高危維護項目；目前本機靜態/單元測試門禁（**594 項 XCTest** 全通過、2 項條件跳過，三語 **4,439 鍵**嚴格原始碼審計 0 缺失/0 待複審，`CleanNestSelfTest` 通過）已就緒，詳見 [CHANGELOG.md](CHANGELOG.md)（最近一次已發佈公證驗證記錄見 [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md)）：
+**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（雙材質 UI、`-88.9%` 背景常駐記憶體治理、雙端簽章 `WidgetKit`、統一記憶體去重與 `dl.cleannest.si` 雙通道更新）基礎上聚焦**工程收斂與互動閉環**，不新增高危維護項目；目前本機靜態/單元測試門禁（**598 項 XCTest** 全通過、2 項條件跳過，三語 **4,441 鍵**嚴格原始碼審計 0 缺失/0 待複審，`CleanNestSelfTest` 通過）已就緒，詳見 [CHANGELOG.md](CHANGELOG.md)（最近一次已發佈公證驗證記錄見 [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md)）：
 
-- **並發狀態鎖、HTTP `206` Range Fail-Closed、`WidgetKit` 背景同步與 `launchd` 邊界加固**：新增 `SystemStatusRefreshPhaseLock` 與清理互斥守衛，確保 60 秒靜默取樣絕不覆寫在途清理/維護狀態；斷點續傳嚴格校驗 `Content-Range` 總長、起止偏移與寫盤偏移，失配即中斷並清理 `.part`；桌面輕卡片關閉時仍按 5 分鐘節流同步脫敏 `WidgetKit` 快照；`launchd` 兜底操作收斂至 `~/Library/LaunchAgents` 真實父鏈逐級 `lstat` 無軟鏈普通 `.plist`，模型即時發現改用 `proc_pidpath` 消除含空格路徑（如 LM Studio）截斷失配。
-- **「系統維護」既有 4 項 + `ControlCenter` 完整閉環**：進頁執行零子程序 Darwin `proc_pid_rusage` 真訊號預檢；目標程序缺失時禁止 `killall`（改用 `open -a Finder` 與使用者域 `launchctl kickstart`）；macOS 11+ 將 `ControlCenter` 納入選單列重載與前後逐目標 PID 複核（部分換新誠實降級為 `.inconclusive`，QuickLook 0-helper 誠實標註僅完成程序取樣），補齊 40 條前後 PID 複核帳本、行內進度/取消、`TechnicalDetailSheet` 及穩定英文持久化 ID（相容遷移舊中文歷史）。
+- **並發狀態鎖、HTTP `206` Range Fail-Closed、XPC 退出守衛、`WidgetKit` 背景同步與 `launchd` 邊界加固**：新增 `SystemStatusRefreshPhaseLock` 與清理互斥守衛，確保 60 秒靜默取樣絕不覆寫在途清理/維護狀態；斷點續傳嚴格校驗 `Content-Range` 總長、起止偏移、寫盤偏移與強 `ETag`，跨源切換主動清理 `.part`；引入 `XPCIdleExitCoordinator` 代次守衛消除 50ms 退出計時器競態；桌面輕卡片關閉時仍按 5 分鐘節流同步脫敏 `WidgetKit` 快照；`launchd` 兜底操作收斂至 `~/Library/LaunchAgents` 真實父鏈逐級 `lstat` 無軟鏈普通 `.plist`，模型即時發現改用 `proc_pidpath` 消除含空格路徑（如 LM Studio）截斷失配。
+- **「系統維護」既有 4 項 + `ControlCenter` 完整閉環**：進頁執行零子程序 Darwin `proc_pid_rusage` 真訊號預檢；目標程序缺失時禁止 `killall`（改用 `open -a Finder` 與使用者域 `launchctl kickstart`）；macOS 11+ 將 `ControlCenter` 納入選單列重載與前後逐目標 PID 複核（部分換新誠實降級為 `.inconclusive`，QuickLook 0-helper 誠實標註僅完成程序取樣，全量診斷存在 `.uncertain` 時明確警告不誤報無異常），補齊 40 條前後 PID 複核帳本、行內進度/取消、`TechnicalDetailSheet` 及穩定英文持久化 ID（相容遷移舊中文歷史）。
 - **資訊架構精修、體檢斷鏈垃圾桶復原與選單列連接埠直達**：將「省空間推薦」提級為「空間治理」一級子欄並收斂重複硬體壽命卡片；為開發體檢 `brokenSymlinks` 補齊使用者可寫目錄（`~/.local/bin`、使用者可寫 `/opt/homebrew/bin`）可見項移入垃圾桶與 `CleanupExecutionLedger` 復原閉環（逐級 `lstat` Fail-Closed）；選單列點擊連接埠列直達「連接埠與 Worktree」並自動帶入連接埠篩選。
 - **延續核心底座**：保留黑曜薄膜 × 德化白瓷雙材質、`22pt` 超橢圓桌面 HUD、8 指令唯讀 `cleannest` CLI（含 `cleannest advisor`）、15 工具唯讀 stdio `CleanNestMCP`（7 用戶端脫敏一鍵接入）與 6 類容器稀疏磁碟對帳。
 
@@ -143,4 +143,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **0.15.0（Build 75）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,439 鍵** String Catalog 與嚴格原始碼審計、以及 **594 項**本機自動化單元測試皆已通過；靜態檢查、單元測試與本機建置不等同於公證實機驗收（含 `ControlCenter` 重載復原、簽章版 `WidgetKit` 背景刷新與 48 小時常駐浸泡）、實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與驗證記錄中據實揭露。
+目前版本為 **0.15.0（Build 75）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,441 鍵** String Catalog 與嚴格原始碼審計、以及 **598 項**本機自動化單元測試皆已通過；靜態檢查、單元測試與本機建置不等同於公證實機驗收（含 `ControlCenter` 重載復原、簽章版 `WidgetKit` 背景刷新與 48 小時常駐浸泡）、實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與驗證記錄中據實揭露。

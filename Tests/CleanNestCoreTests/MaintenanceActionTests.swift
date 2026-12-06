@@ -517,4 +517,58 @@ final class MaintenanceActionTests: XCTestCase {
         )
         XCTAssertEqual(explicitInterface.reasonCode, .quickLookResponsive)
     }
+
+    func testBatchDiagnosticSummarySurfacesUncertainWithoutFalseAllClear() {
+        let cleanEvidence = MaintenanceDiagnosticPolicy.assess(
+            action: .finder,
+            processIDs: [101],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [
+                MaintenanceProcessTelemetry(
+                    processName: "Finder",
+                    pid: 101,
+                    physicalFootprintBytes: 80 * 1_024 * 1_024,
+                    cpuPercent: 1.0
+                )
+            ]
+        )
+        let uncertainEvidence = MaintenanceDiagnosticPolicy.assess(
+            action: .dock,
+            nativeSnapshot: MaintenanceNativeSnapshot(
+                probeSucceeded: false,
+                telemetryByProcessName: [:]
+            )
+        )
+        let anomalyEvidence = MaintenanceDiagnosticPolicy.assess(
+            action: .menuBar,
+            processIDs: [],
+            readOnlyProbeSucceeded: true,
+            processTelemetry: [],
+            osMajorVersion: 15
+        )
+        XCTAssertEqual(cleanEvidence.state, .noAnomalyDetected)
+        XCTAssertEqual(uncertainEvidence.state, .uncertain)
+        XCTAssertEqual(anomalyEvidence.state, .anomalyDetected)
+
+        // All clean -> noAnomalyDetected.
+        let allClean = MaintenanceBatchDiagnosticSummary.summarize([cleanEvidence])
+        XCTAssertEqual(allClean.outcome, .noAnomalyDetected)
+        XCTAssertEqual(allClean.anomalyCount, 0)
+        XCTAssertEqual(allClean.uncertainCount, 0)
+
+        // Zero anomalies + uncertain items must NEVER report all-clear.
+        let uncertainOnly = MaintenanceBatchDiagnosticSummary.summarize([cleanEvidence, uncertainEvidence])
+        XCTAssertEqual(uncertainOnly.outcome, .uncertainOnly(uncertainCount: 1))
+        XCTAssertEqual(uncertainOnly.anomalyCount, 0)
+        XCTAssertEqual(uncertainOnly.uncertainCount, 1)
+
+        // Anomaly only -> anomalyDetected with uncertainCount == 0.
+        let anomalyOnly = MaintenanceBatchDiagnosticSummary.summarize([cleanEvidence, anomalyEvidence])
+        XCTAssertEqual(anomalyOnly.outcome, .anomalyDetected(anomalyCount: 1, uncertainCount: 0))
+
+        // Anomaly + uncertain -> report both counts.
+        let mixed = MaintenanceBatchDiagnosticSummary.summarize([cleanEvidence, anomalyEvidence, uncertainEvidence])
+        XCTAssertEqual(mixed.outcome, .anomalyDetected(anomalyCount: 1, uncertainCount: 1))
+        XCTAssertEqual(mixed.totalCount, 3)
+    }
 }

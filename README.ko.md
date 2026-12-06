@@ -37,7 +37,7 @@
 
 ## 0.15.0(Build 75) 주요 업데이트
 
-**0.15.0(Build 75)**은 **「수렴과 신뢰」** 엔지니어링 강화 버전으로, 새로운 고위험 작업을 추가하지 않고 동시성 상태 잠금, HTTP `206` Range 이어받기 Fail-Closed 검증, `WidgetKit` 백그라운드 동기화, `launchd` 안전 경계, 기존 4종 시스템 유지보수＋`ControlCenter` 완전 폐쇄 루프, 공간 절약 진단 승격 및 개발 닥터 깨진 심볼릭 링크 휴지통 복구 원장을 완성했습니다. 로컬에서 **594개 자동화 테스트**(실패 0, 조건부 건너뜀 2), 3개 언어 **4,439개 키** 엄격 소스 감사(누락 0, 검토 필요 0), `CleanNestSelfTest`를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / 최신 공증 검증 기록 [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md)):
+**0.15.0(Build 75)**은 **「수렴과 신뢰」** 엔지니어링 강화 버전으로, 새로운 고위험 작업을 추가하지 않고 동시성 상태 잠금, HTTP `206` Range 이어받기 Fail-Closed 검증(교차 원본 `.part` 정리·강 `ETag` 검증), XPC 종료 타이머 세대 가드, `WidgetKit` 백그라운드 동기화, `launchd` 안전 경계, 기존 4종 시스템 유지보수＋`ControlCenter` 완전 폐쇄 루프(`.uncertain` 경고 집계 포함), 공간 절약 진단 승격 및 개발 닥터 깨진 심볼릭 링크 휴지통 복구 원장을 완성했습니다. 로컬에서 **598개 자동화 테스트**(실패 0, 조건부 건너뜀 2), 3개 언어 **4,441개 키** 엄격 소스 감사(누락 0, 검토 필요 0), `CleanNestSelfTest`를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / 최신 공증 검증 기록 [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md)):
 
 - **동시성 잠금 · HTTP `206` Fail-Closed · `WidgetKit` 동기화 · `launchd` 경계 강화**: 60초 무음 샘플링이 진행 중인 정리/유지보수 상태를 덮어쓰지 않도록 잠금과 상호 배제를 도입하고, `206` 이어받기 시 `Content-Range` 전체 길이·오프셋 불일치면 즉시 중단 후 `.part`를 삭제합니다. 데스크톱 HUD가 꺼져 있어도 5분 스로틀로 `WidgetKit` 스냅샷을 동기화하며, `launchd` 제어 대상을 `~/Library/LaunchAgents` 실제 상위 경로(`lstat` 검증)의 일반 `.plist`로 제한하고 `proc_pidpath`로 공백 포함 실행 경로(LM Studio 등)를 정확히 검증합니다.
 - **시스템 유지보수 4종＋`ControlCenter` 폐쇄 루프 및 IA·휴지통 복구 개선**: 제로 서브프로세스 Darwin `proc_pid_rusage` 사전 점검, 대상 프로세스 부재 시 안전 재기동(`killall` 대신 `open -a Finder` / `launchctl kickstart`), macOS 11+ `ControlCenter` 대상별 전후 PID 대조와 40건 감사 원장, 안정 영어 ID 마이그레이션을 구현했습니다. 공간 절약 진단을 스토리지 거버넌스 1차 하위 탭으로 승격하고, 개발 닥터의 깨진 심볼릭 링크(사용자 쓰기 가능 `~/.local/bin`, `/opt/homebrew/bin`)를 휴지통 복구 원장에 연결했으며 메뉴바 포트 행 클릭 시 해당 포트 필터로 바로 이동합니다.
@@ -97,4 +97,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,439개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(594개) 및 정적 점검은 공증 실기 검증(`ControlCenter` 재로드 복구, 서명된 `WidgetKit` 백그라운드 갱신, 48시간 상주 테스트, 물리적 Intel 실기·클린 macOS 14 설치)을 대체하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,441개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(598개) 및 정적 점검은 공증 실기 검증(`ControlCenter` 재로드 복구, 서명된 `WidgetKit` 백그라운드 갱신, 48시간 상주 테스트, 물리적 Intel 실기·클린 macOS 14 설치)을 대체하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.

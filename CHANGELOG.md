@@ -11,7 +11,8 @@
 ### Fixed
 
 - **60 秒静默采样并发锁与清理互斥守卫（`SystemStatusPolicy`、`AppStore+Monitoring` & `AppStore+Cleanup`）**：新增 `SystemStatusRefreshPhaseLock`，确保静默采样与取消路径仅在 `!silent` 且匹配 `requestID` 且未被其他任务接管时才复原 `phase = .idle`，绝不覆写在途清理/维护的 busy 状态；为 `trashSelectedCleanup` 补齐 `!isWorking` 互斥守卫。
-- **HTTP `206` Range 断点续传 Fail-Closed 校验（`AppUpdate` & `AppUpdateClient`）**：`AppUpdateDownloadRangePlanner` 对 206 响应强制解析并核验 `Content-Range`、`totalLength == expectedTotalBytes`、`range.start == requestedOffset` 及落盘前 `actualOffset == offset`；缺头、畸形、总长或偏移失配时一律 `cancel`、清理 `.part` 并重试或切源，杜绝非 0 偏移正文写入偏移 0；修正并补全负向单测。
+- **HTTP `206` Range 断点续传 Fail-Closed 校验与跨源/ETag 防护（`AppUpdate` & `AppUpdateClient`）**：`AppUpdateDownloadRangePlanner` 对 206 响应强制解析并核验 `Content-Range`、`totalLength == expectedTotalBytes`、`range.start == requestedOffset` 及落盘前 `actualOffset == offset`；切换下载源或发现 `.part` 记录来源不匹配时主动清理旧 `.part`（杜绝跨源拼接前缀），同源续传校验强 `ETag`（非 `W/`）一致性并在冲突时 Fail-Closed 删除 `.part` 从偏移 0 重试；修正并补全负向单测。
+- **XPC 50ms 退出定时器代次守卫与全量维护诊断 `.uncertain` 诚实汇总（`XPCIdleExitCoordinator`、`CleanNestScanner`、`MaintenanceDiagnostic` & `AppStore+Maintenance`）**：引入 `XPCIdleExitCoordinator` 以 `connectionGeneration` 与可取消 `DispatchWorkItem` 防止旧 50ms 退出定时器在新连接接入后误杀扫描服务；`diagnoseAllMaintenance` 同步统计 `.uncertain` 项数，存在无法确认项时以警告态明确提示且绝不误报“未发现明显异常”。
 - **WidgetKit 默认关闭桌面 HUD 时的后台节流同步（`WidgetSnapshotStore` & `AppStore+RuntimeControl`）**：新增 `WidgetBackgroundRefreshPolicy`（5 分钟节流），在 `desktopWidgetsEnabled == false` 且存在 `appGroupMirrorURL` 时继续按节流写入脱敏快照并在写盘后触发 `#if canImport(WidgetKit)` 保护下的 `WidgetCenter.shared.reloadAllTimelines()`。
 - **`launchd` 兜底父目录逐级 `lstat` 边界与含空格模型路径（`LocalModelSupervisor`、`LocalModelRuntimeDiscovery` & `SafeFileOperations`）**：限制 `decodeLaunchctlService` 仅对 `~/Library/LaunchAgents` 完整真实父目录链（逐级 `lstat` 无软链、同卷）下当前用户普通 `.plist` 赋权，内嵌 `SMAppService` 与软链保持只读；多实例停用时保留已停用守护项以维持重启入口；实时发现改用 `proc_pidpath` 避免含空格可执行路径（如 LM Studio）被 `args=` 截断导致停服复核失败。
 - **系统维护取消重入竞态、部分重启判定与 QuickLook 0-helper 诚实降级（`MaintenanceDiagnostic` & `AppStore+Maintenance`）**：引入 `MaintenanceOperationTokenLock` 防止取消后旧任务覆写新任务状态与句柄；`menuBar` 按 `processName` 逐目标核实旧 PID 退出与新 PID 返回，部分换新诚实降级为 `.inconclusive`（`.processPartiallyRecovered`）并点名具体进程；0 个活跃 QuickLook helper 时诚实标注仅完成进程快照采样、未直接测试预览接口响应。
@@ -29,7 +30,7 @@
 
 ### Verification
 
-- 本机静态与单元测试通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充公证真机验收）：全量 XCTest **594 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部通过；三语言严格源码审计通过（简/英/繁各 **4,439** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）。待正式发布前补齐真机 `ControlCenter` 重载恢复、签名版 `WidgetKit` 后台刷新与 48 小时公证常驻浸泡验收。
+- 本机静态与单元测试通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充公证真机验收）：全量 XCTest **598 项，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部通过；三语言严格源码审计通过（简/英/繁各 **4,441** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）。待正式发布前补齐真机 `ControlCenter` 重载恢复、签名版 `WidgetKit` 后台刷新与 48 小时公证常驻浸泡验收。
 
 ## [0.14.9] - 2026-12-05
 

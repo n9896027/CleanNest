@@ -1047,9 +1047,18 @@ struct OperationBanner: View {
     private var tint: Color {
         switch store.phase {
         case .success: return CNTheme.success
+        case .warning: return CNTheme.warning
         case .failed: return CNTheme.danger
         case .checking, .scanning, .executing: return CNTheme.accent
         case .idle: return .clear
+        }
+    }
+
+    private var statusSymbol: String {
+        switch store.phase {
+        case .success: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .failed, .idle, .checking, .scanning, .executing: return "exclamationmark.circle.fill"
         }
     }
 
@@ -1059,7 +1068,7 @@ struct OperationBanner: View {
                 if store.phase.isBusy {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: store.phase == .success(message) ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    Image(systemName: statusSymbol)
                         .foregroundStyle(tint)
                 }
                 Text(message).font(.system(size: 12.5, weight: .medium))

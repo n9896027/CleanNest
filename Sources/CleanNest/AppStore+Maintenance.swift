@@ -137,16 +137,14 @@ extension AppStore {
         }
 
         phase = .scanning(CNL10n.string("正在对全部维护项执行只读诊断…"))
-        var anomalyCount = 0
+        var collectedEvidences: [MaintenanceEvidence] = []
         if demoMode {
             for action in MaintenanceAction.allCases {
                 guard isMaintenanceActive(token) else { return }
                 maintenanceStage = .diagnosing(action)
                 let evidence = demoMaintenanceEvidence(action)
                 maintenanceEvidence[action] = evidence
-                if evidence.state == .anomalyDetected {
-                    anomalyCount += 1
-                }
+                collectedEvidences.append(evidence)
             }
         } else {
             maintenanceStage = .diagnosing(.quickLook)
@@ -160,9 +158,7 @@ extension AppStore {
                     nativeSnapshot: snapshot
                 )
                 maintenanceEvidence[action] = evidence
-                if evidence.state == .anomalyDetected {
-                    anomalyCount += 1
-                }
+                collectedEvidences.append(evidence)
             }
         }
         guard isMaintenanceActive(token) else { return }
@@ -171,9 +167,21 @@ extension AppStore {
         } else {
             maintenanceStage = .idle
         }
-        phase = anomalyCount > 0
-            ? .success(CNL10n.format("已完成全部诊断，发现 %d 项异常", anomalyCount))
-            : .success(CNL10n.string("已完成全部只读诊断，未发现明显异常"))
+        let summary = MaintenanceBatchDiagnosticSummary.summarize(collectedEvidences)
+        switch summary.outcome {
+        case .noAnomalyDetected:
+            phase = .success(CNL10n.string("已完成全部只读诊断，未发现明显异常"))
+        case .uncertainOnly(let uncertainCount):
+            phase = .warning(CNL10n.format("已完成全部只读诊断，%d 项无法确认", uncertainCount))
+        case .anomalyDetected(let anomalyCount, let uncertainCount):
+            if uncertainCount > 0 {
+                phase = .warning(
+                    CNL10n.format("已完成全部诊断，发现 %d 项异常，%d 项无法确认", anomalyCount, uncertainCount)
+                )
+            } else {
+                phase = .warning(CNL10n.format("已完成全部诊断，发现 %d 项异常", anomalyCount))
+            }
+        }
         completedNormally = true
     }
 

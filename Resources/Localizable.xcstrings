@@ -30943,6 +30943,22 @@
         }
       }
     },
+    "已完成全部只读诊断，%d 项无法确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All read-only diagnostics finished; %d item(s) could not be confirmed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成全部唯讀診斷，%d 項無法確認"
+          }
+        }
+      }
+    },
     "已完成全部只读诊断，未发现明显异常": {
       "localizations": {
         "en": {
@@ -30971,6 +30987,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成全部診斷，發現 %d 項異常"
+          }
+        }
+      }
+    },
+    "已完成全部诊断，发现 %d 项异常，%d 项无法确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All diagnostics finished; found %d issue(s), %d item(s) could not be confirmed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成全部診斷，發現 %d 項異常，%d 項無法確認"
           }
         }
       }

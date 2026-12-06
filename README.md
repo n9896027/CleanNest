@@ -46,10 +46,10 @@ CleanNest 不是套上 AI 文案的传统清理器。它专为同时运行 Claud
 
 ## 0.15.0（Build 75）：「收敛与可信」并发与续传加固、系统维护全闭环、省空间提级与体检断链恢复
 
-**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（双材质 UI、`-88.9%` 后台常驻内存治理、双端签名 `WidgetKit`、统一内存双计根治与 `dl.cleannest.si` 国内免代理双通道更新）基础上聚焦**工程收敛与交互闭环**，不新增高危维护项；当前本机静态/单元测试门禁（**594 项 XCTest** 全通过、2 项条件跳过，三语 **4,439 键**严格源码审计 0 缺失/0 待复审，`CleanNestSelfTest` 通过）已就绪，详见 [CHANGELOG.md](CHANGELOG.md)（最近一次已发布公证验证记录见 [0.14.9 验证记录](docs/VERIFICATION-0.14.9.md)）：
+**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（双材质 UI、`-88.9%` 后台常驻内存治理、双端签名 `WidgetKit`、统一内存双计根治与 `dl.cleannest.si` 国内免代理双通道更新）基础上聚焦**工程收敛与交互闭环**，不新增高危维护项；当前本机静态/单元测试门禁（**598 项 XCTest** 全通过、2 项条件跳过，三语 **4,441 键**严格源码审计 0 缺失/0 待复审，`CleanNestSelfTest` 通过）已就绪，详见 [CHANGELOG.md](CHANGELOG.md)（最近一次已发布公证验证记录见 [0.14.9 验证记录](docs/VERIFICATION-0.14.9.md)）：
 
-- **并发状态锁、HTTP `206` Range Fail-Closed、`WidgetKit` 后台同步与 `launchd` 边界加固**：新增 `SystemStatusRefreshPhaseLock` 与清理互斥守卫，确保 60 秒静默采样绝不覆写在途清理/维护状态；断点续传严格核验 `Content-Range` 总长、起止偏移与写盘偏移，失配即中断并清理 `.part`；桌面轻卡片关闭时仍按 5 分钟节流同步脱敏 `WidgetKit` 快照；`launchd` 兜底操作收敛为 `~/Library/LaunchAgents` 真实父链逐级 `lstat` 无软链普通 `.plist`，模型实时发现改用 `proc_pidpath` 消除含空格路径（如 LM Studio）截断失配。
-- **「系统维护」既有 4 项 + `ControlCenter` 完整闭环**：进页执行零子进程 Darwin `proc_pid_rusage` 真信号预检；目标进程缺失时禁止 `killall`（改用 `open -a Finder` 与用户域 `launchctl kickstart`）；macOS 11+ 将 `ControlCenter` 纳入菜单栏重载与前后逐目标 PID 复核（部分换新诚实降级为 `.inconclusive`，QuickLook 0-helper 诚实标注仅完成进程采样），配齐 40 条前后 PID 复核账本、行内进度/取消、`TechnicalDetailSheet` 及稳定英文持久化 ID（兼容迁移旧中文历史）。
+- **并发状态锁、HTTP `206` Range Fail-Closed、XPC 退出守卫、`WidgetKit` 后台同步与 `launchd` 边界加固**：新增 `SystemStatusRefreshPhaseLock` 与清理互斥守卫，确保 60 秒静默采样绝不覆写在途清理/维护状态；断点续传严格核验 `Content-Range` 总长、起止偏移、写盘偏移与强 `ETag`，跨源切换主动清理 `.part`；引入 `XPCIdleExitCoordinator` 代次守卫消除 50ms 退出定时器竞态；桌面轻卡片关闭时仍按 5 分钟节流同步脱敏 `WidgetKit` 快照；`launchd` 兜底操作收敛为 `~/Library/LaunchAgents` 真实父链逐级 `lstat` 无软链普通 `.plist`，模型实时发现改用 `proc_pidpath` 消除含空格路径（如 LM Studio）截断失配。
+- **「系统维护」既有 4 项 + `ControlCenter` 完整闭环**：进页执行零子进程 Darwin `proc_pid_rusage` 真信号预检；目标进程缺失时禁止 `killall`（改用 `open -a Finder` 与用户域 `launchctl kickstart`）；macOS 11+ 将 `ControlCenter` 纳入菜单栏重载与前后逐目标 PID 复核（部分换新诚实降级为 `.inconclusive`，QuickLook 0-helper 诚实标注仅完成进程采样，全量诊断存在 `.uncertain` 时明确警告不误报无异常），配齐 40 条前后 PID 复核账本、行内进度/取消、`TechnicalDetailSheet` 及稳定英文持久化 ID（兼容迁移旧中文历史）。
 - **信息架构精修、体检断链废纸篓恢复与菜单栏端口直达**：将「省空间推荐」提级为「空间治理」一级子栏并收敛重复硬件寿命卡片；为开发体检 `brokenSymlinks` 补齐用户可写目录（`~/.local/bin`、用户可写 `/opt/homebrew/bin`）可见项移入废纸篓与 `CleanupExecutionLedger` 恢复闭环（逐级 `lstat` Fail-Closed）；菜单栏点击端口行直达「端口与 Worktree」并自动带入端口筛选。
 - **延续核心底座**：保留黑曜薄膜 × 德化白瓷双材质、`22pt` 超椭圆桌面 HUD、8 命令只读 `cleannest` CLI（含 `cleannest advisor`）、15 工具只读 stdio `CleanNestMCP`（7 客户端脱敏一键接入）与 6 类容器稀疏盘对账。
 
@@ -174,7 +174,7 @@ open build/CleanNest.app
 | [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
 | [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
 | [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 0.15.0 共 4,439 键） |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 0.15.0 共 4,441 键） |
 | [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
 | [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
@@ -187,4 +187,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前版本为 **0.15.0（Build 75）**，主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 **4,439 键** String Catalog、格式化占位符及严格源码审计（0 缺失/0 待复审）以及 **594 项**本机自动化单测均已通过；日本語、Español 与 한국어 README 用于准确说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试与本机构建不等同于公证真机验收（含 `ControlCenter` 重载恢复、签名版 `WidgetKit` 后台刷新、48 小时常驻浸泡）、物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与各版本验证记录中如实披露。
+当前版本为 **0.15.0（Build 75）**，主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 **4,441 键** String Catalog、格式化占位符及严格源码审计（0 缺失/0 待复审）以及 **598 项**本机自动化单测均已通过；日本語、Español 与 한국어 README 用于准确说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试与本机构建不等同于公证真机验收（含 `ControlCenter` 重载恢复、签名版 `WidgetKit` 后台刷新、48 小时常驻浸泡）、物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与各版本验证记录中如实披露。
