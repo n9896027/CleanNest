@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import CleanNestCore
@@ -190,5 +191,56 @@ final class PrivacyPathDenylistTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: benignLink, withDestinationURL: benignTarget.deletingLastPathComponent())
 
         XCTAssertFalse(PrivacyPathDenylist.isDenied(benignLink.appendingPathComponent("SKILL.md")))
+    }
+
+    func testDeniesMissingSSHLeafUnreadableSecretsDirectoryAndSymlinkHopLimit32() throws {
+        // 1. Missing leaf inside `.ssh` (both direct and via symlink) must still be denied.
+        let sshDir = tempRoot.appendingPathComponent(".ssh", isDirectory: true)
+        try FileManager.default.createDirectory(at: sshDir, withIntermediateDirectories: true)
+        let missingSSHLeaf = sshDir.appendingPathComponent("nonexistent_key")
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(missingSSHLeaf))
+
+        let linkToMissingSSHLeaf = tempRoot.appendingPathComponent("innocent-missing-ssh-link")
+        try FileManager.default.createSymbolicLink(at: linkToMissingSSHLeaf, withDestinationURL: missingSSHLeaf)
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(linkToMissingSSHLeaf))
+
+        // 2. Unreadable `chmod 000 .secrets` directory and child paths must still be denied.
+        let lockedSecretsDir = tempRoot.appendingPathComponent(".secrets", isDirectory: true)
+        try FileManager.default.createDirectory(at: lockedSecretsDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: lockedSecretsDir.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o755))],
+                ofItemAtPath: lockedSecretsDir.path
+            )
+        }
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(lockedSecretsDir))
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(lockedSecretsDir.appendingPathComponent("token.json")))
+
+        // 3. Symlink hop limit aligns with MAXSYMLINKS (32): 32 benign relative hops allowed, 33 hops fail closed.
+        //    Resolve the physical `/private/var/...` prefix via `realpath` because Foundation's
+        //    `resolvingSymlinksInPath()` strips `/private` back to the `/var` symlink (consuming 1 extra hop).
+        let physicalRootPath: String = tempRoot.path.withCString { cPath in
+            guard let resolved = Darwin.realpath(cPath, nil) else { return tempRoot.path }
+            defer { Darwin.free(resolved) }
+            return String(cString: resolved)
+        }
+        let hopDir = URL(fileURLWithPath: physicalRootPath, isDirectory: true)
+            .appendingPathComponent("hops", isDirectory: true)
+        try FileManager.default.createDirectory(at: hopDir, withIntermediateDirectories: true)
+        let finalBenign = hopDir.appendingPathComponent("final.md")
+        try Data("ok".utf8).write(to: finalBenign)
+
+        var previous = finalBenign
+        for idx in 1...33 {
+            let link = hopDir.appendingPathComponent("hop-\(idx)")
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: previous.lastPathComponent)
+            previous = link
+        }
+        XCTAssertFalse(PrivacyPathDenylist.isDenied(hopDir.appendingPathComponent("hop-32")))
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(hopDir.appendingPathComponent("hop-33")))
     }
 }

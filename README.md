@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Apple 公证安装包**：直接从 [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.15.0-75.pkg`，双击即可安装，无需 Xcode 或终端。
-- **内置 15 工具只读 `CleanNestMCP`**：随应用附带只读 stdio MCP 服务与 8 命令只读 `cleannest` CLI，让 AI 编程助手直接审计磁盘占用、孤儿 MCP 进程、端口与 Git Worktree 映射及统一内存余量，架构上不开放任何删除或强杀权限。
+- **内置 17 工具只读 `CleanNestMCP`**：随应用附带只读 stdio MCP 服务与 9 命令只读 `cleannest` CLI，让 AI 编程助手直接审计磁盘占用、孤儿 MCP 进程、端口与 Git Worktree 映射、统一内存余量及 ADE 提示词上下文税/本地 CI 浪费，架构上不开放任何删除或强杀权限。
 
 <table>
   <tr>
@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 | 空间治理与恢复账本 | AI 运行控制与统一内存 | 容器与模拟器对账 | 开发体检与硬件状态 | 只读自动化接口 |
 | --- | --- | --- | --- | --- |
-| 7 维省空间诊断、4 类隐藏吞盘陷阱，SHA-256 废纸篓账本支持单项找回 | 孤儿 MCP 温和回收、零子进程端口与 Git Worktree 雷达、5 路 `3B–120B` 内存沙盘 | 6 类容器稀疏盘真实 APFS 块对账，数据卷硬只读保护，模拟器与 Homebrew 瘦身 | IOKit 电池与 NVMe 寿命探针、`< 8 KB` 事故黑匣子、4 项系统维护与 `ControlCenter` 复核 | 8 命令只读 `cleannest` CLI 与 15 工具只读 stdio `CleanNestMCP`（支持 7 款客户端一键接入） |
+| 7 维省空间诊断、4 类隐藏吞盘陷阱，SHA-256 废纸篓账本支持单项找回 | 孤儿 MCP 温和回收、零子进程端口与 Git Worktree 雷达、5 路 `3B–120B` 内存沙盘 | 6 类容器稀疏盘真实 APFS 块对账，数据卷硬只读保护，模拟器与 Homebrew 瘦身 | IOKit 电池与 NVMe 寿命探针、`< 8 KB` 事故黑匣子、4 项系统维护与 `ControlCenter` 复核 | 9 命令只读 `cleannest` CLI 与 17 工具只读 stdio `CleanNestMCP`（支持 7 款客户端一键接入） |
 
 ## v0.15.0（Build 75）更新重点
 
@@ -93,8 +93,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="容器虚拟磁盘与 Xcode 模拟器治理">
-      <br><strong>6. 容器与模拟器治理 · 8 命令 CLI · 15 工具 MCP</strong><br>
-      <sub>对账 Docker / OrbStack / Podman 等 6 类虚拟磁盘的 APFS 物理块与稀疏体积，在数据卷 100% 硬只读保护下清理悬空缓存、旧版模拟器与 Homebrew 缓存；内置 8 命令只读 <code>cleannest</code> CLI 与 15 工具只读 stdio <code>CleanNestMCP</code>，支持 7 款客户端脱敏预览接入。</sub>
+      <br><strong>6. 容器与模拟器治理 · 9 命令 CLI · 17 工具 MCP</strong><br>
+      <sub>对账 Docker / OrbStack / Podman 等 6 类虚拟磁盘的 APFS 物理块与稀疏体积，在数据卷 100% 硬只读保护下清理悬空缓存、旧版模拟器与 Homebrew 缓存；内置 9 命令只读 <code>cleannest</code> CLI 与 17 工具只读 stdio <code>CleanNestMCP</code>，支持 7 款客户端脱敏预览接入。</sub>
     </td>
   </tr>
 </table>
@@ -109,7 +109,7 @@ brew install --cask n9896027/tap/cleannest
 | 编程 Agent 和本地模型越占越大，不敢交给盲删型清理器处理 | 区分可重建缓存、硬链接共享权重与个人数据；工作区会话、凭据和记忆库默认硬编码只读保护 |
 | 关掉本地模型后立刻被重新拉起，查不出后台谁在托管 | 关联进程、监听端口、活跃 TCP 连接与 `launchd` `KeepAlive` 配置，按四级归属提供可恢复停用 |
 | 清理前后空间读数和 Finder 对不上，怀疑删完没真释放 | 用 44 格 APFS 游标尺拆开展示物理总容量、已归类文件、稀疏体积与真实可释放候选，执行后写持久化账本 |
-| 想让脚本或 AI 助手排查本机状态，但绝不能赋予删文件权限 | 内置 8 命令只读 `cleannest --json` CLI 与 15 工具只读 stdio `CleanNestMCP`，二进制层不编译写入与删除能力 |
+| 想让脚本或 AI 助手排查本机状态，但绝不能赋予删文件权限 | 内置 9 命令只读 `cleannest --json` CLI 与 17 工具只读 stdio `CleanNestMCP`，二进制层不编译写入与删除能力 |
 
 ## 界面视觉与双材质设计
 
@@ -124,7 +124,7 @@ CleanNest 提供浅色与深色两套原生 macOS 材质主题，兼顾长时间
 > [!IMPORTANT]
 > 官方 Universal 2（`arm64 + x86_64`）安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据。请认准官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）、[GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 或官网 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化测试，不作为用户安装包分发。
 
-**方式一：官方 Homebrew Tap（推荐开发者，自动配置 8 命令只读 `cleannest` CLI）**
+**方式一：官方 Homebrew Tap（推荐开发者，自动配置 9 命令只读 `cleannest` CLI）**
 
 ```bash
 brew install --cask n9896027/tap/cleannest
@@ -136,9 +136,9 @@ brew install --cask n9896027/tap/cleannest
 2. 对照同页 `SHA256SUMS` 校验文件摘要，双击 PKG 按 macOS 安装器提示安装到 `/Applications/CleanNest.app`。
 3. 普通安装、运行及应用内更新校验仅调用系统自带的 `pkgutil` 和 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或打开终端**。
 
-**只读 CLI 与 15 工具 MCP**
+**只读 CLI 与 17 工具 MCP**
 
-Homebrew 安装后可直接运行 8 命令只读 `cleannest` CLI（PKG 安装可在「设置 → 高级」一键创建 `~/.local/bin/cleannest` 软链）；同页也支持为 Claude Desktop、Cursor、Claude Code、Codex、Windsurf、Gemini CLI 与 Zed 一键预览并写入只读 `CleanNestMCP` 配置（详见 [docs/MCP.md](docs/MCP.md)）：
+Homebrew 安装后可直接运行 9 命令只读 `cleannest` CLI（PKG 安装可在「设置 → 高级」一键创建 `~/.local/bin/cleannest` 软链）；同页也支持为 Claude Desktop、Cursor、Claude Code、Codex、Windsurf、Gemini CLI 与 Zed 一键预览并写入只读 `CleanNestMCP` 配置（详见 [docs/MCP.md](docs/MCP.md)）：
 
 ```bash
 cleannest status
@@ -185,7 +185,7 @@ open build/CleanNest.app
 | [0.13.2 验证记录](docs/VERIFICATION-0.13.2.md) | 钛银/黑曜石双模视觉、Liquid Glass、44 格游标尺、自由拖拽磁吸 HUD 与 495 项测试证据 |
 | [0.13.0 验证记录](docs/VERIFICATION-0.13.0.md) | 五大工作区、孤儿进程树、Darwin 端口雷达、5 路内存沙箱、IOKit 体检、只读 CLI 与 MCP 3.0 |
 | [架构说明](docs/ARCHITECTURE.md) | 模块分层、XPC 隔离、数据流向与高风险操作失败关闭边界 |
-| [只读 MCP 3.0](docs/MCP.md) | 本机 stdio 接入配置、只读诊断工具（二进制内置 15 项）与协议兼容边界 |
+| [只读 MCP 3.0](docs/MCP.md) | 本机 stdio 接入配置、只读诊断工具（二进制内置 17 项）与协议兼容边界 |
 | [Agent 工作区](docs/AGENT_WORKSPACE.md) | 多 Agent 有界账本、运行拓扑证据、备份优先处置与只读保护规则 |
 | [本机桌面 Agent 盘点](docs/AGENT_DESKTOP_INVENTORY.md) | 23 款桌面软件分类、12+3 款独立客户端签名证据、保护目录与验收边界 |
 | [权限说明](docs/PERMISSIONS.md) | 完全磁盘访问、文件夹授权与 Developer ID 签名身份对 TCC 权限的影响 |

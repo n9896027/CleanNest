@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.15.0-75.pkg` directly from [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
-- **Built-in 15-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and an 8-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, and unified memory headroom without any delete or kill privileges.
+- **Built-in 17-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and a 9-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, unified memory headroom, and ADE prompt-context tax / local CI waste without any delete or kill privileges.
 
 <table>
   <tr>
@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 | Storage & Trash Recovery | AI Runtime & Unified Memory | Containers & Simulators | Dev Doctor & Hardware | Read-Only Automation |
 | --- | --- | --- | --- | --- |
-| 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 8-command read-only `cleannest` CLI & 15-tool read-only stdio `CleanNestMCP` (7 clients) |
+| 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
 ## What's New in v0.15.0 (Build 75)
 
@@ -93,8 +93,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="Container Virtual Disks and Xcode Simulator Governance">
-      <br><strong>6. Containers & Simulators · 8-Cmd CLI · 15-Tool MCP</strong><br>
-      <sub>Reconciles physical APFS blocks against sparse virtual disks across 6 container stacks (Docker Desktop, OrbStack, Podman, Colima, Lima, Apple Container) with read-only volume locks, CoreSimulator and Homebrew governance, 8-command read-only <code>cleannest</code> CLI, and 15-tool 7-client <code>CleanNestMCP</code> registration.</sub>
+      <br><strong>6. Containers & Simulators · 9-Cmd CLI · 17-Tool MCP</strong><br>
+      <sub>Reconciles physical APFS blocks against sparse virtual disks across 6 container stacks (Docker Desktop, OrbStack, Podman, Colima, Lima, Apple Container) with read-only volume locks, CoreSimulator and Homebrew governance, 9-command read-only <code>cleannest</code> CLI, and 17-tool 7-client <code>CleanNestMCP</code> registration.</sub>
     </td>
   </tr>
 </table>
@@ -109,7 +109,7 @@ brew install --cask n9896027/tap/cleannest
 | Multiple AI coding agents keep growing on disk, and blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal data; agent sessions, credentials, and memory stores stay read-only |
 | A stopped local model service restarts immediately in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
 | Cleanup totals do not match Finder's free disk space | Reconciles physical APFS container capacity, classified files, sparse files, and reclaimable candidates on a 44-tick vernier gauge |
-| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 8-command `cleannest --json` CLI and 15-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
+| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 9-command `cleannest --json` CLI and 17-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
 
 ## Visual Design & Dual-Material Interface
 
@@ -124,7 +124,7 @@ CleanNest includes two native macOS material themes built for clear visual hiera
 > [!IMPORTANT]
 > Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
-**Option 1: Official Homebrew Tap (Recommended for developers; links the 8-command `cleannest` CLI automatically)**
+**Option 1: Official Homebrew Tap (Recommended for developers; links the 9-command `cleannest` CLI automatically)**
 
 ```bash
 brew install --cask n9896027/tap/cleannest
@@ -136,9 +136,9 @@ brew install --cask n9896027/tap/cleannest
 2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app`.
 3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl`. **No Xcode, Command Line Tools, Homebrew, or Terminal is required.**
 
-**Read-Only CLI & 15-Tool MCP**
+**Read-Only CLI & 17-Tool MCP**
 
-Run the 8-command read-only `cleannest` CLI after Homebrew installation (or create `~/.local/bin/cleannest` from **Settings → Advanced**). The same panel previews and registers the 15-tool read-only stdio `CleanNestMCP` for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (see [docs/MCP.md](docs/MCP.md)):
+Run the 9-command read-only `cleannest` CLI after Homebrew installation (or create `~/.local/bin/cleannest` from **Settings → Advanced**). The same panel previews and registers the 17-tool read-only stdio `CleanNestMCP` for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (see [docs/MCP.md](docs/MCP.md)):
 
 ```bash
 cleannest status
@@ -187,7 +187,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [0.13.2 Verification Record](docs/VERIFICATION-0.13.2.md) | Titanium/Obsidian dual-mode UI, Liquid Glass, 44-tick vernier gauge, magnetic desktop HUD, and 495-test evidence |
 | [0.13.0 Verification Record](docs/VERIFICATION-0.13.0.md) | Five workspaces, orphan process tree, Darwin port radar, 5-bucket memory sandbox, IOKit Dev Doctor, CLI, and MCP 3.0 |
 | [Architecture](docs/ARCHITECTURE.md) | Module boundaries, XPC isolation, data flow, and fail-closed mutation gates |
-| [Read-Only MCP 3.0](docs/MCP.md) | Local stdio setup, read-only diagnostic tools (15 in binary), and protocol compatibility |
+| [Read-Only MCP 3.0](docs/MCP.md) | Local stdio setup, read-only diagnostic tools (17 in binary), and protocol compatibility |
 | [Agent Workspace](docs/AGENT_WORKSPACE.md) | Bounded multi-Agent ledgers, runtime topology evidence, backup-first rules, and read-only scopes |
 | [Desktop Agent Inventory](docs/AGENT_DESKTOP_INVENTORY.md) | 23 classified local apps, cryptographic signature anchors, protected paths, and acceptance limits |
 | [Permissions](docs/PERMISSIONS.md) | Full Disk Access, folder grants, and how Developer ID code identity governs macOS TCC |

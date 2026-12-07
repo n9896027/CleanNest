@@ -275,6 +275,120 @@ final class CLIMCPIntegrationTests: XCTestCase {
         let zedAfterRemove = inspector.inspectMCPClient(.zed, bundledMCPPath: bundledMCP.path)
         XCTAssertEqual(zedAfterRemove.state, .notRegistered(configExists: true, clientDetected: true, siblingServerCount: 1))
     }
+
+    func testCLIAndMCPADEContextTaxAndCIWorkflowAuditPayloadsMatchExactly() async throws {
+        let fixedDate = Date(timeIntervalSince1970: 1_760_123_456)
+        let contextTaxReport = ADEContextTaxReport(
+            capturedAt: fixedDate,
+            promptFiles: [
+                ADEPromptFileTax(
+                    id: "claudeCode/globalInstructions",
+                    harness: .claudeCode,
+                    role: .globalInstructions,
+                    ownerName: nil,
+                    path: tempHome.appendingPathComponent(".claude/CLAUDE.md").path,
+                    byteCount: 2_048,
+                    lineCount: 64,
+                    approximateTokens: 512,
+                    memoryEntryCount: nil,
+                    evidence: .verified,
+                    reasons: []
+                )
+            ],
+            skills: [
+                ADESkillTax(
+                    id: "claude/parity-skill",
+                    rootName: "claude",
+                    directoryName: "parity-skill",
+                    displayName: "parity-skill",
+                    path: tempHome.appendingPathComponent(".claude/skills/parity-skill/SKILL.md").path,
+                    installForm: .hardCopy,
+                    frontmatterBytes: 1_280,
+                    skillFileBytes: 2_048,
+                    sha256Prefix: "0123456789ab",
+                    syncState: .driftedHardCopy,
+                    evidence: .verified,
+                    reasons: [.frontmatterOverBudget]
+                )
+            ],
+            residentPromptBytes: 2_048,
+            residentFrontmatterBytes: 1_280,
+            approximateResidentTokens: 832,
+            isPartial: false,
+            unreadableCount: 0,
+            skillRoots: [
+                ADESkillRootSummary(rootName: "mirasim", exists: false, skillCount: 0, frontmatterBytes: 0),
+                ADESkillRootSummary(rootName: "agents", exists: false, skillCount: 0, frontmatterBytes: 0),
+                ADESkillRootSummary(rootName: "claude", exists: true, skillCount: 1, frontmatterBytes: 1_280),
+                ADESkillRootSummary(rootName: "codex", exists: false, skillCount: 0, frontmatterBytes: 0)
+            ]
+        )
+        let ciReport = CIWorkflowAuditReport(
+            capturedAt: fixedDate,
+            status: .complete,
+            repositories: [
+                CIRepositoryAudit(
+                    id: tempHome.appendingPathComponent("code/repo-a").path,
+                    repositoryPath: tempHome.appendingPathComponent("code/repo-a").path,
+                    workflowCount: 1,
+                    findings: [
+                        CIWorkflowFinding(
+                            id: "repo-a|ci",
+                            workflowFileName: "ci.yml",
+                            kind: .missingConcurrencyCancel,
+                            costClass: .macOSRunner,
+                            triggers: ["pull_request", "push"],
+                            evidence: .verified
+                        )
+                    ]
+                )
+            ],
+            scannedRepositoryCount: 1,
+            scannedWorkflowCount: 1
+        )
+        let autoReport = AutomationPrecheckReport(
+            capturedAt: fixedDate,
+            availability: .orcaNotInstalled,
+            findings: []
+        )
+
+        let cliRunner = CleanNestCLIRunner(
+            homeDirectory: tempHome,
+            adeProvider: {
+                CleanNestCLIADEReport(
+                    contextTax: contextTaxReport,
+                    automationPrecheck: autoReport,
+                    ciWorkflows: ciReport
+                )
+            }
+        )
+        let cliResult = await cliRunner.run(arguments: ["ade", "--json"])
+        XCTAssertEqual(cliResult.exitCode, 0)
+        XCTAssertTrue(cliResult.stderr.isEmpty)
+        let cliJSON = try JSONDecoder().decode(JSONValue.self, from: Data(cliResult.stdout.utf8))
+        let cliObj = try XCTUnwrap(cliJSON.objectValue)
+
+        let mcpServer = ReadOnlyMCPServer(
+            metricsDatabaseURL: tempHome.appendingPathComponent("metrics.sqlite3"),
+            homeDirectory: tempHome,
+            adeContextTaxProvider: { contextTaxReport },
+            ciWorkflowAuditProvider: { ciReport }
+        )
+
+        func callMCP(name: String) async throws -> JSONValue {
+            let req = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\#(name)","arguments":{"limit":50},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#
+            let rawData = await mcpServer.response(to: Data(req.utf8))
+            let raw = try XCTUnwrap(rawData)
+            let resp = try JSONDecoder().decode(JSONValue.self, from: raw)
+            return try XCTUnwrap(resp.objectValue?["result"]?.objectValue?["structuredContent"])
+        }
+
+        let mcpContextTax = try await callMCP(name: "cleannest.ade_context_tax")
+        let mcpCIWorkflows = try await callMCP(name: "cleannest.ci_workflow_audit")
+
+        XCTAssertEqual(cliObj["context_tax"], mcpContextTax)
+        XCTAssertEqual(cliObj["ci_workflows"], mcpCIWorkflows)
+    }
 }
 
 private extension CLISymlinkState {

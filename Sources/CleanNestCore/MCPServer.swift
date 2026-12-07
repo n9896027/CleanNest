@@ -88,6 +88,8 @@ public actor ReadOnlyMCPServer {
     public typealias DevDoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainerSimulatorProvider = @Sendable () async -> ContainerSimulatorSnapshot
     public typealias SpaceAdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
+    public typealias ADEContextTaxProvider = @Sendable () async -> ADEContextTaxReport
+    public typealias CIWorkflowAuditProvider = @Sendable () async -> CIWorkflowAuditReport
 
     private let metrics: MetricsStore
     private let metricsURL: URL
@@ -106,6 +108,8 @@ public actor ReadOnlyMCPServer {
     private let devDoctorProvider: DevDoctorProvider
     private let containerSimulatorProvider: ContainerSimulatorProvider
     private let spaceAdvisorProvider: SpaceAdvisorProvider
+    private let adeContextTaxProvider: ADEContextTaxProvider
+    private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -123,7 +127,9 @@ public actor ReadOnlyMCPServer {
         memorySandboxProvider: MemorySandboxProvider? = nil,
         devDoctorProvider: DevDoctorProvider? = nil,
         containerSimulatorProvider: ContainerSimulatorProvider? = nil,
-        spaceAdvisorProvider: SpaceAdvisorProvider? = nil
+        spaceAdvisorProvider: SpaceAdvisorProvider? = nil,
+        adeContextTaxProvider: ADEContextTaxProvider? = nil,
+        ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil
     ) {
         let standardizedHome = homeDirectory.standardizedFileURL
         let standardizedSystemDataURL = systemDataURL.standardizedFileURL
@@ -163,6 +169,14 @@ public actor ReadOnlyMCPServer {
                 homeDirectory: standardizedHome,
                 systemDataURL: standardizedSystemDataURL
             )
+        }
+        self.adeContextTaxProvider = adeContextTaxProvider ?? {
+            await ADEContextTaxScanner(homeDirectory: standardizedHome).scan()
+        }
+        self.ciWorkflowAuditProvider = ciWorkflowAuditProvider ?? {
+            // Authorized workspace roots live only in CleanNest.app's UserDefaults.standard domain
+            // (AppStore.swift:485,563; AppStore+Cleanup.swift:451); standalone MCP passes empty roots.
+            await CIWorkflowAuditor(workspaceRoots: []).audit()
         }
     }
 
@@ -727,6 +741,8 @@ public actor ReadOnlyMCPServer {
                         ])
                     })
                 ]),
+                "launch_agent_deep_audit": CleanNestCLIRunner(homeDirectory: homeDirectory)
+                    .launchAgentDeepAuditJSON(report.launchAgentDeepAudit, limit: limit),
                 "toolchain_health": .object([
                     "is_xcode_clt_installed": .bool(toolchain.isXcodeCLTInstalled),
                     "xcode_clt_path": toolchain.xcodeCLTPath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
@@ -843,6 +859,18 @@ public actor ReadOnlyMCPServer {
             let report = await spaceAdvisorProvider()
             return CleanNestCLIRunner(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
 
+        case "cleannest.ade_context_tax":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 20, range: 1...50)
+            let report = await adeContextTaxProvider()
+            return CleanNestCLIRunner(homeDirectory: homeDirectory).adeContextTaxJSON(report, limit: limit)
+
+        case "cleannest.ci_workflow_audit":
+            try rejectUnknown(arguments, allowed: ["limit"])
+            let limit = try integer(arguments["limit"], default: 20, range: 1...50)
+            let report = await ciWorkflowAuditProvider()
+            return CleanNestCLIRunner(homeDirectory: homeDirectory).ciWorkflowAuditJSON(report, limit: limit)
+
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
@@ -885,18 +913,31 @@ public actor ReadOnlyMCPServer {
     private func redact(_ value: String, maximumLength: Int) -> String {
         var text = value
         let baseVariants = [
-            homeDirectory.path,
-            homeDirectory.resolvingSymlinksInPath().path
+            homeDirectory.standardizedFileURL.path,
+            homeDirectory.standardizedFileURL.resolvingSymlinksInPath().path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
         ]
-        var homeVariants = baseVariants
-        for item in baseVariants {
+        var homeVariants = Set<String>()
+        for raw in baseVariants {
+            var item = raw
+            while item.count > 1 && item.hasSuffix("/") {
+                item.removeLast()
+            }
+            guard !item.isEmpty, item != "/" else { continue }
+            homeVariants.insert(item)
             if item.hasPrefix("/private/") {
-                homeVariants.append(String(item.dropFirst("/private".count)))
-            } else if item.hasPrefix("/var/") || item == "/var" || item.hasPrefix("/tmp/") || item == "/tmp" {
-                homeVariants.append("/private" + item)
+                let stripped = String(item.dropFirst("/private".count))
+                if !stripped.isEmpty && stripped != "/" {
+                    homeVariants.insert(stripped)
+                }
+            } else if item.hasPrefix("/var/") || item == "/var"
+                || item.hasPrefix("/tmp/") || item == "/tmp"
+                || item.hasPrefix("/Users/") {
+                homeVariants.insert("/private" + item)
             }
         }
-        for variant in Set(homeVariants).sorted(by: { $0.count > $1.count }) where !variant.isEmpty {
+        for variant in homeVariants.sorted(by: { $0.count > $1.count }) {
             text = text.replacingOccurrences(of: variant, with: "~")
         }
         return Self.sanitize(text, maximumLength: maximumLength)
@@ -1056,7 +1097,7 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes 15 local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, and audit history. No tool can delete files, stop processes, change settings, or access file contents."
+    private static let instructions = "CleanNest exposes 17 local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
 
     private static let toolNames: Set<String> = Set([
         "cleannest.server_status",
@@ -1073,7 +1114,9 @@ public actor ReadOnlyMCPServer {
         "cleannest.memory_sandbox",
         "cleannest.dev_doctor",
         "cleannest.container_simulator_audit",
-        "cleannest.space_advisor_report"
+        "cleannest.space_advisor_report",
+        "cleannest.ade_context_tax",
+        "cleannest.ci_workflow_audit"
     ])
 
     private static let tools: [JSONValue] = [
@@ -1180,6 +1223,22 @@ public actor ReadOnlyMCPServer {
             name: "cleannest.space_advisor_report",
             title: "7-dimension plain-language space-saving advisor",
             description: "Returns a strictly read-only, home-redacted 7-dimension Space-Saving Advisor report across system/dev caches, hidden space traps (code_sign_clone, .turbo/.next, uninstalled App Support leftovers), container virtual disks, Xcode simulators, AI agent caches, and local LLM weights without modifying any files.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
+            ]
+        ),
+        tool(
+            name: "cleannest.ade_context_tax",
+            title: "ADE prompt-context tax radar",
+            description: "Returns redacted read-only byte counts and approximate token estimates for always-loaded agent instruction files (Claude Code, Codex, Gemini, Pi, Orca bot SOUL/MEMORY), oversized skill frontmatter, and hard-copy skill drift. Never returns file contents.",
+            properties: [
+                "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
+            ]
+        ),
+        tool(
+            name: "cleannest.ci_workflow_audit",
+            title: "Local CI workflow waste audit",
+            description: "Returns a redacted read-only audit of GitHub Actions workflows in user-authorized local Git repositories, flagging pull_request/push workflows without path filtering or without concurrency cancellation, with macOS runner cost class. Never reads secrets, never contacts GitHub.",
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
             ]

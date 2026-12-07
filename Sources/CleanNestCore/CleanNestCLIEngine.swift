@@ -7,6 +7,7 @@ public enum CleanNestCLICommand: Equatable, Sendable {
     case doctor(json: Bool)
     case containers(json: Bool)
     case advisor(json: Bool)
+    case ade(json: Bool)
     case scan(dryRun: Bool, json: Bool)
     case version(json: Bool)
     case help(topic: String?)
@@ -185,6 +186,21 @@ public enum CleanNestCLIParser {
             }
             return .advisor(json: json)
 
+        case "ade":
+            var json = false
+            for arg in rest {
+                switch arg {
+                case "--json": json = true
+                case "-h", "--help": return .help(topic: "ade")
+                default:
+                    if arg.hasPrefix("-") {
+                        throw CleanNestCLIParseError.unknownFlag(command: "ade", flag: arg)
+                    }
+                    throw CleanNestCLIParseError.unexpectedArgument(command: "ade", argument: arg)
+                }
+            }
+            return .ade(json: json)
+
         case "scan":
             var dryRun = false
             var json = false
@@ -263,6 +279,16 @@ public enum CleanNestCLIParser {
             container virtual disks, Xcode simulators, AI agent caches, and local LLM weights.
             Strictly read-only: never moves, modifies, or deletes any files.
             """
+        case "ade":
+            return """
+            Usage: cleannest ade [--json]
+
+            Audit ADE efficiency: always-loaded prompt bytes and approximate tokens per agent harness,
+            oversized skill frontmatter and hard-copy skill drift, hourly-or-faster Orca automations
+            without a --precheck gate, and local GitHub Actions workflows missing path filtering or
+            concurrency cancellation.
+            Strictly read-only: never edits prompts, skills, automations, or workflow files.
+            """
         case "scan":
             return """
             Usage: cleannest scan [--dry-run] [--json]
@@ -284,6 +310,7 @@ public enum CleanNestCLIParser {
               doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
               containers [--json]                              Container virtual disks & Xcode Simulator audit
               advisor [--json]                                 7-dimension plain-language Space-Saving Advisor
+              ade [--json]                                     ADE prompt-context tax, automation precheck & CI waste
               scan [--dry-run] [--json]                        Read-only cleanup candidate summary
               version [--json]                                 Print CleanNest version and build number
               help                                             Show this help message
@@ -328,6 +355,22 @@ public struct CleanNestCLIScanResult: Sendable {
     }
 }
 
+public struct CleanNestCLIADEReport: Sendable {
+    public let contextTax: ADEContextTaxReport
+    public let automationPrecheck: AutomationPrecheckReport
+    public let ciWorkflows: CIWorkflowAuditReport
+
+    public init(
+        contextTax: ADEContextTaxReport,
+        automationPrecheck: AutomationPrecheckReport,
+        ciWorkflows: CIWorkflowAuditReport
+    ) {
+        self.contextTax = contextTax
+        self.automationPrecheck = automationPrecheck
+        self.ciWorkflows = ciWorkflows
+    }
+}
+
 public struct CleanNestCLIRunner: Sendable {
     public typealias StatusProvider = @Sendable () async -> CleanNestCLIStatusSnapshot
     public typealias PortsProvider = @Sendable () async -> LocalPortRadarSnapshot
@@ -335,6 +378,7 @@ public struct CleanNestCLIRunner: Sendable {
     public typealias DoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainersProvider = @Sendable () async -> ContainerSimulatorSnapshot
     public typealias AdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
+    public typealias ADEProvider = @Sendable () async -> CleanNestCLIADEReport
     public typealias ScanProvider = @Sendable (_ dryRun: Bool) async -> CleanNestCLIScanResult
 
     private let homeDirectory: URL
@@ -344,6 +388,7 @@ public struct CleanNestCLIRunner: Sendable {
     private let doctorProvider: DoctorProvider
     private let containersProvider: ContainersProvider
     private let advisorProvider: AdvisorProvider
+    private let adeProvider: ADEProvider
     private let scanProvider: ScanProvider
 
     public init(
@@ -354,6 +399,7 @@ public struct CleanNestCLIRunner: Sendable {
         doctorProvider: DoctorProvider? = nil,
         containersProvider: ContainersProvider? = nil,
         advisorProvider: AdvisorProvider? = nil,
+        adeProvider: ADEProvider? = nil,
         scanProvider: ScanProvider? = nil,
         cleanupPreviewURL: URL = CleanNestDataPaths.cleanupPreviewSnapshot(),
         systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot()
@@ -384,6 +430,9 @@ public struct CleanNestCLIRunner: Sendable {
                 homeDirectory: standardizedHome,
                 systemDataURL: standardizedSystemDataURL
             )
+        }
+        self.adeProvider = adeProvider ?? {
+            await Self.captureLiveADE(homeDirectory: standardizedHome)
         }
         self.scanProvider = scanProvider ?? { dryRun in
             await Self.captureLiveScan(
@@ -497,6 +546,13 @@ public struct CleanNestCLIRunner: Sendable {
                 return jsonResult(advisorJSON(report))
             }
             return CleanNestCLIResult(exitCode: 0, stdout: renderAdvisorHuman(report))
+
+        case .ade(let json):
+            let report = await adeProvider()
+            if json {
+                return jsonResult(adeJSON(report))
+            }
+            return CleanNestCLIResult(exitCode: 0, stdout: renderADEHuman(report))
 
         case .scan(let dryRun, let json):
             let scan = await scanProvider(dryRun)
@@ -622,6 +678,21 @@ public struct CleanNestCLIRunner: Sendable {
             systemData: systemData,
             diskReport: nil,
             hiddenTraps: hiddenTraps
+        )
+    }
+
+    public static func captureLiveADE(homeDirectory: URL) async -> CleanNestCLIADEReport {
+        let stdHome = homeDirectory.standardizedFileURL
+        async let contextTaxTask = ADEContextTaxScanner(homeDirectory: stdHome).scan()
+        async let automationTask = AutomationPrecheckAdvisor().audit()
+        // Authorized workspace roots are stored only in the main CleanNest app's UserDefaults.standard
+        // domain (AppStore.swift:485,563; AppStore+Cleanup.swift:451), so standalone CLI/MCP binaries
+        // pass no workspace roots and report `no_authorized_workspace` without creating new persistence.
+        async let ciWorkflowsTask = CIWorkflowAuditor(workspaceRoots: []).audit()
+        return CleanNestCLIADEReport(
+            contextTax: await contextTaxTask,
+            automationPrecheck: await automationTask,
+            ciWorkflows: await ciWorkflowsTask
         )
     }
 
@@ -924,6 +995,7 @@ public struct CleanNestCLIRunner: Sendable {
                     ])
                 })
             ]),
+            "launch_agent_deep_audit": launchAgentDeepAuditJSON(report.launchAgentDeepAudit),
             "toolchain_health": .object([
                 "is_xcode_clt_installed": .bool(toolchain.isXcodeCLTInstalled),
                 "xcode_clt_path": toolchain.xcodeCLTPath.map { .string(redact($0)) } ?? .null,
@@ -1435,6 +1507,310 @@ public struct CleanNestCLIRunner: Sendable {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    public func launchAgentDeepAuditJSON(
+        _ deepAudit: LaunchAgentDeepAuditReport?,
+        limit: Int? = nil
+    ) -> JSONValue {
+        guard let deepAudit else { return .null }
+        let verifiedCount = deepAudit.findings.filter { $0.evidence == .verified }.count
+        let uncertainCount = deepAudit.findings.filter { $0.evidence == .uncertain }.count
+        let verifiedColdWeightBytes = deepAudit.findings.reduce(Int64(0)) { partial, finding in
+            guard finding.evidence == .verified, let cold = finding.coldWeights else { return partial }
+            return partial + max(0, cold.exclusiveBytes)
+        }
+        let limitedFindings: [LaunchAgentDeepFinding]
+        if let limit {
+            limitedFindings = Array(deepAudit.findings.prefix(max(1, limit)))
+        } else {
+            limitedFindings = deepAudit.findings
+        }
+        let findingsArray: [JSONValue] = limitedFindings.map { finding in
+            .object([
+                "kind": .string(finding.kind.rawValue),
+                "label": finding.label.map { .string(redactBounded($0, maximumLength: 180)) } ?? .null,
+                "plist_path": finding.plistPath.map { .string(redactBounded($0, maximumLength: 260)) } ?? .null,
+                "target_path": finding.targetPath.map { .string(redactBounded($0, maximumLength: 260)) } ?? .null,
+                "evidence": .string(finding.evidence.rawValue),
+                "reasons": .array(finding.reasons.map { .string($0.rawValue) })
+            ])
+        }
+        let coldWeightLinksArray: [JSONValue] = limitedFindings.compactMap { finding -> JSONValue? in
+            guard let link = finding.coldWeights else { return nil }
+            return .object([
+                "supervisor_label": .string(redactBounded(link.supervisorLabel, maximumLength: 180)),
+                "platform": .string(link.platform.rawValue),
+                "is_disabled": .bool(link.isDisabled),
+                "is_loaded": .bool(link.isLoaded),
+                "model_entry_ids": .array(link.modelEntryIDs.map { .string(redactBounded($0, maximumLength: 200)) }),
+                "exclusive_bytes": .number(Double(link.exclusiveBytes)),
+                "weights_locked": .bool(link.weightsLocked),
+                "evidence": .string(finding.evidence.rawValue)
+            ])
+        }
+        return .object([
+            "captured_at": .string(Self.iso8601(deepAudit.capturedAt)),
+            "is_partial": .bool(deepAudit.isPartial),
+            "launchctl_available": .bool(deepAudit.launchctlAvailable),
+            "verified_finding_count": .number(Double(verifiedCount)),
+            "uncertain_finding_count": .number(Double(uncertainCount)),
+            "total_cold_weight_bytes": .number(Double(verifiedColdWeightBytes)),
+            "findings": .array(findingsArray),
+            "cold_weight_links": .array(coldWeightLinksArray)
+        ])
+    }
+
+    public func adeContextTaxJSON(_ report: ADEContextTaxReport, limit: Int = 50) -> JSONValue {
+        let clampedLimit = max(1, min(50, limit))
+        let canonicalRoots = ["mirasim", "agents", "claude", "codex"]
+        let rootSummaryByName = Dictionary(
+            report.skillRoots.map { ($0.rootName, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        let promptItems: [JSONValue] = report.promptFiles.prefix(clampedLimit).map { item in
+            .object([
+                "harness": .string(item.harness.rawValue),
+                "role": .string(item.role.rawValue),
+                "owner": item.ownerName.map { .string(redactBounded($0, maximumLength: 80)) } ?? .null,
+                "path": .string(redactBounded(item.path, maximumLength: 260)),
+                "bytes": .number(Double(item.byteCount)),
+                "lines": item.lineCount.map { .number(Double($0)) } ?? .null,
+                "approximate_tokens": item.approximateTokens.map { .number(Double($0)) } ?? .null,
+                "memory_entries": item.memoryEntryCount.map { .number(Double($0)) } ?? .null,
+                "evidence": .string(item.evidence.rawValue),
+                "reasons": .array(item.reasons.map { .string($0.rawValue) })
+            ])
+        }
+
+        let oversizedSkills = report.skills
+            .filter { ($0.frontmatterBytes ?? 0) > ADEContextTaxLimits.frontmatterByteBudget }
+            .sorted { lhs, rhs in
+                let lBytes = lhs.frontmatterBytes ?? 0
+                let rBytes = rhs.frontmatterBytes ?? 0
+                if lBytes != rBytes { return lBytes > rBytes }
+                if lhs.rootName != rhs.rootName { return lhs.rootName < rhs.rootName }
+                return lhs.path < rhs.path
+            }
+        let oversizedItems: [JSONValue] = oversizedSkills.prefix(clampedLimit).map { skill in
+            .object([
+                "root": .string(skill.rootName),
+                "skill": .string(redactBounded(skill.displayName, maximumLength: 80)),
+                "path": .string(redactBounded(skill.path, maximumLength: 260)),
+                "frontmatter_bytes": .number(Double(skill.frontmatterBytes ?? 0))
+            ])
+        }
+
+        let driftedStates: Set<ADESkillSyncState> = [
+            .driftedHardCopy,
+            .duplicateHardCopyInSync,
+            .divergentCopies,
+            .brokenOrOutOfScopeLink
+        ]
+        let driftedSkills = report.skills
+            .filter { driftedStates.contains($0.syncState) }
+            .sorted { lhs, rhs in
+                if lhs.rootName != rhs.rootName { return lhs.rootName < rhs.rootName }
+                if lhs.displayName != rhs.displayName { return lhs.displayName < rhs.displayName }
+                return lhs.path < rhs.path
+            }
+        let driftedItems: [JSONValue] = driftedSkills.prefix(clampedLimit).map { skill in
+            let sanitizedPrefix: JSONValue = skill.sha256Prefix.map {
+                .string(String($0.lowercased().prefix(12)))
+            } ?? .null
+            return .object([
+                "root": .string(skill.rootName),
+                "skill": .string(redactBounded(skill.displayName, maximumLength: 80)),
+                "path": .string(redactBounded(skill.path, maximumLength: 260)),
+                "install_form": .string(skill.installForm.rawValue),
+                "sync_state": .string(skill.syncState.rawValue),
+                "sha256_prefix": sanitizedPrefix,
+                "evidence": .string(skill.evidence.rawValue)
+            ])
+        }
+
+        let rootItems: [JSONValue] = canonicalRoots.map { rootName in
+            let summary = rootSummaryByName[rootName]
+                ?? ADESkillRootSummary(rootName: rootName, exists: false, skillCount: 0, frontmatterBytes: 0)
+            return .object([
+                "root": .string(summary.rootName),
+                "exists": .bool(summary.exists),
+                "skill_count": .number(Double(summary.skillCount)),
+                "frontmatter_bytes": .number(Double(summary.frontmatterBytes))
+            ])
+        }
+
+        return .object([
+            "captured_at": .string(Self.iso8601(report.capturedAt)),
+            "is_partial": .bool(report.isPartial),
+            "token_method": .string(report.tokenMethod),
+            "totals": .object([
+                "resident_prompt_bytes": .number(Double(report.residentPromptBytes)),
+                "resident_frontmatter_bytes": .number(Double(report.residentFrontmatterBytes)),
+                "approximate_resident_tokens": .number(Double(report.approximateResidentTokens)),
+                "unreadable_count": .number(Double(report.unreadableCount))
+            ]),
+            "prompt_files": .array(promptItems),
+            "oversized_skills": .array(oversizedItems),
+            "drifted_skills": .array(driftedItems),
+            "skill_roots": .array(rootItems)
+        ])
+    }
+
+    public func ciWorkflowAuditJSON(_ report: CIWorkflowAuditReport, limit: Int = 50) -> JSONValue {
+        let clampedLimit = max(1, min(50, limit))
+        let statusValue: String
+        switch report.status {
+        case .complete:
+            statusValue = "complete"
+        case .partial:
+            statusValue = "partial"
+        case .noAuthorizedWorkspace:
+            statusValue = "no_authorized_workspace"
+        }
+
+        let sortedRepos = report.repositories.sorted { lhs, rhs in
+            let lhsHasFindings = !lhs.findings.isEmpty
+            let rhsHasFindings = !rhs.findings.isEmpty
+            if lhsHasFindings != rhsHasFindings {
+                return lhsHasFindings
+            }
+            return lhs.repositoryPath < rhs.repositoryPath
+        }
+
+        let repoItems: [JSONValue] = sortedRepos.prefix(clampedLimit).map { repo in
+            .object([
+                "path": .string(redactBounded(repo.repositoryPath, maximumLength: 260)),
+                "workflow_count": .number(Double(repo.workflowCount)),
+                "findings": .array(repo.findings.prefix(100).map { finding in
+                    .object([
+                        "workflow": .string(redactBounded(finding.workflowFileName, maximumLength: 120)),
+                        "kind": .string(finding.kind.rawValue),
+                        "cost_class": .string(finding.costClass.rawValue),
+                        "triggers": .array(finding.triggers.map { .string($0) }),
+                        "evidence": .string(finding.evidence.rawValue)
+                    ])
+                })
+            ])
+        }
+
+        return .object([
+            "captured_at": .string(Self.iso8601(report.capturedAt)),
+            "status": .string(statusValue),
+            "scanned_repository_count": .number(Double(report.scannedRepositoryCount)),
+            "scanned_workflow_count": .number(Double(report.scannedWorkflowCount)),
+            "finding_count": .number(Double(report.findingCount)),
+            "repositories": .array(repoItems)
+        ])
+    }
+
+    public func adeJSON(_ report: CleanNestCLIADEReport, limit: Int = 50) -> JSONValue {
+        let clampedLimit = max(1, min(50, limit))
+        let auto = report.automationPrecheck
+        let automationObj: JSONValue = .object([
+            "captured_at": .string(Self.iso8601(auto.capturedAt)),
+            "availability": .string(auto.availability.rawValue),
+            "missing_precheck_count": .number(Double(auto.missingPrecheckCount)),
+            "automations": .array(auto.findings.prefix(clampedLimit).map { finding in
+                .object([
+                    "id": .string(redactBounded(finding.id, maximumLength: 80)),
+                    "name": .string(redactBounded(finding.displayName, maximumLength: 80)),
+                    "minimum_interval_seconds": finding.minimumIntervalSeconds.map { .number(Double($0)) } ?? .null,
+                    "state": .string(finding.state.rawValue)
+                ])
+            })
+        ])
+        return .object([
+            "context_tax": adeContextTaxJSON(report.contextTax, limit: clampedLimit),
+            "automation_precheck": automationObj,
+            "ci_workflows": ciWorkflowAuditJSON(report.ciWorkflows, limit: clampedLimit)
+        ])
+    }
+
+    private func renderADEHuman(_ report: CleanNestCLIADEReport) -> String {
+        let tax = report.contextTax
+        let auto = report.automationPrecheck
+        let ci = report.ciWorkflows
+        var lines: [String] = []
+        lines.append("CleanNest ADE Efficiency Audit (Read-Only)")
+        lines.append(String(repeating: "-", count: 76))
+        lines.append(
+            "Resident Prompt: \(CleanNestFormatting.bytes(tax.residentPromptBytes)) | "
+            + "Skill Frontmatter: \(CleanNestFormatting.bytes(tax.residentFrontmatterBytes)) | "
+            + "Approx Tokens: ~\(Self.formatASCIIInteger(tax.approximateResidentTokens))"
+        )
+
+        if !tax.promptFiles.isEmpty {
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["HARNESS", "ROLE", "BYTES", "~TOKENS", "FLAGS", "PATH"],
+                rows: tax.promptFiles.prefix(50).map { item in
+                    let tokenText = item.approximateTokens.map { Self.formatASCIIInteger($0) } ?? "-"
+                    let flagText: String
+                    if item.reasons.contains(.memoryOverByteBudget) || item.reasons.contains(.memoryOverEntryBudget) {
+                        flagText = "OVER"
+                    } else if item.evidence == .uncertain || !item.reasons.isEmpty {
+                        flagText = "UNCERTAIN"
+                    } else {
+                        flagText = "-"
+                    }
+                    return [
+                        item.harness.rawValue,
+                        item.role.rawValue,
+                        CleanNestFormatting.bytes(item.byteCount),
+                        tokenText,
+                        flagText,
+                        redactBounded(item.path, maximumLength: 260)
+                    ]
+                }
+            ))
+        }
+
+        let oversizedCount = tax.skills.filter {
+            ($0.frontmatterBytes ?? 0) > ADEContextTaxLimits.frontmatterByteBudget
+        }.count
+        let driftedStates: Set<ADESkillSyncState> = [
+            .driftedHardCopy,
+            .duplicateHardCopyInSync,
+            .divergentCopies,
+            .brokenOrOutOfScopeLink
+        ]
+        let driftedCount = tax.skills.filter { driftedStates.contains($0.syncState) }.count
+
+        lines.append("")
+        lines.append("Skills: \(oversizedCount) oversized frontmatter (>1 KB), \(driftedCount) drifted hard copy")
+
+        switch auto.availability {
+        case .available:
+            lines.append("Automations: \(auto.missingPrecheckCount) hourly-or-faster without --precheck (Orca)")
+        case .orcaNotInstalled:
+            lines.append("Automations: unavailable (Orca CLI not found)")
+        case .untrustedExecutable:
+            lines.append("Automations: unavailable (Orca CLI trust check failed)")
+        case .commandFailed:
+            lines.append("Automations: unavailable (Orca CLI command failed)")
+        case .malformedOutput:
+            lines.append("Automations: unavailable (Orca CLI returned malformed output)")
+        }
+
+        switch ci.status {
+        case .noAuthorizedWorkspace:
+            lines.append("CI Workflows: no authorized workspaces (authorize workspaces in CleanNest to enable)")
+        case .complete, .partial:
+            let macOSFindingCount = ci.repositories.reduce(0) { acc, repo in
+                acc + repo.findings.filter { $0.costClass == .macOSRunner }.count
+            }
+            let partialSuffix = ci.status == .partial ? " [partial]" : ""
+            lines.append(
+                "CI Workflows: \(ci.findingCount) findings across \(ci.scannedRepositoryCount) repositories "
+                + "(\(macOSFindingCount) on macOS runners)\(partialSuffix)"
+            )
+        }
+
+        lines.append("")
+        lines.append("Note: cleannest ade is 100% read-only. Token counts are byte-based estimates, not tokenizer output.")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     // MARK: - Utilities
 
     private func jsonResult(_ value: JSONValue) -> CleanNestCLIResult {
@@ -1452,8 +1828,64 @@ public struct CleanNestCLIRunner: Sendable {
     }
 
     private func redact(_ value: String) -> String {
-        let homeStripped = LocalPortPathRedactor.redact(value, homeDirectory: homeDirectory, maximumLength: 512)
+        var text = value
+        for variant in homeRedactionVariants() {
+            text = text.replacingOccurrences(of: variant, with: "~")
+        }
+        let homeStripped = LocalPortPathRedactor.redact(text, homeDirectory: homeDirectory, maximumLength: 512)
         return CommandArgumentRedactor.redact(string: homeStripped, homeDirectory: homeDirectory.path)
+    }
+
+    private func redactBounded(_ value: String, maximumLength: Int) -> String {
+        var text = value
+        for variant in homeRedactionVariants() {
+            text = text.replacingOccurrences(of: variant, with: "~")
+        }
+        let clean = CleanNestText.stripControlCharacters(text[...], keepingNewlines: true)
+        return String(clean.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).prefix(maximumLength))
+    }
+
+    private func homeRedactionVariants() -> [String] {
+        let bases = [
+            homeDirectory.standardizedFileURL.path,
+            homeDirectory.standardizedFileURL.resolvingSymlinksInPath().path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
+        ]
+        var variants = Set<String>()
+        for raw in bases {
+            var normalized = raw
+            while normalized.count > 1 && normalized.hasSuffix("/") {
+                normalized.removeLast()
+            }
+            guard !normalized.isEmpty, normalized != "/" else { continue }
+            variants.insert(normalized)
+            if normalized.hasPrefix("/private/") {
+                let stripped = String(normalized.dropFirst("/private".count))
+                if !stripped.isEmpty && stripped != "/" {
+                    variants.insert(stripped)
+                }
+            } else if normalized.hasPrefix("/var/") || normalized == "/var"
+                || normalized.hasPrefix("/tmp/") || normalized == "/tmp"
+                || normalized.hasPrefix("/Users/") {
+                variants.insert("/private" + normalized)
+            }
+        }
+        return variants.sorted { $0.count > $1.count }
+    }
+
+    private static func formatASCIIInteger(_ value: Int) -> String {
+        let negative = value < 0
+        let digits = Array(String(abs(value)))
+        var result: [Character] = []
+        for (offset, ch) in digits.reversed().enumerated() {
+            if offset > 0 && offset % 3 == 0 {
+                result.append(",")
+            }
+            result.append(ch)
+        }
+        let formatted = String(result.reversed())
+        return negative ? "-" + formatted : formatted
     }
 
     private func formatAgeASCII(_ seconds: TimeInterval) -> String {

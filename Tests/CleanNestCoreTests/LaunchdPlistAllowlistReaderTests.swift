@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 import XCTest
@@ -843,6 +844,84 @@ final class LaunchdPlistAllowlistReaderTests: XCTestCase {
         XCTAssertEqual(
             LaunchdPlistAllowlistReader.read(at: binDepth9URL, argumentPolicy: .executableAndScriptPath),
             .failure(.depthExceeded)
+        )
+    }
+
+    func testInvalidXMLOpenTagDelimitersRealLocaleExactLimitAndFIFONonBlocking() throws {
+        // 1. Invalid delimiter right after tag name (e.g. `<string.foo>`) must fail closed as `.malformed`.
+        let invalidTags = [
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>Label</key><string.foo>abc</string></dict></plist>",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key!>Label</key><string>abc</string></dict></plist>",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist.bad version=\"1.0\"><dict/></plist>"
+        ]
+        for (idx, xml) in invalidTags.enumerated() {
+            let url = try writeTempFile(named: "bad-tag-\(idx).plist", data: Data(xml.utf8))
+            XCTAssertEqual(
+                LaunchdPlistAllowlistReader.read(at: url, argumentPolicy: .executableAndScriptPath),
+                .failure(.malformed),
+                "Expected .malformed for invalid tag delimiter fixture \(idx)"
+            )
+        }
+
+        // 2. `<real>` parsing uses POSIX C locale (`strtod_l(..., nil)`): dot decimal works, comma decimal fails closed.
+        let validRealXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0">
+        <dict>
+            <key>Label</key><string>com.example.real</string>
+            <key>RunAtLoad</key><real>1.5</real>
+            <key>KeepAlive</key><real>0.0</real>
+        </dict>
+        </plist>
+        """
+        let validRealURL = try writeTempFile(named: "real-valid.plist", data: Data(validRealXML.utf8))
+        let realFields = try LaunchdPlistAllowlistReader.read(
+            at: validRealURL,
+            argumentPolicy: .executableAndScriptPath
+        ).get()
+        XCTAssertTrue(realFields.runAtLoad)
+        XCTAssertFalse(realFields.keepAlive)
+
+        let commaRealXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0">
+        <dict>
+            <key>Label</key><string>com.example.real.bad</string>
+            <key>RunAtLoad</key><real>1,5</real>
+        </dict>
+        </plist>
+        """
+        let commaRealURL = try writeTempFile(named: "real-comma.plist", data: Data(commaRealXML.utf8))
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(at: commaRealURL, argumentPolicy: .executableAndScriptPath),
+            .failure(.malformed)
+        )
+
+        // 3. Exact `maximumFileBytes` boundary exercises the `+1` byte probe path cleanly without blocking or failing.
+        let exactXML = Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>Label</key><string>com.example.exact</string></dict></plist>".utf8)
+        let exactURL = try writeTempFile(named: "exact-cap.plist", data: exactXML)
+        let exactFields = try LaunchdPlistAllowlistReader.read(
+            at: exactURL,
+            maximumFileBytes: Int64(exactXML.count),
+            argumentPolicy: .executableAndScriptPath
+        ).get()
+        XCTAssertEqual(exactFields.label, "com.example.exact")
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(
+                at: exactURL,
+                maximumFileBytes: Int64(exactXML.count - 1),
+                argumentPolicy: .executableAndScriptPath
+            ),
+            .failure(.emptyOrOversized)
+        )
+
+        // 4. Named pipe (FIFO) must return `.notRegularFile` immediately without blocking (O_NONBLOCK + fstat).
+        let fifoURL = tempRoot.appendingPathComponent("named-pipe.plist")
+        let mkfifoResult = fifoURL.path.withCString { Darwin.mkfifo($0, 0o600) }
+        XCTAssertEqual(mkfifoResult, 0, "mkfifo failed with errno \(errno)")
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(at: fifoURL, argumentPolicy: .executableAndScriptPath),
+            .failure(.notRegularFile)
         )
     }
 

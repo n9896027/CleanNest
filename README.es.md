@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Instalador notarizado por Apple**: descarga `CleanNest-0.15.0-75.pkg` (Universal 2) desde [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) o [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`). No requiere Xcode ni Terminal.
-- **`CleanNestMCP` integrado de solo lectura (15 herramientas)**: incluye la CLI de solo lectura `cleannest` (8 comandos) y un servidor MCP stdio de 15 herramientas para que tus agentes de código auditen disco, procesos MCP huérfanos, puertos por Git Worktree y margen de memoria unificada sin permisos destructivos.
+- **`CleanNestMCP` integrado de solo lectura (17 herramientas)**: incluye la CLI de solo lectura `cleannest` (9 comandos) y un servidor MCP stdio de 17 herramientas para que tus agentes de código auditen disco, procesos MCP huérfanos, puertos por Git Worktree, margen de memoria unificada y eficiencia ADE/CI local sin permisos destructivos.
 
 <table>
   <tr>
