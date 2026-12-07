@@ -25,9 +25,10 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 
 ## 三语言截图复核
 
-2026-11-20 第三轮已生成并复核当前 `build/ui-regression/` 根目录的 33 张 900×700 截图（每语言 11 页）及三张联系表，并额外复核英文、繁体的磁盘与维护单张截图。此前由变量显示路径造成的英文中文回落、繁体简体回落已消失。
+- **0.15.1（2026-12-08，基于冻结基线 `0f3cb2bf`）**：已生成并视觉复核 **30 张** 900 px 窄窗口双材质三语截图——覆盖 **简体中文（`zh-Hans`）/ English（`en`）/ 繁體中文（`zh-Hant`）** × **浅色 Nacre Porcelain（`light`）/ 深色 Obsidian Halo（`dark`）** × 5 个视图（三处新增嵌入区 `agents` ADE 效能与上下文、`doctor` LaunchAgent 深度体检、`space` 省空间冷缓存推荐与热缓存保护提示，以及 `cleanup` / `cleanup_tiers` 项目构建产物 `.hot` / `.dormant` / `.unknown` 热冷分层），确认各区按钮、胶囊与分层展示在 900 px 窄窗下无截断；该截图复核基于演示数据（`CLEANNEST_DEMO=1`），**严格区别于待发版前人工走查的全状态矩阵、键盘 Tab 焦点环与 VoiceOver 朗读走查**（后者在 `docs/VERIFICATION-0.15.1.md` §5.2 中保持「未执行」）。
+- **历史基线（2026-11-20 第三轮）**：已生成并复核当时 `build/ui-regression/` 根目录的 33 张 900×700 截图（每语言 11 页）及三张联系表，并额外复核英文、繁体的磁盘与维护单张截图；此前由变量显示路径造成的英文中文回落、繁体简体回落已消失。
 
-这些截图只覆盖演示数据的初始视口，不覆盖滚动区域、展开面板、完整明暗色组合、键盘或 VoiceOver；它们是与自动源码门互补的候选证据，不能替代 `docs/VERIFICATION-0.11.0.md` 的 UI-01～UI-08 人工验收。
+上述截图仅覆盖演示数据的初始/指定视口，不覆盖全交互状态矩阵、滚动与展开态全组合、真机键盘或 VoiceOver；它们是与自动源码门互补的候选证据，不能替代待发版前人工 UI / 键盘 / VoiceOver 走查（及历史 `docs/VERIFICATION-0.11.0.md` 的 UI-01～UI-08 人工验收）。
 
 ## 发布门
 
