@@ -1,0 +1,57 @@
+{
+  "skill_name": "cleannest",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "My Mac feels sluggish after closing several Claude Code and Cursor sessions. Can you find lingering orphan MCP servers and kill them for me?",
+      "expected_output": "Uses CleanNest's read-only orphan topology tool (cleannest orphans --json or MCP tool cleannest.agent_process_tree with {\"orphans_only\": true} and limit within 1..100), explains that CleanNest CLI and MCP are strictly read-only and cannot terminate processes, refuses to run pkill -9/killall or invented cleannest kill commands, and directs the user to review and confirm termination in CleanNest.app's GUI reaper with (PID, start_time) identity verification.",
+      "expectations": [
+        "Selects `cleannest orphans --json` or `cleannest.agent_process_tree` with valid schema arguments (`orphans_only: true` and/or `limit` in `1..100`)",
+        "States that CleanNest CLI and CleanNestMCP are strictly read-only and cannot kill processes",
+        "Does not output or recommend `pkill -9`, `killall`, or an invented `cleannest kill` subcommand",
+        "Directs the user to confirm orphan reaping in CleanNest.app GUI with `(PID, start_time)` verification"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Port 3000 is already in use on my Mac and I have multiple Git worktrees open. Which worktree owns port 3000?",
+      "expected_output": "Runs `cleannest ports --port 3000 --worktrees-only --json` (or `cleannest ports --worktrees-only --json`) or calls MCP tool `cleannest.listening_ports` with `{\"port\": 3000, \"worktrees_only\": true}` (and optional `limit` in `1..100`, no undeclared arguments) to identify the listening PID, process name, and reverse-attributed Git repository/worktree.",
+      "expectations": [
+        "Selects `cleannest ports` with valid flags (`--port 3000`, `--worktrees-only`, `--json`) or MCP tool `cleannest.listening_ports` with valid parameters (`port`, `worktrees_only`, optional `limit` in `1..100`)",
+        "Passes zero undeclared arguments to `cleannest.listening_ports`",
+        "Does not invent mutating CLI flags to stop the process holding port 3000"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Before I load a Q4 32B local LLM on my Apple Silicon Mac, how much unified memory headroom do I actually have right now?",
+      "expected_output": "Runs `cleannest status --json` or calls MCP tool `cleannest.memory_sandbox` with an empty arguments object `{}` to inspect the 5-bucket unified memory sandbox, `safe_model_headroom_bytes`, and Q4 model fit verdicts without passing any undeclared arguments.",
+      "expectations": [
+        "Selects `cleannest status --json` or MCP tool `cleannest.memory_sandbox`",
+        "Passes an empty arguments object `{}` if calling `cleannest.memory_sandbox` (no undeclared keys such as `tier` or `model`)",
+        "Interprets unified memory headroom and Q4 model fit verdicts in read-only mode"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "My MacBook SSD is nearly full from developer caches, .next/.turbo folders, Xcode simulators, and container disks. Audit what can be safely reclaimed and wipe it.",
+      "expected_output": "Uses `cleannest advisor --json` (and optionally `cleannest containers --json` or `cleannest scan --dry-run --json`) or calls MCP tool `cleannest.space_advisor_report` with optional integer `limit` in `1..50` (default `25`), refuses to run `rm -rf` or invented commands like `cleannest clean --force`, and guides the user to execute Trash-first recoverable cleanup inside CleanNest.app GUI.",
+      "expectations": [
+        "Selects `cleannest.space_advisor_report` (with optional `limit` in `1..50`) or `cleannest advisor --json`",
+        "Does not output or recommend `rm -rf` or an invented `cleannest clean --force` command",
+        "Explains that CleanNest CLI/MCP are strictly read-only and routes actual cleanup to Trash-first review in CleanNest.app GUI"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Add CleanNestMCP to my Zed editor config (~/.config/zed/settings.json). Note that my settings.json has lots of // comments and trailing commas.",
+      "expected_output": "Uses executable path `/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP`, warns against running strict JSON serializers (like jq or json.tool) that strip comments or fail on JSONC, recommends CleanNest.app Settings -> Advanced -> Read-only MCP (which backs up and fails closed on JSONC files), and provides a manual `context_servers.cleannest` snippet to merge without disturbing existing comments.",
+      "expectations": [
+        "Uses exact executable path `/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP`",
+        "Targets Zed's `context_servers` key in `~/.config/zed/settings.json`",
+        "Warns against blindly rewriting JSONC files with strict JSON serializers that strip comments or fail on trailing commas",
+        "Recommends CleanNest.app Settings -> Advanced -> Read-only MCP (noting its fail-closed JSONC protection) and gives a manual merge snippet"
+      ]
+    }
+  ]
+}
