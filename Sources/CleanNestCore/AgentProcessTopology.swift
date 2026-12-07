@@ -1568,49 +1568,15 @@ public struct AgentProcessTopologyScanner: Sendable {
     /// `endpoints = { ... }`, and `disabled services = { ... }`), or flat
     /// `launchctl list` output when no section header is present.
     public static func parseLaunchctlServicesOutput(_ output: String) -> [AgentLaunchAgentRecord] {
-        var records: [AgentLaunchAgentRecord] = []
-        var seenLabels = Set<String>()
-
-        let hasSections = output.contains("services = {")
-        var inServicesSection = !hasSections
-
-        for rawLine in output.split(whereSeparator: \.isNewline) {
-            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if hasSections {
-                if trimmed == "services = {" {
-                    inServicesSection = true
-                    continue
-                }
-                if inServicesSection && trimmed == "}" {
-                    inServicesSection = false
-                    continue
-                }
-                guard inServicesSection else { continue }
-            }
-
-            let fields = trimmed.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-            guard fields.count == 3,
-                  fields[0] == "-" || Int32(fields[0]) != nil else {
-                continue
-            }
-            let label = String(fields[2])
-            guard label != "Label",
-                  LocalModelSupervisorControlPolicy.isSafeLabel(label),
-                  seenLabels.insert(label).inserted else {
-                continue
-            }
-            let pid = Int32(fields[0]).flatMap { $0 > 0 ? $0 : nil }
-            records.append(
-                AgentLaunchAgentRecord(
-                    label: label,
-                    processID: pid,
-                    programPath: nil,
-                    programArguments: [],
-                    isUserDomain: true
-                )
+        LaunchdServiceListParser.parse(output).map { row in
+            AgentLaunchAgentRecord(
+                label: row.label,
+                processID: row.processID,
+                programPath: nil,
+                programArguments: [],
+                isUserDomain: true
             )
         }
-        return records
     }
 
     private static func captureLaunchAgents(
@@ -1679,16 +1645,18 @@ public struct AgentProcessTopologyScanner: Sendable {
               values.isRegularFile == true,
               values.isSymbolicLink != true,
               (values.fileSize ?? 0) <= 524_288,
-              let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
-              let raw = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dict = raw as? [String: Any],
-              let label = dict["Label"] as? String,
+              case .success(let fields) = LaunchdPlistAllowlistReader.read(
+                at: url,
+                maximumFileBytes: 524_288,
+                argumentPolicy: .all(maximumCount: 64, maximumBytesEach: 4_096)
+              ),
+              let label = fields.label,
               LocalModelSupervisorControlPolicy.isSafeLabel(label) else {
             return nil
         }
 
-        let programArguments = dict["ProgramArguments"] as? [String] ?? []
-        let programPath = (dict["Program"] as? String) ?? programArguments.first
+        let programArguments = fields.programArguments
+        let programPath = fields.program ?? programArguments.first
         let running = runningByLabel[label]
         return AgentLaunchAgentRecord(
             label: label,
