@@ -471,29 +471,11 @@ public enum LaunchdPlistAllowlistReader {
         return false
     }
 
-    private static func truncateUTF8Bytes(_ bytes: [UInt8], to maxBytes: Int) -> [UInt8] {
-        guard maxBytes >= 0 else { return [] }
-        guard bytes.count > maxBytes else { return bytes }
-        var end = maxBytes
-        // Back up past any UTF-8 continuation bytes (10xxxxxx) and partial lead byte.
-        while end > 0 && (bytes[end] & 0xC0) == 0x80 {
-            end -= 1
-        }
-        return Array(bytes[0..<end])
-    }
-
-    private static func truncateUTF8Slice(
-        _ bytes: UnsafeRawBufferPointer,
-        range: Range<Int>,
-        to maxBytes: Int
-    ) -> Range<Int> {
-        guard maxBytes >= 0 else { return range.lowerBound..<range.lowerBound }
-        guard range.count > maxBytes else { return range }
-        var end = range.lowerBound + maxBytes
-        while end > range.lowerBound && (bytes[end] & 0xC0) == 0x80 {
-            end -= 1
-        }
-        return range.lowerBound..<end
+    private enum DecodedStringOutcome {
+        case decoded(String)
+        case wrongType
+        case exceedsByteLimit
+        case malformedEncoding
     }
 
     // MARK: - Mutable Accumulator
@@ -701,13 +683,18 @@ public enum LaunchdPlistAllowlistReader {
                     return .malformed
                 }
                 switch decodeXMLString(range: contentRange, maxBytes: nil) {
-                case .success(let value):
+                case .decoded(let value):
                     target = value
                     return nil
-                case .failure(let failure):
-                    return failure
+                case .malformedEncoding:
+                    return .malformed
+                case .wrongType, .exceedsByteLimit:
+                    target = nil
+                    return nil
                 }
             }
+            // Last-write-wins dictionary semantics: mismatched later type resets field.
+            target = nil
             pos = saved
             return skipValue(depth: 1)
         }
@@ -729,6 +716,7 @@ public enum LaunchdPlistAllowlistReader {
                 target = false
                 return nil
             }
+            target = nil
             pos = saved
             return skipValue(depth: 1)
         }
@@ -768,6 +756,7 @@ public enum LaunchdPlistAllowlistReader {
                 target = value != 0
                 return nil
             }
+            target = false
             pos = saved
             return skipValue(depth: 1)
         }
@@ -806,6 +795,7 @@ public enum LaunchdPlistAllowlistReader {
                 target = Int(exactly: value)
                 return nil
             }
+            target = nil
             pos = saved
             return skipValue(depth: 1)
         }
@@ -814,6 +804,8 @@ public enum LaunchdPlistAllowlistReader {
             let saved = pos
             guard let tag = readOpenTag() else { return .malformed }
             guard equalsASCII(bytes, range: tag.nameRange, ascii: Self.tagArray) else {
+                builder.programArguments = []
+                builder.programArgumentCount = 0
                 pos = saved
                 return skipValue(depth: 1)
             }
@@ -827,6 +819,8 @@ public enum LaunchdPlistAllowlistReader {
             guard arrayDepth <= maximumNestingDepth else { return .depthExceeded }
 
             var index = 0
+            var decodedArg0 = false
+            var invalidatedAllPolicy = false
             while true {
                 if let failure = skipTrivia() { return failure }
                 guard pos < bytes.count else { return .malformed }
@@ -835,70 +829,100 @@ public enum LaunchdPlistAllowlistReader {
                 }
 
                 let elementStart = pos
-                let shouldDecode: Bool
-                let requirePathPrefix: Bool
-                let maxBytes: Int?
 
                 switch argumentPolicy {
                 case .executableAndScriptPath:
                     if index == 0 {
-                        shouldDecode = true
-                        requirePathPrefix = false
-                        maxBytes = nil
-                    } else if index == 1 {
-                        shouldDecode = true
-                        requirePathPrefix = true
-                        maxBytes = nil
-                    } else {
-                        shouldDecode = false
-                        requirePathPrefix = false
-                        maxBytes = nil
-                    }
-                case .all(let maximumCount, let maximumBytesEach):
-                    if builder.programArguments.count < maximumCount {
-                        shouldDecode = true
-                        requirePathPrefix = false
-                        maxBytes = max(0, maximumBytesEach)
-                    } else {
-                        shouldDecode = false
-                        requirePathPrefix = false
-                        maxBytes = nil
-                    }
-                }
-
-                if shouldDecode,
-                   let elemTag = readOpenTag(),
-                   equalsASCII(bytes, range: elemTag.nameRange, ascii: Self.tagString) {
-                    if elemTag.isSelfClosing {
-                        if !requirePathPrefix {
-                            builder.programArguments.append(recordMaterializedString(""))
-                        }
-                    } else {
-                        guard let contentRange = scanTextUntilCloseTag(expected: Self.tagString) else {
-                            return .malformed
-                        }
-                        if requirePathPrefix {
-                            switch decodeXMLStringIfPathPrefixed(range: contentRange) {
-                            case .success(let maybePath):
-                                if let path = maybePath {
-                                    builder.programArguments.append(path)
+                        if let elemTag = readOpenTag(),
+                           equalsASCII(bytes, range: elemTag.nameRange, ascii: Self.tagString) {
+                            if elemTag.isSelfClosing {
+                                builder.programArguments.append(recordMaterializedString(""))
+                                decodedArg0 = true
+                            } else {
+                                guard let contentRange = scanTextUntilCloseTag(expected: Self.tagString) else {
+                                    return .malformed
                                 }
-                            case .failure(let failure):
-                                return failure
+                                switch decodeXMLString(range: contentRange, maxBytes: nil) {
+                                case .decoded(let arg0):
+                                    builder.programArguments.append(arg0)
+                                    decodedArg0 = true
+                                case .malformedEncoding:
+                                    return .malformed
+                                case .wrongType, .exceedsByteLimit:
+                                    decodedArg0 = false
+                                }
                             }
                         } else {
-                            switch decodeXMLString(range: contentRange, maxBytes: maxBytes) {
-                            case .success(let arg):
-                                builder.programArguments.append(arg)
-                            case .failure(let failure):
+                            pos = elementStart
+                            if let failure = skipValue(depth: arrayDepth) {
                                 return failure
                             }
                         }
+                    } else if index == 1, decodedArg0 {
+                        if let elemTag = readOpenTag(),
+                           equalsASCII(bytes, range: elemTag.nameRange, ascii: Self.tagString) {
+                            if !elemTag.isSelfClosing {
+                                guard let contentRange = scanTextUntilCloseTag(expected: Self.tagString) else {
+                                    return .malformed
+                                }
+                                switch decodeXMLStringIfPathPrefixed(range: contentRange) {
+                                case .success(let maybePath):
+                                    if let path = maybePath {
+                                        builder.programArguments.append(path)
+                                    }
+                                case .failure(let failure):
+                                    return failure
+                                }
+                            }
+                        } else {
+                            pos = elementStart
+                            if let failure = skipValue(depth: arrayDepth) {
+                                return failure
+                            }
+                        }
+                    } else {
+                        // Never decode argv[1] when argv[0] was missing/non-string, and never decode argv[2...].
+                        pos = elementStart
+                        if let failure = skipValue(depth: arrayDepth) {
+                            return failure
+                        }
                     }
-                } else {
-                    pos = elementStart
-                    if let failure = skipValue(depth: arrayDepth) {
-                        return failure
+
+                case .all(let maximumCount, let maximumBytesEach):
+                    let cappedBytes = max(0, maximumBytesEach)
+                    if !invalidatedAllPolicy && index < maximumCount {
+                        if let elemTag = readOpenTag(),
+                           equalsASCII(bytes, range: elemTag.nameRange, ascii: Self.tagString) {
+                            if elemTag.isSelfClosing {
+                                builder.programArguments.append(recordMaterializedString(""))
+                            } else {
+                                guard let contentRange = scanTextUntilCloseTag(expected: Self.tagString) else {
+                                    return .malformed
+                                }
+                                switch decodeXMLString(range: contentRange, maxBytes: cappedBytes) {
+                                case .decoded(let arg):
+                                    builder.programArguments.append(arg)
+                                case .exceedsByteLimit, .wrongType:
+                                    builder.programArguments = []
+                                    invalidatedAllPolicy = true
+                                case .malformedEncoding:
+                                    return .malformed
+                                }
+                            }
+                        } else {
+                            // Non-string element invalidates `[String]` semantics: clear and stop decoding.
+                            builder.programArguments = []
+                            invalidatedAllPolicy = true
+                            pos = elementStart
+                            if let failure = skipValue(depth: arrayDepth) {
+                                return failure
+                            }
+                        }
+                    } else {
+                        pos = elementStart
+                        if let failure = skipValue(depth: arrayDepth) {
+                            return failure
+                        }
                     }
                 }
 
@@ -1286,7 +1310,7 @@ public enum LaunchdPlistAllowlistReader {
         private func decodeXMLString(
             range: Range<Int>,
             maxBytes: Int?
-        ) -> Result<String, LaunchdPlistReadFailure> {
+        ) -> DecodedStringOutcome {
             var hasAmpersand = false
             var i = range.lowerBound
             while i < range.upperBound {
@@ -1298,24 +1322,28 @@ public enum LaunchdPlistAllowlistReader {
             }
 
             if !hasAmpersand {
-                let effectiveRange = maxBytes.map { truncateUTF8Slice(bytes, range: range, to: $0) } ?? range
-                let slice = UnsafeRawBufferPointer(rebasing: bytes[effectiveRange])
-                guard let text = String(bytes: slice, encoding: .utf8) else {
-                    return .failure(.malformed)
+                if let maxBytes, range.count > maxBytes {
+                    return .exceedsByteLimit
                 }
-                return .success(recordMaterializedString(text))
+                let slice = UnsafeRawBufferPointer(rebasing: bytes[range])
+                guard let text = String(bytes: slice, encoding: .utf8) else {
+                    return .malformedEncoding
+                }
+                return .decoded(recordMaterializedString(text))
             }
 
             switch unescapeXMLBytes(range: range) {
             case .success(var unescaped):
                 defer { zeroByteArray(&unescaped) }
-                let finalBytes = maxBytes.map { truncateUTF8Bytes(unescaped, to: $0) } ?? unescaped
-                guard let text = String(bytes: finalBytes, encoding: .utf8) else {
-                    return .failure(.malformed)
+                if let maxBytes, unescaped.count > maxBytes {
+                    return .exceedsByteLimit
                 }
-                return .success(recordMaterializedString(text))
-            case .failure(let failure):
-                return .failure(failure)
+                guard let text = String(bytes: unescaped, encoding: .utf8) else {
+                    return .malformedEncoding
+                }
+                return .decoded(recordMaterializedString(text))
+            case .failure:
+                return .malformedEncoding
             }
         }
 
@@ -1463,6 +1491,8 @@ public enum LaunchdPlistAllowlistReader {
                 }
                 idx += 1
             }
+            // XML 1.0 forbids U+0000 (NUL) character references (`&#0;` / `&#x0;`).
+            guard value != 0 else { return nil }
             return Unicode.Scalar(value)
         }
 
@@ -1647,47 +1677,27 @@ public enum LaunchdPlistAllowlistReader {
 
                 switch key {
                 case .label:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.label = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.label) { return .failure(failure) }
                 case .program:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.program = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.program) { return .failure(failure) }
                 case .bundleProgram:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.bundleProgram = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.bundleProgram) { return .failure(failure) }
                 case .workingDirectory:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.workingDirectory = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.workingDirectory) { return .failure(failure) }
                 case .standardOutPath:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.standardOutPath = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.standardOutPath) { return .failure(failure) }
                 case .standardErrorPath:
-                    if let s = tryDecodeString(objectIndex: valRef, maxBytes: nil) {
-                        builder.standardErrorPath = s
-                    }
+                    if let failure = assignBinaryString(valRef, into: &builder.standardErrorPath) { return .failure(failure) }
                 case .runAtLoad:
-                    if let b = tryDecodeBoolLike(objectIndex: valRef) {
-                        builder.runAtLoad = b
-                    }
+                    builder.runAtLoad = tryDecodeBoolLike(objectIndex: valRef) ?? false
                 case .keepAlive:
-                    if let b = tryDecodeKeepAlive(objectIndex: valRef) {
-                        builder.keepAlive = b
-                    }
+                    builder.keepAlive = tryDecodeKeepAlive(objectIndex: valRef) ?? false
                 case .startInterval:
-                    if let n = tryDecodeInt64(objectIndex: valRef) {
-                        builder.startInterval = Int(exactly: n)
-                    }
+                    builder.startInterval = tryDecodeInt64(objectIndex: valRef).flatMap(Int.init(exactly:))
                 case .startCalendarInterval:
                     builder.hasStartCalendarInterval = true
                 case .disabled:
-                    if let b = tryDecodeStrictBool(objectIndex: valRef) {
-                        builder.legacyDisabledKey = b
-                    }
+                    builder.legacyDisabledKey = tryDecodeStrictBool(objectIndex: valRef)
                 case .programArguments:
                     if let failure = decodeProgramArguments(objectIndex: valRef, into: &builder) {
                         return .failure(failure)
@@ -1995,70 +2005,115 @@ public enum LaunchdPlistAllowlistReader {
             }
         }
 
-        private func tryDecodeString(objectIndex: UInt64, maxBytes: Int?) -> String? {
-            guard let offset = objectOffset(for: objectIndex) else { return nil }
+        private func assignBinaryString(
+            _ objectIndex: UInt64,
+            into target: inout String?
+        ) -> LaunchdPlistReadFailure? {
+            switch decodeBinaryString(objectIndex: objectIndex, maxBytes: nil) {
+            case .decoded(let value):
+                target = value
+                return nil
+            case .wrongType, .exceedsByteLimit:
+                target = nil
+                return nil
+            case .malformedEncoding:
+                return .malformed
+            }
+        }
+
+        private func decodeBinaryString(objectIndex: UInt64, maxBytes: Int?) -> DecodedStringOutcome {
+            guard let offset = objectOffset(for: objectIndex) else { return .malformedEncoding }
             let marker = bytes[offset]
             let high = marker & 0xF0
             let low = marker & 0x0F
             switch high {
-            case 0x50, 0x70:
+            case 0x50:
+                // bplist00 ASCII string: strictly 7-bit ASCII bytes (0x00...0x7F).
                 guard let (count, dataOffset) = readCount(at: offset, lowNibble: low),
                       let len = Int(exactly: count),
                       dataOffset + len <= offsetTableOffset else {
-                    return nil
+                    return .malformedEncoding
                 }
-                let fullRange = dataOffset..<(dataOffset + len)
-                let effectiveRange = maxBytes.map { truncateUTF8Slice(bytes, range: fullRange, to: $0) } ?? fullRange
-                let slice = UnsafeRawBufferPointer(rebasing: bytes[effectiveRange])
-                guard let text = String(bytes: slice, encoding: .utf8) else { return nil }
-                return recordMaterializedString(text)
+                for i in 0..<len {
+                    if bytes[dataOffset + i] >= 0x80 {
+                        return .malformedEncoding
+                    }
+                }
+                if let maxBytes, len > maxBytes {
+                    return .exceedsByteLimit
+                }
+                let slice = UnsafeRawBufferPointer(rebasing: bytes[dataOffset..<(dataOffset + len)])
+                guard let text = String(bytes: slice, encoding: .utf8) else {
+                    return .malformedEncoding
+                }
+                return .decoded(recordMaterializedString(text))
+
+            case 0x70:
+                // bplist00 UTF-8 string: strictly valid UTF-8.
+                guard let (count, dataOffset) = readCount(at: offset, lowNibble: low),
+                      let len = Int(exactly: count),
+                      dataOffset + len <= offsetTableOffset else {
+                    return .malformedEncoding
+                }
+                if let maxBytes, len > maxBytes {
+                    return .exceedsByteLimit
+                }
+                let slice = UnsafeRawBufferPointer(rebasing: bytes[dataOffset..<(dataOffset + len)])
+                guard let text = String(bytes: slice, encoding: .utf8) else {
+                    return .malformedEncoding
+                }
+                return .decoded(recordMaterializedString(text))
 
             case 0x60:
+                // bplist00 UTF-16BE string: strictly reject lone surrogates for both
+                // bounded (`maxBytes != nil`) and unbounded (`maxBytes == nil`) reads.
                 guard let (count, dataOffset) = readCount(at: offset, lowNibble: low),
                       let unitCount = Int(exactly: count) else {
-                    return nil
+                    return .malformedEncoding
                 }
                 let (byteLen, mulOverflow) = unitCount.multipliedReportingOverflow(by: 2)
-                guard !mulOverflow, dataOffset + byteLen <= offsetTableOffset else { return nil }
+                guard !mulOverflow, dataOffset + byteLen <= offsetTableOffset else {
+                    return .malformedEncoding
+                }
                 var units = [UInt16](repeating: 0, count: unitCount)
                 defer { zeroUInt16Array(&units) }
                 for i in 0..<unitCount {
                     let pos = dataOffset + i * 2
                     units[i] = (UInt16(bytes[pos]) << 8) | UInt16(bytes[pos + 1])
                 }
-                if let maxBytes {
-                    var utf8Out: [UInt8] = []
-                    utf8Out.reserveCapacity(min(maxBytes, unitCount * 3))
-                    defer { zeroByteArray(&utf8Out) }
-                    var iterator = units.makeIterator()
-                    var decoder = UTF16()
-                    decodeLoop: while true {
-                        switch decoder.decode(&iterator) {
-                        case .scalarValue(let scalar):
-                            let scalarUTF8 = scalar.utf8
-                            if utf8Out.count + scalarUTF8.count > maxBytes {
-                                break decodeLoop
-                            }
-                            for b in scalarUTF8 { utf8Out.append(b) }
-                        case .emptyInput:
-                            break decodeLoop
-                        case .error:
-                            return nil
+
+                var utf8Out: [UInt8] = []
+                utf8Out.reserveCapacity(maxBytes.map { min($0, unitCount * 3) } ?? (unitCount * 3))
+                defer { zeroByteArray(&utf8Out) }
+
+                var iterator = units.makeIterator()
+                var decoder = UTF16()
+                decodeLoop: while true {
+                    switch decoder.decode(&iterator) {
+                    case .scalarValue(let scalar):
+                        let scalarUTF8 = scalar.utf8
+                        if let maxBytes, utf8Out.count + scalarUTF8.count > maxBytes {
+                            return .exceedsByteLimit
                         }
+                        for b in scalarUTF8 { utf8Out.append(b) }
+                    case .emptyInput:
+                        break decodeLoop
+                    case .error:
+                        return .malformedEncoding
                     }
-                    guard let text = String(bytes: utf8Out, encoding: .utf8) else { return nil }
-                    return recordMaterializedString(text)
                 }
-                let text = String(decoding: units, as: UTF16.self)
-                return recordMaterializedString(text)
+                guard let text = String(bytes: utf8Out, encoding: .utf8) else {
+                    return .malformedEncoding
+                }
+                return .decoded(recordMaterializedString(text))
 
             default:
-                return nil
+                return .wrongType
             }
         }
 
-        private func tryDecodeStringIfPathPrefixed(objectIndex: UInt64) -> String? {
-            guard let offset = objectOffset(for: objectIndex) else { return nil }
+        private func decodeBinaryStringIfPathPrefixed(objectIndex: UInt64) -> DecodedStringOutcome {
+            guard let offset = objectOffset(for: objectIndex) else { return .malformedEncoding }
             let marker = bytes[offset]
             let high = marker & 0xF0
             let low = marker & 0x0F
@@ -2066,23 +2121,25 @@ public enum LaunchdPlistAllowlistReader {
             case 0x50, 0x70:
                 guard let (count, dataOffset) = readCount(at: offset, lowNibble: low),
                       let len = Int(exactly: count),
-                      len > 0,
                       dataOffset + len <= offsetTableOffset else {
-                    return nil
+                    return .malformedEncoding
                 }
+                guard len > 0 else { return .wrongType }
                 let first = bytes[dataOffset]
                 let isPath = (first == 0x2F) || (first == 0x7E && len >= 2 && bytes[dataOffset + 1] == 0x2F)
-                guard isPath else { return nil }
-                return tryDecodeString(objectIndex: objectIndex, maxBytes: nil)
+                guard isPath else { return .wrongType }
+                return decodeBinaryString(objectIndex: objectIndex, maxBytes: nil)
 
             case 0x60:
                 guard let (count, dataOffset) = readCount(at: offset, lowNibble: low),
-                      let unitCount = Int(exactly: count),
-                      unitCount > 0 else {
-                    return nil
+                      let unitCount = Int(exactly: count) else {
+                    return .malformedEncoding
                 }
                 let (byteLen, mulOverflow) = unitCount.multipliedReportingOverflow(by: 2)
-                guard !mulOverflow, dataOffset + byteLen <= offsetTableOffset else { return nil }
+                guard !mulOverflow, dataOffset + byteLen <= offsetTableOffset else {
+                    return .malformedEncoding
+                }
+                guard unitCount > 0 else { return .wrongType }
                 let firstUnit = (UInt16(bytes[dataOffset]) << 8) | UInt16(bytes[dataOffset + 1])
                 let isSlash = (firstUnit == 0x002F)
                 let isHomeSlash: Bool = {
@@ -2090,11 +2147,11 @@ public enum LaunchdPlistAllowlistReader {
                     let secondUnit = (UInt16(bytes[dataOffset + 2]) << 8) | UInt16(bytes[dataOffset + 3])
                     return secondUnit == 0x002F
                 }()
-                guard isSlash || isHomeSlash else { return nil }
-                return tryDecodeString(objectIndex: objectIndex, maxBytes: nil)
+                guard isSlash || isHomeSlash else { return .wrongType }
+                return decodeBinaryString(objectIndex: objectIndex, maxBytes: nil)
 
             default:
-                return nil
+                return .wrongType
             }
         }
 
@@ -2176,7 +2233,9 @@ public enum LaunchdPlistAllowlistReader {
             guard let offset = objectOffset(for: objectIndex) else { return .malformed }
             let marker = bytes[offset]
             guard (marker & 0xF0) == 0xA0 else {
-                // Non-array ProgramArguments: ignore just like `dict["ProgramArguments"] as? [String]`.
+                // Last-write-wins: non-array ProgramArguments resets prior value.
+                builder.programArguments = []
+                builder.programArgumentCount = 0
                 return nil
             }
             guard let (count, refsStart) = readCount(at: offset, lowNibble: marker & 0x0F),
@@ -2187,6 +2246,9 @@ public enum LaunchdPlistAllowlistReader {
             builder.programArguments = []
             builder.programArgumentCount = countInt
 
+            var decodedArg0 = false
+            var invalidatedAllPolicy = false
+
             for i in 0..<countInt {
                 guard let elemRef = readObjectRef(baseOffset: refsStart, index: i) else {
                     return .malformed
@@ -2195,23 +2257,41 @@ public enum LaunchdPlistAllowlistReader {
                 switch argumentPolicy {
                 case .executableAndScriptPath:
                     if i == 0 {
-                        if let arg0 = tryDecodeString(objectIndex: elemRef, maxBytes: nil) {
+                        switch decodeBinaryString(objectIndex: elemRef, maxBytes: nil) {
+                        case .decoded(let arg0):
                             builder.programArguments.append(arg0)
+                            decodedArg0 = true
+                        case .wrongType, .exceedsByteLimit:
+                            decodedArg0 = false
+                        case .malformedEncoding:
+                            return .malformed
                         }
-                    } else if i == 1 {
-                        if let arg1 = tryDecodeStringIfPathPrefixed(objectIndex: elemRef) {
+                    } else if i == 1, decodedArg0 {
+                        switch decodeBinaryStringIfPathPrefixed(objectIndex: elemRef) {
+                        case .decoded(let arg1):
                             builder.programArguments.append(arg1)
+                        case .wrongType, .exceedsByteLimit:
+                            break
+                        case .malformedEncoding:
+                            return .malformed
                         }
                     } else {
-                        // Never decode argv[2...].
+                        // Never decode argv[1] if argv[0] was non-string, and never decode argv[2...].
                         break
                     }
+
                 case .all(let maximumCount, let maximumBytesEach):
-                    guard builder.programArguments.count < maximumCount else {
+                    guard !invalidatedAllPolicy && i < maximumCount else {
                         break
                     }
-                    if let arg = tryDecodeString(objectIndex: elemRef, maxBytes: max(0, maximumBytesEach)) {
+                    switch decodeBinaryString(objectIndex: elemRef, maxBytes: max(0, maximumBytesEach)) {
+                    case .decoded(let arg):
                         builder.programArguments.append(arg)
+                    case .wrongType, .exceedsByteLimit:
+                        builder.programArguments = []
+                        invalidatedAllPolicy = true
+                    case .malformedEncoding:
+                        return .malformed
                     }
                 }
             }

@@ -114,6 +114,56 @@ final class PrivacyPathDenylistTests: XCTestCase {
         XCTAssertTrue(PrivacyPathDenylist.isDenied(envLink))
     }
 
+    func testDeniesSymlinkParentTraversalIntoDeniedDirectory() throws {
+        // P1-1 regression: `/safe/link/../id_rsa` where `link -> <tmp>/.ssh/sub`
+        // must NOT be lexically collapsed to `/safe/id_rsa`.
+        let sshSubDir = tempRoot.appendingPathComponent(".ssh/sub", isDirectory: true)
+        let safeDir = tempRoot.appendingPathComponent("safe", isDirectory: true)
+        try FileManager.default.createDirectory(at: sshSubDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: safeDir, withIntermediateDirectories: true)
+
+        let sshKey = tempRoot.appendingPathComponent(".ssh/id_rsa")
+        try Data("placeholder".utf8).write(to: sshKey)
+
+        let link = safeDir.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: sshSubDir)
+
+        let traversalURL = URL(fileURLWithPath: "\(safeDir.path)/link/../id_rsa")
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(traversalURL))
+    }
+
+    func testDeniesBrokenIntermediateDirectorySymlinkAndMultiHopDanglingSymlinks() throws {
+        // (b) Intermediate broken directory symlink `<broken-dir-link>/SKILL.md` -> `.secrets/nonexistent`
+        let brokenDirLink = tempRoot.appendingPathComponent("broken-dir-link")
+        try FileManager.default.createSymbolicLink(
+            at: brokenDirLink,
+            withDestinationURL: tempRoot.appendingPathComponent(".secrets/nonexistent")
+        )
+        let nestedUnderBroken = brokenDirLink.appendingPathComponent("SKILL.md")
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(nestedUnderBroken))
+
+        // (c) Two-hop dangling symlink: `link1 -> link2 -> my-vault/missing`
+        let link2 = tempRoot.appendingPathComponent("link2")
+        let link1 = tempRoot.appendingPathComponent("link1")
+        try FileManager.default.createSymbolicLink(
+            at: link2,
+            withDestinationURL: tempRoot.appendingPathComponent("my-vault/missing")
+        )
+        try FileManager.default.createSymbolicLink(at: link1, withDestinationURL: link2)
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(link1))
+    }
+
+    func testFailsClosedOnSymlinkCycle() throws {
+        // (d) Symlink cycle (`a -> b`, `b -> a`) must fail closed and return `true`.
+        let linkA = tempRoot.appendingPathComponent("cycle-a")
+        let linkB = tempRoot.appendingPathComponent("cycle-b")
+        try FileManager.default.createSymbolicLink(at: linkA, withDestinationURL: linkB)
+        try FileManager.default.createSymbolicLink(at: linkB, withDestinationURL: linkA)
+
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(linkA))
+        XCTAssertTrue(PrivacyPathDenylist.isDenied(linkA.appendingPathComponent("child.md")))
+    }
+
     func testAllowsBenignPathsIncludingDotDirsAndVenv() throws {
         let benignPaths = [
             "/Users/alice/Documents/notes.md",

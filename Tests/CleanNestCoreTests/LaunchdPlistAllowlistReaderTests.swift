@@ -232,24 +232,271 @@ final class LaunchdPlistAllowlistReaderTests: XCTestCase {
         XCTAssertEqual(homeFields.programArguments, ["/bin/zsh", "~/bin/agent.sh"])
         XCTAssertEqual(homeFields.programArgumentCount, 3)
 
-        // `.all` policy enforces count & byte bounds while still skipping EnvironmentVariables.
-        let bounded: [String: Any] = [
+        // `.all` policy enforces count cap without materializing skipped elements,
+        // and clears `programArguments` (fail-closed) when any element exceeds `maximumBytesEach`.
+        let countCapped: [String: Any] = [
             "Label": "com.example.bounded",
-            "ProgramArguments": ["a", "中文测试", "third-ignored"],
+            "ProgramArguments": ["a", "bb", canarySecret],
             "EnvironmentVariables": [canaryEnvKey: canarySecret]
         ]
-        let boundedURL = try writeTempFile(
-            named: "bounded.plist",
-            data: try PropertyListSerialization.data(fromPropertyList: bounded, format: .xml, options: 0)
+        let countCappedURL = try writeTempFile(
+            named: "count-capped.plist",
+            data: try PropertyListSerialization.data(fromPropertyList: countCapped, format: .xml, options: 0)
         )
-        let boundedFields = try LaunchdPlistAllowlistReader.read(
-            at: boundedURL,
+        let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
+        #if DEBUG
+        LaunchdPlistAllowlistReader.materializationObserver = { text in
+            captured.withLock { $0.append(text) }
+        }
+        defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
+        #endif
+
+        let countCappedFields = try LaunchdPlistAllowlistReader.read(
+            at: countCappedURL,
             argumentPolicy: .all(maximumCount: 2, maximumBytesEach: 4)
         ).get()
-        XCTAssertEqual(boundedFields.programArgumentCount, 3)
-        // "中" is 3 UTF-8 bytes; truncating 4 bytes at UTF-8 scalar boundary keeps "中".
-        XCTAssertEqual(boundedFields.programArguments, ["a", "中"])
-        XCTAssertTrue(boundedFields.sawEnvironmentVariablesKey)
+        XCTAssertEqual(countCappedFields.programArgumentCount, 3)
+        XCTAssertEqual(countCappedFields.programArguments, ["a", "bb"])
+        XCTAssertTrue(countCappedFields.sawEnvironmentVariablesKey)
+        for str in captured.withLock({ $0 }) {
+            XCTAssertFalse(str.contains(canarySecret))
+            XCTAssertFalse(str.contains(canaryEnvKey))
+        }
+
+        let oversizedArg: [String: Any] = [
+            "Label": "com.example.oversized-arg",
+            "ProgramArguments": ["a", "中文测试", "after-oversized"]
+        ]
+        for (formatName, format) in [("xml", PropertyListSerialization.PropertyListFormat.xml), ("bin", .binary)] {
+            let url = try writeTempFile(
+                named: "oversized-arg-\(formatName).plist",
+                data: try PropertyListSerialization.data(fromPropertyList: oversizedArg, format: format, options: 0)
+            )
+            let fields = try LaunchdPlistAllowlistReader.read(
+                at: url,
+                argumentPolicy: .all(maximumCount: 64, maximumBytesEach: 4)
+            ).get()
+            XCTAssertEqual(fields.programArguments, [], formatName)
+            XCTAssertEqual(fields.programArgumentCount, 3, formatName)
+        }
+    }
+
+    func testNonStringProgramArgumentsNeverShiftArg1AndFailClosedInMacDevDoctor() throws {
+        // P1-2 regression: ProgramArguments = [123, "/nonexistent/script.sh"] with no Program key
+        // must keep programArguments == [] (never promote argv[1] into argv[0]) and fail closed
+        // as invalidPlist with canSafelyMoveToTrash == false in MacDevDoctor.
+        let shiftedDict: [String: Any] = [
+            "Label": "com.example.nonstring-arg0",
+            "ProgramArguments": [123, "/nonexistent/script.sh"]
+        ]
+        let mixedAllDict: [String: Any] = [
+            "Label": "com.example.nonstring-mid",
+            "ProgramArguments": ["/bin/sh", 123, "/tmp/must-not-materialize"]
+        ]
+
+        for (formatName, format) in [("xml", PropertyListSerialization.PropertyListFormat.xml), ("bin", .binary)] {
+            let shiftedURL = try writeTempFile(
+                named: "nonstring-arg0-\(formatName).plist",
+                data: try PropertyListSerialization.data(fromPropertyList: shiftedDict, format: format, options: 0)
+            )
+            let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
+            #if DEBUG
+            LaunchdPlistAllowlistReader.materializationObserver = { text in
+                captured.withLock { $0.append(text) }
+            }
+            #endif
+
+            let fields = try LaunchdPlistAllowlistReader.read(
+                at: shiftedURL,
+                argumentPolicy: .executableAndScriptPath
+            ).get()
+            #if DEBUG
+            LaunchdPlistAllowlistReader.materializationObserver = nil
+            #endif
+
+            XCTAssertEqual(fields.programArguments, [], formatName)
+            XCTAssertEqual(fields.programArgumentCount, 2, formatName)
+            XCTAssertFalse(
+                captured.withLock({ $0 }).contains("/nonexistent/script.sh"),
+                "\(formatName): argv[1] must not be materialized when argv[0] is non-string"
+            )
+
+            let audited = try XCTUnwrap(
+                MacDevDoctorScanner.inspectLaunchAgentPlist(
+                    at: shiftedURL,
+                    scope: .userAgent,
+                    homeDirectory: tempRoot,
+                    inspectCodeSigning: false
+                ),
+                formatName
+            )
+            XCTAssertEqual(audited.status, .invalidPlist, formatName)
+            XCTAssertFalse(audited.canSafelyMoveToTrash, formatName)
+
+            let mixedURL = try writeTempFile(
+                named: "nonstring-mid-\(formatName).plist",
+                data: try PropertyListSerialization.data(fromPropertyList: mixedAllDict, format: format, options: 0)
+            )
+            let capturedAll = OSAllocatedUnfairLock<[String]>(initialState: [])
+            #if DEBUG
+            LaunchdPlistAllowlistReader.materializationObserver = { text in
+                capturedAll.withLock { $0.append(text) }
+            }
+            #endif
+            let mixedFields = try LaunchdPlistAllowlistReader.read(
+                at: mixedURL,
+                argumentPolicy: .all(maximumCount: 64, maximumBytesEach: 4_096)
+            ).get()
+            #if DEBUG
+            LaunchdPlistAllowlistReader.materializationObserver = nil
+            #endif
+
+            XCTAssertEqual(mixedFields.programArguments, [], formatName)
+            XCTAssertEqual(mixedFields.programArgumentCount, 3, formatName)
+            XCTAssertFalse(
+                capturedAll.withLock({ $0 }).contains("/tmp/must-not-materialize"),
+                "\(formatName): elements after non-string entry must not be materialized"
+            )
+        }
+    }
+
+    func testDuplicateKeysApplyLastWriteWinsEvenOnTypeMismatch() throws {
+        // P2-1 regression (XML): later mismatched value for same key resets field to default.
+        let dupXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0">
+        <dict>
+            <key>Label</key><string>com.example.first</string>
+            <key>Label</key><integer>42</integer>
+            <key>RunAtLoad</key><true/>
+            <key>RunAtLoad</key><string>not-a-bool</string>
+            <key>KeepAlive</key><true/>
+            <key>KeepAlive</key><string>not-a-keepalive</string>
+            <key>StartInterval</key><integer>60</integer>
+            <key>StartInterval</key><string>bad</string>
+            <key>Disabled</key><true/>
+            <key>Disabled</key><integer>1</integer>
+            <key>ProgramArguments</key><array><string>/bin/echo</string></array>
+            <key>ProgramArguments</key><integer>99</integer>
+        </dict>
+        </plist>
+        """
+        let dupXMLURL = try writeTempFile(named: "dup-keys.plist", data: Data(dupXML.utf8))
+        let xmlFields = try LaunchdPlistAllowlistReader.read(
+            at: dupXMLURL,
+            argumentPolicy: .all(maximumCount: 64, maximumBytesEach: 4_096)
+        ).get()
+        XCTAssertNil(xmlFields.label)
+        XCTAssertFalse(xmlFields.runAtLoad)
+        XCTAssertFalse(xmlFields.keepAlive)
+        XCTAssertNil(xmlFields.startInterval)
+        XCTAssertNil(xmlFields.legacyDisabledKey)
+        XCTAssertEqual(xmlFields.programArguments, [])
+        XCTAssertEqual(xmlFields.programArgumentCount, 0)
+
+        // P2-1 regression (bplist00): duplicate "Label" key where second value is integer resets label to nil.
+        // Object 0: dict with 2 pairs: (key 1 "Label", val 2 "first"), (key 1 "Label", val 3 int 42)
+        let dupBin = makeHandcraftedBinaryPlist(
+            objects: [
+                [0xD2, 0x01, 0x01, 0x02, 0x03],
+                [0x55] + Array("Label".utf8),
+                [0x55] + Array("first".utf8),
+                [0x10, 42]
+            ],
+            topObjectIndex: 0
+        )
+        let dupBinURL = try writeTempFile(named: "dup-keys-bin.plist", data: dupBin)
+        let binFields = try LaunchdPlistAllowlistReader.read(
+            at: dupBinURL,
+            argumentPolicy: .executableAndScriptPath
+        ).get()
+        XCTAssertNil(binFields.label)
+    }
+
+    func testXMLNumericEntityRejectsNULCharacterReference() throws {
+        // P2-3 regression: `&#0;` and `&#x0;` are illegal in XML 1.0 and must return `.malformed`.
+        for (name, entity) in [("dec-nul.plist", "&#0;"), ("hex-nul.plist", "&#x0;")] {
+            let xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+                <key>Label</key>
+                <string>com.example.\(entity)bad</string>
+            </dict>
+            </plist>
+            """
+            let url = try writeTempFile(named: name, data: Data(xml.utf8))
+            XCTAssertEqual(
+                LaunchdPlistAllowlistReader.read(at: url, argumentPolicy: .executableAndScriptPath),
+                .failure(.malformed),
+                name
+            )
+        }
+    }
+
+    func testBinaryPlistRejectsLoneUTF16SurrogatesAndInvalidASCIIOrUTF8Consistently() throws {
+        // P2-2 regression: 0x60 UTF-16BE lone high surrogate (0xD800) must fail as .malformed
+        // for BOTH unbounded fields (`Label`) and bounded `.all` (`ProgramArguments`).
+        let loneSurrogateLabel = makeHandcraftedBinaryPlist(
+            objects: [
+                [0xD1, 0x01, 0x02],
+                [0x55] + Array("Label".utf8),
+                [0x61, 0xD8, 0x00] // 1 UTF-16BE code unit: lone high surrogate U+D800
+            ],
+            topObjectIndex: 0
+        )
+        let loneLabelURL = try writeTempFile(named: "lone-surrogate-label.plist", data: loneSurrogateLabel)
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(at: loneLabelURL, argumentPolicy: .executableAndScriptPath),
+            .failure(.malformed)
+        )
+
+        let loneSurrogateArg = makeHandcraftedBinaryPlist(
+            objects: [
+                [0xD1, 0x01, 0x02],
+                [0x5F, 0x10, 0x10] + Array("ProgramArguments".utf8),
+                [0xA1, 0x03],
+                [0x61, 0xD8, 0x00]
+            ],
+            topObjectIndex: 0
+        )
+        let loneArgURL = try writeTempFile(named: "lone-surrogate-arg.plist", data: loneSurrogateArg)
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(
+                at: loneArgURL,
+                argumentPolicy: .all(maximumCount: 8, maximumBytesEach: 128)
+            ),
+            .failure(.malformed)
+        )
+
+        // 0x50 ASCII with high-bit byte (0x80) and 0x70 UTF-8 with invalid sequence (0xFF, 0xFE)
+        let invalidASCII = makeHandcraftedBinaryPlist(
+            objects: [
+                [0xD1, 0x01, 0x02],
+                [0x55] + Array("Label".utf8),
+                [0x52, 0x41, 0x80]
+            ],
+            topObjectIndex: 0
+        )
+        let invalidASCIIURL = try writeTempFile(named: "invalid-ascii.plist", data: invalidASCII)
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(at: invalidASCIIURL, argumentPolicy: .executableAndScriptPath),
+            .failure(.malformed)
+        )
+
+        let invalidUTF8 = makeHandcraftedBinaryPlist(
+            objects: [
+                [0xD1, 0x01, 0x02],
+                [0x55] + Array("Label".utf8),
+                [0x72, 0xFF, 0xFE]
+            ],
+            topObjectIndex: 0
+        )
+        let invalidUTF8URL = try writeTempFile(named: "invalid-utf8.plist", data: invalidUTF8)
+        XCTAssertEqual(
+            LaunchdPlistAllowlistReader.read(at: invalidUTF8URL, argumentPolicy: .executableAndScriptPath),
+            .failure(.malformed)
+        )
     }
 
     // MARK: - 2. Differential Parity Against PropertyListSerialization (Non-Secret Fixtures)
