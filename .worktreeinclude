@@ -1,0 +1,16 @@
+# Orca .worktreeinclude
+#
+# Lists ignored repository-relative literal paths that Orca copies into each
+# new worktree as private per-worktree APFS clones (not symlinks).
+#
+# Format rules:
+# - One repository-relative literal path per line (comments and blank lines allowed).
+# - Wildcards and negation patterns are not supported by Orca and will be skipped.
+#
+# Security policy (zero credentials):
+# - Never add .env files, .wrangler/ directories, .dev.vars, signing
+#   certificates, provisioning profiles, private keys, or auth tokens here.
+#
+# CleanNest currently has no non-secret ignored local build preference files
+# that need to be cloned across worktrees. Build outputs (.build/, build/,
+# .swiftpm/, DerivedData/) must remain isolated per worktree.
