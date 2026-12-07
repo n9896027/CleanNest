@@ -7,17 +7,20 @@ public struct CleanupRuleScanResult: Sendable {
     public let insights: CleanupScanInsights
     public let roots: [CleanupScanRootEvidence]
     public let issues: [CleanupScanIssue]
+    public let protectedHotArtifacts: [ProjectArtifactHotNotice]
 
     public init(
         candidates: [CleanupCandidate],
         insights: CleanupScanInsights,
         roots: [CleanupScanRootEvidence],
-        issues: [CleanupScanIssue] = []
+        issues: [CleanupScanIssue] = [],
+        protectedHotArtifacts: [ProjectArtifactHotNotice] = []
     ) {
         self.candidates = candidates
         self.insights = insights
         self.roots = roots
         self.issues = issues
+        self.protectedHotArtifacts = protectedHotArtifacts
     }
 }
 
@@ -637,6 +640,9 @@ public struct CleanupScanner: Sendable {
 
 public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
     public static let defaultMinimumInactiveDays = 14
+    public static let defaultDormantThresholdDays = 30
+    public static let minimumDormantThresholdDays = 30
+    public static let maximumDormantThresholdDays = 365
     public static let supportedInactiveDayOptions = [7, 14, 30, 60, 90]
 
     public let minimumInactiveDays: Int
@@ -644,19 +650,160 @@ public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
     public let maximumVisitedDirectories: Int
     public let maximumSourceEntriesPerProject: Int
     public let maximumArtifactEntries: Int
+    public var dormantThresholdDays: Int {
+        didSet {
+            let clamped = Self.clampedDormantThresholdDays(dormantThresholdDays)
+            if dormantThresholdDays != clamped {
+                dormantThresholdDays = clamped
+            }
+        }
+    }
+
+    public static func clampedDormantThresholdDays(_ days: Int) -> Int {
+        min(max(days, minimumDormantThresholdDays), maximumDormantThresholdDays)
+    }
 
     public init(
         minimumInactiveDays: Int = Self.defaultMinimumInactiveDays,
         maximumDepth: Int = 5,
         maximumVisitedDirectories: Int = 4_000,
         maximumSourceEntriesPerProject: Int = 500,
-        maximumArtifactEntries: Int = 250_000
+        maximumArtifactEntries: Int = 250_000,
+        dormantThresholdDays: Int = Self.defaultDormantThresholdDays
     ) {
         self.minimumInactiveDays = max(0, min(minimumInactiveDays, 365))
         self.maximumDepth = max(1, min(maximumDepth, 8))
         self.maximumVisitedDirectories = max(10, min(maximumVisitedDirectories, 20_000))
         self.maximumSourceEntriesPerProject = max(20, min(maximumSourceEntriesPerProject, 5_000))
         self.maximumArtifactEntries = max(1_000, min(maximumArtifactEntries, 500_000))
+        self.dormantThresholdDays = Self.clampedDormantThresholdDays(dormantThresholdDays)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case minimumInactiveDays
+        case maximumDepth
+        case maximumVisitedDirectories
+        case maximumSourceEntriesPerProject
+        case maximumArtifactEntries
+        case dormantThresholdDays
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            minimumInactiveDays: try container.decodeIfPresent(Int.self, forKey: .minimumInactiveDays) ?? Self.defaultMinimumInactiveDays,
+            maximumDepth: try container.decodeIfPresent(Int.self, forKey: .maximumDepth) ?? 5,
+            maximumVisitedDirectories: try container.decodeIfPresent(Int.self, forKey: .maximumVisitedDirectories) ?? 4_000,
+            maximumSourceEntriesPerProject: try container.decodeIfPresent(Int.self, forKey: .maximumSourceEntriesPerProject) ?? 500,
+            maximumArtifactEntries: try container.decodeIfPresent(Int.self, forKey: .maximumArtifactEntries) ?? 250_000,
+            dormantThresholdDays: try container.decodeIfPresent(Int.self, forKey: .dormantThresholdDays) ?? Self.defaultDormantThresholdDays
+        )
+    }
+}
+
+public struct ProjectGitActivity: Hashable, Codable, Sendable {
+    public enum State: String, Codable, Hashable, Sendable {
+        case available
+        case noCommits
+        case unavailable
+    }
+
+    public let state: State
+    public let lastCommitAt: Date?
+
+    public init(state: State, lastCommitAt: Date? = nil) {
+        self.state = state
+        self.lastCommitAt = lastCommitAt
+    }
+}
+
+public enum ProjectArtifactTierClassifier {
+    public static func classify(
+        now: Date,
+        newestSourceModifiedAt: Date?,
+        gitStatus: ProjectGitWorktreeStatus,
+        activity: ProjectGitActivity?,
+        dormantThresholdDays: Int
+    ) -> (tier: ProjectArtifactActivityTier, reasons: [ProjectArtifactTierReason]) {
+        let clampedDays = ProjectArtifactScanConfiguration.clampedDormantThresholdDays(dormantThresholdDays)
+        let thresholdSeconds = TimeInterval(clampedDays) * 86_400
+
+        // 1. Hot: any direct evidence of recent activity or uncommitted changes.
+        var hotReasons: [ProjectArtifactTierReason] = []
+        if let activity,
+           activity.state == .available,
+           let commitAt = activity.lastCommitAt,
+           now.timeIntervalSince(commitAt) < thresholdSeconds {
+            hotReasons.append(.recentCommit)
+        }
+        if let sourceAt = newestSourceModifiedAt,
+           now.timeIntervalSince(sourceAt) < thresholdSeconds {
+            hotReasons.append(.recentSourceChange)
+        }
+        if gitStatus == .dirty {
+            hotReasons.append(.gitDirty)
+        }
+        if !hotReasons.isEmpty {
+            return (.hot, hotReasons)
+        }
+
+        // 2. Dormant: every required cold fact directly verified and >= threshold.
+        if gitStatus == .clean,
+           let activity,
+           activity.state == .available,
+           let commitAt = activity.lastCommitAt,
+           now.timeIntervalSince(commitAt) >= thresholdSeconds,
+           let sourceAt = newestSourceModifiedAt,
+           now.timeIntervalSince(sourceAt) >= thresholdSeconds {
+            return (.dormant, [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean])
+        }
+
+        // 3. Unknown: fail closed whenever any required evidence is missing or unavailable.
+        var unknownReasons: [ProjectArtifactTierReason] = []
+        switch gitStatus {
+        case .notGitRepository:
+            unknownReasons.append(.notGitRepository)
+        case .unavailable:
+            unknownReasons.append(.gitUnavailable)
+        case .clean, .dirty:
+            break
+        }
+
+        if gitStatus != .notGitRepository {
+            if let activity {
+                switch activity.state {
+                case .noCommits:
+                    unknownReasons.append(.noCommits)
+                case .unavailable:
+                    if !unknownReasons.contains(.gitUnavailable) {
+                        unknownReasons.append(.gitUnavailable)
+                    }
+                case .available:
+                    if activity.lastCommitAt == nil, !unknownReasons.contains(.gitUnavailable) {
+                        unknownReasons.append(.gitUnavailable)
+                    }
+                }
+            } else if !unknownReasons.contains(.gitUnavailable) {
+                unknownReasons.append(.gitUnavailable)
+            }
+        }
+
+        if unknownReasons.isEmpty {
+            if gitStatus == .clean {
+                unknownReasons.append(.gitClean)
+            }
+            if let activity,
+               activity.state == .available,
+               let commitAt = activity.lastCommitAt,
+               now.timeIntervalSince(commitAt) >= thresholdSeconds {
+                unknownReasons.append(.commitOlderThanThreshold)
+            }
+            if unknownReasons.isEmpty {
+                unknownReasons.append(.gitUnavailable)
+            }
+        }
+
+        return (.unknown, unknownReasons)
     }
 }
 
@@ -667,6 +814,7 @@ public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
 public struct ProjectArtifactScanner: Sendable {
     public typealias OpenFileProbe = @Sendable () async -> AgentWorkspaceOpenFileProbe.Result
     public typealias GitStatusProbe = @Sendable (URL) async -> ProjectGitWorktreeStatus
+    public typealias GitActivityProbe = @Sendable (URL) async -> ProjectGitActivity
 
     private static let skippedTraversalDirectoryNames: Set<String> = [
         ".git", ".hg", ".svn", ".Trash", ".Spotlight-V100",
@@ -678,19 +826,22 @@ public struct ProjectArtifactScanner: Sendable {
     public let configuration: ProjectArtifactScanConfiguration
     private let openFileProbe: OpenFileProbe
     private let gitStatusProbe: GitStatusProbe
+    private let gitActivityProbe: GitActivityProbe
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         workspaceRoots: [URL],
         configuration: ProjectArtifactScanConfiguration = ProjectArtifactScanConfiguration(),
         openFileProbe: @escaping OpenFileProbe = { await AgentWorkspaceOpenFileProbe().capture() },
-        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) }
+        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) },
+        gitActivityProbe: @escaping GitActivityProbe = { await ProjectArtifactScanner.defaultReadOnlyGitActivityProbe($0) }
     ) {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
         self.configuration = configuration
         self.openFileProbe = openFileProbe
         self.gitStatusProbe = gitStatusProbe
+        self.gitActivityProbe = gitActivityProbe
     }
 
     public func scanWithEvidence(now: Date = Date()) async -> CleanupRuleScanResult {
@@ -699,7 +850,8 @@ public struct ProjectArtifactScanner: Sendable {
                 candidates: [],
                 insights: .empty,
                 roots: [],
-                issues: []
+                issues: [],
+                protectedHotArtifacts: []
             )
         }
 
@@ -708,6 +860,7 @@ public struct ProjectArtifactScanner: Sendable {
         let configuration = self.configuration
         let openFileProbe = self.openFileProbe
         let gitStatusProbe = self.gitStatusProbe
+        let gitActivityProbe = self.gitActivityProbe
 
         let worker = Task.detached(priority: .userInitiated) {
             var seenRootPaths = Set<String>()
@@ -784,7 +937,9 @@ public struct ProjectArtifactScanner: Sendable {
                 optedInWorkspaceRoots: validRoots
             )
             var candidates: [CleanupCandidate] = []
+            var protectedHotArtifacts: [ProjectArtifactHotNotice] = []
             var gitStatusCache: [String: ProjectGitWorktreeStatus] = [:]
+            var gitActivityCache: [String: ProjectGitActivity] = [:]
             var visitedDirectoriesTotal = 0
 
             rootLoop: for workspaceRoot in validRoots {
@@ -861,29 +1016,47 @@ public struct ProjectArtifactScanner: Sendable {
                         )
                         if let newestSourceDate {
                             let elapsed = now.timeIntervalSince(newestSourceDate)
-                            if elapsed >= Double(configuration.minimumInactiveDays) * day {
-                                let inactiveDays = max(0, Int(elapsed / day))
-                                let gitInfo = Self.locateGitRepository(
-                                    for: current.url,
-                                    boundedBy: workspaceRoot
-                                )
-                                let gitStatus: ProjectGitWorktreeStatus
-                                if let repoRoot = gitInfo.repoRoot {
-                                    if let cached = gitStatusCache[repoRoot.path] {
-                                        gitStatus = cached
-                                    } else {
-                                        let probed = await gitStatusProbe(repoRoot)
-                                        gitStatusCache[repoRoot.path] = probed
-                                        gitStatus = probed
-                                    }
+                            let meetsCandidateInactivityThreshold = elapsed >= Double(configuration.minimumInactiveDays) * day
+                            let gitInfo = Self.locateGitRepository(
+                                for: current.url,
+                                boundedBy: workspaceRoot
+                            )
+                            let gitStatus: ProjectGitWorktreeStatus
+                            let gitActivity: ProjectGitActivity?
+                            if let repoRoot = gitInfo.repoRoot {
+                                if let cachedStatus = gitStatusCache[repoRoot.path] {
+                                    gitStatus = cachedStatus
                                 } else {
-                                    gitStatus = .notGitRepository
+                                    let probed = await gitStatusProbe(repoRoot)
+                                    gitStatusCache[repoRoot.path] = probed
+                                    gitStatus = probed
                                 }
+                                if let cachedActivity = gitActivityCache[repoRoot.path] {
+                                    gitActivity = cachedActivity
+                                } else {
+                                    let probedActivity = await gitActivityProbe(repoRoot)
+                                    gitActivityCache[repoRoot.path] = probedActivity
+                                    gitActivity = probedActivity
+                                }
+                            } else {
+                                gitStatus = .notGitRepository
+                                gitActivity = nil
+                            }
 
-                                let projectName = current.url.lastPathComponent.isEmpty
-                                    ? current.url.path
-                                    : current.url.lastPathComponent
+                            let classification = ProjectArtifactTierClassifier.classify(
+                                now: now,
+                                newestSourceModifiedAt: newestSourceDate,
+                                gitStatus: gitStatus,
+                                activity: gitActivity,
+                                dormantThresholdDays: configuration.dormantThresholdDays
+                            )
 
+                            let projectName = current.url.lastPathComponent.isEmpty
+                                ? current.url.path
+                                : current.url.lastPathComponent
+
+                            if meetsCandidateInactivityThreshold {
+                                let inactiveDays = max(0, Int(elapsed / day))
                                 for match in matchedRules {
                                     guard !Task.isCancelled else { break rootLoop }
                                     guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
@@ -917,7 +1090,10 @@ public struct ProjectArtifactScanner: Sendable {
                                         newestSourceModifiedAt: newestSourceDate,
                                         inactiveDays: inactiveDays,
                                         gitStatus: gitStatus,
-                                        isGitWorktree: gitInfo.isWorktree
+                                        isGitWorktree: gitInfo.isWorktree,
+                                        lastCommitAt: gitActivity?.lastCommitAt,
+                                        activityTier: classification.tier,
+                                        tierReasons: classification.reasons
                                     )
                                     var detailParts = [
                                         "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
@@ -940,6 +1116,46 @@ public struct ProjectArtifactScanner: Sendable {
                                             detail: detailParts.joined(separator: " · "),
                                             fileIdentity: identity,
                                             projectArtifactEvidence: evidence
+                                        )
+                                    )
+                                }
+                            } else {
+                                // Below `minimumInactiveDays`: emit read-only hot protection notices,
+                                // NEVER a `CleanupCandidate`.
+                                let noticeReasons: [ProjectArtifactTierReason] =
+                                    classification.tier == .hot
+                                    ? classification.reasons
+                                    : (classification.reasons.isEmpty ? [.recentSourceChange] : classification.reasons)
+                                for match in matchedRules {
+                                    guard !Task.isCancelled else { break rootLoop }
+                                    guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
+                                        continue
+                                    }
+                                    if let activityIndex {
+                                        let canonicalArtifact = match.artifactURL.resolvingSymlinksInPath().standardizedFileURL
+                                        if (try? activityIndex.validate(target: match.artifactURL)) == nil
+                                            || (try? activityIndex.validate(target: canonicalArtifact)) == nil {
+                                            continue
+                                        }
+                                    }
+                                    let metrics = FileTree.metrics(
+                                        of: match.artifactURL,
+                                        skipPackages: false,
+                                        includeLatestModificationDate: false,
+                                        maximumEntries: configuration.maximumArtifactEntries,
+                                        stayOnFileSystem: true
+                                    )
+                                    guard metrics.allocatedBytes > 0 else {
+                                        continue
+                                    }
+                                    protectedHotArtifacts.append(
+                                        ProjectArtifactHotNotice(
+                                            id: match.artifactURL.standardizedFileURL.path,
+                                            projectName: projectName,
+                                            artifactDirectoryName: match.rule.artifactDirectoryName,
+                                            allocatedBytes: metrics.allocatedBytes,
+                                            reasons: noticeReasons,
+                                            lastCommitAt: gitActivity?.lastCommitAt
                                         )
                                     )
                                 }
@@ -975,6 +1191,17 @@ public struct ProjectArtifactScanner: Sendable {
                 return $0.url.path < $1.url.path
             }
 
+            var seenHotPaths = Set<String>()
+            let uniqueHotNotices = protectedHotArtifacts.filter {
+                seenHotPaths.insert($0.id).inserted
+            }
+            let sortedHotNotices = uniqueHotNotices.sorted {
+                if $0.allocatedBytes != $1.allocatedBytes {
+                    return $0.allocatedBytes > $1.allocatedBytes
+                }
+                return $0.id < $1.id
+            }
+
             return CleanupRuleScanResult(
                 candidates: sorted,
                 insights: CleanupScanInsights(
@@ -987,7 +1214,8 @@ public struct ProjectArtifactScanner: Sendable {
                     reachedFileLimit: reachedFileLimit
                 ),
                 roots: rootEvidences,
-                issues: issues
+                issues: issues,
+                protectedHotArtifacts: sortedHotNotices
             )
         }
 
@@ -1122,6 +1350,55 @@ public struct ProjectArtifactScanner: Sendable {
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? .clean
             : .dirty
+    }
+
+    public static func defaultReadOnlyGitActivityProbe(_ repoRoot: URL) async -> ProjectGitActivity {
+        guard let repoPath = validatedReadOnlyGitRepositoryPath(repoRoot) else {
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+        }
+        let arguments = hardenedReadOnlyGitArgumentsPrefix + [
+            "-C", repoPath,
+            "log", "-1", "--all", "--format=%ct"
+        ]
+        let outcome = await ReadOnlyGitSubprocess.run(
+            executablePath: gitExecutablePath,
+            arguments: arguments,
+            timeout: readOnlyGitTimeout,
+            maximumStdoutBytes: readOnlyGitActivityMaximumStdoutBytes
+        )
+        return parseGitActivityOutcome(outcome)
+    }
+
+    internal static func parseGitActivityOutcome(_ outcome: ReadOnlyGitSubprocess.Outcome) -> ProjectGitActivity {
+        switch outcome {
+        case let .succeeded(stdout, _):
+            let trimmed = String(decoding: stdout, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return ProjectGitActivity(state: .noCommits, lastCommitAt: nil)
+            }
+            guard let seconds = Int64(trimmed) else {
+                return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+            }
+            let interval = TimeInterval(seconds)
+            guard interval.isFinite else {
+                return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+            }
+            return ProjectGitActivity(
+                state: .available,
+                lastCommitAt: Date(timeIntervalSince1970: interval)
+            )
+        case let .nonZeroExit(code, _, stderr):
+            if code == 128 {
+                let stderrText = String(decoding: stderr, as: UTF8.self).lowercased()
+                if stderrText.contains("does not have any commits yet") {
+                    return ProjectGitActivity(state: .noCommits, lastCommitAt: nil)
+                }
+            }
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+        case .signaled, .timedOut, .cancelled, .exceededOutputLimit, .unavailable, .readError:
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+        }
     }
 
     private static func redactedPath(_ url: URL, homeDirectory: URL) -> String {

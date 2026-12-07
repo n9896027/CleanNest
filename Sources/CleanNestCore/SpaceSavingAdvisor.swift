@@ -317,6 +317,18 @@ public struct SpaceSavingHeavyDecisionItem: Identifiable, Codable, Equatable, Se
     }
 }
 
+public struct ProtectedHotArtifactsSummary: Codable, Equatable, Hashable, Sendable {
+    public let artifactCount: Int
+    public let totalAllocatedBytes: Int64
+    public let notices: [ProjectArtifactHotNotice]
+
+    public init(notices: [ProjectArtifactHotNotice]) {
+        self.notices = notices
+        self.artifactCount = notices.count
+        self.totalAllocatedBytes = notices.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+    }
+}
+
 public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let generatedAt: Date
     public let volumeTotalBytes: Int64
@@ -332,6 +344,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let agentSlimming: SpaceSavingAgentSlimmingOverview?
     public let heavyDecisions: [SpaceSavingHeavyDecisionItem]
     public let trashEvidence: TrashPendingSpaceEvidence
+    public let protectedHotArtifactsSummary: ProtectedHotArtifactsSummary?
 
     public init(
         generatedAt: Date = Date(),
@@ -347,7 +360,8 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         safeTrapHighlights: [SpaceSavingSafeTrapHighlight] = [],
         agentSlimming: SpaceSavingAgentSlimmingOverview? = nil,
         heavyDecisions: [SpaceSavingHeavyDecisionItem] = [],
-        trashEvidence: TrashPendingSpaceEvidence = TrashPendingSpaceEvidence()
+        trashEvidence: TrashPendingSpaceEvidence = TrashPendingSpaceEvidence(),
+        protectedHotArtifactsSummary: ProtectedHotArtifactsSummary? = nil
     ) {
         self.generatedAt = generatedAt
         self.volumeTotalBytes = max(0, volumeTotalBytes)
@@ -363,6 +377,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         self.agentSlimming = agentSlimming
         self.heavyDecisions = heavyDecisions
         self.trashEvidence = trashEvidence
+        self.protectedHotArtifactsSummary = protectedHotArtifactsSummary
     }
 
     public var totalActionableBytes: Int64 {
@@ -408,6 +423,7 @@ public enum SpaceSavingAdvisor {
         systemData: SystemDataReport?,
         diskReport: DiskReport?,
         hiddenTraps: HiddenSpaceTrapSnapshot? = nil,
+        protectedHotArtifacts: [ProjectArtifactHotNotice] = [],
         now: Date = Date()
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
@@ -447,19 +463,28 @@ public enum SpaceSavingAdvisor {
                 cachePath == recPath || cachePath.hasPrefix(recPath + "/") || recPath.hasPrefix(cachePath + "/")
             }
         }
-        let reviewCleanup = cleanupCandidates.filter { !$0.isRecommended }
-        let reviewCleanupBytes = reviewCleanup.reduce(Int64(0)) { acc, candidate in
-            let candidatePath = candidate.url.standardizedFileURL.path
-            let overlappingTrapBytes = trapBuildCaches
-                .filter { cache in
-                    let cachePath = URL(fileURLWithPath: cache.cachePath).standardizedFileURL.path
-                    return cachePath == candidatePath
-                        || cachePath.hasPrefix(candidatePath + "/")
-                        || candidatePath.hasPrefix(cachePath + "/")
-                }
-                .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
-            return acc + max(0, candidate.allocatedBytes - overlappingTrapBytes)
+        let allReviewCleanup = cleanupCandidates.filter { !$0.isRecommended }
+        let dormantProjectArtifacts = allReviewCleanup.filter {
+            $0.kind == .projectArtifact && $0.projectArtifactEvidence?.activityTier == .dormant
         }
+        let reviewCleanup = allReviewCleanup.filter {
+            !($0.kind == .projectArtifact && $0.projectArtifactEvidence?.activityTier == .dormant)
+        }
+        let deduplicatedReviewBytes: ([CleanupCandidate]) -> Int64 = { items in
+            items.reduce(Int64(0)) { acc, candidate in
+                let candidatePath = candidate.url.standardizedFileURL.path
+                let overlappingTrapBytes = trapBuildCaches
+                    .filter { cache in
+                        let cachePath = URL(fileURLWithPath: cache.cachePath).standardizedFileURL.path
+                        return cachePath == candidatePath
+                            || cachePath.hasPrefix(candidatePath + "/")
+                            || candidatePath.hasPrefix(cachePath + "/")
+                    }
+                    .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+                return acc + max(0, candidate.allocatedBytes - overlappingTrapBytes)
+            }
+        }
+        let reviewCleanupBytes = deduplicatedReviewBytes(reviewCleanup)
         if !reviewCleanup.isEmpty, reviewCleanupBytes >= 50_000_000 {
             reviewableAssetBytes += reviewCleanupBytes
             recommendations.append(
@@ -491,6 +516,37 @@ public enum SpaceSavingAdvisor {
                 )
             )
         }
+
+        // 1b. Dormant rebuildable project build caches (reviewable only, never counted into safeImmediateBytes)
+        let dormantProjectArtifactBytes = deduplicatedReviewBytes(dormantProjectArtifacts)
+        if !dormantProjectArtifacts.isEmpty, dormantProjectArtifactBytes > 0 {
+            reviewableAssetBytes += dormantProjectArtifactBytes
+            var seenProjectNames = Set<String>()
+            let topDormantProjects = dormantProjectArtifacts
+                .sorted { $0.allocatedBytes > $1.allocatedBytes }
+                .compactMap { $0.projectArtifactEvidence?.projectName }
+                .filter { seenProjectNames.insert($0).inserted }
+                .prefix(3)
+            recommendations.append(
+                SpaceSavingRecommendation(
+                    id: "project-artifacts-dormant",
+                    tier: .reviewableAssets,
+                    badge: "BUILD",
+                    title: "复核长期未活跃项目的可重建冷缓存",
+                    contextLabel: topDormantProjects.isEmpty ? nil : topDormantProjects.joined(separator: " / "),
+                    summary: "超过休眠阈值且工作区干净的项目构建缓存，默认不预选，确认后移入废纸篓并支持原位恢复。",
+                    estimatedBytes: dormantProjectArtifactBytes,
+                    itemCount: dormantProjectArtifacts.count,
+                    actionTitle: "查看冷缓存",
+                    destination: .cleanupAllReview
+                )
+            )
+        }
+
+        // 1c. Read-only protected hot build cache summary (never added to safeImmediateBytes or reviewableAssetBytes)
+        let protectedHotArtifactsSummary: ProtectedHotArtifactsSummary? = protectedHotArtifacts.isEmpty
+            ? nil
+            : ProtectedHotArtifactsSummary(notices: protectedHotArtifacts)
 
         // 2. Containers & Xcode Simulators
         var dockerSafeBytes: Int64 = 0
@@ -1339,7 +1395,8 @@ public enum SpaceSavingAdvisor {
             safeTrapHighlights: safeTrapHighlights,
             agentSlimming: agentSlimming,
             heavyDecisions: heavyDecisions,
-            trashEvidence: hiddenTraps?.trashEvidence ?? TrashPendingSpaceEvidence()
+            trashEvidence: hiddenTraps?.trashEvidence ?? TrashPendingSpaceEvidence(),
+            protectedHotArtifactsSummary: protectedHotArtifactsSummary
         )
     }
 }

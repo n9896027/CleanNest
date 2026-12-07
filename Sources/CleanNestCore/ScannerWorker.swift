@@ -66,7 +66,8 @@ public struct ScannerWorker: Sendable {
                 homeDirectory: request.homeDirectory,
                 workspaceRoots: request.workspaceRoots,
                 configuration: ProjectArtifactScanConfiguration(
-                    minimumInactiveDays: request.projectArtifactMinimumInactiveDays
+                    minimumInactiveDays: request.projectArtifactMinimumInactiveDays,
+                    dormantThresholdDays: request.projectArtifactDormantThresholdDays
                 )
             ).scanWithEvidence()
             try Task.checkCancellation()
@@ -124,14 +125,16 @@ public struct ScannerWorker: Sendable {
             roots: roots,
             insights: insights,
             candidates: candidates,
-            issues: Array(issues)
+            issues: Array(issues),
+            protectedHotArtifacts: workspaceArtifacts.protectedHotArtifacts
         )
         let response = CleanupScannerResponse(
             requestID: request.requestID,
             candidates: candidates,
             insights: insights,
             session: session,
-            elapsedSeconds: elapsedSeconds
+            elapsedSeconds: elapsedSeconds,
+            protectedHotArtifacts: workspaceArtifacts.protectedHotArtifacts
         )
         progress?(
             ScannerServiceProgress(

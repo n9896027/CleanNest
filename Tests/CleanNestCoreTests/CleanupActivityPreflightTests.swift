@@ -221,6 +221,134 @@ final class CleanupActivityPreflightTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.target.path))
     }
 
+    func testProjectArtifactPreflightRejectsWhenRepoBecomesDirtyAfterScan() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let staleDate = now.addingTimeInterval(-45 * 86_400)
+        let fixture = try makeProjectArtifactCandidateFixture(
+            sourceModifiedAt: staleDate,
+            lastCommitAt: now.addingTimeInterval(-60 * 86_400)
+        )
+
+        do {
+            try await CleanupActivityPreflight.validate(
+                candidate: fixture.candidate,
+                openFileSnapshot: .success([]),
+                gitStatusProbe: { _ in .dirty },
+                now: now
+            )
+            XCTFail("Expected preflight rejection when repository turns dirty after scan")
+        } catch let error as ProjectArtifactPreflightError {
+            XCTAssertEqual(error, .gitStatusChangedToDirty(projectRoot: fixture.projectRoot))
+            XCTAssertEqual(error.errorDescription?.contains("重新扫描"), true)
+        }
+    }
+
+    func testProjectArtifactPreflightChecksOpenFilesDormantPreconditionsAndPassesWhenUnchanged() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let staleDate = now.addingTimeInterval(-45 * 86_400)
+        let oldCommitDate = now.addingTimeInterval(-60 * 86_400)
+        let fixture = try makeProjectArtifactCandidateFixture(
+            sourceModifiedAt: staleDate,
+            lastCommitAt: oldCommitDate
+        )
+
+        // 1. Open file inside artifact rejects with `.activeFile`.
+        let openFile = fixture.artifactDir.appendingPathComponent("artifact.bin")
+        do {
+            try await CleanupActivityPreflight.validate(
+                candidate: fixture.candidate,
+                openFileSnapshot: .success([self.openFile(openFile, processID: 321, command: "cargo")]),
+                gitStatusProbe: { _ in .clean },
+                now: now
+            )
+            XCTFail("Expected activeFile rejection for open project artifact")
+        } catch let error as CleanupActivityError {
+            XCTAssertEqual(
+                error,
+                .activeFile(path: openFile.standardizedFileURL.path, processName: "cargo", processID: 321)
+            )
+        }
+
+        // 2. Dormant candidate whose repo gained a fresh commit after scan is rejected.
+        do {
+            try await CleanupActivityPreflight.validate(
+                candidate: fixture.candidate,
+                openFileSnapshot: .success([]),
+                gitStatusProbe: { _ in .clean },
+                gitActivityProbe: { _ in
+                    ProjectGitActivity(state: .available, lastCommitAt: now.addingTimeInterval(-2 * 86_400))
+                },
+                now: now
+            )
+            XCTFail("Expected dormant precondition rejection when a recent commit appears")
+        } catch let error as ProjectArtifactPreflightError {
+            XCTAssertEqual(
+                error,
+                .dormantPreconditionNoLongerMet(currentTier: .hot, reasons: [.recentCommit])
+            )
+        }
+
+        // 3. Still clean, no open files, still dormant -> preflight passes.
+        try await CleanupActivityPreflight.validate(
+            candidate: fixture.candidate,
+            openFileSnapshot: .success([]),
+            gitStatusProbe: { _ in .clean },
+            gitActivityProbe: { _ in
+                ProjectGitActivity(state: .available, lastCommitAt: oldCommitDate)
+            },
+            now: now
+        )
+    }
+
+    private func makeProjectArtifactCandidateFixture(
+        sourceModifiedAt: Date,
+        lastCommitAt: Date
+    ) throws -> (workspaceRoot: URL, projectRoot: URL, artifactDir: URL, candidate: CleanupCandidate) {
+        let sandbox = try makeTemporaryDirectory()
+        let workspaceRoot = sandbox.appendingPathComponent("Workspace", isDirectory: true)
+        let projectRoot = workspaceRoot.appendingPathComponent("cold-rust", isDirectory: true)
+        let artifactDir = projectRoot.appendingPathComponent("target", isDirectory: true)
+        try FileManager.default.createDirectory(at: artifactDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: projectRoot.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+
+        let manifest = projectRoot.appendingPathComponent("Cargo.toml")
+        try Data("[package]\nname = \"cold-rust\"\n".utf8).write(to: manifest)
+        try FileManager.default.setAttributes([.modificationDate: sourceModifiedAt], ofItemAtPath: manifest.path)
+
+        let artifactFile = artifactDir.appendingPathComponent("artifact.bin")
+        try Data(repeating: 0x55, count: 4_096).write(to: artifactFile)
+        try FileManager.default.setAttributes([.modificationDate: sourceModifiedAt], ofItemAtPath: artifactFile.path)
+
+        let identity = try CleanupFileIdentity.captureDirectory(at: artifactDir)
+        let evidence = ProjectArtifactEvidence(
+            workspaceRoot: workspaceRoot,
+            projectRoot: projectRoot,
+            projectName: "cold-rust",
+            ecosystem: .rust,
+            manifestFilename: "Cargo.toml",
+            artifactDirectoryName: "target",
+            newestSourceModifiedAt: sourceModifiedAt,
+            inactiveDays: 45,
+            gitStatus: .clean,
+            isGitWorktree: false,
+            lastCommitAt: lastCommitAt,
+            activityTier: .dormant,
+            tierReasons: [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean]
+        )
+        let candidate = CleanupCandidate(
+            name: "cold-rust · target",
+            url: artifactDir,
+            kind: .projectArtifact,
+            allocatedBytes: 4_096,
+            modifiedAt: sourceModifiedAt,
+            isRecommended: false,
+            detail: "Rust 构建产物",
+            fileIdentity: identity,
+            projectArtifactEvidence: evidence
+        )
+        return (workspaceRoot, projectRoot, artifactDir, candidate)
+    }
+
     private func makeService(
         home: URL,
         probe: @escaping @Sendable () async -> AgentWorkspaceOpenFileProbe.Result
