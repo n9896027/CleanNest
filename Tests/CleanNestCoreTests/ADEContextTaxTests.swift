@@ -447,6 +447,177 @@ final class ADEContextTaxTests: XCTestCase {
         XCTAssertTrue(report.skillRoots.allSatisfy(\.exists))
     }
 
+    // MARK: - 6. Canonical Real Source Dir + Symlink Sync, Separate Copies, Unreadable/Divergent Symlinks & 16-Hop Cap
+
+    func testCanonicalRealSourceDirWithSymlinksAndDivergentEdgeCases() async throws {
+        let mirasim = fakeHome.appendingPathComponent(".mirasim/skills", isDirectory: true)
+        let agents = fakeHome.appendingPathComponent(".agents/skills", isDirectory: true)
+        let claude = fakeHome.appendingPathComponent(".claude/skills", isDirectory: true)
+        let codex = fakeHome.appendingPathComponent(".codex/skills", isDirectory: true)
+        for dir in [mirasim, agents, claude, codex] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        // 1) Real source directory under `.agents/skills/origin-only` + symlink from `.claude/skills/origin-only`
+        //    -> BOTH must be `.linkedInSync` (never `.duplicateHardCopyInSync`!).
+        let originOnlyDir = agents.appendingPathComponent("origin-only", isDirectory: true)
+        try FileManager.default.createDirectory(at: originOnlyDir, withIntermediateDirectories: true)
+        try Data("---\nname: Origin Only\n---\nbody\n".utf8).write(to: originOnlyDir.appendingPathComponent("SKILL.md"))
+        try FileManager.default.createSymbolicLink(
+            at: claude.appendingPathComponent("origin-only"),
+            withDestinationURL: originOnlyDir
+        )
+
+        // 2) Real source dir `.agents/skills/origin-mixed` + symlink `.claude/skills/origin-mixed`
+        //    + identical separate hard copy `.codex/skills/origin-mixed`
+        //    + drifted separate hard copy `.mirasim/skills/origin-mixed`
+        let originMixedDir = agents.appendingPathComponent("origin-mixed", isDirectory: true)
+        try FileManager.default.createDirectory(at: originMixedDir, withIntermediateDirectories: true)
+        let originContent = "---\nname: Origin Mixed\n---\ncanonical\n"
+        try Data(originContent.utf8).write(to: originMixedDir.appendingPathComponent("SKILL.md"))
+        try FileManager.default.createSymbolicLink(
+            at: claude.appendingPathComponent("origin-mixed"),
+            withDestinationURL: originMixedDir
+        )
+        try writeFixture(relativePath: ".codex/skills/origin-mixed/SKILL.md", content: originContent)
+        try writeFixture(relativePath: ".mirasim/skills/origin-mixed/SKILL.md", content: "---\nname: Origin Mixed\n---\ndrifted\n")
+
+        // 3) Symlinks pointing to two different real targets -> `.divergentCopies` + `.uncertain`
+        let targetA = fakeHome.appendingPathComponent("store-a/split-skill", isDirectory: true)
+        let targetB = fakeHome.appendingPathComponent("store-b/split-skill", isDirectory: true)
+        for dir in [targetA, targetB] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("---\nname: Split\n---\nsame\n".utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+        }
+        try FileManager.default.createSymbolicLink(at: agents.appendingPathComponent("split-skill"), withDestinationURL: targetA)
+        try FileManager.default.createSymbolicLink(at: claude.appendingPathComponent("split-skill"), withDestinationURL: targetB)
+
+        // 3b) Unreadable target SKILL.md via symlink alongside readable real dir -> must NOT be falsely marked `.linkedInSync`
+        let unreadableTargetDir = fakeHome.appendingPathComponent("store-unreadable/locked-skill", isDirectory: true)
+        try FileManager.default.createDirectory(at: unreadableTargetDir, withIntermediateDirectories: true)
+        let unreadableTargetFile = unreadableTargetDir.appendingPathComponent("SKILL.md")
+        try Data("---\nname: Locked\n---\nbody\n".utf8).write(to: unreadableTargetFile)
+        XCTAssertEqual(Darwin.chmod(unreadableTargetFile.path, 0o000), 0)
+        try FileManager.default.createSymbolicLink(
+            at: agents.appendingPathComponent("locked-skill"),
+            withDestinationURL: unreadableTargetDir
+        )
+        try writeFixture(relativePath: ".claude/skills/locked-skill/SKILL.md", content: "---\nname: Locked\n---\nbody\n")
+
+        // 4) Symlink chain exceeding 16 hops (17 hops) -> fail-closed `.brokenOrOutOfScopeLink`
+        let realTarget = fakeHome.appendingPathComponent("hops/real-skill", isDirectory: true)
+        try FileManager.default.createDirectory(at: realTarget, withIntermediateDirectories: true)
+        try Data("---\nname: Deep Hop\n---\nbody\n".utf8).write(to: realTarget.appendingPathComponent("SKILL.md"))
+        var prevTarget = realTarget
+        for hop in 1...16 {
+            let link = fakeHome.appendingPathComponent("hops/hop-\(hop)")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: prevTarget)
+            prevTarget = link
+        }
+        try FileManager.default.createSymbolicLink(
+            at: claude.appendingPathComponent("hop17-skill"),
+            withDestinationURL: prevTarget
+        )
+
+        let report = await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+        let byID = Dictionary(uniqueKeysWithValues: report.skills.map { ($0.id, $0) })
+
+        XCTAssertEqual(byID["agents/origin-only"]?.syncState, .linkedInSync)
+        XCTAssertEqual(byID["claude/origin-only"]?.syncState, .linkedInSync)
+        XCTAssertEqual(byID["agents/origin-only"]?.evidence, .verified)
+        XCTAssertEqual(byID["claude/origin-only"]?.evidence, .verified)
+
+        XCTAssertEqual(byID["agents/origin-mixed"]?.syncState, .linkedInSync)
+        XCTAssertEqual(byID["claude/origin-mixed"]?.syncState, .linkedInSync)
+        XCTAssertEqual(byID["codex/origin-mixed"]?.syncState, .duplicateHardCopyInSync)
+        XCTAssertEqual(byID["mirasim/origin-mixed"]?.syncState, .driftedHardCopy)
+
+        XCTAssertEqual(byID["agents/split-skill"]?.syncState, .divergentCopies)
+        XCTAssertEqual(byID["claude/split-skill"]?.syncState, .divergentCopies)
+        XCTAssertEqual(byID["agents/split-skill"]?.evidence, .uncertain)
+
+        XCTAssertEqual(byID["agents/locked-skill"]?.syncState, .divergentCopies)
+        XCTAssertEqual(byID["agents/locked-skill"]?.evidence, .uncertain)
+        XCTAssertEqual(byID["agents/locked-skill"]?.reasons, [.unreadable])
+        XCTAssertEqual(byID["claude/locked-skill"]?.syncState, .divergentCopies)
+        XCTAssertEqual(byID["claude/locked-skill"]?.evidence, .uncertain)
+        XCTAssertTrue(report.isPartial)
+        XCTAssertGreaterThanOrEqual(report.unreadableCount, 1)
+
+        XCTAssertEqual(byID["claude/hop17-skill"]?.syncState, .brokenOrOutOfScopeLink)
+        XCTAssertEqual(byID["claude/hop17-skill"]?.evidence, .uncertain)
+        XCTAssertEqual(byID["claude/hop17-skill"]?.reasons, [.brokenLink])
+    }
+
+    // MARK: - 7. FIFO Non-Blocking, EACCES Partial/Unreadable, Bots/Skills Quotas & Cancellation
+
+    func testFIFONamedPipeDoesNotBlockAndEACCESUpdatesUnreadableAndPartial() async throws {
+        // FIFO as global instruction file `.claude/CLAUDE.md` -> must not block, reported `.notRegularFile`.
+        let claudeDir = fakeHome.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
+        let fifoPath = claudeDir.appendingPathComponent("CLAUDE.md").path
+        XCTAssertEqual(fifoPath.withCString { Darwin.mkfifo($0, 0o600) }, 0)
+
+        let fifoReport = await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+        let fifoEntry = try XCTUnwrap(fifoReport.promptFiles.first { $0.id == "claudeCode/globalInstructions" })
+        XCTAssertEqual(fifoEntry.evidence, .uncertain)
+        XCTAssertEqual(fifoEntry.reasons, [.notRegularFile])
+
+        // chmod 000 prompt file -> unreadableCount >= 1 and isPartial == true.
+        try writeFixture(relativePath: ".codex/AGENTS.md", content: "secret rules\n")
+        let lockedFile = fakeHome.appendingPathComponent(".codex/AGENTS.md")
+        XCTAssertEqual(Darwin.chmod(lockedFile.path, 0o000), 0)
+
+        // chmod 000 directory `.orca/bots` and `.claude/skills` -> unreadableCount incremented and isPartial == true.
+        let lockedBots = fakeHome.appendingPathComponent(".orca/bots", isDirectory: true)
+        let lockedSkills = fakeHome.appendingPathComponent(".claude/skills", isDirectory: true)
+        try FileManager.default.createDirectory(at: lockedBots, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: lockedSkills, withIntermediateDirectories: true)
+        XCTAssertEqual(Darwin.chmod(lockedBots.path, 0o000), 0)
+        XCTAssertEqual(Darwin.chmod(lockedSkills.path, 0o000), 0)
+
+        let eaccesReport = await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+        XCTAssertTrue(eaccesReport.isPartial)
+        XCTAssertGreaterThanOrEqual(eaccesReport.unreadableCount, 3)
+        let codexEntry = try XCTUnwrap(eaccesReport.promptFiles.first { $0.id == "codex/globalInstructions" })
+        XCTAssertEqual(codexEntry.reasons, [.unreadable])
+        XCTAssertEqual(codexEntry.evidence, .uncertain)
+    }
+
+    func testBotsAndSkillsQuotaTruncationAndTaskCancellation() async throws {
+        // 1) >64 bots -> capped at 64, isPartial == true
+        for i in 1...66 {
+            let botName = String(format: "bot-%03d", i)
+            try writeFixture(relativePath: ".orca/bots/\(botName)/SOUL.md", content: "soul \(i)\n")
+        }
+
+        // 2) >512 skills in one root -> capped at 512, isPartial == true
+        let agentsSkills = fakeHome.appendingPathComponent(".agents/skills", isDirectory: true)
+        try FileManager.default.createDirectory(at: agentsSkills, withIntermediateDirectories: true)
+        let skillBytes = Data("---\nname: S\n---\n".utf8)
+        for i in 1...514 {
+            let dir = agentsSkills.appendingPathComponent(String(format: "skill-%04d", i), isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try skillBytes.write(to: dir.appendingPathComponent("SKILL.md"))
+        }
+
+        let report = await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+        XCTAssertTrue(report.isPartial)
+        let botSouls = report.promptFiles.filter { $0.role == .botSoul }
+        XCTAssertEqual(botSouls.count, ADEContextTaxLimits.maximumBots)
+        XCTAssertEqual(report.skills.count, ADEContextTaxLimits.maximumSkillsPerRoot)
+
+        // 3) Task cancellation aborts promptly with isPartial == true
+        let cancelledTask = Task { () -> ADEContextTaxReport in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+        }
+        let cancelledReport = await cancelledTask.value
+        XCTAssertTrue(cancelledReport.isPartial)
+        XCTAssertTrue(cancelledReport.promptFiles.isEmpty)
+        XCTAssertTrue(cancelledReport.skills.isEmpty)
+    }
+
     // MARK: - Helpers
 
     private func writeFixture(relativePath: String, content: String) throws {
@@ -522,13 +693,25 @@ final class ADEContextTaxTests: XCTestCase {
     }
 
     private func restorePermissionsRecursively(at root: URL) {
-        let fm = FileManager.default
-        if let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
-            for case let url as URL in enumerator {
-                var st = stat()
-                if url.path.withCString({ Darwin.lstat($0, &st) }) == 0,
-                   (st.st_mode & S_IFMT) != S_IFLNK {
-                    _ = Darwin.chmod(url.path, (st.st_mode & S_IFMT) == S_IFDIR ? 0o755 : 0o644)
+        var st = stat()
+        if root.path.withCString({ Darwin.lstat($0, &st) }) == 0,
+           (st.st_mode & S_IFMT) == S_IFDIR {
+            _ = Darwin.chmod(root.path, 0o755)
+        }
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for child in children {
+            var childStat = stat()
+            if child.path.withCString({ Darwin.lstat($0, &childStat) }) == 0 {
+                let type = childStat.st_mode & S_IFMT
+                if type == S_IFDIR {
+                    restorePermissionsRecursively(at: child)
+                } else if type != S_IFLNK {
+                    _ = Darwin.chmod(child.path, 0o644)
                 }
             }
         }

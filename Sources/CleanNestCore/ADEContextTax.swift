@@ -398,10 +398,7 @@ public struct ADEContextTaxScanner: Sendable {
         ("codex", ".codex/skills")
     ]
 
-    private static let maximumSymlinkHops = 32
-    private static let deniedExactDirectoryNames: Set<String> = [
-        ".secrets", ".ssh", ".gnupg", ".aws"
-    ]
+    private static let maximumSymlinkHops = 16
 
     public let homeDirectory: URL
     private let now: @Sendable () -> Date
@@ -458,7 +455,7 @@ public struct ADEContextTaxScanner: Sendable {
         }
 
         // 2. Scan Orca bots SOUL.md & MEMORY.md.
-        if !isPartial {
+        if !Task.isCancelled {
             let botsPartial = scanOrcaBots(
                 realHome: realHome,
                 promptFiles: &promptFiles,
@@ -467,6 +464,8 @@ public struct ADEContextTaxScanner: Sendable {
             if botsPartial {
                 isPartial = true
             }
+        } else {
+            isPartial = true
         }
 
         // 3. Scan 4 skill roots & compute cross-root sync states.
@@ -476,7 +475,7 @@ public struct ADEContextTaxScanner: Sendable {
             rootExistence[spec.rootName] = false
         }
 
-        if !isPartial {
+        if !Task.isCancelled {
             let skillsPartial = scanSkillRoots(
                 realHome: realHome,
                 rawEntries: &rawSkillEntries,
@@ -486,6 +485,12 @@ public struct ADEContextTaxScanner: Sendable {
             if skillsPartial {
                 isPartial = true
             }
+        } else {
+            isPartial = true
+        }
+
+        if unreadableCount > 0 {
+            isPartial = true
         }
 
         let finalizedSkills = Self.resolveSkillSyncStates(rawSkillEntries)
@@ -681,32 +686,58 @@ public struct ADEContextTaxScanner: Sendable {
         unreadableCount: inout Int
     ) -> Bool {
         let orcaDirPath = homeDirectory.appendingPathComponent(".orca", isDirectory: true).path
-        guard case .validDirectory = Self.resolveScopedDirectory(atPath: orcaDirPath, realHome: realHome) else {
+        switch Self.resolveScopedDirectory(atPath: orcaDirPath, realHome: realHome) {
+        case .validDirectory:
+            break
+        case .unreadable:
+            unreadableCount += 1
+            return true
+        case .absent, .denied, .broken, .outOfScope:
             return false
         }
 
         let botsDirURL = homeDirectory.appendingPathComponent(".orca/bots", isDirectory: true)
-        guard case .validDirectory(let realBotsPath) = Self.resolveScopedDirectory(atPath: botsDirURL.path, realHome: realHome) else {
+        let realBotsPath: String
+        switch Self.resolveScopedDirectory(atPath: botsDirURL.path, realHome: realHome) {
+        case .validDirectory(let resolved):
+            realBotsPath = resolved
+        case .unreadable:
+            unreadableCount += 1
+            return true
+        case .absent, .denied, .broken, .outOfScope:
             return false
         }
 
-        guard let children = Self.listDirectNonHiddenChildren(atPath: realBotsPath) else {
+        let children: [String]
+        switch Self.listDirectNonHiddenChildren(atPath: realBotsPath) {
+        case .entries(let names):
+            children = names
+        case .absent:
             return false
+        case .unreadable:
+            unreadableCount += 1
+            return true
         }
 
+        var isPartial = false
         var validBotNames: [String] = []
         for childName in children {
             if Task.isCancelled {
                 return true
             }
             let childPath = realBotsPath == "/" ? "/\(childName)" : "\(realBotsPath)/\(childName)"
-            if case .validDirectory = Self.resolveScopedDirectory(atPath: childPath, realHome: realHome) {
+            switch Self.resolveScopedDirectory(atPath: childPath, realHome: realHome) {
+            case .validDirectory:
                 validBotNames.append(childName)
+            case .unreadable:
+                unreadableCount += 1
+                isPartial = true
+            case .absent, .denied, .broken, .outOfScope:
+                break
             }
         }
 
         validBotNames.sort()
-        var isPartial = false
         if validBotNames.count > ADEContextTaxLimits.maximumBots {
             isPartial = true
             validBotNames = Array(validBotNames.prefix(ADEContextTaxLimits.maximumBots))
@@ -780,13 +811,30 @@ public struct ADEContextTaxScanner: Sendable {
                 return true
             }
             let rootURL = homeDirectory.appendingPathComponent(spec.relativePath, isDirectory: true)
-            guard case .validDirectory(let realRootPath) = Self.resolveScopedDirectory(atPath: rootURL.path, realHome: realHome) else {
+            let realRootPath: String
+            switch Self.resolveScopedDirectory(atPath: rootURL.path, realHome: realHome) {
+            case .validDirectory(let resolved):
+                realRootPath = resolved
+            case .unreadable:
+                rootExistence[spec.rootName] = false
+                unreadableCount += 1
+                isPartial = true
+                continue
+            case .absent, .denied, .broken, .outOfScope:
                 rootExistence[spec.rootName] = false
                 continue
             }
 
             rootExistence[spec.rootName] = true
-            guard let childNames = Self.listDirectNonHiddenChildren(atPath: realRootPath) else {
+            let childNames: [String]
+            switch Self.listDirectNonHiddenChildren(atPath: realRootPath) {
+            case .entries(let names):
+                childNames = names
+            case .absent:
+                continue
+            case .unreadable:
+                unreadableCount += 1
+                isPartial = true
                 continue
             }
 
@@ -794,7 +842,12 @@ public struct ADEContextTaxScanner: Sendable {
             for name in childNames {
                 let childPath = realRootPath == "/" ? "/\(name)" : "\(realRootPath)/\(name)"
                 var st = stat()
-                guard childPath.withCString({ Darwin.lstat($0, &st) }) == 0 else {
+                if childPath.withCString({ Darwin.lstat($0, &st) }) != 0 {
+                    let err = errno
+                    if err != ENOENT && err != ENOTDIR {
+                        unreadableCount += 1
+                        isPartial = true
+                    }
                     continue
                 }
                 let fileType = st.st_mode & S_IFMT
@@ -843,7 +896,7 @@ public struct ADEContextTaxScanner: Sendable {
                         )
                         continue
 
-                    case .broken:
+                    case .broken, .absent:
                         rawEntries.append(
                             RawSkillScanEntry(
                                 rootName: spec.rootName,
@@ -859,6 +912,28 @@ public struct ADEContextTaxScanner: Sendable {
                                 sha256Prefix: nil,
                                 baseEvidence: .uncertain,
                                 reasons: [.brokenLink]
+                            )
+                        )
+                        continue
+
+                    case .unreadable:
+                        unreadableCount += 1
+                        isPartial = true
+                        rawEntries.append(
+                            RawSkillScanEntry(
+                                rootName: spec.rootName,
+                                directoryName: candidate.name,
+                                displayName: fallbackDisplayName,
+                                path: logicalSkillFileURL.path,
+                                installForm: .symlink,
+                                resolvedDirectoryPath: nil,
+                                isBrokenOrOutOfScopeLink: false,
+                                frontmatterBytes: nil,
+                                frontmatterTokens: nil,
+                                skillFileBytes: nil,
+                                sha256Prefix: nil,
+                                baseEvidence: .uncertain,
+                                reasons: [.unreadable]
                             )
                         )
                         continue
@@ -889,7 +964,7 @@ public struct ADEContextTaxScanner: Sendable {
                             directoryName: candidate.name,
                             logicalSkillFileURL: logicalSkillFileURL,
                             installForm: .symlink,
-                            resolvedDirectoryPath: resolvedDirPath,
+                            resolvedDirectoryPath: ADEBoundedFileReader.stripTrailingSlash(resolvedDirPath),
                             realHome: realHome,
                             unreadableCount: &unreadableCount
                         ) {
@@ -897,7 +972,7 @@ public struct ADEContextTaxScanner: Sendable {
                         }
                     }
                 } else {
-                    if Self.isLexicallyDeniedComponent(candidate.name)
+                    if Self.isComponentDeniedByPolicy(candidate.name)
                         || PrivacyPathDenylist.isDenied(URL(fileURLWithPath: candidate.childPath)) {
                         rawEntries.append(
                             RawSkillScanEntry(
@@ -924,7 +999,7 @@ public struct ADEContextTaxScanner: Sendable {
                         directoryName: candidate.name,
                         logicalSkillFileURL: logicalSkillFileURL,
                         installForm: .hardCopy,
-                        resolvedDirectoryPath: candidate.childPath,
+                        resolvedDirectoryPath: ADEBoundedFileReader.stripTrailingSlash(candidate.childPath),
                         realHome: realHome,
                         unreadableCount: &unreadableCount
                     ) {
@@ -1166,8 +1241,14 @@ public struct ADEContextTaxScanner: Sendable {
             let hardCopyIndices = usableIndices.filter { entries[$0].installForm == .hardCopy }
 
             if hardCopyIndices.isEmpty {
+                let allSymlinksValid = symlinkIndices.allSatisfy { idx in
+                    let p = entries[idx].resolvedDirectoryPath
+                    let h = entries[idx].sha256Prefix
+                    return (p?.isEmpty == false) && (h?.isEmpty == false)
+                }
                 let targets = Set(symlinkIndices.compactMap { entries[$0].resolvedDirectoryPath })
-                if targets.count == 1 && symlinkIndices.allSatisfy({ entries[$0].resolvedDirectoryPath != nil }) {
+                let hashes = Set(symlinkIndices.compactMap { entries[$0].sha256Prefix })
+                if allSymlinksValid && targets.count == 1 && hashes.count == 1 {
                     for idx in symlinkIndices {
                         syncStates[idx] = .linkedInSync
                     }
@@ -1178,17 +1259,34 @@ public struct ADEContextTaxScanner: Sendable {
                     }
                 }
             } else if !symlinkIndices.isEmpty {
+                let allSymlinksValid = symlinkIndices.allSatisfy { idx in
+                    let p = entries[idx].resolvedDirectoryPath
+                    let h = entries[idx].sha256Prefix
+                    return (p?.isEmpty == false) && (h?.isEmpty == false)
+                }
                 let targets = Set(symlinkIndices.compactMap { entries[$0].resolvedDirectoryPath })
                 let canonicalHashes = Set(symlinkIndices.compactMap { entries[$0].sha256Prefix })
 
-                if targets.count == 1,
+                if allSymlinksValid,
+                   targets.count == 1,
                    canonicalHashes.count == 1,
+                   let canonicalTarget = targets.first,
                    let canonicalHash = canonicalHashes.first {
                     for idx in symlinkIndices {
                         syncStates[idx] = .linkedInSync
                     }
                     for idx in hardCopyIndices {
-                        if let copyHash = entries[idx].sha256Prefix {
+                        let resolvedDir = entries[idx].resolvedDirectoryPath
+                        if resolvedDir == canonicalTarget {
+                            // Canonical real source directory targeted by symlinks is itself linked in sync.
+                            if entries[idx].sha256Prefix == canonicalHash {
+                                syncStates[idx] = .linkedInSync
+                            } else {
+                                syncStates[idx] = .divergentCopies
+                                evidences[idx] = .uncertain
+                            }
+                        } else if let copyHash = entries[idx].sha256Prefix, !copyHash.isEmpty {
+                            // Separate hard copy at a different canonical path.
                             syncStates[idx] = (copyHash == canonicalHash)
                                 ? .duplicateHardCopyInSync
                                 : .driftedHardCopy
@@ -1205,7 +1303,9 @@ public struct ADEContextTaxScanner: Sendable {
                 }
             } else {
                 // All usable entries are hard copies.
-                let allHaveHashes = hardCopyIndices.allSatisfy { entries[$0].sha256Prefix != nil }
+                let allHaveHashes = hardCopyIndices.allSatisfy {
+                    entries[$0].sha256Prefix?.isEmpty == false
+                }
                 let uniqueHashes = Set(hardCopyIndices.compactMap { entries[$0].sha256Prefix })
                 if allHaveHashes && uniqueHashes.count == 1 {
                     for idx in hardCopyIndices {
@@ -1504,14 +1604,23 @@ public struct ADEContextTaxScanner: Sendable {
 
     private enum ScopedDirectoryResolution {
         case validDirectory(String)
+        case absent
+        case unreadable(Int32)
         case denied
         case broken
         case outOfScope
     }
 
-    /// Resolves a directory path or symlink stepwise (max 32 hops):
-    /// - Checks privacy denylist at every hop before following.
-    /// - Distinguishes `.denied` from `.broken` (cycles/dangling/non-dir) and `.outOfScope`.
+    private enum DirectoryListResult {
+        case entries([String])
+        case absent
+        case unreadable(Int32)
+    }
+
+    /// Resolves a directory path or symlink stepwise (max 16 hops, aligned with `PrivacyPathDenylist`):
+    /// - Reuses `PrivacyPathDenylist` as the sole privacy denylist truth source at every hop.
+    /// - Distinguishes `.absent` (`ENOENT` with no symlink hop) from `.unreadable` (`EACCES`/`EPERM`),
+    ///   `.denied`, `.broken` (dangling/cycles/>16 hops/non-dir), and `.outOfScope`.
     /// - Verifies final real directory is within `realHome` (component boundary) and passes `PrivacyPathDenylist`.
     private static func resolveScopedDirectory(
         atPath rawPath: String,
@@ -1519,7 +1628,7 @@ public struct ADEContextTaxScanner: Sendable {
     ) -> ScopedDirectoryResolution {
         let initialPath = rawPath.hasPrefix("/") ? rawPath : URL(fileURLWithPath: rawPath).standardizedFileURL.path
         var pending = initialPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        if pending.contains(where: isLexicallyDeniedComponent) {
+        if pending.contains(where: isComponentDeniedByPolicy) {
             return .denied
         }
 
@@ -1537,7 +1646,7 @@ public struct ADEContextTaxScanner: Sendable {
             if component.isEmpty || component == "." {
                 continue
             }
-            if isLexicallyDeniedComponent(component) {
+            if isComponentDeniedByPolicy(component) {
                 return .denied
             }
             if component == ".." {
@@ -1551,7 +1660,14 @@ public struct ADEContextTaxScanner: Sendable {
             var st = stat()
             let lstatRes = candidatePath.withCString { Darwin.lstat($0, &st) }
             if lstatRes != 0 {
-                return .broken
+                let err = errno
+                if err == ENOENT || err == ENOTDIR {
+                    return symlinkHops > 0 ? .broken : .absent
+                }
+                if err == ELOOP {
+                    return .broken
+                }
+                return .unreadable(err)
             }
 
             let fileType = st.st_mode & S_IFMT
@@ -1561,10 +1677,14 @@ public struct ADEContextTaxScanner: Sendable {
                     return .broken
                 }
                 guard let target = readSymbolicLink(atPath: candidatePath) else {
+                    let err = errno
+                    if err == EACCES || err == EPERM {
+                        return .unreadable(err)
+                    }
                     return .broken
                 }
                 let targetComponents = target.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-                if targetComponents.contains(where: isLexicallyDeniedComponent) {
+                if targetComponents.contains(where: isComponentDeniedByPolicy) {
                     return .denied
                 }
                 if target.hasPrefix("/") {
@@ -1578,14 +1698,20 @@ public struct ADEContextTaxScanner: Sendable {
         }
 
         let finalPath = resolved.isEmpty ? "/" : "/" + resolved.joined(separator: "/")
-        if resolved.contains(where: isLexicallyDeniedComponent)
+        if resolved.contains(where: isComponentDeniedByPolicy)
             || PrivacyPathDenylist.isDenied(URL(fileURLWithPath: finalPath)) {
             return .denied
         }
 
         var finalStat = stat()
-        guard finalPath.withCString({ Darwin.lstat($0, &finalStat) }) == 0,
-              (finalStat.st_mode & S_IFMT) == S_IFDIR else {
+        if finalPath.withCString({ Darwin.lstat($0, &finalStat) }) != 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return symlinkHops > 0 ? .broken : .absent
+            }
+            return .unreadable(err)
+        }
+        guard (finalStat.st_mode & S_IFMT) == S_IFDIR else {
             return .broken
         }
 
@@ -1596,21 +1722,15 @@ public struct ADEContextTaxScanner: Sendable {
         return .validDirectory(finalPath)
     }
 
-    private static func isLexicallyDeniedComponent(_ component: String) -> Bool {
-        let lower = component.lowercased()
-        if lower.isEmpty || lower == "/" || lower == "." || lower == ".." {
+    /// Delegates single-component lexical denylist checks to `PrivacyPathDenylist`
+    /// without duplicating any denylist ruleset in this file.
+    private static func isComponentDeniedByPolicy(_ component: String) -> Bool {
+        if component.isEmpty || component == "/" || component == "." || component == ".." {
             return false
         }
-        if lower.hasPrefix(".env") {
-            return true
-        }
-        if deniedExactDirectoryNames.contains(lower) {
-            return true
-        }
-        if lower.contains("vault") {
-            return true
-        }
-        return false
+        return PrivacyPathDenylist.isDenied(
+            URL(fileURLWithPath: "/__cleannest_lexical_check__/\(component)")
+        )
     }
 
     private static func readSymbolicLink(atPath path: String) -> String? {
@@ -1629,9 +1749,13 @@ public struct ADEContextTaxScanner: Sendable {
         return String(cString: buffer)
     }
 
-    private static func listDirectNonHiddenChildren(atPath dirPath: String) -> [String]? {
+    private static func listDirectNonHiddenChildren(atPath dirPath: String) -> DirectoryListResult {
         guard let dir = dirPath.withCString({ Darwin.opendir($0) }) else {
-            return nil
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return .absent
+            }
+            return .unreadable(err)
         }
         defer { Darwin.closedir(dir) }
 
@@ -1647,7 +1771,7 @@ public struct ADEContextTaxScanner: Sendable {
             }
             names.append(name)
         }
-        return names
+        return .entries(names)
     }
 
     private static func resolveRealHomePath(_ url: URL) -> String {

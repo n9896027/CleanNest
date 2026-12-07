@@ -16,6 +16,7 @@ final class CIWorkflowAuditTests: XCTestCase {
 
     override func tearDownWithError() throws {
         if let workspaceRoot {
+            Self.restorePermissionsRecursively(at: workspaceRoot)
             try? FileManager.default.removeItem(at: workspaceRoot)
         }
         try super.tearDownWithError()
@@ -287,7 +288,440 @@ final class CIWorkflowAuditTests: XCTestCase {
         XCTAssertEqual(report.findingCount, 0)
     }
 
+    // MARK: - 5. Ambiguous `on:` (`<<:`, `*alias`, `&anchor`, Tab) vs Legitimate Globs
+
+    func testAmbiguousOnSectionWithWorkflowDispatchReturnsUncertainAndGlobsDoNotFalsePositive() async throws {
+        let repo = try createGitRepo(named: "example-on-ambiguity")
+
+        // 1) `workflow_dispatch:` + YAML merge key `<<: *pr_triggers` -> must NOT silently return []
+        let mergeOn = """
+        name: MergeOn
+        x-triggers: &pr_triggers
+          pull_request:
+        on:
+          workflow_dispatch:
+          <<: *pr_triggers
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "1-merge-on.yml", content: mergeOn)
+
+        // 2) `workflow_dispatch:` + alias `*extra`
+        let aliasOn = """
+        name: AliasOn
+        on:
+          workflow_dispatch:
+          push: *extra
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "2-alias-on.yml", content: aliasOn)
+
+        // 3) `workflow_dispatch:` + anchor `&manual_anchor`
+        let anchorOn = """
+        name: AnchorOn
+        on:
+          workflow_dispatch: &manual_anchor
+            inputs: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "3-anchor-on.yml", content: anchorOn)
+
+        // 4) `workflow_dispatch:` + Tab indent inside `on:`
+        let tabOn = "name: TabOn\non:\n  workflow_dispatch:\n\tschedule:\n\t  - cron: '0 3 * * *'\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+        try writeWorkflow(in: repo, fileName: "4-tab-on.yml", content: tabOn)
+
+        // 5) Legitimate globs `'release/*'`, `Sources/**`, `'*/15 * * * *'` -> must stay `.verified` / 0 findings!
+        let validGlobs = """
+        name: ValidGlobs
+        on:
+          push:
+            branches:
+              - 'release/*'
+            paths:
+              - Sources/**
+          schedule:
+            - cron: '*/15 * * * *'
+        concurrency:
+          group: globs-${{ github.ref }}
+          cancel-in-progress: true
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "5-valid-globs.yml", content: validGlobs)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        let repoAudit = try XCTUnwrap(report.repositories.first)
+        let byFile = Dictionary(grouping: repoAudit.findings, by: \.workflowFileName)
+
+        for ambiguousFile in ["1-merge-on.yml", "2-alias-on.yml", "3-anchor-on.yml", "4-tab-on.yml"] {
+            let findings = try XCTUnwrap(byFile[ambiguousFile], "Expected uncertain findings for \(ambiguousFile)")
+            XCTAssertFalse(findings.isEmpty)
+            XCTAssertTrue(
+                findings.allSatisfy { $0.evidence == .uncertain },
+                "Ambiguous `on:` in \(ambiguousFile) must emit .uncertain findings"
+            )
+        }
+
+        XCTAssertNil(byFile["5-valid-globs.yml"], "Valid globs ('release/*', Sources/**, '*/15 * * * *') must not trigger findings or false uncertainty")
+    }
+
+    // MARK: - 6. Multi-Line `runs-on:` Classification
+
+    func testMultiLineRunsOnClassification() async throws {
+        let repo = try createGitRepo(named: "example-multiline-runson")
+
+        let macOSSeq = """
+        on: pull_request
+        jobs:
+          build:
+            runs-on:
+              - macos-14
+            steps:
+              - run: echo hi
+        """
+        let selfHostedSeq = """
+        on: pull_request
+        jobs:
+          build:
+            runs-on:
+              - self-hosted
+              - linux
+            steps:
+              - run: echo hi
+        """
+        let groupOnly = """
+        on: pull_request
+        jobs:
+          build:
+            runs-on:
+              group: my-runners
+            steps:
+              - run: echo hi
+        """
+        let emptyRunsOn = """
+        on: pull_request
+        jobs:
+          build:
+            runs-on:
+            steps:
+              - run: echo hi
+        """
+        let ubuntuSeq = """
+        on: pull_request
+        jobs:
+          build:
+            runs-on:
+              - ubuntu-latest
+            steps:
+              - run: echo hi
+        """
+
+        try writeWorkflow(in: repo, fileName: "1-macos.yml", content: macOSSeq)
+        try writeWorkflow(in: repo, fileName: "2-self-hosted.yml", content: selfHostedSeq)
+        try writeWorkflow(in: repo, fileName: "3-group.yml", content: groupOnly)
+        try writeWorkflow(in: repo, fileName: "4-empty.yml", content: emptyRunsOn)
+        try writeWorkflow(in: repo, fileName: "5-ubuntu.yml", content: ubuntuSeq)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        let repoAudit = try XCTUnwrap(report.repositories.first)
+        let byFile = Dictionary(grouping: repoAudit.findings, by: \.workflowFileName)
+
+        XCTAssertEqual(byFile["1-macos.yml"]?.first?.costClass, .macOSRunner)
+        XCTAssertEqual(byFile["2-self-hosted.yml"]?.first?.costClass, .unknown)
+        XCTAssertEqual(byFile["3-group.yml"]?.first?.costClass, .unknown)
+        XCTAssertEqual(byFile["4-empty.yml"]?.first?.costClass, .unknown)
+        XCTAssertEqual(byFile["5-ubuntu.yml"]?.first?.costClass, .standardRunner)
+    }
+
+    // MARK: - 7. Dynamic `cancel-in-progress: ${{ ... }}` & Multi-Job Concurrency Completeness
+
+    func testDynamicCancelInProgressAndMultiJobConcurrencyRules() async throws {
+        let repo = try createGitRepo(named: "example-concurrency")
+
+        // 1) Top-level dynamic expression -> `.uncertain` (never `.verified`)
+        let dynamicTop = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "1-dynamic-top.yml", content: dynamicTop)
+
+        // 2) Job-level dynamic expression -> `.uncertain`
+        let dynamicJob = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: build-${{ github.ref }}
+              cancel-in-progress: ${{ !github.event.pull_request.draft }}
+            steps:
+              - run: echo ok
+        """
+        try writeWorkflow(in: repo, fileName: "2-dynamic-job.yml", content: dynamicJob)
+
+        // 3) Multi-job workflow where only job_a sets concurrency -> NOT exempt, `.verified` missingConcurrencyCancel
+        let partialMultiJob = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        jobs:
+          job_a:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: a-${{ github.ref }}
+              cancel-in-progress: true
+            steps:
+              - run: echo a
+          job_b:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo b
+        """
+        try writeWorkflow(in: repo, fileName: "3-partial-multijob.yml", content: partialMultiJob)
+
+        // 4) Multi-job workflow where ALL jobs set `cancel-in-progress: true` -> exempt (0 findings)
+        let fullMultiJob = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        jobs:
+          job_a:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: a-${{ github.ref }}
+              cancel-in-progress: true
+            steps:
+              - run: echo a
+          job_b:
+            runs-on: ubuntu-latest
+            concurrency:
+              group: b-${{ github.ref }}
+              cancel-in-progress: true
+            steps:
+              - run: echo b
+        """
+        try writeWorkflow(in: repo, fileName: "4-full-multijob.yml", content: fullMultiJob)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        let repoAudit = try XCTUnwrap(report.repositories.first)
+        let byFile = Dictionary(grouping: repoAudit.findings, by: \.workflowFileName)
+
+        let f1 = try XCTUnwrap(byFile["1-dynamic-top.yml"]?.first)
+        XCTAssertEqual(f1.kind, .missingConcurrencyCancel)
+        XCTAssertEqual(f1.evidence, .uncertain)
+
+        let f2 = try XCTUnwrap(byFile["2-dynamic-job.yml"]?.first)
+        XCTAssertEqual(f2.kind, .missingConcurrencyCancel)
+        XCTAssertEqual(f2.evidence, .uncertain)
+
+        let f3 = try XCTUnwrap(byFile["3-partial-multijob.yml"]?.first)
+        XCTAssertEqual(f3.kind, .missingConcurrencyCancel)
+        XCTAssertEqual(f3.evidence, .verified)
+
+        XCTAssertNil(byFile["4-full-multijob.yml"], "Workflow where all jobs set cancel-in-progress: true must be exempt")
+    }
+
+    // MARK: - 8. Linked Worktree `.git` Regular File, FIFO Safety, EACCES Partial, Depth & Workflow Quotas, Env/Run Byte Skip & Cancellation
+
+    func testLinkedWorktreeRegularGitFileAndSymlinkGitRejection() async throws {
+        // Linked worktree with `.git` regular file -> recognized and audited.
+        let wtRepo = workspaceRoot.appendingPathComponent("linked-worktree-repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: wtRepo, withIntermediateDirectories: true)
+        try Data("gitdir: /tmp/fake-main/.git/worktrees/wt1\n".utf8)
+            .write(to: wtRepo.appendingPathComponent(".git"))
+        try writeWorkflow(
+            in: wtRepo,
+            fileName: "ci.yml",
+            content: "on: pull_request\njobs:\n  build:\n    runs-on: macos-15\n    steps:\n      - run: echo hi\n"
+        )
+
+        // Symlink `.git` -> must NOT be recognized as a git repository.
+        let symGitRepo = workspaceRoot.appendingPathComponent("symlink-git-repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: symGitRepo, withIntermediateDirectories: true)
+        let realGitTarget = workspaceRoot.appendingPathComponent("outside-git-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: realGitTarget, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: symGitRepo.appendingPathComponent(".git"),
+            withDestinationURL: realGitTarget
+        )
+        try writeWorkflow(
+            in: symGitRepo,
+            fileName: "ci.yml",
+            content: "on: push\njobs:\n  build:\n    runs-on: macos-15\n"
+        )
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(report.status, .complete)
+        XCTAssertEqual(report.scannedRepositoryCount, 1)
+        XCTAssertEqual(report.repositories.first?.repositoryPath, wtRepo.path)
+        XCTAssertEqual(report.repositories.first?.findings.count, 2)
+    }
+
+    func testFIFONamedPipeDoesNotBlockAndEACCESMarksPartial() async throws {
+        let repo = try createGitRepo(named: "example-fifo-eacces")
+        let workflowsDir = repo.appendingPathComponent(".github/workflows", isDirectory: true)
+        try FileManager.default.createDirectory(at: workflowsDir, withIntermediateDirectories: true)
+
+        // FIFO named pipe with `.yml` suffix -> must NOT block and must be safely skipped.
+        let fifoPath = workflowsDir.appendingPathComponent("pipe.yml").path
+        XCTAssertEqual(fifoPath.withCString { Darwin.mkfifo($0, 0o600) }, 0)
+
+        let reportFIFO = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(reportFIFO.scannedWorkflowCount, 0)
+        XCTAssertEqual(reportFIFO.status, .complete)
+
+        // chmod 000 workflow file -> EACCES must mark status `.partial`!
+        let unreadableFile = workflowsDir.appendingPathComponent("locked.yml")
+        try Data("on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n".utf8).write(to: unreadableFile)
+        XCTAssertEqual(Darwin.chmod(unreadableFile.path, 0o000), 0)
+
+        let reportLockedFile = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(reportLockedFile.status, .partial)
+        XCTAssertEqual(Darwin.chmod(unreadableFile.path, 0o644), 0)
+
+        // chmod 000 `.github/workflows` directory -> EACCES must mark status `.partial`!
+        XCTAssertEqual(Darwin.chmod(workflowsDir.path, 0o000), 0)
+        let reportLockedDir = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(reportLockedDir.status, .partial)
+        XCTAssertEqual(Darwin.chmod(workflowsDir.path, 0o755), 0)
+    }
+
+    func testDepthAndWorkflowQuotasMarkPartial() async throws {
+        // 1) Depth > 4 truncation -> partial
+        let deepParent = workspaceRoot
+            .appendingPathComponent("d1/d2/d3/d4/d5/deep-repo", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: deepParent.appendingPathComponent(".git", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let depthReport = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(depthReport.status, .partial)
+        XCTAssertEqual(depthReport.scannedRepositoryCount, 0)
+
+        // 2) Workflows > 50 truncation -> partial and capped at 50
+        let quotaRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNest-CIQuota-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: quotaRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: quotaRoot) }
+
+        let repo = quotaRoot.appendingPathComponent("many-workflows", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: repo.appendingPathComponent(".git", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        for i in 1...52 {
+            try writeWorkflow(
+                in: repo,
+                fileName: String(format: "wf-%02d.yml", i),
+                content: "on: workflow_dispatch\njobs:\n  a:\n    runs-on: ubuntu-latest\n"
+            )
+        }
+        let quotaReport = await CIWorkflowAuditor(workspaceRoots: [quotaRoot]).audit()
+        XCTAssertEqual(quotaReport.status, .partial)
+        XCTAssertEqual(quotaReport.scannedWorkflowCount, CIWorkflowAuditor.maximumWorkflowsPerRepository)
+    }
+
+    func testEnvAndRunByteLevelSkippingPreventsLeakAndFalseAnchorsAndHonorsCancellation() async throws {
+        let repo = try createGitRepo(named: "example-byte-skip")
+        let envCanary = "CANARY_ENV_SECRET_BYTES_11cc"
+        let runCanary = "CANARY_RUN_SECRET_BYTES_22dd"
+
+        // Put `*alias` and `&anchor` inside `env:` and `run:` blocks alongside sensitive canaries.
+        // Byte-level skipping must prevent both canary leakage AND false anchor `.uncertain` flags,
+        // while still detecting `git diff --name-only` on raw bytes inside `run:`.
+        let workflow = """
+        name: ByteSkip
+        on:
+          pull_request:
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: true
+        env:
+          API_SECRET: \(envCanary)
+          FAKE_ALIAS: *not_a_yaml_trigger
+          FAKE_ANCHOR: &not_an_anchor
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - name: Check diff
+                env:
+                  STEP_SECRET: \(envCanary)
+                run: |
+                  echo "\(runCanary)"
+                  git diff --name-only HEAD~1 HEAD
+        """
+        try writeWorkflow(in: repo, fileName: "byte-skip.yml", content: workflow)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(report.status, .complete)
+        XCTAssertEqual(report.findingCount, 0, "Byte-level run: path gate should be detected without false anchor uncertainty from env:/run:")
+
+        let encoded = try String(decoding: JSONEncoder().encode(report), as: UTF8.self)
+        XCTAssertFalse(encoded.contains(envCanary))
+        XCTAssertFalse(encoded.contains(runCanary))
+
+        // Task cancellation aborts promptly with `.partial`.
+        let cancelledTask = Task { () -> CIWorkflowAuditReport in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        }
+        let cancelledReport = await cancelledTask.value
+        XCTAssertEqual(cancelledReport.status, .partial)
+        XCTAssertEqual(cancelledReport.scannedRepositoryCount, 0)
+    }
+
     // MARK: - Helpers
+
+    private static func restorePermissionsRecursively(at root: URL) {
+        var st = stat()
+        if root.path.withCString({ Darwin.lstat($0, &st) }) == 0,
+           (st.st_mode & S_IFMT) == S_IFDIR {
+            _ = Darwin.chmod(root.path, 0o755)
+        }
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for child in children {
+            var childStat = stat()
+            if child.path.withCString({ Darwin.lstat($0, &childStat) }) == 0 {
+                let type = childStat.st_mode & S_IFMT
+                if type == S_IFDIR {
+                    restorePermissionsRecursively(at: child)
+                } else if type != S_IFLNK {
+                    _ = Darwin.chmod(child.path, 0o644)
+                }
+            }
+        }
+    }
 
     private func createGitRepo(named name: String) throws -> URL {
         let repoURL = workspaceRoot.appendingPathComponent(name, isDirectory: true)

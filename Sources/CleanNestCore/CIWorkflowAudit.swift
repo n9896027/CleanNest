@@ -97,7 +97,8 @@ public struct CIWorkflowAuditReport: Codable, Equatable, Sendable {
 /// Only traverses explicitly user-authorized workspace roots with strict depth,
 /// directory, repository, workflow, and file-size bounds; never follows symlinks;
 /// enforces `PrivacyPathDenylist`; zeroes temporary read buffers with `memset_s`;
-/// and never retains `env:` or `run:` scalar content in any DTO.
+/// and skips `env:` / scans `run:` directly on UTF-8 bytes without materializing
+/// their payloads into Swift `String` or `[Character]`.
 public struct CIWorkflowAuditor: Sendable {
     public static let maximumDepth = 4
     public static let maximumVisitedDirectories = 2_000
@@ -116,6 +117,11 @@ public struct CIWorkflowAuditor: Sendable {
         "pull_request",
         "pull_request_target"
     ]
+
+    private static let gitDiffBytes: [UInt8] = Array("git diff".utf8)
+    private static let nameOnlyBytes: [UInt8] = Array("--name-only".utf8)
+    private static let dornyFilterBytes: [UInt8] = Array("dorny/paths-filter".utf8)
+    private static let tjChangedFilesBytes: [UInt8] = Array("tj-actions/changed-files".utf8)
 
     public let workspaceRoots: [URL]
     private let now: @Sendable () -> Date
@@ -197,6 +203,25 @@ public struct CIWorkflowAuditor: Sendable {
         let isPartial: Bool
     }
 
+    private enum DirectoryListResult {
+        case entries([String])
+        case absent
+        case unreadable(Int32)
+    }
+
+    private enum RealDirectoryCheckResult {
+        case directory
+        case absent
+        case notDirectoryOrDenied
+        case unreadable(Int32)
+    }
+
+    private enum WorkflowFileScanOutcome {
+        case scanned(WorkflowStructuralSummary)
+        case skipped
+        case unreadable(Int32)
+    }
+
     private func discoverGitRepositories() -> DiscoveryResult {
         var uniqueRootPaths: [String] = []
         var seenRoots = Set<String>()
@@ -209,6 +234,7 @@ public struct CIWorkflowAuditor: Sendable {
 
         var queue: [(path: String, depth: Int)] = []
         var seenIdentities = Set<DirectoryIdentity>()
+        var isPartial = false
 
         for rootPath in uniqueRootPaths {
             let rootURL = URL(fileURLWithPath: rootPath)
@@ -216,8 +242,14 @@ public struct CIWorkflowAuditor: Sendable {
                 continue
             }
             var st = stat()
-            guard rootPath.withCString({ Darwin.lstat($0, &st) }) == 0,
-                  (st.st_mode & S_IFMT) == S_IFDIR else {
+            if rootPath.withCString({ Darwin.lstat($0, &st) }) != 0 {
+                let err = errno
+                if err != ENOENT && err != ENOTDIR {
+                    isPartial = true
+                }
+                continue
+            }
+            guard (st.st_mode & S_IFMT) == S_IFDIR else {
                 continue
             }
             let identity = DirectoryIdentity(dev: st.st_dev, ino: st.st_ino)
@@ -228,7 +260,6 @@ public struct CIWorkflowAuditor: Sendable {
 
         var repositoryPaths: [String] = []
         var visitedDirectories = 0
-        var isPartial = false
         var queueIndex = 0
 
         while queueIndex < queue.count {
@@ -245,7 +276,14 @@ public struct CIWorkflowAuditor: Sendable {
             queueIndex += 1
             visitedDirectories += 1
 
-            guard let childNames = Self.listDirectChildren(atPath: current.path) else {
+            let childNames: [String]
+            switch Self.listDirectChildren(atPath: current.path) {
+            case .entries(let names):
+                childNames = names
+            case .absent:
+                continue
+            case .unreadable:
+                isPartial = true
                 continue
             }
 
@@ -258,16 +296,20 @@ public struct CIWorkflowAuditor: Sendable {
                     var gitStat = stat()
                     if gitMarkerPath.withCString({ Darwin.lstat($0, &gitStat) }) == 0 {
                         let fileType = gitStat.st_mode & S_IFMT
+                        // Support both standard `.git` directory (`S_IFDIR`) and linked worktree
+                        // `.git` regular file (`S_IFREG`), while still rejecting symlinks (`S_IFLNK`).
                         if fileType == S_IFDIR || fileType == S_IFREG {
                             hasGitMarker = true
+                        }
+                    } else {
+                        let err = errno
+                        if err != ENOENT && err != ENOTDIR {
+                            isPartial = true
                         }
                     }
                     continue
                 }
 
-                guard current.depth < Self.maximumDepth else {
-                    continue
-                }
                 if Self.skippedTraversalDirectoryNames.contains(name) {
                     continue
                 }
@@ -278,8 +320,20 @@ public struct CIWorkflowAuditor: Sendable {
                 }
 
                 var childStat = stat()
-                guard childPath.withCString({ Darwin.lstat($0, &childStat) }) == 0,
-                      (childStat.st_mode & S_IFMT) == S_IFDIR else {
+                if childPath.withCString({ Darwin.lstat($0, &childStat) }) != 0 {
+                    let err = errno
+                    if err != ENOENT && err != ENOTDIR {
+                        isPartial = true
+                    }
+                    continue
+                }
+                guard (childStat.st_mode & S_IFMT) == S_IFDIR else {
+                    continue
+                }
+
+                if current.depth >= Self.maximumDepth {
+                    // Explicit truncation at depth limit marks the audit as partial.
+                    isPartial = true
                     continue
                 }
 
@@ -310,7 +364,10 @@ public struct CIWorkflowAuditor: Sendable {
 
     private func auditRepository(atPath repoPath: String) -> (CIRepositoryAudit, Bool) {
         let githubDirPath = repoPath == "/" ? "/.github" : "\(repoPath)/.github"
-        guard Self.isSafeRealDirectory(atPath: githubDirPath) else {
+        switch Self.checkSafeRealDirectory(atPath: githubDirPath) {
+        case .directory:
+            break
+        case .absent, .notDirectoryOrDenied:
             return (
                 CIRepositoryAudit(
                     id: repoPath,
@@ -319,11 +376,24 @@ public struct CIWorkflowAuditor: Sendable {
                     findings: []
                 ),
                 false
+            )
+        case .unreadable:
+            return (
+                CIRepositoryAudit(
+                    id: repoPath,
+                    repositoryPath: repoPath,
+                    workflowCount: 0,
+                    findings: []
+                ),
+                true
             )
         }
 
         let workflowsDirPath = "\(githubDirPath)/workflows"
-        guard Self.isSafeRealDirectory(atPath: workflowsDirPath) else {
+        switch Self.checkSafeRealDirectory(atPath: workflowsDirPath) {
+        case .directory:
+            break
+        case .absent, .notDirectoryOrDenied:
             return (
                 CIRepositoryAudit(
                     id: repoPath,
@@ -333,9 +403,23 @@ public struct CIWorkflowAuditor: Sendable {
                 ),
                 false
             )
+        case .unreadable:
+            return (
+                CIRepositoryAudit(
+                    id: repoPath,
+                    repositoryPath: repoPath,
+                    workflowCount: 0,
+                    findings: []
+                ),
+                true
+            )
         }
 
-        guard let rawChildren = Self.listDirectChildren(atPath: workflowsDirPath) else {
+        let rawChildren: [String]
+        switch Self.listDirectChildren(atPath: workflowsDirPath) {
+        case .entries(let names):
+            rawChildren = names
+        case .absent:
             return (
                 CIRepositoryAudit(
                     id: repoPath,
@@ -345,8 +429,19 @@ public struct CIWorkflowAuditor: Sendable {
                 ),
                 false
             )
+        case .unreadable:
+            return (
+                CIRepositoryAudit(
+                    id: repoPath,
+                    repositoryPath: repoPath,
+                    workflowCount: 0,
+                    findings: []
+                ),
+                true
+            )
         }
 
+        var isPartial = false
         var candidateFiles: [(name: String, path: String)] = []
         for name in rawChildren {
             if name.hasPrefix(".") {
@@ -362,8 +457,14 @@ public struct CIWorkflowAuditor: Sendable {
             }
             // Reject symlinks and non-regular files strictly via `lstat`.
             var st = stat()
-            guard filePath.withCString({ Darwin.lstat($0, &st) }) == 0,
-                  (st.st_mode & S_IFMT) == S_IFREG else {
+            if filePath.withCString({ Darwin.lstat($0, &st) }) != 0 {
+                let err = errno
+                if err != ENOENT && err != ENOTDIR {
+                    isPartial = true
+                }
+                continue
+            }
+            guard (st.st_mode & S_IFMT) == S_IFREG else {
                 continue
             }
             candidateFiles.append((name: name, path: filePath))
@@ -371,7 +472,6 @@ public struct CIWorkflowAuditor: Sendable {
 
         candidateFiles.sort { $0.name < $1.name }
 
-        var isPartial = false
         if candidateFiles.count > Self.maximumWorkflowsPerRepository {
             isPartial = true
             candidateFiles = Array(candidateFiles.prefix(Self.maximumWorkflowsPerRepository))
@@ -385,16 +485,23 @@ public struct CIWorkflowAuditor: Sendable {
                 isPartial = true
                 break
             }
-            guard let summary = Self.scanWorkflowFile(atPath: file.path) else {
+            switch Self.scanWorkflowFile(atPath: file.path) {
+            case .scanned(let summary):
+                scannedWorkflows += 1
+                let fileFindings = Self.buildFindings(
+                    repoPath: repoPath,
+                    workflowFileName: Self.sanitizeWorkflowFileName(file.name),
+                    summary: summary
+                )
+                findings.append(contentsOf: fileFindings)
+
+            case .skipped:
+                continue
+
+            case .unreadable:
+                isPartial = true
                 continue
             }
-            scannedWorkflows += 1
-            let fileFindings = Self.buildFindings(
-                repoPath: repoPath,
-                workflowFileName: Self.sanitizeWorkflowFileName(file.name),
-                summary: summary
-            )
-            findings.append(contentsOf: fileFindings)
         }
 
         findings.sort { lhs, rhs in
@@ -415,47 +522,71 @@ public struct CIWorkflowAuditor: Sendable {
 
     // MARK: - Bounded Workflow File Reader + Structural Line Scanner
 
+    private enum ConcurrencyCancelState {
+        case none
+        case cancelTrue
+        case cancelFalse
+        case dynamicOrUncertain
+    }
+
     private struct WorkflowStructuralSummary {
         var relevantTriggers: Set<String> = []
         var otherTriggers: Set<String> = []
         var triggersWithPathFilter: Set<String> = []
-        var hasConcurrencyCancelTrue = false
+        var topLevelConcurrency: ConcurrencyCancelState = .none
+        var jobCount = 0
+        var jobsWithCancelTrue = 0
+        var jobsWithDynamicConcurrency = 0
+        var jobsMissingCancel = 0
         var hasInternalPathGate = false
         var usesMacOSRunner = false
         var hasDynamicRunsOn = false
+        var hasUnknownRunsOn = false
         var sawRunsOn = false
         var isUncertain = false
         var onTriggerAmbiguous = false
     }
 
     /// Reads at most `maximumWorkflowBytes` bytes via `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`
-    /// with `fstat` inode verification, parses structurally without retaining any scalar text,
-    /// and zeroes the temporary buffer with `memset_s` before freeing.
-    private static func scanWorkflowFile(atPath path: String) -> WorkflowStructuralSummary? {
+    /// with `fstat` inode verification, parses structurally without materializing `env:` or `run:`
+    /// into Swift strings, and zeroes all temporary read buffers with `memset_s` before freeing.
+    private static func scanWorkflowFile(atPath path: String) -> WorkflowFileScanOutcome {
         guard !PrivacyPathDenylist.isDenied(URL(fileURLWithPath: path)) else {
-            return nil
+            return .skipped
         }
 
         var lst = stat()
-        guard path.withCString({ Darwin.lstat($0, &lst) }) == 0,
-              (lst.st_mode & S_IFMT) == S_IFREG else {
-            return nil
+        if path.withCString({ Darwin.lstat($0, &lst) }) != 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return .skipped
+            }
+            return .unreadable(err)
+        }
+        guard (lst.st_mode & S_IFMT) == S_IFREG else {
+            return .skipped
         }
 
         let fd = path.withCString { cPath in
             Darwin.open(cPath, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         }
-        guard fd >= 0 else {
-            return nil
+        if fd < 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR || err == ELOOP {
+                return .skipped
+            }
+            return .unreadable(err)
         }
         defer { Darwin.close(fd) }
 
         var fst = stat()
-        guard Darwin.fstat(fd, &fst) == 0,
-              (fst.st_mode & S_IFMT) == S_IFREG,
+        if Darwin.fstat(fd, &fst) != 0 {
+            return .unreadable(errno)
+        }
+        guard (fst.st_mode & S_IFMT) == S_IFREG,
               fst.st_dev == lst.st_dev,
               fst.st_ino == lst.st_ino else {
-            return nil
+            return .skipped
         }
 
         let maxBytes = Int(maximumWorkflowBytes)
@@ -479,22 +610,42 @@ public struct CIWorkflowAuditor: Sendable {
             } else if n == 0 {
                 break
             } else {
-                if errno == EINTR {
+                let err = errno
+                if err == EINTR {
                     continue
                 }
-                return nil
+                return .unreadable(err)
             }
         }
 
-        // Probe one extra byte if we hit `maxBytes` to detect live file growth beyond the cap.
+        // Probe one extra byte if we hit `maxBytes` to detect live file growth beyond the cap,
+        // retrying on `EINTR` and wiping the stack byte via `memset_s` on exit.
         if totalRead == maxBytes && !oversizedByStat {
             var probeByte: UInt8 = 0
-            let extra = withUnsafeMutableBytes(of: &probeByte) { ptr -> ssize_t in
-                guard let base = ptr.baseAddress else { return 0 }
-                return Darwin.read(fd, base, 1)
+            defer {
+                withUnsafeMutableBytes(of: &probeByte) { ptr in
+                    if let base = ptr.baseAddress {
+                        _ = Darwin.memset_s(base, ptr.count, 0, ptr.count)
+                    }
+                }
             }
-            if extra > 0 {
-                oversizedByRead = true
+            while true {
+                let extra = withUnsafeMutableBytes(of: &probeByte) { ptr -> ssize_t in
+                    guard let base = ptr.baseAddress else { return 0 }
+                    return Darwin.read(fd, base, 1)
+                }
+                if extra > 0 {
+                    oversizedByRead = true
+                    break
+                } else if extra == 0 {
+                    break
+                } else {
+                    let err = errno
+                    if err == EINTR {
+                        continue
+                    }
+                    return .unreadable(err)
+                }
             }
         }
 
@@ -504,7 +655,13 @@ public struct CIWorkflowAuditor: Sendable {
             summary.isUncertain = true
             summary.onTriggerAmbiguous = true
         }
-        return summary
+        return .scanned(summary)
+    }
+
+    private enum ByteKeyHeaderMatch {
+        case env(valueStart: Int)
+        case run(valueStart: Int)
+        case other
     }
 
     private static func analyzeWorkflowBytes(_ rawBuffer: UnsafeRawBufferPointer) -> WorkflowStructuralSummary {
@@ -521,16 +678,81 @@ public struct CIWorkflowAuditor: Sendable {
         var blockScalarParentIndent: Int?
         var inRunBlockScalar = false
 
+        var inEnvSection = false
+        var envIndent = 0
+
         var inOnSection = false
         var onIndent = 0
         var currentOnEvent: String?
         var currentOnEventIndent = 0
 
+        var inJobsSection = false
+        var jobsIndent = 0
+        var jobEntryIndent: Int?
+        var inJob = false
+        var currentJobConcurrency: ConcurrencyCancelState = .none
+
         var inConcurrencySection = false
         var concurrencyIndent = 0
+        var concurrencyIsTopLevel = false
 
         var inMatrixSection = false
         var matrixIndent = 0
+
+        var inRunsOnSection = false
+        var runsOnIndent = 0
+        var currentRunsOnFoundKnownLabel = false
+        var currentRunsOnSawUnknown = false
+        var currentRunsOnSawMacOS = false
+
+        func finalizeCurrentRunsOn() {
+            guard inRunsOnSection else { return }
+            if currentRunsOnSawUnknown || (!currentRunsOnFoundKnownLabel && !currentRunsOnSawMacOS) {
+                summary.hasUnknownRunsOn = true
+            }
+            inRunsOnSection = false
+            currentRunsOnFoundKnownLabel = false
+            currentRunsOnSawUnknown = false
+            currentRunsOnSawMacOS = false
+        }
+
+        func finalizeCurrentJob() {
+            guard inJob else { return }
+            switch currentJobConcurrency {
+            case .cancelTrue:
+                summary.jobsWithCancelTrue += 1
+            case .dynamicOrUncertain:
+                summary.jobsWithDynamicConcurrency += 1
+            case .none, .cancelFalse:
+                summary.jobsMissingCancel += 1
+            }
+            inJob = false
+            currentJobConcurrency = .none
+        }
+
+        func closeDedentedSections(forIndent indent: Int) {
+            if inOnSection && indent <= onIndent {
+                inOnSection = false
+                currentOnEvent = nil
+            }
+            if inOnSection, currentOnEvent != nil, indent <= currentOnEventIndent {
+                currentOnEvent = nil
+            }
+            if inConcurrencySection && indent <= concurrencyIndent {
+                inConcurrencySection = false
+            }
+            if inMatrixSection && indent <= matrixIndent {
+                inMatrixSection = false
+            }
+            if inRunsOnSection && indent <= runsOnIndent {
+                finalizeCurrentRunsOn()
+            }
+            if inJobsSection && indent <= jobsIndent {
+                finalizeCurrentJob()
+                inJobsSection = false
+                jobEntryIndent = nil
+            }
+        }
 
         while index < count {
             let lineStart = index
@@ -545,7 +767,7 @@ public struct CIWorkflowAuditor: Sendable {
             }
             index = nextIndex
 
-            // Inspect leading whitespace for indent and Tab detection.
+            // Inspect leading whitespace for indent and Tab detection on raw bytes.
             var pos = lineStart
             var indent = 0
             var sawTabInIndent = false
@@ -563,18 +785,18 @@ public struct CIWorkflowAuditor: Sendable {
                 }
             }
 
-            // Empty line or pure comment line.
+            // Empty line or pure comment line (zero String materialization).
             if pos >= contentEnd || bytes[pos] == 0x23 {
                 continue
             }
 
-            // Handle active YAML block scalar (`run: |`, `run: >`, etc.).
+            // Handle active YAML block scalar (`run: |`, `run: >`, etc.) directly on raw UTF-8 bytes.
             if let parentIndent = blockScalarParentIndent {
                 if indent > parentIndent {
                     if inRunBlockScalar {
-                        let slice = UnsafeBufferPointer(rebasing: bytes[pos..<contentEnd])
-                        let scriptLine = String(decoding: slice, as: UTF8.self)
-                        if scriptLine.contains("git diff") && scriptLine.contains("--name-only") {
+                        let range = pos..<contentEnd
+                        if bytesContainsASCII(bytes, range: range, needle: gitDiffBytes)
+                            && bytesContainsASCII(bytes, range: range, needle: nameOnlyBytes) {
                             summary.hasInternalPathGate = true
                         }
                     }
@@ -585,9 +807,58 @@ public struct CIWorkflowAuditor: Sendable {
                 }
             }
 
+            // Handle active `env:` section directly on raw bytes without decoding values into Swift String.
+            if inEnvSection {
+                if indent > envIndent {
+                    if sawTabInIndent {
+                        summary.isUncertain = true
+                    }
+                    continue
+                } else {
+                    inEnvSection = false
+                }
+            }
+
             if sawTabInIndent {
                 summary.isUncertain = true
+                if inOnSection {
+                    summary.onTriggerAmbiguous = true
+                }
             }
+
+            // Byte-level fast path for `env:` and `run:` keys so their values never enter String / [Character].
+            switch matchByteKeyHeader(bytes, start: pos, end: contentEnd) {
+            case .env(let valueStart):
+                closeDedentedSections(forIndent: indent)
+                if isByteBlockScalarHeader(bytes, start: valueStart, end: contentEnd) {
+                    blockScalarParentIndent = indent
+                    inRunBlockScalar = false
+                } else if isByteRestEmptyOrComment(bytes, start: valueStart, end: contentEnd) {
+                    inEnvSection = true
+                    envIndent = indent
+                }
+                continue
+
+            case .run(let valueStart):
+                closeDedentedSections(forIndent: indent)
+                if isByteBlockScalarHeader(bytes, start: valueStart, end: contentEnd) {
+                    blockScalarParentIndent = indent
+                    inRunBlockScalar = true
+                } else {
+                    let valRange = valueStart..<contentEnd
+                    if bytesContainsASCII(bytes, range: valRange, needle: gitDiffBytes)
+                        && bytesContainsASCII(bytes, range: valRange, needle: nameOnlyBytes) {
+                        summary.hasInternalPathGate = true
+                    }
+                }
+                continue
+
+            case .other:
+                break
+            }
+
+            // Close open indented sections when indentation dedents.
+            closeDedentedSections(forIndent: indent)
 
             let rawLineSlice = UnsafeBufferPointer(rebasing: bytes[pos..<contentEnd])
             let trimmedLine = String(decoding: rawLineSlice, as: UTF8.self)
@@ -613,30 +884,20 @@ public struct CIWorkflowAuditor: Sendable {
             let parsedKeyValue = splitKeyValue(effectiveLine)
             let normalizedLineKey = parsedKeyValue.map { unquoteScalar($0.0).lowercased() }
 
-            // Detect real YAML anchors/aliases outside quotes, comments, expressions,
-            // block scalars, and inline shell `run:` values.
-            if normalizedLineKey != "run" && containsYAMLAnchorOrAlias(codeLine) {
+            // Detect real YAML anchors/aliases/merge keys outside quotes, comments, and expressions.
+            let hasAnchorOrAlias = containsYAMLAnchorOrAlias(codeLine)
+            let isMergeKey = (normalizedLineKey == "<<")
+            if hasAnchorOrAlias || isMergeKey {
                 summary.isUncertain = true
+                if inOnSection || (indent == 0 && normalizedLineKey == "on") {
+                    summary.onTriggerAmbiguous = true
+                }
             }
 
-            // Detect well-known internal path-gating actions.
-            if codeLine.contains("dorny/paths-filter") || codeLine.contains("tj-actions/changed-files") {
+            // Detect well-known internal path-gating actions (byte match already covered `run:`).
+            if bytesContainsASCII(bytes, range: pos..<contentEnd, needle: dornyFilterBytes)
+                || bytesContainsASCII(bytes, range: pos..<contentEnd, needle: tjChangedFilesBytes) {
                 summary.hasInternalPathGate = true
-            }
-
-            // Close open indented sections when indentation dedents.
-            if inOnSection && indent <= onIndent {
-                inOnSection = false
-                currentOnEvent = nil
-            }
-            if inOnSection, currentOnEvent != nil, indent <= currentOnEventIndent {
-                currentOnEvent = nil
-            }
-            if inConcurrencySection && indent <= concurrencyIndent {
-                inConcurrencySection = false
-            }
-            if inMatrixSection && indent <= matrixIndent {
-                inMatrixSection = false
             }
 
             // Check matrix lines for `macos` runner references.
@@ -644,10 +905,50 @@ public struct CIWorkflowAuditor: Sendable {
                 summary.usesMacOSRunner = true
             }
 
+            // Multi-line `runs-on:` tracking (sequence `- <label>` or `group:` / `labels:`).
+            if inRunsOnSection && indent > runsOnIndent {
+                if isSequenceItem {
+                    if !effectiveLine.isEmpty {
+                        classifyRunsOnLabel(
+                            unquoteScalar(effectiveLine),
+                            into: &summary,
+                            foundKnown: &currentRunsOnFoundKnownLabel,
+                            sawUnknown: &currentRunsOnSawUnknown,
+                            sawMacOS: &currentRunsOnSawMacOS
+                        )
+                    }
+                    continue
+                }
+                if let (rawKey, rawRest) = parsedKeyValue {
+                    let subKey = unquoteScalar(rawKey).lowercased()
+                    let subRest = rawRest.trimmingCharacters(in: .whitespaces)
+                    if subKey == "labels" {
+                        if !subRest.isEmpty {
+                            classifyRunsOnInlineValue(
+                                subRest,
+                                into: &summary,
+                                foundKnown: &currentRunsOnFoundKnownLabel,
+                                sawUnknown: &currentRunsOnSawUnknown,
+                                sawMacOS: &currentRunsOnSawMacOS
+                            )
+                        }
+                        // If `labels:` has empty rest, subsequent indented `- <label>` lines remain in `inRunsOnSection`.
+                        continue
+                    }
+                    if subKey == "group" {
+                        // A `group:` alone cannot prove a standard runner; keep waiting for `labels:`.
+                        continue
+                    }
+                }
+                continue
+            }
+
             // Handle list-form events directly under `on:` (e.g., `- push`).
             if inOnSection && currentOnEvent == nil && isSequenceItem && !effectiveLine.contains(":") {
-                let eventName = unquoteScalar(effectiveLine)
-                recordTriggerName(eventName, into: &summary)
+                if !hasAnchorOrAlias {
+                    let eventName = unquoteScalar(effectiveLine)
+                    recordTriggerName(eventName, into: &summary)
+                }
                 continue
             }
 
@@ -659,18 +960,18 @@ public struct CIWorkflowAuditor: Sendable {
             let rest = rawRest.trimmingCharacters(in: .whitespaces)
             let lowerKey = key.lowercased()
 
-            // Detect YAML block scalar opener (`|`, `|-`, `|+`, `>`, `>-`, `>+`, etc.).
+            // Detect YAML block scalar opener (`|`, `|-`, `|+`, `>`, `>-`, `>+`, etc.) for non-run keys.
             if isBlockScalarHeader(rest) {
                 blockScalarParentIndent = indent
-                inRunBlockScalar = (lowerKey == "run")
-            } else if lowerKey == "run" {
-                if rest.contains("git diff") && rest.contains("--name-only") {
-                    summary.hasInternalPathGate = true
-                }
+                inRunBlockScalar = false
             }
 
             // Top-level `on:` (including `"on":` and `'on':`).
             if indent == 0 && lowerKey == "on" {
+                if sawTabInIndent || hasAnchorOrAlias {
+                    summary.isUncertain = true
+                    summary.onTriggerAmbiguous = true
+                }
                 if rest.isEmpty {
                     inOnSection = true
                     onIndent = indent
@@ -693,6 +994,11 @@ public struct CIWorkflowAuditor: Sendable {
 
             // Inside `on:` mapping section.
             if inOnSection {
+                if key == "<<" || hasAnchorOrAlias || sawTabInIndent {
+                    summary.isUncertain = true
+                    summary.onTriggerAmbiguous = true
+                    continue
+                }
                 if currentOnEvent == nil || indent <= currentOnEventIndent {
                     let eventName = key
                     recordTriggerName(eventName, into: &summary)
@@ -700,6 +1006,7 @@ public struct CIWorkflowAuditor: Sendable {
                     currentOnEventIndent = indent
                     if rest.hasPrefix("{") {
                         summary.isUncertain = true
+                        summary.onTriggerAmbiguous = true
                     }
                 } else if let activeEvent = currentOnEvent, indent > currentOnEventIndent {
                     if lowerKey == "paths" || lowerKey == "paths-ignore" {
@@ -709,23 +1016,68 @@ public struct CIWorkflowAuditor: Sendable {
                 continue
             }
 
-            // `concurrency:` at top level or job level.
+            // Top-level `jobs:` section tracking for per-job concurrency completeness.
+            if indent == 0 && lowerKey == "jobs" {
+                finalizeCurrentJob()
+                inJobsSection = true
+                jobsIndent = indent
+                jobEntryIndent = nil
+                continue
+            }
+
+            if inJobsSection && !isSequenceItem {
+                if jobEntryIndent == nil && indent > jobsIndent {
+                    jobEntryIndent = indent
+                }
+                if let expectedJobIndent = jobEntryIndent, indent == expectedJobIndent {
+                    finalizeCurrentJob()
+                    if key != "<<" {
+                        summary.jobCount += 1
+                        inJob = true
+                        currentJobConcurrency = .none
+                    }
+                    continue
+                }
+            }
+
+            // `concurrency:` at top level (`indent == 0`) or job level (`inJob`).
             if lowerKey == "concurrency" {
+                let isTopLevel = (indent == 0)
+                let isJobLevel = inJob && (jobEntryIndent.map { indent > $0 } ?? false)
+                guard isTopLevel || isJobLevel else {
+                    continue
+                }
+
+                func assignConcurrency(_ state: ConcurrencyCancelState) {
+                    if isTopLevel {
+                        summary.topLevelConcurrency = state
+                    } else {
+                        currentJobConcurrency = state
+                    }
+                }
+
                 if rest.isEmpty {
                     inConcurrencySection = true
                     concurrencyIndent = indent
+                    concurrencyIsTopLevel = isTopLevel
+                    assignConcurrency(.cancelFalse)
                 } else if rest.hasPrefix("{") {
-                    if flowMappingHasLiteralCancelInProgressTrue(rest) {
-                        summary.hasConcurrencyCancelTrue = true
-                    }
+                    assignConcurrency(parseFlowMappingCancelInProgress(rest))
+                } else if rest.contains("${{") {
+                    assignConcurrency(.dynamicOrUncertain)
+                } else {
+                    // Shorthand `concurrency: my-group` defaults `cancel-in-progress` to false.
+                    assignConcurrency(.cancelFalse)
                 }
                 continue
             }
 
             if inConcurrencySection && indent > concurrencyIndent && lowerKey == "cancel-in-progress" {
-                let normalizedVal = unquoteScalar(rest).lowercased()
-                if normalizedVal == "true" {
-                    summary.hasConcurrencyCancelTrue = true
+                let state = classifyCancelInProgressScalar(rest)
+                if concurrencyIsTopLevel {
+                    summary.topLevelConcurrency = state
+                } else if inJob {
+                    currentJobConcurrency = state
                 }
                 continue
             }
@@ -737,18 +1089,37 @@ public struct CIWorkflowAuditor: Sendable {
                 continue
             }
 
-            // `runs-on:` runner cost classification.
+            // `runs-on:` runner cost classification (single-line or multi-line).
             if lowerKey == "runs-on" {
                 summary.sawRunsOn = true
-                let lowerRest = rest.lowercased()
-                if lowerRest.contains("macos") {
-                    summary.usesMacOSRunner = true
-                } else if lowerRest.contains("${{") {
-                    summary.hasDynamicRunsOn = true
+                if rest.isEmpty {
+                    inRunsOnSection = true
+                    runsOnIndent = indent
+                    currentRunsOnFoundKnownLabel = false
+                    currentRunsOnSawUnknown = false
+                    currentRunsOnSawMacOS = false
+                } else {
+                    var foundKnown = false
+                    var sawUnknown = false
+                    var sawMacOS = false
+                    classifyRunsOnInlineValue(
+                        rest,
+                        into: &summary,
+                        foundKnown: &foundKnown,
+                        sawUnknown: &sawUnknown,
+                        sawMacOS: &sawMacOS
+                    )
+                    if sawUnknown || (!foundKnown && !sawMacOS) {
+                        summary.hasUnknownRunsOn = true
+                    }
                 }
                 continue
             }
         }
+
+        // Flush any open sections at EOF.
+        finalizeCurrentRunsOn()
+        finalizeCurrentJob()
 
         return summary
     }
@@ -761,7 +1132,7 @@ public struct CIWorkflowAuditor: Sendable {
         let costClass: CIWorkflowCostClass
         if summary.usesMacOSRunner {
             costClass = .macOSRunner
-        } else if summary.hasDynamicRunsOn || !summary.sawRunsOn {
+        } else if summary.hasDynamicRunsOn || summary.hasUnknownRunsOn || !summary.sawRunsOn {
             costClass = .unknown
         } else {
             costClass = .standardRunner
@@ -773,15 +1144,39 @@ public struct CIWorkflowAuditor: Sendable {
             return []
         }
 
-        // If `isUncertain` is set (e.g. YAML anchors, Tab indent, flow `on:`, or oversized >256 KiB)
-        // and we have non-PR/push triggers ONLY with NO ambiguity on `on:` itself, still suppress findings
-        // only if `on` was unambiguously non-PR/push.
+        // Suppress findings ONLY when `on:` itself was unambiguously non-PR/push.
         if summary.relevantTriggers.isEmpty && !summary.otherTriggers.isEmpty && !summary.onTriggerAmbiguous {
             return []
         }
 
+        // Evaluate concurrency cancellation coverage across top-level and all jobs.
+        let hasEffectiveConcurrencyCancel: Bool
+        let concurrencyIsUncertain: Bool
+        if summary.topLevelConcurrency == .cancelTrue {
+            hasEffectiveConcurrencyCancel = true
+            concurrencyIsUncertain = false
+        } else if summary.jobCount > 0 && summary.jobsWithCancelTrue == summary.jobCount {
+            // Every job in the workflow explicitly sets `cancel-in-progress: true`.
+            hasEffectiveConcurrencyCancel = true
+            concurrencyIsUncertain = false
+        } else if summary.topLevelConcurrency == .dynamicOrUncertain {
+            // Dynamic expression at top-level cannot be proven verified missing -> must be `.uncertain`.
+            hasEffectiveConcurrencyCancel = false
+            concurrencyIsUncertain = true
+        } else if summary.jobCount > 0 && summary.jobsMissingCancel == 0 && summary.jobsWithDynamicConcurrency > 0 {
+            // No job is definitively missing concurrency, but at least one relies on a dynamic expression.
+            hasEffectiveConcurrencyCancel = false
+            concurrencyIsUncertain = true
+        } else {
+            hasEffectiveConcurrencyCancel = false
+            concurrencyIsUncertain = false
+        }
+
         let sortedRelevant = summary.relevantTriggers.sorted()
-        let evidence: AuditEvidenceLevel = summary.isUncertain ? .uncertain : .verified
+        let baseEvidence: AuditEvidenceLevel = summary.isUncertain ? .uncertain : .verified
+        let concurrencyEvidence: AuditEvidenceLevel = (summary.isUncertain || concurrencyIsUncertain)
+            ? .uncertain
+            : .verified
         var findings: [CIWorkflowFinding] = []
 
         if !sortedRelevant.isEmpty {
@@ -794,11 +1189,11 @@ public struct CIWorkflowAuditor: Sendable {
                         kind: .missingPathFilter,
                         costClass: costClass,
                         triggers: missingFilterTriggers,
-                        evidence: evidence
+                        evidence: baseEvidence
                     )
                 )
             }
-            if !summary.hasConcurrencyCancelTrue {
+            if !hasEffectiveConcurrencyCancel {
                 findings.append(
                     CIWorkflowFinding(
                         id: "\(repoPath)#\(workflowFileName)#\(CIWorkflowFindingKind.missingConcurrencyCancel.rawValue)",
@@ -806,12 +1201,12 @@ public struct CIWorkflowAuditor: Sendable {
                         kind: .missingConcurrencyCancel,
                         costClass: costClass,
                         triggers: sortedRelevant,
-                        evidence: evidence
+                        evidence: concurrencyEvidence
                     )
                 )
             }
         } else if summary.isUncertain {
-            // Could not prove non-PR/push triggers (e.g., oversized file or aliased/flow `on:`).
+            // Could not prove non-PR/push triggers (e.g., oversized file, Tab/alias/merge key in `on:`, or flow `on:`).
             if !summary.hasInternalPathGate {
                 findings.append(
                     CIWorkflowFinding(
@@ -824,7 +1219,7 @@ public struct CIWorkflowAuditor: Sendable {
                     )
                 )
             }
-            if !summary.hasConcurrencyCancelTrue {
+            if !hasEffectiveConcurrencyCancel {
                 findings.append(
                     CIWorkflowFinding(
                         id: "\(repoPath)#\(workflowFileName)#\(CIWorkflowFindingKind.missingConcurrencyCancel.rawValue)",
@@ -841,7 +1236,290 @@ public struct CIWorkflowAuditor: Sendable {
         return findings
     }
 
+    // MARK: - Byte-Level Line Helpers (`env:` / `run:` Zero String Materialization)
+
+    private static func matchByteKeyHeader(
+        _ bytes: UnsafeBufferPointer<UInt8>,
+        start: Int,
+        end: Int
+    ) -> ByteKeyHeaderMatch {
+        var i = start
+        // Strip optional sequence item prefix `- ` / `-\t`.
+        if i + 1 < end, bytes[i] == 0x2D, (bytes[i + 1] == 0x20 || bytes[i + 1] == 0x09) {
+            i += 2
+            while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 {
+                i += 1
+            }
+        }
+        guard i < end else { return .other }
+
+        let keyStart: Int
+        let keyEnd: Int
+        var afterKey: Int
+
+        if bytes[i] == 0x22 || bytes[i] == 0x27 {
+            let quote = bytes[i]
+            keyStart = i + 1
+            var j = keyStart
+            while j < end, bytes[j] != quote {
+                j += 1
+            }
+            guard j < end else { return .other }
+            keyEnd = j
+            afterKey = j + 1
+            while afterKey < end, bytes[afterKey] == 0x20 || bytes[afterKey] == 0x09 {
+                afterKey += 1
+            }
+        } else {
+            keyStart = i
+            var j = i
+            while j < end, bytes[j] != 0x3A { // ':'
+                j += 1
+            }
+            guard j < end else { return .other }
+            var trimmedKeyEnd = j
+            while trimmedKeyEnd > keyStart,
+                  bytes[trimmedKeyEnd - 1] == 0x20 || bytes[trimmedKeyEnd - 1] == 0x09 {
+                trimmedKeyEnd -= 1
+            }
+            keyEnd = trimmedKeyEnd
+            afterKey = j
+        }
+
+        guard afterKey < end, bytes[afterKey] == 0x3A else { return .other }
+        let afterColon = afterKey + 1
+        guard afterColon == end || bytes[afterColon] == 0x20 || bytes[afterColon] == 0x09 else {
+            return .other
+        }
+
+        let keyLen = keyEnd - keyStart
+        guard keyLen == 3 else { return .other }
+        let b0 = asciiLower(bytes[keyStart])
+        let b1 = asciiLower(bytes[keyStart + 1])
+        let b2 = asciiLower(bytes[keyStart + 2])
+
+        if b0 == 0x65 && b1 == 0x6E && b2 == 0x76 { // "env"
+            return .env(valueStart: afterColon)
+        }
+        if b0 == 0x72 && b1 == 0x75 && b2 == 0x6E { // "run"
+            return .run(valueStart: afterColon)
+        }
+        return .other
+    }
+
+    private static func asciiLower(_ b: UInt8) -> UInt8 {
+        (b >= 0x41 && b <= 0x5A) ? (b + 32) : b
+    }
+
+    private static func isByteRestEmptyOrComment(
+        _ bytes: UnsafeBufferPointer<UInt8>,
+        start: Int,
+        end: Int
+    ) -> Bool {
+        var i = start
+        while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 {
+            i += 1
+        }
+        return i >= end || bytes[i] == 0x23 // '#'
+    }
+
+    private static func isByteBlockScalarHeader(
+        _ bytes: UnsafeBufferPointer<UInt8>,
+        start: Int,
+        end: Int
+    ) -> Bool {
+        var i = start
+        while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 {
+            i += 1
+        }
+        guard i < end, bytes[i] == 0x7C || bytes[i] == 0x3E else { // '|' or '>'
+            return false
+        }
+        i += 1
+        var indicatorCount = 0
+        while i < end {
+            let b = bytes[i]
+            if b == 0x20 || b == 0x09 {
+                // Only trailing whitespace or a `#` comment may follow a block scalar header.
+                while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 {
+                    i += 1
+                }
+                return i >= end || bytes[i] == 0x23
+            }
+            if b == 0x23 {
+                return false
+            }
+            indicatorCount += 1
+            if indicatorCount > 2 {
+                return false
+            }
+            if b != 0x2D && b != 0x2B && !(b >= 0x31 && b <= 0x39) {
+                return false
+            }
+            i += 1
+        }
+        return true
+    }
+
+    private static func bytesContainsASCII(
+        _ bytes: UnsafeBufferPointer<UInt8>,
+        range: Range<Int>,
+        needle: [UInt8]
+    ) -> Bool {
+        let needleCount = needle.count
+        guard needleCount > 0, range.count >= needleCount else {
+            return false
+        }
+        let lastStart = range.upperBound - needleCount
+        var i = range.lowerBound
+        while i <= lastStart {
+            if bytes[i] == needle[0] {
+                var matched = true
+                for j in 1..<needleCount {
+                    if bytes[i + j] != needle[j] {
+                        matched = false
+                        break
+                    }
+                }
+                if matched {
+                    return true
+                }
+            }
+            i += 1
+        }
+        return false
+    }
+
     // MARK: - Line Parsing Helpers
+
+    private static func classifyCancelInProgressScalar(_ raw: String) -> ConcurrencyCancelState {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .dynamicOrUncertain }
+        if trimmed.contains("${{") {
+            return .dynamicOrUncertain
+        }
+        let normalized = unquoteScalar(trimmed).lowercased()
+        if normalized == "true" {
+            return .cancelTrue
+        }
+        if normalized == "false" {
+            return .cancelFalse
+        }
+        return .dynamicOrUncertain
+    }
+
+    private static func parseFlowMappingCancelInProgress(_ text: String) -> ConcurrencyCancelState {
+        let lower = text.lowercased()
+        guard let keyRange = lower.range(of: "cancel-in-progress") else {
+            return .cancelFalse
+        }
+        let afterKey = text[keyRange.upperBound...]
+        guard let colonIdx = afterKey.firstIndex(of: ":") else {
+            return .dynamicOrUncertain
+        }
+        var valueSlice = afterKey[afterKey.index(after: colonIdx)...]
+        if let endIdx = valueSlice.firstIndex(where: { $0 == "}" || $0 == "," }) {
+            valueSlice = valueSlice[..<endIdx]
+        }
+        return classifyCancelInProgressScalar(String(valueSlice))
+    }
+
+    private static func classifyRunsOnLabel(
+        _ rawLabel: String,
+        into summary: inout WorkflowStructuralSummary,
+        foundKnown: inout Bool,
+        sawUnknown: inout Bool,
+        sawMacOS: inout Bool
+    ) {
+        let trimmed = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            sawUnknown = true
+            return
+        }
+        if trimmed.contains("${{") {
+            summary.hasDynamicRunsOn = true
+            sawUnknown = true
+            return
+        }
+        let lower = trimmed.lowercased()
+        if lower.contains("macos") {
+            summary.usesMacOSRunner = true
+            sawMacOS = true
+            foundKnown = true
+            return
+        }
+        if lower.contains("self-hosted") {
+            sawUnknown = true
+            return
+        }
+        foundKnown = true
+    }
+
+    private static func classifyRunsOnInlineValue(
+        _ rest: String,
+        into summary: inout WorkflowStructuralSummary,
+        foundKnown: inout Bool,
+        sawUnknown: inout Bool,
+        sawMacOS: inout Bool
+    ) {
+        let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            sawUnknown = true
+            return
+        }
+        if trimmed.contains("${{") {
+            summary.hasDynamicRunsOn = true
+            sawUnknown = true
+            if trimmed.lowercased().contains("macos") {
+                // Keep dynamic classification unless statically guaranteed; note fast-lane
+                // expression `'ubuntu-latest' || 'macos-15'` is dynamic.
+            }
+            return
+        }
+        if trimmed.hasPrefix("[") {
+            guard let open = trimmed.firstIndex(of: "["),
+                  let close = trimmed.lastIndex(of: "]"),
+                  open < close else {
+                sawUnknown = true
+                return
+            }
+            let inner = trimmed[trimmed.index(after: open)..<close]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !inner.isEmpty else {
+                sawUnknown = true
+                return
+            }
+            for part in inner.split(separator: ",") {
+                let token = unquoteScalar(String(part))
+                classifyRunsOnLabel(
+                    token,
+                    into: &summary,
+                    foundKnown: &foundKnown,
+                    sawUnknown: &sawUnknown,
+                    sawMacOS: &sawMacOS
+                )
+            }
+            return
+        }
+        if trimmed.hasPrefix("{") {
+            let lower = trimmed.lowercased()
+            if lower.contains("macos") {
+                summary.usesMacOSRunner = true
+                sawMacOS = true
+                foundKnown = true
+            } else {
+                sawUnknown = true
+            }
+            return
+        }
+        classifyRunsOnLabel(
+            unquoteScalar(trimmed),
+            into: &summary,
+            foundKnown: &foundKnown,
+            sawUnknown: &sawUnknown,
+            sawMacOS: &sawMacOS
+        )
+    }
 
     private static func recordTriggerName(_ raw: String, into summary: inout WorkflowStructuralSummary) {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -912,25 +1590,6 @@ public struct CIWorkflowAuditor: Sendable {
         return false
     }
 
-    private static func flowMappingHasLiteralCancelInProgressTrue(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        guard let keyRange = lower.range(of: "cancel-in-progress") else {
-            return false
-        }
-        let afterKey = lower[keyRange.upperBound...]
-        guard let colonIdx = afterKey.firstIndex(of: ":") else {
-            return false
-        }
-        let afterColon = afterKey[afterKey.index(after: colonIdx)...]
-            .trimmingCharacters(in: .whitespaces)
-        return afterColon.hasPrefix("true")
-            && (afterColon.count == 4
-                || {
-                    let ch = afterColon[afterColon.index(afterColon.startIndex, offsetBy: 4)]
-                    return ch == "}" || ch == "," || ch == " " || ch == "\t"
-                }())
-    }
-
     /// Strips `# ...` comments outside single/double quotes and `${{ ... }}` expressions.
     private static func stripTrailingYAMLComment(_ line: String) -> String {
         let chars = Array(line)
@@ -999,7 +1658,7 @@ public struct CIWorkflowAuditor: Sendable {
     }
 
     /// Detects real YAML anchors (`&name`) and aliases (`*name`) in node-prefix positions
-    /// while ignoring quoted strings, `${{ ... }}` expressions, `&&`, and glob wildcards like `Sources/*`.
+    /// while ignoring quoted strings, `${{ ... }}` expressions, `&&`, and glob wildcards like `Sources/**`.
     internal static func containsYAMLAnchorOrAlias(_ line: String) -> Bool {
         let chars = Array(line)
         var inSingle = false
@@ -1174,20 +1833,28 @@ public struct CIWorkflowAuditor: Sendable {
 
     // MARK: - Filesystem Helpers
 
-    private static func isSafeRealDirectory(atPath path: String) -> Bool {
+    private static func checkSafeRealDirectory(atPath path: String) -> RealDirectoryCheckResult {
         guard !PrivacyPathDenylist.isDenied(URL(fileURLWithPath: path)) else {
-            return false
+            return .notDirectoryOrDenied
         }
         var st = stat()
-        guard path.withCString({ Darwin.lstat($0, &st) }) == 0 else {
-            return false
+        if path.withCString({ Darwin.lstat($0, &st) }) != 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return .absent
+            }
+            return .unreadable(err)
         }
-        return (st.st_mode & S_IFMT) == S_IFDIR
+        return (st.st_mode & S_IFMT) == S_IFDIR ? .directory : .notDirectoryOrDenied
     }
 
-    private static func listDirectChildren(atPath dirPath: String) -> [String]? {
+    private static func listDirectChildren(atPath dirPath: String) -> DirectoryListResult {
         guard let dir = dirPath.withCString({ Darwin.opendir($0) }) else {
-            return nil
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return .absent
+            }
+            return .unreadable(err)
         }
         defer { Darwin.closedir(dir) }
 
@@ -1203,7 +1870,7 @@ public struct CIWorkflowAuditor: Sendable {
             }
             names.append(name)
         }
-        return names
+        return .entries(names)
     }
 
     private static func stripTrailingSlash(_ path: String) -> String {
