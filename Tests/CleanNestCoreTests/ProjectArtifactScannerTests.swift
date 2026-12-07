@@ -952,6 +952,148 @@ final class ProjectArtifactScannerTests: XCTestCase {
         XCTAssertEqual(outcome, .timedOut)
         XCTAssertLessThan(elapsedSeconds, 2.0, "Subprocess timeout must break poll loop promptly without waiting for child sleep")
     }
+
+    func testMinimumInactiveDaysAboveDormantThresholdSkipsNonHotProjectsFromHotNotices() async throws {
+        let sandbox = try makeTempDir("CleanNest-HighInactiveThreshold")
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let workspace = home.appendingPathComponent("Workspace", isDirectory: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+
+        // 1. 45-day dormant git repo (30 <= 45 < 60): excluded from BOTH candidates and protectedHotArtifacts.
+        let dormant45 = workspace.appendingPathComponent("dormant-45d", isDirectory: true)
+        try createProject(
+            at: dormant45,
+            manifest: "Cargo.toml",
+            artifacts: ["target"],
+            sourceFiles: ["src/main.rs"],
+            modifiedAt: now.addingTimeInterval(-45 * day)
+        )
+        try FileManager.default.createDirectory(at: dormant45.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+
+        // 2. 45-day non-git unknown project (30 <= 45 < 60): excluded from BOTH candidates and protectedHotArtifacts.
+        let unknown45 = workspace.appendingPathComponent("unknown-45d", isDirectory: true)
+        try createProject(
+            at: unknown45,
+            manifest: "package.json",
+            artifacts: ["node_modules"],
+            sourceFiles: ["src/index.ts"],
+            modifiedAt: now.addingTimeInterval(-45 * day)
+        )
+
+        // 3. 5-day hot git repo (< 30 and < 60): appears ONLY in protectedHotArtifacts.
+        let hot5 = workspace.appendingPathComponent("hot-5d", isDirectory: true)
+        try createProject(
+            at: hot5,
+            manifest: "Package.swift",
+            artifacts: [".build"],
+            sourceFiles: ["Sources/App.swift"],
+            modifiedAt: now.addingTimeInterval(-5 * day)
+        )
+        try FileManager.default.createDirectory(at: hot5.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+
+        // 4. 70-day dormant git repo (>= 60): still enters candidates with `.dormant`.
+        let dormant70 = workspace.appendingPathComponent("dormant-70d", isDirectory: true)
+        try createProject(
+            at: dormant70,
+            manifest: "pyproject.toml",
+            artifacts: [".venv"],
+            sourceFiles: ["app.py"],
+            modifiedAt: now.addingTimeInterval(-70 * day)
+        )
+        try FileManager.default.createDirectory(at: dormant70.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+
+        let cleanProbe = AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "ok")
+        let scanner = ProjectArtifactScanner(
+            homeDirectory: home,
+            workspaceRoots: [workspace],
+            configuration: ProjectArtifactScanConfiguration(
+                minimumInactiveDays: 60,
+                dormantThresholdDays: 30
+            ),
+            openFileProbe: { cleanProbe },
+            gitStatusProbe: { _ in .clean },
+            gitActivityProbe: { repoRoot in
+                switch repoRoot.lastPathComponent {
+                case "dormant-45d":
+                    return ProjectGitActivity(state: .available, lastCommitAt: now.addingTimeInterval(-45 * day))
+                case "hot-5d":
+                    return ProjectGitActivity(state: .available, lastCommitAt: now.addingTimeInterval(-5 * day))
+                case "dormant-70d":
+                    return ProjectGitActivity(state: .available, lastCommitAt: now.addingTimeInterval(-70 * day))
+                default:
+                    return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+                }
+            }
+        )
+
+        let result = await scanner.scanWithEvidence(now: now)
+
+        XCTAssertEqual(result.candidates.map { $0.projectArtifactEvidence?.projectName }, ["dormant-70d"])
+        XCTAssertEqual(result.candidates.first?.projectArtifactEvidence?.activityTier, .dormant)
+        XCTAssertFalse(result.candidates.contains { $0.projectArtifactEvidence?.projectName == "dormant-45d" })
+        XCTAssertFalse(result.candidates.contains { $0.projectArtifactEvidence?.projectName == "unknown-45d" })
+        XCTAssertFalse(result.candidates.contains { $0.projectArtifactEvidence?.projectName == "hot-5d" })
+
+        XCTAssertEqual(result.protectedHotArtifacts.map(\.projectName), ["hot-5d"])
+        XCTAssertEqual(result.protectedHotArtifacts.first?.reasons, [.recentCommit, .recentSourceChange])
+        XCTAssertFalse(result.protectedHotArtifacts.contains { $0.projectName == "dormant-45d" })
+        XCTAssertFalse(result.protectedHotArtifacts.contains { $0.projectName == "unknown-45d" })
+    }
+
+    func testLocateGitRepositoryEnforcesCanonicalBoundAndRejectsSiblingPrefixCollision() throws {
+        let sandbox = try makeTempDir("CleanNest-LocateGitBound")
+        let workspace = sandbox.appendingPathComponent("work", isDirectory: true)
+        let siblingWorkspace = sandbox.appendingPathComponent("work-other", isDirectory: true)
+        let siblingNestedProject = siblingWorkspace.appendingPathComponent("nested/app", isDirectory: true)
+        let outsideRepo = sandbox.appendingPathComponent("outside/repo", isDirectory: true)
+        let insideMonoRoot = workspace.appendingPathComponent("mono", isDirectory: true)
+        let insideNestedProject = insideMonoRoot.appendingPathComponent("packages/app", isDirectory: true)
+        let insidePlainProject = workspace.appendingPathComponent("plain-app", isDirectory: true)
+
+        try FileManager.default.createDirectory(at: siblingNestedProject, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: siblingWorkspace.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideRepo.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: insideNestedProject, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: insideMonoRoot.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: insidePlainProject, withIntermediateDirectories: true)
+        // Parent above workspace also has `.git` to verify traversal stops at `workspace`.
+        try FileManager.default.createDirectory(at: sandbox.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+
+        // Symlink inside `workspace` pointing outside to `outside/repo`.
+        let escapingLink = workspace.appendingPathComponent("linked-outside", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: escapingLink, withDestinationURL: outsideRepo)
+
+        // 1. Sibling prefix collision (`/work-other` vs `/work`) must be rejected on entry and traversal.
+        let siblingDirect = ProjectArtifactScanner.locateGitRepository(for: siblingWorkspace, boundedBy: workspace)
+        XCTAssertNil(siblingDirect.repoRoot)
+        XCTAssertFalse(siblingDirect.isWorktree)
+
+        let siblingNested = ProjectArtifactScanner.locateGitRepository(for: siblingNestedProject, boundedBy: workspace)
+        XCTAssertNil(siblingNested.repoRoot)
+        XCTAssertFalse(siblingNested.isWorktree)
+
+        // 2. Entry outside bound (direct path and symlink resolving outside bound) must be rejected.
+        let outsideDirect = ProjectArtifactScanner.locateGitRepository(for: outsideRepo, boundedBy: workspace)
+        XCTAssertNil(outsideDirect.repoRoot)
+        XCTAssertFalse(outsideDirect.isWorktree)
+
+        let outsideViaSymlink = ProjectArtifactScanner.locateGitRepository(for: escapingLink, boundedBy: workspace)
+        XCTAssertNil(outsideViaSymlink.repoRoot)
+        XCTAssertFalse(outsideViaSymlink.isWorktree)
+
+        // 3. Traversal inside bound finds nested repo root and stops at `workspace` without climbing to `sandbox/.git`.
+        let insideFound = ProjectArtifactScanner.locateGitRepository(for: insideNestedProject, boundedBy: workspace)
+        XCTAssertEqual(
+            insideFound.repoRoot?.standardizedFileURL.path,
+            insideMonoRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        )
+        XCTAssertFalse(insideFound.isWorktree)
+
+        let boundedPlain = ProjectArtifactScanner.locateGitRepository(for: insidePlainProject, boundedBy: workspace)
+        XCTAssertNil(boundedPlain.repoRoot)
+        XCTAssertFalse(boundedPlain.isWorktree)
+    }
 }
 
 private final class ProbeCallCounter: @unchecked Sendable {

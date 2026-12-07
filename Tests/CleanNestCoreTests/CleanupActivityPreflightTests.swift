@@ -545,6 +545,180 @@ final class CleanupActivityPreflightTests: XCTestCase {
         XCTAssertEqual(activityCounter.value, 1, "gitActivityProbe must be cached per repo root within one batch")
     }
 
+    func testPreflightRejectsHotIntermediateBandCleanWorktreeCandidate() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let intermediateSourceDate = now.addingTimeInterval(-20 * 86_400)
+        let oldCommitDate = now.addingTimeInterval(-45 * 86_400)
+
+        let sandbox = try makeTemporaryDirectory()
+        let workspaceRoot = sandbox.appendingPathComponent("Workspace", isDirectory: true)
+        let projectRoot = workspaceRoot.appendingPathComponent("mid-worktree", isDirectory: true)
+        let artifactDir = projectRoot.appendingPathComponent(".build", isDirectory: true)
+        try FileManager.default.createDirectory(at: artifactDir, withIntermediateDirectories: true)
+
+        let worktreeGitFile = projectRoot.appendingPathComponent(".git")
+        try Data("gitdir: ../../.git/worktrees/mid-worktree\n".utf8).write(to: worktreeGitFile)
+        try FileManager.default.setAttributes([.modificationDate: intermediateSourceDate], ofItemAtPath: worktreeGitFile.path)
+
+        let manifest = projectRoot.appendingPathComponent("Package.swift")
+        try Data("// swift-tools-version: 5.9\n".utf8).write(to: manifest)
+        try FileManager.default.setAttributes([.modificationDate: intermediateSourceDate], ofItemAtPath: manifest.path)
+
+        let artifactFile = artifactDir.appendingPathComponent("artifact.bin")
+        try Data(repeating: 0x44, count: 4_096).write(to: artifactFile)
+        try FileManager.default.setAttributes([.modificationDate: intermediateSourceDate], ofItemAtPath: artifactFile.path)
+
+        let identity = try CleanupFileIdentity.captureDirectory(at: artifactDir)
+        let evidence = ProjectArtifactEvidence(
+            workspaceRoot: workspaceRoot,
+            projectRoot: projectRoot,
+            projectName: "mid-worktree",
+            ecosystem: .swift,
+            manifestFilename: "Package.swift",
+            artifactDirectoryName: ".build",
+            newestSourceModifiedAt: intermediateSourceDate,
+            inactiveDays: 20,
+            gitStatus: .clean,
+            isGitWorktree: true,
+            lastCommitAt: oldCommitDate,
+            activityTier: .hot,
+            tierReasons: [.recentSourceChange]
+        )
+        let candidate = CleanupCandidate(
+            name: "mid-worktree · .build",
+            url: artifactDir,
+            kind: .projectArtifact,
+            allocatedBytes: 4_096,
+            modifiedAt: intermediateSourceDate,
+            isRecommended: false,
+            detail: "Swift 构建产物 · 源码 20 天未变动 · Git Worktree",
+            fileIdentity: identity,
+            projectArtifactEvidence: evidence
+        )
+
+        do {
+            try await CleanupActivityPreflight.validate(
+                candidate: candidate,
+                openFileSnapshot: .success([]),
+                gitStatusProbe: { _ in .clean },
+                gitActivityProbe: { _ in
+                    ProjectGitActivity(state: .available, lastCommitAt: oldCommitDate)
+                },
+                now: now
+            )
+            XCTFail("Expected hotArtifactProtected rejection for clean .hot intermediate-band worktree candidate")
+        } catch let error as ProjectArtifactPreflightError {
+            XCTAssertEqual(error, .hotArtifactProtected(reasons: [.recentSourceChange]))
+            XCTAssertEqual(error.errorDescription?.contains("热保护"), true)
+            XCTAssertEqual(error.errorDescription?.contains(ProjectArtifactTierReason.recentSourceChange.rawValue), true)
+        }
+
+        let partition = await CleanupActivityPreflight.partitionForExecution(
+            candidates: [candidate],
+            openFileSnapshot: .success([]),
+            gitStatusProbe: { _ in .clean },
+            gitActivityProbe: { _ in
+                ProjectGitActivity(state: .available, lastCommitAt: oldCommitDate)
+            },
+            now: now
+        )
+        XCTAssertTrue(partition.eligibleCandidates.isEmpty)
+        XCTAssertEqual(partition.skippedProjectArtifacts.count, 1)
+        XCTAssertEqual(partition.skippedProjectArtifacts.first?.candidate, candidate)
+        XCTAssertEqual(
+            partition.skippedProjectArtifacts.first?.reason,
+            .preflight(.hotArtifactProtected(reasons: [.recentSourceChange]))
+        )
+    }
+
+    func testPreflightRejectsNonGitUnknownCandidateWhenSourceBecomesHotAfterScan() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let staleDate = now.addingTimeInterval(-45 * 86_400)
+
+        let sandbox = try makeTemporaryDirectory()
+        let workspaceRoot = sandbox.appendingPathComponent("Workspace", isDirectory: true)
+        let projectRoot = workspaceRoot.appendingPathComponent("plain-node", isDirectory: true)
+        let sourceDir = projectRoot.appendingPathComponent("src", isDirectory: true)
+        let artifactDir = projectRoot.appendingPathComponent("node_modules", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: artifactDir, withIntermediateDirectories: true)
+
+        let manifest = projectRoot.appendingPathComponent("package.json")
+        try Data("{\"name\":\"plain-node\"}\n".utf8).write(to: manifest)
+        let sourceFile = sourceDir.appendingPathComponent("index.ts")
+        try Data("export const v = 1;\n".utf8).write(to: sourceFile)
+        let artifactFile = artifactDir.appendingPathComponent("dep.js")
+        try Data(repeating: 0x22, count: 4_096).write(to: artifactFile)
+
+        for url in [manifest, sourceFile, artifactFile, artifactDir] {
+            try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: url.path)
+        }
+
+        let identity = try CleanupFileIdentity.captureDirectory(at: artifactDir)
+        let evidence = ProjectArtifactEvidence(
+            workspaceRoot: workspaceRoot,
+            projectRoot: projectRoot,
+            projectName: "plain-node",
+            ecosystem: .node,
+            manifestFilename: "package.json",
+            artifactDirectoryName: "node_modules",
+            newestSourceModifiedAt: staleDate,
+            inactiveDays: 45,
+            gitStatus: .notGitRepository,
+            isGitWorktree: false,
+            lastCommitAt: nil,
+            activityTier: .unknown,
+            tierReasons: [.notGitRepository]
+        )
+        let candidate = CleanupCandidate(
+            name: "plain-node · node_modules",
+            url: artifactDir,
+            kind: .projectArtifact,
+            allocatedBytes: 4_096,
+            modifiedAt: staleDate,
+            isRecommended: false,
+            detail: "Node 构建产物 · 源码 45 天未变动",
+            fileIdentity: identity,
+            projectArtifactEvidence: evidence
+        )
+
+        // Baseline: unchanged stale non-git `.unknown` candidate passes preflight.
+        try await CleanupActivityPreflight.validate(
+            candidate: candidate,
+            openFileSnapshot: .success([]),
+            now: now
+        )
+
+        // Touch source file into the hot window after scan completes.
+        let recentDate = now.addingTimeInterval(-3_600)
+        try Data("export const v = 2;\n".utf8).write(to: sourceFile)
+        try FileManager.default.setAttributes([.modificationDate: recentDate], ofItemAtPath: sourceFile.path)
+
+        do {
+            try await CleanupActivityPreflight.validate(
+                candidate: candidate,
+                openFileSnapshot: .success([]),
+                now: now
+            )
+            XCTFail("Expected hotArtifactProtected rejection after non-git source file becomes hot")
+        } catch let error as ProjectArtifactPreflightError {
+            XCTAssertEqual(error, .hotArtifactProtected(reasons: [.recentSourceChange]))
+        }
+
+        let partition = await CleanupActivityPreflight.partitionForExecution(
+            candidates: [candidate],
+            openFileSnapshot: .success([]),
+            now: now
+        )
+        XCTAssertTrue(partition.eligibleCandidates.isEmpty)
+        XCTAssertEqual(partition.skippedProjectArtifacts.count, 1)
+        XCTAssertEqual(partition.skippedProjectArtifacts.first?.candidate, candidate)
+        XCTAssertEqual(
+            partition.skippedProjectArtifacts.first?.reason,
+            .preflight(.hotArtifactProtected(reasons: [.recentSourceChange]))
+        )
+    }
+
     private func makeRealGitDormantCandidateFixture(
         commitEpoch: Int64,
         sourceModifiedAt: Date

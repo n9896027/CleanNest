@@ -27,6 +27,7 @@ public enum ProjectArtifactPreflightError: LocalizedError, Equatable, Sendable {
         currentTier: ProjectArtifactActivityTier,
         reasons: [ProjectArtifactTierReason]
     )
+    case hotArtifactProtected(reasons: [ProjectArtifactTierReason])
 
     public var errorDescription: String? {
         switch self {
@@ -40,6 +41,12 @@ public enum ProjectArtifactPreflightError: LocalizedError, Equatable, Sendable {
             return "检测到项目 \(projectRoot.lastPathComponent) 在扫描后出现新的 Git 提交或活动变化，已拒绝清理，请重新扫描。"
         case let .dormantPreconditionNoLongerMet(currentTier, _):
             return "检测到该休眠缓存候选在执行前已不再满足休眠条件（当前分层：\(currentTier.rawValue)），已拒绝清理，请重新扫描。"
+        case let .hotArtifactProtected(reasons):
+            let reasonCodes = reasons.map(\.rawValue).joined(separator: ", ")
+            if reasonCodes.isEmpty {
+                return "检测到该项目构建产物处于热保护状态，已拒绝清理，请重新扫描。"
+            }
+            return "检测到该项目构建产物处于热保护状态（原因：\(reasonCodes)），已拒绝清理，请重新扫描。"
         }
     }
 }
@@ -402,6 +409,10 @@ public enum CleanupActivityPreflight {
             throw ProjectArtifactPreflightError.missingProjectArtifactEvidence
         }
 
+        if evidence.activityTier == .hot {
+            throw ProjectArtifactPreflightError.hotArtifactProtected(reasons: evidence.tierReasons ?? [])
+        }
+
         let gitInfo = ProjectArtifactScanner.locateGitRepository(
             for: evidence.projectRoot,
             boundedBy: evidence.workspaceRoot
@@ -463,34 +474,40 @@ public enum CleanupActivityPreflight {
             }
         }
 
-        if evidence.activityTier == .dormant {
-            let liveSourceModifiedAt = ProjectArtifactScanner.newestSourceModificationDate(
-                in: evidence.projectRoot
-            )
-            let effectiveSourceModifiedAt: Date?
-            if let liveSourceModifiedAt {
-                if let scannedSource = evidence.newestSourceModifiedAt {
-                    effectiveSourceModifiedAt = max(liveSourceModifiedAt, scannedSource)
-                } else {
-                    effectiveSourceModifiedAt = liveSourceModifiedAt
-                }
+        let liveSourceModifiedAt = ProjectArtifactScanner.newestSourceModificationDate(
+            in: evidence.projectRoot
+        )
+        let effectiveSourceModifiedAt: Date?
+        if let liveSourceModifiedAt {
+            if let scannedSource = evidence.newestSourceModifiedAt {
+                effectiveSourceModifiedAt = max(liveSourceModifiedAt, scannedSource)
             } else {
-                effectiveSourceModifiedAt = nil
+                effectiveSourceModifiedAt = liveSourceModifiedAt
             }
+        } else if evidence.activityTier == .dormant {
+            effectiveSourceModifiedAt = nil
+        } else {
+            effectiveSourceModifiedAt = evidence.newestSourceModifiedAt
+        }
 
-            let rechecked = ProjectArtifactTierClassifier.classify(
-                now: now,
-                newestSourceModifiedAt: effectiveSourceModifiedAt,
-                gitStatus: liveStatus,
-                activity: liveActivity,
-                dormantThresholdDays: dormantThresholdDays
-            )
+        let rechecked = ProjectArtifactTierClassifier.classify(
+            now: now,
+            newestSourceModifiedAt: effectiveSourceModifiedAt,
+            gitStatus: liveStatus,
+            activity: liveActivity,
+            dormantThresholdDays: dormantThresholdDays
+        )
+        if evidence.activityTier == .dormant {
             if rechecked.tier != .dormant {
                 throw ProjectArtifactPreflightError.dormantPreconditionNoLongerMet(
                     currentTier: rechecked.tier,
                     reasons: rechecked.reasons
                 )
             }
+        } else if rechecked.tier == .hot {
+            throw ProjectArtifactPreflightError.hotArtifactProtected(
+                reasons: rechecked.reasons
+            )
         }
     }
 

@@ -1119,13 +1119,14 @@ public struct ProjectArtifactScanner: Sendable {
                                         )
                                     )
                                 }
-                            } else {
-                                // Below `minimumInactiveDays`: emit read-only hot protection notices,
-                                // NEVER a `CleanupCandidate`.
-                                let noticeReasons: [ProjectArtifactTierReason] =
-                                    classification.tier == .hot
-                                    ? classification.reasons
-                                    : (classification.reasons.isEmpty ? [.recentSourceChange] : classification.reasons)
+                            } else if classification.tier == .hot {
+                                // Below `minimumInactiveDays` and verified `.hot`: emit read-only hot
+                                // protection notices, NEVER a `CleanupCandidate`. Cold (`.dormant`) or
+                                // `.unknown` projects below `minimumInactiveDays` are omitted from both
+                                // `candidates` and `protectedHotArtifacts`.
+                                let noticeReasons = classification.reasons.isEmpty
+                                    ? [ProjectArtifactTierReason.recentSourceChange]
+                                    : classification.reasons
                                 for match in matchedRules {
                                     guard !Task.isCancelled else { break rootLoop }
                                     guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
@@ -1272,12 +1273,25 @@ public struct ProjectArtifactScanner: Sendable {
         return latest
     }
 
+    private static func isPath(_ path: String, withinCanonicalBound canonicalBound: String) -> Bool {
+        if canonicalBound == "/" {
+            return path.hasPrefix("/")
+        }
+        return path == canonicalBound || path.hasPrefix(canonicalBound + "/")
+    }
+
     static func locateGitRepository(
         for projectRoot: URL,
         boundedBy workspaceRoot: URL
     ) -> (repoRoot: URL?, isWorktree: Bool) {
-        let canonicalBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        let rawBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        let canonicalBound = rawBound.count > 1 && rawBound.hasSuffix("/")
+            ? String(rawBound.dropLast())
+            : rawBound
         var current = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+        guard isPath(current.path, withinCanonicalBound: canonicalBound) else {
+            return (nil, false)
+        }
 
         while true {
             let gitEntry = current.appendingPathComponent(".git")
@@ -1295,7 +1309,7 @@ public struct ProjectArtifactScanner: Sendable {
                 break
             }
             let parent = current.deletingLastPathComponent()
-            if parent.path == current.path || !parent.path.hasPrefix(canonicalBound) {
+            if parent.path == current.path || !isPath(parent.path, withinCanonicalBound: canonicalBound) {
                 break
             }
             current = parent
