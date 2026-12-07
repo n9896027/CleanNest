@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import os
 import XCTest
 @testable import CleanNestCore
 
@@ -15,6 +16,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        #if DEBUG
+        LaunchdPlistAllowlistReader.materializationObserver = nil
+        #endif
         if let tempRoot {
             try? FileManager.default.removeItem(at: tempRoot)
         }
@@ -912,22 +916,13 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             .exceededLimit
         )
 
-        // Pre-cancelled Task returns `isPartial == true`
+        // Deterministic pre-cancelled check inside an already-cancelled task
         let userAgents = try makeUserAgentsDir()
         let auditor = LaunchAgentDeepAuditor(
             homeDirectory: tempRoot,
             userLaunchAgentsDirectory: userAgents,
             serviceRowsProvider: { [] }
         )
-
-        let task = Task<LaunchAgentDeepAuditReport, Never> {
-            await auditor.audit(entries: [], supervisors: nil, modelLedger: nil)
-        }
-        task.cancel()
-        let cancelledReport = await task.value
-        XCTAssertTrue(cancelledReport.isPartial || cancelledReport.findings.isEmpty)
-
-        // Deterministic pre-cancelled check inside an already-cancelled task
         let deterministicCancelled = await withTaskGroup(of: LaunchAgentDeepAuditReport.self) { group in
             group.cancelAll()
             group.addTask {
@@ -936,6 +931,815 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             return await group.next()!
         }
         XCTAssertTrue(deterministicCancelled.isPartial)
+
+        // Deterministic mid-loop cancellation during Rule 2 iteration (no tautological assertion)
+        let midCancelEntries: [LaunchAgentAuditEntry] = try (0..<6).map { index in
+            let plistURL = userAgents.appendingPathComponent("com.example.midcancel.\(index).plist")
+            try writePlist(
+                [
+                    "Label": "com.example.midcancel.\(index)",
+                    "Program": tempRoot.appendingPathComponent("missing/bin-\(index)").path,
+                    "StartInterval": 60
+                ],
+                to: plistURL
+            )
+            return LaunchAgentAuditEntry(
+                label: "com.example.midcancel.\(index)",
+                plistPath: plistURL.path,
+                scope: .userAgent,
+                status: .orphanedBrokenPlist,
+                programPath: tempRoot.appendingPathComponent("missing/bin-\(index)").path,
+                programExists: false,
+                runAtLoad: false,
+                keepAlive: false,
+                detail: "mid-cancel test"
+            )
+        }
+
+        let midCancelTaskBox = OSAllocatedUnfairLock<Task<LaunchAgentDeepAuditReport, Never>?>(initialState: nil)
+        let didCancelBox = OSAllocatedUnfairLock<Bool>(initialState: false)
+        #if DEBUG
+        LaunchdPlistAllowlistReader.materializationObserver = { _ in
+            let shouldCancel = didCancelBox.withLock { already -> Bool in
+                guard !already else { return false }
+                already = true
+                return true
+            }
+            if shouldCancel {
+                midCancelTaskBox.withLock { $0 }?.cancel()
+            }
+        }
+        defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
+        #endif
+
+        let midLoopTask = Task<LaunchAgentDeepAuditReport, Never> {
+            await auditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+        }
+        midCancelTaskBox.withLock { $0 = midLoopTask }
+        let midCancelledReport = await midLoopTask.value
+        #if DEBUG
+        XCTAssertTrue(midCancelledReport.isPartial)
+        XCTAssertLessThan(midCancelledReport.findings.count, midCancelEntries.count)
+        #else
+        _ = midCancelledReport
+        #endif
+    }
+
+    // MARK: - P1-1 & P2-2: Path Normalization, Symlink Ancestors, and Dangling Primary Target Symlinks
+
+    func testP1_1AndP2_2PathNormalizationSymlinkAncestorsAndDanglingTargets() async throws {
+        // 1. `//Volumes/...` normalization bypass -> `.uncertain(.pathOnDetachableVolume)`
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence("//Volumes/OfflineDisk/bin/tool"),
+            .uncertain(.pathOnDetachableVolume)
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence("/./Volumes///OfflineDisk/bin/tool"),
+            .uncertain(.pathOnDetachableVolume)
+        )
+        XCTAssertTrue(LaunchAgentDeepAuditor.isOnDetachableVolume("//Volumes"))
+        XCTAssertTrue(LaunchAgentDeepAuditor.isOnDetachableVolume("/./Volumes/."))
+        XCTAssertFalse(LaunchAgentDeepAuditor.isOnDetachableVolume("/VolumesExtra/bin/tool"))
+
+        // Symlink ancestor pointing directly to `/Volumes` root -> `.uncertain(.pathOnDetachableVolume)`
+        let volumesRootLink = tempRoot.appendingPathComponent("volumes-root-link")
+        try FileManager.default.createSymbolicLink(atPath: volumesRootLink.path, withDestinationPath: "/Volumes")
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(
+                volumesRootLink.appendingPathComponent("UnmountedCleanNestTestDisk/bin/tool").path
+            ),
+            .uncertain(.pathOnDetachableVolume)
+        )
+
+        // 2. `..` traversal components -> fail closed `.uncertain(.pathNotAbsolute)`
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence("/a/../Volumes/OfflineDisk/bin/tool"),
+            .uncertain(.pathNotAbsolute)
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence("/tmp/../nonexistent/tool"),
+            .uncertain(.pathNotAbsolute)
+        )
+
+        // 3. Symlink ancestor pointing to unmounted `/Volumes/...` -> `.uncertain(.pathOnDetachableVolume)`
+        let volumeDirLink = tempRoot.appendingPathComponent("vol-ancestor-link")
+        try FileManager.default.createSymbolicLink(
+            atPath: volumeDirLink.path,
+            withDestinationPath: "/Volumes/UnmountedCleanNestTestDisk"
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(volumeDirLink.appendingPathComponent("bin/tool").path),
+            .uncertain(.pathOnDetachableVolume)
+        )
+
+        // 4. Symlink ancestor pointing to 000 unreadable directory -> `.uncertain(.parentUnreadable)`
+        let lockedDir = tempRoot.appendingPathComponent("locked-target-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: lockedDir.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o755))],
+                ofItemAtPath: lockedDir.path
+            )
+        }
+        let lockedDirLink = tempRoot.appendingPathComponent("locked-dir-link")
+        try FileManager.default.createSymbolicLink(at: lockedDirLink, withDestinationURL: lockedDir)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(lockedDirLink.appendingPathComponent("missing-tool").path),
+            .uncertain(.parentUnreadable)
+        )
+
+        // Also verify execute-only (0111) directory via symlink ancestor (reaches `resolveSymlinkDirectoryAncestor` access check)
+        let execOnlyDir = tempRoot.appendingPathComponent("exec-only-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: execOnlyDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o111))],
+            ofItemAtPath: execOnlyDir.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o755))],
+                ofItemAtPath: execOnlyDir.path
+            )
+        }
+        let execOnlyDirLink = tempRoot.appendingPathComponent("exec-only-link")
+        try FileManager.default.createSymbolicLink(at: execOnlyDirLink, withDestinationURL: execOnlyDir)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(execOnlyDirLink.appendingPathComponent("missing-tool").path),
+            .uncertain(.parentUnreadable)
+        )
+
+        // 5. Dangling symlink ancestor -> `.uncertain(.parentUnreadable)` (never `.missingVerified`)
+        let danglingDirLink = tempRoot.appendingPathComponent("dangling-ancestor-link")
+        try FileManager.default.createSymbolicLink(
+            atPath: danglingDirLink.path,
+            withDestinationPath: tempRoot.appendingPathComponent("does-not-exist-dir").path
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(danglingDirLink.appendingPathComponent("sub/tool").path),
+            .uncertain(.parentUnreadable)
+        )
+
+        // 6. Symlink ancestor pointing to a regular file -> `.uncertain(.parentUnreadable)` (never `.missingVerified`)
+        let regularFile = tempRoot.appendingPathComponent("regular-file.txt")
+        try Data("hello".utf8).write(to: regularFile)
+        let fileTargetLink = tempRoot.appendingPathComponent("file-ancestor-link")
+        try FileManager.default.createSymbolicLink(at: fileTargetLink, withDestinationURL: regularFile)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(fileTargetLink.appendingPathComponent("tool").path),
+            .uncertain(.parentUnreadable)
+        )
+
+        // 7. Symlink ancestor pointing to a real readable local directory -> `.missingVerified`
+        let realReadableDir = tempRoot.appendingPathComponent("real-readable-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: realReadableDir, withIntermediateDirectories: true)
+        let readableDirLink = tempRoot.appendingPathComponent("readable-dir-link")
+        try FileManager.default.createSymbolicLink(at: readableDirLink, withDestinationURL: realReadableDir)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(readableDirLink.appendingPathComponent("missing-tool").path),
+            .missingVerified
+        )
+
+        // 8. Real regular file (`S_IFREG`) ancestor blocking a subpath -> `.missingVerified`
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(regularFile.appendingPathComponent("cannot-exist").path),
+            .missingVerified
+        )
+
+        // 9. P2-2: Primary target is itself a dangling symlink -> fail closed `.uncertain(.symlinkNotFollowed)` (never `.verified`)
+        let danglingPrimaryTarget = tempRoot.appendingPathComponent("dangling-primary-bin")
+        try FileManager.default.createSymbolicLink(
+            atPath: danglingPrimaryTarget.path,
+            withDestinationPath: tempRoot.appendingPathComponent("missing-real-binary").path
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(danglingPrimaryTarget.path),
+            .uncertain(.symlinkNotFollowed)
+        )
+
+        // Primary target symlink pointing to unmounted `/Volumes/...` -> `.uncertain(.pathOnDetachableVolume)`
+        let volumePrimaryLink = tempRoot.appendingPathComponent("volume-primary-bin")
+        try FileManager.default.createSymbolicLink(
+            atPath: volumePrimaryLink.path,
+            withDestinationPath: "/Volumes/UnmountedCleanNestTestDisk/bin/tool"
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(volumePrimaryLink.path),
+            .uncertain(.pathOnDetachableVolume)
+        )
+
+        // Primary target symlink pointing to an existing regular file -> `.exists`
+        let liveBinary = tempRoot.appendingPathComponent("bin/live-binary")
+        try makeExecutable(at: liveBinary)
+        let livePrimaryLink = tempRoot.appendingPathComponent("live-primary-link")
+        try FileManager.default.createSymbolicLink(at: livePrimaryLink, withDestinationURL: liveBinary)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(livePrimaryLink.path),
+            .exists
+        )
+
+        // End-to-end verification in Rule 2 + Rule 1 that dangling primary symlink & symlink ancestors stay `.uncertain`
+        let userAgents = try makeUserAgentsDir()
+        let danglingTargetPlist = userAgents.appendingPathComponent("com.example.dangling-primary.plist")
+        try writePlist(
+            [
+                "Label": "com.example.dangling-primary",
+                "Program": danglingPrimaryTarget.path,
+                "StartInterval": 60
+            ],
+            to: danglingTargetPlist
+        )
+        let danglingAncestorPlist = userAgents.appendingPathComponent("com.example.dangling-ancestor.plist")
+        try writePlist(
+            [
+                "Label": "com.example.dangling-ancestor",
+                "Program": danglingDirLink.appendingPathComponent("worker").path,
+                "StartInterval": 60
+            ],
+            to: danglingAncestorPlist
+        )
+        let goodLinkAncestorPlist = userAgents.appendingPathComponent("com.example.good-link-ancestor.plist")
+        try writePlist(
+            [
+                "Label": "com.example.good-link-ancestor",
+                "Program": readableDirLink.appendingPathComponent("missing-worker").path,
+                "StartInterval": 60
+            ],
+            to: goodLinkAncestorPlist
+        )
+        let regBlockerPlist = userAgents.appendingPathComponent("com.example.reg-blocker.plist")
+        try writePlist(
+            [
+                "Label": "com.example.reg-blocker",
+                "Program": regularFile.appendingPathComponent("impossible").path,
+                "StartInterval": 60
+            ],
+            to: regBlockerPlist
+        )
+
+        let entries = MacDevDoctorScanner.scanLaunchAgentsDirectory(
+            userAgents,
+            scope: .userAgent,
+            homeDirectory: tempRoot,
+            inspectCodeSigning: false
+        )
+        let auditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: {
+                [LaunchdServiceRow(label: "com.example.dangling-primary", processID: nil, lastExit: .exited(code: 127))]
+            }
+        )
+        let report = await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+
+        let r1 = try XCTUnwrap(report.findings.first { $0.kind == .runtimeGhostExit127 && $0.label == "com.example.dangling-primary" })
+        XCTAssertEqual(r1.evidence, .uncertain)
+        XCTAssertEqual(r1.reasons, [.exit127WithMissingTarget, .symlinkNotFollowed])
+
+        let r2ByLabel = Dictionary(uniqueKeysWithValues: report.findings
+            .filter { $0.kind == .danglingScheduledJob }
+            .compactMap { f in f.label.map { ($0, f) } }
+        )
+        XCTAssertEqual(r2ByLabel["com.example.dangling-primary"]?.evidence, .uncertain)
+        XCTAssertEqual(r2ByLabel["com.example.dangling-primary"]?.reasons, [.symlinkNotFollowed])
+
+        XCTAssertEqual(r2ByLabel["com.example.dangling-ancestor"]?.evidence, .uncertain)
+        XCTAssertEqual(r2ByLabel["com.example.dangling-ancestor"]?.reasons, [.parentUnreadable])
+
+        XCTAssertEqual(r2ByLabel["com.example.good-link-ancestor"]?.evidence, .verified)
+        XCTAssertEqual(r2ByLabel["com.example.good-link-ancestor"]?.reasons, [.programMissing])
+
+        XCTAssertEqual(r2ByLabel["com.example.reg-blocker"]?.evidence, .verified)
+        XCTAssertEqual(r2ByLabel["com.example.reg-blocker"]?.reasons, [.programMissing])
+    }
+
+    // MARK: - P1-2: Real Bounded Subprocess Regression Tests (posix_spawn + self-managed waitpid)
+
+    func testP1_2BoundedSubprocessRealProcessBoundaries() async throws {
+        // 0. Sanity: normal exit 0 captures stdout
+        let okOutcome = await LaunchAgentDeepAuditor.runBoundedSubprocess(
+            executablePath: "/bin/echo",
+            arguments: ["cleannest-ok"],
+            timeout: 3.0,
+            maximumStdoutBytes: 1_024
+        )
+        XCTAssertEqual(okOutcome, .succeeded(Data("cleannest-ok\n".utf8)))
+
+        // 1. Timeout + ignoring SIGTERM (`trap "" TERM; sleep 10`) -> SIGTERM -> SIGKILL convergence
+        let sigkillStart = ContinuousClock.now
+        let timedOutOutcome = await LaunchAgentDeepAuditor.runBoundedSubprocess(
+            executablePath: "/bin/sh",
+            arguments: ["-c", "trap '' TERM; sleep 10"],
+            timeout: 0.25,
+            maximumStdoutBytes: 1_048_576
+        )
+        let sigkillElapsed = sigkillStart.duration(to: .now)
+        XCTAssertEqual(timedOutOutcome, .timedOut)
+        XCTAssertLessThan(sigkillElapsed, .seconds(4))
+
+        // 2. Output > 1 MiB (`/usr/bin/yes`) -> truncated fail-closed & safely terminated/reaped
+        let overflowStart = ContinuousClock.now
+        let overflowOutcome = await LaunchAgentDeepAuditor.runBoundedSubprocess(
+            executablePath: "/usr/bin/yes",
+            arguments: [],
+            timeout: 5.0,
+            maximumStdoutBytes: LaunchAgentDeepAuditor.maximumLaunchctlStdoutBytes
+        )
+        let overflowElapsed = overflowStart.duration(to: .now)
+        XCTAssertEqual(overflowOutcome, .exceededOutputLimit)
+        XCTAssertLessThan(overflowElapsed, .seconds(4))
+
+        // 3. Non-zero exit code (`/usr/bin/false`)
+        let nonZeroOutcome = await LaunchAgentDeepAuditor.runBoundedSubprocess(
+            executablePath: "/usr/bin/false",
+            arguments: [],
+            timeout: 3.0,
+            maximumStdoutBytes: 1_024
+        )
+        XCTAssertEqual(nonZeroOutcome, .nonZeroExit(1))
+
+        // 4. Missing binary (`ENOENT`)
+        let missingOutcome = await LaunchAgentDeepAuditor.runBoundedSubprocess(
+            executablePath: "/nonexistent/cleannest-missing-binary-\(UUID().uuidString)",
+            arguments: [],
+            timeout: 3.0,
+            maximumStdoutBytes: 1_024
+        )
+        XCTAssertEqual(missingOutcome, .unavailable)
+
+        // 5. Mid-flight `Task.cancel()` immediately terminates running child & returns `.cancelled`
+        let cancelStart = ContinuousClock.now
+        let runningTask = Task {
+            await LaunchAgentDeepAuditor.runBoundedSubprocess(
+                executablePath: "/bin/sh",
+                arguments: ["-c", "sleep 10"],
+                timeout: 10.0,
+                maximumStdoutBytes: 1_024
+            )
+        }
+        try await Task.sleep(for: .milliseconds(150))
+        runningTask.cancel()
+        let cancelOutcome = await runningTask.value
+        let cancelElapsed = cancelStart.duration(to: .now)
+        XCTAssertEqual(cancelOutcome, .cancelled)
+        XCTAssertLessThan(cancelElapsed, .seconds(4))
+    }
+
+    // MARK: - P1-3: Rule 4 `.supervisorStillLoaded` Reason & Uncertain Downgrade
+
+    func testP1_3Rule4SupervisorStillLoadedDowngradesToUncertainAndEmitsReason() async throws {
+        let userAgents = try makeUserAgentsDir()
+        let modelDir = tempRoot.appendingPathComponent("models/still-loaded-mlx", isDirectory: true)
+        try FileManager.default.createDirectory(at: modelDir, withIntermediateDirectories: true)
+
+        let pathMatchedPlist = userAgents.appendingPathComponent("com.example.mlx-disabled-loaded.plist")
+        try writePlist(
+            [
+                "Label": "com.example.mlx-disabled-loaded",
+                "ProgramArguments": ["/opt/bin/mlx", "--model", modelDir.path]
+            ],
+            to: pathMatchedPlist
+        )
+
+        let pathUnloadedPlist = userAgents.appendingPathComponent("com.example.mlx-disabled-unloaded.plist")
+        try writePlist(
+            [
+                "Label": "com.example.mlx-disabled-unloaded",
+                "ProgramArguments": ["/opt/bin/mlx", "--model", modelDir.path]
+            ],
+            to: pathUnloadedPlist
+        )
+
+        let platformMatchedPlist = userAgents.appendingPathComponent("com.example.ollama-disabled-loaded.plist")
+        try writePlist(
+            [
+                "Label": "com.example.ollama-disabled-loaded",
+                "ProgramArguments": ["/usr/local/bin/ollama", "serve"]
+            ],
+            to: platformMatchedPlist
+        )
+
+        let supervisors = LocalModelSupervisorInventory(
+            supervisors: [
+                // Path-matched + isDisabled && isLoaded + unlocked -> MUST downgrade to `.uncertain` + `.supervisorStillLoaded`
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.mlx-disabled-loaded",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: pathMatchedPlist.path,
+                    programName: "mlx",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: true,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .mlxLM,
+                    managedProcessID: nil
+                ),
+                // Path-matched + isDisabled && !isLoaded + unlocked -> MUST remain `.verified` without `.supervisorStillLoaded`
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.mlx-disabled-unloaded",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: pathUnloadedPlist.path,
+                    programName: "mlx",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: false,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .mlxLM,
+                    managedProcessID: nil
+                ),
+                // Platform-matched + isDisabled && isLoaded -> `.uncertain` + `[.platformOnlyMatch, .supervisorStillLoaded]`
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.ollama-disabled-loaded",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: platformMatchedPlist.path,
+                    programName: "ollama",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: true,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .ollama,
+                    managedProcessID: nil
+                )
+            ],
+            commandFailed: false
+        )
+
+        let ledger = LocalModelStorageLedgerSnapshot(
+            entries: [
+                LocalModelStorageEntry(
+                    id: "mlx:still-loaded",
+                    source: .mlxDirectory,
+                    format: .safetensors,
+                    displayName: "Still Loaded MLX",
+                    displayLocation: "~/models/still-loaded-mlx",
+                    locationPath: modelDir.path,
+                    logicalBytes: 2_000_000_000,
+                    exclusiveBytes: 2_000_000_000
+                ),
+                LocalModelStorageEntry(
+                    id: "ollama:qwen:latest",
+                    source: .ollama,
+                    format: .ollamaManifest,
+                    displayName: "qwen:latest",
+                    ollamaTag: "qwen:latest",
+                    displayLocation: "~/.ollama/models",
+                    locationPath: nil,
+                    logicalBytes: 3_000_000_000,
+                    exclusiveBytes: 3_000_000_000
+                )
+            ],
+            totalPhysicalBytes: 5_000_000_000
+        )
+
+        let auditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: { [] }
+        )
+        let report = await auditor.audit(entries: [], supervisors: supervisors, modelLedger: ledger)
+        let byLabel = Dictionary(uniqueKeysWithValues: report.findings
+            .filter { $0.kind == .disabledSupervisorColdWeights }
+            .compactMap { f in f.label.map { ($0, f) } }
+        )
+
+        let pathLoaded = try XCTUnwrap(byLabel["com.example.mlx-disabled-loaded"])
+        XCTAssertEqual(pathLoaded.evidence, .uncertain)
+        XCTAssertEqual(pathLoaded.reasons, [.argumentPathUnderModelRoot, .supervisorStillLoaded])
+        XCTAssertEqual(pathLoaded.coldWeights?.isLoaded, true)
+
+        let pathUnloaded = try XCTUnwrap(byLabel["com.example.mlx-disabled-unloaded"])
+        XCTAssertEqual(pathUnloaded.evidence, .verified)
+        XCTAssertEqual(pathUnloaded.reasons, [.argumentPathUnderModelRoot])
+        XCTAssertEqual(pathUnloaded.coldWeights?.isLoaded, false)
+
+        let platformLoaded = try XCTUnwrap(byLabel["com.example.ollama-disabled-loaded"])
+        XCTAssertEqual(platformLoaded.evidence, .uncertain)
+        XCTAssertEqual(platformLoaded.reasons, [.platformOnlyMatch, .supervisorStillLoaded])
+        XCTAssertEqual(platformLoaded.coldWeights?.isLoaded, true)
+    }
+
+    // MARK: - P2-1: PrivacyPathDenylist Negative Tests, Zero-Materialization & ExclusiveBytes Dedup
+
+    func testP2_1Rule2AndRule4PrivacyPathDenylistEnforcement() async throws {
+        let userAgents = try makeUserAgentsDir()
+        let secretsDir = tempRoot.appendingPathComponent(".secrets", isDirectory: true)
+        try FileManager.default.createDirectory(at: secretsDir, withIntermediateDirectories: true)
+
+        let modelDir = tempRoot.appendingPathComponent("models/denied-test-model", isDirectory: true)
+        try FileManager.default.createDirectory(at: modelDir, withIntermediateDirectories: true)
+
+        let canaryToken = "CANARY_DENIED_PLIST_SECRET_77b1"
+
+        // Rule 2 denied plist inside `.secrets`
+        let deniedRule2Plist = secretsDir.appendingPathComponent("com.example.denied-r2.plist")
+        try writePlist(
+            [
+                "Label": "com.example.denied-r2",
+                "Program": tempRoot.appendingPathComponent("missing/denied-bin").path,
+                "StartInterval": 60,
+                "EnvironmentVariables": ["TOKEN": canaryToken]
+            ],
+            to: deniedRule2Plist
+        )
+
+        // Rule 4 denied supervisor plist inside `.secrets` referencing `modelDir`
+        let deniedRule4Plist = secretsDir.appendingPathComponent("com.example.denied-r4.plist")
+        try writePlist(
+            [
+                "Label": "com.example.denied-r4",
+                "ProgramArguments": ["/opt/bin/mlx", "--model", modelDir.path, canaryToken]
+            ],
+            to: deniedRule4Plist
+        )
+
+        let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
+        #if DEBUG
+        LaunchdPlistAllowlistReader.materializationObserver = { text in
+            captured.withLock { $0.append(text) }
+        }
+        defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
+        #endif
+
+        let deniedEntry = LaunchAgentAuditEntry(
+            label: "com.example.denied-r2",
+            plistPath: deniedRule2Plist.path,
+            scope: .userAgent,
+            status: .orphanedBrokenPlist,
+            programPath: tempRoot.appendingPathComponent("missing/denied-bin").path,
+            programExists: false,
+            runAtLoad: true,
+            keepAlive: false,
+            detail: "denied"
+        )
+
+        let supervisors = LocalModelSupervisorInventory(
+            supervisors: [
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.denied-r4",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: deniedRule4Plist.path,
+                    programName: "mlx",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: false,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .mlxLM,
+                    managedProcessID: nil
+                )
+            ],
+            commandFailed: false
+        )
+
+        let ledger = LocalModelStorageLedgerSnapshot(
+            entries: [
+                LocalModelStorageEntry(
+                    id: "mlx:denied-test-model",
+                    source: .mlxDirectory,
+                    format: .safetensors,
+                    displayName: "Denied Test Model",
+                    displayLocation: "~/models/denied-test-model",
+                    locationPath: modelDir.path,
+                    logicalBytes: 1_500_000_000,
+                    exclusiveBytes: 1_500_000_000
+                )
+            ],
+            totalPhysicalBytes: 1_500_000_000
+        )
+
+        let auditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: { [] }
+        )
+
+        let report = await auditor.audit(entries: [deniedEntry], supervisors: supervisors, modelLedger: ledger)
+
+        // Rule 2 MUST skip denied plist completely
+        XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
+
+        // Rule 4 MUST NOT read denied plist -> cannot promote to path-matched `.verified`;
+        // falls back to platform-only `.uncertain` without ever reading the denied plist.
+        let r4Finding = try XCTUnwrap(report.findings.first { $0.kind == .disabledSupervisorColdWeights })
+        XCTAssertEqual(r4Finding.evidence, .uncertain)
+        XCTAssertEqual(r4Finding.reasons, [.platformOnlyMatch])
+
+        // Neither denied plist was read or materialized
+        let materialized = captured.withLock { $0 }
+        XCTAssertTrue(materialized.isEmpty, "Denied plists must never be opened or materialized: \(materialized)")
+    }
+
+    func testP2_1Rule2TwoStageZeroUnexpectedMaterialization() async throws {
+        let userAgents = try makeUserAgentsDir()
+
+        let canaryEnvSecret = "CANARY_ENV_SECRET_44d9"
+        let canaryUnscheduledArg1 = "--secret=CANARY_UNSCHEDULED_ARG1_44d9"
+        let canaryNonInterpreterArg1 = "--api-key=CANARY_NON_INTERPRETER_ARG1_44d9"
+        let canaryArg2Secret = "--token=CANARY_ARG2_SECRET_44d9"
+
+        let customBinary = tempRoot.appendingPathComponent("bin/custom-daemon")
+        try makeExecutable(at: customBinary)
+
+        // 1. Unscheduled interpreter plist (no StartInterval / StartCalendarInterval / RunAtLoad=false):
+        //    Stage 1 skips it and MUST NOT enter Stage 2, so non-path argv[1] is never materialized.
+        let unscheduledPlist = userAgents.appendingPathComponent("com.example.unscheduled-canary.plist")
+        try writePlist(
+            [
+                "Label": "com.example.unscheduled-canary",
+                "ProgramArguments": ["/bin/sh", canaryUnscheduledArg1, canaryArg2Secret],
+                "RunAtLoad": false,
+                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+            ],
+            to: unscheduledPlist
+        )
+
+        // 2. Scheduled non-interpreter plist (not one of the 8 fixed interpreters):
+        //    MUST NOT enter Stage 2, so non-path argv[1] and argv[2] are never materialized.
+        let nonInterpreterPlist = userAgents.appendingPathComponent("com.example.non-interpreter-canary.plist")
+        try writePlist(
+            [
+                "Label": "com.example.non-interpreter-canary",
+                "ProgramArguments": [customBinary.path, canaryNonInterpreterArg1, canaryArg2Secret],
+                "StartInterval": 120,
+                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+            ],
+            to: nonInterpreterPlist
+        )
+
+        // 3. Scheduled interpreter plist (`/bin/sh`) with `-c` flag in argv[1] and secret in argv[2] & env:
+        //    Stage 2 reads at most argv[0..1]; argv[2] and env secret MUST NEVER materialize.
+        let interpreterPlist = userAgents.appendingPathComponent("com.example.interpreter-canary.plist")
+        try writePlist(
+            [
+                "Label": "com.example.interpreter-canary",
+                "ProgramArguments": ["/bin/sh", "-c", canaryArg2Secret],
+                "StartInterval": 120,
+                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+            ],
+            to: interpreterPlist
+        )
+
+        let entries: [LaunchAgentAuditEntry] = [unscheduledPlist, nonInterpreterPlist, interpreterPlist].map { url in
+            LaunchAgentAuditEntry(
+                label: url.deletingPathExtension().lastPathComponent,
+                plistPath: url.path,
+                scope: .userAgent,
+                status: .healthy,
+                programPath: "/bin/sh",
+                programExists: true,
+                runAtLoad: true,
+                keepAlive: false,
+                detail: "canary"
+            )
+        }
+
+        let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
+        #if DEBUG
+        LaunchdPlistAllowlistReader.materializationObserver = { text in
+            captured.withLock { $0.append(text) }
+        }
+        defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
+        #endif
+
+        let auditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: { [] }
+        )
+        let report = await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+        XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
+
+        #if DEBUG
+        let materialized = captured.withLock { $0 }
+        XCTAssertFalse(materialized.isEmpty, "Allowlisted fields must be observed")
+        for text in materialized {
+            XCTAssertFalse(text.contains(canaryEnvSecret), "Leaked env secret: \(text)")
+            XCTAssertFalse(text.contains(canaryUnscheduledArg1), "Unscheduled plist entered stage 2: \(text)")
+            XCTAssertFalse(text.contains(canaryNonInterpreterArg1), "Non-interpreter entered stage 2: \(text)")
+            XCTAssertFalse(text.contains(canaryArg2Secret), "Leaked argv[2] secret: \(text)")
+        }
+        #endif
+    }
+
+    func testP2_1Rule4DuplicatePathAndDuplicateEntryIDExclusiveBytesDeduplication() async throws {
+        let userAgents = try makeUserAgentsDir()
+        let modelDir = tempRoot.appendingPathComponent("models/shared-qwen", isDirectory: true)
+        try FileManager.default.createDirectory(at: modelDir, withIntermediateDirectories: true)
+
+        // Single supervisor referencing the SAME model directory multiple times via ProgramArguments & WorkingDirectory
+        let multiPathPlist = userAgents.appendingPathComponent("com.example.mlx-multipath.plist")
+        try writePlist(
+            [
+                "Label": "com.example.mlx-multipath",
+                "ProgramArguments": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "mlx_lm.server",
+                    "--model=\(modelDir.path)/weights.safetensors",
+                    "--tokenizer=\(modelDir.path)/tokenizer.json",
+                    modelDir.path
+                ],
+                "WorkingDirectory": modelDir.path
+            ],
+            to: multiPathPlist
+        )
+
+        // Second supervisor referencing the same model directory
+        let secondSupervisorPlist = userAgents.appendingPathComponent("com.example.mlx-second.plist")
+        try writePlist(
+            [
+                "Label": "com.example.mlx-second",
+                "ProgramArguments": ["/opt/bin/omlx", "--model", modelDir.path]
+            ],
+            to: secondSupervisorPlist
+        )
+
+        let supervisors = LocalModelSupervisorInventory(
+            supervisors: [
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.mlx-multipath",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: multiPathPlist.path,
+                    programName: "python3",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: false,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .mlxLM,
+                    managedProcessID: nil
+                ),
+                LocalModelSupervisorSnapshot(
+                    label: "com.example.mlx-second",
+                    domain: "gui/501",
+                    kind: .userLaunchAgent,
+                    sourcePath: secondSupervisorPlist.path,
+                    programName: "omlx",
+                    keepAlive: false,
+                    runAtLoad: false,
+                    isLoaded: false,
+                    isDisabled: true,
+                    processID: nil,
+                    isOwnedByCurrentUser: true,
+                    platform: .omlx,
+                    managedProcessID: nil
+                )
+            ],
+            commandFailed: false
+        )
+
+        // Even if the ledger contains duplicate rows with the same `entry.id`, `exclusiveBytes` must not double-count.
+        let duplicateEntry = LocalModelStorageEntry(
+            id: "mlx:shared-qwen",
+            source: .mlxDirectory,
+            format: .safetensors,
+            displayName: "Shared Qwen",
+            displayLocation: "~/models/shared-qwen",
+            locationPath: modelDir.path,
+            logicalBytes: 4_000_000_000,
+            exclusiveBytes: 3_200_000_000,
+            sharedBytes: 800_000_000
+        )
+        let ledger = LocalModelStorageLedgerSnapshot(
+            entries: [duplicateEntry, duplicateEntry],
+            totalPhysicalBytes: 4_000_000_000
+        )
+
+        let auditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: { [] }
+        )
+        let report = await auditor.audit(entries: [], supervisors: supervisors, modelLedger: ledger)
+        let coldFindings = report.findings.filter { $0.kind == .disabledSupervisorColdWeights }
+        XCTAssertEqual(coldFindings.count, 2)
+
+        for finding in coldFindings {
+            let link = try XCTUnwrap(finding.coldWeights)
+            XCTAssertEqual(link.modelEntryIDs, ["mlx:shared-qwen"])
+            XCTAssertEqual(link.exclusiveBytes, 3_200_000_000)
+            XCTAssertEqual(finding.evidence, .verified)
+        }
+        XCTAssertEqual(
+            Set(coldFindings.flatMap { $0.coldWeights?.modelEntryIDs ?? [] }),
+            Set(["mlx:shared-qwen"])
+        )
     }
 
     private func readViaPipe(byteCount: Int, maximumBytes: Int) throws -> LaunchAgentDeepAuditor.BoundedReadResult {

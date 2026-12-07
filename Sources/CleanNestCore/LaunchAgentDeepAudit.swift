@@ -728,10 +728,14 @@ public struct LaunchAgentDeepAuditor: Sendable {
             if !pathMatchedEntries.isEmpty {
                 let weightsLocked = pathMatchedEntries.contains(where: \.isLocked)
                 let exclusiveBytes = pathMatchedEntries.reduce(Int64(0)) { $0 + max(0, $1.exclusiveBytes) }
-                let evidence: AuditEvidenceLevel = weightsLocked ? .uncertain : .verified
-                let reasons: [LaunchAgentDeepReason] = weightsLocked
-                    ? [.argumentPathUnderModelRoot, .weightsLocked]
-                    : [.argumentPathUnderModelRoot]
+                let evidence: AuditEvidenceLevel = (weightsLocked || supervisor.isLoaded) ? .uncertain : .verified
+                var reasons: [LaunchAgentDeepReason] = [.argumentPathUnderModelRoot]
+                if weightsLocked {
+                    reasons.append(.weightsLocked)
+                }
+                if supervisor.isLoaded {
+                    reasons.append(.supervisorStillLoaded)
+                }
 
                 let link = DisabledSupervisorColdWeightLink(
                     supervisorLabel: supervisor.label,
@@ -764,9 +768,13 @@ public struct LaunchAgentDeepAuditor: Sendable {
             if !platformMatchedEntries.isEmpty {
                 let weightsLocked = platformMatchedEntries.contains(where: \.isLocked)
                 let exclusiveBytes = platformMatchedEntries.reduce(Int64(0)) { $0 + max(0, $1.exclusiveBytes) }
-                let reasons: [LaunchAgentDeepReason] = weightsLocked
-                    ? [.platformOnlyMatch, .weightsLocked]
-                    : [.platformOnlyMatch]
+                var reasons: [LaunchAgentDeepReason] = [.platformOnlyMatch]
+                if weightsLocked {
+                    reasons.append(.weightsLocked)
+                }
+                if supervisor.isLoaded {
+                    reasons.append(.supervisorStillLoaded)
+                }
 
                 let link = DisabledSupervisorColdWeightLink(
                     supervisorLabel: supervisor.label,
@@ -901,25 +909,36 @@ public struct LaunchAgentDeepAuditor: Sendable {
 
     // MARK: - Path Existence Verification (I5 Compliant)
 
-    private enum TargetPathCheckResult {
+    private static let maximumSymlinkResolutionHops = 16
+
+    internal enum TargetPathCheckResult: Equatable, Sendable {
         case exists
         case missingVerified
         case uncertain(LaunchAgentDeepReason)
     }
 
-    private static func checkTargetExistence(_ rawPath: String) -> TargetPathCheckResult {
+    internal static func checkTargetExistence(_ rawPath: String) -> TargetPathCheckResult {
         if rawPath.contains("$") || !rawPath.hasPrefix("/") {
             return .uncertain(.pathNotAbsolute)
         }
+        // Fail closed on any `..` traversal component before collapsing slashes/dots.
+        if rawPath.split(separator: "/", omittingEmptySubsequences: false).contains("..") {
+            return .uncertain(.pathNotAbsolute)
+        }
+
+        let normalizedPath = collapseSlashesAndDots(rawPath)
 
         var st = stat()
-        if rawPath.withCString({ Darwin.lstat($0, &st) }) == 0 {
+        if normalizedPath.withCString({ Darwin.lstat($0, &st) }) == 0 {
+            if (st.st_mode & S_IFMT) == S_IFLNK {
+                return resolveTargetSymlink(at: normalizedPath, rawPath: rawPath)
+            }
             return .exists
         }
 
         let initialErrno = errno
 
-        if isOnDetachableVolume(rawPath) {
+        if isOnDetachableVolume(rawPath) || isOnDetachableVolume(normalizedPath) {
             return .uncertain(.pathOnDetachableVolume)
         }
 
@@ -931,17 +950,25 @@ public struct LaunchAgentDeepAuditor: Sendable {
             return .uncertain(.parentUnreadable)
         }
 
-        // Walk up to the nearest existing ancestor directory and confirm it is readable & searchable.
-        var current = stripTrailingSlash(rawPath)
+        // Walk up to the nearest existing ancestor and verify its type and readability.
+        var current = normalizedPath
         while current != "/" {
             let parent = parentDirectoryPath(of: current)
             var parentStat = stat()
             if parent.withCString({ Darwin.lstat($0, &parentStat) }) == 0 {
-                if (parentStat.st_mode & S_IFMT) == S_IFDIR {
+                let fileType = parentStat.st_mode & S_IFMT
+                if fileType == S_IFDIR {
+                    if prefixSymlinkTouchesDetachableVolume(parent) {
+                        return .uncertain(.pathOnDetachableVolume)
+                    }
                     let accessible = parent.withCString { Darwin.access($0, R_OK | X_OK) == 0 }
                     return accessible ? .missingVerified : .uncertain(.parentUnreadable)
                 }
-                // An existing non-directory ancestor proves the child path cannot exist.
+                if fileType == S_IFLNK {
+                    return resolveSymlinkDirectoryAncestor(at: parent)
+                }
+                // An existing non-directory, non-symlink ancestor (e.g. regular file `S_IFREG`)
+                // proves the child path cannot exist.
                 return .missingVerified
             }
 
@@ -962,8 +989,210 @@ public struct LaunchAgentDeepAuditor: Sendable {
         return .missingVerified
     }
 
-    private static func isOnDetachableVolume(_ path: String) -> Bool {
-        path == "/Volumes" || path.hasPrefix("/Volumes/")
+    /// Resolves a primary target that is itself a symlink with a bounded hop count.
+    /// Returns `.exists` only if the symlink chain resolves to an existing non-symlink target;
+    /// dangling, cyclic, or unreadable target symlinks fail closed to `.uncertain` (never `.missingVerified`).
+    private static func resolveTargetSymlink(at symlinkPath: String, rawPath: String) -> TargetPathCheckResult {
+        var current = symlinkPath
+        var touchedDetachableVolume = isOnDetachableVolume(rawPath)
+            || isOnDetachableVolume(symlinkPath)
+            || prefixSymlinkTouchesDetachableVolume(parentDirectoryPath(of: symlinkPath))
+
+        for _ in 0..<maximumSymlinkResolutionHops {
+            guard let linkTarget = readSymbolicLinkTarget(atPath: current) else {
+                return touchedDetachableVolume
+                    ? .uncertain(.pathOnDetachableVolume)
+                    : .uncertain(.symlinkNotFollowed)
+            }
+
+            if isOnDetachableVolume(linkTarget) {
+                touchedDetachableVolume = true
+            }
+
+            let nextPath = resolveRelativeSymlinkTarget(linkTarget, relativeToSymlinkPath: current)
+            if isOnDetachableVolume(nextPath) || prefixSymlinkTouchesDetachableVolume(nextPath) {
+                touchedDetachableVolume = true
+            }
+
+            var nextStat = stat()
+            if nextPath.withCString({ Darwin.lstat($0, &nextStat) }) == 0 {
+                if (nextStat.st_mode & S_IFMT) == S_IFLNK {
+                    current = nextPath
+                    continue
+                }
+                return .exists
+            }
+
+            let err = errno
+            if touchedDetachableVolume {
+                return .uncertain(.pathOnDetachableVolume)
+            }
+            if err == EACCES || err == EPERM {
+                return .uncertain(.parentUnreadable)
+            }
+            // Dangling symlink target: strictly fail closed as `.uncertain(.symlinkNotFollowed)`.
+            return .uncertain(.symlinkNotFollowed)
+        }
+
+        // Cycle or hop-limit exhaustion: strictly fail closed.
+        return touchedDetachableVolume
+            ? .uncertain(.pathOnDetachableVolume)
+            : .uncertain(.symlinkNotFollowed)
+    }
+
+    /// Resolves a symlink ancestor during missing-target verification with a bounded hop count.
+    /// Returns `.missingVerified` only if the full chain stays off `/Volumes` and terminates
+    /// at a real `S_IFDIR` that is readable and searchable (`R_OK | X_OK`).
+    private static func resolveSymlinkDirectoryAncestor(at symlinkPath: String) -> TargetPathCheckResult {
+        if isOnDetachableVolume(symlinkPath)
+            || prefixSymlinkTouchesDetachableVolume(parentDirectoryPath(of: symlinkPath)) {
+            return .uncertain(.pathOnDetachableVolume)
+        }
+
+        var current = symlinkPath
+        for _ in 0..<maximumSymlinkResolutionHops {
+            guard let linkTarget = readSymbolicLinkTarget(atPath: current) else {
+                return .uncertain(.parentUnreadable)
+            }
+
+            if isOnDetachableVolume(linkTarget) {
+                return .uncertain(.pathOnDetachableVolume)
+            }
+
+            let nextPath = resolveRelativeSymlinkTarget(linkTarget, relativeToSymlinkPath: current)
+            if isOnDetachableVolume(nextPath) {
+                return .uncertain(.pathOnDetachableVolume)
+            }
+
+            var nextStat = stat()
+            if nextPath.withCString({ Darwin.lstat($0, &nextStat) }) != 0 {
+                if prefixSymlinkTouchesDetachableVolume(nextPath) {
+                    return .uncertain(.pathOnDetachableVolume)
+                }
+                // Dangling symlink, permission denied, or unresolvable target -> fail closed.
+                return .uncertain(.parentUnreadable)
+            }
+
+            let nextType = nextStat.st_mode & S_IFMT
+            if nextType == S_IFLNK {
+                current = nextPath
+                continue
+            }
+
+            if nextType == S_IFDIR {
+                if prefixSymlinkTouchesDetachableVolume(nextPath) {
+                    return .uncertain(.pathOnDetachableVolume)
+                }
+                let accessible = nextPath.withCString { Darwin.access($0, R_OK | X_OK) == 0 }
+                return accessible ? .missingVerified : .uncertain(.parentUnreadable)
+            }
+
+            // Symlink resolved to a non-directory (e.g. regular file) -> fail closed per I5.
+            return .uncertain(.parentUnreadable)
+        }
+
+        // Hop limit exceeded (cycle / ELOOP) -> fail closed.
+        return .uncertain(.parentUnreadable)
+    }
+
+    private static func prefixSymlinkTouchesDetachableVolume(_ path: String) -> Bool {
+        let normalized = collapseSlashesAndDots(path)
+        if isOnDetachableVolume(normalized) {
+            return true
+        }
+        let components = normalized.split(separator: "/").map(String.init)
+        var prefix = ""
+        for component in components {
+            prefix += "/\(component)"
+            var st = stat()
+            guard prefix.withCString({ Darwin.lstat($0, &st) }) == 0 else {
+                break
+            }
+            if (st.st_mode & S_IFMT) == S_IFLNK {
+                var current = prefix
+                for _ in 0..<maximumSymlinkResolutionHops {
+                    guard let target = readSymbolicLinkTarget(atPath: current) else {
+                        break
+                    }
+                    if isOnDetachableVolume(target) {
+                        return true
+                    }
+                    let resolved = resolveRelativeSymlinkTarget(target, relativeToSymlinkPath: current)
+                    if isOnDetachableVolume(resolved) {
+                        return true
+                    }
+                    var targetStat = stat()
+                    guard resolved.withCString({ Darwin.lstat($0, &targetStat) }) == 0,
+                          (targetStat.st_mode & S_IFMT) == S_IFLNK else {
+                        break
+                    }
+                    current = resolved
+                }
+            }
+        }
+        return false
+    }
+
+    private static func readSymbolicLinkTarget(atPath path: String) -> String? {
+        let bufferSize = Int(PATH_MAX) + 1
+        var buffer = [CChar](repeating: 0, count: bufferSize)
+        let length = path.withCString { cPath in
+            buffer.withUnsafeMutableBufferPointer { ptr -> ssize_t in
+                guard let base = ptr.baseAddress else { return -1 }
+                return Darwin.readlink(cPath, base, bufferSize - 1)
+            }
+        }
+        guard length >= 0, length < bufferSize else {
+            return nil
+        }
+        buffer[length] = 0
+        return String(cString: buffer)
+    }
+
+    private static func resolveRelativeSymlinkTarget(
+        _ linkTarget: String,
+        relativeToSymlinkPath symlinkPath: String
+    ) -> String {
+        let combined: String
+        if linkTarget.hasPrefix("/") {
+            combined = linkTarget
+        } else {
+            let baseDir = parentDirectoryPath(of: symlinkPath)
+            combined = baseDir == "/" ? "/\(linkTarget)" : "\(baseDir)/\(linkTarget)"
+        }
+        var resolved: [String] = []
+        for part in combined.split(separator: "/") {
+            if part.isEmpty || part == "." {
+                continue
+            }
+            if part == ".." {
+                if !resolved.isEmpty {
+                    resolved.removeLast()
+                }
+                continue
+            }
+            resolved.append(String(part))
+        }
+        return resolved.isEmpty ? "/" : "/" + resolved.joined(separator: "/")
+    }
+
+    private static func collapseSlashesAndDots(_ path: String) -> String {
+        let components = path.split(separator: "/").filter { !$0.isEmpty && $0 != "." }
+        if components.isEmpty {
+            return "/"
+        }
+        return "/" + components.joined(separator: "/")
+    }
+
+    internal static func isOnDetachableVolume(_ path: String) -> Bool {
+        if path == "/Volumes" || path.hasPrefix("/Volumes/") {
+            return true
+        }
+        guard path.hasPrefix("/") else {
+            return false
+        }
+        let collapsed = collapseSlashesAndDots(path)
+        return collapsed == "/Volumes" || collapsed.hasPrefix("/Volumes/")
     }
 
     private static func parentDirectoryPath(of path: String) -> String {
@@ -1039,16 +1268,38 @@ public struct LaunchAgentDeepAuditor: Sendable {
 
     // MARK: - Default Bounded Subprocess Provider (/bin/launchctl list ONLY)
 
-    private struct LaunchctlProcessState: Sendable {
-        var pid: Int32?
-        var finished: Bool = false
+    private struct ChildProcessIdentity: Equatable, Sendable {
+        let pid: pid_t
+        let startSeconds: UInt64
+        let startMicroseconds: UInt64
+        let parentPID: pid_t
+    }
+
+    private struct BoundedSubprocessState: Sendable {
+        var pid: pid_t?
+        var identity: ChildProcessIdentity?
+        var reaped: Bool = false
+        var exitStatus: Int32 = 0
         var timedOut: Bool = false
         var cancelled: Bool = false
+        var exceededOutputLimit: Bool = false
+        var terminationRequested: Bool = false
     }
 
     internal enum BoundedReadResult: Equatable, Sendable {
         case ok(Data)
         case exceededLimit
+        case readError
+    }
+
+    internal enum BoundedSubprocessOutcome: Equatable, Sendable {
+        case succeeded(Data)
+        case nonZeroExit(Int32)
+        case signaled(Int32)
+        case timedOut
+        case cancelled
+        case exceededOutputLimit
+        case unavailable
         case readError
     }
 
@@ -1089,112 +1340,345 @@ public struct LaunchAgentDeepAuditor: Sendable {
         }
     }
 
-    private static func terminateProcessSafely(
-        stateLock: OSAllocatedUnfairLock<LaunchctlProcessState>
-    ) {
-        let initialPID: Int32? = stateLock.withLock { state in
-            guard !state.finished else { return nil }
-            return state.pid
+    private static func childProcessIdentity(of pid: pid_t) -> ChildProcessIdentity? {
+        guard pid > 0 else { return nil }
+        var info = proc_bsdinfo()
+        let expectedSize = Int32(MemoryLayout<proc_bsdinfo>.size)
+        let copied = withUnsafeMutablePointer(to: &info) { pointer in
+            proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, pointer, expectedSize)
         }
-        guard let pid = initialPID, pid > 0 else { return }
-        _ = Darwin.kill(pid, SIGTERM)
+        guard copied == expectedSize, info.pbi_pid == UInt32(pid) else {
+            return nil
+        }
+        return ChildProcessIdentity(
+            pid: pid,
+            startSeconds: info.pbi_start_tvsec,
+            startMicroseconds: info.pbi_start_tvusec,
+            parentPID: pid_t(info.pbi_ppid)
+        )
+    }
 
-        // Escalate to SIGKILL only while the child has not yet been reaped (`!state.finished`),
-        // which guarantees the PID cannot be recycled by the kernel.
+    /// Non-blocking reap helper. Caller MUST hold `stateLock`.
+    /// Because all `waitpid` and `Darwin.kill` calls serialize under the same lock,
+    /// the kernel cannot recycle `pid` until `state.reaped` atomically flips to `true`.
+    private static func reapIfExitedLocked(_ state: inout BoundedSubprocessState) -> Bool {
+        if state.reaped {
+            return true
+        }
+        guard let pid = state.pid, pid > 0 else {
+            return true
+        }
+
+        while true {
+            var status: Int32 = 0
+            let result = Darwin.waitpid(pid, &status, WNOHANG)
+            if result == pid {
+                state.reaped = true
+                state.exitStatus = status
+                return true
+            }
+            if result == 0 {
+                return false
+            }
+            if errno == EINTR {
+                continue
+            }
+            if errno == ECHILD {
+                state.reaped = true
+                return true
+            }
+            return false
+        }
+    }
+
+    /// Sends a signal to the spawned child process group & leader ONLY while:
+    /// 1. `stateLock` is held,
+    /// 2. `waitpid(..., WNOHANG)` confirms the child has NOT been reaped yet, and
+    /// 3. `proc_pidinfo(PROC_PIDTBSDINFO)` matches both `(pbi_start_tvsec, pbi_start_tvusec)`
+    ///    and `pbi_ppid == getpid()`.
+    private static func sendSignalLocked(
+        _ signalNumber: Int32,
+        state: inout BoundedSubprocessState
+    ) -> Bool {
+        if reapIfExitedLocked(&state) {
+            return false
+        }
+        guard let pid = state.pid,
+              pid > 0,
+              let expectedIdentity = state.identity,
+              let currentIdentity = childProcessIdentity(of: pid),
+              currentIdentity == expectedIdentity,
+              currentIdentity.parentPID == Darwin.getpid() else {
+            return false
+        }
+
+        // The child was spawned into its own process group (`pgid == pid`).
+        // Signal the process group first (cleaning up any descendant holding stdout),
+        // and signal the leader directly as a fallback.
+        _ = Darwin.kill(-pid, signalNumber)
+        _ = Darwin.kill(pid, signalNumber)
+        return true
+    }
+
+    private static func terminateProcessSafely(
+        stateLock: OSAllocatedUnfairLock<BoundedSubprocessState>
+    ) {
+        let shouldScheduleEscalation: Bool = stateLock.withLock { state in
+            guard !state.reaped, state.pid != nil else {
+                return false
+            }
+            let isFirstRequest = !state.terminationRequested
+            state.terminationRequested = true
+            _ = sendSignalLocked(SIGTERM, state: &state)
+            return isFirstRequest && !state.reaped
+        }
+
+        guard shouldScheduleEscalation else { return }
+
+        // Escalate to SIGKILL only while the child remains unreaped and identity-verified
+        // under the same `stateLock` that serializes `waitpid`.
         Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(100))
-            let stillActivePID: Int32? = stateLock.withLock { state in
-                guard !state.finished else { return nil }
-                return state.pid
-            }
-            if let stillActivePID, stillActivePID == pid {
-                _ = Darwin.kill(stillActivePID, SIGKILL)
+            stateLock.withLock { state in
+                _ = sendSignalLocked(SIGKILL, state: &state)
             }
         }
     }
 
-    /// Fixed-path, bounded `/bin/launchctl list` runner:
-    /// - Fixed executable `/bin/launchctl` and arguments `["list"]`
-    /// - 3-second hard timeout with SIGTERM -> SIGKILL cleanup
-    /// - 1 MiB stdout hard cap (fail-closed to `nil` on overflow, timeout, non-zero exit, or missing binary)
-    private static func defaultServiceRowsProvider() async -> [LaunchdServiceRow]? {
-        let executablePath = launchctlExecutableURL.path
+    private static func waitForChildReap(
+        stateLock: OSAllocatedUnfairLock<BoundedSubprocessState>
+    ) {
+        var pollMicroseconds: useconds_t = 1_000
+        while true {
+            let reaped = stateLock.withLock { state in
+                reapIfExitedLocked(&state)
+            }
+            if reaped {
+                return
+            }
+            Darwin.usleep(pollMicroseconds)
+            if pollMicroseconds < 10_000 {
+                pollMicroseconds = min(10_000, pollMicroseconds * 2)
+            }
+        }
+    }
+
+    /// Executes a fixed executable via `posix_spawn` with self-managed `waitpid`,
+    /// `POSIX_SPAWN_CLOEXEC_DEFAULT`, dedicated process group (`POSIX_SPAWN_SETPGROUP`),
+    /// strict timeout (`SIGTERM -> SIGKILL`), and bounded stdout cap.
+    ///
+    /// All `Darwin.kill` and `waitpid` calls serialize under one `OSAllocatedUnfairLock`
+    /// with `proc_pidinfo` start-time and parent-PID verification, eliminating Foundation
+    /// `Process` auto-reap PID recycling races.
+    internal static func runBoundedSubprocess(
+        executablePath: String,
+        arguments: [String],
+        timeout: TimeInterval,
+        maximumStdoutBytes: Int
+    ) async -> BoundedSubprocessOutcome {
+        if Task.isCancelled {
+            return .cancelled
+        }
+        guard timeout > 0 else {
+            return .timedOut
+        }
+        guard maximumStdoutBytes >= 0 else {
+            return .exceededOutputLimit
+        }
         guard FileManager.default.isExecutableFile(atPath: executablePath) else {
-            return nil
+            return .unavailable
         }
 
-        let stateLock = OSAllocatedUnfairLock(initialState: LaunchctlProcessState())
+        let stateLock = OSAllocatedUnfairLock(initialState: BoundedSubprocessState())
 
-        let worker = Task.detached(priority: .utility) { () -> [LaunchdServiceRow]? in
-            let process = Process()
-            let stdoutPipe = Pipe()
-            process.executableURL = launchctlExecutableURL
-            process.arguments = launchctlArguments
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = stdoutPipe
-            process.standardError = FileHandle.nullDevice
-
-            do {
-                try process.run()
-            } catch {
-                stdoutPipe.fileHandleForReading.closeFile()
-                stdoutPipe.fileHandleForWriting.closeFile()
+        let worker = Task.detached(priority: .utility) { () -> BoundedSubprocessOutcome in
+            // Pre-check cancellation / timeout under the lock before spawning any child.
+            let abortedBeforeSpawn: BoundedSubprocessOutcome? = stateLock.withLock { state in
+                if state.cancelled { return .cancelled }
+                if state.timedOut { return .timedOut }
                 return nil
+            }
+            if let abortedBeforeSpawn {
+                return abortedBeforeSpawn
+            }
+
+            var pipeFDs: [Int32] = [-1, -1]
+            guard Darwin.pipe(&pipeFDs) == 0 else {
+                return .unavailable
+            }
+            let readFD = pipeFDs[0]
+            let writeFD = pipeFDs[1]
+            _ = Darwin.fcntl(readFD, F_SETFD, FD_CLOEXEC)
+            _ = Darwin.fcntl(writeFD, F_SETFD, FD_CLOEXEC)
+
+            var fileActions: posix_spawn_file_actions_t?
+            guard Darwin.posix_spawn_file_actions_init(&fileActions) == 0 else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+            defer { Darwin.posix_spawn_file_actions_destroy(&fileActions) }
+
+            let actionsConfigured =
+                Darwin.posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0
+                && Darwin.posix_spawn_file_actions_adddup2(&fileActions, writeFD, STDOUT_FILENO) == 0
+                && Darwin.posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0
+                && Darwin.posix_spawn_file_actions_addclose(&fileActions, readFD) == 0
+                && (writeFD == STDOUT_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, writeFD) == 0)
+
+            guard actionsConfigured else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+
+            var spawnAttr: posix_spawnattr_t?
+            guard Darwin.posix_spawnattr_init(&spawnAttr) == 0 else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+            defer { Darwin.posix_spawnattr_destroy(&spawnAttr) }
+
+            let spawnFlags = Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP)
+            guard Darwin.posix_spawnattr_setflags(&spawnAttr, spawnFlags) == 0,
+                  Darwin.posix_spawnattr_setpgroup(&spawnAttr, 0) == 0 else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+
+            let argvStrings = [executablePath] + arguments
+            var cArgv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) }
+            defer {
+                for ptr in cArgv {
+                    if let ptr { free(ptr) }
+                }
+            }
+            guard !cArgv.contains(where: { $0 == nil }) else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+            cArgv.append(nil)
+
+            let envStrings = [
+                "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+                "LC_ALL=C"
+            ]
+            var cEnvp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) }
+            defer {
+                for ptr in cEnvp {
+                    if let ptr { free(ptr) }
+                }
+            }
+            guard !cEnvp.contains(where: { $0 == nil }) else {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return .unavailable
+            }
+            cEnvp.append(nil)
+
+            // Final lock check immediately before `posix_spawn`.
+            let abortedRightBeforeSpawn: BoundedSubprocessOutcome? = stateLock.withLock { state in
+                if state.cancelled { return .cancelled }
+                if state.timedOut { return .timedOut }
+                return nil
+            }
+            if let abortedRightBeforeSpawn {
+                Darwin.close(readFD)
+                Darwin.close(writeFD)
+                return abortedRightBeforeSpawn
+            }
+
+            var spawnedPID: pid_t = 0
+            let spawnResult: Int32 = executablePath.withCString { cPath in
+                cArgv.withUnsafeMutableBufferPointer { argvBuf in
+                    cEnvp.withUnsafeMutableBufferPointer { envpBuf in
+                        Darwin.posix_spawn(
+                            &spawnedPID,
+                            cPath,
+                            &fileActions,
+                            &spawnAttr,
+                            argvBuf.baseAddress,
+                            envpBuf.baseAddress
+                        )
+                    }
+                }
             }
 
             // Close parent's write end immediately so EOF is observed as soon as child exits.
-            stdoutPipe.fileHandleForWriting.closeFile()
+            Darwin.close(writeFD)
 
-            let pid = process.processIdentifier
+            guard spawnResult == 0, spawnedPID > 0 else {
+                Darwin.close(readFD)
+                return .unavailable
+            }
+
+            let childPID = spawnedPID
+            let spawnedIdentity = childProcessIdentity(of: childPID)
             let shouldKillImmediately: Bool = stateLock.withLock { state in
-                state.pid = pid
+                state.pid = childPID
+                state.identity = spawnedIdentity
                 return state.timedOut || state.cancelled
             }
             if shouldKillImmediately {
                 terminateProcessSafely(stateLock: stateLock)
             }
 
-            let readFD = stdoutPipe.fileHandleForReading.fileDescriptor
             let readResult = readBoundedBytes(
                 fromFileDescriptor: readFD,
-                maximumBytes: maximumLaunchctlStdoutBytes
+                maximumBytes: maximumStdoutBytes
             )
-            stdoutPipe.fileHandleForReading.closeFile()
+            Darwin.close(readFD)
 
-            if case .exceededLimit = readResult {
+            switch readResult {
+            case .ok:
+                break
+            case .exceededLimit:
+                stateLock.withLock { state in
+                    state.exceededOutputLimit = true
+                }
                 terminateProcessSafely(stateLock: stateLock)
-            } else if case .readError = readResult {
+            case .readError:
                 terminateProcessSafely(stateLock: stateLock)
             }
 
-            process.waitUntilExit()
+            waitForChildReap(stateLock: stateLock)
 
-            let finalState = stateLock.withLock { state -> LaunchctlProcessState in
-                state.finished = true
-                return state
+            let finalState = stateLock.withLock { $0 }
+
+            if finalState.cancelled {
+                return .cancelled
+            }
+            if finalState.timedOut {
+                return .timedOut
+            }
+            if finalState.exceededOutputLimit {
+                return .exceededOutputLimit
             }
 
-            guard !finalState.timedOut,
-                  !finalState.cancelled,
-                  !Task.isCancelled,
-                  process.terminationReason == .exit,
-                  process.terminationStatus == 0,
-                  case .ok(let data) = readResult else {
-                return nil
+            guard case .ok(let data) = readResult else {
+                return .readError
             }
 
-            let output = String(decoding: data, as: UTF8.self)
-            return LaunchdServiceListParser.parse(output)
+            let waitStatus = finalState.exitStatus
+            let terminationSignal = waitStatus & 0x7f
+            if terminationSignal == 0 {
+                let exitCode = (waitStatus >> 8) & 0xff
+                return exitCode == 0 ? .succeeded(data) : .nonZeroExit(exitCode)
+            }
+            return .signaled(terminationSignal)
         }
 
         let timeoutTask = Task.detached(priority: .utility) {
             do {
-                try await Task.sleep(for: .seconds(defaultLaunchctlTimeout))
+                try await Task.sleep(for: .seconds(timeout))
             } catch {
                 return
             }
             let shouldKill: Bool = stateLock.withLock { state in
-                guard !state.finished else { return false }
+                guard !state.reaped else { return false }
                 state.timedOut = true
                 return state.pid != nil
             }
@@ -1207,8 +1691,9 @@ public struct LaunchAgentDeepAuditor: Sendable {
         return await withTaskCancellationHandler {
             await worker.value
         } onCancel: {
+            timeoutTask.cancel()
             let shouldKill: Bool = stateLock.withLock { state in
-                guard !state.finished else { return false }
+                guard !state.reaped else { return false }
                 state.cancelled = true
                 return state.pid != nil
             }
@@ -1216,5 +1701,23 @@ public struct LaunchAgentDeepAuditor: Sendable {
                 terminateProcessSafely(stateLock: stateLock)
             }
         }
+    }
+
+    /// Fixed-path, bounded `/bin/launchctl list` runner:
+    /// - Fixed executable `/bin/launchctl` and arguments `["list"]`
+    /// - 3-second hard timeout with SIGTERM -> SIGKILL cleanup
+    /// - 1 MiB stdout hard cap (fail-closed to `nil` on overflow, timeout, non-zero exit, or missing binary)
+    private static func defaultServiceRowsProvider() async -> [LaunchdServiceRow]? {
+        let outcome = await runBoundedSubprocess(
+            executablePath: launchctlExecutableURL.path,
+            arguments: launchctlArguments,
+            timeout: defaultLaunchctlTimeout,
+            maximumStdoutBytes: maximumLaunchctlStdoutBytes
+        )
+        guard case .succeeded(let data) = outcome else {
+            return nil
+        }
+        let output = String(decoding: data, as: UTF8.self)
+        return LaunchdServiceListParser.parse(output)
     }
 }
