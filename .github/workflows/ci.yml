@@ -15,21 +15,93 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build and self-test
-    runs-on: macos-15
-    timeout-minutes: 30
-
+  changes:
+    name: Detect change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Classify changed paths (fail-closed)
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          docs_only=false
+          emit() {
+            echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+            echo "docs_only=${docs_only}" >> "$GITHUB_STEP_SUMMARY"
+          }
+          trap emit EXIT
+
+          case "$EVENT_NAME" in
+            pull_request)
+              git rev-parse --verify --quiet 'HEAD^2' > /dev/null
+              base='HEAD^1'
+              ;;
+            push)
+              case "$BEFORE_SHA" in
+                ''|0000000000000000000000000000000000000000) exit 0 ;;
+              esac
+              git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
+              base="$BEFORE_SHA"
+              ;;
+            *)
+              exit 0
+              ;;
+          esac
+
+          count=0
+          all_docs=true
+          while IFS= read -r -d '' path; do
+            count=$((count + 1))
+            case "$path" in
+              Sources/*|Resources/*|Tests/*|Tools/*|scripts/*|.github/workflows/*|.github/actions/*)
+                all_docs=false ;;
+              docs/*|*.md|LICENSE|.github/FUNDING.yml)
+                ;;
+              *)
+                all_docs=false ;;
+            esac
+          done < <(git diff --no-renames --name-only -z "$base" HEAD)
+
+          if [ "$count" -gt 0 ] && [ "$all_docs" = true ]; then
+            docs_only=true
+          fi
+
+  build:
+    name: Build and self-test
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Docs-only fast lane
+        if: needs.changes.outputs.docs_only == 'true'
+        run: |
+          echo "Docs-only change: Swift build, tests and bundle verification were skipped." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out repository
+        if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Show Swift version
+        if: needs.changes.outputs.docs_only != 'true'
         run: swift --version
 
       - name: Validate build script syntax
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           bash -n build.sh
           bash -n scripts/build-installer.sh
@@ -40,25 +112,31 @@ jobs:
           zsh -n scripts/verify-48h-soak-report.sh
 
       - name: Validate localization catalog (strict source check)
+        if: needs.changes.outputs.docs_only != 'true'
         run: swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 
       - name: Run unit tests with coverage
+        if: needs.changes.outputs.docs_only != 'true'
         run: swift test --enable-code-coverage
 
       - name: Run core self-tests
+        if: needs.changes.outputs.docs_only != 'true'
         run: swift run CleanNestSelfTest
 
       - name: Build and verify app bundle
+        if: needs.changes.outputs.docs_only != 'true'
         env:
           CLEANNEST_CODESIGN_IDENTITY: "-"
         run: ./build.sh release
 
       - name: Validate SBOM generator
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           swift Tools/SBOMGenerator.swift build/CleanNest.app build/CleanNest-ci.spdx.json
           jq empty build/CleanNest-ci.spdx.json
 
       - name: Validate 48-hour evidence parser with accelerated fixture
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           report="$RUNNER_TEMP/cleannest-soak-fixture.tsv"
           printf 'timestamp\tpid\trss_kb\tcpu_percent\tapp_state\talert_history_mtime\tlogin_item_state\tdisplay_count\n' > "$report"
@@ -67,6 +145,7 @@ jobs:
           CLEANNEST_REQUIRED_SOAK_SECONDS=120 scripts/verify-48h-soak-report.sh "$report"
 
       - name: Smoke-test bundled read-only MCP
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           response="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}' | build/CleanNest.app/Contents/MacOS/CleanNestMCP)"
           test "$(printf '%s' "$response" | jq -r '.result.supportedVersions[0]')" = "2026-07-28"
@@ -74,7 +153,9 @@ jobs:
 
   compatibility:
     name: Compatibility (${{ matrix.architecture }})
-    runs-on: ${{ matrix.runner }}
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -86,20 +167,29 @@ jobs:
             runner: macos-15-intel
 
     steps:
+      - name: Docs-only fast lane
+        if: needs.changes.outputs.docs_only == 'true'
+        run: |
+          echo "Docs-only change: compatibility build skipped." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check out repository
+        if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Show toolchain and architecture
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           swift --version
           uname -m
 
       - name: Run unit tests
+        if: needs.changes.outputs.docs_only != 'true'
         run: swift test
 
       - name: Compile release executable
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           swift build -c release --product CleanNest
           swift build -c release --product CleanNestMCP
