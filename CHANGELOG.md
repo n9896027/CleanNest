@@ -4,6 +4,40 @@
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-08
+
+> ADE 效能与上下文治理版：在既有五大工作台与零新增侧栏项的前提下，新增隐私底座（硬编码 `PrivacyPathDenylist` 与字节级 `LaunchdPlistAllowlistReader`）、LaunchAgent 四类深度体检、ADE 上下文税雷达、Orca 自动化空跑预检模板、本地 CI 工作流浪费审计、项目构建产物热冷分层，以及 `.github/workflows/ci.yml` 纯文档 Ubuntu 快车道；只读 MCP 扩展至 **17** 个工具、只读 CLI 新增 `cleannest ade`（共 **9** 个功能子命令），同步三语 `Localizable.xcstrings`（`4,606` 键）；全套组件统一为 0.15.1（Build 76）。
+
+### Added
+
+- **隐私底座与字节级 plist 白名单解析器（`PrivacyPathDenylist`、`LaunchdPlistAllowlistReader`、`LaunchdServiceListParser`）**：
+  - 将 `MacDevDoctor`、`AgentProcessTopology` 与 `LocalModelSupervisor` 三处 LaunchAgent plist 读取统一迁移至自写字节级白名单读取器（`512 KiB` 有界缓冲 + 退出前 `memset_s` 原地清零、8 层嵌套上限、固定 POSIX C locale 浮点解析、绝不回退 `PropertyListSerialization`），按结构跳过 `EnvironmentVariables` 与非白名单键而不解码环境变量值，仅记录存在布尔标记。
+  - 新增硬编码组件级路径黑名单 `PrivacyPathDenylist`（不可配置、含最多 32 跳软链追踪与失败关闭），在文件打开前统一拦截 `.env*`、`.secrets`、`.ssh`、`.gnupg`、`.aws` 及路径组件含 `vault`（不分大小写）的目标；收敛 `launchctl list` / `launchctl print` 解析为共享纯函数。
+- **LaunchAgent 四类只读深度体检（`LaunchAgentDeepAudit` & `LaunchAgentDeepAuditSection`）**：
+  - 在「电脑与环境体检」的 LaunchAgents 区域内嵌只读盘点视图，可查看四类异常：**失效定时任务**、**退出码 `127` 运行孤魂**、**`~/Library/LaunchAgents` 目录残余**（仅 `lstat` 不追软链不开正文）以及**停用守护与冷权重**（仅在已验证未锁定且无活跃引用时展示可查看冷权重体积）。
+  - 严格遵守证据不跨级与只读边界：不扣减 `healthScore`、不扩大既有 `canSafelyMoveToTrash` 清理资格；退出码 `127` 项仅给出可复制的 `launchctl bootout` 卸载命令文本，不代用户执行；`uncertain` 项不出现任何清理或卸载命令入口（仅提供只读定位）。
+- **ADE 效能与上下文只读盘点（`ADEContextTax`、`AutomationPrecheckAdvisor`、`CIWorkflowAudit` & `ADEEfficiencySection`）**：
+  - 在「AI 助手工作区」内嵌「效能与上下文」可折叠分区，全部能力均为**可查看 / 只读盘点**，绝不修改任何提示词、技能、自动化或工作流文件：
+    - **上下文税雷达**：可查看各 Harness 全局提示词文件（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`）与 Orca Bot `SOUL.md`/`MEMORY.md` 的字节数、行数及**按字节估算**的近似 Token 数（`ascii_div4_plus_non_ascii_scalars`，非分词器精确结果），并只读盘点技能 `SKILL.md` frontmatter `>1 KB` 超限项与硬拷贝副本漂移状态；仅做 `64 KiB` 分块字节算术并 `memset_s` 清零，不留存或外传正文。
+    - **Orca 自动化空跑检测**（仅主 App 与 `cleannest ade` CLI）：通过固定路径 `/Applications/Orca.app/Contents/Resources/bin/orca`（逐级 `openat(O_NOFOLLOW)` 与代码签名密封资源校验、3 秒超时）只读读取自动化清单并在解码前原地词法擦除 `prompt` 等敏感字段，可查看高频（每小时或更快）缺少 `--precheck` 的自动化任务，并**给出可复制的预检脚本模板**供用户自行审阅采用（不修改自动化配置）。
+    - **本地 CI 工作流浪费扫描**：仅在用户授权本地工作区内流式扫描 `.github/workflows/*.yml|yaml`（跳过 `env:` 值、对 YAML 锚点等歧义语法 fail-closed 标为 `uncertain`、不联网），可查看缺少路径过滤或并发取消配置的工作流及 macOS runner 成本分级。
+- **项目构建产物热冷分层与执行前复核（`Models`、`CleanupScanner`、`SpaceSavingAdvisor`、`SpaceSavingAdvisorCard` & `CleanupView`）**：
+  - 在既有 `CleanNestScanner.xpc` 扫描链路追加固定路径 `/usr/bin/git` 只读探针（`-c core.fsmonitor=false -c core.hooksPath=/dev/null --no-optional-locks`、2 秒超时），将项目构建产物划分为 `.hot`（热编译缓存）、`.dormant`（休眠冷缓存）与 `.unknown`（活跃度未知）。
+  - **休眠项目冷缓存**默认不预选（`isRecommended == false`）、不计入“立即可安全释放”总额，仅在用户手动确认后移入废纸篓，并在执行前实时复核 Git 活动与打开文件状态（扫描后出现新提交或工作区变脏时自动跳过）、完整支持 `CleanupExecutionLedger` 账本恢复；未达门槛的**活跃仓库热缓存**受保护并仅只读提示，`.hot` 与 `.unknown` 在 Core / Store / View 三层均不可勾选。
+- **契约面扩展与工程基础设施（`MCPServer`、`CleanNestCLIEngine`、`skills/cleannest/` & `.github/workflows/ci.yml`）**：
+  - 只读 MCP 扩展至 **17** 个工具（新增 `cleannest.ade_context_tax` 与 `cleannest.ci_workflow_audit`，并在 `cleannest.dev_doctor` 中追加脱敏 `launch_agent_deep_audit` 摘要），保持零写入边界且严禁在 MCP 进程内拉起 Orca CLI；内置只读 CLI 新增 `cleannest ade [--json]`（总计 **9** 个功能子命令），所有对外路径统一经 `redact` 脱敏为 `~`，同步对齐 `skills/cleannest/` 技能规范（frontmatter `506` 字节 `<= 1 KB`）。
+  - `.github/workflows/ci.yml` 新增 Fail-Closed 纯文档变更 Ubuntu 快车道（保持必过检查名与 `on:` 触发器不变，不触碰 `codeql.yml` 与分支保护）。
+
+### Changed & Polished
+
+- **三语本地化与窄窗口自适应（`Resources/Localizable.xcstrings`、`docs/LOCALIZATION-STATUS.md`、`CleanupView` & `ADEEfficiencySection`）**：
+  - 补充简体中文、English、繁體中文三语 `Localizable.xcstrings` 至 **4,606** 键全对齐（`source_static_missing = 0`、`source_dynamic_requires_review = 0`），并优化 900px 窄窗下冷缓存组头按钮与行内胶囊换行防截断。
+  - 同步更新 `docs/MCP.md`、`docs/ARCHITECTURE.md`、`docs/THREAT_MODEL.md`、`docs/LOCALIZATION-STATUS.md`、`ROADMAP.md` 与 `docs/VERIFICATION-0.15.1.md`。
+
+### Verification
+
+- 本机发版前本地门禁实测通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充正式 Developer ID 签名与 Apple 公证验收）：`swift build` 与 `swift build -Xswiftc -strict-concurrency=complete` 均通过；全量 XCTest **698 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语严格源码审计通过（简/英/繁各 **4,606** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）；本地 ad-hoc `./build.sh release` 产物与内置 `cleannest version` 均核验为 `0.15.1 (Build 76)`。人工逐行状态矩阵、真机键盘/VoiceOver 走查及正式 Developer ID 公证分发详见 `docs/VERIFICATION-0.15.1.md`（均如实标注未执行边界）。
+
 ## [0.15.0] - 2026-12-07
 
 > 「收敛与可信」工程加固与交互闭环版本（Draft PR 预备态）：不新增任何维护项或高危动作，聚焦收敛并发状态锁、HTTP `206` Range Fail-Closed 校验、WidgetKit 后台节流同步、`launchd` 兜底安全边界与含空格模型路径复核；将「系统维护」现有 4 项与 `ControlCenter` 补齐为零子进程 Darwin 真信号预检、缺失进程安全拉起、逐目标前后 PID 复核账本与稳定英文持久化键无损迁移；完成「省空间推荐」提级归位、体检断链废纸篓恢复闭环与菜单栏端口直达筛选；全套组件统一为 0.15.0（Build 75）。
