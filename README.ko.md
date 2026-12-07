@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [변경 내역](CHANGELOG.md) · [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.1) · [변경 내역](CHANGELOG.md) · [0.15.1 검증 기록](docs/VERIFICATION-0.15.1.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.15.0-75.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
+- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.15.1-76.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
 - **17개 도구 읽기 전용 `CleanNestMCP` 내장**: 9개 명령 읽기 전용 `cleannest` CLI와 17개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유, ADE 컨텍스트 세금 및 로컬 CI 낭비를 점검할 수 있습니다.
 
 <table>
@@ -45,12 +45,18 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## 0.15.0(Build 75) 주요 업데이트
+## v0.15.1(Build 76) 주요 업데이트
 
-**0.15.0(Build 75)**은 **「수렴과 신뢰」** 엔지니어링 강화 버전으로, 새로운 고위험 작업을 추가하지 않고 동시성 상태 잠금, HTTP `206` Range 이어받기 Fail-Closed 검증(교차 원본 `.part` 정리·강 `ETag` 검증), XPC 종료 타이머 세대 가드, `WidgetKit` 백그라운드 동기화, `launchd` 안전 경계, 기존 4종 시스템 유지보수＋`ControlCenter` 완전 폐쇄 루프(`.uncertain` 경고 집계 포함), 공간 절약 진단 승격 및 개발 닥터 깨진 심볼릭 링크 휴지통 복구 원장을 완성했습니다. 로컬에서 **598개 자동화 테스트**(실패 0, 조건부 건너뜀 2), 3개 언어 **4,441개 키** 엄격 소스 감사(누락 0, 검토 필요 0), `CleanNestSelfTest`를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / 최신 공증 검증 기록 [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md)):
+**v0.15.1(Build 76)**은 **ADE 효율 및 컨텍스트 거버넌스** 릴리스입니다. 기존 5대 워크스페이스 구조를 유지하며 새 사이드바 항목을 추가하지 않고 하드코딩 프라이버시 기반, LaunchAgent 4종 읽기 전용 심층 점검, ADE 효율·컨텍스트 읽기 전용 점검, 프로젝트 빌드 산출물 핫/콜드 계층화를 도입했습니다. 로컬에서 **698개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **4,606개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.15.1 검증 기록](docs/VERIFICATION-0.15.1.md)):
 
-- **동시성 잠금 · HTTP `206` Fail-Closed · `WidgetKit` 동기화 · `launchd` 경계 강화**: 60초 무음 샘플링이 진행 중인 정리/유지보수 상태를 덮어쓰지 않도록 잠금과 상호 배제를 도입하고, `206` 이어받기 시 `Content-Range` 전체 길이·오프셋 불일치면 즉시 중단 후 `.part`를 삭제합니다. 데스크톱 HUD가 꺼져 있어도 5분 스로틀로 `WidgetKit` 스냅샷을 동기화하며, `launchd` 제어 대상을 `~/Library/LaunchAgents` 실제 상위 경로(`lstat` 검증)의 일반 `.plist`로 제한하고 `proc_pidpath`로 공백 포함 실행 경로(LM Studio 등)를 정확히 검증합니다.
-- **시스템 유지보수 4종＋`ControlCenter` 폐쇄 루프 및 IA·휴지통 복구 개선**: 제로 서브프로세스 Darwin `proc_pid_rusage` 사전 점검, 대상 프로세스 부재 시 안전 재기동(`killall` 대신 `open -a Finder` / `launchctl kickstart`), macOS 11+ `ControlCenter` 대상별 전후 PID 대조와 40건 감사 원장, 안정 영어 ID 마이그레이션을 구현했습니다. 공간 절약 진단을 스토리지 거버넌스 1차 하위 탭으로 승격하고, 개발 닥터의 깨진 심볼릭 링크(사용자 쓰기 가능 `~/.local/bin`, `/opt/homebrew/bin`)를 휴지통 복구 원장에 연결했으며 메뉴바 포트 행 클릭 시 해당 포트 필터로 바로 이동합니다.
+- **프라이버시 기반 및 바이트급 plist 허용 목록 파서**: 최대 32홉 심볼릭 링크 추적과 Fail-Closed를 갖춘 하드코딩 `PrivacyPathDenylist`로 파일 열기 전 `.env*`, `.secrets`, `.ssh`, `.gnupg`, `.aws`, `vault` 경로를 차단합니다. LaunchAgent plist 읽기를 자체 바이트급 `LaunchdPlistAllowlistReader`(`512 KiB` 제한 버퍼 + `memset_s` 제로화, `PropertyListSerialization` 폴백 금지, `EnvironmentVariables` 구조적 건너뛰기)로 통합했습니다.
+- **LaunchAgent 4종 읽기 전용 심층 점검**: 개발 닥터 내에 조회 가능 / 읽기 전용 점검으로 내장되어 **만료된 예약 작업**, **종료 코드 `127` 실행 고스트**, **`~/Library/LaunchAgents` 디렉터리 잔여물**(`lstat` 전용), **비활성 데몬 및 콜드 가중치**를 확인할 수 있습니다. `healthScore`를 차감하거나 정리 자격을 확대하지 않으며, 종료 코드 `127` 항목은 복사 가능한 `launchctl bootout` 명령 문자열만 제공하고 언인스톨을 대신 실행하지 않습니다.
+- **ADE 효율 및 컨텍스트 읽기 전용 점검**: 사이드바 추가 없이 「AI 에이전트 작업 공간」에 내장되며 모든 기능은 **조회 가능 / 읽기 전용 점검**으로만 동작합니다(파일 자동 수정·자동 정리 없음):
+  - **컨텍스트 세금 레이더**: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` 및 Orca Bot `SOUL.md`/`MEMORY.md`의 바이트 수·줄 수와 **바이트 기준 추정 근사 토큰 수**(정확한 토크나이저 계산 아님)를 조회할 수 있고, `SKILL.md` frontmatter `>1 KB` 및 사본 드리프트를 읽기 전용으로 점검합니다.
+  - **Orca 자동화 공회전 감지**(메인 앱 및 `cleannest ade` CLI 전용, MCP에서는 실행 금지): 서명 검증 및 `prompt` 제자리 삭제 후 `--precheck`가 없는 고빈도 자동화를 조회하며 **복사 가능한 사전 점검 스크립트 템플릿을 제공**합니다(자동화 설정을 자동 수정하지 않음).
+  - **로컬 CI 워크플로 낭비 스캔**: 사용자가 승인한 로컬 워크스페이스 내에서만 `.github/workflows/*.yml|yaml`을 오프라인 스트리밍 스캔(`env:` 값 건너뛰기, 모호한 YAML 구문은 `uncertain`으로 Fail-Closed)하여 경로 필터·동시성 취소 누락과 macOS runner 비용 등급을 조회할 수 있습니다.
+- **프로젝트 빌드 산출물 핫/콜드 계층화 및 실행 전 재검증**: 고정 경로 `/usr/bin/git` 읽기 전용 프로브로 `.hot`(7일 보호 읽기 전용 안내), `.dormant`(휴면 콜드 캐시), `.unknown`으로 구분합니다. 휴면 콜드 캐시는 기본 미선택(`isRecommended == false`)이며 수동 확인 후 휴지통으로 이동해 `CleanupExecutionLedger`로 복구할 수 있고, 실행 직전 Git 활동과 열린 파일을 재검증합니다(`.hot`·`.unknown` 선택 불가).
+- **9개 명령 CLI · 17개 도구 MCP · 문서 전용 CI 고속 레인**: 읽기 전용 `cleannest` CLI를 **9개 명령**(`cleannest ade [--json]` 추가), 읽기 전용 stdio `CleanNestMCP`를 **17개 도구**(`cleannest.ade_context_tax`, `cleannest.ci_workflow_audit` 추가)로 확장하고 `.github/workflows/ci.yml`에 Fail-Closed 문서 전용 Ubuntu 고속 레인을 도입했습니다.
 
 ## 6대 핵심 기능
 
@@ -99,7 +105,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.15.0-75.pkg`**(또는 `CleanNest-0.15.0-75.zip`)를 다운로드합니다.
+1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.15.1-76.pkg`**(또는 `CleanNest-0.15.1-76.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 
@@ -107,4 +113,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,441개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(598개) 및 정적 점검은 공증 실기 검증(`ControlCenter` 재로드 복구, 서명된 `WidgetKit` 백그라운드 갱신, 48시간 상주 테스트, 물리적 Intel 실기·클린 macOS 14 설치)을 대체하지 않습니다. 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,606개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(698개), `CleanNestSelfTest`, Core/Store 프로브, 데모 스크린샷 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다([0.15.1 검증 기록](docs/VERIFICATION-0.15.1.md)). 코드는 [GPL-3.0 License](LICENSE)(기여자 라이선스 약관은 [CLA.md](CLA.md))를 따릅니다.
