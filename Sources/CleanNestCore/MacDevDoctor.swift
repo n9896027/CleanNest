@@ -1086,13 +1086,29 @@ public struct MacDevDoctorScanner: Sendable {
             )
         }
 
-        guard let data = try? Data(contentsOf: standardized),
-              let object = try? PropertyListSerialization.propertyList(
-                  from: data,
-                  options: [],
-                  format: nil
-              ),
-              let dict = object as? [String: Any] else {
+        let fields: LaunchdPlistAllowlistedFields
+        switch LaunchdPlistAllowlistReader.read(
+            at: standardized,
+            maximumFileBytes: maximumFileBytes,
+            argumentPolicy: .executableAndScriptPath
+        ) {
+        case .success(let parsed):
+            fields = parsed
+        case .failure(.emptyOrOversized):
+            return LaunchAgentAuditEntry(
+                label: fallbackLabel,
+                plistPath: standardized.path,
+                scope: scope,
+                status: .invalidPlist,
+                programPath: nil,
+                programExists: false,
+                runAtLoad: false,
+                keepAlive: false,
+                signingTeamID: nil,
+                detail: "Plist 文件为空或超过 \(maximumFileBytes / 1024) KB 安全读取上限，保持只读。",
+                fileIdentity: fileIdentity
+            )
+        case .failure:
             return LaunchAgentAuditEntry(
                 label: fallbackLabel,
                 plistPath: standardized.path,
@@ -1108,23 +1124,22 @@ public struct MacDevDoctorScanner: Sendable {
             )
         }
 
-        let label = MachOHeaderInspector.nonEmptyTrimmedString(dict["Label"]) ?? fallbackLabel
-        let runAtLoad = plistBoolValue(dict["RunAtLoad"])
-        let keepAlive = plistKeepAliveEnabled(dict["KeepAlive"])
+        let label = MachOHeaderInspector.nonEmptyTrimmedString(fields.label) ?? fallbackLabel
+        let runAtLoad = fields.runAtLoad
+        let keepAlive = fields.keepAlive
 
         let rawProgram: String? = {
-            if let direct = MachOHeaderInspector.nonEmptyTrimmedString(dict["Program"]) {
+            if let direct = MachOHeaderInspector.nonEmptyTrimmedString(fields.program) {
                 return direct
             }
-            if let args = dict["ProgramArguments"] as? [Any],
-               let first = MachOHeaderInspector.nonEmptyTrimmedString(args.first) {
+            if let first = MachOHeaderInspector.nonEmptyTrimmedString(fields.programArguments.first) {
                 return first
             }
             return nil
         }()
 
         guard let rawProgram else {
-            if let bundleProgram = MachOHeaderInspector.nonEmptyTrimmedString(dict["BundleProgram"]) {
+            if let bundleProgram = MachOHeaderInspector.nonEmptyTrimmedString(fields.bundleProgram) {
                 return LaunchAgentAuditEntry(
                     label: label,
                     plistPath: standardized.path,
@@ -1553,19 +1568,6 @@ public struct MacDevDoctorScanner: Sendable {
                 }
             }
         }
-        return false
-    }
-
-    private static func plistBoolValue(_ raw: Any?) -> Bool {
-        if let bool = raw as? Bool { return bool }
-        if let number = raw as? NSNumber { return number.boolValue }
-        return false
-    }
-
-    private static func plistKeepAliveEnabled(_ raw: Any?) -> Bool {
-        if let bool = raw as? Bool { return bool }
-        if let number = raw as? NSNumber { return number.boolValue }
-        if let dict = raw as? [String: Any] { return !dict.isEmpty }
         return false
     }
 

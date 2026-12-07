@@ -439,18 +439,8 @@ public enum LocalModelSupervisorDiscovery {
     }
 
     public static func parseLaunchctlList(_ output: String) -> [LocalModelLaunchdJob] {
-        output.split(whereSeparator: \.isNewline).compactMap { rawLine in
-            // launchctl print aligns the label with a tab after the second
-            // field. Taking the last whitespace-delimited token keeps the
-            // label exact for both list and domain-print formats.
-            let fields = rawLine.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-            guard fields.count == 3,
-                  fields[0] == "-" || Int32(fields[0]) != nil else { return nil }
-            let label = String(fields[2])
-            guard LocalModelSupervisorControlPolicy.isSafeLabel(label), label != "Label" else { return nil }
-            let rawPID = Int32(fields[0])
-            let pid = rawPID.flatMap { $0 > 0 ? $0 : nil }
-            return LocalModelLaunchdJob(label: label, processID: pid)
+        LaunchdServiceListParser.parse(output).map { row in
+            LocalModelLaunchdJob(label: row.label, processID: row.processID)
         }
     }
 
@@ -647,15 +637,17 @@ public enum LocalModelSupervisorDiscovery {
               let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
               values.isRegularFile == true,
               values.isSymbolicLink != true,
-              (values.fileSize ?? 0) <= 1_048_576,
-              let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
-              let propertyList = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dictionary = propertyList as? [String: Any],
-              let label = dictionary["Label"] as? String,
+              (values.fileSize ?? 0) <= 524_288,
+              case .success(let fields) = LaunchdPlistAllowlistReader.read(
+                at: url,
+                maximumFileBytes: 524_288,
+                argumentPolicy: .all(maximumCount: 64, maximumBytesEach: 4_096)
+              ),
+              let label = fields.label,
               LocalModelSupervisorControlPolicy.isSafeLabel(label) else { return nil }
 
-        let arguments = dictionary["ProgramArguments"] as? [String] ?? []
-        let program = (dictionary["Program"] as? String) ?? arguments.first
+        let arguments = fields.programArguments
+        let program = fields.program ?? arguments.first
         let job = jobsByLabel[label]
         let matched = job?.processID.flatMap {
             matchedRuntime(
@@ -670,12 +662,6 @@ public enum LocalModelSupervisorDiscovery {
         let ownerID = (attributes?[.ownerAccountID] as? NSNumber)?.uint32Value
         let deviceID = (attributes?[.systemNumber] as? NSNumber)?.uint64Value
         let fileID = (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
-        let keepAlive: Bool
-        if let value = dictionary["KeepAlive"] as? Bool {
-            keepAlive = value
-        } else {
-            keepAlive = dictionary["KeepAlive"] is [String: Any]
-        }
 
         return LocalModelSupervisorSnapshot(
             label: label,
@@ -685,8 +671,8 @@ public enum LocalModelSupervisorDiscovery {
             sourceDeviceID: deviceID,
             sourceFileID: fileID,
             programName: program.map { URL(fileURLWithPath: $0).lastPathComponent },
-            keepAlive: keepAlive,
-            runAtLoad: dictionary["RunAtLoad"] as? Bool ?? false,
+            keepAlive: fields.keepAlive,
+            runAtLoad: fields.runAtLoad,
             isLoaded: job != nil,
             isDisabled: disabledLabels.contains(label),
             processID: job?.processID,
