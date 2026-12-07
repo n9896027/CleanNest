@@ -4,9 +4,7 @@
 
 # CleanNest
 
-**面向 AI 開發工作流程的 macOS 本機執行控制面與安全空間治理。**
-
-將孤兒 MCP 程序樹、監聽連接埠與 Git Worktree、Apple Silicon 統一記憶體與本機模型、硬體壽命體檢及可復原空間清理整合進同一條裝置端證據鏈。先看見、再核實、最後由你決定；檔案預設移至垃圾桶，AI 與命令列永遠不能替你授權刪除。
+**面向 AI 開發工作流程的 macOS 執行狀態診斷與可復原空間治理工具。**
 
 [简体中文](README.md) · [English](README.en.md) · **繁體中文** · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)
 
@@ -16,26 +14,35 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [下載正式版](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 更新記錄](CHANGELOG.md) · [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [更新記錄](CHANGELOG.md) · [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
+
+長時間使用 **Claude Code / Codex / Cursor** 後，視窗關閉了仍有孤兒 MCP 背景程序默默佔用記憶體；本機開了一堆監聽連接埠，卻分不清各自掛在哪個 **Git Worktree** 下；想在 **Apple Silicon** 上載入本機大模型，又拿不準和現有開發工具並跑還能放下多大參數。CleanNest 將這些執行狀態與磁碟佔用整合進同一條可核驗的證據鏈：**先看證據鏈、再由你決定，所有檔案清理預設移至 macOS 垃圾桶且可復原**，AI 與命令列都無法替你執行刪除。
+
+### 快速安裝
+
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.0-75.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
+- **內建 15 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 8 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應及統一記憶體餘裕，架構上不開放任何刪除或強制終止權限。
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 駕駛艙（德化珠光白瓷預設淺色模式）">
-      <p align="center"><sub><strong>德化珠光白瓷（預設淺色）</strong> · 白瓷厚釉唇口、次表面 Akoya 母貝暈彩與內凹素胎瓷槽</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 淺色總覽介面：待確認清理證據鏈與垃圾桶復原記錄">
+      <p align="center"><sub><strong>證據鏈核對與可復原清理（淺色模式）</strong> · 逐項列出待確認候選項目與磁碟佔用，所有檔案清理預設移入 macOS 垃圾桶並寫入復原帳本</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 駕駛艙（黑曜薄膜干涉深色模式）">
-      <p align="center"><sub><strong>黑曜薄膜（Obsidian Halo 深色）</strong> · 消光黑曜舞台、單焦點薄膜干涉光邊與 3D 珍珠游標尺</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 深色總覽介面：孤兒 MCP 程序提醒、監聽連接埠與 Apple Silicon 統一記憶體餘裕">
+      <p align="center"><sub><strong>孤兒 MCP、連接埠與統一記憶體診斷（深色模式）</strong> · 同畫面定位未退出背景程序、區網暴露連接埠與 <code>3B–120B</code> Apple Silicon 本機模型記憶體餘裕</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>合成展示資料（<code>CLEANNEST_DEMO=1</code>） · 真實本機 App 介面 · 不含使用者檔案、真實程序或私人模型資訊</sub></p>
-
-CleanNest 不是替傳統清理工具套上一層 AI 文案。它專為同時執行 Claude Code、Codex、Cursor、多分支 Git Worktree、oMLX / Ollama 本機模型與開發工具鏈的 Mac 打造：用白話看清誰在偷偷吃掉數百 GB 空間、哪個孤兒 MCP 仍在消耗記憶體、連接埠綁在哪個 Worktree、統一記憶體還能載入多大模型、電池與 NVMe 健康是否退化，以及哪些項目能安全移入垃圾桶並逐項復原。
 
 ## 0.15.0（Build 75）：「收斂與可信」並發與續傳加固、系統維護全閉環、省空間提級與體檢斷鏈復原
 

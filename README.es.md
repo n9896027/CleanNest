@@ -4,9 +4,7 @@
 
 # CleanNest
 
-**Plano de control de ejecución de IA en macOS y gobernanza segura del almacenamiento local.**
-
-CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y ramas Git Worktree, presupuesto de memoria unificada en Apple Silicon, modelos locales, diagnóstico de vida útil de hardware y limpieza reversible en la Papelera dentro de una sola cadena de evidencia en el dispositivo. Primero ves, después verificas y al final decides: ni la IA ni la CLI pueden autorizar borrados.
+**Diagnóstico de ejecución local en macOS y limpieza reversible de almacenamiento para flujos de desarrollo con IA.**
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **Español** · [한국어](README.ko.md)
 
@@ -16,19 +14,30 @@ CleanNest unifica árboles de procesos MCP huérfanos, puertos en escucha y rama
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Sitio oficial cleannest.si](https://cleannest.si/) · [Última versión](https://github.com/n9896027/CleanNest/releases/latest) · [Cambios 0.15.0](CHANGELOG.md) · [Verificación 0.14.9](docs/VERIFICATION-0.14.9.md) · [Seguridad](SECURITY.md)
+[Sitio oficial cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [Cambios](CHANGELOG.md) · [Verificación 0.14.9](docs/VERIFICATION-0.14.9.md) · [Seguridad](SECURITY.md)
 
 </div>
+
+Las sesiones largas de **Claude Code, Codex o Cursor** dejan procesos MCP huérfanos consumiendo RAM en segundo plano; los puertos locales se acumulan sin indicar a qué **Git Worktree** pertenecen; y en **Apple Silicon** resulta difícil calcular qué tamaño de modelo local aún cabe en la memoria unificada junto a tus herramientas activas. CleanNest reúne estas señales y el uso de disco en una sola cadena de evidencia local: **inspecciona primero la evidencia, decide tú y mueve cada limpieza a la Papelera de macOS por defecto para que siempre sea recuperable.** Ni la IA ni la CLI tienen permisos para borrar archivos.
+
+### Instalación rápida
+
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+- **Instalador notarizado por Apple**: descarga `CleanNest-0.15.0-75.pkg` (Universal 2) desde [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) o [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`). No requiere Xcode ni Terminal.
+- **`CleanNestMCP` integrado de solo lectura (15 herramientas)**: incluye la CLI de solo lectura `cleannest` (8 comandos) y un servidor MCP stdio de 15 herramientas para que tus agentes de código auditen disco, procesos MCP huérfanos, puertos por Git Worktree y margen de memoria unificada sin permisos destructivos.
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest en modo claro Dehua Nacre Porcelain">
-      <p align="center"><sub><strong>Dehua Nacre Porcelain (Claro predeterminado)</strong> · Porcelana blanca esmaltada, brillo nacarado Akoya y ranuras bisque</sub></p>
+      <img src="docs/images/readme/overview.png" alt="Vista clara de CleanNest con evidencia de limpieza y recuperación en la Papelera">
+      <p align="center"><sub><strong>Evidencia por elemento y limpieza reversible (Claro)</strong> · Revisa candidatos de disco antes de actuar; todo se mueve a la Papelera con registro de restauración</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest en modo oscuro Obsidian Halo">
-      <p align="center"><sub><strong>Obsidian Halo (Oscuro)</strong> · Obsidiana mate, borde de interferencia óptica y barra espectral con perla 3D</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="Vista oscura de CleanNest con procesos MCP huérfanos, puertos y memoria unificada">
+      <p align="center"><sub><strong>Procesos MCP, puertos y memoria unificada (Oscuro)</strong> · Detecta ayudantes MCP huérfanos, puertos expuestos en LAN y margen <code>3B–120B</code> en Apple Silicon</sub></p>
     </td>
   </tr>
 </table>

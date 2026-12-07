@@ -4,9 +4,7 @@
 
 # CleanNest
 
-**AI 開発ワークフロー向けのオンデバイス macOS 実行制御プレーンと安全なストレージガバナンス。**
-
-孤児化した MCP プロセスツリー、待受ポートと Git Worktree、Apple Silicon 統合メモリとローカル LLM、ハードウェア寿命診断、ゴミ箱優先の復元可能なクリーンアップを 1 つのローカル証拠チェーンに統合します。まず確認し、検証し、最後に自分で判断します。AI や CLI が削除を実行することは決してありません。
+**AI 開発ワークフロー向けの macOS 実行状態診断と復元可能なストレージ管理ツール。**
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)
 
@@ -16,19 +14,30 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[公式サイト cleannest.si](https://cleannest.si/) · [最新リリース](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 更新履歴](CHANGELOG.md) · [0.14.9 検証記録](docs/VERIFICATION-0.14.9.md) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [更新履歴](CHANGELOG.md) · [0.14.9 検証記録](docs/VERIFICATION-0.14.9.md) · [セキュリティ](SECURITY.md)
 
 </div>
+
+**Claude Code / Codex / Cursor** を長時間使ったあと、ウィンドウを閉じても孤児化した MCP プロセスが裏でメモリを消費し続けます。待受ポートがどの **Git Worktree** に紐づいているか分からず、**Apple Silicon** の統合メモリに開発ツールと並行してどの規模のローカル LLM が収まるかも判断しにくい状況です。CleanNest はこれらの実行状態とディスク消費を 1 つの証拠チェーンにまとめます。**先に根拠を確認し、ファイル整理は既定で macOS のゴミ箱へ移動するためいつでも復元できます。** AI や CLI が削除を実行することはありません。
+
+### クイックインストール
+
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+- **Apple 公証インストーラ**：[GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.15.0-75.pkg` を直接入手できます。Xcode やターミナルは不要です。
+- **15 ツール読み取り専用 `CleanNestMCP` 内蔵**：8 コマンドの読み取り専用 `cleannest` CLI と 15 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕を監査できます。
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest コックピット（徳化白磁・真珠層ライトモード）">
-      <p align="center"><sub><strong>徳化白磁＆アコヤ真珠層（既定ライト）</strong> · 純白の釉薬リップ、真珠層トーン、素焼き凹溝</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest ライト画面：根拠チェーン付きクリーンアップ候補とゴミ箱復元履歴">
+      <p align="center"><sub><strong>根拠チェーン確認と復元可能な整理（ライト）</strong> · 候補ごとの根拠とディスク消費を確認し、すべての整理を macOS のゴミ箱と復元台帳経由で実行</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest コックピット（オブシディアン・ヘイロー・ダークモード）">
-      <p align="center"><sub><strong>オブシディアン・ヘイロー（ダーク）</strong> · マット黒曜石キャンバスと薄膜干渉エッジライト</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest ダーク画面：孤児 MCP プロセス、待受ポート、Apple Silicon 統合メモリ余裕">
+      <p align="center"><sub><strong>孤児 MCP・ポート・統合メモリ診断（ダーク）</strong> · 未終了 MCP プロセス、LAN 露出ポート、<code>3B–120B</code> ローカルモデルのメモリ余裕を 1 画面で確認</sub></p>
     </td>
   </tr>
 </table>
