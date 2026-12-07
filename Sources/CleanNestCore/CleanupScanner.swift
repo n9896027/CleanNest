@@ -1313,20 +1313,34 @@ public struct ProjectArtifactScanner: Sendable {
         "--no-optional-locks"
     ]
 
+    private static func containsControlCharacterOrNul(_ path: String) -> Bool {
+        path.unicodeScalars.contains { scalar in
+            scalar.value == 0 || CharacterSet.controlCharacters.contains(scalar)
+        }
+    }
+
     internal static func validatedReadOnlyGitRepositoryPath(_ repoRoot: URL) -> String? {
-        guard repoRoot.path.hasPrefix("/") else { return nil }
+        let rawPath = repoRoot.path
+        guard rawPath.hasPrefix("/"),
+              !containsControlCharacterOrNul(rawPath) else {
+            return nil
+        }
         let standardized = repoRoot.standardizedFileURL
-        guard standardized.path.hasPrefix("/") else { return nil }
+        let standardizedPath = standardized.path
+        guard standardizedPath.hasPrefix("/"),
+              !containsControlCharacterOrNul(standardizedPath) else {
+            return nil
+        }
         guard !PrivacyPathDenylist.isDenied(repoRoot),
               !PrivacyPathDenylist.isDenied(standardized) else {
             return nil
         }
         var info = stat()
-        guard standardized.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+        guard standardizedPath.withCString({ Darwin.lstat($0, &info) }) == 0,
               (info.st_mode & S_IFMT) == S_IFDIR else {
             return nil
         }
-        return standardized.path
+        return standardizedPath
     }
 
     public static func defaultReadOnlyGitStatusProbe(_ repoRoot: URL) async -> ProjectGitWorktreeStatus {
@@ -1422,6 +1436,8 @@ public struct ProjectArtifactScanner: Sendable {
 internal enum ReadOnlyGitSubprocess {
     private static let maximumStderrBytes = 16_384
     private static let maximumStderrDrainBytes = 262_144
+    private static let identityMissingReapBoundMilliseconds: UInt64 = 250
+    private static let terminatedReapBoundMilliseconds: UInt64 = 500
 
     private struct ChildProcessIdentity: Equatable, Sendable {
         let pid: pid_t
@@ -1454,6 +1470,7 @@ internal enum ReadOnlyGitSubprocess {
 
     private enum PipeReadOutcome {
         case ok(stdout: Data, stderr: Data)
+        case aborted
         case exceededLimit
         case readError
     }
@@ -1529,13 +1546,46 @@ internal enum ReadOnlyGitSubprocess {
         }
     }
 
-    private static func waitForChildReap(stateLock: OSAllocatedUnfairLock<State>) {
+    @discardableResult
+    private static func waitForChildReap(
+        stateLock: OSAllocatedUnfairLock<State>,
+        maximumWaitMilliseconds: UInt64?
+    ) -> Bool {
+        let initialCheck = stateLock.withLock { state -> (reaped: Bool, hasIdentity: Bool) in
+            (reapIfExitedLocked(&state), state.identity != nil)
+        }
+        if initialCheck.reaped {
+            return true
+        }
+
+        // If `proc_pidinfo` could not capture child identity, bound the WNOHANG
+        // poll strictly so `waitForChildReap` can never block indefinitely.
+        let effectiveBoundMs: UInt64?
+        if !initialCheck.hasIdentity {
+            if let maximumWaitMilliseconds {
+                effectiveBoundMs = min(maximumWaitMilliseconds, identityMissingReapBoundMilliseconds)
+            } else {
+                effectiveBoundMs = identityMissingReapBoundMilliseconds
+            }
+        } else {
+            effectiveBoundMs = maximumWaitMilliseconds
+        }
+
+        let deadlineNanos: UInt64? = effectiveBoundMs.map { ms in
+            DispatchTime.now().uptimeNanoseconds &+ (ms * 1_000_000)
+        }
+
         var pollMicroseconds: useconds_t = 1_000
         while true {
             let reaped = stateLock.withLock { state in
                 reapIfExitedLocked(&state)
             }
-            if reaped { return }
+            if reaped { return true }
+            if let deadlineNanos, DispatchTime.now().uptimeNanoseconds >= deadlineNanos {
+                return stateLock.withLock { state in
+                    reapIfExitedLocked(&state)
+                }
+            }
             Darwin.usleep(pollMicroseconds)
             if pollMicroseconds < 10_000 {
                 pollMicroseconds = min(10_000, pollMicroseconds * 2)
@@ -1550,10 +1600,56 @@ internal enum ReadOnlyGitSubprocess {
         }
     }
 
+    private static func drainNonBlockingOnce(
+        fd: Int32,
+        isStdout: Bool,
+        isOpen: inout Bool,
+        stdoutData: inout Data,
+        stderrData: inout Data,
+        stderrTotalBytes: inout Int,
+        maximumStdoutBytes: Int,
+        chunk: inout [UInt8]
+    ) -> PipeReadOutcome? {
+        guard isOpen else { return nil }
+        while true {
+            let bytesRead: ssize_t = chunk.withUnsafeMutableBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return -1 }
+                return Darwin.read(fd, base, rawBuf.count)
+            }
+            if bytesRead > 0 {
+                let count = Int(bytesRead)
+                if isStdout {
+                    if stdoutData.count + count > maximumStdoutBytes {
+                        return .exceededLimit
+                    }
+                    stdoutData.append(contentsOf: chunk[0..<count])
+                } else {
+                    stderrTotalBytes += count
+                    if stderrTotalBytes > maximumStderrDrainBytes {
+                        return .exceededLimit
+                    }
+                    let remainingCap = maximumStderrBytes - stderrData.count
+                    if remainingCap > 0 {
+                        stderrData.append(contentsOf: chunk[0..<min(count, remainingCap)])
+                    }
+                }
+            } else if bytesRead == 0 {
+                isOpen = false
+                return nil
+            } else {
+                let err = errno
+                if err == EINTR { continue }
+                if err == EAGAIN || err == EWOULDBLOCK { return nil }
+                return .readError
+            }
+        }
+    }
+
     private static func readBoundedPipes(
         stdoutFD: Int32,
         stderrFD: Int32,
-        maximumStdoutBytes: Int
+        maximumStdoutBytes: Int,
+        stateLock: OSAllocatedUnfairLock<State>
     ) -> PipeReadOutcome {
         setNonBlocking(stdoutFD)
         setNonBlocking(stderrFD)
@@ -1568,7 +1664,39 @@ internal enum ReadOnlyGitSubprocess {
         let chunkSize = 8_192
         var chunk = [UInt8](repeating: 0, count: chunkSize)
 
+        func abortIfTimedOutOrCancelled() -> PipeReadOutcome? {
+            let aborted = stateLock.withLock { $0.timedOut || $0.cancelled }
+            guard aborted else { return nil }
+            // At most one non-blocking drain pass before breaking out and closing
+            // the pipe read ends so detached grandchildren cannot stall this task.
+            _ = drainNonBlockingOnce(
+                fd: stdoutFD,
+                isStdout: true,
+                isOpen: &stdoutOpen,
+                stdoutData: &stdoutData,
+                stderrData: &stderrData,
+                stderrTotalBytes: &stderrTotalBytes,
+                maximumStdoutBytes: maximumStdoutBytes,
+                chunk: &chunk
+            )
+            _ = drainNonBlockingOnce(
+                fd: stderrFD,
+                isStdout: false,
+                isOpen: &stderrOpen,
+                stdoutData: &stdoutData,
+                stderrData: &stderrData,
+                stderrTotalBytes: &stderrTotalBytes,
+                maximumStdoutBytes: maximumStdoutBytes,
+                chunk: &chunk
+            )
+            return .aborted
+        }
+
         while stdoutOpen || stderrOpen {
+            if let aborted = abortIfTimedOutOrCancelled() {
+                return aborted
+            }
+
             var pollFDs: [pollfd] = []
             var pollIsStdout: [Bool] = []
             if stdoutOpen {
@@ -1589,6 +1717,9 @@ internal enum ReadOnlyGitSubprocess {
                 return .readError
             }
             if ready == 0 {
+                if let aborted = abortIfTimedOutOrCancelled() {
+                    return aborted
+                }
                 continue
             }
 
@@ -1597,38 +1728,32 @@ internal enum ReadOnlyGitSubprocess {
                 if revents == 0 { continue }
                 let fd = pollFDs[index].fd
                 let isStdout = pollIsStdout[index]
-
-                drainLoop: while true {
-                    let bytesRead: ssize_t = chunk.withUnsafeMutableBytes { rawBuf in
-                        guard let base = rawBuf.baseAddress else { return -1 }
-                        return Darwin.read(fd, base, chunkSize)
-                    }
-                    if bytesRead > 0 {
-                        let count = Int(bytesRead)
-                        if isStdout {
-                            if stdoutData.count + count > maximumStdoutBytes {
-                                return .exceededLimit
-                            }
-                            stdoutData.append(contentsOf: chunk[0..<count])
-                        } else {
-                            stderrTotalBytes += count
-                            if stderrTotalBytes > maximumStderrDrainBytes {
-                                return .exceededLimit
-                            }
-                            let remainingCap = maximumStderrBytes - stderrData.count
-                            if remainingCap > 0 {
-                                stderrData.append(contentsOf: chunk[0..<min(count, remainingCap)])
-                            }
-                        }
-                    } else if bytesRead == 0 {
-                        if isStdout { stdoutOpen = false } else { stderrOpen = false }
-                        break drainLoop
-                    } else {
-                        let err = errno
-                        if err == EINTR { continue drainLoop }
-                        if err == EAGAIN || err == EWOULDBLOCK { break drainLoop }
-                        return .readError
-                    }
+                let outcome: PipeReadOutcome?
+                if isStdout {
+                    outcome = drainNonBlockingOnce(
+                        fd: fd,
+                        isStdout: true,
+                        isOpen: &stdoutOpen,
+                        stdoutData: &stdoutData,
+                        stderrData: &stderrData,
+                        stderrTotalBytes: &stderrTotalBytes,
+                        maximumStdoutBytes: maximumStdoutBytes,
+                        chunk: &chunk
+                    )
+                } else {
+                    outcome = drainNonBlockingOnce(
+                        fd: fd,
+                        isStdout: false,
+                        isOpen: &stderrOpen,
+                        stdoutData: &stdoutData,
+                        stderrData: &stderrData,
+                        stderrTotalBytes: &stderrTotalBytes,
+                        maximumStdoutBytes: maximumStdoutBytes,
+                        chunk: &chunk
+                    )
+                }
+                if let outcome {
+                    return outcome
                 }
             }
         }
@@ -1790,6 +1915,9 @@ internal enum ReadOnlyGitSubprocess {
             let shouldKillImmediately: Bool = stateLock.withLock { state in
                 state.pid = childPID
                 state.identity = spawnedIdentity
+                if spawnedIdentity == nil {
+                    _ = reapIfExitedLocked(&state)
+                }
                 return state.timedOut || state.cancelled
             }
             if shouldKillImmediately {
@@ -1799,29 +1927,45 @@ internal enum ReadOnlyGitSubprocess {
             let readResult = readBoundedPipes(
                 stdoutFD: stdoutReadFD,
                 stderrFD: stderrReadFD,
-                maximumStdoutBytes: maximumStdoutBytes
+                maximumStdoutBytes: maximumStdoutBytes,
+                stateLock: stateLock
             )
             Darwin.close(stdoutReadFD)
             Darwin.close(stderrReadFD)
 
+            var needsBoundedTerminationReap = false
             switch readResult {
             case .ok:
                 break
+            case .aborted:
+                needsBoundedTerminationReap = true
+                terminateProcessSafely(stateLock: stateLock)
             case .exceededLimit:
+                needsBoundedTerminationReap = true
                 stateLock.withLock { state in
                     state.exceededOutputLimit = true
                 }
                 terminateProcessSafely(stateLock: stateLock)
             case .readError:
+                needsBoundedTerminationReap = true
                 terminateProcessSafely(stateLock: stateLock)
             }
 
-            waitForChildReap(stateLock: stateLock)
+            let reapBoundMs: UInt64?
+            if spawnedIdentity == nil {
+                reapBoundMs = identityMissingReapBoundMilliseconds
+            } else if needsBoundedTerminationReap {
+                reapBoundMs = terminatedReapBoundMilliseconds
+            } else {
+                reapBoundMs = nil
+            }
+            let reaped = waitForChildReap(stateLock: stateLock, maximumWaitMilliseconds: reapBoundMs)
 
             let finalState = stateLock.withLock { $0 }
             if finalState.cancelled { return .cancelled }
             if finalState.timedOut { return .timedOut }
             if finalState.exceededOutputLimit { return .exceededOutputLimit }
+            guard reaped else { return .unavailable }
 
             guard case .ok(let stdout, let stderr) = readResult else {
                 return .readError

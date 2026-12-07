@@ -919,6 +919,39 @@ final class ProjectArtifactScannerTests: XCTestCase {
     private func setMtime(_ date: Date, on url: URL) throws {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
+
+    func testReadOnlyGitProbesRejectControlCharactersAndNulBytes() async {
+        let malformedPaths = [
+            "/tmp/repo\nwith-newline",
+            "/tmp/repo\rwith-cr",
+            "/tmp/repo\u{0007}bell",
+            "/tmp/repo\u{0000}nul"
+        ]
+        for path in malformedPaths {
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            XCTAssertNil(
+                ProjectArtifactScanner.validatedReadOnlyGitRepositoryPath(url),
+                "Control character or NUL path must be rejected before spawning git"
+            )
+            let status = await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe(url)
+            let activity = await ProjectArtifactScanner.defaultReadOnlyGitActivityProbe(url)
+            XCTAssertEqual(status, .unavailable)
+            XCTAssertEqual(activity, ProjectGitActivity(state: .unavailable, lastCommitAt: nil))
+        }
+    }
+
+    func testReadOnlyGitSubprocessBreaksPollOnTimeoutWithoutHanging() async {
+        let startedAt = DispatchTime.now().uptimeNanoseconds
+        let outcome = await ReadOnlyGitSubprocess.run(
+            executablePath: "/bin/sh",
+            arguments: ["-c", "sleep 10 & sleep 10"],
+            timeout: 0.2,
+            maximumStdoutBytes: 4_096
+        )
+        let elapsedSeconds = Double(DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000_000
+        XCTAssertEqual(outcome, .timedOut)
+        XCTAssertLessThan(elapsedSeconds, 2.0, "Subprocess timeout must break poll loop promptly without waiting for child sleep")
+    }
 }
 
 private final class ProbeCallCounter: @unchecked Sendable {

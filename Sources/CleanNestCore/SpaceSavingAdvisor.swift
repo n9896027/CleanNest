@@ -468,7 +468,9 @@ public enum SpaceSavingAdvisor {
             $0.kind == .projectArtifact && $0.projectArtifactEvidence?.activityTier == .dormant
         }
         let reviewCleanup = allReviewCleanup.filter {
-            !($0.kind == .projectArtifact && $0.projectArtifactEvidence?.activityTier == .dormant)
+            !($0.kind == .projectArtifact
+                && ($0.projectArtifactEvidence?.activityTier == .dormant
+                    || $0.projectArtifactEvidence?.activityTier == .hot))
         }
         let deduplicatedReviewBytes: ([CleanupCandidate]) -> Int64 = { items in
             items.reduce(Int64(0)) { acc, candidate in
