@@ -72,6 +72,9 @@ final class AppStore: ObservableObject {
     @Published var launchAtLoginDiagnostic = "正在读取登录启动状态…"
 
     @Published var cleanupCandidates: [CleanupCandidate] = []
+    @Published var cleanupProtectedHotArtifacts: [ProjectArtifactHotNotice] = []
+    @Published var cleanupFilterColdCachesOnly = false
+    @Published var cleanupPreflightSkippedMessage: String?
     @Published var selectedCleanupIDs = Set<String>()
     @Published var includeApplicationCaches = false
     @Published var includeMediaAndDuplicates = true
@@ -249,6 +252,15 @@ final class AppStore: ObservableObject {
     @Published var cliMCPIntegrationMessage: String?
     @Published var cliMCPIntegrationIsWarning = false
     @Published var evolutionMemory = EvolutionMemory()
+    @Published var adeInsightPhase: ADEInsightPhase = .idle
+    var adeInsightScanID: UUID?
+    @Published var adeContextTaxReport: ADEContextTaxReport?
+    @Published var automationPrecheckReport: AutomationPrecheckReport?
+    @Published var ciWorkflowAuditReport: CIWorkflowAuditReport?
+    @Published var adeInsightCancelNotice: String?
+    @Published var requestedSnapshotScrollTarget: String?
+    @Published var snapshotFocusedCleanupKind: CleanupKind?
+    var activeADEInsightTask: Task<Void, Never>?
     let agentWorkspaceState = AgentWorkspacePresentationState()
 
     var agentWorkspaceSummary: AgentWorkspaceSummary? {
@@ -681,14 +693,18 @@ final class AppStore: ObservableObject {
         Task { await bootstrap() }
     }
 
+    var selectedCleanupCandidates: [CleanupCandidate] {
+        cleanupCandidates.filter {
+            selectedCleanupIDs.contains($0.id) && $0.isSelectableInCleanupUI
+        }
+    }
+
     var selectedCleanupBytes: Int64 {
-        cleanupCandidates
-            .filter { selectedCleanupIDs.contains($0.id) }
-            .reduce(0) { $0 + $1.allocatedBytes }
+        selectedCleanupCandidates.reduce(0) { $0 + $1.allocatedBytes }
     }
 
     var selectedCleanupCount: Int {
-        cleanupCandidates.reduce(0) { $0 + (selectedCleanupIDs.contains($1.id) ? 1 : 0) }
+        selectedCleanupCandidates.count
     }
 
     var cleanupBasketSummary: CleanupBasketSummary {
@@ -716,14 +732,14 @@ final class AppStore: ObservableObject {
     }
 
     var selectedPersonalCleanupCount: Int {
-        cleanupCandidates.reduce(0) {
-            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind.isPersonalFile ? 1 : 0)
+        selectedCleanupCandidates.reduce(0) {
+            $0 + ($1.kind.isPersonalFile ? 1 : 0)
         }
     }
 
     var selectedDuplicateCleanupCount: Int {
-        cleanupCandidates.reduce(0) {
-            $0 + (selectedCleanupIDs.contains($1.id) && $1.duplicateEvidence != nil ? 1 : 0)
+        selectedCleanupCandidates.reduce(0) {
+            $0 + ($1.duplicateEvidence != nil ? 1 : 0)
         }
     }
 
@@ -732,14 +748,14 @@ final class AppStore: ObservableObject {
     }
 
     var selectedProjectArtifactCleanupCount: Int {
-        cleanupCandidates.reduce(0) {
-            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .projectArtifact ? 1 : 0)
+        selectedCleanupCandidates.reduce(0) {
+            $0 + ($1.kind == .projectArtifact ? 1 : 0)
         }
     }
 
     var selectedXcodeArchiveCleanupCount: Int {
-        cleanupCandidates.reduce(0) {
-            $0 + (selectedCleanupIDs.contains($1.id) && $1.kind == .xcodeArchive ? 1 : 0)
+        selectedCleanupCandidates.reduce(0) {
+            $0 + ($1.kind == .xcodeArchive ? 1 : 0)
         }
     }
 

@@ -433,6 +433,86 @@
         }
       }
     },
+    "%1$@ 个工作流在只改文档时也会跑（含 %2$@ 个 macOS 运行器）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ workflows run on docs-only changes (%2$@ on macOS runners)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 個工作流程在只改文件時也會執行（含 %2$@ 個 macOS 執行器）"
+          }
+        }
+      }
+    },
+    "%1$@ 个活跃项目 · %2$@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ active projects · %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 個活躍專案 · %2$@"
+          }
+        }
+      }
+    },
+    "%1$@ 个长期未动过的项目占着 %2$@ 可重建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ inactive projects hold %2$@ of rebuildable caches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 個長期未動過的專案佔著 %2$@ 可重建快取"
+          }
+        }
+      }
+    },
+    "%1$@ 套工具每轮常驻约 %2$@ 指令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ harnesses load ~%2$@ of instructions per turn"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 套工具每輪常駐約 %2$@ 指令"
+          }
+        }
+      }
+    },
+    "%1$@，%2$@ 条工作流发现": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@ workflow findings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，%2$@ 條工作流程發現"
+          }
+        }
+      }
+    },
     "%@ %@ 项 · %@": {
       "localizations": {
         "en": {
@@ -887,6 +967,22 @@
         }
       }
     },
+    "%@ 个技能的 frontmatter 超过常驻建议预算": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ over the 1 KB frontmatter budget"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 個技能的 frontmatter 超過常駐建議預算"
+          }
+        }
+      }
+    },
     "%@ 个散热风扇": {
       "localizations": {
         "en": {
@@ -1007,6 +1103,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 個模型服務健康運行"
+          }
+        }
+      }
+    },
+    "%@ 个每小时任务没有预检，无变化时也会唤醒模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hourly-or-faster automations lack a precheck and wake models when nothing changed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 個每小時任務沒有預檢，無變化時也會喚醒模型"
           }
         }
       }
@@ -1653,6 +1765,22 @@
         }
       }
     },
+    "%@ 条发现": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ findings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 條發現"
+          }
+        }
+      }
+    },
     "%@ 条启用 · %@ 条试用": {
       "localizations": {
         "en": {
@@ -1665,6 +1793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 條啟用 · %@ 條試用"
+          }
+        }
+      }
+    },
+    "%@ 条技能副本或软链需要复核": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ skill copies or links need review"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 條技能副本或符號連結需要複核"
           }
         }
       }
@@ -2049,6 +2193,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 採樣 · 上次基線 %@"
+          }
+        }
+      }
+    },
+    "%@ 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ items"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 項"
           }
         }
       }
@@ -5812,6 +5972,38 @@
         }
       }
     },
+    "Bot 记忆（MEMORY.md）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot Memory (MEMORY.md)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot 記憶（MEMORY.md）"
+          }
+        }
+      }
+    },
+    "Bot 设定（SOUL）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot Persona (SOUL)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot 設定（SOUL）"
+          }
+        }
+      }
+    },
     "Bun 包缓存": {
       "localizations": {
         "en": {
@@ -5872,6 +6064,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已核實精確 Bundle ID、有效簽名與開發者團隊"
+          }
+        }
+      }
+    },
+    "CI 浪费": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI Waste"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 浪費"
           }
         }
       }
@@ -6080,6 +6288,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "CleanNest · 開發構建"
+          }
+        }
+      }
+    },
+    "CleanNest 不会修改你的自动化任务；可复制只读状态指纹预检脚本模板后自行审阅启用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest never edits your automations. Copy the read-only state-fingerprint precheck template to review and adopt manually."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest 不會修改你的自動化任務；可複製唯讀狀態指紋預檢腳本範本後自行審閱啟用。"
           }
         }
       }
@@ -7560,6 +7784,22 @@
         }
       }
     },
+    "LaunchAgents 目录中留有备份后缀文件（如 .bak / .disabled）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup-suffixed file (such as .bak or .disabled) left in LaunchAgents."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LaunchAgents 資料夾中留有備份副檔名檔案（如 .bak / .disabled）。"
+          }
+        }
+      }
+    },
     "Library 混合系统与全局应用数据，应继续下钻确认来源。": {
       "localizations": {
         "en": {
@@ -7588,6 +7828,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "MCP 服務"
+          }
+        }
+      }
+    },
+    "MEMORY 条目：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY entries: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY 條目：%@"
+          }
+        }
+      }
+    },
+    "MEMORY.md 条目数超过 25 条建议上限，建议人工归档旧条目。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY.md exceeds the recommended 25-entry limit; consider archiving older notes manually."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY.md 條目數超過 25 條建議上限，建議手動封存舊條目。"
+          }
+        }
+      }
+    },
+    "MEMORY.md 超过 6 KB 常驻预算，会拉高每轮上下文开销。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY.md exceeds the 6 KB always-loaded budget and increases per-turn context overhead."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY.md 超過 6 KB 常駐預算，會拉高每輪上下文開銷。"
           }
         }
       }
@@ -7720,6 +8008,22 @@
         }
       }
     },
+    "Node.js 构建产物（匹配 package.json） · 源码 47 天未变动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Node.js build artifact (matched package.json) · Source unchanged for 47 days"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Node.js 建置產物（符合 package.json） · 原始碼 47 天未變動"
+          }
+        }
+      }
+    },
     "Ollama · %@ · APFS 实测增加 %@": {
       "localizations": {
         "en": {
@@ -7828,6 +8132,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playwright 瀏覽器快取"
+          }
+        }
+      }
+    },
+    "Python 虚拟环境（匹配 pyproject.toml） · 未检测到 Git 仓库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python virtual environment (matched pyproject.toml) · No Git repository detected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python 虛擬環境（符合 pyproject.toml） · 未偵測到 Git 儲存庫"
           }
         }
       }
@@ -7944,6 +8264,22 @@
         }
       }
     },
+    "Rust 构建产物（匹配 Cargo.toml） · 源码 52 天未变动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust build artifact (matched Cargo.toml) · Source unchanged for 52 days"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust 建置產物（符合 Cargo.toml） · 原始碼 52 天未變動"
+          }
+        }
+      }
+    },
     "S.M.A.R.T. 已验证": {
       "localizations": {
         "en": {
@@ -7972,6 +8308,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "S.M.A.R.T. 故障警示"
+          }
+        }
+      }
+    },
+    "SKILL.md 的 frontmatter 缺少结束分隔符，结果需要你确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SKILL.md frontmatter is missing its closing delimiter; please verify."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SKILL.md 的 frontmatter 缺少結束分隔符，結果需要你確認。"
+          }
+        }
+      }
+    },
+    "SKILL.md 的 frontmatter 超过 1 KB 预算，每轮都会常驻载入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SKILL.md frontmatter exceeds the 1 KB budget and is loaded every turn."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SKILL.md 的 frontmatter 超過 1 KB 預算，每輪都會常駐載入。"
           }
         }
       }
@@ -8052,6 +8420,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swap 用量"
+          }
+        }
+      }
+    },
+    "Swift 构建产物（匹配 Package.swift） · 活跃分支近期有提交": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift build artifact (matched Package.swift) · Recent commit on active branch"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift 建置產物（符合 Package.swift） · 活躍分支近期有提交"
           }
         }
       }
@@ -9037,6 +9421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 系統通知中心 WidgetKit 延伸功能（CleanNestWidgets.appex）"
+          }
+        }
+      }
+    },
+    "macOS 运行器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS runner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 執行器"
           }
         }
       }
@@ -10158,6 +10558,22 @@
         }
       }
     },
+    "上下文税": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context Tax"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下文稅"
+          }
+        }
+      }
+    },
     "上次占用": {
       "localizations": {
         "en": {
@@ -10254,6 +10670,22 @@
         }
       }
     },
+    "上次扫描于 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last scanned %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次掃描於 %@"
+          }
+        }
+      }
+    },
     "上次未完成": {
       "localizations": {
         "en": {
@@ -10266,6 +10698,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "上次未完成"
+          }
+        }
+      }
+    },
+    "上级目录受权限限制无法读取，不能断言目标缺失。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent directory is unreadable due to permissions; missing status cannot be verified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上層資料夾受權限限制無法讀取，不能斷言目標缺失。"
           }
         }
       }
@@ -10298,6 +10746,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "下一頁"
+          }
+        }
+      }
+    },
+    "下方「热缓存已保护」仅排除活跃仓库的主构建产物目录（如 DerivedData / .build / target / node_modules，无删除入口）；上方若列出工具级纯编译子缓存（如 .turbo / .next），均不含项目源码且可随时安全清除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"Protected Hot Caches\" below excludes only primary build artifact directories of active repositories (such as DerivedData / .build / target / node_modules, with no delete entry); any tool-level compile sub-caches listed above (such as .turbo / .next) contain no source code and can be safely cleared at any time."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方「熱快取已保護」僅排除活躍儲存庫的主建置產物目錄（如 DerivedData / .build / target / node_modules，無刪除入口）；上方若列出工具級純編譯子快取（如 .turbo / .next），皆不含專案原始碼且可隨時安全清除。"
           }
         }
       }
@@ -11999,6 +12463,38 @@
         }
       }
     },
+    "仅作只读核对，不自动执行变更。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only evidence only; no automatic changes are made."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅作唯讀核對，不自動執行變更。"
+          }
+        }
+      }
+    },
+    "仅供查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅供檢視"
+          }
+        }
+      }
+    },
     "仅保存并检测": {
       "localizations": {
         "en": {
@@ -12280,6 +12776,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅掃描已手動授權工作區中帶清單錨定的建置產物；預設不勾選，已略過符號連結與活躍程序佔用檔案，絕不觸碰原始碼或 .git。"
+          }
+        }
+      }
+    },
+    "仅按模型平台间接匹配到权重目录，未找到精确参数路径，需要你确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matched model weights indirectly by platform without an exact argument path; please verify."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅依模型平台間接比對到權重資料夾，未找到精確參數路徑，需要你確認。"
           }
         }
       }
@@ -13026,6 +13538,22 @@
         }
       }
     },
+    "任务目标不是绝对路径，无法在不执行的情况下核实是否存在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target path is not absolute and cannot be verified without executing it."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務目標不是絕對路徑，無法在不執行的情況下核實是否存在。"
+          }
+        }
+      }
+    },
     "优先使用官方 dry-run/账本；没有预演能力的广域删除保持禁用。": {
       "localizations": {
         "en": {
@@ -13333,6 +13861,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置不存在"
+          }
+        }
+      }
+    },
+    "低频任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low frequency"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低頻任務"
           }
         }
       }
@@ -14260,6 +14804,22 @@
         }
       }
     },
+    "修改时间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改時間"
+          }
+        }
+      }
+    },
     "修改时间筛选": {
       "localizations": {
         "en": {
@@ -14642,6 +15202,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "停用守護…"
+          }
+        }
+      }
+    },
+    "停用守护与模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cold Weights"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用守護與模型"
           }
         }
       }
@@ -15371,6 +15947,22 @@
         }
       }
     },
+    "全局指令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global Instructions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全域指令"
+          }
+        }
+      }
+    },
     "全选": {
       "localizations": {
         "en": {
@@ -15495,6 +16087,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部僅限本機回環"
+          }
+        }
+      }
+    },
+    "全部候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Candidates"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部候選"
           }
         }
       }
@@ -15816,6 +16424,22 @@
         }
       }
     },
+    "共 %1$@ 项，合计 %2$@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ items, %2$@ total"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %1$@ 項，合計 %2$@"
+          }
+        }
+      }
+    },
     "共 %@ · 仍有 %@ 可用": {
       "localizations": {
         "en": {
@@ -16064,6 +16688,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "關掉可騰出約 %@ 記憶體"
+          }
+        }
+      }
+    },
+    "关联模型平台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Platform"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯模型平台"
+          }
+        }
+      }
+    },
+    "关联模型权重目前处于占用或锁定状态，仅作只读展示。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Associated model weights are currently in use or locked; shown read-only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯模型權重目前處於佔用或鎖定狀態，僅作唯讀顯示。"
           }
         }
       }
@@ -17936,6 +18592,38 @@
         }
       }
     },
+    "前往授权工作区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorize Workspace"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往授權工作區"
+          }
+        }
+      }
+    },
+    "前往本地模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Local Models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往本機模型"
+          }
+        }
+      }
+    },
     "前往电脑体检": {
       "localizations": {
         "en": {
@@ -18279,6 +18967,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "華氏 °F"
+          }
+        }
+      }
+    },
+    "单处安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單處安裝"
           }
         }
       }
@@ -19763,6 +20467,22 @@
         }
       }
     },
+    "发现 %1$@ 项已确认问题，另有 %2$@ 项需要你确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ verified · %2$@ need verification"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發現 %1$@ 項已確認問題，另有 %2$@ 項需要你確認"
+          }
+        }
+      }
+    },
     "发现 %@ 个可用的 MLX 模型。": {
       "localizations": {
         "en": {
@@ -19995,6 +20715,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "發現新版本 %@"
+          }
+        }
+      }
+    },
+    "发现未加载的测试/浸泡命名文件，可先在访达核对用途。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unloaded test or soak-named file found; inspect in Finder to confirm its purpose."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發現未載入的測試／浸泡命名檔案，可先在 Finder 核對用途。"
           }
         }
       }
@@ -20424,6 +21160,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "受系統保護，不提供結束操作。"
+          }
+        }
+      }
+    },
+    "受系统权限限制无法读取该文件，不是文件不存在，不猜测大小。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System permissions prevented reading this file; size is not guessed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受系統權限限制無法讀取此檔案，並非檔案不存在，不猜測大小。"
           }
         }
       }
@@ -22888,6 +23640,38 @@
         }
       }
     },
+    "可重建冷缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuildable cold cache"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可重建冷快取"
+          }
+        }
+      }
+    },
+    "可重建冷缓存，%@，点击前往清理页筛选查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuildable cold caches, %@. Click to filter and review in Cleanup."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可重建冷快取，%@，點選前往清理頁篩選檢視"
+          }
+        }
+      }
+    },
     "可重新生成，但下一次安装依赖会增加下载时间。": {
       "localizations": {
         "en": {
@@ -22970,6 +23754,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "右側會顯示應用本體、相關檔案、預計大小和恢復方式。"
+          }
+        }
+      }
+    },
+    "各工具常驻指令字节分布：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always-loaded prompt bytes by harness: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各工具常駐指令位元組分佈：%@"
           }
         }
       }
@@ -23428,6 +24228,22 @@
         }
       }
     },
+    "含 macOS 运行器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS runner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含 macOS 執行器"
+          }
+        }
+      }
+    },
     "含下载目录旧安装包、Xcode 发布归档或重复文件，需由你逐项确认后再移入废纸篓。": {
       "extractionState": "manual",
       "localizations": {
@@ -23479,6 +24295,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "含部分/未知結果"
+          }
+        }
+      }
+    },
+    "含预检门禁": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precheck gated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含預檢門禁"
           }
         }
       }
@@ -23931,6 +24763,22 @@
         }
       }
     },
+    "周期未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown interval"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週期未知"
+          }
+        }
+      }
+    },
     "命中 %d 项，其中 %d 项位置发生变化：%d 项前移复核，%d 项后移保留。": {
       "localizations": {
         "en": {
@@ -23943,6 +24791,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "符合 %d 項，其中 %d 項位置發生變化：%d 項前移複核，%d 項後移保留。"
+          }
+        }
+      }
+    },
+    "命中隐私排除规则，已跳过读取。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped due to privacy denylist policy."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命中隱私排除規則，已略過讀取。"
           }
         }
       }
@@ -24741,6 +25605,22 @@
         }
       }
     },
+    "在已扫描的 LaunchAgents 目录中未找到对应 plist，需要你确认来源。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching plist was found in scanned LaunchAgents directories; please verify its origin."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在已掃描的 LaunchAgents 資料夾中未找到對應 plist，需要你確認來源。"
+          }
+        }
+      }
+    },
     "在已授权工作区 %@ 下匹配 %@ 清单 %@ 与同级构建目录 %@。CleanNest 仅处理此构建目录，绝不触碰项目源码或 .git。": {
       "localizations": {
         "en": {
@@ -25101,6 +25981,22 @@
       }
     },
     "在访达中定位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal in Finder"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中顯示"
+          }
+        }
+      }
+    },
+    "在访达中显示": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -25481,6 +26377,22 @@
         }
       }
     },
+    "复制卸载命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Unload Command"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製卸載指令"
+          }
+        }
+      }
+    },
     "复制地址": {
       "localizations": {
         "en": {
@@ -25573,6 +26485,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "複製設定"
+          }
+        }
+      }
+    },
+    "复制预检模板": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Precheck Template"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製預檢範本"
           }
         }
       }
@@ -25941,6 +26869,38 @@
         }
       }
     },
+    "多份副本内容一致": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate in sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多份副本內容一致"
+          }
+        }
+      }
+    },
+    "多份副本内容分叉": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divergent copies"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多份副本內容分叉"
+          }
+        }
+      }
+    },
     "多版本 iOS / watchOS / tvOS Cryptex 运行时镜像体积较大；若无需调试旧系统版本，可在 Xcode 或容器页核对。": {
       "extractionState": "manual",
       "localizations": {
@@ -26116,6 +27076,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "大檔案排序"
+          }
+        }
+      }
+    },
+    "失效定时任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dangling Jobs"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失效排程任務"
           }
         }
       }
@@ -26346,6 +27322,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "存在不可讀項目"
+          }
+        }
+      }
+    },
+    "存在占用或锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use or locked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在佔用或鎖定"
           }
         }
       }
@@ -27933,6 +28925,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "定位目前最大目錄與超大單一檔案"
+          }
+        }
+      }
+    },
+    "定时任务参数中指向的脚本文件已不存在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The script path referenced in the scheduled job arguments no longer exists."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程任務參數中指向的腳本檔案已不存在。"
+          }
+        }
+      }
+    },
+    "定时任务指向的主程序路径已不存在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scheduled job's main executable path no longer exists."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程任務指向的主程式路徑已不存在。"
           }
         }
       }
@@ -30504,6 +31528,22 @@
         }
       }
     },
+    "已取消，显示的是上一次结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canceled; showing previous results."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消，顯示的是上一次結果"
+          }
+        }
+      }
+    },
     "已取消；上一次完成的清单仍保留，没有处理任何文件。": {
       "localizations": {
         "en": {
@@ -32498,6 +33538,22 @@
         }
       }
     },
+    "已确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已確認"
+          }
+        }
+      }
+    },
     "已确认 %@/4 项": {
       "localizations": {
         "en": {
@@ -32794,6 +33850,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "已聯合檢查系統快取、容器與虛擬手機、AI 助手快取、安裝套件、大模型與大軟體，每項都寫清了來歷與能不能刪。"
+          }
+        }
+      }
+    },
+    "已自动保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自動保護"
+          }
+        }
+      }
+    },
+    "已自动保护，不可在此勾选或清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically protected and cannot be selected or cleaned here"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自動保護，不可在此勾選或清理"
           }
         }
       }
@@ -33644,6 +34732,22 @@
         }
       }
     },
+    "常驻指令 %1$@ · 技能 frontmatter %2$@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompts %1$@ · Skill frontmatter %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常駐指令 %1$@ · 技能 frontmatter %2$@"
+          }
+        }
+      }
+    },
     "常驻服务": {
       "localizations": {
         "en": {
@@ -34327,6 +35431,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始掃描"
+          }
+        }
+      }
+    },
+    "开始统计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Audit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始統計"
           }
         }
       }
@@ -35105,6 +36225,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "當前分欄"
+          }
+        }
+      }
+    },
+    "当前分类下没有深度体检发现。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No deep audit findings in this category."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前分類下沒有深度體檢發現。"
           }
         }
       }
@@ -38006,6 +39142,86 @@
         }
       }
     },
+    "所属 Git 仓库存在未提交或未跟踪更改，已自动保护。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Git repository has uncommitted or untracked changes and is protected automatically."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬 Git 儲存庫存在未提交或未追蹤變更，已自動保護。"
+          }
+        }
+      }
+    },
+    "所属 Git 仓库尚无提交记录，按安全策略保持只读。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Git repository has no commits yet; kept read-only by fail-closed policy."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬 Git 儲存庫尚無提交記錄，依安全策略保持唯讀。"
+          }
+        }
+      }
+    },
+    "所属 Git 仓库当前工作区干净，无未提交改动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Git working tree is clean with no uncommitted changes."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬 Git 儲存庫目前工作區乾淨，無未提交變動。"
+          }
+        }
+      }
+    },
+    "所属 Git 仓库所有分支最近一次提交均早于休眠阈值。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The latest commit across all Git branches is older than the dormancy threshold."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬 Git 儲存庫所有分支最近一次提交皆早於休眠閾值。"
+          }
+        }
+      }
+    },
+    "所属 Git 仓库近期有提交记录，判定为活跃项目。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Git repository has recent commits and is classified as active."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所屬 Git 儲存庫近期有提交記錄，判定為活躍專案。"
+          }
+        }
+      }
+    },
     "所属产品：%@": {
       "localizations": {
         "en": {
@@ -39624,6 +40840,22 @@
         }
       }
     },
+    "扫描": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描"
+          }
+        }
+      }
+    },
     "扫描 App": {
       "localizations": {
         "en": {
@@ -39860,6 +41092,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "掃描完整度"
+          }
+        }
+      }
+    },
+    "扫描已取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Canceled"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描已取消"
           }
         }
       }
@@ -40180,6 +41428,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "技術口徑：%@"
+          }
+        }
+      }
+    },
+    "技能副本漂移与软链异常": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skill Copy Drift & Link Issues"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能副本漂移與符號連結異常"
           }
         }
       }
@@ -40701,6 +41965,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "按佔用從大到小排列"
+          }
+        }
+      }
+    },
+    "按只读元数据统计各套 AI 工具常驻指令字节数、自动化空跑与本地 CI 浪费，不读取文件内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measures always-loaded AI prompt bytes, idle automations, and local CI waste using read-only metadata without reading file contents."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依唯讀中繼資料統計各套 AI 工具常駐指令位元組數、自動化空跑與本機 CI 浪費，不讀取檔案內容。"
+          }
+        }
+      }
+    },
+    "按字节估算，不是分词器结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Byte-based estimate, not tokenizer output"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依位元組估算，不是分詞器結果"
           }
         }
       }
@@ -42321,6 +43617,22 @@
         }
       }
     },
+    "效能与上下文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Efficiency & Context"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "效能與上下文"
+          }
+        }
+      }
+    },
     "散热与风扇": {
       "localizations": {
         "en": {
@@ -42504,6 +43816,22 @@
         }
       }
     },
+    "文件大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Size"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案大小"
+          }
+        }
+      }
+    },
     "文件夹归类与整卷空间是两套数字": {
       "localizations": {
         "en": {
@@ -42612,6 +43940,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "檔案存取與掃描範圍"
+          }
+        }
+      }
+    },
+    "文件访问权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Access"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案存取權限"
+          }
+        }
+      }
+    },
+    "文件超过 1 MiB 读取上限，仅记录已知元数据，未继续读取内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File exceeds the 1 MiB read cap; only known metadata was recorded."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案超過 1 MiB 讀取上限，僅記錄已知中繼資料，未繼續讀取內容。"
           }
         }
       }
@@ -42922,6 +44282,22 @@
         }
       }
     },
+    "无法确认 Orca 可执行文件可信，已停止读取": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify the Orca binary signature; read stopped"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認 Orca 可執行檔可信，已停止讀取"
+          }
+        }
+      }
+    },
     "无法解析 hf 离线预演输出；未开放移除。": {
       "localizations": {
         "en": {
@@ -42934,6 +44310,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法解析 hf 離線預演輸出；未開放移除。"
+          }
+        }
+      }
+    },
+    "无法读取": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取"
           }
         }
       }
@@ -42966,6 +44358,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法讀取代碼簽名（%@）。"
+          }
+        }
+      }
+    },
+    "无法读取用户主目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot Read Home Folder"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取使用者家目錄"
           }
         }
       }
@@ -43571,6 +44979,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示全部 %d 條警示"
+          }
+        }
+      }
+    },
+    "显示全部候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All Candidates"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示全部候選"
           }
         }
       }
@@ -44569,6 +45993,22 @@
         }
       }
     },
+    "最近一次 Git 提交距今 %@ 天。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest Git commit was %@ days ago."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一次 Git 提交距今 %@ 天。"
+          }
+        }
+      }
+    },
     "最近一次唤醒复核：%@": {
       "localizations": {
         "en": {
@@ -44699,6 +46139,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近異常黑盒子"
+          }
+        }
+      }
+    },
+    "最近提交 %@ 天前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last commit %@d ago"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近提交 %@ 天前"
           }
         }
       }
@@ -44834,6 +46290,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近診斷 %@ · 所有處置均需由你確認，預設移入垃圾桶或呼叫官方受控指令"
+          }
+        }
+      }
+    },
+    "最近退出码为 127，且配置指向的可执行目标已不存在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last exit code was 127 and the referenced executable no longer exists."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近退出碼為 127，且設定指向的可執行目標已不存在。"
+          }
+        }
+      }
+    },
+    "最近退出码为 127，但目标文件仍在，可能是依赖命令或 PATH 缺失。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last exit code was 127 while the target file still exists; a dependency or PATH entry may be missing."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近退出碼為 127，但目標檔案仍在，可能是相依指令或 PATH 缺失。"
           }
         }
       }
@@ -45828,6 +47316,22 @@
         }
       }
     },
+    "未检测到 %@ 的全局指令文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No global instruction file detected for %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到 %@ 的全域指令檔案"
+          }
+        }
+      }
+    },
     "未检测到 Homebrew": {
       "localizations": {
         "en": {
@@ -45840,6 +47344,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未檢測到 Homebrew"
+          }
+        }
+      }
+    },
+    "未检测到 Orca，本机未安装或不在默认路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca not detected at the default installation path"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到 Orca，本機未安裝或不在預設路徑"
           }
         }
       }
@@ -45860,6 +47380,22 @@
         }
       }
     },
+    "未检测到常驻全局指令文件，技能与可读性审计共记录 %@ 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No resident global instruction files detected; %@ items recorded in skills & readability audit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到常駐全域指令檔案，技能與可讀性稽核共記錄 %@ 項"
+          }
+        }
+      }
+    },
     "未检测到所属 Git 仓库。": {
       "localizations": {
         "en": {
@@ -45872,6 +47408,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未偵測到所屬 Git 儲存庫。"
+          }
+        }
+      }
+    },
+    "未检测到所属 Git 仓库，无法确认活跃度，仅供查看。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Git repository detected; activity cannot be verified and item stays view-only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到所屬 Git 儲存庫，無法確認活躍度，僅供檢視。"
           }
         }
       }
@@ -45894,6 +47446,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未偵測到散熱風扇轉速"
+          }
+        }
+      }
+    },
+    "未检测到活跃锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active lock detected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未偵測到活躍鎖定"
           }
         }
       }
@@ -46138,6 +47706,22 @@
         }
       }
     },
+    "未能完成效能统计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Efficiency Audit Failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成效能統計"
+          }
+        }
+      }
+    },
     "未能恢复内置规则：%@": {
       "localizations": {
         "en": {
@@ -46234,6 +47818,22 @@
         }
       }
     },
+    "未能解析该任务的定时表达式，无法判断触发频率。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse this schedule expression to determine its cadence."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能解析此任務的排程運算式，無法判斷觸發頻率。"
+          }
+        }
+      }
+    },
     "未能读取": {
       "localizations": {
         "en": {
@@ -46246,6 +47846,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能讀取"
+          }
+        }
+      }
+    },
+    "未能读取 Git 活跃度信息，按安全策略保持只读。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read Git activity; kept read-only by fail-closed policy."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能讀取 Git 活躍度資訊，依安全策略保持唯讀。"
+          }
+        }
+      }
+    },
+    "未能读取 launchctl 运行态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could Not Read launchctl Runtime State"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能讀取 launchctl 執行狀態"
           }
         }
       }
@@ -47744,6 +49376,22 @@
         }
       }
     },
+    "本次只读统计未能完成，你可以稍后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This read-only audit could not finish. You can retry shortly."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次唯讀統計未能完成，你可以稍後重試。"
+          }
+        }
+      }
+    },
     "本次实测对象：%@。这不是长文本吞吐或峰值内存承诺。": {
       "localizations": {
         "en": {
@@ -47980,6 +49628,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本次未能讀取 Git 狀態；未改動儲存庫檔案。"
+          }
+        }
+      }
+    },
+    "本次未能读取 launchctl 列表，当前仅展示静态 plist 与目录元数据线索。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read launchctl list; showing static plist and directory metadata findings only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次未能讀取 launchctl 清單，目前僅顯示靜態 plist 與資料夾中繼資料線索。"
           }
         }
       }
@@ -48254,6 +49918,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "權重已接近本機物理記憶體，實際載入和長上下文可能出現明顯壓力"
+          }
+        }
+      }
+    },
+    "权重锁定状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Status"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "權重鎖定狀態"
           }
         }
       }
@@ -48781,6 +50461,22 @@
         }
       }
     },
+    "查看已保护的活跃构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect Protected Active Build Caches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視已保護的活躍建置快取"
+          }
+        }
+      }
+    },
     "查看开发工具的占用和清理预览。": {
       "localizations": {
         "en": {
@@ -49280,6 +50976,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看黑盒子"
+          }
+        }
+      }
+    },
+    "标准运行器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard runner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準執行器"
           }
         }
       }
@@ -51030,6 +52742,22 @@
         }
       }
     },
+    "正在复核所选项目活跃度…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-checking activity for selected projects…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在複核所選專案活躍度…"
+          }
+        }
+      }
+    },
     "正在复核进程占用并将 %@ 虚拟硬盘移入废纸篓…": {
       "localizations": {
         "en": {
@@ -51558,6 +53286,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在無損清理專案目錄內的 .turbo / .next 編譯快取…"
+          }
+        }
+      }
+    },
+    "正在更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新"
           }
         }
       }
@@ -52629,6 +54373,22 @@
         }
       }
     },
+    "正在统计指令文件大小…（仅读取元数据，已耗时 %@ 秒）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring instruction file sizes… (metadata only, %@s elapsed)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在統計指令檔案大小…（僅讀取中繼資料，已耗時 %@ 秒）"
+          }
+        }
+      }
+    },
     "正在统计真实占掉的硬盘空间、后台运行状态与虚拟手机镜像…": {
       "localizations": {
         "en": {
@@ -53558,6 +55318,70 @@
         }
       }
     },
+    "每 %@ 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every %@m"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %@ 分鐘"
+          }
+        }
+      }
+    },
+    "每 %@ 天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every %@d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %@ 天"
+          }
+        }
+      }
+    },
+    "每 %@ 小时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every %@h"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %@ 小時"
+          }
+        }
+      }
+    },
+    "每 %@ 秒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every %@s"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %@ 秒"
+          }
+        }
+      }
+    },
     "每 %@ 秒由内置原生引擎本机采样；不上传。": {
       "localizations": {
         "en": {
@@ -53912,6 +55736,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有發現當前使用者的 %@ 進程。"
+          }
+        }
+      }
+    },
+    "没有发现需要处理的项目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No items need attention"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有發現需要處理的項目"
           }
         }
       }
@@ -54578,6 +56418,38 @@
         }
       }
     },
+    "活跃度未知 · 仅供查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity unknown · View only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活躍度未知 · 僅供檢視"
+          }
+        }
+      }
+    },
+    "活跃度未知，仅作只读查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity unknown; read-only inspection only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活躍度未知，僅作唯讀檢視"
+          }
+        }
+      }
+    },
     "活跃挂载": {
       "localizations": {
         "en": {
@@ -54817,6 +56689,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "深入 %@ 個目錄"
+          }
+        }
+      }
+    },
+    "深度体检": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deep Audit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深度體檢"
           }
         }
       }
@@ -56137,6 +58025,22 @@
         }
       }
     },
+    "清除筛选条件即可查看完整结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear filters to view all results."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除篩選條件即可檢視完整結果。"
+          }
+        }
+      }
+    },
     "温度": {
       "localizations": {
         "en": {
@@ -57418,6 +59322,22 @@
         }
       }
     },
+    "热冷分层：%@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity tier: %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱冷分層：%@。"
+          }
+        }
+      }
+    },
     "热状态严重": {
       "localizations": {
         "en": {
@@ -57478,6 +59398,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "熱狀態須留意"
+          }
+        }
+      }
+    },
+    "热缓存已保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected Hot Caches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱快取已保護"
+          }
+        }
+      }
+    },
+    "热编译缓存 · 建议保留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hot build cache · Keep"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱編譯快取 · 建議保留"
           }
         }
       }
@@ -57786,6 +59738,22 @@
         }
       }
     },
+    "独占权重大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclusive Weights"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨佔權重大小"
+          }
+        }
+      }
+    },
     "独立于工作区扫描": {
       "localizations": {
         "en": {
@@ -57846,6 +59814,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "獨立分項"
+          }
+        }
+      }
+    },
+    "独立副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard Copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立副本"
           }
         }
       }
@@ -59211,6 +61195,22 @@
         }
       }
     },
+    "目录残余": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Residue Files"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料夾殘餘"
+          }
+        }
+      }
+    },
     "目录视角保留文件系统原貌；点击箭头进入下一层。数值来自本次扫描，部分结果会单独标明。": {
       "localizations": {
         "en": {
@@ -59255,6 +61255,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目錄遍歷完成"
+          }
+        }
+      }
+    },
+    "目标位于外接卷上，可能只是磁盘未挂载，需要你确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target resides on an external volume that may simply be unmounted; please verify."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標位於外接磁碟區上，可能只是磁碟未掛載，需要你確認。"
           }
         }
       }
@@ -59383,6 +61399,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目標缺失"
+          }
+        }
+      }
+    },
+    "目标路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標路徑"
           }
         }
       }
@@ -60030,6 +62062,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "硬保護鎖狀態"
+          }
+        }
+      }
+    },
+    "硬拷贝已漂移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drifted hard copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬拷貝已漂移"
           }
         }
       }
@@ -61989,6 +64037,22 @@
         }
       }
     },
+    "符号链接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symlink"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符號連結"
+          }
+        }
+      }
+    },
     "符号链接不跟随": {
       "localizations": {
         "en": {
@@ -62017,6 +64081,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "符號連結保護"
+          }
+        }
+      }
+    },
+    "符号链接指向用户主目录之外，已按边界策略跳过。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbolic link points outside the user home folder and was skipped."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符號連結指向使用者家目錄之外，已依邊界策略略過。"
+          }
+        }
+      }
+    },
+    "符号链接目标失效，无法核验对应技能文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbolic link target is broken; skill file could not be verified."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符號連結目標失效，無法核驗對應技能檔案。"
           }
         }
       }
@@ -63078,6 +65174,22 @@
         }
       }
     },
+    "系统权限限制导致无法读取主目录元数据，这不是文件不存在；CleanNest 不会猜测文件大小。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS permissions prevented reading home folder metadata. Files may still exist; CleanNest does not guess sizes."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統權限限制導致無法讀取家目錄中繼資料，這並非檔案不存在；CleanNest 不會猜測檔案大小。"
+          }
+        }
+      }
+    },
     "系统校验状态 %@。": {
       "localizations": {
         "en": {
@@ -63796,6 +65908,22 @@
         }
       }
     },
+    "约 %@ tokens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%@ tokens"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約 %@ tokens"
+          }
+        }
+      }
+    },
     "纯原生 Darwin 监听端口雷达，反向映射进程工作目录、Git Worktree 与局域网暴露风险。": {
       "localizations": {
         "en": {
@@ -63910,6 +66038,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "結果"
+          }
+        }
+      }
+    },
+    "结果不完整": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial Results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果不完整"
+          }
+        }
+      }
+    },
+    "结果不完整：已达到扫描上限或被取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results are incomplete: scan limit reached or canceled."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果不完整：已達到掃描上限或被取消"
           }
         }
       }
@@ -64436,6 +66596,54 @@
         }
       }
     },
+    "缺少 --precheck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing --precheck"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 --precheck"
+          }
+        }
+      }
+    },
+    "缺少 concurrency 取消策略，连续推送时会重复排队运行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lacks concurrency cancellation; rapid pushes queue redundant runs."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 concurrency 取消策略，連續推送時會重複排隊執行。"
+          }
+        }
+      }
+    },
+    "缺少变更路径判定，仅改文档也会触发完整工作流。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lacks changed-path gating; docs-only commits still run the full workflow."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少變更路徑判定，僅改文件也會觸發完整工作流程。"
+          }
+        }
+      }
+    },
     "缺少可复核的扫描身份，未改动任何文件。": {
       "localizations": {
         "en": {
@@ -64636,6 +66844,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動化啟動器"
+          }
+        }
+      }
+    },
+    "自动化空跑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle Automations"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動化空跑"
           }
         }
       }
@@ -65351,6 +67575,22 @@
         }
       }
     },
+    "行数：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行數：%@"
+          }
+        }
+      }
+    },
     "表观稀疏逻辑体积 %@（虚高差额 %@ 不占物理块）": {
       "localizations": {
         "en": {
@@ -65690,6 +67930,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "解鎖桌面卡片位置"
+          }
+        }
+      }
+    },
+    "触发事件：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triggers: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觸發事件：%@"
+          }
+        }
+      }
+    },
+    "触发间隔": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interval"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觸發間隔"
           }
         }
       }
@@ -66448,6 +68720,38 @@
         }
       }
     },
+    "该停用守护进程参数直接指向本地模型目录，关联独占模型权重。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This disabled supervisor references a local model directory with exclusive weights."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此停用守護程序參數直接指向本機模型資料夾，關聯獨佔模型權重。"
+          }
+        }
+      }
+    },
+    "该守护进程仍处于加载状态，不判定为停用冷权重。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This supervisor is still loaded and is not classified as disabled cold weights."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此守護程序仍處於載入狀態，不判定為停用冷權重。"
+          }
+        }
+      }
+    },
     "该服务可能被局域网访问": {
       "localizations": {
         "en": {
@@ -66460,6 +68764,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "這項服務可能可由區域網路存取"
+          }
+        }
+      }
+    },
+    "该条目为符号链接，按只读边界未继续跟随，需要你确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entry is a symbolic link and was not followed under read-only boundaries; please verify."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此條目為符號連結，依唯讀邊界未繼續跟隨，需要你確認。"
           }
         }
       }
@@ -66546,6 +68866,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "該目錄已不存在或已移入垃圾桶。"
+          }
+        }
+      }
+    },
+    "该路径不是常规文件，已跳过估算。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Path is not a regular file; estimation skipped."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此路徑不是一般檔案，已略過估算。"
           }
         }
       }
@@ -66836,6 +69172,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "讀 %@"
+          }
+        }
+      }
+    },
+    "读取 Orca 自动化列表失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to read Orca automation list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取 Orca 自動化清單失敗"
           }
         }
       }
@@ -67185,6 +69537,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "超出本輪有界深度"
+          }
+        }
+      }
+    },
+    "超出预算": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Over budget"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超出預算"
+          }
+        }
+      }
+    },
+    "超大技能 frontmatter（超过 1 KB）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oversized Skill Frontmatter (> 1 KB)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超大技能 frontmatter（超過 1 KB）"
           }
         }
       }
@@ -67753,6 +70137,38 @@
         }
       }
     },
+    "软链同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked in sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符號連結同步"
+          }
+        }
+      }
+    },
+    "软链失效或越界": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broken or out-of-scope link"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符號連結失效或越界"
+          }
+        }
+      }
+    },
     "轻卡片 HUD 模式": {
       "localizations": {
         "en": {
@@ -68081,6 +70497,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行關係"
+          }
+        }
+      }
+    },
+    "运行器未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown runner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行器未知"
           }
         }
       }
@@ -68793,6 +71225,22 @@
         }
       }
     },
+    "还没有授权工作区，CI 与缓存分层需要它": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No authorized workspace yet; CI audit and cache tiering require one"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未授權工作區，CI 與快取分層需要它"
+          }
+        }
+      }
+    },
     "还没有操作记录": {
       "localizations": {
         "en": {
@@ -69175,6 +71623,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "這個系統隱藏資料夾需要開啟存取權限才能看"
+          }
+        }
+      }
+    },
+    "这个项目刚刚有了新活动，已跳过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project just had new activity and was skipped"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個專案剛剛有了新活動，已略過"
+          }
+        }
+      }
+    },
+    "这个项目刚刚有了新活动，已跳过：%@。请重新扫描以刷新最新活跃状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project just had new activity and was skipped: %@. Rescan to refresh activity state."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個專案剛剛有了新活動，已略過：%@。請重新掃描以重新整理最新活躍狀態。"
           }
         }
       }
@@ -70401,6 +72881,22 @@
         }
       }
     },
+    "退出码 127": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit 127"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出碼 127"
+          }
+        }
+      }
+    },
     "适合清理": {
       "localizations": {
         "en": {
@@ -70811,6 +73307,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇其他…"
+          }
+        }
+      }
+    },
+    "选择冷缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Cold Caches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇冷快取"
           }
         }
       }
@@ -71593,6 +74105,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "設定引用或解析問題：此群組保持複核"
+          }
+        }
+      }
+    },
+    "配置文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plist"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定檔"
           }
         }
       }
@@ -72659,6 +75187,22 @@
         }
       }
     },
+    "防死锁提示：不要在分支保护必过工作流的 on 触发器直接添加 paths-ignore，避免检查永久挂起；建议在 Job 内判定路径并在纯文档变更时切到轻量运行器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deadlock warning: never add paths-ignore under on: for required branch-protection workflows, or checks will stay Pending. Classify paths inside a job and switch to a lightweight runner instead."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "防死鎖提示：不要在分支保護必過工作流程的 on 觸發器直接加入 paths-ignore，避免檢查永久掛起；建議在 Job 內判定路徑並在純文件變更時切至輕量執行器。"
+          }
+        }
+      }
+    },
     "阻止重启": {
       "localizations": {
         "en": {
@@ -72945,6 +75489,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要 macOS 原生管理員認證"
+          }
+        }
+      }
+    },
+    "需要你确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs verification"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你確認"
           }
         }
       }
@@ -73346,6 +75906,22 @@
         }
       }
     },
+    "项目冷缓存复核": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cold Project Caches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案冷快取複核"
+          }
+        }
+      }
+    },
     "项目构建产物": {
       "localizations": {
         "en": {
@@ -73374,6 +75950,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "專案活躍度與 Git 狀態"
+          }
+        }
+      }
+    },
+    "项目源码与配置文件修改时间均早于休眠阈值。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project source and manifest modification times are older than the dormancy threshold."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案原始碼與設定檔修改時間皆早於休眠閾值。"
+          }
+        }
+      }
+    },
+    "项目源码或配置文件近期有修改，判定为活跃项目。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project source or manifest files changed recently and are classified as active."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案原始碼或設定檔近期有修改，判定為活躍專案。"
           }
         }
       }
@@ -74290,6 +76898,22 @@
         }
       }
     },
+    "默认未勾选 · 先放废纸篓可恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked by default · Moves to Trash with restore"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設未勾選 · 先移至垃圾桶可還原"
+          }
+        }
+      }
+    },
     "默认模型目录尚未发现本地权重文件。": {
       "localizations": {
         "en": {
@@ -74395,6 +77019,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "（達到安全上限）"
+          }
+        }
+      }
+    },
+    "，%@（按字节估算，不是分词器结果）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", %@ (byte-based estimate, not tokenizer output)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，%@（依位元組估算，不是分詞器結果）"
           }
         }
       }

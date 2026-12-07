@@ -715,6 +715,7 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
     let items: [CNSegmentedFilterItem<ID>]
     @Binding var selection: ID
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(items: [CNSegmentedFilterItem<ID>], selection: Binding<ID>) {
         self.items = items
@@ -732,8 +733,12 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                 ForEach(items) { item in
                     let isSelected = selection == item.id
                     Button {
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                        if reduceMotion {
                             selection = item.id
+                        } else {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                selection = item.id
+                            }
                         }
                     } label: {
                         HStack(spacing: 5) {
@@ -819,6 +824,29 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                             .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.16), radius: 3, x: 0, y: 1.8))
                         )
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.65))
+                }
+            }
+        }
+        .onMoveCommand { direction in
+            guard let currentIndex = items.firstIndex(where: { $0.id == selection }),
+                  !items.isEmpty else { return }
+            let nextIndex: Int?
+            switch direction {
+            case .left:
+                nextIndex = max(0, currentIndex - 1)
+            case .right:
+                nextIndex = min(items.count - 1, currentIndex + 1)
+            default:
+                nextIndex = nil
+            }
+            if let nextIndex, nextIndex != currentIndex {
+                let targetID = items[nextIndex].id
+                if reduceMotion {
+                    selection = targetID
+                } else {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                        selection = targetID
+                    }
                 }
             }
         }

@@ -46,7 +46,16 @@ final class FeatureNavigationTests: XCTestCase {
             ("rosetta", "dev-doctor"),
             ("小组件", "desktop-widgets"),
             ("OrbStack", "containers"),
-            ("模拟器", "containers")
+            ("模拟器", "containers"),
+            ("上下文税", "agents"),
+            ("Token", "agents"),
+            ("技能漂移", "agents"),
+            ("自动化预检", "agents"),
+            ("CI 浪费", "agents"),
+            ("深度体检", "dev-doctor"),
+            ("冷缓存", "space-advisor"),
+            ("冷缓存", "cleanup"),
+            ("热缓存", "space-advisor")
         ] {
             XCTAssertTrue(FeatureDirectory.search(query).contains { $0.id == expected }, query)
         }

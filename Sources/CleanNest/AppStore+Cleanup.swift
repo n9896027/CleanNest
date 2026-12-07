@@ -51,6 +51,8 @@ extension AppStore {
                 throw ScannerServiceClientError.invalidResponse
             }
             cleanupCandidates = response.candidates
+            cleanupProtectedHotArtifacts = response.protectedHotArtifacts
+            cleanupPreflightSkippedMessage = nil
             cleanupReviewItems = []
             cleanupReviewRetryingID = nil
             cleanupScanInsights = response.insights
@@ -59,7 +61,9 @@ extension AppStore {
             cleanupScanIncludedApplicationCaches = includeApplicationCaches
             cleanupScanWorkspaceRoots = optedInWorkspaceRoots
             cleanupScanProjectArtifactInactiveDays = projectArtifactMinimumInactiveDays
-            selectedCleanupIDs = Set(response.candidates.filter(\.isRecommended).map(\.id))
+            selectedCleanupIDs = Set(response.candidates.filter {
+                $0.isRecommended && $0.isSelectableInCleanupUI
+            }.map(\.id))
             cleanupHasScanned = true
             cleanupScanCompletedAt = response.session.completedAt
             await refreshMountedInstallerVolumes(reportFailure: true)
@@ -106,7 +110,7 @@ extension AppStore {
     ) {
         selectedCleanupIDs = CleanupSelectionPolicy.applying(
             action,
-            candidateIDs: Set(candidates.map(\.id)),
+            candidates: candidates,
             to: selectedCleanupIDs
         )
     }
@@ -213,8 +217,36 @@ extension AppStore {
         guard !cleanupScanIsActive, !isWorking else { return }
         let currentIDs = Set(cleanupCandidates.map(\.id))
         let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
-        let selected = cleanupCandidates.filter { effectiveIDs.contains($0.id) }
-        guard !selected.isEmpty else { return }
+        let requestedSelection = cleanupCandidates.filter {
+            effectiveIDs.contains($0.id) && $0.isSelectableInCleanupUI
+        }
+        guard !requestedSelection.isEmpty else { return }
+
+        cleanupPreflightSkippedMessage = nil
+        phase = .executing("正在复核所选项目活跃度…")
+        let partition = await CleanupActivityPreflight.partitionForExecution(
+            candidates: requestedSelection
+        )
+        if !partition.skippedProjectArtifacts.isEmpty {
+            let skippedIDs = Set(partition.skippedProjectArtifacts.map(\.candidate.id))
+            selectedCleanupIDs.subtract(skippedIDs)
+            let skippedNames = partition.skippedProjectArtifacts
+                .map(\.candidate.name)
+                .joined(separator: "、")
+            cleanupPreflightSkippedMessage = CNL10n.format(
+                "这个项目刚刚有了新活动，已跳过：%@。请重新扫描以刷新最新活跃状态。",
+                skippedNames
+            )
+            lastTechnicalDetail = partition.skippedProjectArtifacts
+                .map { "\($0.candidate.name): \($0.message)" }
+                .joined(separator: "\n")
+        }
+
+        let selected = partition.eligibleCandidates
+        guard !selected.isEmpty else {
+            phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
+            return
+        }
         let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
         let execution = beginCleanupExecution(
             candidates: selected,
@@ -317,13 +349,29 @@ extension AppStore {
 
         cleanupReviewRetryingID = item.id
         defer { cleanupReviewRetryingID = nil }
+        cleanupPreflightSkippedMessage = nil
+        phase = .executing(CNL10n.format("正在重新复核“%@”…", candidate.name))
+        let partition = await CleanupActivityPreflight.partitionForExecution(candidates: [candidate])
+        if let skipped = partition.skippedProjectArtifacts.first {
+            selectedCleanupIDs.remove(candidate.id)
+            cleanupPreflightSkippedMessage = CNL10n.format(
+                "这个项目刚刚有了新活动，已跳过：%@。请重新扫描以刷新最新活跃状态。",
+                skipped.candidate.name
+            )
+            lastTechnicalDetail = skipped.message
+            phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
+            return
+        }
+        guard !partition.eligibleCandidates.isEmpty else {
+            phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
+            return
+        }
         let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
         let execution = beginCleanupExecution(
-            candidates: [candidate],
+            candidates: partition.eligibleCandidates,
             freeBytesBefore: freeBytesBefore
         )
-        phase = .executing(CNL10n.format("正在重新复核“%@”…", candidate.name))
-        let outcomes = await makeCleanupTrashService().trashCleanupCandidates([candidate])
+        let outcomes = await makeCleanupTrashService().trashCleanupCandidates(partition.eligibleCandidates)
         refreshDiskCapacity()
         let completed = completeCleanupExecution(
             execution,

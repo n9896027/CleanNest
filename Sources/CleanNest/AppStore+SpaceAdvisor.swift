@@ -103,7 +103,8 @@ extension AppStore {
             applications: applications,
             systemData: systemDataState.report,
             diskReport: diskReport,
-            hiddenTraps: hiddenSpaceTrapSnapshot
+            hiddenTraps: hiddenSpaceTrapSnapshot,
+            protectedHotArtifacts: cleanupProtectedHotArtifacts
         )
         scheduleWidgetSnapshotSync()
     }

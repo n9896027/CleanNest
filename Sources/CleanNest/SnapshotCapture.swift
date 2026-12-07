@@ -31,6 +31,19 @@ enum SnapshotCapture {
                 store.agentWorkspaceState.showingNativeTools = true
             }
         }
+        if environment["CLEANNEST_SNAPSHOT_COLD_FILTER"] == "1" {
+            store.cleanupFilterColdCachesOnly = true
+        }
+        if environment["CLEANNEST_SNAPSHOT_PAGE"]?.lowercased() == "cleanup_tiers"
+            || environment["CLEANNEST_SNAPSHOT_CLEANUP_TIERS"] == "1" {
+            store.selection = .cleanup
+            store.cleanupFilterColdCachesOnly = false
+            store.snapshotFocusedCleanupKind = .projectArtifact
+            store.requestedSnapshotScrollTarget = "cleanup-group-\(CleanupKind.projectArtifact.rawValue)"
+        }
+        if let scrollTarget = environment["CLEANNEST_SNAPSHOT_SCROLL_TO"], !scrollTarget.isEmpty {
+            store.requestedSnapshotScrollTarget = scrollTarget
+        }
 
         let size = snapshotSize(environment: environment)
         let appearanceName: NSAppearance.Name =
@@ -114,7 +127,7 @@ enum SnapshotCapture {
         switch rawValue?.lowercased() {
         case "runtime", "processes", "orphans": return .runtimeProcesses
         case "ports", "radar", "worktrees": return .portRadar
-        case "cleanup": return .cleanup
+        case "cleanup", "cleanup_tiers": return .cleanup
         case "space", "advisor", "spaceadvisor": return .spaceAdvisor
         case "containers", "simulators", "docker": return .containersAndSimulators
         case "applications": return .applications
