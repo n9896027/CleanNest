@@ -5,6 +5,7 @@
 # CleanNest
 
 **AI 開発ワークフロー向けの macOS 実行状態診断と復元可能なストレージ管理ツール。**
+<br><sub>ADE（Agentic Development Environment）を支えるランタイム・ストレージ衛生レイヤー。</sub>
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)
 
