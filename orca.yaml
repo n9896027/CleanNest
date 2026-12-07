@@ -1,0 +1,20 @@
+# Orca workspace configuration for CleanNest (macOS Swift package).
+# Uses only keys supported by Orca 1.4.292.
+#
+# Note on worktree.sharedDirectories:
+# `.build`, `.swiftpm`, and `DerivedData` are intentionally NOT configured in
+# `worktree.sharedDirectories`. Orca symlinks shared directories back to the
+# main workspace (even on APFS), which causes SwiftPM `.build/build.db` SQLite
+# lock contention and broken incremental paths during concurrent worktree
+# builds. Keep `.build` isolated per worktree.
+
+setupAgentStartupPolicy: start-immediately
+
+scripts:
+  setup: |
+    set -eu
+    swift --version
+    swift package dump-package >/dev/null
+    if grep -qE '^[[:space:]]*\.package\([^)]*url:' Package.swift; then
+      swift package resolve
+    fi
