@@ -1334,6 +1334,9 @@ public struct ProjectArtifactScanner: Sendable {
     }
 
     internal static func validatedReadOnlyGitRepositoryPath(_ repoRoot: URL) -> String? {
+        guard repoRoot.isFileURL else {
+            return nil
+        }
         let rawPath = repoRoot.path
         guard rawPath.hasPrefix("/"),
               !containsControlCharacterOrNul(rawPath) else {
@@ -1452,6 +1455,18 @@ internal enum ReadOnlyGitSubprocess {
     private static let maximumStderrDrainBytes = 262_144
     private static let identityMissingReapBoundMilliseconds: UInt64 = 250
     private static let terminatedReapBoundMilliseconds: UInt64 = 500
+    private static let normalExitReapBoundMilliseconds: UInt64 = 500
+
+    private static func relocateFDAboveStdioIfNeeded(_ fd: Int32) -> Int32? {
+        guard fd >= 0 else { return nil }
+        if fd <= STDERR_FILENO {
+            let relocated = Darwin.fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)
+            Darwin.close(fd)
+            return relocated >= 0 ? relocated : nil
+        }
+        _ = Darwin.fcntl(fd, F_SETFD, FD_CLOEXEC)
+        return fd
+    }
 
     private struct ChildProcessIdentity: Equatable, Sendable {
         let pid: pid_t
@@ -1800,10 +1815,14 @@ internal enum ReadOnlyGitSubprocess {
 
             var stdoutPipe: [Int32] = [-1, -1]
             guard Darwin.pipe(&stdoutPipe) == 0 else { return .unavailable }
-            let stdoutReadFD = stdoutPipe[0]
-            let stdoutWriteFD = stdoutPipe[1]
-            _ = Darwin.fcntl(stdoutReadFD, F_SETFD, FD_CLOEXEC)
-            _ = Darwin.fcntl(stdoutWriteFD, F_SETFD, FD_CLOEXEC)
+            guard let stdoutReadFD = relocateFDAboveStdioIfNeeded(stdoutPipe[0]) else {
+                Darwin.close(stdoutPipe[1])
+                return .unavailable
+            }
+            guard let stdoutWriteFD = relocateFDAboveStdioIfNeeded(stdoutPipe[1]) else {
+                Darwin.close(stdoutReadFD)
+                return .unavailable
+            }
 
             var stderrPipe: [Int32] = [-1, -1]
             guard Darwin.pipe(&stderrPipe) == 0 else {
@@ -1811,10 +1830,18 @@ internal enum ReadOnlyGitSubprocess {
                 Darwin.close(stdoutWriteFD)
                 return .unavailable
             }
-            let stderrReadFD = stderrPipe[0]
-            let stderrWriteFD = stderrPipe[1]
-            _ = Darwin.fcntl(stderrReadFD, F_SETFD, FD_CLOEXEC)
-            _ = Darwin.fcntl(stderrWriteFD, F_SETFD, FD_CLOEXEC)
+            guard let stderrReadFD = relocateFDAboveStdioIfNeeded(stderrPipe[0]) else {
+                Darwin.close(stderrPipe[1])
+                Darwin.close(stdoutReadFD)
+                Darwin.close(stdoutWriteFD)
+                return .unavailable
+            }
+            guard let stderrWriteFD = relocateFDAboveStdioIfNeeded(stderrPipe[1]) else {
+                Darwin.close(stderrReadFD)
+                Darwin.close(stdoutReadFD)
+                Darwin.close(stdoutWriteFD)
+                return .unavailable
+            }
 
             func closeAllPipes() {
                 Darwin.close(stdoutReadFD)
@@ -1965,15 +1992,19 @@ internal enum ReadOnlyGitSubprocess {
                 terminateProcessSafely(stateLock: stateLock)
             }
 
-            let reapBoundMs: UInt64?
+            let reapBoundMs: UInt64
             if spawnedIdentity == nil {
                 reapBoundMs = identityMissingReapBoundMilliseconds
             } else if needsBoundedTerminationReap {
                 reapBoundMs = terminatedReapBoundMilliseconds
             } else {
-                reapBoundMs = nil
+                reapBoundMs = normalExitReapBoundMilliseconds
             }
             let reaped = waitForChildReap(stateLock: stateLock, maximumWaitMilliseconds: reapBoundMs)
+            if !reaped {
+                terminateProcessSafely(stateLock: stateLock)
+                _ = waitForChildReap(stateLock: stateLock, maximumWaitMilliseconds: terminatedReapBoundMilliseconds)
+            }
 
             let finalState = stateLock.withLock { $0 }
             if finalState.cancelled { return .cancelled }

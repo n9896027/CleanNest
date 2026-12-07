@@ -2,11 +2,22 @@ import SwiftUI
 import CleanNestCore
 
 struct SpaceSavingAdvisorPageView: View {
+    @EnvironmentObject private var store: AppStore
+
     var body: some View {
-        ScrollView {
-            SpaceSavingAdvisorCard()
-                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                .padding(CNTheme.pagePadding)
+        ScrollViewReader { proxy in
+            ScrollView {
+                SpaceSavingAdvisorCard()
+                    .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                    .padding(CNTheme.pagePadding)
+            }
+            .onAppear {
+                if let target = store.requestedSnapshotScrollTarget {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        proxy.scrollTo(target, anchor: .top)
+                    }
+                }
+            }
         }
     }
 }
@@ -47,8 +58,18 @@ struct SpaceSavingAdvisorCard: View {
 
                 safeOneClickHero(report)
 
+                if let dormantRecommendation = report.recommendations.first(where: { $0.id == "project-artifacts-dormant" }) {
+                    dormantProjectCachesRecommendationRow(dormantRecommendation)
+                        .id("space-advisor-cold-cache-row")
+                }
+
                 if !report.safeTrapHighlights.isEmpty {
                     safeTrapHighlightsSection(report.safeTrapHighlights)
+                }
+
+                if let hotSummary = report.protectedHotArtifactsSummary, hotSummary.artifactCount > 0 {
+                    protectedHotArtifactsNoticeSection(hotSummary)
+                        .id("space-advisor-hot-cache-notice")
                 }
 
                 if let agentSlimming = report.agentSlimming {
@@ -537,6 +558,124 @@ struct SpaceSavingAdvisorCard: View {
                         )
                 }
             }
+        }
+    }
+
+    // MARK: - Section 1a & 1c: Rebuildable Cold Caches & Protected Hot Caches
+
+    private func dormantProjectCachesRecommendationRow(_ rec: SpaceSavingRecommendation) -> some View {
+        let conclusionLine = CNL10n.format(
+            "%1$@ 个长期未动过的项目占着 %2$@ 可重建缓存",
+            String(describing: rec.itemCount),
+            CleanNestFormatting.bytes(rec.estimatedBytes)
+        )
+        let noteText: String = {
+            if let context = rec.contextLabel, !context.isEmpty {
+                return CNL10n.format("%1$@ · %2$@", conclusionLine, context)
+            }
+            return conclusionLine
+        }()
+
+        return CNOpenPaperSection("项目冷缓存复核") {
+            Text("默认未勾选 · 先放废纸篓可恢复")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+        } content: {
+            CNOpenPaperRow(
+                indicator: .active,
+                title: CNL10n.string("可重建冷缓存"),
+                badge: CNL10n.format("%@ 项", String(describing: rec.itemCount)),
+                note: noteText,
+                trailingText: CleanNestFormatting.bytes(rec.estimatedBytes),
+                showsDivider: false
+            ) {
+                store.openColdProjectArtifactCaches()
+            }
+            .accessibilityLabel(CNL10n.format(
+                "可重建冷缓存，%@，点击前往清理页筛选查看",
+                noteText
+            ))
+        }
+    }
+
+    private func protectedHotArtifactsNoticeSection(_ summary: ProtectedHotArtifactsSummary) -> some View {
+        CNOpenPaperSection("热缓存已保护") {
+            HStack(spacing: 5) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(CNTheme.success)
+                Text(CNL10n.format(
+                    "%1$@ 个活跃项目 · %2$@",
+                    String(describing: summary.artifactCount),
+                    CleanNestFormatting.bytes(summary.totalAllocatedBytes)
+                ))
+                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(CNTheme.success)
+                    Text("下方「热缓存已保护」仅排除活跃仓库的主构建产物目录（如 DerivedData / .build / target / node_modules，无删除入口）；上方若列出工具级纯编译子缓存（如 .turbo / .next），均不含项目源码且可随时安全清除。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                CNDetailSection(
+                    title: "查看已保护的活跃构建缓存",
+                    summary: CNL10n.format(
+                        "共 %1$@ 项，合计 %2$@",
+                        String(describing: summary.artifactCount),
+                        CleanNestFormatting.bytes(summary.totalAllocatedBytes)
+                    ),
+                    symbol: "lock.doc"
+                ) {
+                    VStack(spacing: 0) {
+                        ForEach(summary.notices) { notice in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(verbatim: "\(notice.projectName) · \(notice.artifactDirectoryName)")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .lineLimit(1)
+                                        StatusPill(
+                                            text: ADELocalizedCopy.projectArtifactTierLabel(.hot),
+                                            symbol: "lock.fill",
+                                            style: .success
+                                        )
+                                    }
+                                    if let firstReason = notice.reasons.first {
+                                        Text(ADELocalizedCopy.projectArtifactTierReason(firstReason))
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                Text(CleanNestFormatting.bytes(notice.allocatedBytes))
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .padding(.vertical, 6)
+                            if notice.id != summary.notices.last?.id {
+                                Rectangle()
+                                    .fill(CNTheme.divider)
+                                    .frame(height: 0.65)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .cnInsetPanel()
+            .padding(.top, 8)
         }
     }
 

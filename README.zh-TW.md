@@ -114,6 +114,7 @@ cleannest status
 cleannest ports --worktrees-only
 cleannest containers --json
 cleannest doctor
+cleannest ade --json
 ```
 
 ## 安全與隱私邊界

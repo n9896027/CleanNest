@@ -77,6 +77,77 @@ final class CleanupPresentationTests: XCTestCase {
         XCTAssertNotNil(candidate(kind: .logs).logPresentation)
     }
 
+    func testHotAndUnknownProjectArtifactsCannotEnterEffectiveSelectionOrBasket() {
+        let hot = projectArtifactCandidate(id: "hot-build", tier: .hot, bytes: 1_920_000_000)
+        let dormant = projectArtifactCandidate(id: "dormant-target", tier: .dormant, bytes: 2_840_000_000)
+        let unknown = projectArtifactCandidate(id: "unknown-venv", tier: .unknown, bytes: 640_000_000)
+        let untiered = projectArtifactCandidate(id: "untiered-dist", tier: nil, bytes: 512_000_000)
+        let regularCache = candidate(kind: .developer)
+        let all = [hot, dormant, unknown, untiered, regularCache]
+
+        XCTAssertFalse(hot.isSelectableInCleanupUI)
+        XCTAssertTrue(dormant.isSelectableInCleanupUI)
+        XCTAssertFalse(unknown.isSelectableInCleanupUI)
+        XCTAssertFalse(untiered.isSelectableInCleanupUI)
+        XCTAssertTrue(regularCache.isSelectableInCleanupUI)
+
+        // Batch selectAll and single-item select/invert must never select hot/unknown/untiered artifacts.
+        let selectedAll = CleanupSelectionPolicy.applying(.selectAll, candidates: all, to: [])
+        XCTAssertEqual(selectedAll, Set([dormant.id, regularCache.id]))
+
+        let invertedHot = CleanupSelectionPolicy.applying(.invert, candidates: [hot], to: [])
+        XCTAssertTrue(invertedHot.isEmpty)
+
+        let selectedUnknown = CleanupSelectionPolicy.applying(.selectAll, candidates: [unknown, untiered], to: [])
+        XCTAssertTrue(selectedUnknown.isEmpty)
+
+        // Even if non-selectable IDs were injected directly, CleanupBasketSummary excludes them.
+        let injectedIDs = Set(all.map(\.id))
+        let summary = CleanupBasketSummary(
+            candidates: all,
+            selectedIDs: injectedIDs,
+            currentFreeBytes: 10_000_000_000
+        )
+        XCTAssertEqual(summary.selectedCount, 2)
+        XCTAssertEqual(summary.selectedBytes, dormant.allocatedBytes + regularCache.allocatedBytes)
+        XCTAssertEqual(
+            summary.projectedFreeBytesAfterEmptyingTrash,
+            10_000_000_000 + dormant.allocatedBytes + regularCache.allocatedBytes
+        )
+    }
+
+    private func projectArtifactCandidate(
+        id: String,
+        tier: ProjectArtifactActivityTier?,
+        bytes: Int64
+    ) -> CleanupCandidate {
+        CleanupCandidate(
+            id: id,
+            name: id,
+            url: URL(fileURLWithPath: "/tmp/Developer/\(id)"),
+            kind: .projectArtifact,
+            allocatedBytes: bytes,
+            modifiedAt: Date(timeIntervalSince1970: 0),
+            isRecommended: false,
+            detail: "project artifact",
+            projectArtifactEvidence: ProjectArtifactEvidence(
+                workspaceRoot: URL(fileURLWithPath: "/tmp/Developer"),
+                projectRoot: URL(fileURLWithPath: "/tmp/Developer/\(id)"),
+                projectName: id,
+                ecosystem: .swift,
+                manifestFilename: "Package.swift",
+                artifactDirectoryName: ".build",
+                newestSourceModifiedAt: Date(timeIntervalSince1970: 0),
+                inactiveDays: 30,
+                gitStatus: .clean,
+                isGitWorktree: false,
+                lastCommitAt: nil,
+                activityTier: tier,
+                tierReasons: nil
+            )
+        )
+    }
+
     private func candidate(kind: CleanupKind) -> CleanupCandidate {
         CleanupCandidate(
             name: "Example",

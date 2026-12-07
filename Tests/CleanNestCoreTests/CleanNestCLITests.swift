@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import CleanNestCore
+@testable import CleanNestCore
 
 final class CleanNestCLITests: XCTestCase {
     func testParserSupportsAllReadOnlyCommandsAndRejectsDestructiveVerbs() throws {
@@ -265,6 +265,155 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(unavailableOut.exitCode, 0)
         XCTAssertTrue(unavailableOut.stdout.contains("Automations: unavailable (Orca CLI not found)"))
         XCTAssertTrue(unavailableOut.stdout.contains("CI Workflows: no authorized workspaces (authorize workspaces in CleanNest to enable)"))
+    }
+
+    func testLaunchAgentDeepAuditJSONTrimsColdWeightLinksIndependentlyOfFindingsLimit() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestCLIColdLinks-\(UUID().uuidString)", isDirectory: true)
+        let report = LaunchAgentDeepAuditReport(
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            findings: [
+                LaunchAgentDeepFinding(
+                    id: "dead-1",
+                    kind: .danglingScheduledJob,
+                    label: "com.example.dead1",
+                    plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.dead1.plist").path,
+                    targetPath: root.appendingPathComponent("scripts/dead1.sh").path,
+                    evidence: .verified,
+                    reasons: [.scriptMissing]
+                ),
+                LaunchAgentDeepFinding(
+                    id: "dead-2",
+                    kind: .danglingScheduledJob,
+                    label: "com.example.dead2",
+                    plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.dead2.plist").path,
+                    targetPath: root.appendingPathComponent("scripts/dead2.sh").path,
+                    evidence: .verified,
+                    reasons: [.scriptMissing]
+                ),
+                LaunchAgentDeepFinding(
+                    id: "cold-1",
+                    kind: .disabledSupervisorColdWeights,
+                    label: "com.example.cold1",
+                    plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.cold1.plist").path,
+                    targetPath: nil,
+                    coldWeights: DisabledSupervisorColdWeightLink(
+                        supervisorLabel: "com.example.cold1",
+                        platform: .ollama,
+                        isDisabled: true,
+                        isLoaded: false,
+                        modelEntryIDs: ["ollama:llama3-8b"],
+                        exclusiveBytes: 4_500_000_000,
+                        weightsLocked: false
+                    ),
+                    evidence: .verified,
+                    reasons: [.argumentPathUnderModelRoot]
+                )
+            ],
+            launchctlAvailable: true,
+            isPartial: false
+        )
+
+        let encoder = CleanNestADEJSONEncoder(homeDirectory: root)
+        let encoded = encoder.launchAgentDeepAuditJSON(report, limit: 2)
+        let obj = try XCTUnwrap(encoded.objectValue)
+        XCTAssertEqual(obj["findings"]?.arrayValue?.count, 2)
+        XCTAssertEqual(obj["total_cold_weight_bytes"], .number(4_500_000_000))
+        let coldLinks = try XCTUnwrap(obj["cold_weight_links"]?.arrayValue)
+        XCTAssertEqual(coldLinks.count, 1, "cold_weight_links must be limited independently so it is not hidden when findings reach limit")
+        XCTAssertEqual(coldLinks.first?.objectValue?["supervisor_label"], .string("com.example.cold1"))
+    }
+
+    func testFormatASCIIIntegerHandlesIntMinAndBoundariesWithoutOverflow() {
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(0), "0")
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(999), "999")
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(1_000), "1,000")
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(-1_234_567), "-1,234,567")
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(Int.max), "9,223,372,036,854,775,807")
+        XCTAssertEqual(CleanNestCLIRunner.formatASCIIInteger(Int.min), "-9,223,372,036,854,775,808")
+    }
+
+    func testADEHumanSummarySeparatesDriftedHardCopyFromOtherSyncStates() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CleanNestCLISyncCopy-\(UUID().uuidString)", isDirectory: true)
+        let runner = CleanNestCLIRunner(
+            homeDirectory: root,
+            adeProvider: {
+                CleanNestCLIADEReport(
+                    contextTax: ADEContextTaxReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                        promptFiles: [],
+                        skills: [
+                            ADESkillTax(
+                                id: "a",
+                                rootName: "claude",
+                                directoryName: "alpha",
+                                displayName: "alpha",
+                                path: root.appendingPathComponent(".claude/skills/alpha/SKILL.md").path,
+                                installForm: .hardCopy,
+                                frontmatterBytes: 400,
+                                skillFileBytes: 1_200,
+                                sha256Prefix: "111111111111",
+                                syncState: .driftedHardCopy,
+                                evidence: .verified,
+                                reasons: []
+                            ),
+                            ADESkillTax(
+                                id: "b",
+                                rootName: "codex",
+                                directoryName: "beta",
+                                displayName: "beta",
+                                path: root.appendingPathComponent(".codex/skills/beta/SKILL.md").path,
+                                installForm: .hardCopy,
+                                frontmatterBytes: 300,
+                                skillFileBytes: 900,
+                                sha256Prefix: "222222222222",
+                                syncState: .duplicateHardCopyInSync,
+                                evidence: .verified,
+                                reasons: []
+                            ),
+                            ADESkillTax(
+                                id: "c",
+                                rootName: "agents",
+                                directoryName: "gamma",
+                                displayName: "gamma",
+                                path: root.appendingPathComponent(".agents/skills/gamma/SKILL.md").path,
+                                installForm: .symlink,
+                                frontmatterBytes: nil,
+                                skillFileBytes: nil,
+                                sha256Prefix: nil,
+                                syncState: .brokenOrOutOfScopeLink,
+                                evidence: .uncertain,
+                                reasons: [.brokenLink]
+                            )
+                        ],
+                        residentPromptBytes: 0,
+                        residentFrontmatterBytes: 700,
+                        approximateResidentTokens: 0,
+                        isPartial: false,
+                        unreadableCount: 0,
+                        skillRoots: []
+                    ),
+                    automationPrecheck: AutomationPrecheckReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                        availability: .orcaNotInstalled,
+                        findings: []
+                    ),
+                    ciWorkflows: CIWorkflowAuditReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                        status: .noAuthorizedWorkspace,
+                        repositories: [],
+                        scannedRepositoryCount: 0,
+                        scannedWorkflowCount: 0
+                    )
+                )
+            }
+        )
+        let out = await runner.run(arguments: ["ade"])
+        XCTAssertEqual(out.exitCode, 0)
+        XCTAssertTrue(out.stdout.contains("1 drifted hard copy"))
+        XCTAssertTrue(out.stdout.contains("1 duplicate hard copy in sync"))
+        XCTAssertTrue(out.stdout.contains("1 broken/out-of-scope link"))
     }
 
     private func makeFixtureRunner(home: URL) -> CleanNestCLIRunner {

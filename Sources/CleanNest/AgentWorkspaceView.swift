@@ -17,7 +17,8 @@ struct AgentWorkspaceView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ScrollViewReader { proxy in
+            ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 PageHeader(
                     title: pageTitle,
@@ -56,6 +57,8 @@ struct AgentWorkspaceView: View {
                         if !store.agentDesktopInventoryIsEmpty {
                             desktopAgentInventory
                         }
+                        ADEEfficiencySection()
+                            .id("ade-efficiency-section")
                         CNDetailSection(
                             title: "识别规则与本机运行关系",
                             summary: CNL10n.format(
@@ -94,10 +97,20 @@ struct AgentWorkspaceView: View {
                     if !store.agentDesktopInventoryIsEmpty {
                         desktopAgentInventory
                     }
+                    ADEEfficiencySection()
+                        .id("ade-efficiency-section")
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
+            }
+            .onAppear {
+                if let target = store.requestedSnapshotScrollTarget {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        proxy.scrollTo(target, anchor: .top)
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showingRecoveryConfirmation) {
             AgentWorkspaceRecoveryConfirmation(

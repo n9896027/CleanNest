@@ -1395,6 +1395,301 @@ public struct CleanNestCLIRunner: Sendable {
     }
 
     public func advisorJSON(_ report: SpaceSavingAdvisorReport, limit: Int = 50) -> JSONValue {
+        CleanNestADEJSONEncoder(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
+    }
+
+    private func renderAdvisorHuman(_ report: SpaceSavingAdvisorReport) -> String {
+        var lines: [String] = []
+        lines.append("CleanNest 7-Dimension Read-Only Space-Saving Advisor")
+        lines.append(String(repeating: "-", count: 76))
+        lines.append(
+            "Safe Immediate: \(CleanNestFormatting.bytes(report.safeImmediateBytes)) | "
+            + "Reviewable Assets: \(CleanNestFormatting.bytes(report.reviewableAssetBytes)) | "
+            + "APFS Available: \(CleanNestFormatting.bytes(report.volumeAvailableBytes))"
+        )
+        if report.trashEvidence.effectivePendingBytes > 0 {
+            lines.append("Pending in macOS Trash: \(CleanNestFormatting.bytes(report.trashEvidence.effectivePendingBytes)) (empty Trash in Finder to reclaim APFS blocks)")
+        }
+        if !report.recommendations.isEmpty {
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["TIER", "BADGE", "ESTIMATED", "ITEMS", "TITLE"],
+                rows: report.recommendations.prefix(20).map { rec in
+                    [
+                        rec.tier.rawValue,
+                        rec.badge,
+                        CleanNestFormatting.bytes(rec.estimatedBytes),
+                        "\(rec.itemCount)",
+                        redact(rec.title)
+                    ]
+                }
+            ))
+        }
+        if !report.heavyDecisions.isEmpty {
+            lines.append("")
+            lines.append("Top Heavy Space Items (Read-Only Evidence):")
+            lines.append(formatTable(
+                headers: ["SIZE", "STATUS", "ITEM", "CLUE"],
+                rows: report.heavyDecisions.prefix(12).map { item in
+                    [
+                        CleanNestFormatting.bytes(item.allocatedBytes),
+                        redact(item.statusTag),
+                        redact(item.title),
+                        redact(item.memoryClue)
+                    ]
+                }
+            ))
+        }
+        lines.append("")
+        lines.append("Note: cleannest advisor is 100% read-only. Open CleanNest GUI -> Space Advisor to move selected items to Trash.")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    public func launchAgentDeepAuditJSON(
+        _ deepAudit: LaunchAgentDeepAuditReport?,
+        limit: Int? = nil
+    ) -> JSONValue {
+        CleanNestADEJSONEncoder(homeDirectory: homeDirectory)
+            .launchAgentDeepAuditJSON(deepAudit, limit: limit)
+    }
+
+    public func adeContextTaxJSON(_ report: ADEContextTaxReport, limit: Int = 50) -> JSONValue {
+        CleanNestADEJSONEncoder(homeDirectory: homeDirectory)
+            .adeContextTaxJSON(report, limit: limit)
+    }
+
+    public func ciWorkflowAuditJSON(_ report: CIWorkflowAuditReport, limit: Int = 50) -> JSONValue {
+        CleanNestADEJSONEncoder(homeDirectory: homeDirectory)
+            .ciWorkflowAuditJSON(report, limit: limit)
+    }
+
+    public func adeJSON(_ report: CleanNestCLIADEReport, limit: Int = 50) -> JSONValue {
+        CleanNestADEJSONEncoder(homeDirectory: homeDirectory)
+            .adeJSON(report, limit: limit)
+    }
+
+    private func renderADEHuman(_ report: CleanNestCLIADEReport) -> String {
+        let tax = report.contextTax
+        let auto = report.automationPrecheck
+        let ci = report.ciWorkflows
+        var lines: [String] = []
+        lines.append("CleanNest ADE Efficiency Audit (Read-Only)")
+        lines.append(String(repeating: "-", count: 76))
+        lines.append(
+            "Resident Prompt: \(CleanNestFormatting.bytes(tax.residentPromptBytes)) | "
+            + "Skill Frontmatter: \(CleanNestFormatting.bytes(tax.residentFrontmatterBytes)) | "
+            + "Approx Tokens: ~\(Self.formatASCIIInteger(tax.approximateResidentTokens))"
+        )
+
+        if !tax.promptFiles.isEmpty {
+            lines.append("")
+            lines.append(formatTable(
+                headers: ["HARNESS", "ROLE", "BYTES", "~TOKENS", "FLAGS", "PATH"],
+                rows: tax.promptFiles.prefix(50).map { item in
+                    let tokenText = item.approximateTokens.map { Self.formatASCIIInteger($0) } ?? "-"
+                    let flagText: String
+                    if item.reasons.contains(.memoryOverByteBudget) || item.reasons.contains(.memoryOverEntryBudget) {
+                        flagText = "OVER"
+                    } else if item.evidence == .uncertain || !item.reasons.isEmpty {
+                        flagText = "UNCERTAIN"
+                    } else {
+                        flagText = "-"
+                    }
+                    return [
+                        item.harness.rawValue,
+                        item.role.rawValue,
+                        CleanNestFormatting.bytes(item.byteCount),
+                        tokenText,
+                        flagText,
+                        redactBounded(item.path, maximumLength: 260)
+                    ]
+                }
+            ))
+        }
+
+        let oversizedCount = tax.skills.filter {
+            ($0.frontmatterBytes ?? 0) > ADEContextTaxLimits.frontmatterByteBudget
+        }.count
+        let driftedHardCopyCount = tax.skills.filter { $0.syncState == .driftedHardCopy }.count
+        let duplicateHardCopyCount = tax.skills.filter { $0.syncState == .duplicateHardCopyInSync }.count
+        let divergentCopiesCount = tax.skills.filter { $0.syncState == .divergentCopies }.count
+        let brokenLinkCount = tax.skills.filter { $0.syncState == .brokenOrOutOfScopeLink }.count
+        var syncParts: [String] = ["\(driftedHardCopyCount) drifted hard copy"]
+        if duplicateHardCopyCount > 0 {
+            syncParts.append("\(duplicateHardCopyCount) duplicate hard copy in sync")
+        }
+        if divergentCopiesCount > 0 {
+            syncParts.append("\(divergentCopiesCount) divergent copies")
+        }
+        if brokenLinkCount > 0 {
+            syncParts.append("\(brokenLinkCount) broken/out-of-scope link")
+        }
+
+        lines.append("")
+        lines.append("Skills: \(oversizedCount) oversized frontmatter (>1 KB), \(syncParts.joined(separator: ", "))")
+
+        switch auto.availability {
+        case .available:
+            lines.append("Automations: \(auto.missingPrecheckCount) hourly-or-faster without --precheck (Orca)")
+        case .orcaNotInstalled:
+            lines.append("Automations: unavailable (Orca CLI not found)")
+        case .untrustedExecutable:
+            lines.append("Automations: unavailable (Orca CLI trust check failed)")
+        case .commandFailed:
+            lines.append("Automations: unavailable (Orca CLI command failed)")
+        case .malformedOutput:
+            lines.append("Automations: unavailable (Orca CLI returned malformed output)")
+        }
+
+        switch ci.status {
+        case .noAuthorizedWorkspace:
+            lines.append("CI Workflows: no authorized workspaces (authorize workspaces in CleanNest to enable)")
+        case .complete, .partial:
+            let macOSFindingCount = ci.repositories.reduce(0) { acc, repo in
+                acc + repo.findings.filter { $0.costClass == .macOSRunner }.count
+            }
+            let partialSuffix = ci.status == .partial ? " [partial]" : ""
+            lines.append(
+                "CI Workflows: \(ci.findingCount) findings across \(ci.scannedRepositoryCount) repositories "
+                + "(\(macOSFindingCount) on macOS runners)\(partialSuffix)"
+            )
+        }
+
+        lines.append("")
+        lines.append("Note: cleannest ade is 100% read-only. Token counts are byte-based estimates, not tokenizer output.")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: - Utilities
+
+    private func jsonResult(_ value: JSONValue) -> CleanNestCLIResult {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value),
+              let text = String(data: data, encoding: .utf8) else {
+            return CleanNestCLIResult(
+                exitCode: 1,
+                stdout: "",
+                stderr: "error: failed to encode JSON output\n"
+            )
+        }
+        return CleanNestCLIResult(exitCode: 0, stdout: text + "\n")
+    }
+
+    private func redact(_ value: String) -> String {
+        var text = value
+        for variant in homeRedactionVariants() {
+            text = text.replacingOccurrences(of: variant, with: "~")
+        }
+        let homeStripped = LocalPortPathRedactor.redact(text, homeDirectory: homeDirectory, maximumLength: 512)
+        return CommandArgumentRedactor.redact(string: homeStripped, homeDirectory: homeDirectory.path)
+    }
+
+    private func redactBounded(_ value: String, maximumLength: Int) -> String {
+        var text = value
+        for variant in homeRedactionVariants() {
+            text = text.replacingOccurrences(of: variant, with: "~")
+        }
+        let clean = CleanNestText.stripControlCharacters(text[...], keepingNewlines: true)
+        return String(clean.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).prefix(maximumLength))
+    }
+
+    private func homeRedactionVariants() -> [String] {
+        let bases = [
+            homeDirectory.standardizedFileURL.path,
+            homeDirectory.standardizedFileURL.resolvingSymlinksInPath().path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path,
+            FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
+        ]
+        var variants = Set<String>()
+        for raw in bases {
+            var normalized = raw
+            while normalized.count > 1 && normalized.hasSuffix("/") {
+                normalized.removeLast()
+            }
+            guard !normalized.isEmpty, normalized != "/" else { continue }
+            variants.insert(normalized)
+            if normalized.hasPrefix("/private/") {
+                let stripped = String(normalized.dropFirst("/private".count))
+                if !stripped.isEmpty && stripped != "/" {
+                    variants.insert(stripped)
+                }
+            } else if normalized.hasPrefix("/var/") || normalized == "/var"
+                || normalized.hasPrefix("/tmp/") || normalized == "/tmp"
+                || normalized.hasPrefix("/Users/") {
+                variants.insert("/private" + normalized)
+            }
+        }
+        return variants.sorted { $0.count > $1.count }
+    }
+
+    internal static func formatASCIIInteger(_ value: Int) -> String {
+        let negative = value < 0
+        let digits = Array(String(value.magnitude))
+        var result: [Character] = []
+        for (offset, ch) in digits.reversed().enumerated() {
+            if offset > 0 && offset % 3 == 0 {
+                result.append(",")
+            }
+            result.append(ch)
+        }
+        let formatted = String(result.reversed())
+        return negative ? "-" + formatted : formatted
+    }
+
+    private func formatAgeASCII(_ seconds: TimeInterval) -> String {
+        let clamped = max(0, Int(seconds.isFinite ? seconds : 0))
+        if clamped < 60 { return "\(clamped)s" }
+        let minutes = clamped / 60
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h\(minutes % 60)m" }
+        return "\(hours / 24)d\(hours % 24)h"
+    }
+
+    private func formatTable(headers: [String], rows: [[String]]) -> String {
+        var widths = headers.map(\.count)
+        for row in rows {
+            for (index, cell) in row.enumerated() where index < widths.count {
+                widths[index] = max(widths[index], cell.count)
+            }
+        }
+        func renderRow(_ cells: [String]) -> String {
+            cells.enumerated().map { index, cell in
+                let width = index < widths.count ? widths[index] : cell.count
+                if index == cells.count - 1 {
+                    return cell
+                }
+                let pad = max(0, width - cell.count)
+                return cell + String(repeating: " ", count: pad)
+            }.joined(separator: "  ")
+        }
+        var lines = [renderRow(headers)]
+        lines.append(widths.map { String(repeating: "-", count: max(3, $0)) }.joined(separator: "  "))
+        for row in rows {
+            lines.append(renderRow(row))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func iso8601(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+}
+
+/// Pure, side-effect-free JSON serializer for Space Advisor, LaunchAgent deep audit,
+/// ADE context tax, and CI workflow audit payloads. Shared by CLI and read-only MCP
+/// without referencing `CleanNestCLIRunner` or any live capture closures.
+public struct CleanNestADEJSONEncoder: Sendable {
+    public let homeDirectory: URL
+
+    public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.homeDirectory = homeDirectory
+    }
+
+    public func advisorJSON(_ report: SpaceSavingAdvisorReport, limit: Int = 50) -> JSONValue {
         let clampedLimit = max(1, min(50, limit))
         let volumeObj: JSONValue = .object([
             "total_bytes": .number(Double(report.volumeTotalBytes)),
@@ -1460,53 +1755,6 @@ public struct CleanNestCLIRunner: Sendable {
         ])
     }
 
-    private func renderAdvisorHuman(_ report: SpaceSavingAdvisorReport) -> String {
-        var lines: [String] = []
-        lines.append("CleanNest 7-Dimension Read-Only Space-Saving Advisor")
-        lines.append(String(repeating: "-", count: 76))
-        lines.append(
-            "Safe Immediate: \(CleanNestFormatting.bytes(report.safeImmediateBytes)) | "
-            + "Reviewable Assets: \(CleanNestFormatting.bytes(report.reviewableAssetBytes)) | "
-            + "APFS Available: \(CleanNestFormatting.bytes(report.volumeAvailableBytes))"
-        )
-        if report.trashEvidence.effectivePendingBytes > 0 {
-            lines.append("Pending in macOS Trash: \(CleanNestFormatting.bytes(report.trashEvidence.effectivePendingBytes)) (empty Trash in Finder to reclaim APFS blocks)")
-        }
-        if !report.recommendations.isEmpty {
-            lines.append("")
-            lines.append(formatTable(
-                headers: ["TIER", "BADGE", "ESTIMATED", "ITEMS", "TITLE"],
-                rows: report.recommendations.prefix(20).map { rec in
-                    [
-                        rec.tier.rawValue,
-                        rec.badge,
-                        CleanNestFormatting.bytes(rec.estimatedBytes),
-                        "\(rec.itemCount)",
-                        redact(rec.title)
-                    ]
-                }
-            ))
-        }
-        if !report.heavyDecisions.isEmpty {
-            lines.append("")
-            lines.append("Top Heavy Space Items (Read-Only Evidence):")
-            lines.append(formatTable(
-                headers: ["SIZE", "STATUS", "ITEM", "CLUE"],
-                rows: report.heavyDecisions.prefix(12).map { item in
-                    [
-                        CleanNestFormatting.bytes(item.allocatedBytes),
-                        redact(item.statusTag),
-                        redact(item.title),
-                        redact(item.memoryClue)
-                    ]
-                }
-            ))
-        }
-        lines.append("")
-        lines.append("Note: cleannest advisor is 100% read-only. Open CleanNest GUI -> Space Advisor to move selected items to Trash.")
-        return lines.joined(separator: "\n") + "\n"
-    }
-
     public func launchAgentDeepAuditJSON(
         _ deepAudit: LaunchAgentDeepAuditReport?,
         limit: Int? = nil
@@ -1534,7 +1782,14 @@ public struct CleanNestCLIRunner: Sendable {
                 "reasons": .array(finding.reasons.map { .string($0.rawValue) })
             ])
         }
-        let coldWeightLinksArray: [JSONValue] = limitedFindings.compactMap { finding -> JSONValue? in
+        let allColdWeightFindings = deepAudit.findings.filter { $0.coldWeights != nil }
+        let limitedColdWeightFindings: [LaunchAgentDeepFinding]
+        if let limit {
+            limitedColdWeightFindings = Array(allColdWeightFindings.prefix(max(1, limit)))
+        } else {
+            limitedColdWeightFindings = allColdWeightFindings
+        }
+        let coldWeightLinksArray: [JSONValue] = limitedColdWeightFindings.compactMap { finding -> JSONValue? in
             guard let link = finding.coldWeights else { return nil }
             return .object([
                 "supervisor_label": .string(redactBounded(link.supervisorLabel, maximumLength: 180)),
@@ -1726,107 +1981,6 @@ public struct CleanNestCLIRunner: Sendable {
         ])
     }
 
-    private func renderADEHuman(_ report: CleanNestCLIADEReport) -> String {
-        let tax = report.contextTax
-        let auto = report.automationPrecheck
-        let ci = report.ciWorkflows
-        var lines: [String] = []
-        lines.append("CleanNest ADE Efficiency Audit (Read-Only)")
-        lines.append(String(repeating: "-", count: 76))
-        lines.append(
-            "Resident Prompt: \(CleanNestFormatting.bytes(tax.residentPromptBytes)) | "
-            + "Skill Frontmatter: \(CleanNestFormatting.bytes(tax.residentFrontmatterBytes)) | "
-            + "Approx Tokens: ~\(Self.formatASCIIInteger(tax.approximateResidentTokens))"
-        )
-
-        if !tax.promptFiles.isEmpty {
-            lines.append("")
-            lines.append(formatTable(
-                headers: ["HARNESS", "ROLE", "BYTES", "~TOKENS", "FLAGS", "PATH"],
-                rows: tax.promptFiles.prefix(50).map { item in
-                    let tokenText = item.approximateTokens.map { Self.formatASCIIInteger($0) } ?? "-"
-                    let flagText: String
-                    if item.reasons.contains(.memoryOverByteBudget) || item.reasons.contains(.memoryOverEntryBudget) {
-                        flagText = "OVER"
-                    } else if item.evidence == .uncertain || !item.reasons.isEmpty {
-                        flagText = "UNCERTAIN"
-                    } else {
-                        flagText = "-"
-                    }
-                    return [
-                        item.harness.rawValue,
-                        item.role.rawValue,
-                        CleanNestFormatting.bytes(item.byteCount),
-                        tokenText,
-                        flagText,
-                        redactBounded(item.path, maximumLength: 260)
-                    ]
-                }
-            ))
-        }
-
-        let oversizedCount = tax.skills.filter {
-            ($0.frontmatterBytes ?? 0) > ADEContextTaxLimits.frontmatterByteBudget
-        }.count
-        let driftedStates: Set<ADESkillSyncState> = [
-            .driftedHardCopy,
-            .duplicateHardCopyInSync,
-            .divergentCopies,
-            .brokenOrOutOfScopeLink
-        ]
-        let driftedCount = tax.skills.filter { driftedStates.contains($0.syncState) }.count
-
-        lines.append("")
-        lines.append("Skills: \(oversizedCount) oversized frontmatter (>1 KB), \(driftedCount) drifted hard copy")
-
-        switch auto.availability {
-        case .available:
-            lines.append("Automations: \(auto.missingPrecheckCount) hourly-or-faster without --precheck (Orca)")
-        case .orcaNotInstalled:
-            lines.append("Automations: unavailable (Orca CLI not found)")
-        case .untrustedExecutable:
-            lines.append("Automations: unavailable (Orca CLI trust check failed)")
-        case .commandFailed:
-            lines.append("Automations: unavailable (Orca CLI command failed)")
-        case .malformedOutput:
-            lines.append("Automations: unavailable (Orca CLI returned malformed output)")
-        }
-
-        switch ci.status {
-        case .noAuthorizedWorkspace:
-            lines.append("CI Workflows: no authorized workspaces (authorize workspaces in CleanNest to enable)")
-        case .complete, .partial:
-            let macOSFindingCount = ci.repositories.reduce(0) { acc, repo in
-                acc + repo.findings.filter { $0.costClass == .macOSRunner }.count
-            }
-            let partialSuffix = ci.status == .partial ? " [partial]" : ""
-            lines.append(
-                "CI Workflows: \(ci.findingCount) findings across \(ci.scannedRepositoryCount) repositories "
-                + "(\(macOSFindingCount) on macOS runners)\(partialSuffix)"
-            )
-        }
-
-        lines.append("")
-        lines.append("Note: cleannest ade is 100% read-only. Token counts are byte-based estimates, not tokenizer output.")
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    // MARK: - Utilities
-
-    private func jsonResult(_ value: JSONValue) -> CleanNestCLIResult {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(value),
-              let text = String(data: data, encoding: .utf8) else {
-            return CleanNestCLIResult(
-                exitCode: 1,
-                stdout: "",
-                stderr: "error: failed to encode JSON output\n"
-            )
-        }
-        return CleanNestCLIResult(exitCode: 0, stdout: text + "\n")
-    }
-
     private func redact(_ value: String) -> String {
         var text = value
         for variant in homeRedactionVariants() {
@@ -1872,55 +2026,6 @@ public struct CleanNestCLIRunner: Sendable {
             }
         }
         return variants.sorted { $0.count > $1.count }
-    }
-
-    private static func formatASCIIInteger(_ value: Int) -> String {
-        let negative = value < 0
-        let digits = Array(String(abs(value)))
-        var result: [Character] = []
-        for (offset, ch) in digits.reversed().enumerated() {
-            if offset > 0 && offset % 3 == 0 {
-                result.append(",")
-            }
-            result.append(ch)
-        }
-        let formatted = String(result.reversed())
-        return negative ? "-" + formatted : formatted
-    }
-
-    private func formatAgeASCII(_ seconds: TimeInterval) -> String {
-        let clamped = max(0, Int(seconds.isFinite ? seconds : 0))
-        if clamped < 60 { return "\(clamped)s" }
-        let minutes = clamped / 60
-        if minutes < 60 { return "\(minutes)m" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours)h\(minutes % 60)m" }
-        return "\(hours / 24)d\(hours % 24)h"
-    }
-
-    private func formatTable(headers: [String], rows: [[String]]) -> String {
-        var widths = headers.map(\.count)
-        for row in rows {
-            for (index, cell) in row.enumerated() where index < widths.count {
-                widths[index] = max(widths[index], cell.count)
-            }
-        }
-        func renderRow(_ cells: [String]) -> String {
-            cells.enumerated().map { index, cell in
-                let width = index < widths.count ? widths[index] : cell.count
-                if index == cells.count - 1 {
-                    return cell
-                }
-                let pad = max(0, width - cell.count)
-                return cell + String(repeating: " ", count: pad)
-            }.joined(separator: "  ")
-        }
-        var lines = [renderRow(headers)]
-        lines.append(widths.map { String(repeating: "-", count: max(3, $0)) }.joined(separator: "  "))
-        for row in rows {
-            lines.append(renderRow(row))
-        }
-        return lines.joined(separator: "\n")
     }
 
     private static func iso8601(_ date: Date) -> String {

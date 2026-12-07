@@ -243,7 +243,8 @@ struct MacDevDoctorView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ScrollViewReader { proxy in
+            ScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
                     title: "电脑与环境健康体检",
@@ -348,6 +349,14 @@ struct MacDevDoctorView: View {
                 "仅移动 ~/Library/LaunchAgents 下经复核目标已不存在的 %d 个 .plist 文件，不触碰 /Library/LaunchAgents。移入后可通过「清理执行账本」按身份复核一键恢复。",
                 store.selectedBrokenLaunchAgents.count
             ))
+        }
+            .onAppear {
+                if let target = store.requestedSnapshotScrollTarget {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        proxy.scrollTo(target, anchor: .top)
+                    }
+                }
+            }
         }
     }
 
@@ -582,6 +591,16 @@ struct MacDevDoctorView: View {
                             }
                         }
                     }
+                }
+
+                if let deepAudit = report.launchAgentDeepAudit {
+                    Rectangle()
+                        .fill(CNTheme.divider)
+                        .frame(height: 0.75)
+                        .padding(.vertical, 4)
+
+                    LaunchAgentDeepAuditSection(report: deepAudit)
+                        .id("launchagent-deep-audit-section")
                 }
             }
         }

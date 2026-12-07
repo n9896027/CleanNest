@@ -621,6 +621,120 @@ extension AppStore {
                     retainedIdentity: demoRetainedIdentity,
                     groupFileCount: 2
                 )
+            ),
+            CleanupCandidate(
+                name: "active-swift-app · .build",
+                url: home.appendingPathComponent("Developer/active-swift-app/.build"),
+                kind: .projectArtifact,
+                allocatedBytes: 1_920_000_000,
+                modifiedAt: Date().addingTimeInterval(-20 * 86_400),
+                isRecommended: false,
+                detail: "Swift 构建产物（匹配 Package.swift） · 活跃分支近期有提交",
+                projectArtifactEvidence: ProjectArtifactEvidence(
+                    workspaceRoot: home.appendingPathComponent("Developer"),
+                    projectRoot: home.appendingPathComponent("Developer/active-swift-app"),
+                    projectName: "active-swift-app",
+                    ecosystem: .swift,
+                    manifestFilename: "Package.swift",
+                    artifactDirectoryName: ".build",
+                    newestSourceModifiedAt: Date().addingTimeInterval(-20 * 86_400),
+                    inactiveDays: 20,
+                    gitStatus: .clean,
+                    isGitWorktree: false,
+                    lastCommitAt: Date().addingTimeInterval(-3 * 86_400),
+                    activityTier: .hot,
+                    tierReasons: [.recentCommit]
+                )
+            ),
+            CleanupCandidate(
+                name: "legacy-rust-cli · target",
+                url: home.appendingPathComponent("Developer/legacy-rust-cli/target"),
+                kind: .projectArtifact,
+                allocatedBytes: 2_840_000_000,
+                modifiedAt: Date().addingTimeInterval(-52 * 86_400),
+                isRecommended: false,
+                detail: "Rust 构建产物（匹配 Cargo.toml） · 源码 52 天未变动",
+                projectArtifactEvidence: ProjectArtifactEvidence(
+                    workspaceRoot: home.appendingPathComponent("Developer"),
+                    projectRoot: home.appendingPathComponent("Developer/legacy-rust-cli"),
+                    projectName: "legacy-rust-cli",
+                    ecosystem: .rust,
+                    manifestFilename: "Cargo.toml",
+                    artifactDirectoryName: "target",
+                    newestSourceModifiedAt: Date().addingTimeInterval(-52 * 86_400),
+                    inactiveDays: 52,
+                    gitStatus: .clean,
+                    isGitWorktree: false,
+                    lastCommitAt: Date().addingTimeInterval(-58 * 86_400),
+                    activityTier: .dormant,
+                    tierReasons: [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean]
+                )
+            ),
+            CleanupCandidate(
+                name: "untracked-py-demo · .venv",
+                url: home.appendingPathComponent("Developer/untracked-py-demo/.venv"),
+                kind: .projectArtifact,
+                allocatedBytes: 640_000_000,
+                modifiedAt: Date().addingTimeInterval(-41 * 86_400),
+                isRecommended: false,
+                detail: "Python 虚拟环境（匹配 pyproject.toml） · 未检测到 Git 仓库",
+                projectArtifactEvidence: ProjectArtifactEvidence(
+                    workspaceRoot: home.appendingPathComponent("Developer"),
+                    projectRoot: home.appendingPathComponent("Developer/untracked-py-demo"),
+                    projectName: "untracked-py-demo",
+                    ecosystem: .python,
+                    manifestFilename: "pyproject.toml",
+                    artifactDirectoryName: ".venv",
+                    newestSourceModifiedAt: Date().addingTimeInterval(-41 * 86_400),
+                    inactiveDays: 41,
+                    gitStatus: .notGitRepository,
+                    isGitWorktree: false,
+                    lastCommitAt: nil,
+                    activityTier: .unknown,
+                    tierReasons: [.notGitRepository]
+                )
+            ),
+            CleanupCandidate(
+                name: "sample-web-archive · node_modules",
+                url: home.appendingPathComponent("Developer/sample-web-archive/node_modules"),
+                kind: .projectArtifact,
+                allocatedBytes: 1_360_000_000,
+                modifiedAt: Date().addingTimeInterval(-47 * 86_400),
+                isRecommended: false,
+                detail: "Node.js 构建产物（匹配 package.json） · 源码 47 天未变动",
+                projectArtifactEvidence: ProjectArtifactEvidence(
+                    workspaceRoot: home.appendingPathComponent("Developer"),
+                    projectRoot: home.appendingPathComponent("Developer/sample-web-archive"),
+                    projectName: "sample-web-archive",
+                    ecosystem: .node,
+                    manifestFilename: "package.json",
+                    artifactDirectoryName: "node_modules",
+                    newestSourceModifiedAt: Date().addingTimeInterval(-47 * 86_400),
+                    inactiveDays: 47,
+                    gitStatus: .clean,
+                    isGitWorktree: false,
+                    lastCommitAt: Date().addingTimeInterval(-49 * 86_400),
+                    activityTier: .dormant,
+                    tierReasons: [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean]
+                )
+            )
+        ]
+        cleanupProtectedHotArtifacts = [
+            ProjectArtifactHotNotice(
+                id: "demo-hot-swift-app",
+                projectName: "active-swift-app",
+                artifactDirectoryName: ".build",
+                allocatedBytes: 1_920_000_000,
+                reasons: [.recentCommit, .recentSourceChange],
+                lastCommitAt: Date().addingTimeInterval(-3 * 86_400)
+            ),
+            ProjectArtifactHotNotice(
+                id: "demo-hot-web-kit",
+                projectName: "sample-frontend",
+                artifactDirectoryName: ".next",
+                allocatedBytes: 1_140_000_000,
+                reasons: [.gitDirty],
+                lastCommitAt: Date().addingTimeInterval(-1 * 86_400)
             )
         ]
         cleanupScanInsights = CleanupScanInsights(
@@ -1434,8 +1548,248 @@ extension AppStore {
             recommendations: [
                 "发现 1 款老款 Intel 版软件，可看看官网有没有苹果芯片新版（运行更省电流畅）。",
                 "发现 1 个软件卸载后残留的开机自启项，勾选后可一键移入废纸篓（随时能恢复）。"
+            ],
+            launchAgentDeepAudit: LaunchAgentDeepAuditReport(
+                capturedAt: now,
+                findings: [
+                    LaunchAgentDeepFinding(
+                        id: "demo-deep-dangling-1",
+                        kind: .danglingScheduledJob,
+                        label: "com.example.nightly-sync",
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.nightly-sync.plist").path,
+                        startInterval: 3_600,
+                        targetPath: home.appendingPathComponent("Scripts/nightly-sync.sh").path,
+                        evidence: .verified,
+                        reasons: [.scriptMissing]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "demo-deep-dangling-2",
+                        kind: .danglingScheduledJob,
+                        label: "com.example.external-backup",
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.external-backup.plist").path,
+                        startInterval: 86_400,
+                        targetPath: "/Volumes/ArchiveDisk/backup.sh",
+                        evidence: .uncertain,
+                        reasons: [.pathOnDetachableVolume]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "demo-deep-exit127-1",
+                        kind: .runtimeGhostExit127,
+                        label: "com.example.old-indexer",
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.old-indexer.plist").path,
+                        targetPath: "/usr/local/bin/old-indexer",
+                        evidence: .verified,
+                        reasons: [.exit127WithMissingTarget]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "demo-deep-residue-1",
+                        kind: .rootResidueFile,
+                        label: nil,
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.worker.plist.bak").path,
+                        fileBytes: 2_048,
+                        modifiedAt: now.addingTimeInterval(-32 * 86_400),
+                        evidence: .verified,
+                        reasons: [.backupSuffix]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "demo-deep-cold-1",
+                        kind: .disabledSupervisorColdWeights,
+                        label: "com.example.local-llm-daemon",
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.local-llm-daemon.plist").path,
+                        coldWeights: DisabledSupervisorColdWeightLink(
+                            supervisorLabel: "com.example.local-llm-daemon",
+                            platform: .ollama,
+                            isDisabled: true,
+                            isLoaded: false,
+                            modelEntryIDs: ["ollama:demo-14b-q4"],
+                            exclusiveBytes: 8_400_000_000,
+                            weightsLocked: false
+                        ),
+                        evidence: .verified,
+                        reasons: [.argumentPathUnderModelRoot]
+                    )
+                ],
+                launchctlAvailable: true,
+                isPartial: false
+            )
+        )
+
+        adeContextTaxReport = ADEContextTaxReport(
+            capturedAt: now,
+            promptFiles: [
+                ADEPromptFileTax(
+                    id: "demo-claude-global",
+                    harness: .claudeCode,
+                    role: .globalInstructions,
+                    ownerName: nil,
+                    path: home.appendingPathComponent(".claude/CLAUDE.md").path,
+                    byteCount: 11_420,
+                    lineCount: 248,
+                    approximateTokens: 3_420,
+                    memoryEntryCount: nil,
+                    evidence: .verified,
+                    reasons: []
+                ),
+                ADEPromptFileTax(
+                    id: "demo-codex-global",
+                    harness: .codex,
+                    role: .globalInstructions,
+                    ownerName: nil,
+                    path: home.appendingPathComponent(".codex/AGENTS.md").path,
+                    byteCount: 8_960,
+                    lineCount: 194,
+                    approximateTokens: 2_710,
+                    memoryEntryCount: nil,
+                    evidence: .verified,
+                    reasons: []
+                ),
+                ADEPromptFileTax(
+                    id: "demo-gemini-global",
+                    harness: .gemini,
+                    role: .globalInstructions,
+                    ownerName: nil,
+                    path: home.appendingPathComponent(".gemini/GEMINI.md").path,
+                    byteCount: 5_180,
+                    lineCount: 112,
+                    approximateTokens: 1_590,
+                    memoryEntryCount: nil,
+                    evidence: .verified,
+                    reasons: []
+                ),
+                ADEPromptFileTax(
+                    id: "demo-orca-memory",
+                    harness: .orcaBot,
+                    role: .botMemory,
+                    ownerName: "demo-reviewer",
+                    path: home.appendingPathComponent(".orca/bots/demo-reviewer/MEMORY.md").path,
+                    byteCount: 8_320,
+                    lineCount: 186,
+                    approximateTokens: 2_680,
+                    memoryEntryCount: 31,
+                    evidence: .verified,
+                    reasons: [.memoryOverByteBudget, .memoryOverEntryBudget]
+                )
+            ],
+            skills: [
+                ADESkillTax(
+                    id: "demo-skill-oversized",
+                    rootName: "claude",
+                    directoryName: "sample-audit",
+                    displayName: "sample-audit",
+                    path: home.appendingPathComponent(".claude/skills/sample-audit/SKILL.md").path,
+                    installForm: .hardCopy,
+                    frontmatterBytes: 1_640,
+                    skillFileBytes: 9_800,
+                    sha256Prefix: "a1b2c3d4e5f6",
+                    syncState: .driftedHardCopy,
+                    evidence: .verified,
+                    reasons: [.frontmatterOverBudget]
+                ),
+                ADESkillTax(
+                    id: "demo-skill-broken-link",
+                    rootName: "agents",
+                    directoryName: "stale-helper",
+                    displayName: "stale-helper",
+                    path: home.appendingPathComponent(".agents/skills/stale-helper/SKILL.md").path,
+                    installForm: .symlink,
+                    frontmatterBytes: nil,
+                    skillFileBytes: nil,
+                    sha256Prefix: nil,
+                    syncState: .brokenOrOutOfScopeLink,
+                    evidence: .uncertain,
+                    reasons: [.brokenLink]
+                )
+            ],
+            residentPromptBytes: 33_880,
+            residentFrontmatterBytes: 7_020,
+            approximateResidentTokens: 10_400,
+            isPartial: false,
+            unreadableCount: 0,
+            skillRoots: [
+                ADESkillRootSummary(rootName: "mirasim", exists: false, skillCount: 0, frontmatterBytes: 0),
+                ADESkillRootSummary(rootName: "agents", exists: true, skillCount: 6, frontmatterBytes: 2_480),
+                ADESkillRootSummary(rootName: "claude", exists: true, skillCount: 9, frontmatterBytes: 4_540),
+                ADESkillRootSummary(rootName: "codex", exists: false, skillCount: 0, frontmatterBytes: 0)
             ]
         )
+        automationPrecheckReport = AutomationPrecheckReport(
+            capturedAt: now,
+            availability: .available,
+            findings: [
+                AutomationPrecheckFinding(
+                    id: "demo-auto-pr-watch",
+                    displayName: "Hourly PR Review Triage",
+                    minimumIntervalSeconds: 3_600,
+                    state: .missingPrecheck
+                ),
+                AutomationPrecheckFinding(
+                    id: "demo-auto-ci-watch",
+                    displayName: "Half-Hourly CI Failure Digest",
+                    minimumIntervalSeconds: 1_800,
+                    state: .missingPrecheck
+                ),
+                AutomationPrecheckFinding(
+                    id: "demo-auto-nightly",
+                    displayName: "Nightly Dependency Audit",
+                    minimumIntervalSeconds: 86_400,
+                    state: .notApplicable
+                ),
+                AutomationPrecheckFinding(
+                    id: "demo-auto-custom",
+                    displayName: "Custom Release Watch",
+                    minimumIntervalSeconds: nil,
+                    state: .uncertain,
+                    reasons: [.unrecognizedSchedule]
+                )
+            ]
+        )
+        ciWorkflowAuditReport = CIWorkflowAuditReport(
+            capturedAt: now,
+            status: .complete,
+            repositories: [
+                CIRepositoryAudit(
+                    id: home.appendingPathComponent("Developer/sample-app").path,
+                    repositoryPath: home.appendingPathComponent("Developer/sample-app").path,
+                    workflowCount: 3,
+                    findings: [
+                        CIWorkflowFinding(
+                            id: "demo-ci-1",
+                            workflowFileName: "ci.yml",
+                            kind: .missingPathFilter,
+                            costClass: .macOSRunner,
+                            triggers: ["pull_request", "push"],
+                            evidence: .verified
+                        ),
+                        CIWorkflowFinding(
+                            id: "demo-ci-2",
+                            workflowFileName: "release-check.yml",
+                            kind: .missingConcurrencyCancel,
+                            costClass: .macOSRunner,
+                            triggers: ["pull_request"],
+                            evidence: .verified
+                        )
+                    ]
+                ),
+                CIRepositoryAudit(
+                    id: home.appendingPathComponent("Developer/sample-cli").path,
+                    repositoryPath: home.appendingPathComponent("Developer/sample-cli").path,
+                    workflowCount: 1,
+                    findings: [
+                        CIWorkflowFinding(
+                            id: "demo-ci-3",
+                            workflowFileName: "test.yml",
+                            kind: .missingPathFilter,
+                            costClass: .standardRunner,
+                            triggers: ["pull_request"],
+                            evidence: .verified
+                        )
+                    ]
+                )
+            ],
+            scannedRepositoryCount: 2,
+            scannedWorkflowCount: 4
+        )
+        adeInsightPhase = .ready
 
         hiddenSpaceTrapSnapshot = HiddenSpaceTrapSnapshot(
             capturedAt: now,

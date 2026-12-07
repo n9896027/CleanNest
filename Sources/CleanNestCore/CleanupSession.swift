@@ -254,6 +254,16 @@ public enum CleanupBatchSelectionAction: Sendable {
     case invert
 }
 
+public extension CleanupCandidate {
+    /// Core single source of truth ensuring `.hot` and `.unknown` (or untiered)
+    /// project build artifacts can never be checked, batch-selected, or counted
+    /// in any cleanup selection or basket summary.
+    var isSelectableInCleanupUI: Bool {
+        guard kind == .projectArtifact else { return true }
+        return projectArtifactEvidence?.activityTier == .dormant
+    }
+}
+
 public enum CleanupSelectionPolicy {
     public static func applying(
         _ action: CleanupBatchSelectionAction,
@@ -269,6 +279,15 @@ public enum CleanupSelectionPolicy {
             let selectedInScope = currentSelection.intersection(candidateIDs)
             return currentSelection.subtracting(candidateIDs).union(candidateIDs.subtracting(selectedInScope))
         }
+    }
+
+    public static func applying(
+        _ action: CleanupBatchSelectionAction,
+        candidates: [CleanupCandidate],
+        to currentSelection: Set<String>
+    ) -> Set<String> {
+        let selectableIDs = Set(candidates.filter(\.isSelectableInCleanupUI).map(\.id))
+        return applying(action, candidateIDs: selectableIDs, to: currentSelection)
     }
 }
 
@@ -324,7 +343,7 @@ public struct CleanupBasketSummary: Equatable, Sendable {
         selectedIDs: Set<String>,
         currentFreeBytes: Int64
     ) {
-        let selected = candidates.filter { selectedIDs.contains($0.id) }
+        let selected = candidates.filter { selectedIDs.contains($0.id) && $0.isSelectableInCleanupUI }
         selectedCount = selected.count
         selectedBytes = selected.reduce(0) { partial, candidate in
             Self.saturatingAdd(partial, max(0, candidate.allocatedBytes))

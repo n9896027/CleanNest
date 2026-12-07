@@ -120,6 +120,11 @@ extension AppStore {
                 await refreshNativeDeveloperStorage()
             }
             guard !Task.isCancelled, selection == .agentWorkspace else { return }
+            if adeInsightPhase == .idle, !hasAnyADEInsightReport, !demoMode {
+                Task { [weak self] in
+                    await self?.refreshADEInsights()
+                }
+            }
             startAgentWorkspaceMonitoring()
         case .localModels:
             if workloads.contains(.localModelCatalog) {
@@ -263,6 +268,9 @@ extension AppStore {
         case .agentWorkspace:
             pendingAgentWorkspaceDetailProvider = nil
             activeAgentWorkspaceScanTask?.cancel()
+            if adeInsightPhase.isScanning {
+                cancelADEInsightsScan()
+            }
             agentWorkspaceMonitorTask?.cancel()
             agentWorkspaceMonitorTask = nil
             scheduleAgentWorkspaceRelease()
