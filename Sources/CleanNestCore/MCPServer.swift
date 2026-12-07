@@ -741,7 +741,7 @@ public actor ReadOnlyMCPServer {
                         ])
                     })
                 ]),
-                "launch_agent_deep_audit": CleanNestCLIRunner(homeDirectory: homeDirectory)
+                "launch_agent_deep_audit": CleanNestADEJSONEncoder(homeDirectory: homeDirectory)
                     .launchAgentDeepAuditJSON(report.launchAgentDeepAudit, limit: limit),
                 "toolchain_health": .object([
                     "is_xcode_clt_installed": .bool(toolchain.isXcodeCLTInstalled),
@@ -857,19 +857,19 @@ public actor ReadOnlyMCPServer {
             try rejectUnknown(arguments, allowed: ["limit"])
             let limit = try integer(arguments["limit"], default: 25, range: 1...50)
             let report = await spaceAdvisorProvider()
-            return CleanNestCLIRunner(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
+            return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
 
         case "cleannest.ade_context_tax":
             try rejectUnknown(arguments, allowed: ["limit"])
             let limit = try integer(arguments["limit"], default: 20, range: 1...50)
             let report = await adeContextTaxProvider()
-            return CleanNestCLIRunner(homeDirectory: homeDirectory).adeContextTaxJSON(report, limit: limit)
+            return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).adeContextTaxJSON(report, limit: limit)
 
         case "cleannest.ci_workflow_audit":
             try rejectUnknown(arguments, allowed: ["limit"])
             let limit = try integer(arguments["limit"], default: 20, range: 1...50)
             let report = await ciWorkflowAuditProvider()
-            return CleanNestCLIRunner(homeDirectory: homeDirectory).ciWorkflowAuditJSON(report, limit: limit)
+            return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).ciWorkflowAuditJSON(report, limit: limit)
 
         default:
             throw MCPDataError.invalidArgument("未知工具。")
@@ -1206,7 +1206,7 @@ public actor ReadOnlyMCPServer {
         tool(
             name: "cleannest.dev_doctor",
             title: "Mac dev environment and hardware longevity doctor",
-            description: "Returns redacted read-only battery and NVMe S.M.A.R.T. longevity, Mach-O Rosetta 2 architecture audit, LaunchAgents status, Xcode CLT, PATH order shadows, and broken symlinks.",
+            description: "Returns redacted read-only battery and NVMe S.M.A.R.T. longevity, Mach-O Rosetta 2 architecture audit, LaunchAgents status and launch_agent_deep_audit, Xcode CLT, PATH order shadows, and broken symlinks.",
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
             ]

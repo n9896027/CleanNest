@@ -19,8 +19,8 @@ CleanNest 是本机 macOS 工具。当前开源版本没有账号系统、广告
 - 只有在用户明确选择“创建备份并处理”后，GUI 专用恢复服务才会读取所选缓存、临时文件或日志的真实字节来创建本机 ZIP。内容不发送给 AI、MCP、网络或遥测。会话、索引、记忆、凭据、运行时和虚拟机没有此执行入口。
 - 开发工具原生账本会运行 Git worktree、Docker 磁盘账本、Hugging Face 缓存、npm 缓存配置和 pip 缓存信息命令；输出只限当前内存界面与活动结果。Hugging Face 命令强制离线并关闭遥测；Git 仓库路径只在当前 App 进程内保存。
 - LaunchAgent 深度体检只对 `~/Library/LaunchAgents` 直接子项执行 `lstat` 元数据检查（不跟随符号链接、不读取残余文件正文），通过 512 KiB 白名单读取器提取脚本路径等必要字段（跳过 `EnvironmentVariables` 并在释放前清零缓冲区），并运行固定 `/bin/launchctl list` 核对加载状态；不扩大废纸篓清理权限。
-- ADE 上下文税雷达在单文件 1 MiB 上限内以流式字节块统计常驻 Agent 指令文件与技能 `SKILL.md` frontmatter 的字节数、行数及近似 Token 估算，仅保留技能展示名（frontmatter `name:`）与 12 位 SHA-256 哈希前缀，不留存或输出任何提示词/技能正文，并跳过 `.env`、`.ssh`、`.secrets`、`.gnupg`、`.aws` 及含 `vault` 的路径。
-- 高频 Orca 自动化 `--precheck` 检测仅在主 App 与 `cleannest ade` CLI（不包含在 `CleanNestMCP` 内）中以固定路径和严格代码签名校验运行只读 `orca automations list --json`，在解码前于原始缓冲区原地擦除 `prompt` 等敏感字段并用 `memset_s` 清零，仅用于频率判断并生成纯文本模板，不修改任何自动化配置。
+- ADE 上下文税雷达在单文件 1 MiB 上限内以流式字节块统计常驻 Agent 指令文件与技能 `SKILL.md` frontmatter 的字节数、行数及近似 Token 估算，仅保留技能展示名（frontmatter `name:`）与 12 位 SHA-256 哈希前缀，不留存或输出任何提示词/技能正文；Home 目录内技能符号链接解析仅限用户主目录作用域并跳过任何逃逸至主目录外部的软链，同时跳过 `.env`、`.ssh`、`.secrets`、`.gnupg`、`.aws` 及含 `vault` 的路径。
+- 高频 Orca 自动化 `--precheck` 检测仅在主 App 与 `cleannest ade` CLI（不包含在 `CleanNestMCP` 内）中以固定只读路径 `/Applications/Orca.app/Contents/Resources/bin/orca` 并经严格代码签名校验后运行只读 `orca automations list --json`，在解码前于原始缓冲区原地擦除 `prompt` 等敏感字段并用 `memset_s` 清零，仅用于频率判断并生成纯文本模板，不修改任何自动化配置。
 - 本地 CI 工作流审计仅在用户明确授权的本地工作区根内以有界遍历读取 `.github/workflows/*.yml|yaml` 结构特征（单文件上限 256 KiB，跳过 `env:` 值），不联网访问 GitHub；独立 CLI 与 MCP 进程不读取主 App 私有 `UserDefaults` 中的工作区列表，默认返回 `no_authorized_workspace`。
 - `cleannest` CLI（9 项只读命令）与 `CleanNestMCP`（17 项只读工具）在跨进程输出时统一将本机用户主目录的所有路径变体脱敏为 `~`。
 

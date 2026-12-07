@@ -482,6 +482,23 @@ final class MCPServerTests: XCTestCase {
             let snippet = target.snippet(executablePath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP")
             XCTAssertTrue(snippet.contains("CleanNestMCP"))
         }
+
+        // Verify dev_doctor tool description mentions launch_agent_deep_audit and tool count stays 17.
+        let toolsListResp = try await response(
+            server,
+            #"{"jsonrpc":"2.0","id":77,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#
+        )
+        let toolsArray = try XCTUnwrap(toolsListResp.objectValue?["result"]?.objectValue?["tools"]?.arrayValue)
+        XCTAssertEqual(toolsArray.count, 17)
+        let devDoctorTool = try XCTUnwrap(toolsArray.first { $0.objectValue?["name"] == .string("cleannest.dev_doctor") }?.objectValue)
+        let devDoctorDesc = try XCTUnwrap(devDoctorTool["description"]?.stringValue)
+        XCTAssertTrue(devDoctorDesc.contains("launch_agent_deep_audit"))
+
+        // Verify dev_doctor limit=1 still returns cold_weight_links even when finding[0] has no cold weights.
+        let limitedDoctor = try await callTool(server, name: "cleannest.dev_doctor", arguments: #"{"limit":1}"#)
+        let limitedDeepAudit = try XCTUnwrap(limitedDoctor["launch_agent_deep_audit"]?.objectValue)
+        XCTAssertEqual(limitedDeepAudit["findings"]?.arrayValue?.count, 1)
+        XCTAssertEqual(limitedDeepAudit["cold_weight_links"]?.arrayValue?.count, 1)
     }
 
     private func makeServer(root: URL, metrics: URL) -> ReadOnlyMCPServer {

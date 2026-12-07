@@ -1094,6 +1094,202 @@ final class ProjectArtifactScannerTests: XCTestCase {
         XCTAssertNil(boundedPlain.repoRoot)
         XCTAssertFalse(boundedPlain.isWorktree)
     }
+
+    func testBackwardCompatibleDecodingWithoutProtectedHotArtifactsFields() throws {
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+
+        // 1. Legacy CleanupScanSession JSON lacking `protectedHotArtifacts`
+        let session = CleanupScanSession(
+            requestID: "req-legacy-session",
+            startedAt: now,
+            completedAt: now.addingTimeInterval(1.2),
+            elapsedSeconds: 1.2,
+            roots: [],
+            insights: CleanupScanInsights(),
+            candidates: [],
+            issues: [],
+            protectedHotArtifacts: []
+        )
+        let sessionData = try encoder.encode(session)
+        var sessionObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: sessionData) as? [String: Any])
+        sessionObject.removeValue(forKey: "protectedHotArtifacts")
+        let legacySessionData = try JSONSerialization.data(withJSONObject: sessionObject)
+        let decodedSession = try decoder.decode(CleanupScanSession.self, from: legacySessionData)
+        XCTAssertTrue(decodedSession.protectedHotArtifacts.isEmpty)
+        XCTAssertEqual(decodedSession.requestID, "req-legacy-session")
+
+        // 2. Legacy CleanupScannerResponse JSON lacking `protectedHotArtifacts`
+        let response = CleanupScannerResponse(
+            requestID: "req-legacy-resp",
+            candidates: [],
+            insights: CleanupScanInsights(),
+            session: session,
+            elapsedSeconds: 1.2,
+            protectedHotArtifacts: []
+        )
+        let responseData = try encoder.encode(response)
+        var responseObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: responseData) as? [String: Any])
+        responseObject.removeValue(forKey: "protectedHotArtifacts")
+        let legacyResponseData = try JSONSerialization.data(withJSONObject: responseObject)
+        let decodedResponse = try decoder.decode(CleanupScannerResponse.self, from: legacyResponseData)
+        XCTAssertTrue(decodedResponse.protectedHotArtifacts.isEmpty)
+        XCTAssertEqual(decodedResponse.requestID, "req-legacy-resp")
+
+        // 3. Legacy SpaceSavingAdvisorReport JSON lacking `protectedHotArtifactsSummary`
+        let advisor = SpaceSavingAdvisorReport(
+            generatedAt: now,
+            volumeTotalBytes: 500_000_000_000,
+            volumeUsedBytes: 250_000_000_000,
+            volumeAvailableBytes: 250_000_000_000,
+            apfsPurgeableBytes: 0,
+            safeImmediateBytes: 0,
+            reviewableAssetBytes: 0,
+            readyNativeToolCount: 0,
+            recommendations: [],
+            protectedHotArtifactsSummary: nil
+        )
+        let advisorData = try encoder.encode(advisor)
+        var advisorObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: advisorData) as? [String: Any])
+        advisorObject.removeValue(forKey: "protectedHotArtifactsSummary")
+        let legacyAdvisorData = try JSONSerialization.data(withJSONObject: advisorObject)
+        let decodedAdvisor = try decoder.decode(SpaceSavingAdvisorReport.self, from: legacyAdvisorData)
+        XCTAssertNil(decodedAdvisor.protectedHotArtifactsSummary)
+        XCTAssertEqual(decodedAdvisor.volumeTotalBytes, 500_000_000_000)
+    }
+
+    func testValidatedReadOnlyGitRepositoryPathRejectsNonFileURL() throws {
+        let remoteURL = try XCTUnwrap(URL(string: "https://example.com/org/repo"))
+        XCTAssertNil(ProjectArtifactScanner.validatedReadOnlyGitRepositoryPath(remoteURL))
+    }
+
+    func testReadOnlyGitSubprocessEnforcesStdoutStderrLimitsAndCancellation() async throws {
+        // 1. Stdout exceeds maximumStdoutBytes -> .exceededOutputLimit
+        let stdoutOutcome = await ReadOnlyGitSubprocess.run(
+            executablePath: "/bin/sh",
+            arguments: ["-c", "head -c 4096 /dev/zero | tr '\\0' 'a'"],
+            timeout: 2.0,
+            maximumStdoutBytes: 512
+        )
+        XCTAssertEqual(stdoutOutcome, .exceededOutputLimit)
+
+        // 2. Stderr exceeds maximumStderrDrainBytes (262_144) -> .exceededOutputLimit
+        let stderrOutcome = await ReadOnlyGitSubprocess.run(
+            executablePath: "/bin/sh",
+            arguments: ["-c", "head -c 350000 /dev/zero | tr '\\0' 'e' >&2"],
+            timeout: 2.0,
+            maximumStdoutBytes: 4_096
+        )
+        XCTAssertEqual(stderrOutcome, .exceededOutputLimit)
+
+        // 3. Task cancellation terminates child and returns .cancelled promptly
+        let startedAt = DispatchTime.now().uptimeNanoseconds
+        let handle = Task {
+            await ReadOnlyGitSubprocess.run(
+                executablePath: "/bin/sleep",
+                arguments: ["10"],
+                timeout: 10.0,
+                maximumStdoutBytes: 1_024
+            )
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        handle.cancel()
+        let cancelOutcome = await handle.value
+        let elapsedSeconds = Double(DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000_000
+        XCTAssertEqual(cancelOutcome, .cancelled)
+        XCTAssertLessThan(elapsedSeconds, 2.0)
+    }
+
+    func testMultiBranchRealGitRepoClassifiesHotWhenNonHeadBranchHasRecentCommit() async throws {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else {
+            throw XCTSkip("/usr/bin/git unavailable")
+        }
+        let sandbox = try makeTempDir("CleanNest-MultiBranchHot")
+        let home = sandbox.appendingPathComponent("Home", isDirectory: true)
+        let workspace = home.appendingPathComponent("Workspace", isDirectory: true)
+        let repoDir = workspace.appendingPathComponent("multi-branch-app", isDirectory: true)
+        let now = Date()
+        let day: TimeInterval = 86_400
+        let oldDate = now.addingTimeInterval(-60 * day)
+        let recentDate = now.addingTimeInterval(-2 * day)
+
+        try createProject(
+            at: repoDir,
+            manifest: "Package.swift",
+            artifacts: [".build"],
+            sourceFiles: ["Sources/Main.swift"],
+            modifiedAt: oldDate
+        )
+
+        func runGit(_ args: [String], date: Date? = nil) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", repoDir.path] + args
+            var env = ProcessInfo.processInfo.environment
+            env["GIT_AUTHOR_NAME"] = "Test Bot"
+            env["GIT_AUTHOR_EMAIL"] = "test@example.invalid"
+            env["GIT_COMMITTER_NAME"] = "Test Bot"
+            env["GIT_COMMITTER_EMAIL"] = "test@example.invalid"
+            if let date {
+                let ts = "\(Int(date.timeIntervalSince1970)) +0000"
+                env["GIT_AUTHOR_DATE"] = ts
+                env["GIT_COMMITTER_DATE"] = ts
+            }
+            process.environment = env
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            process.standardOutput = outPipe
+            process.standardError = errPipe
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "git \(args.joined(separator: " ")) failed")
+        }
+
+        try Data(".build/\n".utf8).write(to: repoDir.appendingPathComponent(".gitignore"))
+        try runGit(["init", "-b", "main"])
+        try runGit(["add", "Package.swift", "Sources/Main.swift", ".gitignore"])
+        try runGit(["commit", "-m", "old main commit"], date: oldDate)
+
+        // Create a feature branch with a recent commit (2 days ago), then switch back to old `main`
+        try runGit(["checkout", "-b", "feature/recent"])
+        try runGit(["commit", "--allow-empty", "-m", "recent branch commit"], date: recentDate)
+        try runGit(["checkout", "main"])
+
+        // Reset file mtimes back to 60 days ago so only git `--all` commit history marks it hot.
+        let oldAttributes: [FileAttributeKey: Any] = [.modificationDate: oldDate]
+        try FileManager.default.setAttributes(oldAttributes, ofItemAtPath: repoDir.appendingPathComponent("Package.swift").path)
+        try FileManager.default.setAttributes(oldAttributes, ofItemAtPath: repoDir.appendingPathComponent("Sources/Main.swift").path)
+        try FileManager.default.setAttributes(oldAttributes, ofItemAtPath: repoDir.appendingPathComponent(".gitignore").path)
+        try FileManager.default.setAttributes(oldAttributes, ofItemAtPath: repoDir.appendingPathComponent(".build").path)
+
+        let cleanProbe = AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "ok")
+        let scanner = ProjectArtifactScanner(
+            homeDirectory: home,
+            workspaceRoots: [workspace],
+            configuration: ProjectArtifactScanConfiguration(minimumInactiveDays: 14, dormantThresholdDays: 30),
+            openFileProbe: { cleanProbe }
+        )
+        let result = await scanner.scanWithEvidence(now: now)
+        let candidate = try XCTUnwrap(
+            result.candidates.first { $0.projectArtifactEvidence?.projectName == "multi-branch-app" }
+        )
+        let evidence = try XCTUnwrap(candidate.projectArtifactEvidence)
+        XCTAssertEqual(evidence.activityTier, .hot, "Recent commit on non-HEAD branch must classify artifact as .hot via git log --all")
+        XCTAssertTrue(evidence.tierReasons?.contains(.recentCommit) == true)
+        XCTAssertEqual(
+            try XCTUnwrap(evidence.lastCommitAt).timeIntervalSince1970,
+            Double(Int(recentDate.timeIntervalSince1970)),
+            accuracy: 1.0
+        )
+        let partition = await CleanupActivityPreflight.partitionForExecution(
+            candidates: [candidate],
+            openFileSnapshot: cleanProbe,
+            now: now
+        )
+        XCTAssertTrue(partition.eligibleCandidates.isEmpty)
+        XCTAssertEqual(partition.skippedProjectArtifacts.count, 1)
+    }
 }
 
 private final class ProbeCallCounter: @unchecked Sendable {

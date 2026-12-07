@@ -1789,19 +1789,24 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             .uncertain(.parentUnreadable)
         )
 
-        // 3. Symlink chain exceeding hop cap (> 32) fails closed as `.uncertain`, never `.exists` or `.missingVerified`.
+        // 3. Symlink chain boundary aligned with `maximumSymlinkResolutionHops` (16):
+        // exact 16 hops resolves to `.exists`, while 17 hops fails closed as `.uncertain(.symlinkNotFollowed)`.
         let chainDir = tempRoot.appendingPathComponent("long-chain", isDirectory: true)
         try FileManager.default.createDirectory(at: chainDir, withIntermediateDirectories: true)
         let realTarget = chainDir.appendingPathComponent("real-bin")
         try makeExecutable(at: realTarget)
         var prev = realTarget
-        for idx in 1...35 {
+        for idx in 1...17 {
             let link = chainDir.appendingPathComponent("link-\(idx)")
             try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: prev.lastPathComponent)
             prev = link
         }
         XCTAssertEqual(
-            LaunchAgentDeepAuditor.checkTargetExistence(chainDir.appendingPathComponent("link-35").path),
+            LaunchAgentDeepAuditor.checkTargetExistence(chainDir.appendingPathComponent("link-16").path),
+            .exists
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(chainDir.appendingPathComponent("link-17").path),
             .uncertain(.symlinkNotFollowed)
         )
 

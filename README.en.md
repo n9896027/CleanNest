@@ -147,6 +147,7 @@ cleannest orphans --json
 cleannest advisor --json
 cleannest containers --json
 cleannest doctor
+cleannest ade --json
 ```
 
 **System Requirements & Building from Source**
