@@ -5,6 +5,7 @@
 # CleanNest
 
 **面向 AI 开发工作流的 macOS 运行态诊断与可恢复空间治理工具。**
+<br><sub>ADE（Agentic Development Environment，智能体开发环境）的底层运行态与空间护航层。</sub>
 
 **简体中文** · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)
 

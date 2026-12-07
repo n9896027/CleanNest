@@ -5,6 +5,7 @@
 # CleanNest
 
 **On-device macOS runtime diagnostics and recoverable storage governance for AI developer workflows.**
+<br><sub>The runtime & storage hygiene layer underneath your ADE (Agentic Development Environment).</sub>
 
 [简体中文](README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)
 
