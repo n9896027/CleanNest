@@ -701,6 +701,7 @@ public struct MacDevDoctorReport: Codable, Equatable, Sendable {
     public let toolchainHealth: ToolchainHealthCheck
     public let healthScore: Int
     public let recommendations: [String]
+    public let launchAgentDeepAudit: LaunchAgentDeepAuditReport?
 
     public var orphanedUserLaunchAgents: [LaunchAgentAuditEntry] {
         launchAgents.filter(\.canSafelyMoveToTrash)
@@ -721,7 +722,8 @@ public struct MacDevDoctorReport: Codable, Equatable, Sendable {
         launchAgents: [LaunchAgentAuditEntry],
         toolchainHealth: ToolchainHealthCheck,
         healthScore: Int,
-        recommendations: [String]
+        recommendations: [String],
+        launchAgentDeepAudit: LaunchAgentDeepAuditReport? = nil
     ) {
         self.capturedAt = capturedAt
         self.hardwareLongevity = hardwareLongevity
@@ -730,6 +732,7 @@ public struct MacDevDoctorReport: Codable, Equatable, Sendable {
         self.toolchainHealth = toolchainHealth
         self.healthScore = min(100, max(0, healthScore))
         self.recommendations = recommendations
+        self.launchAgentDeepAudit = launchAgentDeepAudit
     }
 }
 
@@ -807,12 +810,14 @@ public struct MacDevDoctorScanner: Sendable {
     private let hardwareLongevityProvider: HardwareLongevityProvider
     private let rosettaProcessProvider: RosettaProcessProvider
     private let xcodeSelectExecutor: XcodeSelectExecutor
+    private let launchAgentDeepAuditor: LaunchAgentDeepAuditor
 
     public init(
         configuration: Configuration = Configuration(),
         hardwareLongevityProvider: HardwareLongevityProvider? = nil,
         rosettaProcessProvider: RosettaProcessProvider? = nil,
-        xcodeSelectExecutor: XcodeSelectExecutor? = nil
+        xcodeSelectExecutor: XcodeSelectExecutor? = nil,
+        launchAgentDeepAuditor: LaunchAgentDeepAuditor? = nil
     ) {
         self.configuration = configuration
         self.hardwareLongevityProvider = hardwareLongevityProvider ?? {
@@ -834,6 +839,10 @@ public struct MacDevDoctorScanner: Sendable {
                 return nil
             }
         }
+        self.launchAgentDeepAuditor = launchAgentDeepAuditor ?? LaunchAgentDeepAuditor(
+            homeDirectory: configuration.homeDirectory,
+            userLaunchAgentsDirectory: configuration.userLaunchAgentsDirectory
+        )
     }
 
     /// Runs the full read-only Mac Dev Doctor audit off `MainActor`.
@@ -851,6 +860,11 @@ public struct MacDevDoctorScanner: Sendable {
         let resolvedArchitecture = await architecture
         let resolvedLaunchAgents = await launchAgents
         let resolvedToolchain = await toolchain
+        let resolvedDeepAudit = await launchAgentDeepAuditor.audit(
+            entries: resolvedLaunchAgents,
+            supervisors: nil,
+            modelLedger: nil
+        )
 
         let score = Self.computeHealthScore(
             hardware: resolvedHardware,
@@ -872,7 +886,8 @@ public struct MacDevDoctorScanner: Sendable {
             launchAgents: resolvedLaunchAgents,
             toolchainHealth: resolvedToolchain,
             healthScore: score,
-            recommendations: recommendations
+            recommendations: recommendations,
+            launchAgentDeepAudit: resolvedDeepAudit
         )
     }
 
