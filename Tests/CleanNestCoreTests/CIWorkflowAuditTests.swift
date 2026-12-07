@@ -687,13 +687,144 @@ final class CIWorkflowAuditTests: XCTestCase {
         XCTAssertFalse(encoded.contains(runCanary))
 
         // Task cancellation aborts promptly with `.partial`.
+        let rootURL = try XCTUnwrap(workspaceRoot)
         let cancelledTask = Task { () -> CIWorkflowAuditReport in
             withUnsafeCurrentTask { $0?.cancel() }
-            return await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+            return await CIWorkflowAuditor(workspaceRoots: [rootURL]).audit()
         }
         let cancelledReport = await cancelledTask.value
         XCTAssertEqual(cancelledReport.status, .partial)
         XCTAssertEqual(cancelledReport.scannedRepositoryCount, 0)
+    }
+
+    // MARK: - 9. Round-2 Regressions (UTF-8 Variable-Length Case Index Slice & `- env:` Column Offset)
+
+    func testFlowMappingConcurrencyWithVariableLengthUTF8CaseCharactersDoesNotTrap() async throws {
+        let repo = try createGitRepo(named: "example-utf8-flow-concurrency")
+
+        // `İ` (U+0130, 2 UTF-8 bytes) lowercases to `i\u{0307}` (3 UTF-8 bytes);
+        // `Ⱥ` (U+023A, 2 UTF-8 bytes) lowercases to `ⱥ` (3 UTF-8 bytes).
+        // Slicing `text` with an index from `text.lowercased()` previously caused SIGTRAP.
+        let flowTrue = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        concurrency: { group: "ci-İ-Ⱥ-${{ github.ref }}", cancel-in-progress: true }
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        let flowFalse = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        concurrency: { group: "ci-İ-Ⱥ-${{ github.ref }}", cancel-in-progress: false }
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+        let flowExpr = """
+        on:
+          pull_request:
+            paths: ['Sources/**']
+        concurrency: { group: "ci-İ-Ⱥ-${{ github.ref }}", cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} }
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+        """
+
+        try writeWorkflow(in: repo, fileName: "1-flow-true.yml", content: flowTrue)
+        try writeWorkflow(in: repo, fileName: "2-flow-false.yml", content: flowFalse)
+        try writeWorkflow(in: repo, fileName: "3-flow-expr.yml", content: flowExpr)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(report.status, .complete)
+        let repoAudit = try XCTUnwrap(report.repositories.first)
+        let byFile = Dictionary(grouping: repoAudit.findings, by: \.workflowFileName)
+
+        XCTAssertNil(byFile["1-flow-true.yml"], "Flow concurrency cancel-in-progress: true with İ/Ⱥ must exempt without trapping")
+
+        let falseFinding = try XCTUnwrap(byFile["2-flow-false.yml"]?.first)
+        XCTAssertEqual(falseFinding.kind, .missingConcurrencyCancel)
+        XCTAssertEqual(falseFinding.evidence, .verified)
+
+        let exprFinding = try XCTUnwrap(byFile["3-flow-expr.yml"]?.first)
+        XCTAssertEqual(exprFinding.kind, .missingConcurrencyCancel)
+        XCTAssertEqual(exprFinding.evidence, .uncertain)
+    }
+
+    func testSequenceLeadingEnvDoesNotSwallowSiblingRunOrUsesInSameStep() async throws {
+        let repo = try createGitRepo(named: "example-seq-env-offset")
+        let secretCanary = "CANARY_SEQ_ENV_SECRET_44ff"
+
+        // Case 1: `- env:` followed by sibling `run: git diff --name-only ...` aligned with `env` column.
+        let seqEnvThenRun = """
+        on:
+          pull_request:
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: true
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - env:
+                  API_TOKEN: \(secretCanary)
+                run: git diff --name-only HEAD~1 HEAD
+        """
+
+        // Case 2: `- env:` followed by sibling `uses: dorny/paths-filter@v3` aligned with `env` column.
+        let seqEnvThenUses = """
+        on:
+          pull_request:
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: true
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - env:
+                  API_TOKEN: \(secretCanary)
+                uses: dorny/paths-filter@v3
+        """
+
+        // Case 3: inline `- env: { ... }` followed by sibling `uses: dorny/paths-filter@v3`.
+        let inlineEnvThenUses = """
+        on:
+          pull_request:
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: true
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - env: { API_TOKEN: \(secretCanary) }
+                uses: dorny/paths-filter@v3
+        """
+
+        try writeWorkflow(in: repo, fileName: "1-seq-env-run.yml", content: seqEnvThenRun)
+        try writeWorkflow(in: repo, fileName: "2-seq-env-uses.yml", content: seqEnvThenUses)
+        try writeWorkflow(in: repo, fileName: "3-inline-env-uses.yml", content: inlineEnvThenUses)
+
+        let report = await CIWorkflowAuditor(workspaceRoots: [workspaceRoot]).audit()
+        XCTAssertEqual(report.status, .complete)
+        XCTAssertEqual(report.scannedWorkflowCount, 3)
+        XCTAssertEqual(
+            report.findingCount,
+            0,
+            "Sibling `run:` and `uses:` aligned with `- env:` key column must not be swallowed"
+        )
+
+        let encoded = try String(decoding: JSONEncoder().encode(report), as: UTF8.self)
+        XCTAssertFalse(encoded.contains(secretCanary), "Secret in `- env:` must never leak into report JSON")
     }
 
     // MARK: - Helpers

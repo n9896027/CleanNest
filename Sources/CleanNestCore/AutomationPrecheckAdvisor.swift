@@ -415,10 +415,10 @@ public struct AutomationPrecheckAdvisor: Sendable {
             }
         }
 
-        // Open the leaf executable with `O_NOFOLLOW` while anchored on its verified parent directory FD.
+        // Open the leaf executable with `O_NOFOLLOW | O_NONBLOCK` while anchored on its verified parent directory FD.
         let leafName = components[components.count - 1]
         let leafFD = leafName.withCString { cName in
-            Darwin.openat(currentFD, cName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            Darwin.openat(currentFD, cName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         }
         if leafFD < 0 {
             let err = errno

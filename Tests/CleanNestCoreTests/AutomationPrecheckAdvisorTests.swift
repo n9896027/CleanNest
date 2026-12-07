@@ -480,6 +480,20 @@ final class AutomationPrecheckAdvisorTests: XCTestCase {
         XCTAssertLessThan(elapsed, 3.0, "Cancelling task should promptly terminate subprocess")
     }
 
+    // MARK: - 8. Round-2 Regression: Leaf FIFO Non-Blocking Trust Rejection
+
+    func testExecutableTrustRejectsFIFONamedPipeWithoutBlocking() {
+        let fifoPath = tempDir.appendingPathComponent("fifo-orca").path
+        XCTAssertEqual(fifoPath.withCString { Darwin.mkfifo($0, 0o755) }, 0)
+
+        let start = Date()
+        let trustResult = AutomationPrecheckAdvisor.checkExecutableTrust(atPath: fifoPath)
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertEqual(trustResult, .untrustedExecutable)
+        XCTAssertLessThan(elapsed, 1.0, "openat with O_NONBLOCK must reject writerless FIFO immediately without blocking")
+    }
+
     // MARK: - Helpers
 
     private func makeExecutableScript(name: String, body: String) throws -> URL {

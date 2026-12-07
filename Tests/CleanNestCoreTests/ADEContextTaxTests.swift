@@ -608,9 +608,10 @@ final class ADEContextTaxTests: XCTestCase {
         XCTAssertEqual(report.skills.count, ADEContextTaxLimits.maximumSkillsPerRoot)
 
         // 3) Task cancellation aborts promptly with isPartial == true
+        let homeURL = try XCTUnwrap(fakeHome)
         let cancelledTask = Task { () -> ADEContextTaxReport in
             withUnsafeCurrentTask { $0?.cancel() }
-            return await ADEContextTaxScanner(homeDirectory: fakeHome).scan()
+            return await ADEContextTaxScanner(homeDirectory: homeURL).scan()
         }
         let cancelledReport = await cancelledTask.value
         XCTAssertTrue(cancelledReport.isPartial)

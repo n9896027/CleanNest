@@ -659,8 +659,8 @@ public struct CIWorkflowAuditor: Sendable {
     }
 
     private enum ByteKeyHeaderMatch {
-        case env(valueStart: Int)
-        case run(valueStart: Int)
+        case env(valueStart: Int, keyColumnOffset: Int)
+        case run(valueStart: Int, keyColumnOffset: Int)
         case other
     }
 
@@ -828,21 +828,23 @@ public struct CIWorkflowAuditor: Sendable {
 
             // Byte-level fast path for `env:` and `run:` keys so their values never enter String / [Character].
             switch matchByteKeyHeader(bytes, start: pos, end: contentEnd) {
-            case .env(let valueStart):
+            case .env(let valueStart, let keyColumnOffset):
                 closeDedentedSections(forIndent: indent)
+                let effectiveKeyIndent = indent + keyColumnOffset
                 if isByteBlockScalarHeader(bytes, start: valueStart, end: contentEnd) {
-                    blockScalarParentIndent = indent
+                    blockScalarParentIndent = effectiveKeyIndent
                     inRunBlockScalar = false
                 } else if isByteRestEmptyOrComment(bytes, start: valueStart, end: contentEnd) {
                     inEnvSection = true
-                    envIndent = indent
+                    envIndent = effectiveKeyIndent
                 }
                 continue
 
-            case .run(let valueStart):
+            case .run(let valueStart, let keyColumnOffset):
                 closeDedentedSections(forIndent: indent)
+                let effectiveKeyIndent = indent + keyColumnOffset
                 if isByteBlockScalarHeader(bytes, start: valueStart, end: contentEnd) {
-                    blockScalarParentIndent = indent
+                    blockScalarParentIndent = effectiveKeyIndent
                     inRunBlockScalar = true
                 } else {
                     let valRange = valueStart..<contentEnd
@@ -1244,7 +1246,7 @@ public struct CIWorkflowAuditor: Sendable {
         end: Int
     ) -> ByteKeyHeaderMatch {
         var i = start
-        // Strip optional sequence item prefix `- ` / `-\t`.
+        // Strip optional sequence item prefix `- ` / `-\t` and record key column offset.
         if i + 1 < end, bytes[i] == 0x2D, (bytes[i + 1] == 0x20 || bytes[i + 1] == 0x09) {
             i += 2
             while i < end, bytes[i] == 0x20 || bytes[i] == 0x09 {
@@ -1252,6 +1254,7 @@ public struct CIWorkflowAuditor: Sendable {
             }
         }
         guard i < end else { return .other }
+        let keyColumnOffset = i - start
 
         let keyStart: Int
         let keyEnd: Int
@@ -1299,10 +1302,10 @@ public struct CIWorkflowAuditor: Sendable {
         let b2 = asciiLower(bytes[keyStart + 2])
 
         if b0 == 0x65 && b1 == 0x6E && b2 == 0x76 { // "env"
-            return .env(valueStart: afterColon)
+            return .env(valueStart: afterColon, keyColumnOffset: keyColumnOffset)
         }
         if b0 == 0x72 && b1 == 0x75 && b2 == 0x6E { // "run"
-            return .run(valueStart: afterColon)
+            return .run(valueStart: afterColon, keyColumnOffset: keyColumnOffset)
         }
         return .other
     }
@@ -1413,7 +1416,7 @@ public struct CIWorkflowAuditor: Sendable {
         guard let keyRange = lower.range(of: "cancel-in-progress") else {
             return .cancelFalse
         }
-        let afterKey = text[keyRange.upperBound...]
+        let afterKey = lower[keyRange.upperBound...]
         guard let colonIdx = afterKey.firstIndex(of: ":") else {
             return .dynamicOrUncertain
         }
