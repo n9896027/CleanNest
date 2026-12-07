@@ -145,6 +145,49 @@ public enum ProjectGitWorktreeStatus: String, Codable, Hashable, Sendable {
     case unavailable
 }
 
+public enum ProjectArtifactActivityTier: String, Codable, Hashable, Sendable {
+    case hot
+    case dormant
+    case unknown
+}
+
+public enum ProjectArtifactTierReason: String, Codable, Hashable, Sendable {
+    case recentCommit
+    case recentSourceChange
+    case gitDirty
+    case commitOlderThanThreshold
+    case sourceOlderThanThreshold
+    case gitClean
+    case notGitRepository
+    case gitUnavailable
+    case noCommits
+}
+
+public struct ProjectArtifactHotNotice: Codable, Hashable, Identifiable, Sendable {
+    public let id: String
+    public let projectName: String
+    public let artifactDirectoryName: String
+    public let allocatedBytes: Int64
+    public let reasons: [ProjectArtifactTierReason]
+    public let lastCommitAt: Date?
+
+    public init(
+        id: String,
+        projectName: String,
+        artifactDirectoryName: String,
+        allocatedBytes: Int64,
+        reasons: [ProjectArtifactTierReason],
+        lastCommitAt: Date? = nil
+    ) {
+        self.id = id
+        self.projectName = projectName
+        self.artifactDirectoryName = artifactDirectoryName
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.reasons = reasons
+        self.lastCommitAt = lastCommitAt
+    }
+}
+
 public struct ProjectArtifactEvidence: Codable, Hashable, Sendable {
     public let workspaceRoot: URL
     public let projectRoot: URL
@@ -156,6 +199,9 @@ public struct ProjectArtifactEvidence: Codable, Hashable, Sendable {
     public let inactiveDays: Int?
     public let gitStatus: ProjectGitWorktreeStatus
     public let isGitWorktree: Bool
+    public let lastCommitAt: Date?
+    public let activityTier: ProjectArtifactActivityTier?
+    public let tierReasons: [ProjectArtifactTierReason]?
 
     public init(
         workspaceRoot: URL,
@@ -167,7 +213,10 @@ public struct ProjectArtifactEvidence: Codable, Hashable, Sendable {
         newestSourceModifiedAt: Date?,
         inactiveDays: Int?,
         gitStatus: ProjectGitWorktreeStatus,
-        isGitWorktree: Bool
+        isGitWorktree: Bool,
+        lastCommitAt: Date? = nil,
+        activityTier: ProjectArtifactActivityTier? = nil,
+        tierReasons: [ProjectArtifactTierReason]? = nil
     ) {
         self.workspaceRoot = workspaceRoot.standardizedFileURL
         self.projectRoot = projectRoot.standardizedFileURL
@@ -179,6 +228,9 @@ public struct ProjectArtifactEvidence: Codable, Hashable, Sendable {
         self.inactiveDays = inactiveDays
         self.gitStatus = gitStatus
         self.isGitWorktree = isGitWorktree
+        self.lastCommitAt = lastCommitAt
+        self.activityTier = activityTier
+        self.tierReasons = tierReasons
     }
 }
 

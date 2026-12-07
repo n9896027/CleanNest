@@ -1,22 +1,26 @@
 import Darwin
 import Foundation
+import os
 
 public struct CleanupRuleScanResult: Sendable {
     public let candidates: [CleanupCandidate]
     public let insights: CleanupScanInsights
     public let roots: [CleanupScanRootEvidence]
     public let issues: [CleanupScanIssue]
+    public let protectedHotArtifacts: [ProjectArtifactHotNotice]
 
     public init(
         candidates: [CleanupCandidate],
         insights: CleanupScanInsights,
         roots: [CleanupScanRootEvidence],
-        issues: [CleanupScanIssue] = []
+        issues: [CleanupScanIssue] = [],
+        protectedHotArtifacts: [ProjectArtifactHotNotice] = []
     ) {
         self.candidates = candidates
         self.insights = insights
         self.roots = roots
         self.issues = issues
+        self.protectedHotArtifacts = protectedHotArtifacts
     }
 }
 
@@ -636,6 +640,9 @@ public struct CleanupScanner: Sendable {
 
 public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
     public static let defaultMinimumInactiveDays = 14
+    public static let defaultDormantThresholdDays = 30
+    public static let minimumDormantThresholdDays = 30
+    public static let maximumDormantThresholdDays = 365
     public static let supportedInactiveDayOptions = [7, 14, 30, 60, 90]
 
     public let minimumInactiveDays: Int
@@ -643,19 +650,160 @@ public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
     public let maximumVisitedDirectories: Int
     public let maximumSourceEntriesPerProject: Int
     public let maximumArtifactEntries: Int
+    public var dormantThresholdDays: Int {
+        didSet {
+            let clamped = Self.clampedDormantThresholdDays(dormantThresholdDays)
+            if dormantThresholdDays != clamped {
+                dormantThresholdDays = clamped
+            }
+        }
+    }
+
+    public static func clampedDormantThresholdDays(_ days: Int) -> Int {
+        min(max(days, minimumDormantThresholdDays), maximumDormantThresholdDays)
+    }
 
     public init(
         minimumInactiveDays: Int = Self.defaultMinimumInactiveDays,
         maximumDepth: Int = 5,
         maximumVisitedDirectories: Int = 4_000,
         maximumSourceEntriesPerProject: Int = 500,
-        maximumArtifactEntries: Int = 250_000
+        maximumArtifactEntries: Int = 250_000,
+        dormantThresholdDays: Int = Self.defaultDormantThresholdDays
     ) {
         self.minimumInactiveDays = max(0, min(minimumInactiveDays, 365))
         self.maximumDepth = max(1, min(maximumDepth, 8))
         self.maximumVisitedDirectories = max(10, min(maximumVisitedDirectories, 20_000))
         self.maximumSourceEntriesPerProject = max(20, min(maximumSourceEntriesPerProject, 5_000))
         self.maximumArtifactEntries = max(1_000, min(maximumArtifactEntries, 500_000))
+        self.dormantThresholdDays = Self.clampedDormantThresholdDays(dormantThresholdDays)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case minimumInactiveDays
+        case maximumDepth
+        case maximumVisitedDirectories
+        case maximumSourceEntriesPerProject
+        case maximumArtifactEntries
+        case dormantThresholdDays
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            minimumInactiveDays: try container.decodeIfPresent(Int.self, forKey: .minimumInactiveDays) ?? Self.defaultMinimumInactiveDays,
+            maximumDepth: try container.decodeIfPresent(Int.self, forKey: .maximumDepth) ?? 5,
+            maximumVisitedDirectories: try container.decodeIfPresent(Int.self, forKey: .maximumVisitedDirectories) ?? 4_000,
+            maximumSourceEntriesPerProject: try container.decodeIfPresent(Int.self, forKey: .maximumSourceEntriesPerProject) ?? 500,
+            maximumArtifactEntries: try container.decodeIfPresent(Int.self, forKey: .maximumArtifactEntries) ?? 250_000,
+            dormantThresholdDays: try container.decodeIfPresent(Int.self, forKey: .dormantThresholdDays) ?? Self.defaultDormantThresholdDays
+        )
+    }
+}
+
+public struct ProjectGitActivity: Hashable, Codable, Sendable {
+    public enum State: String, Codable, Hashable, Sendable {
+        case available
+        case noCommits
+        case unavailable
+    }
+
+    public let state: State
+    public let lastCommitAt: Date?
+
+    public init(state: State, lastCommitAt: Date? = nil) {
+        self.state = state
+        self.lastCommitAt = lastCommitAt
+    }
+}
+
+public enum ProjectArtifactTierClassifier {
+    public static func classify(
+        now: Date,
+        newestSourceModifiedAt: Date?,
+        gitStatus: ProjectGitWorktreeStatus,
+        activity: ProjectGitActivity?,
+        dormantThresholdDays: Int
+    ) -> (tier: ProjectArtifactActivityTier, reasons: [ProjectArtifactTierReason]) {
+        let clampedDays = ProjectArtifactScanConfiguration.clampedDormantThresholdDays(dormantThresholdDays)
+        let thresholdSeconds = TimeInterval(clampedDays) * 86_400
+
+        // 1. Hot: any direct evidence of recent activity or uncommitted changes.
+        var hotReasons: [ProjectArtifactTierReason] = []
+        if let activity,
+           activity.state == .available,
+           let commitAt = activity.lastCommitAt,
+           now.timeIntervalSince(commitAt) < thresholdSeconds {
+            hotReasons.append(.recentCommit)
+        }
+        if let sourceAt = newestSourceModifiedAt,
+           now.timeIntervalSince(sourceAt) < thresholdSeconds {
+            hotReasons.append(.recentSourceChange)
+        }
+        if gitStatus == .dirty {
+            hotReasons.append(.gitDirty)
+        }
+        if !hotReasons.isEmpty {
+            return (.hot, hotReasons)
+        }
+
+        // 2. Dormant: every required cold fact directly verified and >= threshold.
+        if gitStatus == .clean,
+           let activity,
+           activity.state == .available,
+           let commitAt = activity.lastCommitAt,
+           now.timeIntervalSince(commitAt) >= thresholdSeconds,
+           let sourceAt = newestSourceModifiedAt,
+           now.timeIntervalSince(sourceAt) >= thresholdSeconds {
+            return (.dormant, [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean])
+        }
+
+        // 3. Unknown: fail closed whenever any required evidence is missing or unavailable.
+        var unknownReasons: [ProjectArtifactTierReason] = []
+        switch gitStatus {
+        case .notGitRepository:
+            unknownReasons.append(.notGitRepository)
+        case .unavailable:
+            unknownReasons.append(.gitUnavailable)
+        case .clean, .dirty:
+            break
+        }
+
+        if gitStatus != .notGitRepository {
+            if let activity {
+                switch activity.state {
+                case .noCommits:
+                    unknownReasons.append(.noCommits)
+                case .unavailable:
+                    if !unknownReasons.contains(.gitUnavailable) {
+                        unknownReasons.append(.gitUnavailable)
+                    }
+                case .available:
+                    if activity.lastCommitAt == nil, !unknownReasons.contains(.gitUnavailable) {
+                        unknownReasons.append(.gitUnavailable)
+                    }
+                }
+            } else if !unknownReasons.contains(.gitUnavailable) {
+                unknownReasons.append(.gitUnavailable)
+            }
+        }
+
+        if unknownReasons.isEmpty {
+            if gitStatus == .clean {
+                unknownReasons.append(.gitClean)
+            }
+            if let activity,
+               activity.state == .available,
+               let commitAt = activity.lastCommitAt,
+               now.timeIntervalSince(commitAt) >= thresholdSeconds {
+                unknownReasons.append(.commitOlderThanThreshold)
+            }
+            if unknownReasons.isEmpty {
+                unknownReasons.append(.gitUnavailable)
+            }
+        }
+
+        return (.unknown, unknownReasons)
     }
 }
 
@@ -666,6 +814,7 @@ public struct ProjectArtifactScanConfiguration: Codable, Equatable, Sendable {
 public struct ProjectArtifactScanner: Sendable {
     public typealias OpenFileProbe = @Sendable () async -> AgentWorkspaceOpenFileProbe.Result
     public typealias GitStatusProbe = @Sendable (URL) async -> ProjectGitWorktreeStatus
+    public typealias GitActivityProbe = @Sendable (URL) async -> ProjectGitActivity
 
     private static let skippedTraversalDirectoryNames: Set<String> = [
         ".git", ".hg", ".svn", ".Trash", ".Spotlight-V100",
@@ -677,19 +826,22 @@ public struct ProjectArtifactScanner: Sendable {
     public let configuration: ProjectArtifactScanConfiguration
     private let openFileProbe: OpenFileProbe
     private let gitStatusProbe: GitStatusProbe
+    private let gitActivityProbe: GitActivityProbe
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         workspaceRoots: [URL],
         configuration: ProjectArtifactScanConfiguration = ProjectArtifactScanConfiguration(),
         openFileProbe: @escaping OpenFileProbe = { await AgentWorkspaceOpenFileProbe().capture() },
-        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) }
+        gitStatusProbe: @escaping GitStatusProbe = { await ProjectArtifactScanner.defaultReadOnlyGitStatusProbe($0) },
+        gitActivityProbe: @escaping GitActivityProbe = { await ProjectArtifactScanner.defaultReadOnlyGitActivityProbe($0) }
     ) {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
         self.configuration = configuration
         self.openFileProbe = openFileProbe
         self.gitStatusProbe = gitStatusProbe
+        self.gitActivityProbe = gitActivityProbe
     }
 
     public func scanWithEvidence(now: Date = Date()) async -> CleanupRuleScanResult {
@@ -698,7 +850,8 @@ public struct ProjectArtifactScanner: Sendable {
                 candidates: [],
                 insights: .empty,
                 roots: [],
-                issues: []
+                issues: [],
+                protectedHotArtifacts: []
             )
         }
 
@@ -707,6 +860,7 @@ public struct ProjectArtifactScanner: Sendable {
         let configuration = self.configuration
         let openFileProbe = self.openFileProbe
         let gitStatusProbe = self.gitStatusProbe
+        let gitActivityProbe = self.gitActivityProbe
 
         let worker = Task.detached(priority: .userInitiated) {
             var seenRootPaths = Set<String>()
@@ -783,7 +937,9 @@ public struct ProjectArtifactScanner: Sendable {
                 optedInWorkspaceRoots: validRoots
             )
             var candidates: [CleanupCandidate] = []
+            var protectedHotArtifacts: [ProjectArtifactHotNotice] = []
             var gitStatusCache: [String: ProjectGitWorktreeStatus] = [:]
+            var gitActivityCache: [String: ProjectGitActivity] = [:]
             var visitedDirectoriesTotal = 0
 
             rootLoop: for workspaceRoot in validRoots {
@@ -860,29 +1016,47 @@ public struct ProjectArtifactScanner: Sendable {
                         )
                         if let newestSourceDate {
                             let elapsed = now.timeIntervalSince(newestSourceDate)
-                            if elapsed >= Double(configuration.minimumInactiveDays) * day {
-                                let inactiveDays = max(0, Int(elapsed / day))
-                                let gitInfo = Self.locateGitRepository(
-                                    for: current.url,
-                                    boundedBy: workspaceRoot
-                                )
-                                let gitStatus: ProjectGitWorktreeStatus
-                                if let repoRoot = gitInfo.repoRoot {
-                                    if let cached = gitStatusCache[repoRoot.path] {
-                                        gitStatus = cached
-                                    } else {
-                                        let probed = await gitStatusProbe(repoRoot)
-                                        gitStatusCache[repoRoot.path] = probed
-                                        gitStatus = probed
-                                    }
+                            let meetsCandidateInactivityThreshold = elapsed >= Double(configuration.minimumInactiveDays) * day
+                            let gitInfo = Self.locateGitRepository(
+                                for: current.url,
+                                boundedBy: workspaceRoot
+                            )
+                            let gitStatus: ProjectGitWorktreeStatus
+                            let gitActivity: ProjectGitActivity?
+                            if let repoRoot = gitInfo.repoRoot {
+                                if let cachedStatus = gitStatusCache[repoRoot.path] {
+                                    gitStatus = cachedStatus
                                 } else {
-                                    gitStatus = .notGitRepository
+                                    let probed = await gitStatusProbe(repoRoot)
+                                    gitStatusCache[repoRoot.path] = probed
+                                    gitStatus = probed
                                 }
+                                if let cachedActivity = gitActivityCache[repoRoot.path] {
+                                    gitActivity = cachedActivity
+                                } else {
+                                    let probedActivity = await gitActivityProbe(repoRoot)
+                                    gitActivityCache[repoRoot.path] = probedActivity
+                                    gitActivity = probedActivity
+                                }
+                            } else {
+                                gitStatus = .notGitRepository
+                                gitActivity = nil
+                            }
 
-                                let projectName = current.url.lastPathComponent.isEmpty
-                                    ? current.url.path
-                                    : current.url.lastPathComponent
+                            let classification = ProjectArtifactTierClassifier.classify(
+                                now: now,
+                                newestSourceModifiedAt: newestSourceDate,
+                                gitStatus: gitStatus,
+                                activity: gitActivity,
+                                dormantThresholdDays: configuration.dormantThresholdDays
+                            )
 
+                            let projectName = current.url.lastPathComponent.isEmpty
+                                ? current.url.path
+                                : current.url.lastPathComponent
+
+                            if meetsCandidateInactivityThreshold {
+                                let inactiveDays = max(0, Int(elapsed / day))
                                 for match in matchedRules {
                                     guard !Task.isCancelled else { break rootLoop }
                                     guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
@@ -916,7 +1090,10 @@ public struct ProjectArtifactScanner: Sendable {
                                         newestSourceModifiedAt: newestSourceDate,
                                         inactiveDays: inactiveDays,
                                         gitStatus: gitStatus,
-                                        isGitWorktree: gitInfo.isWorktree
+                                        isGitWorktree: gitInfo.isWorktree,
+                                        lastCommitAt: gitActivity?.lastCommitAt,
+                                        activityTier: classification.tier,
+                                        tierReasons: classification.reasons
                                     )
                                     var detailParts = [
                                         "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
@@ -939,6 +1116,47 @@ public struct ProjectArtifactScanner: Sendable {
                                             detail: detailParts.joined(separator: " · "),
                                             fileIdentity: identity,
                                             projectArtifactEvidence: evidence
+                                        )
+                                    )
+                                }
+                            } else if classification.tier == .hot {
+                                // Below `minimumInactiveDays` and verified `.hot`: emit read-only hot
+                                // protection notices, NEVER a `CleanupCandidate`. Cold (`.dormant`) or
+                                // `.unknown` projects below `minimumInactiveDays` are omitted from both
+                                // `candidates` and `protectedHotArtifacts`.
+                                let noticeReasons = classification.reasons.isEmpty
+                                    ? [ProjectArtifactTierReason.recentSourceChange]
+                                    : classification.reasons
+                                for match in matchedRules {
+                                    guard !Task.isCancelled else { break rootLoop }
+                                    guard (try? policy.validateWorkspaceArtifactTarget(match.artifactURL)) != nil else {
+                                        continue
+                                    }
+                                    if let activityIndex {
+                                        let canonicalArtifact = match.artifactURL.resolvingSymlinksInPath().standardizedFileURL
+                                        if (try? activityIndex.validate(target: match.artifactURL)) == nil
+                                            || (try? activityIndex.validate(target: canonicalArtifact)) == nil {
+                                            continue
+                                        }
+                                    }
+                                    let metrics = FileTree.metrics(
+                                        of: match.artifactURL,
+                                        skipPackages: false,
+                                        includeLatestModificationDate: false,
+                                        maximumEntries: configuration.maximumArtifactEntries,
+                                        stayOnFileSystem: true
+                                    )
+                                    guard metrics.allocatedBytes > 0 else {
+                                        continue
+                                    }
+                                    protectedHotArtifacts.append(
+                                        ProjectArtifactHotNotice(
+                                            id: match.artifactURL.standardizedFileURL.path,
+                                            projectName: projectName,
+                                            artifactDirectoryName: match.rule.artifactDirectoryName,
+                                            allocatedBytes: metrics.allocatedBytes,
+                                            reasons: noticeReasons,
+                                            lastCommitAt: gitActivity?.lastCommitAt
                                         )
                                     )
                                 }
@@ -974,6 +1192,17 @@ public struct ProjectArtifactScanner: Sendable {
                 return $0.url.path < $1.url.path
             }
 
+            var seenHotPaths = Set<String>()
+            let uniqueHotNotices = protectedHotArtifacts.filter {
+                seenHotPaths.insert($0.id).inserted
+            }
+            let sortedHotNotices = uniqueHotNotices.sorted {
+                if $0.allocatedBytes != $1.allocatedBytes {
+                    return $0.allocatedBytes > $1.allocatedBytes
+                }
+                return $0.id < $1.id
+            }
+
             return CleanupRuleScanResult(
                 candidates: sorted,
                 insights: CleanupScanInsights(
@@ -986,7 +1215,8 @@ public struct ProjectArtifactScanner: Sendable {
                     reachedFileLimit: reachedFileLimit
                 ),
                 roots: rootEvidences,
-                issues: issues
+                issues: issues,
+                protectedHotArtifacts: sortedHotNotices
             )
         }
 
@@ -1043,12 +1273,25 @@ public struct ProjectArtifactScanner: Sendable {
         return latest
     }
 
+    private static func isPath(_ path: String, withinCanonicalBound canonicalBound: String) -> Bool {
+        if canonicalBound == "/" {
+            return path.hasPrefix("/")
+        }
+        return path == canonicalBound || path.hasPrefix(canonicalBound + "/")
+    }
+
     static func locateGitRepository(
         for projectRoot: URL,
         boundedBy workspaceRoot: URL
     ) -> (repoRoot: URL?, isWorktree: Bool) {
-        let canonicalBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        let rawBound = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        let canonicalBound = rawBound.count > 1 && rawBound.hasSuffix("/")
+            ? String(rawBound.dropLast())
+            : rawBound
         var current = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+        guard isPath(current.path, withinCanonicalBound: canonicalBound) else {
+            return (nil, false)
+        }
 
         while true {
             let gitEntry = current.appendingPathComponent(".git")
@@ -1066,7 +1309,7 @@ public struct ProjectArtifactScanner: Sendable {
                 break
             }
             let parent = current.deletingLastPathComponent()
-            if parent.path == current.path || !parent.path.hasPrefix(canonicalBound) {
+            if parent.path == current.path || !isPath(parent.path, withinCanonicalBound: canonicalBound) {
                 break
             }
             current = parent
@@ -1074,27 +1317,115 @@ public struct ProjectArtifactScanner: Sendable {
         return (nil, false)
     }
 
+    public static let gitExecutablePath = "/usr/bin/git"
+    public static let readOnlyGitTimeout: TimeInterval = 2.0
+    public static let readOnlyGitStatusMaximumStdoutBytes = 262_144
+    public static let readOnlyGitActivityMaximumStdoutBytes = 65_536
+    public static let hardenedReadOnlyGitArgumentsPrefix: [String] = [
+        "-c", "core.fsmonitor=false",
+        "-c", "core.hooksPath=/dev/null",
+        "--no-optional-locks"
+    ]
+
+    private static func containsControlCharacterOrNul(_ path: String) -> Bool {
+        path.unicodeScalars.contains { scalar in
+            scalar.value == 0 || CharacterSet.controlCharacters.contains(scalar)
+        }
+    }
+
+    internal static func validatedReadOnlyGitRepositoryPath(_ repoRoot: URL) -> String? {
+        let rawPath = repoRoot.path
+        guard rawPath.hasPrefix("/"),
+              !containsControlCharacterOrNul(rawPath) else {
+            return nil
+        }
+        let standardized = repoRoot.standardizedFileURL
+        let standardizedPath = standardized.path
+        guard standardizedPath.hasPrefix("/"),
+              !containsControlCharacterOrNul(standardizedPath) else {
+            return nil
+        }
+        guard !PrivacyPathDenylist.isDenied(repoRoot),
+              !PrivacyPathDenylist.isDenied(standardized) else {
+            return nil
+        }
+        var info = stat()
+        guard standardizedPath.withCString({ Darwin.lstat($0, &info) }) == 0,
+              (info.st_mode & S_IFMT) == S_IFDIR else {
+            return nil
+        }
+        return standardizedPath
+    }
+
     public static func defaultReadOnlyGitStatusProbe(_ repoRoot: URL) async -> ProjectGitWorktreeStatus {
-        let gitURL = URL(fileURLWithPath: "/usr/bin/git")
-        guard FileManager.default.isExecutableFile(atPath: gitURL.path) else {
+        guard let repoPath = validatedReadOnlyGitRepositoryPath(repoRoot) else {
             return .unavailable
         }
-        do {
-            let result = try await CommandRunner().run(
-                executable: gitURL,
-                arguments: [
-                    "--no-optional-locks",
-                    "-C", repoRoot.path,
-                    "status", "--porcelain=v1", "--untracked-files=normal"
-                ],
-                timeout: 2.0
-            )
-            guard result.exitCode == 0 else { return .unavailable }
-            return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? .clean
-                : .dirty
-        } catch {
+        let arguments = hardenedReadOnlyGitArgumentsPrefix + [
+            "-C", repoPath,
+            "status", "--porcelain=v1", "--untracked-files=normal"
+        ]
+        let outcome = await ReadOnlyGitSubprocess.run(
+            executablePath: gitExecutablePath,
+            arguments: arguments,
+            timeout: readOnlyGitTimeout,
+            maximumStdoutBytes: readOnlyGitStatusMaximumStdoutBytes
+        )
+        guard case .succeeded(let stdout, _) = outcome else {
             return .unavailable
+        }
+        let text = String(decoding: stdout, as: UTF8.self)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? .clean
+            : .dirty
+    }
+
+    public static func defaultReadOnlyGitActivityProbe(_ repoRoot: URL) async -> ProjectGitActivity {
+        guard let repoPath = validatedReadOnlyGitRepositoryPath(repoRoot) else {
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+        }
+        let arguments = hardenedReadOnlyGitArgumentsPrefix + [
+            "-C", repoPath,
+            "log", "-1", "--all", "--format=%ct"
+        ]
+        let outcome = await ReadOnlyGitSubprocess.run(
+            executablePath: gitExecutablePath,
+            arguments: arguments,
+            timeout: readOnlyGitTimeout,
+            maximumStdoutBytes: readOnlyGitActivityMaximumStdoutBytes
+        )
+        return parseGitActivityOutcome(outcome)
+    }
+
+    internal static func parseGitActivityOutcome(_ outcome: ReadOnlyGitSubprocess.Outcome) -> ProjectGitActivity {
+        switch outcome {
+        case let .succeeded(stdout, _):
+            let trimmed = String(decoding: stdout, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return ProjectGitActivity(state: .noCommits, lastCommitAt: nil)
+            }
+            guard let seconds = Int64(trimmed) else {
+                return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+            }
+            let interval = TimeInterval(seconds)
+            guard interval.isFinite else {
+                return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+            }
+            return ProjectGitActivity(
+                state: .available,
+                lastCommitAt: Date(timeIntervalSince1970: interval)
+            )
+        case let .nonZeroExit(code, _, stderr):
+            if code == 128 {
+                let stderrText = String(decoding: stderr, as: UTF8.self).lowercased()
+                if stderrText.contains("does not have any commits yet") {
+                    return ProjectGitActivity(state: .noCommits, lastCommitAt: nil)
+                }
+            }
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
+        case .signaled, .timedOut, .cancelled, .exceededOutputLimit, .unavailable, .readError:
+            return ProjectGitActivity(state: .unavailable, lastCommitAt: nil)
         }
     }
 
@@ -1106,5 +1437,594 @@ public struct ProjectArtifactScanner: Sendable {
             return "~" + String(path.dropFirst(home.count))
         }
         return path
+    }
+}
+
+/// Hardened, bounded `posix_spawn` runner dedicated to read-only Git probes.
+/// Mirrors `LaunchAgentDeepAuditor`'s audited subprocess pattern:
+/// - Fixed executable path (no `PATH` lookup)
+/// - `POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP`
+/// - Minimal read-only, non-interactive environment (`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`)
+/// - Non-blocking dual-pipe (`poll`) bounded stdout/stderr collection
+/// - Single-lock serialized `waitpid` + `Darwin.kill` guarded by `proc_pidinfo` start-time & PPID identity
+internal enum ReadOnlyGitSubprocess {
+    private static let maximumStderrBytes = 16_384
+    private static let maximumStderrDrainBytes = 262_144
+    private static let identityMissingReapBoundMilliseconds: UInt64 = 250
+    private static let terminatedReapBoundMilliseconds: UInt64 = 500
+
+    private struct ChildProcessIdentity: Equatable, Sendable {
+        let pid: pid_t
+        let startSeconds: UInt64
+        let startMicroseconds: UInt64
+        let parentPID: pid_t
+    }
+
+    private struct State: Sendable {
+        var pid: pid_t?
+        var identity: ChildProcessIdentity?
+        var reaped: Bool = false
+        var exitStatus: Int32 = 0
+        var timedOut: Bool = false
+        var cancelled: Bool = false
+        var exceededOutputLimit: Bool = false
+        var terminationRequested: Bool = false
+    }
+
+    internal enum Outcome: Equatable, Sendable {
+        case succeeded(stdout: Data, stderr: Data)
+        case nonZeroExit(code: Int32, stdout: Data, stderr: Data)
+        case signaled(Int32)
+        case timedOut
+        case cancelled
+        case exceededOutputLimit
+        case unavailable
+        case readError
+    }
+
+    private enum PipeReadOutcome {
+        case ok(stdout: Data, stderr: Data)
+        case aborted
+        case exceededLimit
+        case readError
+    }
+
+    private static func childProcessIdentity(of pid: pid_t) -> ChildProcessIdentity? {
+        guard pid > 0 else { return nil }
+        var info = proc_bsdinfo()
+        let expectedSize = Int32(MemoryLayout<proc_bsdinfo>.size)
+        let copied = withUnsafeMutablePointer(to: &info) { pointer in
+            proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, pointer, expectedSize)
+        }
+        guard copied == expectedSize, info.pbi_pid == UInt32(pid) else {
+            return nil
+        }
+        return ChildProcessIdentity(
+            pid: pid,
+            startSeconds: info.pbi_start_tvsec,
+            startMicroseconds: info.pbi_start_tvusec,
+            parentPID: pid_t(info.pbi_ppid)
+        )
+    }
+
+    private static func reapIfExitedLocked(_ state: inout State) -> Bool {
+        if state.reaped { return true }
+        guard let pid = state.pid, pid > 0 else { return true }
+        while true {
+            var status: Int32 = 0
+            let result = Darwin.waitpid(pid, &status, WNOHANG)
+            if result == pid {
+                state.reaped = true
+                state.exitStatus = status
+                return true
+            }
+            if result == 0 { return false }
+            if errno == EINTR { continue }
+            if errno == ECHILD {
+                state.reaped = true
+                return true
+            }
+            return false
+        }
+    }
+
+    private static func sendSignalLocked(_ signalNumber: Int32, state: inout State) -> Bool {
+        if reapIfExitedLocked(&state) { return false }
+        guard let pid = state.pid,
+              pid > 0,
+              let expectedIdentity = state.identity,
+              let currentIdentity = childProcessIdentity(of: pid),
+              currentIdentity == expectedIdentity,
+              currentIdentity.parentPID == Darwin.getpid() else {
+            return false
+        }
+        _ = Darwin.kill(-pid, signalNumber)
+        _ = Darwin.kill(pid, signalNumber)
+        return true
+    }
+
+    private static func terminateProcessSafely(stateLock: OSAllocatedUnfairLock<State>) {
+        let shouldEscalate: Bool = stateLock.withLock { state in
+            guard !state.reaped, state.pid != nil else { return false }
+            let isFirst = !state.terminationRequested
+            state.terminationRequested = true
+            _ = sendSignalLocked(SIGTERM, state: &state)
+            return isFirst && !state.reaped
+        }
+        guard shouldEscalate else { return }
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .milliseconds(100))
+            stateLock.withLock { state in
+                _ = sendSignalLocked(SIGKILL, state: &state)
+            }
+        }
+    }
+
+    @discardableResult
+    private static func waitForChildReap(
+        stateLock: OSAllocatedUnfairLock<State>,
+        maximumWaitMilliseconds: UInt64?
+    ) -> Bool {
+        let initialCheck = stateLock.withLock { state -> (reaped: Bool, hasIdentity: Bool) in
+            (reapIfExitedLocked(&state), state.identity != nil)
+        }
+        if initialCheck.reaped {
+            return true
+        }
+
+        // If `proc_pidinfo` could not capture child identity, bound the WNOHANG
+        // poll strictly so `waitForChildReap` can never block indefinitely.
+        let effectiveBoundMs: UInt64?
+        if !initialCheck.hasIdentity {
+            if let maximumWaitMilliseconds {
+                effectiveBoundMs = min(maximumWaitMilliseconds, identityMissingReapBoundMilliseconds)
+            } else {
+                effectiveBoundMs = identityMissingReapBoundMilliseconds
+            }
+        } else {
+            effectiveBoundMs = maximumWaitMilliseconds
+        }
+
+        let deadlineNanos: UInt64? = effectiveBoundMs.map { ms in
+            DispatchTime.now().uptimeNanoseconds &+ (ms * 1_000_000)
+        }
+
+        var pollMicroseconds: useconds_t = 1_000
+        while true {
+            let reaped = stateLock.withLock { state in
+                reapIfExitedLocked(&state)
+            }
+            if reaped { return true }
+            if let deadlineNanos, DispatchTime.now().uptimeNanoseconds >= deadlineNanos {
+                return stateLock.withLock { state in
+                    reapIfExitedLocked(&state)
+                }
+            }
+            Darwin.usleep(pollMicroseconds)
+            if pollMicroseconds < 10_000 {
+                pollMicroseconds = min(10_000, pollMicroseconds * 2)
+            }
+        }
+    }
+
+    private static func setNonBlocking(_ fd: Int32) {
+        let flags = Darwin.fcntl(fd, F_GETFL)
+        if flags >= 0 {
+            _ = Darwin.fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        }
+    }
+
+    private static func drainNonBlockingOnce(
+        fd: Int32,
+        isStdout: Bool,
+        isOpen: inout Bool,
+        stdoutData: inout Data,
+        stderrData: inout Data,
+        stderrTotalBytes: inout Int,
+        maximumStdoutBytes: Int,
+        chunk: inout [UInt8]
+    ) -> PipeReadOutcome? {
+        guard isOpen else { return nil }
+        while true {
+            let bytesRead: ssize_t = chunk.withUnsafeMutableBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return -1 }
+                return Darwin.read(fd, base, rawBuf.count)
+            }
+            if bytesRead > 0 {
+                let count = Int(bytesRead)
+                if isStdout {
+                    if stdoutData.count + count > maximumStdoutBytes {
+                        return .exceededLimit
+                    }
+                    stdoutData.append(contentsOf: chunk[0..<count])
+                } else {
+                    stderrTotalBytes += count
+                    if stderrTotalBytes > maximumStderrDrainBytes {
+                        return .exceededLimit
+                    }
+                    let remainingCap = maximumStderrBytes - stderrData.count
+                    if remainingCap > 0 {
+                        stderrData.append(contentsOf: chunk[0..<min(count, remainingCap)])
+                    }
+                }
+            } else if bytesRead == 0 {
+                isOpen = false
+                return nil
+            } else {
+                let err = errno
+                if err == EINTR { continue }
+                if err == EAGAIN || err == EWOULDBLOCK { return nil }
+                return .readError
+            }
+        }
+    }
+
+    private static func readBoundedPipes(
+        stdoutFD: Int32,
+        stderrFD: Int32,
+        maximumStdoutBytes: Int,
+        stateLock: OSAllocatedUnfairLock<State>
+    ) -> PipeReadOutcome {
+        setNonBlocking(stdoutFD)
+        setNonBlocking(stderrFD)
+
+        var stdoutData = Data()
+        stdoutData.reserveCapacity(min(maximumStdoutBytes, 16_384))
+        var stderrData = Data()
+        var stderrTotalBytes = 0
+
+        var stdoutOpen = true
+        var stderrOpen = true
+        let chunkSize = 8_192
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
+
+        func abortIfTimedOutOrCancelled() -> PipeReadOutcome? {
+            let aborted = stateLock.withLock { $0.timedOut || $0.cancelled }
+            guard aborted else { return nil }
+            // At most one non-blocking drain pass before breaking out and closing
+            // the pipe read ends so detached grandchildren cannot stall this task.
+            _ = drainNonBlockingOnce(
+                fd: stdoutFD,
+                isStdout: true,
+                isOpen: &stdoutOpen,
+                stdoutData: &stdoutData,
+                stderrData: &stderrData,
+                stderrTotalBytes: &stderrTotalBytes,
+                maximumStdoutBytes: maximumStdoutBytes,
+                chunk: &chunk
+            )
+            _ = drainNonBlockingOnce(
+                fd: stderrFD,
+                isStdout: false,
+                isOpen: &stderrOpen,
+                stdoutData: &stdoutData,
+                stderrData: &stderrData,
+                stderrTotalBytes: &stderrTotalBytes,
+                maximumStdoutBytes: maximumStdoutBytes,
+                chunk: &chunk
+            )
+            return .aborted
+        }
+
+        while stdoutOpen || stderrOpen {
+            if let aborted = abortIfTimedOutOrCancelled() {
+                return aborted
+            }
+
+            var pollFDs: [pollfd] = []
+            var pollIsStdout: [Bool] = []
+            if stdoutOpen {
+                pollFDs.append(pollfd(fd: stdoutFD, events: Int16(POLLIN), revents: 0))
+                pollIsStdout.append(true)
+            }
+            if stderrOpen {
+                pollFDs.append(pollfd(fd: stderrFD, events: Int16(POLLIN), revents: 0))
+                pollIsStdout.append(false)
+            }
+
+            let ready = pollFDs.withUnsafeMutableBufferPointer { buf -> Int32 in
+                guard let base = buf.baseAddress else { return -1 }
+                return Darwin.poll(base, nfds_t(buf.count), 50)
+            }
+            if ready < 0 {
+                if errno == EINTR { continue }
+                return .readError
+            }
+            if ready == 0 {
+                if let aborted = abortIfTimedOutOrCancelled() {
+                    return aborted
+                }
+                continue
+            }
+
+            for index in pollFDs.indices {
+                let revents = pollFDs[index].revents
+                if revents == 0 { continue }
+                let fd = pollFDs[index].fd
+                let isStdout = pollIsStdout[index]
+                let outcome: PipeReadOutcome?
+                if isStdout {
+                    outcome = drainNonBlockingOnce(
+                        fd: fd,
+                        isStdout: true,
+                        isOpen: &stdoutOpen,
+                        stdoutData: &stdoutData,
+                        stderrData: &stderrData,
+                        stderrTotalBytes: &stderrTotalBytes,
+                        maximumStdoutBytes: maximumStdoutBytes,
+                        chunk: &chunk
+                    )
+                } else {
+                    outcome = drainNonBlockingOnce(
+                        fd: fd,
+                        isStdout: false,
+                        isOpen: &stderrOpen,
+                        stdoutData: &stdoutData,
+                        stderrData: &stderrData,
+                        stderrTotalBytes: &stderrTotalBytes,
+                        maximumStdoutBytes: maximumStdoutBytes,
+                        chunk: &chunk
+                    )
+                }
+                if let outcome {
+                    return outcome
+                }
+            }
+        }
+
+        return .ok(stdout: stdoutData, stderr: stderrData)
+    }
+
+    internal static func run(
+        executablePath: String,
+        arguments: [String],
+        timeout: TimeInterval,
+        maximumStdoutBytes: Int
+    ) async -> Outcome {
+        if Task.isCancelled { return .cancelled }
+        guard timeout > 0 else { return .timedOut }
+        guard maximumStdoutBytes >= 0 else { return .exceededOutputLimit }
+        guard FileManager.default.isExecutableFile(atPath: executablePath) else {
+            return .unavailable
+        }
+
+        let stateLock = OSAllocatedUnfairLock(initialState: State())
+
+        let worker = Task.detached(priority: .utility) { () -> Outcome in
+            let abortedBeforeSpawn: Outcome? = stateLock.withLock { state in
+                if state.cancelled { return .cancelled }
+                if state.timedOut { return .timedOut }
+                return nil
+            }
+            if let abortedBeforeSpawn { return abortedBeforeSpawn }
+
+            var stdoutPipe: [Int32] = [-1, -1]
+            guard Darwin.pipe(&stdoutPipe) == 0 else { return .unavailable }
+            let stdoutReadFD = stdoutPipe[0]
+            let stdoutWriteFD = stdoutPipe[1]
+            _ = Darwin.fcntl(stdoutReadFD, F_SETFD, FD_CLOEXEC)
+            _ = Darwin.fcntl(stdoutWriteFD, F_SETFD, FD_CLOEXEC)
+
+            var stderrPipe: [Int32] = [-1, -1]
+            guard Darwin.pipe(&stderrPipe) == 0 else {
+                Darwin.close(stdoutReadFD)
+                Darwin.close(stdoutWriteFD)
+                return .unavailable
+            }
+            let stderrReadFD = stderrPipe[0]
+            let stderrWriteFD = stderrPipe[1]
+            _ = Darwin.fcntl(stderrReadFD, F_SETFD, FD_CLOEXEC)
+            _ = Darwin.fcntl(stderrWriteFD, F_SETFD, FD_CLOEXEC)
+
+            func closeAllPipes() {
+                Darwin.close(stdoutReadFD)
+                Darwin.close(stdoutWriteFD)
+                Darwin.close(stderrReadFD)
+                Darwin.close(stderrWriteFD)
+            }
+
+            var fileActions: posix_spawn_file_actions_t?
+            guard Darwin.posix_spawn_file_actions_init(&fileActions) == 0 else {
+                closeAllPipes()
+                return .unavailable
+            }
+            defer { Darwin.posix_spawn_file_actions_destroy(&fileActions) }
+
+            let actionsConfigured =
+                Darwin.posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0
+                && Darwin.posix_spawn_file_actions_adddup2(&fileActions, stdoutWriteFD, STDOUT_FILENO) == 0
+                && Darwin.posix_spawn_file_actions_adddup2(&fileActions, stderrWriteFD, STDERR_FILENO) == 0
+                && (stdoutReadFD <= STDERR_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, stdoutReadFD) == 0)
+                && (stdoutWriteFD == STDOUT_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, stdoutWriteFD) == 0)
+                && (stderrReadFD <= STDERR_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, stderrReadFD) == 0)
+                && (stderrWriteFD == STDERR_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, stderrWriteFD) == 0)
+
+            guard actionsConfigured else {
+                closeAllPipes()
+                return .unavailable
+            }
+
+            var spawnAttr: posix_spawnattr_t?
+            guard Darwin.posix_spawnattr_init(&spawnAttr) == 0 else {
+                closeAllPipes()
+                return .unavailable
+            }
+            defer { Darwin.posix_spawnattr_destroy(&spawnAttr) }
+
+            let spawnFlags = Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP)
+            guard Darwin.posix_spawnattr_setflags(&spawnAttr, spawnFlags) == 0,
+                  Darwin.posix_spawnattr_setpgroup(&spawnAttr, 0) == 0 else {
+                closeAllPipes()
+                return .unavailable
+            }
+
+            let argvStrings = [executablePath] + arguments
+            var cArgv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) }
+            defer {
+                for ptr in cArgv {
+                    if let ptr { free(ptr) }
+                }
+            }
+            guard !cArgv.contains(where: { $0 == nil }) else {
+                closeAllPipes()
+                return .unavailable
+            }
+            cArgv.append(nil)
+
+            let envStrings = [
+                "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+                "LC_ALL=C",
+                "GIT_TERMINAL_PROMPT=0",
+                "GIT_OPTIONAL_LOCKS=0"
+            ]
+            var cEnvp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) }
+            defer {
+                for ptr in cEnvp {
+                    if let ptr { free(ptr) }
+                }
+            }
+            guard !cEnvp.contains(where: { $0 == nil }) else {
+                closeAllPipes()
+                return .unavailable
+            }
+            cEnvp.append(nil)
+
+            let abortedRightBeforeSpawn: Outcome? = stateLock.withLock { state in
+                if state.cancelled { return .cancelled }
+                if state.timedOut { return .timedOut }
+                return nil
+            }
+            if let abortedRightBeforeSpawn {
+                closeAllPipes()
+                return abortedRightBeforeSpawn
+            }
+
+            var spawnedPID: pid_t = 0
+            let spawnResult: Int32 = executablePath.withCString { cPath in
+                cArgv.withUnsafeMutableBufferPointer { argvBuf in
+                    cEnvp.withUnsafeMutableBufferPointer { envpBuf in
+                        Darwin.posix_spawn(
+                            &spawnedPID,
+                            cPath,
+                            &fileActions,
+                            &spawnAttr,
+                            argvBuf.baseAddress,
+                            envpBuf.baseAddress
+                        )
+                    }
+                }
+            }
+
+            Darwin.close(stdoutWriteFD)
+            Darwin.close(stderrWriteFD)
+
+            guard spawnResult == 0, spawnedPID > 0 else {
+                Darwin.close(stdoutReadFD)
+                Darwin.close(stderrReadFD)
+                return .unavailable
+            }
+
+            let childPID = spawnedPID
+            let spawnedIdentity = childProcessIdentity(of: childPID)
+            let shouldKillImmediately: Bool = stateLock.withLock { state in
+                state.pid = childPID
+                state.identity = spawnedIdentity
+                if spawnedIdentity == nil {
+                    _ = reapIfExitedLocked(&state)
+                }
+                return state.timedOut || state.cancelled
+            }
+            if shouldKillImmediately {
+                terminateProcessSafely(stateLock: stateLock)
+            }
+
+            let readResult = readBoundedPipes(
+                stdoutFD: stdoutReadFD,
+                stderrFD: stderrReadFD,
+                maximumStdoutBytes: maximumStdoutBytes,
+                stateLock: stateLock
+            )
+            Darwin.close(stdoutReadFD)
+            Darwin.close(stderrReadFD)
+
+            var needsBoundedTerminationReap = false
+            switch readResult {
+            case .ok:
+                break
+            case .aborted:
+                needsBoundedTerminationReap = true
+                terminateProcessSafely(stateLock: stateLock)
+            case .exceededLimit:
+                needsBoundedTerminationReap = true
+                stateLock.withLock { state in
+                    state.exceededOutputLimit = true
+                }
+                terminateProcessSafely(stateLock: stateLock)
+            case .readError:
+                needsBoundedTerminationReap = true
+                terminateProcessSafely(stateLock: stateLock)
+            }
+
+            let reapBoundMs: UInt64?
+            if spawnedIdentity == nil {
+                reapBoundMs = identityMissingReapBoundMilliseconds
+            } else if needsBoundedTerminationReap {
+                reapBoundMs = terminatedReapBoundMilliseconds
+            } else {
+                reapBoundMs = nil
+            }
+            let reaped = waitForChildReap(stateLock: stateLock, maximumWaitMilliseconds: reapBoundMs)
+
+            let finalState = stateLock.withLock { $0 }
+            if finalState.cancelled { return .cancelled }
+            if finalState.timedOut { return .timedOut }
+            if finalState.exceededOutputLimit { return .exceededOutputLimit }
+            guard reaped else { return .unavailable }
+
+            guard case .ok(let stdout, let stderr) = readResult else {
+                return .readError
+            }
+
+            let waitStatus = finalState.exitStatus
+            let terminationSignal = waitStatus & 0x7f
+            if terminationSignal == 0 {
+                let exitCode = (waitStatus >> 8) & 0xff
+                return exitCode == 0
+                    ? .succeeded(stdout: stdout, stderr: stderr)
+                    : .nonZeroExit(code: exitCode, stdout: stdout, stderr: stderr)
+            }
+            return .signaled(terminationSignal)
+        }
+
+        let timeoutTask = Task.detached(priority: .utility) {
+            do {
+                try await Task.sleep(for: .seconds(timeout))
+            } catch {
+                return
+            }
+            let shouldKill: Bool = stateLock.withLock { state in
+                guard !state.reaped else { return false }
+                state.timedOut = true
+                return state.pid != nil
+            }
+            if shouldKill {
+                terminateProcessSafely(stateLock: stateLock)
+            }
+        }
+        defer { timeoutTask.cancel() }
+
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            timeoutTask.cancel()
+            let shouldKill: Bool = stateLock.withLock { state in
+                guard !state.reaped else { return false }
+                state.cancelled = true
+                return state.pid != nil
+            }
+            if shouldKill {
+                terminateProcessSafely(stateLock: stateLock)
+            }
+        }
     }
 }

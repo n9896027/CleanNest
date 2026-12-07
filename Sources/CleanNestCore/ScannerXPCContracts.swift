@@ -116,6 +116,7 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
     public let developerMode: Bool
     public let workspaceRoots: [URL]
     public let projectArtifactMinimumInactiveDays: Int
+    public let projectArtifactDormantThresholdDays: Int
 
     public init(
         requestID: String = UUID().uuidString,
@@ -124,7 +125,8 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
         includeMediaAndDuplicates: Bool,
         developerMode: Bool,
         workspaceRoots: [URL] = [],
-        projectArtifactMinimumInactiveDays: Int = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+        projectArtifactMinimumInactiveDays: Int = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays,
+        projectArtifactDormantThresholdDays: Int = ProjectArtifactScanConfiguration.defaultDormantThresholdDays
     ) {
         self.requestID = requestID
         self.homeDirectory = homeDirectory.standardizedFileURL
@@ -133,6 +135,9 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
         self.developerMode = developerMode
         self.workspaceRoots = workspaceRoots.map(\.standardizedFileURL)
         self.projectArtifactMinimumInactiveDays = max(0, min(projectArtifactMinimumInactiveDays, 365))
+        self.projectArtifactDormantThresholdDays = ProjectArtifactScanConfiguration.clampedDormantThresholdDays(
+            projectArtifactDormantThresholdDays
+        )
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -143,6 +148,7 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
         case developerMode
         case workspaceRoots
         case projectArtifactMinimumInactiveDays
+        case projectArtifactDormantThresholdDays
     }
 
     public init(from decoder: Decoder) throws {
@@ -157,7 +163,11 @@ public struct CleanupScannerRequest: Codable, Equatable, Sendable {
             projectArtifactMinimumInactiveDays: try container.decodeIfPresent(
                 Int.self,
                 forKey: .projectArtifactMinimumInactiveDays
-            ) ?? ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
+            ) ?? ProjectArtifactScanConfiguration.defaultMinimumInactiveDays,
+            projectArtifactDormantThresholdDays: try container.decodeIfPresent(
+                Int.self,
+                forKey: .projectArtifactDormantThresholdDays
+            ) ?? ProjectArtifactScanConfiguration.defaultDormantThresholdDays
         )
     }
 }
@@ -168,19 +178,43 @@ public struct CleanupScannerResponse: Codable, Equatable, Sendable {
     public let insights: CleanupScanInsights
     public let session: CleanupScanSession
     public let elapsedSeconds: Double
+    public let protectedHotArtifacts: [ProjectArtifactHotNotice]
 
     public init(
         requestID: String,
         candidates: [CleanupCandidate],
         insights: CleanupScanInsights,
         session: CleanupScanSession,
-        elapsedSeconds: Double
+        elapsedSeconds: Double,
+        protectedHotArtifacts: [ProjectArtifactHotNotice] = []
     ) {
         self.requestID = requestID
         self.candidates = candidates
         self.insights = insights
         self.session = session
         self.elapsedSeconds = elapsedSeconds
+        self.protectedHotArtifacts = protectedHotArtifacts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case requestID
+        case candidates
+        case insights
+        case session
+        case elapsedSeconds
+        case protectedHotArtifacts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            requestID: try container.decode(String.self, forKey: .requestID),
+            candidates: try container.decode([CleanupCandidate].self, forKey: .candidates),
+            insights: try container.decode(CleanupScanInsights.self, forKey: .insights),
+            session: try container.decode(CleanupScanSession.self, forKey: .session),
+            elapsedSeconds: try container.decode(Double.self, forKey: .elapsedSeconds),
+            protectedHotArtifacts: try container.decodeIfPresent([ProjectArtifactHotNotice].self, forKey: .protectedHotArtifacts) ?? []
+        )
     }
 }
 

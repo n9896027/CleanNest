@@ -667,6 +667,318 @@ final class SpaceSavingAdvisorTests: XCTestCase {
         XCTAssertEqual(out.skippedActiveCount, 2)
         XCTAssertEqual(recycledBox.withLock { $0 }, ["http-cache-v1"])
     }
+
+    func testDormantProjectArtifactsAddOnceToReviewableAndNeverSafeImmediate() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+        let workspace = home.appendingPathComponent("Workspace", isDirectory: true)
+
+        let containerSnapshot = ContainerSimulatorSnapshot(
+            capturedAt: now,
+            virtualDisks: [],
+            dockerDaemon: DockerDaemonAudit(
+                status: .running,
+                executablePath: "/usr/local/bin/docker",
+                categories: [],
+                danglingImageCount: 1,
+                danglingImageBytes: 1_500_000_000,
+                buildCacheReclaimableBytes: 500_000_000,
+                runningContainerCount: 0,
+                diagnostic: "ok"
+            ),
+            simulator: SimulatorDeepAudit(
+                simctlExecutablePath: "/usr/bin/xcrun",
+                totalDeviceCount: 0,
+                bootedDeviceCount: 0,
+                unavailableDeviceCount: 0,
+                unavailableShutdownCount: 0,
+                unavailableBytes: 0,
+                availableDevicesBytes: 0,
+                coreSimulatorCachePath: "~/Library/Developer/CoreSimulator/Caches",
+                coreSimulatorCacheBytes: 0,
+                topDevices: [],
+                runtimes: [],
+                runtimeTotalBytes: 0,
+                runtimeDeletableBytes: 0,
+                diagnostic: "ok"
+            )
+        )
+        let reviewCandidate = CleanupCandidate(
+            id: "/Users/tester/Downloads/Installer.dmg",
+            name: "Installer.dmg",
+            url: home.appendingPathComponent("Downloads/Installer.dmg"),
+            kind: .installer,
+            allocatedBytes: 800_000_000,
+            modifiedAt: now.addingTimeInterval(-86_400 * 40),
+            isRecommended: false,
+            detail: "DMG"
+        )
+
+        let baseline = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [reviewCandidate],
+            containerSnapshot: containerSnapshot,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+        XCTAssertEqual(baseline.safeImmediateBytes, 2_000_000_000)
+        XCTAssertEqual(baseline.reviewableAssetBytes, 800_000_000)
+        XCTAssertFalse(baseline.recommendations.contains { $0.id == "project-artifacts-dormant" })
+
+        let dormantBytes: Int64 = 420_000_000
+        let dormantProjectRoot = workspace.appendingPathComponent("old-rust", isDirectory: true)
+        let dormantTargetURL = dormantProjectRoot.appendingPathComponent("target", isDirectory: true)
+        let dormantCandidate = CleanupCandidate(
+            id: dormantTargetURL.path,
+            name: "old-rust · target",
+            url: dormantTargetURL,
+            kind: .projectArtifact,
+            allocatedBytes: dormantBytes,
+            modifiedAt: now.addingTimeInterval(-86_400 * 60),
+            isRecommended: false,
+            detail: "Rust 构建产物",
+            projectArtifactEvidence: ProjectArtifactEvidence(
+                workspaceRoot: workspace,
+                projectRoot: dormantProjectRoot,
+                projectName: "old-rust",
+                ecosystem: .rust,
+                manifestFilename: "Cargo.toml",
+                artifactDirectoryName: "target",
+                newestSourceModifiedAt: now.addingTimeInterval(-86_400 * 60),
+                inactiveDays: 60,
+                gitStatus: .clean,
+                isGitWorktree: false,
+                lastCommitAt: now.addingTimeInterval(-86_400 * 75),
+                activityTier: .dormant,
+                tierReasons: [.commitOlderThanThreshold, .sourceOlderThanThreshold, .gitClean]
+            )
+        )
+
+        let withDormant = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [reviewCandidate, dormantCandidate],
+            containerSnapshot: containerSnapshot,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+
+        // Ledger anti-double-counting invariant:
+        // safeImmediateBytes is strictly unchanged (+0), reviewableAssetBytes increases by exactly +X (never +2X).
+        XCTAssertEqual(withDormant.safeImmediateBytes, baseline.safeImmediateBytes)
+        XCTAssertEqual(withDormant.reviewableAssetBytes, baseline.reviewableAssetBytes + dormantBytes)
+
+        let dormantRec = withDormant.recommendations.first { $0.id == "project-artifacts-dormant" }
+        XCTAssertNotNil(dormantRec)
+        XCTAssertEqual(dormantRec?.tier, .reviewableAssets)
+        XCTAssertEqual(dormantRec?.estimatedBytes, dormantBytes)
+        XCTAssertEqual(dormantRec?.itemCount, 1)
+        XCTAssertEqual(dormantRec?.destination, .cleanupAllReview)
+
+        // Unknown-tier project artifacts remain in general review bucket and do not trigger dormant recommendation.
+        let unknownProjectRoot = workspace.appendingPathComponent("non-git-app", isDirectory: true)
+        let unknownCandidate = CleanupCandidate(
+            id: unknownProjectRoot.appendingPathComponent("node_modules").path,
+            name: "non-git-app · node_modules",
+            url: unknownProjectRoot.appendingPathComponent("node_modules", isDirectory: true),
+            kind: .projectArtifact,
+            allocatedBytes: 120_000_000,
+            modifiedAt: now.addingTimeInterval(-86_400 * 50),
+            isRecommended: false,
+            detail: "Node.js 构建产物",
+            projectArtifactEvidence: ProjectArtifactEvidence(
+                workspaceRoot: workspace,
+                projectRoot: unknownProjectRoot,
+                projectName: "non-git-app",
+                ecosystem: .node,
+                manifestFilename: "package.json",
+                artifactDirectoryName: "node_modules",
+                newestSourceModifiedAt: now.addingTimeInterval(-86_400 * 50),
+                inactiveDays: 50,
+                gitStatus: .notGitRepository,
+                isGitWorktree: false,
+                lastCommitAt: nil,
+                activityTier: .unknown,
+                tierReasons: [.notGitRepository]
+            )
+        )
+        let unknownOnly = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [unknownCandidate],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+        XCTAssertEqual(unknownOnly.safeImmediateBytes, 0)
+        XCTAssertEqual(unknownOnly.reviewableAssetBytes, 120_000_000)
+        XCTAssertFalse(unknownOnly.recommendations.contains { $0.id == "project-artifacts-dormant" })
+        XCTAssertTrue(unknownOnly.recommendations.contains { $0.id == "cleanup-review" })
+    }
+
+    func testProtectedHotArtifactsSurfaceReadOnlySummaryWithoutInflatingActionableTotals() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let notices = [
+            ProjectArtifactHotNotice(
+                id: "/Users/tester/Workspace/live-web/node_modules",
+                projectName: "live-web",
+                artifactDirectoryName: "node_modules",
+                allocatedBytes: 900_000_000,
+                reasons: [.recentCommit, .recentSourceChange],
+                lastCommitAt: now.addingTimeInterval(-86_400)
+            ),
+            ProjectArtifactHotNotice(
+                id: "/Users/tester/Workspace/live-rust/target",
+                projectName: "live-rust",
+                artifactDirectoryName: "target",
+                allocatedBytes: 600_000_000,
+                reasons: [.gitDirty],
+                lastCommitAt: now.addingTimeInterval(-86_400 * 5)
+            )
+        ]
+
+        let withoutHot = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+        let withHot = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            protectedHotArtifacts: notices,
+            now: now
+        )
+
+        XCTAssertNil(withoutHot.protectedHotArtifactsSummary)
+        XCTAssertEqual(withHot.protectedHotArtifactsSummary?.artifactCount, 2)
+        XCTAssertEqual(withHot.protectedHotArtifactsSummary?.totalAllocatedBytes, 1_500_000_000)
+        XCTAssertEqual(withHot.protectedHotArtifactsSummary?.notices, notices)
+        XCTAssertEqual(withHot.safeImmediateBytes, withoutHot.safeImmediateBytes)
+        XCTAssertEqual(withHot.reviewableAssetBytes, withoutHot.reviewableAssetBytes)
+        XCTAssertEqual(withHot.recommendations, withoutHot.recommendations)
+    }
+
+    func testHotIntermediateProjectArtifactExcludedFromSafeImmediateAndReviewableBytes() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let workspace = URL(fileURLWithPath: "/Users/tester/Workspace", isDirectory: true)
+
+        let hotProjectRoot = workspace.appendingPathComponent("mid-active-swift", isDirectory: true)
+        let hotCandidate = CleanupCandidate(
+            id: hotProjectRoot.appendingPathComponent(".build").path,
+            name: "mid-active-swift · .build",
+            url: hotProjectRoot.appendingPathComponent(".build", isDirectory: true),
+            kind: .projectArtifact,
+            allocatedBytes: 180_000_000,
+            modifiedAt: now.addingTimeInterval(-86_400 * 20),
+            isRecommended: false,
+            detail: "Swift 构建产物",
+            projectArtifactEvidence: ProjectArtifactEvidence(
+                workspaceRoot: workspace,
+                projectRoot: hotProjectRoot,
+                projectName: "mid-active-swift",
+                ecosystem: .swift,
+                manifestFilename: "Package.swift",
+                artifactDirectoryName: ".build",
+                newestSourceModifiedAt: now.addingTimeInterval(-86_400 * 20),
+                inactiveDays: 20,
+                gitStatus: .clean,
+                isGitWorktree: false,
+                lastCommitAt: now.addingTimeInterval(-86_400 * 40),
+                activityTier: .hot,
+                tierReasons: [.recentSourceChange]
+            )
+        )
+
+        let unknownProjectRoot = workspace.appendingPathComponent("non-git-rust", isDirectory: true)
+        let unknownCandidate = CleanupCandidate(
+            id: unknownProjectRoot.appendingPathComponent("target").path,
+            name: "non-git-rust · target",
+            url: unknownProjectRoot.appendingPathComponent("target", isDirectory: true),
+            kind: .projectArtifact,
+            allocatedBytes: 120_000_000,
+            modifiedAt: now.addingTimeInterval(-86_400 * 45),
+            isRecommended: false,
+            detail: "Rust 构建产物",
+            projectArtifactEvidence: ProjectArtifactEvidence(
+                workspaceRoot: workspace,
+                projectRoot: unknownProjectRoot,
+                projectName: "non-git-rust",
+                ecosystem: .rust,
+                manifestFilename: "Cargo.toml",
+                artifactDirectoryName: "target",
+                newestSourceModifiedAt: now.addingTimeInterval(-86_400 * 45),
+                inactiveDays: 45,
+                gitStatus: .notGitRepository,
+                isGitWorktree: false,
+                lastCommitAt: nil,
+                activityTier: .unknown,
+                tierReasons: [.notGitRepository]
+            )
+        )
+
+        // Intermediate-band `.hot` project artifact (>= 100 MB) alone must add +0 to BOTH totals.
+        let hotOnly = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [hotCandidate],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+        XCTAssertEqual(hotOnly.safeImmediateBytes, 0)
+        XCTAssertEqual(hotOnly.reviewableAssetBytes, 0)
+        XCTAssertFalse(hotOnly.recommendations.contains { $0.id == "cleanup-review" })
+        XCTAssertFalse(hotOnly.recommendations.contains { $0.id == "project-artifacts-dormant" })
+
+        // Alongside an `.unknown` candidate, only `.unknown` (120 MB) counts in `reviewableAssetBytes`.
+        let hotAndUnknown = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [hotCandidate, unknownCandidate],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: nil,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            now: now
+        )
+        XCTAssertEqual(hotAndUnknown.safeImmediateBytes, 0)
+        XCTAssertEqual(hotAndUnknown.reviewableAssetBytes, 120_000_000)
+        XCTAssertTrue(hotAndUnknown.recommendations.contains { $0.id == "cleanup-review" })
+        XCTAssertFalse(hotAndUnknown.recommendations.contains { $0.id == "project-artifacts-dormant" })
+    }
 }
 
 private final class NSLockBox<Value>: @unchecked Sendable {

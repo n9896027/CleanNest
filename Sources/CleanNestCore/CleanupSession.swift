@@ -168,6 +168,7 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
     public let categories: [CleanupScanCategoryEvidence]
     public let skips: [CleanupScanSkipEvidence]
     public let issues: [CleanupScanIssue]
+    public let protectedHotArtifacts: [ProjectArtifactHotNotice]
 
     public init(
         schemaVersion: Int = Self.schemaVersion,
@@ -178,7 +179,8 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
         roots: [CleanupScanRootEvidence],
         insights: CleanupScanInsights,
         candidates: [CleanupCandidate],
-        issues: [CleanupScanIssue] = []
+        issues: [CleanupScanIssue] = [],
+        protectedHotArtifacts: [ProjectArtifactHotNotice] = []
     ) {
         self.schemaVersion = schemaVersion
         self.requestID = requestID
@@ -194,6 +196,7 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
         }
         self.skips = Self.makeSkips(insights)
         self.issues = issues
+        self.protectedHotArtifacts = protectedHotArtifacts
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -207,6 +210,7 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
         case categories
         case skips
         case issues
+        case protectedHotArtifacts
     }
 
     public init(from decoder: Decoder) throws {
@@ -221,6 +225,7 @@ public struct CleanupScanSession: Codable, Equatable, Sendable {
         categories = try container.decode([CleanupScanCategoryEvidence].self, forKey: .categories)
         skips = try container.decode([CleanupScanSkipEvidence].self, forKey: .skips)
         issues = try container.decodeIfPresent([CleanupScanIssue].self, forKey: .issues) ?? []
+        protectedHotArtifacts = try container.decodeIfPresent([ProjectArtifactHotNotice].self, forKey: .protectedHotArtifacts) ?? []
     }
 
     public var checkedRootCount: Int { roots.filter { $0.status == .checked }.count }
