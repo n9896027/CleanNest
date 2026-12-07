@@ -208,3 +208,5 @@ CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift 
 ```
 
 当前正式版本为 **`v0.15.0`（Build 75）**，主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。English、简体中文与繁體中文的 **4,441 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**598 项**本机自动化单测也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试与本机构建不等同于长期真机实测（如 `ControlCenter` 重载后状态栏观感、签名版 `WidgetKit` 后台刷新与 48 小时连续常驻浸泡），也不替代物理 Intel 实机、macOS 14 干净首装或第三方客户端真实卸载验收，相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与各版本验证记录中如实披露。
+
+<!-- ci docs-only fast-lane probe (do not merge) -->
