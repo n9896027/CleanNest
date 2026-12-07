@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [更新履歴](CHANGELOG.md) · [0.14.9 検証記録](docs/VERIFICATION-0.14.9.md) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.1) · [更新履歴](CHANGELOG.md) · [0.15.1 検証記録](docs/VERIFICATION-0.15.1.md) · [セキュリティ](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公証インストーラ**：[GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.15.0-75.pkg` を直接入手できます。Xcode やターミナルは不要です。
+- **Apple 公証インストーラ**：[GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.15.1-76.pkg` を直接入手できます。Xcode やターミナルは不要です。
 - **17 ツール読み取り専用 `CleanNestMCP` 内蔵**：9 コマンドの読み取り専用 `cleannest` CLI と 17 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕、ADE コンテキスト税やローカル CI 無駄を監査できます。
 
 <table>
@@ -45,12 +45,18 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
-## 0.15.0（Build 75）の主な更新
+## v0.15.1（Build 76）の主な更新
 
-**0.15.0（Build 75）** は **「収斂と信頼」** をテーマに、高リスク操作を増やさず並行状態ロック、HTTP `206` Range レジューム検証（クロスオリジン `.part` 破棄・強 `ETag` 照合）、XPC 終了タイマー世代ガード、`WidgetKit` バックグラウンド同期、`launchd` 安全境界、既存 4 種のシステムメンテナンス＋`ControlCenter` の閉ループ化（`.uncertain` 警告集計を含む）、省スペース診断の昇格、開発ドクターのリンク切れゴミ箱復元台帳を仕上げました。ローカルで **598 件の自動テスト**（失敗 0・条件付きスキップ 2）、3 言語 **4,441 キー**の厳格ソース監査（欠落 0・要確認 0）、`CleanNestSelfTest` に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md)、最新の公証済み検証記録は [0.14.9 検証記録](docs/VERIFICATION-0.14.9.md)）。
+**v0.15.1（Build 76）** は **ADE 効率・コンテキスト管理版**です。既存の 5 ワークスペース構成のままサイドバー項目を増やさず、ハードコードされたプライバシー基盤、LaunchAgent の 4 分類読み取り専用詳細診断、ADE 効率・コンテキストの読み取り専用棚卸し、ビルド成果物のホット／コールド階層化を導入しました。ローカルで **698 件の自動テスト**（失敗 0・条件付きスキップ 2）、`CleanNestSelfTest`、3 言語 **4,606 キー**の厳格ソース監査（欠落 0・要確認 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.15.1 検証記録](docs/VERIFICATION-0.15.1.md)）。
 
-- **並行ロック・HTTP `206` Fail-Closed・`WidgetKit` 同期・`launchd` 境界の強化**：60 秒サイレント更新が進行中のクリーンアップ／メンテナンス状態を上書きしないロックと排他制御を導入。`206` 分割ダウンロードの `Content-Range` 総長・オフセット不一致時は即中止して `.part` を破棄。デスクトップ HUD オフ時も 5 分スロットルで `WidgetKit` スナップショットを更新し、`launchd` フォールバックは `~/Library/LaunchAgents` 実親チェーン（段階的 `lstat` で非シンボリックリンク確認）の通常 `.plist` に限定、空白を含む実行パス（LM Studio 等）も `proc_pidpath` で正確に照合します。
-- **システムメンテナンス 4 項目＋`ControlCenter` 閉ループ＆情報設計改善**：ゼロ・サブプロセスの Darwin `proc_pid_rusage` 事前点検、プロセス不在時の安全な再起動（`killall` を使わず `open -a Finder` / `launchctl kickstart`）、macOS 11+ `ControlCenter` の前後 PID 照合と 40 件監査台帳、英語安定 ID 移行を実装。省スペース診断をストレージ管理の一次サブタブへ昇格し、開発ドクターのリンク切れシンボリックリンク（ユーザー書込可能な `~/.local/bin` / `/opt/homebrew/bin`）をゴミ箱優先・復元台帳対応へ拡張、メニューバーのポート行クリックから該当ポート絞り込みへ直結しました。
+- **プライバシー基盤とバイト級 plist 許可リストリーダー**：最大 32 ホップのシンボリックリンク解決と Fail-Closed を備えた設定変更不可の `PrivacyPathDenylist` を導入し、ファイルを開く前に `.env*`・`.secrets`・`.ssh`・`.gnupg`・`.aws`・`vault` 経路を遮断。LaunchAgent plist 読み取りを独自バイト級 `LaunchdPlistAllowlistReader`（`512 KiB` 上限バッファ＋`memset_s` ゼロクリア、`PropertyListSerialization` へフォールバックせず `EnvironmentVariables` を構造的にスキップ）へ統一しました。
+- **LaunchAgent 4 分類の読み取り専用詳細診断**：開発ドクター内に閲覧可能／読み取り専用棚卸しとして組み込み、**失効スケジュール**・**終了コード `127` の実行ゴースト**・**`~/Library/LaunchAgents` 残余ファイル**（`lstat` のみ）・**無効化デーモンとコールド重み**を確認できます。`healthScore` を減点せず、削除資格も広げません。終了コード `127` 項目はコピー可能な `launchctl bootout` コマンド文字列を提示するだけで、アンインストールは代行しません。
+- **ADE 効率とコンテキストの読み取り専用棚卸し**：サイドバーを増やさず「Agent ワークスペース」内に組み込み、すべて**閲覧可能／読み取り専用棚卸し**として動作します（ファイルの自動変更・自動削除は一切行いません）：
+  - **コンテキスト税レーダー**：`CLAUDE.md`・`AGENTS.md`・`GEMINI.md`・Orca Bot `SOUL.md`/`MEMORY.md` のバイト数・行数と**バイト数に基づく概算トークン数**（トークナイザによる厳密計測ではありません）を閲覧可能にし、`SKILL.md` frontmatter `>1 KB` やコピー乖離も読み取り専用で棚卸しします；
+  - **Orca 自動化空振り検出**（メイン App と `cleannest ade` CLI 専用、MCP からは起動しません）：署名検証と `prompt` のその場消去のうえ `--precheck` 未設定の高頻度ジョブを一覧し、**コピー可能なプリチェック用スクリプトテンプレートを提示**します（自動化設定は自動変更しません）；
+  - **ローカル CI ワークフロー無駄スキャン**：ユーザー許可済みのローカルワークスペース内のみで `.github/workflows/*.yml|yaml` をオフライン走査し（`env:` 値はスキップ、曖昧な YAML 構文は `uncertain` に Fail-Closed）、パスフィルタ／並行キャンセル欠如と macOS runner コスト段階を閲覧できます。
+- **ビルド成果物のホット／コールド階層化と実行前再確認**：固定パス `/usr/bin/git` の読み取り専用プローブで `.hot`（7 日間の保護通知）・`.dormant`（休止コールドキャッシュ）・`.unknown` に分類。休止コールドキャッシュは既定で未選択とし、手動確認後にゴミ箱へ移動して `CleanupExecutionLedger` で復元可能、実行直前にも Git 活動と開いているファイルを再確認します（`.hot` / `.unknown` は選択不可）。
+- **9 コマンド CLI・17 ツール MCP・ドキュメント専用 CI 高速レーン**：読み取り専用 `cleannest` CLI を **9 コマンド**（`cleannest ade [--json]` 追加）、読み取り専用 stdio `CleanNestMCP` を **17 ツール**（`cleannest.ade_context_tax`・`cleannest.ci_workflow_audit` 追加）へ拡張し、`.github/workflows/ci.yml` に Fail-Closed のドキュメント専用 Ubuntu 高速レーンを追加しました。
 
 ## 6 つのコア機能
 
@@ -99,7 +105,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.15.0-75.pkg`**（または `CleanNest-0.15.0-75.zip`）をダウンロードします。
+1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.15.1-76.pkg`**（または `CleanNest-0.15.1-76.zip`）をダウンロードします。
 2. `SHA256SUMS` でチェックサムを確認し、macOS インストーラで `/Applications/CleanNest.app` へインストールします。
 3. 通常の利用やアップデート確認は macOS 標準の `pkgutil` / `spctl` のみを使用し、**Xcode・Command Line Tools・Homebrew は不要**です（対応 OS：macOS 14 Sonoma 以降、Universal 2）。
 
@@ -107,4 +113,4 @@ brew install --cask n9896027/tap/cleannest
 
 クラウドテレメトリやアカウント登録は一切ありません。`/System`、`/Library`、ホーム直下、`/Volumes`、シンボリックリンクは整理対象外であり、`rm -rf` は使用しません。任意のローカル AI 連携は `http://127.0.0.1:<port>/v1` のみを受け付け、削除やプロセス終了の権限を持ちません（詳細は [SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)）。
 
-アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（4,441 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（598 件）や静的チェックは、公証済み実機検証（`ControlCenter` 再読み込み回復、署名済み `WidgetKit` バックグラウンド更新、48 時間常駐テスト、物理 Intel 実機・macOS 14 クリーン環境）の代替にはなりません。コードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されています。
+アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（4,606 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（698 件）、`CleanNestSelfTest`、Core/Store プローブ、デモ画面や静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません（詳細は [0.15.1 検証記録](docs/VERIFICATION-0.15.1.md)）。コードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されています。

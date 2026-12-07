@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [更新記錄](CHANGELOG.md) · [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.1) · [更新記錄](CHANGELOG.md) · [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.0-75.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
+- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.1-76.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
 - **內建 17 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 9 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應、統一記憶體餘裕及 ADE 提示詞上下文稅/本地 CI 浪費，架構上不開放任何刪除或強制終止權限。
 
 <table>
@@ -45,14 +45,18 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成展示資料（<code>CLEANNEST_DEMO=1</code>） · 真實本機 App 介面 · 不含使用者檔案、真實程序或私人模型資訊</sub></p>
 
-## 0.15.0（Build 75）：「收斂與可信」並發與續傳加固、系統維護全閉環、省空間提級與體檢斷鏈復原
+## v0.15.1（Build 76）更新重點
 
-**0.15.0（Build 75）** 在 **0.14.6–0.14.9**（雙材質 UI、`-88.9%` 背景常駐記憶體治理、雙端簽章 `WidgetKit`、統一記憶體去重與 `dl.cleannest.si` 雙通道更新）基礎上聚焦**工程收斂與互動閉環**，不新增高危維護項目；目前本機靜態/單元測試門禁（**598 項 XCTest** 全通過、2 項條件跳過，三語 **4,441 鍵**嚴格原始碼審計 0 缺失/0 待複審，`CleanNestSelfTest` 通過）已就緒，詳見 [CHANGELOG.md](CHANGELOG.md)（最近一次已發佈公證驗證記錄見 [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md)）：
+**`v0.15.1`（Build 76）** 是 **ADE 效能與上下文治理版**：在既有五大工作台、雙材質介面、`-88.9%` 背景常駐記憶體治理、`dl.cleannest.si` 雙通道更新與系統維護閉環的基礎上，零新增側欄項導入硬編碼隱私底座、LaunchAgent 四類唯讀深度體檢、ADE 效能與上下文唯讀盤點及專案建置產物熱冷分層。本機 **698 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **4,606 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過，完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md)：
 
-- **並發狀態鎖、HTTP `206` Range Fail-Closed、XPC 退出守衛、`WidgetKit` 背景同步與 `launchd` 邊界加固**：新增 `SystemStatusRefreshPhaseLock` 與清理互斥守衛，確保 60 秒靜默取樣絕不覆寫在途清理/維護狀態；斷點續傳嚴格校驗 `Content-Range` 總長、起止偏移、寫盤偏移與強 `ETag`，跨源切換主動清理 `.part`；引入 `XPCIdleExitCoordinator` 代次守衛消除 50ms 退出計時器競態；桌面輕卡片關閉時仍按 5 分鐘節流同步脫敏 `WidgetKit` 快照；`launchd` 兜底操作收斂至 `~/Library/LaunchAgents` 真實父鏈逐級 `lstat` 無軟鏈普通 `.plist`，模型即時發現改用 `proc_pidpath` 消除含空格路徑（如 LM Studio）截斷失配。
-- **「系統維護」既有 4 項 + `ControlCenter` 完整閉環**：進頁執行零子程序 Darwin `proc_pid_rusage` 真訊號預檢；目標程序缺失時禁止 `killall`（改用 `open -a Finder` 與使用者域 `launchctl kickstart`）；macOS 11+ 將 `ControlCenter` 納入選單列重載與前後逐目標 PID 複核（部分換新誠實降級為 `.inconclusive`，QuickLook 0-helper 誠實標註僅完成程序取樣，全量診斷存在 `.uncertain` 時明確警告不誤報無異常），補齊 40 條前後 PID 複核帳本、行內進度/取消、`TechnicalDetailSheet` 及穩定英文持久化 ID（相容遷移舊中文歷史）。
-- **資訊架構精修、體檢斷鏈垃圾桶復原與選單列連接埠直達**：將「省空間推薦」提級為「空間治理」一級子欄並收斂重複硬體壽命卡片；為開發體檢 `brokenSymlinks` 補齊使用者可寫目錄（`~/.local/bin`、使用者可寫 `/opt/homebrew/bin`）可見項移入垃圾桶與 `CleanupExecutionLedger` 復原閉環（逐級 `lstat` Fail-Closed）；選單列點擊連接埠列直達「連接埠與 Worktree」並自動帶入連接埠篩選。
-- **延續核心底座**：保留黑曜薄膜 × 德化白瓷雙材質、`22pt` 超橢圓桌面 HUD、8 指令唯讀 `cleannest` CLI（含 `cleannest advisor`）、15 工具唯讀 stdio `CleanNestMCP`（7 用戶端脫敏一鍵接入）與 6 類容器稀疏磁碟對帳。
+- **隱私底座與位元組級 plist 白名單解析器**：新增不可設定的硬編碼路徑黑名單 `PrivacyPathDenylist`（最多 32 跳軟鏈追蹤與失敗關閉），在檔案開啟前攔截 `.env*`、`.secrets`、`.ssh`、`.gnupg`、`.aws` 及含 `vault` 路徑元件之目標；三處 LaunchAgent plist 讀取全面遷移至自寫位元組級白名單讀取器 `LaunchdPlistAllowlistReader`（`512 KiB` 有界緩衝 + `memset_s` 原地清零、絕不回退 `PropertyListSerialization`），結構化略過 `EnvironmentVariables` 不解碼其內容。
+- **LaunchAgent 四類唯讀深度體檢**：內嵌於「電腦與環境體檢」提供可檢視 / 唯讀盤點，涵蓋**失效排程任務**、**退出碼 `127` 執行孤魂**、**`~/Library/LaunchAgents` 目錄殘餘**（僅 `lstat` 不追軟鏈）與**停用守護與冷權重**；不扣減 `healthScore`、不擴大清理資格，退出碼 `127` 僅提供可複製之 `launchctl bootout` 指令文字，絕不代使用者執行解除安裝。
+- **ADE 效能與上下文唯讀盤點**：內嵌於「AI 助手工作區」（零新增側欄），所有能力均為**可檢視 / 唯讀盤點**，絕不自動修改或清理提示詞、技能、自動化或工作流檔案：
+  - **上下文稅雷達**：可檢視 `CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 與 Orca Bot `SOUL.md`/`MEMORY.md` 的位元組數、行數與**按位元組估算**的近似 Token 數（非分詞器精確統計），並唯讀盤點 `SKILL.md` frontmatter 超 `1 KB` 與副本漂移；
+  - **Orca 自動化空跑偵測**（僅主 App 與 `cleannest ade` CLI，絕不於 MCP 內呼叫）：經程式碼簽章檢驗與敏感 `prompt` 原地擦除後，可檢視高頻缺少 `--precheck` 的自動化任務，並**提供可複製的預檢腳本範本**（不自動修改自動化設定）；
+  - **本地 CI 工作流浪費掃描**：僅於使用者授權的本機工作區內串流掃描 `.github/workflows/*.yml|yaml`（略過 `env:` 值、歧義語法 fail-closed 標為 `uncertain`、不連網），可檢視缺少路徑過濾或並發取消的工作流與 macOS runner 成本分級。
+- **專案建置產物熱冷分層與執行前複核**：以固定路徑 `/usr/bin/git` 唯讀探針將建置產物分為 `.hot`（7 天熱保護唯讀提示）、`.dormant`（休眠冷快取）與 `.unknown`（未知）；休眠冷快取預設不預選（`isRecommended == false`），僅於手動確認後移入垃圾桶並支援 `CleanupExecutionLedger` 復原，執行前即時複核 Git 活動與開啟檔案狀態，`.hot` 與 `.unknown` 不可勾選。
+- **9 指令 CLI、17 工具 MCP 與純文件 CI 快車道**：唯讀 `cleannest` CLI 擴充至 **9 指令**（新增 `cleannest ade [--json]`），唯讀 stdio `CleanNestMCP` 擴充至 **17 工具**（新增 `cleannest.ade_context_tax` 與 `cleannest.ci_workflow_audit`，並於 `cleannest.dev_doctor` 加入脫敏深度體檢摘要）；同步對齊 `skills/cleannest/`、三語 **4,606 鍵**與 **698 項**自動化測試，並在 `.github/workflows/ci.yml` 導入 Fail-Closed 純文件 Ubuntu 快車道。
 
 ## 六大核心能力
 
@@ -102,7 +106,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.15.0-75.pkg`**（備用壓縮檔為 `CleanNest-0.15.0-75.zip`）。
+1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.15.1-76.pkg`**（備用壓縮檔為 `CleanNest-0.15.1-76.zip`）。
 2. 依同頁 `SHA256SUMS` 核對雜湊值，開啟 PKG 於 macOS 安裝器確認安裝至 `/Applications/CleanNest.app`。
 3. 一般安裝、日常使用與 App 內更新校驗皆使用 macOS 內建 `pkgutil` 與 `spctl`，**不需要安裝 Xcode、Command Line Tools、Homebrew 或終端機工具**。
 
@@ -131,6 +135,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
+| [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) | 隱私黑名單與位元組級 plist 讀取、LaunchAgent 四類深度體檢、ADE 效能與上下文唯讀盤點、建置產物熱冷分層、9 指令 CLI / 17 工具 MCP 與 698 項測試證據 |
 | [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` 雙通道更新、HTTP 206 續傳、`launchd` 守護追蹤與 581 項測試證據 |
 | [0.14.8 驗證記錄](docs/VERIFICATION-0.14.8.md) | 統一記憶體去重、活動監視器口徑對齊、`mlx-serve` 容錯解析與 575 項測試證據 |
 | [0.14.7 驗證記錄](docs/VERIFICATION-0.14.7.md) | 背景常駐記憶體 `-88.9%`（`47 MB`）、雙端簽章 `WidgetKit`、8 指令 CLI / 15 工具 MCP 與 572 項測試證據 |
@@ -152,4 +157,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **0.15.0（Build 75）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,441 鍵** String Catalog 與嚴格原始碼審計、以及 **598 項**本機自動化單元測試皆已通過；靜態檢查、單元測試與本機建置不等同於公證實機驗收（含 `ControlCenter` 重載復原、簽章版 `WidgetKit` 背景刷新與 48 小時常駐浸泡）、實體 Intel 硬體、macOS 14 乾淨安裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與驗證記錄中據實揭露。
+目前版本為 **v0.15.1（Build 76）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,606 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **698 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、Core/Store 探針、展示截圖與本機建置不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) 中據實揭露。
