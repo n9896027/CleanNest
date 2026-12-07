@@ -20,11 +20,11 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 设置页（`设置 → 高级 → 只读 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Claude Code**、**Codex**、**Windsurf**、**Gemini CLI** 与 **Zed**（`context_servers`，含 JSONC 注释文件失败关闭保护）共 **7 款客户端**执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可手动复制当前 App 的实际路径和配置片段。
 
-## 可读取工具（共 15 项）
+## 可读取工具（共 17 项）
 
 | 工具 | 返回内容 |
 | --- | --- |
-| `cleannest.server_status` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（15 项） |
+| `cleannest.server_status` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（17 项） |
 | `cleannest.latest_snapshot` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
 | `cleannest.metric_history` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
 | `cleannest.top_processes` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |
@@ -36,11 +36,13 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.agent_process_tree` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
 | `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
 | `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估 |
-| `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
+| `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计与 `launch_agent_deep_audit` 深度体检脱敏摘要（仅含计数、类型、证据等级、原因码及经 `~` 脱敏的路径，不含环境变量或原始路径）、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
 | `cleannest.container_simulator_audit` | 6 类容器虚拟磁盘（Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container）APFS 物理块与稀疏逻辑体积对账、Docker 守护分类账本与 Xcode CoreSimulator 设备/运行时/共享缓存只读审计 |
 | `cleannest.space_advisor_report` | 7 维通俗省空间诊断只读报告，覆盖系统与开发缓存、隐藏空间陷阱（`code_sign_clone`、`.turbo`/`.next`、已卸载软件 `App Support` 残留）、容器虚拟磁盘、Xcode 模拟器、AI Agent 缓存及本地模型权重；路径脱敏为 `~`，支持可选整数参数 `limit`（`1...50`，默认 `25`），不修改任何文件 |
+| `cleannest.ade_context_tax` | ADE 提示词上下文税雷达：返回常驻 Agent 指令文件（Claude Code、Codex、Gemini、Pi、Orca Bot `SOUL.md`/`MEMORY.md`）的字节数与基于字节的近似 Token 估算、超限技能 frontmatter（`> 1 KB`）及硬拷贝技能漂移摘要；支持可选整数参数 `limit`（`1...50`，默认 `20`），绝不返回文件正文 |
+| `cleannest.ci_workflow_audit` | 本地 CI 工作流浪费只读审计：检查用户授权本地 Git 仓库中的 GitHub Actions 工作流，标记缺少路径过滤或并发取消配置的 `pull_request`/`push` 工作流及 macOS runner 成本分级；支持可选整数参数 `limit`（`1...50`，默认 `20`），绝不读取密钥或联网访问 GitHub（当前独立 MCP 进程默认不读取主 App 私有工作区偏好，返回 `no_authorized_workspace`） |
 
-所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`idempotentHint=true`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。
+所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`idempotentHint=true`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。两个新工具只返回计数、哈希前缀、枚举码与脱敏路径，Token 数为基于字节的估算值（`ascii_div4_plus_non_ascii_scalars`）而非精确 tokenizer 输出；高频 Orca 自动化 `--precheck` 空跑检测仅在主 App 与 `cleannest ade` CLI 提供，不在 MCP 内（MCP 进程绝不拉起 Orca CLI）。
 
 ## 协议兼容
 
@@ -48,4 +50,4 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 ## 信任边界
 
-“只读”表示 MCP 没有删除文件、移动废纸篓、结束进程、运行维护任务、启动模型或修改设置的工具。它仍会把已保存的本机元数据交给你配置的 MCP 客户端；只应在你信任的本机客户端中启用。退出 CleanNest 不会自动结束由其他客户端启动的 MCP 子进程，生命周期由客户端管理。
+“只读”表示 MCP 没有删除文件、移动废纸篓、结束进程、运行维护任务、启动模型、改写提示词/技能/自动化或修改设置的工具。它仍会把已保存或实时采集的本机脱敏元数据交给你配置的 MCP 客户端；例如 `cleannest.ade_context_tax` 会暴露本机安装了哪些 Agent 工具、Orca bot 名称与技能展示名（取自 frontmatter 的 `name:`，属于元数据而非文件正文）。只应在你信任的本机客户端中启用。退出 CleanNest 不会自动结束由其他客户端启动的 MCP 子进程，生命周期由客户端管理。

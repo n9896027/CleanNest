@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.0-75.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
-- **內建 15 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 8 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應及統一記憶體餘裕，架構上不開放任何刪除或強制終止權限。
+- **內建 17 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 9 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應、統一記憶體餘裕及 ADE 提示詞上下文稅/本地 CI 浪費，架構上不開放任何刪除或強制終止權限。
 
 <table>
   <tr>
@@ -89,8 +89,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="容器虛擬磁碟與 Xcode 模擬器深層治理">
-      <br><strong>6. 容器與模擬器治理 · 8 指令 CLI · 15 工具 MCP 3.0</strong><br>
-      <sub>對帳 Docker / OrbStack 虛擬磁碟真實 APFS 實體區塊與稀疏體積，資料卷 100% 唯讀鎖保護；內建 8 指令唯讀 <code>cleannest</code> CLI 與 15 工具唯讀 stdio <code>CleanNestMCP</code>。</sub>
+      <br><strong>6. 容器與模擬器治理 · 9 指令 CLI · 17 工具 MCP 3.0</strong><br>
+      <sub>對帳 Docker / OrbStack 虛擬磁碟真實 APFS 實體區塊與稀疏體積，資料卷 100% 唯讀鎖保護；內建 9 指令唯讀 <code>cleannest</code> CLI 與 17 工具唯讀 stdio <code>CleanNestMCP</code>。</sub>
     </td>
   </tr>
 </table>
@@ -138,7 +138,7 @@ cleannest doctor
 | [0.14.0 驗證記錄](docs/VERIFICATION-0.14.0.md) | 容器虛擬磁碟對帳、Xcode 模擬器治理、CLI/MCP 助手與 504 項測試證據 |
 | [0.13.2 驗證記錄](docs/VERIFICATION-0.13.2.md) | 鈦銀/黑曜石雙模視覺、Liquid Glass、44 格游標尺、自由拖曳磁吸 HUD 與 495 項測試證據 |
 | [0.13.0 驗證記錄](docs/VERIFICATION-0.13.0.md) | 五大工作區、孤兒程序樹、Darwin 連接埠雷達、5 路記憶體沙箱、IOKit 體檢、CLI 與 MCP 3.0 |
-| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、唯讀診斷工具（目前 15 項）與信任邊界 |
+| [唯讀 MCP 3.0](docs/MCP.md) | 本機 stdio 設定、唯讀診斷工具（目前 17 項）與信任邊界 |
 | [架構說明](docs/ARCHITECTURE.md) | 模組邊界、XPC 隔離、資料流與失敗關閉控制 |
 | [權限說明](docs/PERMISSIONS.md) | 完全磁碟存取、資料夾授權與 Developer ID 簽章身分影響 |
 | [更新記錄](CHANGELOG.md) | 歷次發佈版本與架構變更記錄 |

@@ -29,7 +29,7 @@ macOS ServiceManagement
 ```
 
 - `Sources/CleanNest`：窗口、视图、App 生命周期、本机 MLX 进程管理和用户操作编排。
-- `Sources/CleanNestCore`：不依赖 SwiftUI 的模型、扫描器、命令运行器、JSON 解码、AI 协议和安全策略。
+- `Sources/CleanNestCore`：不依赖 SwiftUI 的模型、扫描器、命令运行器、JSON 解码、AI 协议和安全策略。ADE 上下文税、本地 CI 工作流审计与 Orca 自动化 `--precheck` 检测属于主 App 与只读 CLI 直接调用的只读 Core 元数据扫描，不经 `CleanNestScanner.xpc`。
 - `Sources/CleanNestMutation`：原子、排他的 App 废纸篓移动实现；只由 GUI 与测试链接，MCP 不依赖该模块。
 - `Sources/CleanNestSelfTest`：跨模块集成自检，包括进程树终止和协议绕过回归。
 - `Sources/CleanNestMCP`：换行分隔 JSON-RPC 的 stdio 入口；协议和工具实现位于 Core。
@@ -150,7 +150,7 @@ CleanNest 有两条相互独立的状态链路：
 
 ## 本地模型运行数据流（0.7.7）
 
-1. `LocalModelRuntimeDiscovery` 按 10–60 秒自适应间隔从系统 `ps` 与 `lsof` 读取进程 UID、RSS、启动时间、TCP 监听与已建立连接：用户停留在模型页时最快，App 非活跃、菜单栏模型状态关闭或没有运行实例时自动降频。同时读取 `launchctl list` / `print-disabled` 与标准 LaunchAgents / LaunchDaemons 的有限元数据。完整命令行和 plist 参数只在本次内存分类中使用，不进入公开模型或持久化；环境变量不读取。
+1. `LocalModelRuntimeDiscovery` 按 10–60 秒自适应间隔从系统 `ps` 与 `lsof` 读取进程 UID、RSS、启动时间、TCP 监听与已建立连接：用户停留在模型页时最快，App 非活跃、菜单栏模型状态关闭或没有运行实例时自动降频。同时经共享 `LaunchdServiceListParser` 解析 `launchctl list` / `print-disabled`，并经 `LaunchdPlistAllowlistReader`（上限 512 KiB，UTF-8 XML 与 `bplist00` 字节级解析，绝不回退 `PropertyListSerialization`）读取标准 LaunchAgents / LaunchDaemons 的白名单字段：仅提取标签、程序、`ProgramArguments`（按策略限制条数与单条字节上限）、`RunAtLoad`、`KeepAlive`（空字典 `{}` 归为 `false`）与停用标记；`EnvironmentVariables` 仅记录存在标记而不解码任何子键或值，读取缓冲退出前以 `memset_s` 原地清零。完整命令行和 plist 参数只在本次内存分类中使用，不进入公开模型或持久化。
 2. 发现层仅探测 oMLX、MLX-LM、Ollama、LM Studio、llama.cpp 的标准回环端口、已识别进程端口和用户明确配置的回环端点，不扫描局域网。
 3. OpenAI 兼容平台读取 `/v1/models`，Ollama 读取 `/api/tags` 与 `/api/ps`。只有 API 返回可用短 ID 才标记健康，仅有 PID/端口时保持待确认。
 4. 发现层按 launchd 当前 PID 把模型进程与守护标签交叉对齐；未运行但仍有 plist 的模型守护也以“未运行 / 已停用”实例显示，避免停用后入口消失。
@@ -161,6 +161,16 @@ CleanNest 有两条相互独立的状态链路：
 9. 控制权限固定为 CleanNest 自启、当前用户进程、当前用户 LaunchAgent 和受保护只读。启动前重新发现端口；外部关闭仍重验 UID、PID、启动时间、可执行文件和守护文件身份。
 10. 运行快照、客户端连接、监听地址和推导的内网地址只保留在内存，驱动侧边栏运行中心和独立 `MODEL` 菜单栏状态；运行诊断时间线也只在本次 App 运行中保留，不持久化模型 ID、地址或命令。
 11. App 在 macOS 睡眠前不停止任何模型；唤醒后立即重新核对进程、端口、客户端、API 和守护，并记录 PID 替换、模型列表变化或启动失败，不把唤醒后旧快照当成当前事实。
+
+## LaunchAgent 深度体检与 ADE 效率审计数据流（0.15.1）
+
+为满足只读可信与零秘密驻留边界，0.15.1 新增的 Core 组件均遵守五条硬不变量：**I1（纯只读不写盘）**、**I2（原始缓冲原地清零与白名单零秘密驻留）**、**I3（硬编码 `PrivacyPathDenylist` 路径黑名单，含最多 32 跳符号链接追踪与失败关闭）**、**I4（不扩大任何废纸篓清理资格或进程终止资格）**、**I5（证据不跨级，`uncertain` 发现不参与汇总字节数与确定建议）**。
+
+1. **隐私底座与解析器收敛（`PrivacyPathDenylist`、`LaunchdPlistAllowlistReader`、`LaunchdServiceListParser`）**：统一替代 LaunchAgent plist 的全字典解析；`LocalModelSupervisor` 与 `MacDevDoctor` 均受 512 KiB 单文件上限、`O_NOFOLLOW | O_NONBLOCK` 常规文件校验与空 `KeepAlive: {}` 归 `false` 语义约束；`strtod_l` 固定 POSIX C locale，XML 开口标签严格校验标签名后分隔字节。
+2. **`LaunchAgentDeepAuditor`（主 App / CLI `doctor` / MCP `cleannest.dev_doctor`）**：复用已扫描的 `LaunchAgentAuditEntry`、模型守护与存储账本，仅运行固定 `/bin/launchctl list`（3 秒超时、1 MiB 输出上限、`posix_spawn` + 同锁 `waitpid`/`kill` + `proc_pidinfo` 身份核验），对 `~/Library/LaunchAgents` 直接子项执行 `lstat`（不跟随软链、不打开残余文件正文），产出四类只读发现且不改变既有 `healthScore` 与 `canSafelyMoveToTrash`。对外 JSON 经 `launch_agent_deep_audit` 字段脱敏输出，仅计入 `verified` 冷权重字节。
+3. **`ADEContextTaxScanner`（主 App / CLI `ade` / MCP `cleannest.ade_context_tax`）**：经唯一文件打开入口 `ADEBoundedFileReader`（`O_NOFOLLOW | O_NONBLOCK`、`fstat` `(st_dev, st_ino)` 核验、64 KiB 分块流式计数并在退出前 `memset_s` 清零）统计常驻提示词（单文件上限 1 MiB）与 4 个技能根的 `SKILL.md` frontmatter（探测上限 16 KiB）及 12 位 SHA-256 漂移前缀，产出字节与近似 Token 估算（`ascii_div4_plus_non_ascii_scalars`），不留存正文。
+4. **`AutomationPrecheckAdvisor`（仅主 App 与 `cleannest ade` CLI，严禁接入 MCP）**：固定路径 `/Applications/Orca.app/Contents/Resources/bin/orca`，逐级 `openat(O_NOFOLLOW)` 核验所有权与权限并用 `SecStaticCodeCheckValidity` 校验严格签名与密封资源，3 秒超时 / 1 MiB 输出上限；读取进入 `SecureByteAccumulator` 后先由 `JSONByteRedactor` 原地词法擦除 `prompt` 等敏感字段再解码并 `memset_s` 释放。该模块只生成纯文本状态指纹 `--precheck` 脚本模板供用户审阅，不修改自动化配置，不得将模板输出表述为“已配置预检”。
+5. **`CIWorkflowAuditor`（主 App / CLI `ade` / MCP `cleannest.ci_workflow_audit`）**：仅遍历用户明确授权的本地工作区根（深度上限 4、目录上限 2,000、仓库上限 200、单仓 workflow 上限 50、单文件上限 256 KiB），流式结构扫描 `.github/workflows/*.yml|yaml` 时跳过 `env:` 值、对 YAML 锚点/模糊语法 fail-closed 标 `uncertain`，不联网访问 GitHub。因用户授权工作区根仅保存在主 App 的 `UserDefaults.standard` 私有域，独立 `CleanNestCLI`（9 命令）与 `CleanNestMCP`（17 只读工具）进程默认传入空根列表返回 `no_authorized_workspace`，不为此新建持久化文件。
 
 ## 发布候选与数据回退（0.7.9）
 
@@ -193,7 +203,7 @@ CleanNest 有两条相互独立的状态链路：
 - 网络：AI 端点固定为 IPv4 loopback HTTP，禁用代理、Cookie、凭据存储、缓存和重定向。
 - 模型运行时：只读发现不访问其他局域网设备；启动和 launchctl 参数均为固定结构化数组，不拼接 shell；自有实例按持有身份正常终止；外部实例先复核进程身份；守护停用只允许当前用户标准 LaunchAgent 并复核标签、作用域与 plist 文件身份，系统/其他用户守护只读，配置不删除且可恢复。
 - 更新检查：仅在用户点击后通过临时无 Cookie 会话读取 GitHub 公开的最新正式 Release；限制响应大小、验证语义版本和官方仓库 HTTPS 页面，只提供浏览器跳转，不下载或替换 App。
-- MCP：只允许本机 stdio，工具集合固定为只读查询；不暴露文件处理、进程结束或设置修改。
+- MCP：只允许本机 stdio，工具集合固定为 17 项只读查询（不含 Orca 自动化调用）；不暴露文件处理、进程结束、提示词/技能编辑或设置修改。
 
 ## 发布信任边界
 

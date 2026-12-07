@@ -4,7 +4,7 @@ Follow these rules whenever invoking `cleannest` CLI, calling `CleanNestMCP` too
 
 ## 1. Never Invent Mutating CLI Subcommands or Flags
 
-`cleannest` is strictly read-only. Only these 8 subcommands exist: `status`, `ports`, `orphans`, `doctor`, `containers`, `advisor`, `scan`, `version` (plus `help`).
+`cleannest` is strictly read-only. Only these 9 subcommands exist: `status`, `ports`, `orphans`, `doctor`, `containers`, `advisor`, `ade`, `scan`, `version` (plus `help`).
 
 **Incorrect**
 ```sh
@@ -12,6 +12,7 @@ Follow these rules whenever invoking `cleannest` CLI, calling `CleanNestMCP` too
 cleannest clean --force
 cleannest kill --orphans
 cleannest prune --containers
+cleannest ade --fix
 cleannest advisor --limit 10
 ```
 
@@ -19,14 +20,18 @@ cleannest advisor --limit 10
 ```sh
 # Run exact read-only subcommands with supported flags only
 cleannest advisor --json
+cleannest ade --json
 cleannest orphans --json
 cleannest containers --json
 # Then guide the user to review and confirm any cleanup or reaping in CleanNest.app
 ```
 
-## 2. Respect Strict MCP Schemas (`additionalProperties: false` & Bounds)
+## 2. Respect Strict MCP Schemas (17 Read-Only Tools, `additionalProperties: false` & Bounds)
 
-Every `cleannest.*` MCP tool rejects undeclared keys, non-integer numbers, and out-of-range `limit` or `port` values.
+Every one of the 17 `cleannest.*` read-only MCP tools rejects undeclared keys, non-integer numbers, and out-of-range `limit` or `port` values.
+
+- **ADE token estimates are byte-based**: `cleannest.ade_context_tax` and `cleannest ade` report approximate resident tokens derived from byte counts (`ascii_div4_plus_non_ascii_scalars`), not exact model tokenizer output, and never return file contents.
+- **Automation `--precheck` checks are CLI/App-only**: Hourly-or-faster Orca automation `--precheck` auditing is available only in **CleanNest.app** and `cleannest ade` CLI — **not in `CleanNestMCP`** (the MCP server never spawns the Orca CLI). Neither CLI nor MCP edits prompts, skills, automations, or workflow files; only read-only template suggestions may be offered for the user to review and apply manually.
 
 **Incorrect**
 ```json
@@ -83,3 +88,21 @@ jq '.context_servers.cleannest = {"command": {"path": "/Applications/CleanNest.a
 **Correct**
 - Prefer **CleanNest.app → Settings → Advanced → Read-only MCP**, which previews a redacted diff, creates a `0600` timestamped backup, checks mtime/size against TOCTOU races, and **fails closed** when a Zed config contains JSONC comments so comments are never lost.
 - If `~/.config/zed/settings.json` contains comments or trailing commas, instruct the user to manually add the `cleannest` block under `context_servers` with `"command": { "path": "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP", "args": [] }` while preserving all existing comments.
+
+## 5. Never Invoke the GUI Binary (`Contents/MacOS/CleanNest`) as a CLI
+
+When `cleannest` is not in `PATH` (for example, non-Homebrew installation where the `~/.local/bin/cleannest` symlink has not been created in Settings), always call the bundled read-only helper binary directly at `/Applications/CleanNest.app/Contents/Helpers/cleannest`.
+
+**Incorrect**
+```sh
+# DEADLOCK: Launches the GUI NSApplication run loop and never exits, hanging terminals and agent pipes
+/Applications/CleanNest.app/Contents/MacOS/CleanNest status --json
+/Applications/CleanNest.app/Contents/MacOS/CleanNest --help
+```
+
+**Correct**
+```sh
+# Call the bundled read-only CLI helper directly when `cleannest` is not on PATH
+/Applications/CleanNest.app/Contents/Helpers/cleannest status --json
+/Applications/CleanNest.app/Contents/Helpers/cleannest ade --json
+```

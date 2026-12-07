@@ -49,6 +49,7 @@
 - 补齐物理 Intel Mac 真机、无电池/无风扇台式 Mac 与 `macOS 14` Sonoma 干净系统首装人工验收记录
 - 持续推进核心闭环收敛与可信加固（系统维护 ControlCenter/零子进程预检/稳定持久化键、HTTP 206 Fail-Closed 校验、体检断链废纸篓恢复闭环与 WidgetKit 后台刷新）
 - 持续扩充可验证的第三方桌面 AI 客户端签名样本库与官方只读会话索引规范
+- **`v0.15.2` 待办**：GUI 主入口命令行参数精确白名单 Fail-Fast 拦截（拒绝未知 CLI 风格参数并以 `exit(64)` 明确指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest`，避免误调 GUI 主二进制进入 `NSApplication` 事件循环死锁）
 
 ## 明确不承诺（安全红线）
 

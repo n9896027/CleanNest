@@ -22,8 +22,10 @@
 | 应用卸载 | 模糊匹配误删、扫描后目标替换、权限判断失真 | App 本体仅限标准 Applications 目录；执行前后复核设备号、文件号与 Bundle ID；同卷移动使用排他原子重命名避免覆盖；权限不足才交给 Finder 原生认证；App 本体未确认进入废纸篓时不处理相关文件 |
 | 进程控制 | PID 重用、系统进程终止、未保存数据丢失 | 用户所有权与启动身份复核、保护名单、正常退出优先、强制结束再次确认 |
 | 本机 AI | 提示注入、模型扩大范围或生成命令 | 仅回环、元数据 token、严格 schema、确定性规则覆盖模型、无执行通道 |
-| 模型运行时发现/启停 | 暴露内网地址或参数、误认健康、PID 重用、结束错误进程、守护服务反复拉起、误停系统 LaunchDaemon | 仅本机进程/监听/平台 API 与标准 launchd 元数据；地址不持久化，命令行和 plist 参数只做内存分类且不展示；外部进程复核 PID/时间/用户/可执行文件后先 SIGTERM；守护停用另行复核标签、gui 作用域、当前用户所有权、标准目录及 plist 设备号/文件号，只对精确用户 LaunchAgent 执行 disable/bootout，系统和其他用户守护只读；强制结束需二次勾选 |
-| 只读 MCP | 本机客户端读取隐私元数据、参数滥用 | stdio only、无网络监听、只读工具、有界查询、脱敏路径、严格参数 |
+| 模型运行时发现/启停 | 暴露内网地址或参数、误认健康、PID 重用、结束错误进程、守护服务反复拉起、误停系统 LaunchDaemon | 仅本机进程/监听/平台 API 与标准 launchd 元数据；地址不持久化，命令行和 plist 参数只做内存分类且不展示；plist 经 512 KiB 白名单读取器解析并跳过 `EnvironmentVariables`；外部进程复核 PID/时间/用户/可执行文件后先 SIGTERM；守护停用另行复核标签、gui 作用域、当前用户所有权、标准目录及 plist 设备号/文件号，只对精确用户 LaunchAgent 执行 disable/bootout，系统和其他用户守护只读；强制结束需二次勾选 |
+| 恶意构造的 plist / `SKILL.md` 与 LaunchAgent 深度体检 | 畸形 XML/bplist 深度嵌套或符号链接/FIFO 阻塞、解析器泄露 `EnvironmentVariables` 密钥、`launchctl` 子进程卡死或 PID 重用、残余文件误删 | 固定 `/bin/launchctl list`（3s 超时 / 1 MiB 输出上限、`posix_spawn` + 同锁 `waitpid`/`kill` + `proc_pidinfo` 身份复核）；`~/Library/LaunchAgents` 残余仅 `lstat` 不追软链不开正文；`LaunchdPlistAllowlistReader` 512 KiB 上限、8 层嵌套上限、开口标签分隔字节校验、`strtod_l` 固定 POSIX C locale、`memset_s` 清零缓冲；深度体检不扩大废纸篓清理资格，且 `uncertain` 不跨级 |
+| 工作区恶意 Git 仓库与 ADE 三扫描器 / CLI / MCP 输出 | 符号链接逃逸至 `.ssh`/`.env`/`.secrets`/`vault`、超大文件或 YAML 锚点/RRULE 溢出、Orca CLI 路径劫持或 `prompt` 泄露、MCP 越权拉起外部 CLI、输出泄露本机用户名路径 | `ADEBoundedFileReader` 强制 `O_NOFOLLOW | O_NONBLOCK` + `fstat` `(st_dev, st_ino)` 核验与 64 KiB `memset_s` 清零流式计数；`PrivacyPathDenylist` 32 跳符号链接追踪与失败关闭；Orca CLI 固定路径 + 逐级 `openat(O_NOFOLLOW)` + `SecStaticCodeCheckValidity` 密封资源验证；`SecureByteAccumulator` + `JSONByteRedactor` 在解码前原地词法擦除敏感字段并清零；RRULE/Cron 溢出与 YAML 歧义 fail-closed；自动化检测仅生成纯文本模板且 MCP 严禁调用 Orca CLI；CLI/MCP 全输出路径统一经 `redact` 脱敏为 `~` |
+| 只读 MCP | 本机客户端读取隐私元数据、参数滥用 | stdio only、无网络监听、17 项固定只读工具（不含 Orca 自动化调用）、有界查询、脱敏路径、严格参数 |
 | 历史数据库 | 长期积累、其他本机进程读取 | 用户 Application Support、可选保留期限与清空；不声称抵御已取得用户权限的恶意软件 |
 | GitHub 更新检查 | 恶意响应、伪造版本、跳转到第三方下载页 | 仅用户主动触发、HTTPS 官方 API、1 MiB 响应上限、语义版本解析、排除草稿/预发布、校验官方仓库发布页、不自动下载或安装 |
 | GitHub Actions | 依赖替换、令牌滥用、伪装成可信发行版 | Action 固定提交、最小权限、SBOM/校验和/来源证明；CI 产物明确未公证且不自动发布 |

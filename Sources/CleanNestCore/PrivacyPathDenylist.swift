@@ -8,7 +8,7 @@ import Foundation
 /// and multi-hop/dangling symlinks), or on symlink cycle/hop-limit exhaustion—causes
 /// `isDenied(_:)` to fail closed and return `true`.
 public enum PrivacyPathDenylist {
-    private static let maximumSymlinkHops = 16
+    private static let maximumSymlinkHops = 32
     private static let maximumResolutionSteps = 4_096
 
     private static let deniedExactDirectoryNames: Set<String> = [

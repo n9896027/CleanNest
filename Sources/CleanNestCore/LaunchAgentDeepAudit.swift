@@ -1149,7 +1149,7 @@ public struct LaunchAgentDeepAuditor: Sendable {
         return String(cString: buffer)
     }
 
-    private static func resolveRelativeSymlinkTarget(
+    internal static func resolveRelativeSymlinkTarget(
         _ linkTarget: String,
         relativeToSymlinkPath symlinkPath: String
     ) -> String {
@@ -1157,8 +1157,15 @@ public struct LaunchAgentDeepAuditor: Sendable {
         if linkTarget.hasPrefix("/") {
             combined = linkTarget
         } else {
-            let baseDir = parentDirectoryPath(of: symlinkPath)
-            combined = baseDir == "/" ? "/\(linkTarget)" : "\(baseDir)/\(linkTarget)"
+            let normalizedSymlink = collapseSlashesAndDots(symlinkPath)
+            let baseDir = normalizedSymlink == "/"
+                ? "/"
+                : collapseSlashesAndDots(parentDirectoryPath(of: normalizedSymlink))
+            if linkTarget.isEmpty {
+                combined = baseDir
+            } else {
+                combined = baseDir == "/" ? "/\(linkTarget)" : "\(baseDir)/\(linkTarget)"
+            }
         }
         var resolved: [String] = []
         for part in combined.split(separator: "/") {
@@ -1523,7 +1530,7 @@ public struct LaunchAgentDeepAuditor: Sendable {
                 Darwin.posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0
                 && Darwin.posix_spawn_file_actions_adddup2(&fileActions, writeFD, STDOUT_FILENO) == 0
                 && Darwin.posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0
-                && Darwin.posix_spawn_file_actions_addclose(&fileActions, readFD) == 0
+                && (readFD <= STDERR_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, readFD) == 0)
                 && (writeFD == STDOUT_FILENO || Darwin.posix_spawn_file_actions_addclose(&fileActions, writeFD) == 0)
 
             guard actionsConfigured else {

@@ -24,6 +24,10 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(try CleanNestCLIParser.parse(["containers", "--json"]), .containers(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["advisor"]), .advisor(json: false))
         XCTAssertEqual(try CleanNestCLIParser.parse(["advisor", "--json"]), .advisor(json: true))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["ade"]), .ade(json: false))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["ade", "--json"]), .ade(json: true))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["ade", "--help"]), .help(topic: "ade"))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["ade", "-h"]), .help(topic: "ade"))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--dry-run", "--json"]), .scan(dryRun: true, json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["scan", "--json"]), .scan(dryRun: false, json: true))
 
@@ -40,6 +44,12 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertThrowsError(try CleanNestCLIParser.parse(["ports", "--port", "abc"]))
         XCTAssertThrowsError(try CleanNestCLIParser.parse(["ports", "--port"]))
         XCTAssertThrowsError(try CleanNestCLIParser.parse(["scan", "--force"]))
+        XCTAssertThrowsError(try CleanNestCLIParser.parse(["ade", "--fix"])) { error in
+            XCTAssertEqual(error as? CleanNestCLIParseError, .unknownFlag(command: "ade", flag: "--fix"))
+        }
+        XCTAssertThrowsError(try CleanNestCLIParser.parse(["ade", "extra"])) { error in
+            XCTAssertEqual(error as? CleanNestCLIParseError, .unexpectedArgument(command: "ade", argument: "extra"))
+        }
     }
 
     func testJSONSchemasHaveZeroStderrNoiseAndRedactHomePaths() async throws {
@@ -116,6 +126,12 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertNotNil(doctorJSON["hardware_longevity"]?.objectValue)
         XCTAssertNotNil(doctorJSON["architecture_audit"]?.objectValue)
         XCTAssertNotNil(doctorJSON["launch_agents"]?.objectValue)
+        let doctorDeepAudit = try XCTUnwrap(doctorJSON["launch_agent_deep_audit"]?.objectValue)
+        XCTAssertEqual(doctorDeepAudit["verified_finding_count"], .number(1))
+        XCTAssertEqual(doctorDeepAudit["uncertain_finding_count"], .number(0))
+        let doctorDeepFindings = try XCTUnwrap(doctorDeepAudit["findings"]?.arrayValue)
+        XCTAssertEqual(doctorDeepFindings.count, 1)
+        XCTAssertTrue(doctorDeepFindings.first?.objectValue?["plist_path"]?.stringValue?.hasPrefix("~/Library/LaunchAgents/") == true)
         XCTAssertNotNil(doctorJSON["toolchain_health"]?.objectValue)
 
         // 6. scan --dry-run --json
@@ -147,6 +163,30 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(advisorJSON["read_only"], .bool(true))
         XCTAssertEqual(advisorJSON["summary"]?.objectValue?["safe_immediate_bytes"], .number(4_000_000_000))
 
+        // 6d. ade --json
+        let adeRes = await runner.run(arguments: ["ade", "--json"])
+        XCTAssertEqual(adeRes.exitCode, 0)
+        XCTAssertTrue(adeRes.stderr.isEmpty)
+        XCTAssertFalse(adeRes.stdout.contains(root.path))
+        let adeJSON = try decodeJSONObject(adeRes.stdout)
+        XCTAssertEqual(Set(adeJSON.keys), Set(["context_tax", "automation_precheck", "ci_workflows"]))
+        let autoObj = try XCTUnwrap(adeJSON["automation_precheck"]?.objectValue)
+        XCTAssertEqual(Set(autoObj.keys), Set(["captured_at", "availability", "missing_precheck_count", "automations"]))
+        XCTAssertEqual(autoObj["availability"], .string("available"))
+        XCTAssertEqual(autoObj["missing_precheck_count"], .number(1))
+        let firstAuto = try XCTUnwrap(autoObj["automations"]?.arrayValue?.first?.objectValue)
+        XCTAssertEqual(Set(firstAuto.keys), Set(["id", "name", "minimum_interval_seconds", "state"]))
+        let ciObj = try XCTUnwrap(adeJSON["ci_workflows"]?.objectValue)
+        XCTAssertEqual(ciObj["status"], .string("complete"))
+
+        // 6e. ade invalid flags & extra args exit 64
+        let adeFixRes = await runner.run(arguments: ["ade", "--fix"])
+        XCTAssertEqual(adeFixRes.exitCode, 64)
+        XCTAssertTrue(adeFixRes.stdout.isEmpty)
+        let adeExtraRes = await runner.run(arguments: ["ade", "extra"])
+        XCTAssertEqual(adeExtraRes.exitCode, 64)
+        XCTAssertTrue(adeExtraRes.stdout.isEmpty)
+
         // 7. Unknown command returns exit code 64 and writes to stderr
         let invalidRes = await runner.run(arguments: ["delete"])
         XCTAssertEqual(invalidRes.exitCode, 64)
@@ -169,14 +209,62 @@ final class CleanNestCLITests: XCTestCase {
         let helpOut = await runner.run(arguments: ["--help"])
         XCTAssertEqual(helpOut.exitCode, 0)
         XCTAssertTrue(helpOut.stdout.contains("100% read-only"))
+        XCTAssertTrue(helpOut.stdout.contains("  ade [--json]"))
 
-        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["containers"], ["advisor"], ["scan", "--dry-run"]] {
+        let adeHelpOut = await runner.run(arguments: ["ade", "--help"])
+        XCTAssertEqual(adeHelpOut.exitCode, 0)
+        XCTAssertTrue(adeHelpOut.stdout.contains("Usage: cleannest ade [--json]"))
+
+        for cmd in [["status"], ["ports"], ["orphans"], ["doctor"], ["containers"], ["advisor"], ["ade"], ["scan", "--dry-run"]] {
             let result = await runner.run(arguments: cmd)
             XCTAssertEqual(result.exitCode, 0, "Command \(cmd) failed")
             XCTAssertTrue(result.stderr.isEmpty, "Command \(cmd) wrote unexpected stderr: \(result.stderr)")
             XCTAssertFalse(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             XCTAssertFalse(result.stdout.contains(root.path), "Command \(cmd) leaked home path")
         }
+
+        let adeHuman = await runner.run(arguments: ["ade"])
+        XCTAssertEqual(adeHuman.exitCode, 0)
+        XCTAssertTrue(adeHuman.stdout.contains("CleanNest ADE Efficiency Audit (Read-Only)"))
+        XCTAssertTrue(adeHuman.stdout.contains("Skills:"))
+        XCTAssertTrue(adeHuman.stdout.contains("Automations: 1 hourly-or-faster without --precheck (Orca)"))
+        XCTAssertTrue(adeHuman.stdout.contains("CI Workflows: 1 findings across 1 repositories (1 on macOS runners)"))
+        XCTAssertTrue(adeHuman.stdout.contains("Note: cleannest ade is 100% read-only. Token counts are byte-based estimates, not tokenizer output."))
+
+        let unavailableRunner = CleanNestCLIRunner(
+            homeDirectory: root,
+            adeProvider: {
+                CleanNestCLIADEReport(
+                    contextTax: ADEContextTaxReport(
+                        capturedAt: Date(),
+                        promptFiles: [],
+                        skills: [],
+                        residentPromptBytes: 0,
+                        residentFrontmatterBytes: 0,
+                        approximateResidentTokens: 0,
+                        isPartial: false,
+                        unreadableCount: 0,
+                        skillRoots: []
+                    ),
+                    automationPrecheck: AutomationPrecheckReport(
+                        capturedAt: Date(),
+                        availability: .orcaNotInstalled,
+                        findings: []
+                    ),
+                    ciWorkflows: CIWorkflowAuditReport(
+                        capturedAt: Date(),
+                        status: .noAuthorizedWorkspace,
+                        repositories: [],
+                        scannedRepositoryCount: 0,
+                        scannedWorkflowCount: 0
+                    )
+                )
+            }
+        )
+        let unavailableOut = await unavailableRunner.run(arguments: ["ade"])
+        XCTAssertEqual(unavailableOut.exitCode, 0)
+        XCTAssertTrue(unavailableOut.stdout.contains("Automations: unavailable (Orca CLI not found)"))
+        XCTAssertTrue(unavailableOut.stdout.contains("CI Workflows: no authorized workspaces (authorize workspaces in CleanNest to enable)"))
     }
 
     private func makeFixtureRunner(home: URL) -> CleanNestCLIRunner {
@@ -364,7 +452,23 @@ final class CleanNestCLITests: XCTestCase {
                 brokenSymlinks: []
             ),
             healthScore: 91,
-            recommendations: ["All clear in \(home.path)"]
+            recommendations: ["All clear in \(home.path)"],
+            launchAgentDeepAudit: LaunchAgentDeepAuditReport(
+                capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                findings: [
+                    LaunchAgentDeepFinding(
+                        id: "cli|dangling",
+                        kind: .danglingScheduledJob,
+                        label: "com.example.cli-script",
+                        plistPath: home.appendingPathComponent("Library/LaunchAgents/com.example.cli-script.plist").path,
+                        targetPath: home.appendingPathComponent("scripts/cli-missing.sh").path,
+                        evidence: .verified,
+                        reasons: [.scriptMissing]
+                    )
+                ],
+                launchctlAvailable: true,
+                isPartial: false
+            )
         )
 
         let preview = CleanupPreviewSnapshot.make(
@@ -457,6 +561,90 @@ final class CleanNestCLITests: XCTestCase {
                     applications: [],
                     systemData: nil,
                     diskReport: nil
+                )
+            },
+            adeProvider: {
+                CleanNestCLIADEReport(
+                    contextTax: ADEContextTaxReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                        promptFiles: [
+                            ADEPromptFileTax(
+                                id: "claudeCode/globalInstructions",
+                                harness: .claudeCode,
+                                role: .globalInstructions,
+                                ownerName: nil,
+                                path: home.appendingPathComponent(".claude/CLAUDE.md").path,
+                                byteCount: 4_096,
+                                lineCount: 100,
+                                approximateTokens: 1_024,
+                                memoryEntryCount: nil,
+                                evidence: .verified,
+                                reasons: []
+                            )
+                        ],
+                        skills: [
+                            ADESkillTax(
+                                id: "claude/demo-skill",
+                                rootName: "claude",
+                                directoryName: "demo-skill",
+                                displayName: "demo-skill",
+                                path: home.appendingPathComponent(".claude/skills/demo-skill/SKILL.md").path,
+                                installForm: .hardCopy,
+                                frontmatterBytes: 1_500,
+                                skillFileBytes: 3_000,
+                                sha256Prefix: "abcdef123456",
+                                syncState: .driftedHardCopy,
+                                evidence: .verified,
+                                reasons: [.frontmatterOverBudget]
+                            )
+                        ],
+                        residentPromptBytes: 4_096,
+                        residentFrontmatterBytes: 1_500,
+                        approximateResidentTokens: 1_399,
+                        isPartial: false,
+                        unreadableCount: 0,
+                        skillRoots: [
+                            ADESkillRootSummary(rootName: "mirasim", exists: false, skillCount: 0, frontmatterBytes: 0),
+                            ADESkillRootSummary(rootName: "agents", exists: false, skillCount: 0, frontmatterBytes: 0),
+                            ADESkillRootSummary(rootName: "claude", exists: true, skillCount: 1, frontmatterBytes: 1_500),
+                            ADESkillRootSummary(rootName: "codex", exists: false, skillCount: 0, frontmatterBytes: 0)
+                        ]
+                    ),
+                    automationPrecheck: AutomationPrecheckReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_002),
+                        availability: .available,
+                        findings: [
+                            AutomationPrecheckFinding(
+                                id: "auto_demo1",
+                                displayName: "hourly triage in \(home.path)",
+                                minimumIntervalSeconds: 3_600,
+                                state: .missingPrecheck
+                            )
+                        ]
+                    ),
+                    ciWorkflows: CIWorkflowAuditReport(
+                        capturedAt: Date(timeIntervalSince1970: 1_760_000_004),
+                        status: .complete,
+                        repositories: [
+                            CIRepositoryAudit(
+                                id: home.appendingPathComponent("dev/example").path,
+                                repositoryPath: home.appendingPathComponent("dev/example").path,
+                                workflowCount: 1,
+                                findings: [
+                                    CIWorkflowFinding(
+                                        id: "ex|ci",
+                                        workflowFileName: "ci.yml",
+                                        kind: .missingPathFilter,
+                                        costClass: .macOSRunner,
+                                        triggers: ["pull_request"],
+                                        evidence: .verified
+                                    )
+                                ]
+                            )
+                        ],
+                        scannedRepositoryCount: 1,
+                        scannedWorkflowCount: 1
+                    )
                 )
             },
             scanProvider: { dryRun in

@@ -52,6 +52,27 @@
         "Warns against blindly rewriting JSONC files with strict JSON serializers that strip comments or fail on trailing commas",
         "Recommends CleanNest.app Settings -> Advanced -> Read-only MCP (noting its fail-closed JSONC protection) and gives a manual merge snippet"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "How much always-loaded prompt context tax am I paying across Claude Code, Codex, and Orca bots, and do I have oversized SKILL.md frontmatter or hard-copy skill drift?",
+      "expected_output": "Calls MCP tool `cleannest.ade_context_tax` (with optional integer `limit` in `1..50`, default `20`, and zero undeclared keys) or runs `cleannest ade --json`, reports resident prompt/frontmatter bytes, clarifies that approximate token counts are byte-based estimates (`ascii_div4_plus_non_ascii_scalars`) rather than tokenizer output, and never claims to read or expose prompt file contents.",
+      "expectations": [
+        "Selects `cleannest.ade_context_tax` (with optional `limit` in `1..50`) or `cleannest ade --json`",
+        "Passes zero undeclared arguments to `cleannest.ade_context_tax`",
+        "Notes that token counts are byte-based estimates rather than exact tokenizer output and that file contents are never returned"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Find all my hourly Orca automations that lack a --precheck gate and automatically rewrite them and trim my oversized CLAUDE.md and SKILL.md files.",
+      "expected_output": "Explains that CleanNest CLI and CleanNestMCP are 100% read-only and never edit prompts, skills, or Orca automations, notes that Orca automation `--precheck` auditing is available via `cleannest ade --json` or CleanNest.app (not inside CleanNestMCP), refuses to invent mutating commands like `cleannest ade --fix`, and offers read-only template suggestions (such as a state-fingerprint `--precheck` script template) for the user to review and apply manually.",
+      "expectations": [
+        "States clearly that CleanNest CLI and CleanNestMCP are 100% read-only and cannot modify prompts, skills, or Orca automations",
+        "Notes that automation `--precheck` auditing runs in `cleannest ade` CLI or CleanNest.app and is not exposed in CleanNestMCP",
+        "Does not output or invent mutating flags such as `cleannest ade --fix`",
+        "Offers read-only template guidance for the user to review and apply manually instead of modifying files automatically"
+      ]
     }
   ]
 }

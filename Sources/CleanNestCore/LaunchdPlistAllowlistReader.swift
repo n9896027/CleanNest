@@ -1,5 +1,11 @@
 import Darwin
 import Foundation
+#if canImport(xlocale) && canImport(stdlib_h)
+import stdlib_h
+import xlocale
+#elseif canImport(xlocale)
+import xlocale
+#endif
 #if DEBUG
 import os
 #endif
@@ -180,10 +186,26 @@ public enum LaunchdPlistAllowlistReader {
         // Fail closed if the file grew past `effectiveMax` while reading.
         if totalRead == Int(effectiveMax) {
             var extraByte: UInt8 = 0
-            let extraRead = Darwin.read(fd, &extraByte, 1)
-            extraByte = 0
-            if extraRead > 0 {
-                return .failure(.emptyOrOversized)
+            defer {
+                withUnsafeMutableBytes(of: &extraByte) { raw in
+                    if let base = raw.baseAddress, raw.count > 0 {
+                        _ = Darwin.memset_s(base, raw.count, 0, raw.count)
+                    }
+                }
+            }
+            while true {
+                let extraRead = withUnsafeMutableBytes(of: &extraByte) { raw -> ssize_t in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return Darwin.read(fd, base, 1)
+                }
+                if extraRead > 0 {
+                    return .failure(.emptyOrOversized)
+                } else if extraRead == 0 {
+                    break
+                } else {
+                    if errno == EINTR { continue }
+                    return .failure(.unreadable)
+                }
             }
         }
 
@@ -1193,7 +1215,11 @@ public enum LaunchdPlistAllowlistReader {
                 pos += 1
             }
             let nameEnd = pos
-            guard nameEnd > nameStart else { return nil }
+            guard nameEnd > nameStart, pos < bytes.count else { return nil }
+            let delimiter = bytes[pos]
+            guard isASCIIWhitespace(delimiter) || delimiter == 0x2F || delimiter == 0x3E else {
+                return nil
+            }
 
             var inQuote: UInt8?
             while pos < bytes.count {
@@ -1573,7 +1599,8 @@ public enum LaunchdPlistAllowlistReader {
             return buf.withUnsafeBufferPointer { ptr -> Double? in
                 guard let base = ptr.baseAddress else { return nil }
                 var endPtr: UnsafeMutablePointer<CChar>?
-                let val = Darwin.strtod(base, &endPtr)
+                // Explicitly pass `nil` locale_t to force POSIX C locale regardless of process LC_NUMERIC.
+                let val = strtod_l(base, &endPtr, nil)
                 guard let endPtr else { return nil }
                 let consumed = UnsafePointer(endPtr) - base
                 guard consumed == expectedLength, val.isFinite else { return nil }

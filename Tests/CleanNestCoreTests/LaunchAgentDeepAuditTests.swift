@@ -956,26 +956,40 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             )
         }
 
-        let midCancelTaskBox = OSAllocatedUnfairLock<Task<LaunchAgentDeepAuditReport, Never>?>(initialState: nil)
-        let didCancelBox = OSAllocatedUnfairLock<Bool>(initialState: false)
+        struct MidCancelState {
+            var task: Task<LaunchAgentDeepAuditReport, Never>?
+            var didCancel = false
+        }
+        let midCancelState = OSAllocatedUnfairLock<MidCancelState>(initialState: MidCancelState())
+        let (readyStream, readyContinuation) = AsyncStream<Void>.makeStream()
+        let gatedAuditor = LaunchAgentDeepAuditor(
+            homeDirectory: tempRoot,
+            userLaunchAgentsDirectory: userAgents,
+            serviceRowsProvider: {
+                for await _ in readyStream {
+                    break
+                }
+                return []
+            }
+        )
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { _ in
-            let shouldCancel = didCancelBox.withLock { already -> Bool in
-                guard !already else { return false }
-                already = true
-                return true
+            let taskToCancel: Task<LaunchAgentDeepAuditReport, Never>? = midCancelState.withLock { state in
+                guard let task = state.task, !state.didCancel else { return nil }
+                state.didCancel = true
+                return task
             }
-            if shouldCancel {
-                midCancelTaskBox.withLock { $0 }?.cancel()
-            }
+            taskToCancel?.cancel()
         }
         defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
         #endif
 
         let midLoopTask = Task<LaunchAgentDeepAuditReport, Never> {
-            await auditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+            await gatedAuditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
         }
-        midCancelTaskBox.withLock { $0 = midLoopTask }
+        midCancelState.withLock { $0.task = midLoopTask }
+        readyContinuation.yield(())
+        readyContinuation.finish()
         let midCancelledReport = await midLoopTask.value
         #if DEBUG
         XCTAssertTrue(midCancelledReport.isPartial)
@@ -1739,6 +1753,72 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         XCTAssertEqual(
             Set(coldFindings.flatMap { $0.coldWeights?.modelEntryIDs ?? [] }),
             Set(["mlx:shared-qwen"])
+        )
+    }
+
+    func testSymlinkCyclesExcessiveHopsAndRelativeSymlinkTargetsFailClosedAndRespectRootBoundary() throws {
+        // 1. Lexical root-boundary clamping in `resolveRelativeSymlinkTarget`.
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.resolveRelativeSymlinkTarget("../../../etc/hosts", relativeToSymlinkPath: "/a"),
+            "/etc/hosts"
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.resolveRelativeSymlinkTarget("..", relativeToSymlinkPath: "/"),
+            "/"
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.resolveRelativeSymlinkTarget("../bin/tool", relativeToSymlinkPath: "/opt//sub/link"),
+            "/opt/bin/tool"
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.resolveRelativeSymlinkTarget("", relativeToSymlinkPath: "/opt/link"),
+            "/opt"
+        )
+
+        // 2. Symlink cycle (`cycleA -> cycleB`, `cycleB -> cycleA`) fails closed (`.uncertain`), never `.missingVerified`.
+        let cycleA = tempRoot.appendingPathComponent("cycle-a")
+        let cycleB = tempRoot.appendingPathComponent("cycle-b")
+        try FileManager.default.createSymbolicLink(at: cycleA, withDestinationURL: cycleB)
+        try FileManager.default.createSymbolicLink(at: cycleB, withDestinationURL: cycleA)
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(cycleA.path),
+            .uncertain(.symlinkNotFollowed)
+        )
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(cycleA.appendingPathComponent("nested/bin").path),
+            .uncertain(.parentUnreadable)
+        )
+
+        // 3. Symlink chain exceeding hop cap (> 32) fails closed as `.uncertain`, never `.exists` or `.missingVerified`.
+        let chainDir = tempRoot.appendingPathComponent("long-chain", isDirectory: true)
+        try FileManager.default.createDirectory(at: chainDir, withIntermediateDirectories: true)
+        let realTarget = chainDir.appendingPathComponent("real-bin")
+        try makeExecutable(at: realTarget)
+        var prev = realTarget
+        for idx in 1...35 {
+            let link = chainDir.appendingPathComponent("link-\(idx)")
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: prev.lastPathComponent)
+            prev = link
+        }
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(chainDir.appendingPathComponent("link-35").path),
+            .uncertain(.symlinkNotFollowed)
+        )
+
+        // 4. Relative symlink targets: valid relative symlink -> `.exists`; dangling relative symlink -> `.uncertain(.symlinkNotFollowed)`.
+        let relDir = tempRoot.appendingPathComponent("rel/sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: relDir, withIntermediateDirectories: true)
+        let relBin = tempRoot.appendingPathComponent("rel/target-bin")
+        try makeExecutable(at: relBin)
+        let relGoodLink = relDir.appendingPathComponent("good-rel-link")
+        try FileManager.default.createSymbolicLink(atPath: relGoodLink.path, withDestinationPath: "../target-bin")
+        XCTAssertEqual(LaunchAgentDeepAuditor.checkTargetExistence(relGoodLink.path), .exists)
+
+        let relDanglingLink = relDir.appendingPathComponent("dangling-rel-link")
+        try FileManager.default.createSymbolicLink(atPath: relDanglingLink.path, withDestinationPath: "../missing-bin")
+        XCTAssertEqual(
+            LaunchAgentDeepAuditor.checkTargetExistence(relDanglingLink.path),
+            .uncertain(.symlinkNotFollowed)
         )
     }
 

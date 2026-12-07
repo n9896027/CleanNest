@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Apple 公証インストーラ**：[GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.15.0-75.pkg` を直接入手できます。Xcode やターミナルは不要です。
-- **15 ツール読み取り専用 `CleanNestMCP` 内蔵**：8 コマンドの読み取り専用 `cleannest` CLI と 15 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕を監査できます。
+- **17 ツール読み取り専用 `CleanNestMCP` 内蔵**：9 コマンドの読み取り専用 `cleannest` CLI と 17 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕、ADE コンテキスト税やローカル CI 無駄を監査できます。
 
 <table>
   <tr>
@@ -87,8 +87,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="コンテナ仮想ディスクと Xcode シミュレータ管理">
-      <br><strong>6. コンテナ＆シミュレータ · 8 コマンド CLI · 15 ツール MCP 3.0</strong><br>
-      <sub>Docker / OrbStack 仮想ディスク実ブロック照合とゴミ箱優先シミュレータ整理。8 コマンド読み取り専用 <code>cleannest</code> CLI と 15 ツール <code>CleanNestMCP</code> を内蔵。</sub>
+      <br><strong>6. コンテナ＆シミュレータ · 9 コマンド CLI · 17 ツール MCP 3.0</strong><br>
+      <sub>Docker / OrbStack 仮想ディスク実ブロック照合とゴミ箱優先シミュレータ整理。9 コマンド読み取り専用 <code>cleannest</code> CLI と 17 ツール <code>CleanNestMCP</code> を内蔵。</sub>
     </td>
   </tr>
 </table>

@@ -28,7 +28,7 @@ brew install --cask n9896027/tap/cleannest
 ```
 
 - **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.15.0-75.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
-- **15개 도구 읽기 전용 `CleanNestMCP` 내장**: 8개 명령 읽기 전용 `cleannest` CLI와 15개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유를 점검할 수 있습니다.
+- **17개 도구 읽기 전용 `CleanNestMCP` 내장**: 9개 명령 읽기 전용 `cleannest` CLI와 17개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유, ADE 컨텍스트 세금 및 로컬 CI 낭비를 점검할 수 있습니다.
 
 <table>
   <tr>
@@ -87,8 +87,8 @@ brew install --cask n9896027/tap/cleannest
     </td>
     <td width="50%">
       <img src="docs/images/readme/containers-simulators.png" alt="컨테이너 가상 디스크 및 Xcode 시뮬레이터 거버넌스">
-      <br><strong>6. 컨테이너 & 시뮬레이터 · 8명령 CLI · 15도구 MCP 3.0</strong><br>
-      <sub>Docker / OrbStack 가상 디스크 APFS 블록 대조 및 휴지통 우선 시뮬레이터 정리. 8명령 읽기 전용 <code>cleannest</code> CLI와 15개 도구 <code>CleanNestMCP</code>를 제공합니다.</sub>
+      <br><strong>6. 컨테이너 & 시뮬레이터 · 9명령 CLI · 17도구 MCP 3.0</strong><br>
+      <sub>Docker / OrbStack 가상 디스크 APFS 블록 대조 및 휴지통 우선 시뮬레이터 정리. 9명령 읽기 전용 <code>cleannest</code> CLI와 17개 도구 <code>CleanNestMCP</code>를 제공합니다.</sub>
     </td>
   </tr>
 </table>

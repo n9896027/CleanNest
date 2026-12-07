@@ -3,7 +3,29 @@ import XCTest
 import CleanNestCore
 
 final class MCPServerTests: XCTestCase {
-    func testModernDiscoveryAndToolListExposeAll13ReadOnlyTools() async throws {
+    private static let expectedToolNames: Set<String> = [
+        "cleannest.server_status",
+        "cleannest.latest_snapshot",
+        "cleannest.metric_history",
+        "cleannest.top_processes",
+        "cleannest.disk_evidence",
+        "cleannest.cleanup_preview",
+        "cleannest.activity_log",
+        "cleannest.local_models",
+        "cleannest.system_data_summary",
+        "cleannest.agent_process_tree",
+        "cleannest.listening_ports",
+        "cleannest.memory_sandbox",
+        "cleannest.dev_doctor",
+        "cleannest.container_simulator_audit",
+        "cleannest.space_advisor_report",
+        "cleannest.ade_context_tax",
+        "cleannest.ci_workflow_audit"
+    ]
+
+    private static let expectedInstructions = "CleanNest exposes 17 local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
+
+    func testModernDiscoveryAndToolListExposeAll17ReadOnlyTools() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let metrics = root.appendingPathComponent("metrics.sqlite3")
@@ -18,6 +40,10 @@ final class MCPServerTests: XCTestCase {
             discover.objectValue?["result"]?.objectValue?["supportedVersions"],
             .array([.string(ReadOnlyMCPServer.modernProtocolVersion)])
         )
+        XCTAssertEqual(
+            discover.objectValue?["result"]?.objectValue?["instructions"],
+            .string(Self.expectedInstructions)
+        )
 
         let listed = try await response(
             server,
@@ -25,27 +51,10 @@ final class MCPServerTests: XCTestCase {
         )
         let tools = try XCTUnwrap(listed.objectValue?["result"]?.objectValue?["tools"]?.arrayValue)
         let names = Set(tools.compactMap { $0.objectValue?["name"]?.stringValue })
-        let expectedNames: Set<String> = [
-            "cleannest.server_status",
-            "cleannest.latest_snapshot",
-            "cleannest.metric_history",
-            "cleannest.top_processes",
-            "cleannest.disk_evidence",
-            "cleannest.cleanup_preview",
-            "cleannest.activity_log",
-            "cleannest.local_models",
-            "cleannest.system_data_summary",
-            "cleannest.agent_process_tree",
-            "cleannest.listening_ports",
-            "cleannest.memory_sandbox",
-            "cleannest.dev_doctor",
-            "cleannest.container_simulator_audit",
-            "cleannest.space_advisor_report"
-        ]
-        XCTAssertEqual(names.count, 15)
-        XCTAssertEqual(names, expectedNames)
+        XCTAssertEqual(names.count, 17)
+        XCTAssertEqual(names, Self.expectedToolNames)
         XCTAssertFalse(names.contains {
-            $0.contains("delete") || $0.contains("trash") || $0.contains("terminate") || $0.contains("write") || $0.contains("kill") || $0.contains("reap")
+            $0.contains("delete") || $0.contains("trash") || $0.contains("terminate") || $0.contains("write") || $0.contains("kill") || $0.contains("reap") || $0.contains("automation") || $0.contains("orca")
         })
         for tool in tools {
             XCTAssertEqual(
@@ -54,6 +63,14 @@ final class MCPServerTests: XCTestCase {
             )
             XCTAssertEqual(
                 tool.objectValue?["annotations"]?.objectValue?["destructiveHint"],
+                .bool(false)
+            )
+            XCTAssertEqual(
+                tool.objectValue?["annotations"]?.objectValue?["idempotentHint"],
+                .bool(true)
+            )
+            XCTAssertEqual(
+                tool.objectValue?["annotations"]?.objectValue?["openWorldHint"],
                 .bool(false)
             )
             XCTAssertEqual(
@@ -96,6 +113,20 @@ final class MCPServerTests: XCTestCase {
         )
         XCTAssertEqual(badPort.objectValue?["result"]?.objectValue?["isError"], .bool(true))
 
+        for toolName in ["cleannest.ade_context_tax", "cleannest.ci_workflow_audit"] {
+            for badArgs in [#"{"limit":0}"#, #"{"limit":51}"#, #"{"limit":1.5}"#, #"{"limit":"10"}"#, #"{"unknown":true}"#] {
+                let res = try await response(
+                    server,
+                    #"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"\#(toolName)","arguments":\#(badArgs)}}"#
+                )
+                XCTAssertEqual(
+                    res.objectValue?["result"]?.objectValue?["isError"],
+                    .bool(true),
+                    "Expected error for \(toolName) with \(badArgs)"
+                )
+            }
+        }
+
         let oversized = Data(repeating: 0x20, count: ReadOnlyMCPServer.maximumMessageBytes + 1)
         let rawOutput = await server.response(to: oversized)
         let output = try XCTUnwrap(rawOutput)
@@ -127,7 +158,46 @@ final class MCPServerTests: XCTestCase {
         }
     }
 
-    func testAll13ToolsReturnRedactedReadOnlyStructuredPayloads() async throws {
+    func testRepositoryCleanNestSkillFrontmatterStaysWithinOneKilobyteBudget() throws {
+        let projectRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let skillURL = projectRoot.appendingPathComponent("skills/cleannest/SKILL.md")
+        let data = try Data(contentsOf: skillURL)
+        let bytes = Array(data)
+        XCTAssertGreaterThanOrEqual(bytes.count, 8)
+        XCTAssertEqual(Array(bytes.prefix(4)), Array("---\n".utf8))
+        var closingEnd: Int?
+        var i = 4
+        while i < bytes.count {
+            var lineEnd = i
+            while lineEnd < bytes.count && bytes[lineEnd] != 0x0A {
+                lineEnd += 1
+            }
+            let nextStart = lineEnd < bytes.count ? lineEnd + 1 : bytes.count
+            let line = Array(bytes[i..<lineEnd])
+            if line == Array("---".utf8) {
+                closingEnd = nextStart
+                break
+            }
+            i = nextStart
+        }
+        let frontmatterBytes = try XCTUnwrap(closingEnd, "skills/cleannest/SKILL.md must have closed YAML frontmatter")
+        XCTAssertLessThanOrEqual(
+            frontmatterBytes,
+            ADEContextTaxLimits.frontmatterByteBudget,
+            "skills/cleannest/SKILL.md frontmatter (\(frontmatterBytes) bytes) exceeds 1,024-byte budget"
+        )
+
+        let evalsURL = projectRoot.appendingPathComponent("skills/cleannest/evals/evals.json")
+        let evalsData = try Data(contentsOf: evalsURL)
+        let evalsObj = try XCTUnwrap(try JSONSerialization.jsonObject(with: evalsData) as? [String: Any])
+        let evalsList = try XCTUnwrap(evalsObj["evals"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(evalsList.count, 7)
+    }
+
+    func testAll17ToolsReturnRedactedReadOnlyStructuredPayloads() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -209,7 +279,7 @@ final class MCPServerTests: XCTestCase {
         // 1. server_status
         let statusContent = try await callTool(server, name: "cleannest.server_status")
         XCTAssertEqual(statusContent["read_only"], .bool(true))
-        XCTAssertEqual(statusContent["tool_count"], .number(15))
+        XCTAssertEqual(statusContent["tool_count"], .number(17))
         XCTAssertEqual(statusContent["version"], .string(CleanNestVersion.current))
 
         // 2. latest_snapshot
@@ -290,7 +360,7 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(sandboxContent["model_fit_assessments"]?.arrayValue?.count, ModelFitTier.allCases.count)
         XCTAssertEqual(sandboxContent["highest_comfortable_tier"], .string(ModelFitTier.q4_14B.rawValue))
 
-        // 13. cleannest.dev_doctor (redacts home directory across all nested fields)
+        // 13. cleannest.dev_doctor (redacts home directory across all nested fields including deep audit)
         let doctorContent = try await callTool(server, name: "cleannest.dev_doctor", arguments: #"{"limit":20}"#)
         XCTAssertEqual(doctorContent["read_only"], .bool(true))
         XCTAssertEqual(doctorContent["health_score"], .number(86))
@@ -298,6 +368,18 @@ final class MCPServerTests: XCTestCase {
         XCTAssertFalse(doctorJSONText.contains(root.path), "dev_doctor MCP response must redact home directory paths")
         XCTAssertEqual(doctorContent["launch_agents"]?.objectValue?["orphaned_user_count"], .number(1))
         XCTAssertEqual(doctorContent["architecture_audit"]?.objectValue?["intel_only_app_count"], .number(1))
+        let deepAuditObj = try XCTUnwrap(doctorContent["launch_agent_deep_audit"]?.objectValue)
+        XCTAssertEqual(deepAuditObj["launchctl_available"], .bool(true))
+        XCTAssertEqual(deepAuditObj["verified_finding_count"], .number(2))
+        XCTAssertEqual(deepAuditObj["uncertain_finding_count"], .number(1))
+        XCTAssertEqual(deepAuditObj["total_cold_weight_bytes"], .number(4_000_000_000))
+        let deepFindings = try XCTUnwrap(deepAuditObj["findings"]?.arrayValue)
+        XCTAssertEqual(deepFindings.count, 3)
+        let firstDeepFinding = try XCTUnwrap(deepFindings.first?.objectValue)
+        XCTAssertTrue(firstDeepFinding["plist_path"]?.stringValue?.hasPrefix("~/Library/LaunchAgents/") == true)
+        XCTAssertTrue(firstDeepFinding["target_path"]?.stringValue?.hasPrefix("~/scripts/") == true)
+        let coldLinks = try XCTUnwrap(deepAuditObj["cold_weight_links"]?.arrayValue)
+        XCTAssertEqual(coldLinks.count, 2)
 
         // 14. cleannest.container_simulator_audit (redacts home directory across virtual disks & simulator paths)
         let containerContent = try await callTool(server, name: "cleannest.container_simulator_audit", arguments: #"{"limit":5}"#)
@@ -312,6 +394,89 @@ final class MCPServerTests: XCTestCase {
         let advisorJSONText = String(data: try JSONEncoder().encode(JSONValue.object(advisorContent)), encoding: .utf8) ?? ""
         XCTAssertFalse(advisorJSONText.contains(root.path), "space_advisor_report must redact home directory")
         XCTAssertEqual(advisorContent["summary"]?.objectValue?["safe_immediate_bytes"], .number(5_000_000_000))
+
+        // 16. cleannest.ade_context_tax (exact schema keys, limit truncation, totals unaffected, redacted paths)
+        let adeContent = try await callTool(server, name: "cleannest.ade_context_tax", arguments: #"{"limit":1}"#)
+        let adeJSONText = String(data: try JSONEncoder().encode(JSONValue.object(adeContent)), encoding: .utf8) ?? ""
+        XCTAssertFalse(adeJSONText.contains(root.path), "ade_context_tax must redact home directory")
+        XCTAssertEqual(
+            Set(adeContent.keys),
+            Set(["captured_at", "is_partial", "token_method", "totals", "prompt_files", "oversized_skills", "drifted_skills", "skill_roots"])
+        )
+        XCTAssertEqual(adeContent["token_method"], .string("ascii_div4_plus_non_ascii_scalars"))
+        let adeTotals = try XCTUnwrap(adeContent["totals"]?.objectValue)
+        XCTAssertEqual(
+            Set(adeTotals.keys),
+            Set(["resident_prompt_bytes", "resident_frontmatter_bytes", "approximate_resident_tokens", "unreadable_count"])
+        )
+        XCTAssertEqual(adeTotals["resident_prompt_bytes"], .number(16_460))
+        XCTAssertEqual(adeTotals["resident_frontmatter_bytes"], .number(3_400))
+        XCTAssertEqual(adeTotals["approximate_resident_tokens"], .number(5_830))
+        XCTAssertEqual(adeTotals["unreadable_count"], .number(0))
+
+        let promptFiles = try XCTUnwrap(adeContent["prompt_files"]?.arrayValue)
+        XCTAssertEqual(promptFiles.count, 1)
+        let firstPrompt = try XCTUnwrap(promptFiles.first?.objectValue)
+        XCTAssertEqual(
+            Set(firstPrompt.keys),
+            Set(["harness", "role", "owner", "path", "bytes", "lines", "approximate_tokens", "memory_entries", "evidence", "reasons"])
+        )
+        XCTAssertEqual(firstPrompt["path"], .string("~/.claude/CLAUDE.md"))
+
+        let oversizedSkills = try XCTUnwrap(adeContent["oversized_skills"]?.arrayValue)
+        XCTAssertEqual(oversizedSkills.count, 1)
+        let firstOversized = try XCTUnwrap(oversizedSkills.first?.objectValue)
+        XCTAssertEqual(
+            Set(firstOversized.keys),
+            Set(["root", "skill", "path", "frontmatter_bytes"])
+        )
+        XCTAssertEqual(firstOversized["frontmatter_bytes"], .number(1_688))
+        XCTAssertTrue(firstOversized["path"]?.stringValue?.hasPrefix("~/.claude/skills/") == true)
+
+        let driftedSkills = try XCTUnwrap(adeContent["drifted_skills"]?.arrayValue)
+        XCTAssertEqual(driftedSkills.count, 1)
+        let firstDrifted = try XCTUnwrap(driftedSkills.first?.objectValue)
+        XCTAssertEqual(
+            Set(firstDrifted.keys),
+            Set(["root", "skill", "path", "install_form", "sync_state", "sha256_prefix", "evidence"])
+        )
+        XCTAssertEqual(firstDrifted["sync_state"], .string("driftedHardCopy"))
+        XCTAssertEqual(firstDrifted["sha256_prefix"], .string("3fa9c1d2e07b"))
+
+        let skillRoots = try XCTUnwrap(adeContent["skill_roots"]?.arrayValue)
+        XCTAssertEqual(skillRoots.count, 4, "skill_roots must never be truncated by limit")
+        for rootItem in skillRoots {
+            let rootObj = try XCTUnwrap(rootItem.objectValue)
+            XCTAssertEqual(Set(rootObj.keys), Set(["root", "exists", "skill_count", "frontmatter_bytes"]))
+        }
+
+        // 17. cleannest.ci_workflow_audit (exact schema keys, limit truncation, finding_count unaffected, redacted paths)
+        let ciContent = try await callTool(server, name: "cleannest.ci_workflow_audit", arguments: #"{"limit":1}"#)
+        let ciJSONText = String(data: try JSONEncoder().encode(JSONValue.object(ciContent)), encoding: .utf8) ?? ""
+        XCTAssertFalse(ciJSONText.contains(root.path), "ci_workflow_audit must redact home directory")
+        XCTAssertEqual(
+            Set(ciContent.keys),
+            Set(["captured_at", "status", "scanned_repository_count", "scanned_workflow_count", "finding_count", "repositories"])
+        )
+        XCTAssertEqual(ciContent["status"], .string("complete"))
+        XCTAssertEqual(ciContent["scanned_repository_count"], .number(2))
+        XCTAssertEqual(ciContent["scanned_workflow_count"], .number(3))
+        XCTAssertEqual(ciContent["finding_count"], .number(3), "finding_count must reflect total findings before limit")
+        let ciRepos = try XCTUnwrap(ciContent["repositories"]?.arrayValue)
+        XCTAssertEqual(ciRepos.count, 1)
+        let firstRepo = try XCTUnwrap(ciRepos.first?.objectValue)
+        XCTAssertEqual(Set(firstRepo.keys), Set(["path", "workflow_count", "findings"]))
+        XCTAssertEqual(firstRepo["path"], .string("~/Developer/example-app"))
+        let firstRepoFindings = try XCTUnwrap(firstRepo["findings"]?.arrayValue)
+        XCTAssertEqual(firstRepoFindings.count, 2)
+        let firstFinding = try XCTUnwrap(firstRepoFindings.first?.objectValue)
+        XCTAssertEqual(Set(firstFinding.keys), Set(["workflow", "kind", "cost_class", "triggers", "evidence"]))
+
+        // Verify default CI provider with empty roots returns snake_case `no_authorized_workspace`
+        let defaultServer = makeServer(root: root, metrics: metricsURL)
+        let defaultCI = try await callTool(defaultServer, name: "cleannest.ci_workflow_audit")
+        XCTAssertEqual(defaultCI["status"], .string("no_authorized_workspace"))
+        XCTAssertEqual(defaultCI["repositories"]?.arrayValue?.count, 0)
 
         for target in MCPClientSnippetTarget.allCases {
             let snippet = target.snippet(executablePath: "/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP")
@@ -510,7 +675,177 @@ final class MCPServerTests: XCTestCase {
                 ]
             ),
             healthScore: 86,
-            recommendations: ["Inspect broken LaunchAgent in \(root.path)/Library/LaunchAgents"]
+            recommendations: ["Inspect broken LaunchAgent in \(root.path)/Library/LaunchAgents"],
+            launchAgentDeepAudit: LaunchAgentDeepAuditReport(
+                capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                findings: [
+                    LaunchAgentDeepFinding(
+                        id: "dangling|1",
+                        kind: .danglingScheduledJob,
+                        label: "com.example.script",
+                        plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.script.plist").path,
+                        targetPath: root.appendingPathComponent("scripts/missing.sh").path,
+                        evidence: .verified,
+                        reasons: [.scriptMissing]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "cold|verified",
+                        kind: .disabledSupervisorColdWeights,
+                        label: "com.example.mlx",
+                        plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.mlx.plist").path,
+                        coldWeights: DisabledSupervisorColdWeightLink(
+                            supervisorLabel: "com.example.mlx",
+                            platform: .mlxLM,
+                            isDisabled: true,
+                            isLoaded: false,
+                            modelEntryIDs: [root.appendingPathComponent("models/qwen").path],
+                            exclusiveBytes: 4_000_000_000,
+                            weightsLocked: false
+                        ),
+                        evidence: .verified,
+                        reasons: [.argumentPathUnderModelRoot]
+                    ),
+                    LaunchAgentDeepFinding(
+                        id: "cold|uncertain",
+                        kind: .disabledSupervisorColdWeights,
+                        label: "com.example.ollama",
+                        plistPath: root.appendingPathComponent("Library/LaunchAgents/com.example.ollama.plist").path,
+                        coldWeights: DisabledSupervisorColdWeightLink(
+                            supervisorLabel: "com.example.ollama",
+                            platform: .ollama,
+                            isDisabled: true,
+                            isLoaded: false,
+                            modelEntryIDs: ["ollama:demo"],
+                            exclusiveBytes: 7_000_000_000,
+                            weightsLocked: true
+                        ),
+                        evidence: .uncertain,
+                        reasons: [.platformOnlyMatch, .weightsLocked]
+                    )
+                ],
+                launchctlAvailable: true,
+                isPartial: false
+            )
+        )
+
+        let adeContextTaxReport = ADEContextTaxReport(
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            promptFiles: [
+                ADEPromptFileTax(
+                    id: "claudeCode/globalInstructions",
+                    harness: .claudeCode,
+                    role: .globalInstructions,
+                    ownerName: nil,
+                    path: root.appendingPathComponent(".claude/CLAUDE.md").path,
+                    byteCount: 9_120,
+                    lineCount: 214,
+                    approximateTokens: 2_710,
+                    memoryEntryCount: nil,
+                    evidence: .verified,
+                    reasons: []
+                ),
+                ADEPromptFileTax(
+                    id: "orcaBot/botMemory/demo-bot",
+                    harness: .orcaBot,
+                    role: .botMemory,
+                    ownerName: "demo-bot",
+                    path: root.appendingPathComponent(".orca/bots/demo-bot/MEMORY.md").path,
+                    byteCount: 7_340,
+                    lineCount: 41,
+                    approximateTokens: 3_120,
+                    memoryEntryCount: 33,
+                    evidence: .verified,
+                    reasons: [.memoryOverByteBudget, .memoryOverEntryBudget]
+                )
+            ],
+            skills: [
+                ADESkillTax(
+                    id: "claude/example-research",
+                    rootName: "claude",
+                    directoryName: "example-research",
+                    displayName: "example-research",
+                    path: root.appendingPathComponent(".claude/skills/example-research/SKILL.md").path,
+                    installForm: .symlink,
+                    frontmatterBytes: 1_688,
+                    skillFileBytes: 4_000,
+                    sha256Prefix: "112233445566",
+                    syncState: .linkedInSync,
+                    evidence: .verified,
+                    reasons: [.frontmatterOverBudget]
+                ),
+                ADESkillTax(
+                    id: "codex/example-ui",
+                    rootName: "codex",
+                    directoryName: "example-ui",
+                    displayName: "example-ui",
+                    path: root.appendingPathComponent(".codex/skills/example-ui/SKILL.md").path,
+                    installForm: .hardCopy,
+                    frontmatterBytes: 620,
+                    skillFileBytes: 2_100,
+                    sha256Prefix: "3fa9c1d2e07b",
+                    syncState: .driftedHardCopy,
+                    evidence: .verified,
+                    reasons: []
+                )
+            ],
+            residentPromptBytes: 16_460,
+            residentFrontmatterBytes: 3_400,
+            approximateResidentTokens: 5_830,
+            isPartial: false,
+            unreadableCount: 0,
+            skillRoots: [
+                ADESkillRootSummary(rootName: "mirasim", exists: false, skillCount: 0, frontmatterBytes: 0),
+                ADESkillRootSummary(rootName: "agents", exists: true, skillCount: 1, frontmatterBytes: 1_092),
+                ADESkillRootSummary(rootName: "claude", exists: true, skillCount: 1, frontmatterBytes: 1_688),
+                ADESkillRootSummary(rootName: "codex", exists: true, skillCount: 1, frontmatterBytes: 620)
+            ]
+        )
+
+        let ciWorkflowReport = CIWorkflowAuditReport(
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_004),
+            status: .complete,
+            repositories: [
+                CIRepositoryAudit(
+                    id: root.appendingPathComponent("Developer/example-site").path,
+                    repositoryPath: root.appendingPathComponent("Developer/example-site").path,
+                    workflowCount: 1,
+                    findings: [
+                        CIWorkflowFinding(
+                            id: "site|deploy",
+                            workflowFileName: "deploy.yaml",
+                            kind: .missingConcurrencyCancel,
+                            costClass: .standardRunner,
+                            triggers: ["push"],
+                            evidence: .verified
+                        )
+                    ]
+                ),
+                CIRepositoryAudit(
+                    id: root.appendingPathComponent("Developer/example-app").path,
+                    repositoryPath: root.appendingPathComponent("Developer/example-app").path,
+                    workflowCount: 2,
+                    findings: [
+                        CIWorkflowFinding(
+                            id: "app|ci|path",
+                            workflowFileName: "ci.yml",
+                            kind: .missingPathFilter,
+                            costClass: .macOSRunner,
+                            triggers: ["pull_request", "push"],
+                            evidence: .verified
+                        ),
+                        CIWorkflowFinding(
+                            id: "app|ci|conc",
+                            workflowFileName: "ci.yml",
+                            kind: .missingConcurrencyCancel,
+                            costClass: .macOSRunner,
+                            triggers: ["pull_request", "push"],
+                            evidence: .verified
+                        )
+                    ]
+                )
+            ],
+            scannedRepositoryCount: 2,
+            scannedWorkflowCount: 3
         )
 
         return ReadOnlyMCPServer(
@@ -608,7 +943,9 @@ final class MCPServerTests: XCTestCase {
                     diskReport: nil,
                     hiddenTraps: trap
                 )
-            }
+            },
+            adeContextTaxProvider: { adeContextTaxReport },
+            ciWorkflowAuditProvider: { ciWorkflowReport }
         )
     }
 
