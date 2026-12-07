@@ -4,9 +4,7 @@
 
 # CleanNest
 
-**On-device macOS AI runtime control plane and evidence-led storage governance.**
-
-Unify orphan MCP process trees, listening ports and Git worktrees, Apple Silicon unified-memory budgets, local model topologies, hardware lifespan diagnostics, and recoverable Trash-first cleanup into one verifiable local chain of evidence. See first, verify second, decide last — AI and CLI tools can never authorize deletion.
+**On-device macOS runtime diagnostics and recoverable storage governance for AI developer workflows.**
 
 [简体中文](README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)
 
@@ -16,63 +14,69 @@ Unify orphan MCP process trees, listening ports and Git worktrees, Apple Silicon
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [Latest Release](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 Changelog](CHANGELOG.md) · [0.14.9 Verification](docs/VERIFICATION-0.14.9.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [Changelog](CHANGELOG.md) · [0.14.9 Verification](docs/VERIFICATION-0.14.9.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
+
+Long **Claude Code, Codex, and Cursor** sessions leave orphan MCP helper processes quietly eating RAM after the host window closes. Local dev servers pile up on listening ports with no clear mapping to the **Git worktree** that started them. On **Apple Silicon**, it is hard to tell how large a quantized local model still fits into unified memory alongside active dev tools. CleanNest puts those runtime signals and disk footprints into one local chain of evidence: **inspect the evidence first, decide yourself, and move files to the macOS Trash by default so every cleanup stays recoverable.** Neither AI tools nor the CLI can delete files.
+
+### Quick Install
+
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.15.0-75.pkg` directly from [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
+- **Built-in 15-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and an 8-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, and unified memory headroom without any delete or kill privileges.
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest Cockpit in Dehua Nacre Porcelain Light mode">
-      <p align="center"><sub><strong>Dehua Nacre Porcelain (Default Light)</strong> · Pure-white glaze lip, Akoya mother-of-pearl blush & concave bisque grooves</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest Light Cockpit showing per-item cleanup evidence chains and Trash-first recovery">
+      <p align="center"><sub><strong>Per-Item Evidence & Recoverable Cleanup (Light)</strong> · Review exact disk candidates before acting; all file cleanup moves to the macOS Trash with a recovery ledger</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest Cockpit in Obsidian Halo Dark mode">
-      <p align="center"><sub><strong>Obsidian Halo (Dark)</strong> · Matte obsidian stage, focal thin-film interference rim & 3D pearl spectrum bar</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest Dark Cockpit showing orphan MCP process alerts, listening ports, and Apple Silicon unified memory headroom">
+      <p align="center"><sub><strong>Orphan MCP, Port & Unified Memory Diagnostics (Dark)</strong> · Spot lingering MCP helpers, LAN-exposed ports, and <code>3B–120B</code> Apple Silicon model memory headroom in one view</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center"><sub>Synthetic demo mode (<code>CLEANNEST_DEMO=1</code>) · Real native macOS UI · Zero user files, private processes, or personal model data</sub></p>
 
-CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engineered for Macs running Claude Code, Codex, Cursor, parallel Git worktrees, local LLM servers (oMLX, MLX-LM, Ollama, LM Studio), and heavy developer toolchains — explaining in plain language what is secretly eating hundreds of GBs, which orphan MCP helper is leaking memory, which Git worktree owns a port, how large a quantized model fits into unified memory, whether battery/NVMe health is degrading, and what can be moved safely to the macOS Trash with per-item recovery.
-
-| Dual-Material Cockpit & HUD | 7-Dim Space Advisor & 4 Traps | AI Runtime & Unified Memory | Containers, Simulators & Storage | Dev Doctor & Read-Only Automation |
+| Storage & Trash Recovery | AI Runtime & Unified Memory | Containers & Simulators | Dev Doctor & Hardware | Read-Only Automation |
 | --- | --- | --- | --- | --- |
-| Nacre Porcelain & Obsidian Halo, `22pt` squircle HUD, signed `WidgetKit` & notch-safe `GUARD` bar | Finds `code_sign_clone`, `.turbo`/`.next`, uninstalled app leftovers & `.mlx-serve` | Orphan MCP reaper, zero-subprocess port & worktree radar, 5-way `3B–120B` sandbox | 6-stack container disk audit, Simulator & Homebrew prune, SHA-256 Trash ledger | IOKit battery/NVMe S.M.A.R.T., 4-action Maintenance closure, 8-cmd CLI & 15-tool MCP |
+| 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 8-command read-only `cleannest` CLI & 15-tool read-only stdio `CleanNestMCP` (7 clients) |
 
-> [!IMPORTANT]
-> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases](https://github.com/n9896027/CleanNest/releases/latest) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+## What's New in v0.15.0 (Build 75)
 
-## What's New in 0.15.0 (Build 75)
+**`v0.15.0` (Build 75)** builds on `0.14.6–0.14.9` (dual-material UI, `-88.9%` idle footprint reduction, signed `WidgetKit`, Activity Monitor-aligned unified memory deduplication, and `dl.cleannest.si` mirror updates) to harden concurrency, resume downloads, and interactive maintenance reliability without adding high-risk actions. This release is signed, notarized by Apple, and published for Universal 2 Macs; all **598 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **4,441-key** trilingual source audit (`0` missing, `0` review) pass locally (see [CHANGELOG.md](CHANGELOG.md) and the archived [0.14.9 verification record](docs/VERIFICATION-0.14.9.md)):
 
-**Version 0.15.0 (Build 75)** is a **"Convergence & Trust"** engineering hardening and interaction closure release built on top of `0.14.6–0.14.9` (dual-material UI, `-88.9%` idle memory reduction, signed `WidgetKit`, Activity Monitor-aligned unified memory deduplication, and `dl.cleannest.si` edge mirror updates). It adds zero new high-risk maintenance actions; all **598 automated XCTests** (`0` failures, `2` conditionally skipped), the strict **4,441-key** trilingual source audit (`0` missing / `0` review), and `CleanNestSelfTest` pass locally (see [CHANGELOG.md](CHANGELOG.md) and the latest published notarized [0.14.9 verification record](docs/VERIFICATION-0.14.9.md)):
+- **Concurrency Locks, HTTP `206` Fail-Closed & Process Boundaries**: Adds `SystemStatusRefreshPhaseLock` and `!isWorking` guards so 60-second silent refreshes never overwrite active cleanup or maintenance state. `206` range downloads verify `Content-Range` total length, start offset, disk offset, and strong `ETag`, discarding `.part` across origin switches or mismatches. Adds `XPCIdleExitCoordinator` generation tracking to eliminate the 50ms scanner exit race; keeps 5-minute throttled redacted `WidgetKit` sync active when the desktop HUD is off; restricts `launchd` fallback control to current-user regular `.plist` files under a per-component `lstat`-verified `~/Library/LaunchAgents` parent chain (leaving `SMAppService` and symlinks read-only); and resolves live model paths via `proc_pidpath` so paths with spaces (such as LM Studio) verify accurately on stop.
+- **System Maintenance Reliability (4 Existing Actions + `ControlCenter`)**: Runs zero-subprocess Darwin `proc_pid_rusage` preflight checks on entry and forbids `killall` when a target process is absent (using `open -a Finder` or user-domain `launchctl kickstart`). On macOS 11+, includes `ControlCenter` in MenuBar reload with per-target pre/post PID checks (reporting partial restarts as `.inconclusive`, disclosing QuickLook 0-helper snapshot-only limits, and flagging `.uncertain` batch runs as warnings instead of false all-clear). Adds cancellation token locking, inline progress/cancel, `TechnicalDetailSheet`, a 40-entry PID audit ledger, and stable English persistence IDs with legacy Chinese history migration.
+- **IA Promotion, Broken-Symlink Trash Ledger & MenuBar Port Jump**: Promotes **Space Advisor** to a top-level sub-tab under Storage Governance and consolidates duplicate hardware longevity cards into a Dev Doctor entry card. Adds Trash-first cleanup with `CleanupExecutionLedger` recovery for visible `brokenSymlinks` in user-writable `~/.local/bin` and `/opt/homebrew/bin` (verified via non-following `lstat`, Fail-Closed). Clicking a MenuBar port row jumps straight to Port & Worktree Radar filtered to that port.
+- **Core Capabilities Retained**: Keeps the 8-command read-only `cleannest` CLI (including `cleannest advisor`), 15-tool read-only stdio `CleanNestMCP` across 7 clients, 6-stack container sparse-disk reconciliation, `22pt` squircle HUD, and dual-material cockpit.
 
-- **Concurrency Phase Lock, HTTP `206` Range Fail-Closed, XPC Idle-Exit Guard, Background `WidgetKit` Sync & `launchd` Boundaries**: Introduces `SystemStatusRefreshPhaseLock` and `!isWorking` cleanup guards so 60-second silent sampling never overwrites active cleanup/maintenance busy state; enforces fail-closed `Content-Range`, strong `ETag`, and origin checks on `206` downloads (clearing `.part` across origins and on mismatch); guards the scanner XPC 50ms idle exit with `XPCIdleExitCoordinator` generation tracking; keeps throttled 5-minute redacted `WidgetKit` snapshot syncing active even when the desktop HUD is off; restricts `launchd` fallback control to current-user regular `.plist` files under a per-component `lstat`-verified `~/Library/LaunchAgents` real parent chain (leaving `SMAppService` and symlinks read-only); and resolves live model paths via `proc_pidpath` so executables with spaces (such as LM Studio) verify reliably on stop.
-- **System Maintenance Full Closure (Existing 4 Actions + `ControlCenter`)**: Runs zero-subprocess Darwin `proc_pid_rusage` preflight sampling on entry; forbids `killall` when a target process is absent (using `open -a Finder` or user-domain `launchctl kickstart`); includes `ControlCenter` on macOS 11+ with per-target pre/post PID verification (honestly downgrading partial restarts to `.inconclusive`, disclosing QuickLook 0-helper snapshot-only limits, and surfacing `.uncertain` batch results as warnings instead of false all-clear); adds cancellation token locking, inline progress/cancel, `TechnicalDetailSheet`, a 40-entry pre/post PID audit ledger, and stable English persistence IDs with legacy Chinese history migration.
-- **IA Refinement, Dev Doctor Broken-Symlink Trash Ledger & MenuBar Port Jump**: Promotes **Space Advisor** to a primary sub-tab under Storage Governance and consolidates duplicate hardware longevity cards into a Dev Doctor jump card; adds Trash-first cleanup and `CleanupExecutionLedger` recovery for visible `brokenSymlinks` in user-writable directories (`~/.local/bin` and user-writable `/opt/homebrew/bin`, verified via non-following `lstat`, Fail-Closed); clicking a MenuBar port row now jumps directly into Port & Worktree Radar pre-filtered to that port.
-- **Core Platform Foundation**: Retains the Obsidian Halo × Dehua Nacre Porcelain dual-material UI, `22pt` squircle HUD, 8-command read-only `cleannest` CLI (including `cleannest advisor`), 15-tool read-only stdio `CleanNestMCP` across 7 clients, and 6-stack container sparse-disk reconciliation.
-
-## Six Core Pillars in Action
+## Core Capabilities in Action
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/runtime-ports.png" alt="Zero-subprocess Darwin Port and Git Worktree Radar in Obsidian Dark mode">
+      <img src="docs/images/readme/runtime-ports.png" alt="Zero-subprocess Darwin Port and Git Worktree Radar">
       <br><strong>1. Zero-Subprocess Port & Git Worktree Radar</strong><br>
-      <sub>Inspects Darwin sockets directly via <code>proc_pidinfo</code> without spawning <code>lsof</code>, mapping ports like <code>3000 / 5173 / 8080 / 11434</code> back to exact processes, working directories, and Git worktree branches while flagging <code>0.0.0.0</code> LAN exposure.</sub>
+      <sub>Reads Darwin sockets directly via <code>proc_pidinfo</code> without spawning <code>lsof</code>, mapping ports such as <code>3000 / 5173 / 8080 / 11434</code> to exact processes, working directories, and Git worktree branches while flagging <code>0.0.0.0</code> LAN exposure.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/readme/local-model-runtime.png" alt="Apple Silicon 5-Bucket Unified Memory Sandbox and Local Model Runtime Center">
       <br><strong>2. 5-Bucket Unified Memory Sandbox & Local Model Center</strong><br>
-      <sub>Breaks Apple Silicon unified memory into Wired, Active, Compressed, Model Footprint, and Free headroom against a vertical <code>3B–120B</code> vernier scale; maps oMLX, MLX-LM, Ollama, and LM Studio supervisors and deduplicates hard-linked / APFS-cloned model weights.</sub>
+      <sub>Splits Apple Silicon unified memory into Wired, Active, Compressed, Model Footprint, and Free headroom on a vertical <code>3B–120B</code> vernier scale; maps oMLX, MLX-LM, Ollama, and LM Studio supervisors and deduplicates hard-linked or APFS-cloned model weights.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/agent-workspace.png" alt="Agent Workspace and Desktop Client Signature Inventory in Titanium Light mode">
+      <img src="docs/images/readme/agent-workspace.png" alt="Agent Workspace ledger and Desktop Client Signature Inventory">
       <br><strong>3. Agent Workspace & Orphan MCP Reaper</strong><br>
-      <sub>Maintains bounded storage ledgers and cryptographic signature checks across 23 desktop AI apps and helpers; isolates idle MCP / Node / Python subprocesses whose host IDE exited and sends gentle <code>SIGTERM</code> only after re-verifying <code>(PID, start_time)</code>.</sub>
+      <sub>Tracks bounded storage ledgers and cryptographic signatures across 23 desktop AI apps and helpers; isolates idle MCP, Node, and Python subprocesses whose host IDE exited and sends gentle <code>SIGTERM</code> only after re-verifying <code>(PID, start_time)</code>.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/readme/system-alerts.png" alt="Dev Doctor showing IOKit Battery Health, NVMe S.M.A.R.T., and Rosetta 2 Mach-O audit">
@@ -82,14 +86,14 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/space-advisor.png" alt="7-Dimension Space Saving Advisor and 4 Hidden Space Traps in Nacre Porcelain Light mode">
+      <img src="docs/images/readme/space-advisor.png" alt="7-Dimension Space Saving Advisor and 4 Hidden Space Traps">
       <br><strong>5. 7-Dim Space Advisor · 4 Hidden Traps · Trash Recovery Ledger</strong><br>
-      <sub>Uncovers stale <code>code_sign_clone</code> bundles, workspace <code>.turbo/.next</code> caches, uninstalled app leftovers, and <code>.mlx-serve</code> weights with 100% preservation of logins, chats, and source code — moving every item safely to macOS Trash.</sub>
+      <sub>Finds stale <code>code_sign_clone</code> bundles, workspace <code>.turbo/.next</code> caches, uninstalled app leftovers, and <code>.mlx-serve</code> weights while preserving logins, chats, and source code; every removal goes to the macOS Trash with a recovery ledger.</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/containers-simulators.png" alt="Container Virtual Disks and Xcode Simulator Deep Governance">
-      <br><strong>6. Containers & Simulators · 8-Cmd CLI · 15-Tool MCP 3.0</strong><br>
-      <sub>Reconciles physical APFS blocks vs sparse virtual disks across 6 container stacks (Docker Desktop, OrbStack, Podman, Colima, Lima, Apple Container) with 100% read-only volume locks, CoreSimulator & Homebrew governance, 8-command read-only <code>cleannest</code> CLI, and 15-tool 7-client <code>CleanNestMCP</code> registration.</sub>
+      <img src="docs/images/readme/containers-simulators.png" alt="Container Virtual Disks and Xcode Simulator Governance">
+      <br><strong>6. Containers & Simulators · 8-Cmd CLI · 15-Tool MCP</strong><br>
+      <sub>Reconciles physical APFS blocks against sparse virtual disks across 6 container stacks (Docker Desktop, OrbStack, Podman, Colima, Lima, Apple Container) with read-only volume locks, CoreSimulator and Homebrew governance, 8-command read-only <code>cleannest</code> CLI, and 15-tool 7-client <code>CleanNestMCP</code> registration.</sub>
     </td>
   </tr>
 </table>
@@ -98,17 +102,28 @@ CleanNest is not a legacy disk cleaner wrapped in AI marketing copy. It is engin
 
 | Real Mac developer problem | CleanNest's deterministic approach |
 | --- | --- |
-| Fans keep spinning after quitting an IDE because dozens of MCP helpers survived | Rebuilds the full process tree, excludes active TTYs and `launchd` jobs, rechecks `(PID, start_time)`, and sends gentle `SIGTERM` only on confirmation |
-| `localhost:3000` or `8080` is occupied and you have 6 Git worktrees open | Queries kernel socket descriptors and `PROC_PIDVNODEPATHINFO` directly to display repository name, worktree branch, and LAN exposure |
+| Fans keep spinning after quitting an IDE because dozens of MCP helpers survived | Rebuilds the full process tree, excludes active TTYs and `launchd` jobs, rechecks `(PID, start_time)`, and sends gentle `SIGTERM` only after confirmation |
+| `localhost:3000` or `8080` is occupied and you have 6 Git worktrees open | Queries kernel socket descriptors and `PROC_PIDVNODEPATHINFO` directly to show repository name, worktree branch, and LAN exposure |
 | Unsure whether a `32B` or `70B` quantized model will fit or thrash swap | Computes live 5-bucket Apple Silicon unified memory headroom and plots `3B–120B` quantization tiers on a vertical vernier scale |
-| Multiple AI coding agents keep growing on disk, but blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal media; agent sessions, credentials, and memory stores stay read-only |
-| A stopped local model service immediately restarts in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
+| Multiple AI coding agents keep growing on disk, and blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal data; agent sessions, credentials, and memory stores stay read-only |
+| A stopped local model service restarts immediately in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
 | Cleanup totals do not match Finder's free disk space | Reconciles physical APFS container capacity, classified files, sparse files, and reclaimable candidates on a 44-tick vernier gauge |
-| You want scripts or AI agents to inspect machine health without granting delete access | Ships a strictly read-only 8-command `cleannest --json` CLI and 15-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill capabilities |
+| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 8-command `cleannest --json` CLI and 15-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
+
+## Visual Design & Dual-Material Interface
+
+CleanNest includes two native macOS material themes built for clear visual hierarchy during long engineering sessions:
+
+- **Dehua Nacre Porcelain (Default Light)**: Uses a low-glare warm white porcelain surface, subtle Akoya nacre rim accents, and concave bisque grooves to separate high-priority alerts and pending cleanup candidates from background telemetry.
+- **Obsidian Halo (Dark)**: Pairs a matte dark canvas with a single focused thin-film interference rim, a 3D pearl spectrum indicator, and a 44-tick APFS vernier scale for scanning memory pressure and alerts in low light.
+- **Compact Resident Surfaces**: Includes a `22pt` squircle frosted desktop HUD, dual-signed `WidgetKit` widgets, a notch-safe `GUARD` menu bar monitor, and native Apple Liquid Glass on `macOS 26+`.
 
 ## Download & Quick Start
 
-**Option 1: Official Homebrew Tap (Recommended for developers — links `cleannest` CLI automatically)**
+> [!IMPORTANT]
+> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+
+**Option 1: Official Homebrew Tap (Recommended for developers; links the 8-command `cleannest` CLI automatically)**
 
 ```bash
 brew install --cask n9896027/tap/cleannest
@@ -116,23 +131,26 @@ brew install --cask n9896027/tap/cleannest
 
 **Option 2: Direct Apple-Notarized Installer**
 
-1. Open [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) or the [latest official GitHub Release](https://github.com/n9896027/CleanNest/releases/latest) and download **`CleanNest-0.15.0-75.pkg`**.
-2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app` (`CleanNest-0.15.0-75.zip` is also provided).
-3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl` — **no Xcode, Command Line Tools, Homebrew, or Terminal required**.
+1. Open [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.15.0-75.pkg`** (`CleanNest-0.15.0-75.zip` is also provided).
+2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app`.
+3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl`. **No Xcode, Command Line Tools, Homebrew, or Terminal is required.**
 
-Bundled read-only CLI:
+**Read-Only CLI & 15-Tool MCP**
+
+Run the 8-command read-only `cleannest` CLI after Homebrew installation (or create `~/.local/bin/cleannest` from **Settings → Advanced**). The same panel previews and registers the 15-tool read-only stdio `CleanNestMCP` for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (see [docs/MCP.md](docs/MCP.md)):
 
 ```bash
 cleannest status
 cleannest ports --worktrees-only
-cleannest containers --json
 cleannest orphans --json
+cleannest advisor --json
+cleannest containers --json
 cleannest doctor
 ```
 
-System requirements & building from source:
+**System Requirements & Building from Source**
 
-- **Runtime**: macOS 14 Sonoma or later (Universal 2 native on Apple Silicon & Intel; `macOS 26+` enables native Apple Liquid Glass)
+- **Runtime**: macOS 14 Sonoma or later (Universal 2 native on Apple Silicon and Intel; `macOS 26+` enables native Apple Liquid Glass)
 - **Source build**: Xcode 16+ (required for SwiftUI Macros)
 - **Optional local AI**: Apple Silicon Mac with an explicit `127.0.0.1` loopback server (oMLX or `mlx_lm.server`; all deterministic scans, controls, and diagnostics work offline without AI)
 
@@ -145,11 +163,11 @@ open build/CleanNest.app
 
 ## Safety, Privacy & Optional Loopback AI Boundaries
 
-- **Zero Cloud Telemetry, Zero Accounts**: No sign-ups, analytics SDKs, or background telemetry uploads. The only default outbound request is a 24-hour GitHub Releases check (toggleable in **Settings → About**).
-- **Hard-Coded Protected Roots & Trash-First Execution**: `/System`, `/Library`, the user home root, `/Volumes`, and symbolic links can never become cleanup targets. Files move to the macOS Trash — CleanNest never runs irreversible `rm -rf` cleanup.
+- **Zero Cloud Telemetry, Zero Accounts**: No sign-ups, analytics SDKs, or background telemetry uploads. The only default outbound request is a 24-hour release check (toggleable in **Settings → About**).
+- **Hard-Coded Protected Roots & Trash-First Execution**: `/System`, `/Library`, the user home root, `/Volumes`, and symbolic links can never become cleanup targets. Files move to the macOS Trash; CleanNest never runs irreversible `rm -rf` cleanup.
 - **Dual Identity Verification (Anti-PID Reuse & Signature Anchoring)**: Process termination rechecks exact `(PID, proc_bsdinfo.pbi_start_tvsec)` right before signaling; desktop client uninstalls verify exact Bundle ID, Signing ID, allowlisted Team ID, `anchor apple generic`, device ID, and inode.
 - **Sandboxed XPC Scanner**: Filesystem traversal runs inside an embedded, independently signed `CleanNestScanner.xpc` with zero network, deletion, or process-control privileges; crashes or cancellations never overwrite the last complete snapshot.
-- **Zero-Authority Loopback AI**: Optional AI explanations accept only `http://127.0.0.1:<port>/v1` with bounded, tokenized metadata — never file contents — and can never select items, expand scan scope, kill processes, or delete files.
+- **Zero-Authority Loopback AI**: Optional AI explanations accept only `http://127.0.0.1:<port>/v1` with bounded, redacted metadata (never file contents) and can never select items, expand scan scope, kill processes, or delete files.
 
 See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md) for full disclosure scope and private vulnerability reporting.
 
@@ -176,7 +194,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [Metric History](docs/METRICS.md) | 60-second sampling, SQLite WAL retention, and incident flight-recorder bounds |
 | [Threat Model](docs/THREAT_MODEL.md) | Protected assets, attack surfaces, fail-closed controls, and explicit non-goals |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Permission recovery, Xcode toolchain selection, model discovery, and sensor notes |
-| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,441` keys in 0.15.0) |
+| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,441` keys in v0.15.0) |
 | [Changelog](CHANGELOG.md) | Complete version-by-version release history |
 | [Contributing](CONTRIBUTING.md) | Development workflow, CI gates, pull requests, and security rules |
 
@@ -189,4 +207,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-The current version is **0.15.0 (Build 75)**; source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,441 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **598** local automated XCTests pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, and local builds do not substitute for notarized real-machine verification (including live `ControlCenter` reload recovery, signed `WidgetKit` background refresh, and 48-hour soak), physical Intel hardware testing, clean macOS 14 installation, or live third-party client uninstallation — each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the release verification records.
+The current release is **`v0.15.0` (Build 75)**; source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,441 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **598** local automated XCTests pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, and local builds do not substitute for long-running real-machine verification (including live `ControlCenter` reload recovery, signed `WidgetKit` background refresh, and 48-hour soak), physical Intel hardware testing, clean macOS 14 installation, or live third-party client uninstallation. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the release verification records.

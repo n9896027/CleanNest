@@ -4,9 +4,7 @@
 
 # CleanNest
 
-**AI 개발 워크플로를 위한 온디바이스 macOS 런타임 제어 평면 및 안전한 스토리지 거버넌스.**
-
-고아 MCP 프로세스 트리, 리스닝 포트 및 Git Worktree, Apple Silicon 통합 메모리 예산과 로컬 LLM, 하드웨어 수명 진단, 휴지통 우선 복구형 정리를 하나의 검증 가능한 로컬 근거 체인으로 통합합니다. 먼저 확인하고 검증한 뒤 직접 결정하세요 — AI와 CLI는 절대 삭제를 승인하거나 실행할 수 없습니다.
+**AI 개발 워크플로를 위한 macOS 런타임 진단 및 복구형 스토리지 관리 도구.**
 
 [简体中文](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Español](README.es.md) · **한국어**
 
@@ -16,19 +14,30 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [최신 릴리스](https://github.com/n9896027/CleanNest/releases/latest) · [0.15.0 변경 내역](CHANGELOG.md) · [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.0) · [변경 내역](CHANGELOG.md) · [0.14.9 검증 기록](docs/VERIFICATION-0.14.9.md) · [보안](SECURITY.md)
 
 </div>
+
+**Claude Code, Codex, Cursor**를 오래 실행한 뒤 창을 닫아도 고아 MCP 프로세스가 백그라운드에 남아 RAM을 계속 차지합니다. 리스닝 포트는 어떤 **Git Worktree**에 속하는지 파악하기 어렵고, **Apple Silicon** 통합 메모리에서 실행 중인 개발 도구와 함께 얼마나 큰 로컬 모델을 올릴 수 있는지도 바로 가늠하기 어렵습니다. CleanNest는 이러한 런타임 상태와 디스크 점유를 하나의 로컬 근거 체인으로 모읍니다. **근거를 먼저 확인하고 직접 결정하며, 모든 파일 정리는 기본값으로 macOS 휴지통으로 이동해 언제든 복구할 수 있습니다.** AI와 CLI에는 삭제 권한이 없습니다.
+
+### 빠른 설치
+
+```bash
+brew install --cask n9896027/tap/cleannest
+```
+
+- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.15.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.15.0-75.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
+- **15개 도구 읽기 전용 `CleanNestMCP` 내장**: 8개 명령 읽기 전용 `cleannest` CLI와 15개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유를 점검할 수 있습니다.
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 조종석 (덕화 진주 백자 라이트 모드)">
-      <p align="center"><sub><strong>덕화 진주 백자 (기본 라이트)</strong> · 순백 유약 립, 아코야 진주층 광채 및 비스크 홈</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest 라이트 화면: 항목별 정리 근거 체인과 휴지통 복구 기록">
+      <p align="center"><sub><strong>항목별 근거 확인 및 복구형 정리 (라이트)</strong> · 실행 전 디스크 정리 후보와 근거를 검토하고, 모든 항목을 macOS 휴지통과 복구 원장으로 이동</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 조종석 (옵시디언 헤일로 다크 모드)">
-      <p align="center"><sub><strong>옵시디언 헤일로 (다크)</strong> · 매트 흑요석 캔버스, 박막 간섭 림 라이트 및 3D 진주 스펙트럼 바</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 다크 화면: 고아 MCP 프로세스, 리스닝 포트, Apple Silicon 통합 메모리 여유">
+      <p align="center"><sub><strong>고아 MCP · 포트 · 통합 메모리 진단 (다크)</strong> · 미종료 MCP 프로세스, LAN 노출 포트, <code>3B–120B</code> Apple Silicon 로컬 모델 메모리 여유를 한 화면에서 확인</sub></p>
     </td>
   </tr>
 </table>
