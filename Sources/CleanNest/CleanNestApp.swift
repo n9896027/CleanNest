@@ -1,4 +1,6 @@
 import AppKit
+import CleanNestCore
+import Darwin
 import Quartz
 import SwiftUI
 
@@ -91,6 +93,18 @@ private struct MainWindowVisibilityObserver: NSViewRepresentable {
 }
 
 @main
+enum CleanNestEntryPoint {
+    @MainActor
+    static func main() {
+        if case .reject(let rejection) = GUILaunchArgumentGuard.evaluate(arguments: CommandLine.arguments) {
+            fputs(rejection.stderrMessage, stderr)
+            fflush(stderr)
+            Darwin.exit(rejection.exitCode)
+        }
+        CleanNestApp.main()
+    }
+}
+
 struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
