@@ -362,4 +362,47 @@ final class LocalModelRuntimeDiscoveryTests: XCTestCase {
         XCTAssertEqual(stopped.first?.supervisor?.label, "com.zone.mlx-serve-coder")
         XCTAssertEqual(stopped.first?.supervisor?.canEnable, true)
     }
+
+    func testProcessParserExtractsSingleModelPathsWithoutTreatingCollectionRootFlagsAsActive() throws {
+        let output = """
+        61001 1 501 2048 Fri Sep 11 13:33:33 2026 llama-server /opt/homebrew/bin/llama-server -m /Users/dev/.lmstudio/models/acme/Model-7B-GGUF/Model-7B-Q4.gguf --port 8080
+        61002 1 501 2048 Fri Sep 11 13:33:33 2026 python3 /usr/bin/python3 -m mlx_lm.server --model=/Users/dev/Models/MLX/acme-Model-35B-Q6 --port 8081
+        61003 1 501 2048 Fri Sep 11 13:33:33 2026 mlx-serve /Users/dev/.mlx-serve/bin/mlx-serve --model-dir /Users/dev/.mlx-serve/models --port 11234
+        """
+        let records = LocalModelRuntimeDiscovery.parseProcessList(output)
+        XCTAssertEqual(
+            records[61_001]?.modelPaths,
+            ["/Users/dev/.lmstudio/models/acme/Model-7B-GGUF/Model-7B-Q4.gguf"]
+        )
+        XCTAssertEqual(
+            records[61_002]?.modelPaths,
+            ["/Users/dev/Models/MLX/acme-Model-35B-Q6"]
+        )
+        XCTAssertEqual(records[61_003]?.modelPaths, [])
+    }
+
+    func testLocalModelRuntimeInstanceDecodesLegacyJSONWithoutModelPathsKey() throws {
+        let legacyJSON = """
+        {
+          "id": "mlxServe:100:11234",
+          "platform": "mlxServe",
+          "phase": "runningHealthy",
+          "modelIDs": ["acme-Model-35B-Q6"],
+          "defaultModelID": "acme-Model-35B-Q6",
+          "listeners": [{"host": "127.0.0.1", "port": 11234}],
+          "exposure": "localOnly",
+          "localNetworkAddresses": [],
+          "evidence": ["platformAPI"],
+          "isOwnedByCleanNest": false,
+          "diagnostic": "ok"
+        }
+        """
+        let decoded = try JSONDecoder().decode(
+            LocalModelRuntimeInstance.self,
+            from: Data(legacyJSON.utf8)
+        )
+        XCTAssertEqual(decoded.platform, .mlxServe)
+        XCTAssertEqual(decoded.modelIDs, ["acme-Model-35B-Q6"])
+        XCTAssertEqual(decoded.modelPaths, [])
+    }
 }
