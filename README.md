@@ -30,6 +30,18 @@ brew install --cask n9896027/tap/cleannest
 - **Apple 公证安装包**：直接从 [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.15.1-76.pkg`，双击即可安装，无需 Xcode 或终端。
 - **内置 17 工具只读 `CleanNestMCP`**：随应用附带只读 stdio MCP 服务与 9 命令只读 `cleannest` CLI，让 AI 编程助手直接审计磁盘占用、孤儿 MCP 进程、端口与 Git Worktree 映射、统一内存余量及 ADE 提示词上下文税/本地 CI 浪费，架构上不开放任何删除或强杀权限。
 
+### 搭配 Doctor for Orca：在 Orca 侧栏查看运行态
+
+如果你使用 [Orca](https://orca.dev) 常驻多个 AI Agent，可以搭配 [Doctor for Orca](https://orca.dev/plugins/n9896027/orca-doctor)（[Star / GitHub](https://github.com/n9896027/orca-doctor)，MIT）。安装 CleanNest 后，Doctor 会在 Orca 侧栏显示 30 分钟硬件温度曲线、5 路统一内存谱、风扇 RPM 与孤儿 MCP 计数；未安装 CleanNest 时，Doctor 使用 POSIX / macOS 基线指标。
+
+在任意 Orca 对话框发送：`帮我安装并启用 Orca 插件 n9896027/orca-doctor`；也可以打开 [Deep Link](orca://plugins/n9896027.doctor?catalog=community)，或使用 CLI：
+
+```bash
+orca plugin install n9896027/orca-doctor
+```
+
+Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLite 检查严格只读，不写入 Orca 私有数据库，客户端设置只给 Orca `Settings` 菜单路径与复制清单。CleanNest 仍负责 macOS 运行态诊断与可恢复空间治理，两者可以独立使用，也可以按上述边界联动。
+
 <table>
   <tr>
     <td width="50%">
