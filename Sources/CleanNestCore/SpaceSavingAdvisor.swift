@@ -424,6 +424,9 @@ public enum SpaceSavingAdvisor {
         diskReport: DiskReport?,
         hiddenTraps: HiddenSpaceTrapSnapshot? = nil,
         protectedHotArtifacts: [ProjectArtifactHotNotice] = [],
+        activeLocalModelRuntimeSnapshot: LocalModelRuntimeSnapshot? = nil,
+        activeLocalModels: [ActiveLocalModelDescriptor] = [],
+        homeDirectory: URL? = nil,
         now: Date = Date()
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
@@ -947,8 +950,21 @@ public enum SpaceSavingAdvisor {
                 )
             }
 
+            let resolvedActiveModels = ActiveLocalModelMatcher.descriptors(
+                from: activeLocalModelRuntimeSnapshot,
+                homeDirectory: homeDirectory
+            ) + activeLocalModels
             let unlockedModels = modelLedger.entries
-                .filter { $0.lockReasons.isEmpty && $0.exclusiveBytes >= 200_000_000 }
+                .filter { entry in
+                    guard entry.lockReasons.isEmpty, entry.exclusiveBytes >= 200_000_000 else {
+                        return false
+                    }
+                    return !ActiveLocalModelMatcher.matches(
+                        entry: entry,
+                        against: resolvedActiveModels,
+                        homeDirectory: homeDirectory
+                    )
+                }
                 .sorted { $0.exclusiveBytes > $1.exclusiveBytes }
             let unlockedExclusiveBytes = unlockedModels.reduce(Int64(0)) { $0 + max(0, $1.exclusiveBytes) }
             if unlockedExclusiveBytes > 0 {

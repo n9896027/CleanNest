@@ -638,7 +638,8 @@ public struct CleanNestCLIRunner: Sendable {
 
     public static func captureLiveAdvisor(
         homeDirectory: URL,
-        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot()
+        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot(),
+        runtimeDiscoveryProvider: (@Sendable () async -> LocalModelRuntimeSnapshot)? = nil
     ) async -> SpaceSavingAdvisorReport {
         let stdHome = homeDirectory.standardizedFileURL
         async let volumeTask = Task.detached(priority: .utility) {
@@ -650,9 +651,12 @@ public struct CleanNestCLIRunner: Sendable {
         async let containersTask = ContainerSimulatorAuditor(homeDirectory: stdHome).audit()
         async let nativeToolsTask = NativeDeveloperStorageInspector().inspect()
         async let agentTask = try? AgentWorkspaceScanner().scan(homeDirectory: stdHome)
-        async let modelsTask = Task.detached(priority: .utility) {
-            LocalModelStorageInspector().inspect(homeDirectory: stdHome)
-        }.value
+        async let runtimeSnapshotTask: LocalModelRuntimeSnapshot = {
+            if let runtimeDiscoveryProvider {
+                return await runtimeDiscoveryProvider()
+            }
+            return await LocalModelRuntimeDiscovery().discover()
+        }()
         async let appsTask = ApplicationScanner().scan()
         async let systemDataTask: SystemDataReport? = {
             if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome) {
@@ -669,6 +673,14 @@ public struct CleanNestCLIRunner: Sendable {
                 hasFullDiskAccess: false
             )
             return HiddenSpaceTrapScanner(configuration: config).scan()
+        }.value
+
+        let runtimeSnapshot = await runtimeSnapshotTask
+        async let modelsTask = Task.detached(priority: .utility) {
+            LocalModelStorageInspector().inspect(
+                homeDirectory: stdHome,
+                runtimeSnapshot: runtimeSnapshot
+            )
         }.value
 
         let volume = await volumeTask
@@ -691,7 +703,9 @@ public struct CleanNestCLIRunner: Sendable {
             applications: applications,
             systemData: systemData,
             diskReport: nil,
-            hiddenTraps: hiddenTraps
+            hiddenTraps: hiddenTraps,
+            activeLocalModelRuntimeSnapshot: runtimeSnapshot,
+            homeDirectory: stdHome
         )
     }
 

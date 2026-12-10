@@ -419,8 +419,12 @@ public actor ReadOnlyMCPServer {
             if let persisted {
                 ledger = persisted
             } else {
+                let runtimeSnapshot = await LocalModelRuntimeDiscovery().discover()
                 ledger = await Task.detached(priority: .utility) {
-                    LocalModelStorageInspector().inspect(homeDirectory: home)
+                    LocalModelStorageInspector().inspect(
+                        homeDirectory: home,
+                        runtimeSnapshot: runtimeSnapshot
+                    )
                 }.value
             }
             return .object([
