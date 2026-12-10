@@ -37,18 +37,7 @@ public enum GUILaunchArgumentGuard {
     public static let usageExitCode: Int32 = EX_USAGE
     public static let cliExecutablePath = "/Applications/CleanNest.app/Contents/Helpers/cleannest"
 
-    public static let cliVerbs: Set<String> = [
-        "status",
-        "ports",
-        "orphans",
-        "doctor",
-        "containers",
-        "advisor",
-        "scan",
-        "ade",
-        "version",
-        "help"
-    ]
+    public static let cliVerbs: Set<String> = CleanNestCLIParser.supportedVerbs
 
     public static let cliFlags: Set<String> = [
         "--help",
@@ -109,13 +98,19 @@ public enum GUILaunchArgumentGuard {
                 continue
             }
 
+            // Unknown double-dash options (--*) skip only themselves so CLI verbs placed
+            // after unknown flags (e.g. `--dry-run scan`, `--quiet status`) are still rejected.
+            if arg.hasPrefix("--") {
+                index += 1
+                continue
+            }
+
             // AppKit/Cocoa NSUserDefaults arguments (-AppleLanguages <val>, -AppleLocale <val>,
-            // -NSDocumentRevisionsDebugMode <val>, -NS* <val>) and unknown --flag <val> options
-            // may carry a following non-flag value; consume that value so it is never mistaken for
+            // -NSDocumentRevisionsDebugMode <val>, -NS* <val>) use single-dash keys that may
+            // carry a following non-flag value; consume that value so it is never mistaken for
             // a positional CLI verb.
             if arg.hasPrefix("-") && arg.count > 1 {
-                let carriesInlineValue = arg.hasPrefix("--") && arg.contains("=")
-                if !carriesInlineValue,
+                if !arg.contains("="),
                    index + 1 < rawArgs.count,
                    !rawArgs[index + 1].hasPrefix("-") {
                     index += 2

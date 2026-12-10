@@ -21,6 +21,8 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
             "version",
             "help"
         ]
+        XCTAssertEqual(GUILaunchArgumentGuard.cliVerbs, CleanNestCLIParser.supportedVerbs)
+        XCTAssertEqual(CleanNestCLIParser.supportedVerbs, Set(expectedVerbs))
         XCTAssertEqual(GUILaunchArgumentGuard.cliVerbs, Set(expectedVerbs))
 
         for verb in expectedVerbs {
@@ -56,7 +58,11 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
             (["CleanNest", "-psn_0_12345", "status"], "status"),
             (["CleanNest", "-psn_0_987654", "doctor", "--json"], "doctor"),
             (["CleanNest", "-AppleLanguages", "(en)", "status"], "status"),
-            (["CleanNest", "-NSDocumentRevisionsDebugMode", "YES", "orphans"], "orphans")
+            (["CleanNest", "-NSDocumentRevisionsDebugMode", "YES", "orphans"], "orphans"),
+            (["CleanNest", "--dry-run", "scan"], "scan"),
+            (["CleanNest", "--worktrees-only", "ports"], "ports"),
+            (["CleanNest", "--lan-only", "ports"], "ports"),
+            (["CleanNest", "--quiet", "status"], "status")
         ]
 
         for testCase in cases {
@@ -159,11 +165,11 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
             // Cocoa -Key <value> where <value> matches a CLI verb
             ["CleanNest", "-AppleLanguages", "status"],
             ["CleanNest", "-AppleLocale", "help"],
+            ["CleanNest", "-NSDocumentRevisionsDebugMode", "YES"],
             ["CleanNest", "-NSDocumentRevisionsDebugMode", "doctor"],
-            // Hypothetical GUI --flag <value> / --flag=<value> where <value> matches a CLI verb
-            ["CleanNest", "--demo-tab", "doctor"],
+            // Inline double-dash options (--flag=<value>) do not leak their value as a positional verb
             ["CleanNest", "--demo-tab=doctor"],
-            ["CleanNest", "--snapshot-page", "status"],
+            ["CleanNest", "--snapshot-page=status"],
             // Explicit known GUI flag present alongside positional word
             ["CleanNest", "--menubar-only", "status"],
             ["CleanNest", "status", "--menubar-only"],
@@ -253,12 +259,16 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
 
     private struct SubprocessResult {
         let exitCode: Int32
-        let terminationReason: Process.TerminationReason
+        let terminationReason: Process.TerminationReason?
         let stdout: String
         let stderr: String
         let timedOut: Bool
     }
 
+    /// Locates the `CleanNest` GUI executable built alongside the test bundle.
+    /// Note: This subprocess test relies on full-package `swift test` building the `CleanNest`
+    /// product into the same build products directory; building only the `CleanNestCoreTests`
+    /// scheme or running with `--skip-build` may fail to find the binary or hit a stale copy.
     private func builtCleanNestExecutableURL() throws -> URL {
         let fileManager = FileManager.default
         var candidateDirectories: [URL] = [
@@ -300,34 +310,78 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
         process.standardError = stderrPipe
         process.standardInput = FileHandle.nullDevice
 
+        let stdoutReadHandle = stdoutPipe.fileHandleForReading
+        let stderrReadHandle = stderrPipe.fileHandleForReading
+        let stdoutWriteHandle = stdoutPipe.fileHandleForWriting
+        let stderrWriteHandle = stderrPipe.fileHandleForWriting
+
+        var parentWriteEndsClosed = false
+        let closeParentWriteEnds = {
+            guard !parentWriteEndsClosed else { return }
+            parentWriteEndsClosed = true
+            try? stdoutWriteHandle.close()
+            try? stderrWriteHandle.close()
+        }
+        defer {
+            closeParentWriteEnds()
+            try? stdoutReadHandle.close()
+            try? stderrReadHandle.close()
+        }
+
         let exitedSemaphore = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in
             exitedSemaphore.signal()
         }
 
         try process.run()
+        closeParentWriteEnds()
 
         final class PipeAccumulator: @unchecked Sendable {
-            var stdoutData = Data()
-            var stderrData = Data()
+            private let lock = NSLock()
+            private var stdoutStorage = Data()
+            private var stderrStorage = Data()
+
+            func setStdout(_ data: Data) {
+                lock.lock()
+                stdoutStorage = data
+                lock.unlock()
+            }
+
+            func setStderr(_ data: Data) {
+                lock.lock()
+                stderrStorage = data
+                lock.unlock()
+            }
+
+            func snapshot() -> (stdout: Data, stderr: Data) {
+                lock.lock()
+                defer { lock.unlock() }
+                return (stdoutStorage, stderrStorage)
+            }
         }
         let accumulator = PipeAccumulator()
         let readGroup = DispatchGroup()
 
         readGroup.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            accumulator.stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            readGroup.leave()
+            defer {
+                try? stdoutReadHandle.close()
+                readGroup.leave()
+            }
+            accumulator.setStdout(stdoutReadHandle.readDataToEndOfFile())
         }
 
         readGroup.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            accumulator.stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            readGroup.leave()
+            defer {
+                try? stderrReadHandle.close()
+                readGroup.leave()
+            }
+            accumulator.setStderr(stderrReadHandle.readDataToEndOfFile())
         }
 
         let waitResult = exitedSemaphore.wait(timeout: .now() + .seconds(timeoutSeconds))
-        let timedOut = (waitResult == .timedOut)
+        var timedOut = (waitResult == .timedOut)
         if timedOut {
             process.terminate()
             if exitedSemaphore.wait(timeout: .now() + .seconds(1)) == .timedOut {
@@ -336,13 +390,25 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
             }
         }
 
+        let exitCode: Int32
+        let terminationReason: Process.TerminationReason?
+        if !process.isRunning {
+            exitCode = process.terminationStatus
+            terminationReason = process.terminationReason
+        } else {
+            timedOut = true
+            exitCode = -1
+            terminationReason = nil
+        }
+
         _ = readGroup.wait(timeout: .now() + .seconds(2))
+        let captured = accumulator.snapshot()
 
         return SubprocessResult(
-            exitCode: process.terminationStatus,
-            terminationReason: process.terminationReason,
-            stdout: String(decoding: accumulator.stdoutData, as: UTF8.self),
-            stderr: String(decoding: accumulator.stderrData, as: UTF8.self),
+            exitCode: exitCode,
+            terminationReason: terminationReason,
+            stdout: String(decoding: captured.stdout, as: UTF8.self),
+            stderr: String(decoding: captured.stderr, as: UTF8.self),
             timedOut: timedOut
         )
     }
