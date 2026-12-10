@@ -131,6 +131,7 @@ public actor ReadOnlyMCPServer {
         containerSimulatorProvider: ContainerSimulatorProvider? = nil,
         spaceAdvisorProvider: SpaceAdvisorProvider? = nil,
         localModelRuntimeProvider: LocalModelRuntimeProvider? = nil,
+        liveAdvisorHostOverrides: CleanNestCLIRunner.LiveAdvisorHostScannerOverrides = .live,
         adeContextTaxProvider: ADEContextTaxProvider? = nil,
         ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil
     ) {
@@ -175,7 +176,8 @@ public actor ReadOnlyMCPServer {
             await CleanNestCLIRunner.captureLiveAdvisor(
                 homeDirectory: standardizedHome,
                 systemDataURL: standardizedSystemDataURL,
-                runtimeDiscoveryProvider: resolvedLocalModelRuntimeProvider
+                runtimeDiscoveryProvider: resolvedLocalModelRuntimeProvider,
+                hostScannerOverrides: liveAdvisorHostOverrides
             )
         }
         self.adeContextTaxProvider = adeContextTaxProvider ?? {

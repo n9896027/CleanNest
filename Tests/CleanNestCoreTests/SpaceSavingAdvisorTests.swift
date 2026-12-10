@@ -1855,7 +1855,8 @@ final class SpaceSavingAdvisorTests: XCTestCase {
         let liveAdvisorReport = await CleanNestCLIRunner.captureLiveAdvisor(
             homeDirectory: fakeHome,
             systemDataURL: missingSystemDataURL,
-            runtimeDiscoveryProvider: { runtimeSnapshot }
+            runtimeDiscoveryProvider: { runtimeSnapshot },
+            hostScannerOverrides: .emptyHostScans
         )
         let cliLLMRec = try XCTUnwrap(
             liveAdvisorReport.recommendations.first { $0.id == "model-dormant-weights" }
@@ -1875,7 +1876,8 @@ final class SpaceSavingAdvisorTests: XCTestCase {
             localModelLedgerURL: missingLedgerURL,
             systemDataURL: missingSystemDataURL,
             homeDirectory: fakeHome,
-            localModelRuntimeProvider: { runtimeSnapshot }
+            localModelRuntimeProvider: { runtimeSnapshot },
+            liveAdvisorHostOverrides: .emptyHostScans
         )
 
         let advisorCallReq = """
