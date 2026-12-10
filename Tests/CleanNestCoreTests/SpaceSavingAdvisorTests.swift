@@ -1600,6 +1600,346 @@ final class SpaceSavingAdvisorTests: XCTestCase {
         XCTAssertFalse(cliResult.stdout.contains("acme-Model-35B-Q6"))
         XCTAssertFalse(cliResult.stdout.contains("/Users/dev"))
     }
+
+    func testCrossRuntimeIdentifierSourceIsolationPreventsCrossEngineFalseLocks() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let home = URL(fileURLWithPath: "/Users/dev", isDirectory: true)
+
+        let mlxQwen3 = LocalModelStorageEntry(
+            id: "mlx:/Users/dev/.mlx-serve/models/qwen3",
+            source: .mlxDirectory,
+            format: .safetensors,
+            displayName: "qwen3",
+            displayLocation: "~/.mlx-serve/models/qwen3",
+            locationPath: "/Users/dev/.mlx-serve/models/qwen3",
+            logicalBytes: 18_000_000_000,
+            exclusiveBytes: 18_000_000_000
+        )
+        let ollamaQwen3 = LocalModelStorageEntry(
+            id: "ollama:qwen3:latest",
+            source: .ollama,
+            format: .ollamaManifest,
+            displayName: "qwen3:latest",
+            ollamaTag: "qwen3:latest",
+            displayLocation: "~/.ollama/models/manifests/registry.ollama.ai/library/qwen3/latest",
+            locationPath: "/Users/dev/.ollama/models/manifests/registry.ollama.ai/library/qwen3/latest",
+            logicalBytes: 6_000_000_000,
+            exclusiveBytes: 6_000_000_000
+        )
+        let ledger = LocalModelStorageLedgerSnapshot(
+            entries: [mlxQwen3, ollamaQwen3],
+            totalPhysicalBytes: 24_000_000_000
+        )
+
+        // 1. Ollama running `qwen3:latest` locks ONLY Ollama entry and must NOT suppress dormant MLX `qwen3`
+        let ollamaActiveReport = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: ledger,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            activeLocalModels: [
+                ActiveLocalModelDescriptor(platform: .ollama, modelID: "qwen3:latest")
+            ],
+            homeDirectory: home,
+            now: now
+        )
+        XCTAssertEqual(ollamaActiveReport.reviewableAssetBytes, 18_000_000_000)
+        XCTAssertTrue(ollamaActiveReport.heavyDecisions.contains { $0.id == "heavy-model-\(mlxQwen3.id)" })
+        let ollamaActiveRec = ollamaActiveReport.recommendations.first { $0.id == "model-dormant-weights" }
+        XCTAssertEqual(ollamaActiveRec?.itemCount, 1)
+        XCTAssertEqual(ollamaActiveRec?.estimatedBytes, 18_000_000_000)
+
+        // 2. MLX Serve running `qwen3` locks ONLY MLX entry and must NOT suppress dormant Ollama `qwen3:latest`
+        let mlxActiveReport = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: ledger,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            activeLocalModels: [
+                ActiveLocalModelDescriptor(platform: .mlxServe, modelID: "qwen3")
+            ],
+            homeDirectory: home,
+            now: now
+        )
+        XCTAssertEqual(mlxActiveReport.reviewableAssetBytes, 6_000_000_000)
+        XCTAssertFalse(mlxActiveReport.heavyDecisions.contains { $0.id == "heavy-model-\(mlxQwen3.id)" })
+        let mlxActiveRec = mlxActiveReport.recommendations.first { $0.id == "model-dormant-weights" }
+        XCTAssertEqual(mlxActiveRec?.itemCount, 1)
+        XCTAssertEqual(mlxActiveRec?.estimatedBytes, 6_000_000_000)
+
+        // 3. Unspecified / OpenAI-compatible platforms remain compatible fallbacks across sources
+        XCTAssertTrue(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: nil, for: .ollama))
+        XCTAssertTrue(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: nil, for: .mlxDirectory))
+        XCTAssertTrue(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: .openAICompatible, for: .ollama))
+        XCTAssertTrue(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: .openAICompatible, for: .huggingFace))
+        XCTAssertFalse(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: .ollama, for: .mlxDirectory))
+        XCTAssertFalse(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: .lmStudio, for: .ollama))
+        XCTAssertFalse(ActiveLocalModelMatcher.isIdentifierMatchAllowed(platform: .llamaCPP, for: .ollama))
+    }
+
+    func testCollectionRootAncestorsNeverMatchNestedModels() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let home = URL(fileURLWithPath: "/Users/dev", isDirectory: true)
+        let mlxModelPath = "/Users/dev/.mlx-serve/models/acme-Model-35B-Q6"
+        let hfModelPath = "/Users/dev/.cache/huggingface/hub/models--acme--Model-14B"
+
+        let ancestorPaths = [
+            "/",
+            "/Users",
+            "/Users/dev",
+            "~",
+            "~/.mlx-serve",
+            "/Users/dev/.mlx-serve",
+            "~/.mlx-serve/models",
+            "~/.cache",
+            "~/.cache/huggingface",
+            "/Users/dev/.cache/huggingface",
+            "~/.cache/huggingface/hub",
+            "~/Models"
+        ]
+        for ancestor in ancestorPaths {
+            XCTAssertFalse(
+                ActiveLocalModelMatcher.pathsMatch(
+                    entryPath: mlxModelPath,
+                    activePath: ancestor,
+                    homeDirectory: home
+                ),
+                "Ancestor path \(ancestor) must not match nested MLX model"
+            )
+            XCTAssertFalse(
+                ActiveLocalModelMatcher.pathsMatch(
+                    entryPath: hfModelPath,
+                    activePath: ancestor,
+                    homeDirectory: home
+                ),
+                "Ancestor path \(ancestor) must not match nested HuggingFace model"
+            )
+        }
+
+        // Without explicit homeDirectory, absolute ancestor paths must also be blocked
+        for absoluteAncestor in ["/", "/Users", "/Users/dev", "/Users/dev/.mlx-serve", "/Users/dev/.cache/huggingface"] {
+            XCTAssertFalse(
+                ActiveLocalModelMatcher.pathsMatch(
+                    entryPath: mlxModelPath,
+                    activePath: absoluteAncestor,
+                    homeDirectory: nil
+                )
+            )
+            XCTAssertFalse(
+                ActiveLocalModelMatcher.pathsMatch(
+                    entryPath: hfModelPath,
+                    activePath: absoluteAncestor,
+                    homeDirectory: nil
+                )
+            )
+        }
+
+        // Verify SpaceSavingAdvisor still reports both models as dormant when ancestor paths are injected
+        let mlxEntry = LocalModelStorageEntry(
+            id: "mlx:\(mlxModelPath)",
+            source: .mlxDirectory,
+            format: .safetensors,
+            displayName: "acme-Model-35B-Q6",
+            displayLocation: "~/.mlx-serve/models/acme-Model-35B-Q6",
+            locationPath: mlxModelPath,
+            logicalBytes: 40_000_000_000,
+            exclusiveBytes: 40_000_000_000
+        )
+        let hfEntry = LocalModelStorageEntry(
+            id: "hf:models--acme--Model-14B",
+            source: .huggingFace,
+            format: .safetensors,
+            displayName: "acme/Model-14B",
+            huggingFaceRepoID: "acme/Model-14B",
+            displayLocation: "~/.cache/huggingface/hub/models--acme--Model-14B",
+            locationPath: hfModelPath,
+            logicalBytes: 14_000_000_000,
+            exclusiveBytes: 14_000_000_000
+        )
+        let ledger = LocalModelStorageLedgerSnapshot(
+            entries: [mlxEntry, hfEntry],
+            totalPhysicalBytes: 54_000_000_000
+        )
+        let report = SpaceSavingAdvisor.evaluate(
+            volume: nil,
+            cleanupCandidates: [],
+            containerSnapshot: nil,
+            nativeTools: nil,
+            agentSnapshot: nil,
+            modelLedger: ledger,
+            applications: [],
+            systemData: nil,
+            diskReport: nil,
+            activeLocalModels: [
+                ActiveLocalModelDescriptor(platform: .mlxServe, modelPath: "/"),
+                ActiveLocalModelDescriptor(platform: .mlxServe, modelPath: "~"),
+                ActiveLocalModelDescriptor(platform: .mlxServe, modelPath: "~/.mlx-serve"),
+                ActiveLocalModelDescriptor(platform: .mlxLM, modelPath: "~/.cache/huggingface")
+            ],
+            homeDirectory: home,
+            now: now
+        )
+        XCTAssertEqual(report.reviewableAssetBytes, 54_000_000_000)
+        XCTAssertEqual(report.recommendations.first { $0.id == "model-dormant-weights" }?.itemCount, 2)
+    }
+
+    func testLiveCLIAndMCPAdvisorWireActiveRuntimeCorrelationEndToEnd() async throws {
+        let fakeHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cleannest-live-advisor-\(UUID().uuidString)", isDirectory: true)
+        tempDirectories.append(fakeHome)
+
+        let activeDir = fakeHome.appendingPathComponent(".mlx-serve/models/acme-Live-35B-Q6", isDirectory: true)
+        let dormantDir = fakeHome.appendingPathComponent(".mlx-serve/models/acme-Dormant-14B-Q4", isDirectory: true)
+        try FileManager.default.createDirectory(at: activeDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dormantDir, withIntermediateDirectories: true)
+
+        let configData = Data(#"{"architectures":["Qwen2ForCausalLM"],"model_type":"qwen2"}"#.utf8)
+        let activeBytes: UInt64 = 1_500_000_000
+        let dormantBytes: UInt64 = 1_200_000_000
+
+        for (dir, weightSize) in [(activeDir, activeBytes), (dormantDir, dormantBytes)] {
+            try configData.write(to: dir.appendingPathComponent("config.json"))
+            let weightURL = dir.appendingPathComponent("model.safetensors")
+            FileManager.default.createFile(atPath: weightURL.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: weightURL)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: weightSize)
+        }
+
+        let runningMLXServe = LocalModelRuntimeInstance(
+            id: "mlxServe:9101:11234",
+            platform: .mlxServe,
+            phase: .runningHealthy,
+            modelIDs: ["acme-Live-35B-Q6"],
+            defaultModelID: "acme-Live-35B-Q6",
+            process: LocalModelProcessSnapshot(
+                pid: 9_101,
+                commandName: "mlx-serve",
+                executablePath: "/Users/dev/.mlx-serve/bin/mlx-serve",
+                residentMemoryBytes: 1_200_000_000,
+                startedAt: Date()
+            ),
+            listeners: [LocalModelListener(host: "127.0.0.1", port: 11_234)],
+            exposure: .localOnly,
+            localNetworkAddresses: [],
+            evidence: [.process, .listener, .platformAPI],
+            diagnostic: "running"
+        )
+        let runtimeSnapshot = LocalModelRuntimeSnapshot(
+            instances: [runningMLXServe],
+            diagnostic: "ok"
+        )
+        let missingSystemDataURL = fakeHome.appendingPathComponent("missing-system-data.json")
+        let missingLedgerURL = fakeHome.appendingPathComponent("missing-local-model-ledger.json")
+        let missingMetricsURL = fakeHome.appendingPathComponent("missing-metrics.sqlite3")
+
+        let baselineLedger = LocalModelStorageInspector().inspect(homeDirectory: fakeHome)
+        let dormantBaselineEntry = try XCTUnwrap(
+            baselineLedger.entries.first { $0.displayName == "acme-Dormant-14B-Q4" }
+        )
+        let expectedDormantBytes = dormantBaselineEntry.exclusiveBytes
+        XCTAssertGreaterThanOrEqual(expectedDormantBytes, Int64(dormantBytes))
+        XCTAssertLessThan(expectedDormantBytes, Int64(dormantBytes) + 1_000_000)
+
+        // 1. Direct CleanNestCLIRunner.captureLiveAdvisor end-to-end wiring
+        let liveAdvisorReport = await CleanNestCLIRunner.captureLiveAdvisor(
+            homeDirectory: fakeHome,
+            systemDataURL: missingSystemDataURL,
+            runtimeDiscoveryProvider: { runtimeSnapshot }
+        )
+        let cliLLMRec = try XCTUnwrap(
+            liveAdvisorReport.recommendations.first { $0.id == "model-dormant-weights" }
+        )
+        XCTAssertEqual(cliLLMRec.itemCount, 1)
+        XCTAssertEqual(cliLLMRec.estimatedBytes, expectedDormantBytes)
+        XCTAssertFalse(
+            liveAdvisorReport.heavyDecisions.contains { $0.id.contains("acme-Live-35B-Q6") }
+        )
+        XCTAssertTrue(
+            liveAdvisorReport.heavyDecisions.contains { $0.id.contains("acme-Dormant-14B-Q4") }
+        )
+
+        // 2. Real ReadOnlyMCPServer default spaceAdvisorProvider + live cleannest.local_models wiring
+        let mcpServer = ReadOnlyMCPServer(
+            metricsDatabaseURL: missingMetricsURL,
+            localModelLedgerURL: missingLedgerURL,
+            systemDataURL: missingSystemDataURL,
+            homeDirectory: fakeHome,
+            localModelRuntimeProvider: { runtimeSnapshot }
+        )
+
+        let advisorCallReq = """
+        {"jsonrpc":"2.0","id":101,"method":"tools/call","params":{"name":"cleannest.space_advisor_report","arguments":{"limit":25},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+        """
+        let advisorResponseData = await mcpServer.response(to: Data(advisorCallReq.utf8))
+        let advisorRaw = try XCTUnwrap(advisorResponseData)
+        let advisorEnvelope = try JSONDecoder().decode(JSONValue.self, from: advisorRaw)
+        let advisorResult = try XCTUnwrap(advisorEnvelope.objectValue?["result"]?.objectValue)
+        XCTAssertEqual(advisorResult["isError"], .bool(false))
+        let advisorContent = try XCTUnwrap(advisorResult["structuredContent"]?.objectValue)
+
+        let mcpRecommendations: [JSONValue]
+        if case .array(let items) = advisorContent["recommendations"] {
+            mcpRecommendations = items
+        } else {
+            mcpRecommendations = []
+        }
+        let mcpLLMRec = try XCTUnwrap(
+            mcpRecommendations.first { $0.objectValue?["id"] == .string("model-dormant-weights") }?.objectValue
+        )
+        XCTAssertEqual(mcpLLMRec["item_count"], .number(1))
+        XCTAssertEqual(mcpLLMRec["estimated_bytes"], .number(Double(expectedDormantBytes)))
+
+        let mcpHeavyDecisions: [JSONValue]
+        if case .array(let items) = advisorContent["heavy_decisions"] {
+            mcpHeavyDecisions = items
+        } else {
+            mcpHeavyDecisions = []
+        }
+        let mcpHeavyIDs = mcpHeavyDecisions.compactMap { $0.objectValue?["id"]?.stringValue }
+        XCTAssertFalse(mcpHeavyIDs.contains { $0.contains("acme-Live-35B-Q6") })
+        XCTAssertTrue(mcpHeavyIDs.contains { $0.contains("acme-Dormant-14B-Q4") })
+
+        // 3. Live cleannest.local_models (no persisted snapshot -> live_bounded_scan branch)
+        let modelsCallReq = """
+        {"jsonrpc":"2.0","id":102,"method":"tools/call","params":{"name":"cleannest.local_models","arguments":{"limit":16},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+        """
+        let modelsResponseData = await mcpServer.response(to: Data(modelsCallReq.utf8))
+        let modelsRaw = try XCTUnwrap(modelsResponseData)
+        let modelsEnvelope = try JSONDecoder().decode(JSONValue.self, from: modelsRaw)
+        let modelsResult = try XCTUnwrap(modelsEnvelope.objectValue?["result"]?.objectValue)
+        XCTAssertEqual(modelsResult["isError"], .bool(false))
+        let modelsContent = try XCTUnwrap(modelsResult["structuredContent"]?.objectValue)
+
+        XCTAssertEqual(modelsContent["source"], .string("live_bounded_scan"))
+        XCTAssertEqual(modelsContent["locked_entry_count"], .number(1))
+        XCTAssertEqual(modelsContent["unlocked_exclusive_bytes"], .number(Double(expectedDormantBytes)))
+
+        let mcpModels: [JSONValue]
+        if case .array(let items) = modelsContent["models"] {
+            mcpModels = items
+        } else {
+            mcpModels = []
+        }
+        let liveModelObj = try XCTUnwrap(
+            mcpModels.first { $0.objectValue?["display_name"] == .string("acme-Live-35B-Q6") }?.objectValue
+        )
+        let dormantModelObj = try XCTUnwrap(
+            mcpModels.first { $0.objectValue?["display_name"] == .string("acme-Dormant-14B-Q4") }?.objectValue
+        )
+        XCTAssertEqual(liveModelObj["locked"], .bool(true))
+        XCTAssertEqual(dormantModelObj["locked"], .bool(false))
+    }
 }
 
 private final class NSLockBox<Value>: @unchecked Sendable {

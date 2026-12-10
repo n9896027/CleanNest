@@ -400,6 +400,22 @@ public enum ActiveLocalModelMatcher {
         )
     }
 
+    /// Determines whether a runtime platform's identifier-based match (without an exact path
+    /// match) is compatible with a given on-disk storage source.
+    public static func isIdentifierMatchAllowed(
+        platform: LocalModelPlatform?,
+        for source: LocalModelStorageSource
+    ) -> Bool {
+        switch platform {
+        case nil, .openAICompatible:
+            return true
+        case .ollama:
+            return source == .ollama
+        case .mlxServe, .omlx, .mlxLM, .lmStudio, .llamaCPP:
+            return source != .ollama
+        }
+    }
+
     /// Finds the first active model descriptor matching a candidate storage model described
     /// by its source, paths, and identifiers.
     public static func firstMatchingDescriptor(
@@ -440,6 +456,11 @@ public enum ActiveLocalModelMatcher {
         let allowUntaggedRepoFallback = (source != .ollama && ollamaTag == nil)
 
         for descriptor in descriptors {
+            let identifierMatchAllowed = isIdentifierMatchAllowed(
+                platform: descriptor.platform,
+                for: source
+            )
+
             // 1. Strict canonical path / component-boundary matching
             if let activePath = descriptor.modelPath {
                 let activeHasCanonicalPath = canonicalPath(activePath, homeDirectory: homeDirectory) != nil
@@ -452,7 +473,8 @@ public enum ActiveLocalModelMatcher {
                 // lacks a resolvable absolute path (e.g. a redacted persisted ledger snapshot with no
                 // homeDirectory). When both sides have canonical paths that differ, never conflate
                 // two distinct on-disk directories that happen to share a folder name.
-                if !(hasCanonicalEntryPath && activeHasCanonicalPath),
+                if identifierMatchAllowed,
+                   !(hasCanonicalEntryPath && activeHasCanonicalPath),
                    let activePathIdentifier = modelIdentifierFromPath(activePath, source: nil) {
                     let activeSet = normalizedIdentifiers(for: activePathIdentifier)
                     if identifiersMatch(
@@ -466,7 +488,7 @@ public enum ActiveLocalModelMatcher {
             }
 
             // 2. Exact normalized model identifier matching (no substring contains)
-            if let activeModelID = descriptor.modelID {
+            if identifierMatchAllowed, let activeModelID = descriptor.modelID {
                 let activeSet = normalizedIdentifiers(for: activeModelID)
                 if identifiersMatch(
                     entry: entryIdentifierSet,
@@ -533,22 +555,57 @@ public enum ActiveLocalModelMatcher {
             || value.lowercased().hasPrefix("file://")
     }
 
-    private static func isKnownModelCollectionRoot(
+    private static let knownCollectionAncestorSuffixes: [String] = {
+        var suffixes = Set<String>()
+        for relative in knownCollectionRelativeRoots {
+            let parts = relative.split(separator: "/").map(String.init)
+            var current: [String] = []
+            for part in parts {
+                current.append(part)
+                suffixes.insert(current.joined(separator: "/"))
+            }
+        }
+        return Array(suffixes).sorted()
+    }()
+
+    private static let protectedSystemRoots: Set<String> = [
+        "/",
+        "/Users",
+        "/var",
+        "/private",
+        "/private/var",
+        "/tmp",
+        "/private/tmp"
+    ]
+
+    internal static func isKnownModelCollectionRoot(
         _ canonicalPath: String,
         homeDirectory: URL?
     ) -> Bool {
-        if let homeDirectory {
+        if protectedSystemRoots.contains(canonicalPath) {
+            return true
+        }
+        if let homeDirectory,
+           let canonicalHome = Self.canonicalPath(homeDirectory.path, homeDirectory: homeDirectory) {
+            if canonicalPath == canonicalHome || canonicalHome.hasPrefix(canonicalPath + "/") {
+                return true
+            }
             for relative in knownCollectionRelativeRoots {
                 if let knownRoot = Self.canonicalPath(
                     homeDirectory.appendingPathComponent(relative).path,
                     homeDirectory: homeDirectory
-                ), canonicalPath == knownRoot {
+                ),
+                   canonicalPath == knownRoot || knownRoot.hasPrefix(canonicalPath + "/") {
                     return true
                 }
             }
         }
-        for relative in knownCollectionRelativeRoots {
-            if canonicalPath.hasSuffix("/" + relative) {
+        let pathComponents = canonicalPath.split(separator: "/").map(String.init)
+        if pathComponents.count == 2, pathComponents[0] == "Users" {
+            return true
+        }
+        for suffix in knownCollectionAncestorSuffixes {
+            if canonicalPath.hasSuffix("/" + suffix) {
                 return true
             }
         }

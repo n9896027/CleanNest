@@ -88,6 +88,7 @@ public actor ReadOnlyMCPServer {
     public typealias DevDoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainerSimulatorProvider = @Sendable () async -> ContainerSimulatorSnapshot
     public typealias SpaceAdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
+    public typealias LocalModelRuntimeProvider = @Sendable () async -> LocalModelRuntimeSnapshot
     public typealias ADEContextTaxProvider = @Sendable () async -> ADEContextTaxReport
     public typealias CIWorkflowAuditProvider = @Sendable () async -> CIWorkflowAuditReport
 
@@ -108,6 +109,7 @@ public actor ReadOnlyMCPServer {
     private let devDoctorProvider: DevDoctorProvider
     private let containerSimulatorProvider: ContainerSimulatorProvider
     private let spaceAdvisorProvider: SpaceAdvisorProvider
+    private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
     private var negotiatedLegacyVersion: String?
@@ -128,6 +130,7 @@ public actor ReadOnlyMCPServer {
         devDoctorProvider: DevDoctorProvider? = nil,
         containerSimulatorProvider: ContainerSimulatorProvider? = nil,
         spaceAdvisorProvider: SpaceAdvisorProvider? = nil,
+        localModelRuntimeProvider: LocalModelRuntimeProvider? = nil,
         adeContextTaxProvider: ADEContextTaxProvider? = nil,
         ciWorkflowAuditProvider: CIWorkflowAuditProvider? = nil
     ) {
@@ -164,10 +167,15 @@ public actor ReadOnlyMCPServer {
         self.containerSimulatorProvider = containerSimulatorProvider ?? {
             await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
         }
+        let resolvedLocalModelRuntimeProvider: LocalModelRuntimeProvider = localModelRuntimeProvider ?? {
+            await LocalModelRuntimeDiscovery().discover()
+        }
+        self.localModelRuntimeProvider = resolvedLocalModelRuntimeProvider
         self.spaceAdvisorProvider = spaceAdvisorProvider ?? {
             await CleanNestCLIRunner.captureLiveAdvisor(
                 homeDirectory: standardizedHome,
-                systemDataURL: standardizedSystemDataURL
+                systemDataURL: standardizedSystemDataURL,
+                runtimeDiscoveryProvider: resolvedLocalModelRuntimeProvider
             )
         }
         self.adeContextTaxProvider = adeContextTaxProvider ?? {
@@ -419,7 +427,7 @@ public actor ReadOnlyMCPServer {
             if let persisted {
                 ledger = persisted
             } else {
-                let runtimeSnapshot = await LocalModelRuntimeDiscovery().discover()
+                let runtimeSnapshot = await localModelRuntimeProvider()
                 ledger = await Task.detached(priority: .utility) {
                     LocalModelStorageInspector().inspect(
                         homeDirectory: home,
