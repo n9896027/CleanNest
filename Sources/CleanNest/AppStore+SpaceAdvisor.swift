@@ -104,7 +104,9 @@ extension AppStore {
             systemData: systemDataState.report,
             diskReport: diskReport,
             hiddenTraps: hiddenSpaceTrapSnapshot,
-            protectedHotArtifacts: cleanupProtectedHotArtifacts
+            protectedHotArtifacts: cleanupProtectedHotArtifacts,
+            activeLocalModelRuntimeSnapshot: localModelRuntimeSnapshot,
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
         )
         scheduleWidgetSnapshotSync()
     }

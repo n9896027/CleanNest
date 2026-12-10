@@ -636,25 +636,110 @@ public struct CleanNestCLIRunner: Sendable {
         )
     }
 
+    /// Optional overrides for non-model host-wide scanners invoked by `captureLiveAdvisor`.
+    /// Production callers use `.live` (all `nil`), keeping default scanners unchanged while
+    /// allowing tests to isolate live local-model wiring from unrelated host filesystem scans.
+    public struct LiveAdvisorHostScannerOverrides: Sendable {
+        public let volumeProvider: (@Sendable () async -> DiskVolumeSnapshot?)?
+        public let cleanupProvider: (@Sendable (URL) async -> [CleanupCandidate])?
+        public let containerProvider: (@Sendable (URL) async -> ContainerSimulatorSnapshot?)?
+        public let nativeToolsProvider: (@Sendable () async -> NativeDeveloperStorageSnapshot?)?
+        public let agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)?
+        public let applicationsProvider: (@Sendable () async -> [InstalledApplication])?
+        public let systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)?
+        public let hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)?
+
+        public init(
+            volumeProvider: (@Sendable () async -> DiskVolumeSnapshot?)? = nil,
+            cleanupProvider: (@Sendable (URL) async -> [CleanupCandidate])? = nil,
+            containerProvider: (@Sendable (URL) async -> ContainerSimulatorSnapshot?)? = nil,
+            nativeToolsProvider: (@Sendable () async -> NativeDeveloperStorageSnapshot?)? = nil,
+            agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)? = nil,
+            applicationsProvider: (@Sendable () async -> [InstalledApplication])? = nil,
+            systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)? = nil,
+            hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)? = nil
+        ) {
+            self.volumeProvider = volumeProvider
+            self.cleanupProvider = cleanupProvider
+            self.containerProvider = containerProvider
+            self.nativeToolsProvider = nativeToolsProvider
+            self.agentProvider = agentProvider
+            self.applicationsProvider = applicationsProvider
+            self.systemDataProvider = systemDataProvider
+            self.hiddenTrapsProvider = hiddenTrapsProvider
+        }
+
+        public static let live = LiveAdvisorHostScannerOverrides()
+
+        public static let emptyHostScans = LiveAdvisorHostScannerOverrides(
+            volumeProvider: { nil },
+            cleanupProvider: { _ in [] },
+            containerProvider: { _ in nil },
+            nativeToolsProvider: { nil },
+            agentProvider: { _ in nil },
+            applicationsProvider: { [] },
+            systemDataProvider: { _, _ in nil },
+            hiddenTrapsProvider: { _ in nil }
+        )
+    }
+
     public static func captureLiveAdvisor(
         homeDirectory: URL,
-        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot()
+        systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot(),
+        runtimeDiscoveryProvider: (@Sendable () async -> LocalModelRuntimeSnapshot)? = nil,
+        hostScannerOverrides: LiveAdvisorHostScannerOverrides = .live
     ) async -> SpaceSavingAdvisorReport {
         let stdHome = homeDirectory.standardizedFileURL
-        async let volumeTask = Task.detached(priority: .utility) {
-            DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
-        }.value
-        async let cleanupTask = Task.detached(priority: .utility) {
-            await CleanupScanner(homeDirectory: stdHome).scan(includeApplicationCaches: false)
-        }.value
-        async let containersTask = ContainerSimulatorAuditor(homeDirectory: stdHome).audit()
-        async let nativeToolsTask = NativeDeveloperStorageInspector().inspect()
-        async let agentTask = try? AgentWorkspaceScanner().scan(homeDirectory: stdHome)
-        async let modelsTask = Task.detached(priority: .utility) {
-            LocalModelStorageInspector().inspect(homeDirectory: stdHome)
-        }.value
-        async let appsTask = ApplicationScanner().scan()
+        async let volumeTask: DiskVolumeSnapshot? = {
+            if let provider = hostScannerOverrides.volumeProvider {
+                return await provider()
+            }
+            return await Task.detached(priority: .utility) {
+                DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
+            }.value
+        }()
+        async let cleanupTask: [CleanupCandidate] = {
+            if let provider = hostScannerOverrides.cleanupProvider {
+                return await provider(stdHome)
+            }
+            return await Task.detached(priority: .utility) {
+                await CleanupScanner(homeDirectory: stdHome).scan(includeApplicationCaches: false)
+            }.value
+        }()
+        async let containersTask: ContainerSimulatorSnapshot? = {
+            if let provider = hostScannerOverrides.containerProvider {
+                return await provider(stdHome)
+            }
+            return await ContainerSimulatorAuditor(homeDirectory: stdHome).audit()
+        }()
+        async let nativeToolsTask: NativeDeveloperStorageSnapshot? = {
+            if let provider = hostScannerOverrides.nativeToolsProvider {
+                return await provider()
+            }
+            return await NativeDeveloperStorageInspector().inspect()
+        }()
+        async let agentTask: AgentWorkspaceSnapshot? = {
+            if let provider = hostScannerOverrides.agentProvider {
+                return await provider(stdHome)
+            }
+            return (try? await AgentWorkspaceScanner().scan(homeDirectory: stdHome))?.snapshot
+        }()
+        async let runtimeSnapshotTask: LocalModelRuntimeSnapshot = {
+            if let runtimeDiscoveryProvider {
+                return await runtimeDiscoveryProvider()
+            }
+            return await LocalModelRuntimeDiscovery().discover()
+        }()
+        async let appsTask: [InstalledApplication] = {
+            if let provider = hostScannerOverrides.applicationsProvider {
+                return await provider()
+            }
+            return await ApplicationScanner().scan()
+        }()
         async let systemDataTask: SystemDataReport? = {
+            if let provider = hostScannerOverrides.systemDataProvider {
+                return await provider(stdHome, systemDataURL)
+            }
             if let persisted = try? SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: stdHome) {
                 return persisted
             }
@@ -663,19 +748,32 @@ public struct CleanNestCLIRunner: Sendable {
                 protectedAccessConfirmed: false
             )
         }()
-        async let trapsTask = Task.detached(priority: .utility) {
-            let config = HiddenSpaceTrapScanner.Configuration(
+        async let trapsTask: HiddenSpaceTrapSnapshot? = {
+            if let provider = hostScannerOverrides.hiddenTrapsProvider {
+                return await provider(stdHome)
+            }
+            return await Task.detached(priority: .utility) {
+                let config = HiddenSpaceTrapScanner.Configuration(
+                    homeDirectory: stdHome,
+                    hasFullDiskAccess: false
+                )
+                return HiddenSpaceTrapScanner(configuration: config).scan()
+            }.value
+        }()
+
+        let runtimeSnapshot = await runtimeSnapshotTask
+        async let modelsTask = Task.detached(priority: .utility) {
+            LocalModelStorageInspector().inspect(
                 homeDirectory: stdHome,
-                hasFullDiskAccess: false
+                runtimeSnapshot: runtimeSnapshot
             )
-            return HiddenSpaceTrapScanner(configuration: config).scan()
         }.value
 
         let volume = await volumeTask
         let cleanupCandidates = await cleanupTask
         let containerSnapshot = await containersTask
         let nativeTools = await nativeToolsTask
-        let agentResult = await agentTask
+        let agentSnapshot = await agentTask
         let modelLedger = await modelsTask
         let applications = await appsTask
         let systemData = await systemDataTask
@@ -686,12 +784,14 @@ public struct CleanNestCLIRunner: Sendable {
             cleanupCandidates: cleanupCandidates,
             containerSnapshot: containerSnapshot,
             nativeTools: nativeTools,
-            agentSnapshot: agentResult?.snapshot,
+            agentSnapshot: agentSnapshot,
             modelLedger: modelLedger,
             applications: applications,
             systemData: systemData,
             diskReport: nil,
-            hiddenTraps: hiddenTraps
+            hiddenTraps: hiddenTraps,
+            activeLocalModelRuntimeSnapshot: runtimeSnapshot,
+            homeDirectory: stdHome
         )
     }
 

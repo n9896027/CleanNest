@@ -1316,25 +1316,27 @@ public struct LocalModelStorageInspector: Sendable {
             ]
         })
 
-        for runtime in runtimeSnapshot.instances where runtime.phase != .stopped {
-            let activeIDs = ([runtime.defaultModelID].compactMap { $0 } + runtime.modelIDs)
-            let matchedRuntimeID = activeIDs.first { rawID in
-                let lowered = rawID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                guard !lowered.isEmpty else { return false }
-                if normalizedAliases.contains(lowered) { return true }
-                if let ollamaTag, Self.ollamaIdentifiersMatch(ollamaTag, rawID) { return true }
-                if (rawID as NSString).isAbsolutePath {
-                    let standardized = URL(fileURLWithPath: rawID).standardizedFileURL.path
-                    if normalizedPaths.contains(standardized) { return true }
-                }
-                return normalizedPaths.contains { lowered.contains(($0 as NSString).lastPathComponent.lowercased()) && ($0 as NSString).lastPathComponent.count >= 6 }
-            }
-            if let matchedRuntimeID {
+        for runtime in runtimeSnapshot.instances where runtime.phase == .runningHealthy || runtime.phase == .runningUnverified {
+            let descriptors = ActiveLocalModelMatcher.descriptors(from: runtime, homeDirectory: home)
+            if let matchedDescriptor = ActiveLocalModelMatcher.firstMatchingDescriptor(
+                source: source,
+                displayName: displayName,
+                ollamaTag: ollamaTag,
+                huggingFaceRepoID: source == .huggingFace && Self.isValidHuggingFaceRepoID(displayName) ? displayName : nil,
+                candidatePaths: candidatePaths,
+                aliases: aliases,
+                against: descriptors,
+                homeDirectory: home
+            ) {
                 reasons.append(LocalModelStorageLockReason(
                     kind: .runningRuntime,
-                    detail: "\(runtime.platform.displayName) 正在使用（\(matchedRuntimeID)）"
+                    detail: "\(runtime.platform.displayName) 正在使用（\(matchedDescriptor.displayIdentifier)）"
                 ))
-            } else if source == .ollama, runtime.platform == .ollama, runtime.modelIDs.isEmpty, runtime.phase == .runningUnverified {
+            } else if source == .ollama,
+                      runtime.platform == .ollama,
+                      descriptors.isEmpty,
+                      runtime.phase == .runningUnverified,
+                      !runtime.issues.contains(where: { $0.kind == .noLoadedModel }) {
                 reasons.append(LocalModelStorageLockReason(
                     kind: .runningRuntime,
                     detail: "Ollama 进程运行中且当前载入模型尚未确认"

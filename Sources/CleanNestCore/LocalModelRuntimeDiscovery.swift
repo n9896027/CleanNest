@@ -147,6 +147,7 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
     public let phase: LocalModelRuntimePhase
     public let modelIDs: [String]
     public let defaultModelID: String?
+    public let modelPaths: [String]
     public let process: LocalModelProcessSnapshot?
     public let supervisor: LocalModelSupervisorSnapshot?
     public let listeners: [LocalModelListener]
@@ -159,12 +160,33 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
     public let clients: [LocalModelClientConnection]
     public let issues: [LocalModelRuntimeIssue]
 
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case platform
+        case phase
+        case modelIDs
+        case defaultModelID
+        case modelPaths
+        case process
+        case supervisor
+        case listeners
+        case exposure
+        case localNetworkAddresses
+        case evidence
+        case isOwnedByCleanNest
+        case diagnostic
+        case engineMemoryBytes
+        case clients
+        case issues
+    }
+
     public init(
         id: String,
         platform: LocalModelPlatform,
         phase: LocalModelRuntimePhase,
         modelIDs: [String],
         defaultModelID: String?,
+        modelPaths: [String] = [],
         process: LocalModelProcessSnapshot?,
         supervisor: LocalModelSupervisorSnapshot? = nil,
         listeners: [LocalModelListener],
@@ -185,6 +207,13 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
+        let embeddedPaths = ([defaultModelID].compactMap { $0 } + modelIDs).filter { rawValue in
+            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (trimmed as NSString).isAbsolutePath
+                || trimmed.hasPrefix("~/")
+                || trimmed.lowercased().hasPrefix("file://")
+        }
+        self.modelPaths = Self.normalizedModelPaths(modelPaths + embeddedPaths)
         self.process = process
         self.supervisor = supervisor
         self.listeners = Array(Set(listeners)).sorted {
@@ -201,6 +230,27 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
             .sorted { ($0.commandName, $0.processID) < ($1.commandName, $1.processID) }
         self.issues = issues
             .cnUniqued(on: \.kind)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        platform = try container.decode(LocalModelPlatform.self, forKey: .platform)
+        phase = try container.decode(LocalModelRuntimePhase.self, forKey: .phase)
+        modelIDs = try container.decode([String].self, forKey: .modelIDs)
+        defaultModelID = try container.decodeIfPresent(String.self, forKey: .defaultModelID)
+        modelPaths = try container.decodeIfPresent([String].self, forKey: .modelPaths) ?? []
+        process = try container.decodeIfPresent(LocalModelProcessSnapshot.self, forKey: .process)
+        supervisor = try container.decodeIfPresent(LocalModelSupervisorSnapshot.self, forKey: .supervisor)
+        listeners = try container.decode([LocalModelListener].self, forKey: .listeners)
+        exposure = try container.decode(LocalModelExposure.self, forKey: .exposure)
+        localNetworkAddresses = try container.decode([String].self, forKey: .localNetworkAddresses)
+        evidence = try container.decode([LocalModelEvidenceKind].self, forKey: .evidence)
+        isOwnedByCleanNest = try container.decode(Bool.self, forKey: .isOwnedByCleanNest)
+        diagnostic = try container.decode(String.self, forKey: .diagnostic)
+        engineMemoryBytes = try container.decodeIfPresent(Int64.self, forKey: .engineMemoryBytes)
+        clients = try container.decodeIfPresent([LocalModelClientConnection].self, forKey: .clients) ?? []
+        issues = try container.decodeIfPresent([LocalModelRuntimeIssue].self, forKey: .issues) ?? []
     }
 
     public var primaryModelID: String? {
@@ -227,6 +277,7 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
             phase: phase,
             modelIDs: modelIDs,
             defaultModelID: defaultModelID,
+            modelPaths: modelPaths,
             process: process,
             supervisor: supervisor,
             listeners: listeners,
@@ -253,6 +304,20 @@ public struct LocalModelRuntimeInstance: Identifiable, Equatable, Codable, Senda
                       !CharacterSet.controlCharacters.contains($0)
                   }) else { return nil }
             guard seen.insert(value.lowercased()).inserted else { return nil }
+            return value
+        }
+    }
+
+    private static func normalizedModelPaths(_ rawValues: [String]) -> [String] {
+        var seen = Set<String>()
+        return rawValues.compactMap { rawValue in
+            let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty,
+                  value.count <= 1_024,
+                  value.unicodeScalars.allSatisfy({
+                      !CharacterSet.controlCharacters.contains($0)
+                  }) else { return nil }
+            guard seen.insert(value).inserted else { return nil }
             return value
         }
     }
@@ -325,6 +390,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
     struct ProcessRecord: Sendable {
         let snapshot: LocalModelProcessSnapshot
         let platform: LocalModelPlatform?
+        let modelPaths: [String]
     }
 
     private struct Candidate: Hashable, Sendable {
@@ -650,6 +716,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     phase: phase,
                     modelIDs: apiProbe?.modelIDs ?? [],
                     defaultModelID: apiProbe?.defaultModelID,
+                    modelPaths: process?.modelPaths ?? [],
                     process: process?.snapshot,
                     supervisor: supervisor,
                     listeners: listeners.isEmpty
@@ -681,6 +748,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     phase: .runningUnverified,
                     modelIDs: [],
                     defaultModelID: nil,
+                    modelPaths: process.modelPaths,
                     process: process.snapshot,
                     supervisor: supervisor,
                     listeners: [],
@@ -1050,6 +1118,9 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 ?? executable.flatMap { classifyPlatform(text: $0) }
                 ?? classifyPlatform(text: primaryCommand)
             let footprint = ProcessMemoryInspector.memoryFootprint(pid: pid)
+            let extractedModelPaths = platform != nil
+                ? ActiveLocalModelMatcher.extractModelPaths(fromProcessArguments: arguments)
+                : []
             rawRecords[pid] = ProcessRecord(
                 snapshot: LocalModelProcessSnapshot(
                     pid: pid,
@@ -1061,7 +1132,8 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     physicalFootprintBytes: footprint?.physicalFootprintBytes,
                     parentPID: parentPID
                 ),
-                platform: platform
+                platform: platform,
+                modelPaths: extractedModelPaths
             )
         }
 
@@ -1094,7 +1166,8 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                     parentCommandName: parentCommand,
                     parentExecutablePath: parentExecutable
                 ),
-                platform: record.platform
+                platform: record.platform,
+                modelPaths: record.modelPaths
             )
         }
         return enriched
