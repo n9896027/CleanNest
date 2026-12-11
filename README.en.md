@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.1) · [Changelog](CHANGELOG.md) · [0.15.1 Verification](docs/VERIFICATION-0.15.1.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.2)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.2) · [Changelog](CHANGELOG.md) · [0.15.2 Verification](docs/VERIFICATION-0.15.2.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Long **Claude Code, Codex, and Cursor** sessions leave orphan MCP helper process
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.15.1-76.pkg` directly from [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
+- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.15.2-77.pkg` directly from [GitHub Releases (`v0.15.2`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
 - **Built-in 17-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and a 9-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, unified memory headroom, and ADE prompt-context tax / local CI waste without any delete or kill privileges.
 
 ### Companion: Doctor for Orca
@@ -61,18 +61,13 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | --- | --- | --- | --- | --- |
 | 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
-## What's New in v0.15.1 (Build 76)
+## What's New in v0.15.2 (Build 77)
 
-**`v0.15.1` (Build 76)** is the **ADE Efficiency & Context Governance** release: building on the existing five workspaces, dual-material UI, `-88.9%` idle footprint reduction, `dl.cleannest.si` mirror updates, and maintenance loop without adding any new sidebar tab, it introduces a hardcoded privacy foundation, 4-category read-only LaunchAgent deep audits, read-only ADE efficiency & context inspection, and project build-artifact hot/dormant tiering. Locally, all **698 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **4,606-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.15.1 verification record](docs/VERIFICATION-0.15.1.md)):
+**`v0.15.2` (Build 77)** builds on `v0.15.1` (ADE efficiency & context governance, hardcoded privacy denylist, byte-level plist allowlist reader, 4-category LaunchAgent deep audit, and build-artifact hot/dormant tiering) to harden **CLI/GUI entry safety and active local AI runtime protection**. Locally, all **719 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **4,606-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.15.2 verification record](docs/VERIFICATION-0.15.2.md)):
 
-- **Privacy Foundation & Byte-Level Plist Allowlist Reader**: Adds a non-configurable, hardcoded `PrivacyPathDenylist` (up to 32 symlink hops, fail-closed) that blocks `.env*`, `.secrets`, `.ssh`, `.gnupg`, `.aws`, and case-insensitive `vault` path components before opening files. Migrates all LaunchAgent plist reads to a custom byte-level `LaunchdPlistAllowlistReader` (`512 KiB` bounded buffer zeroed with `memset_s`, 8-level nesting cap, never falling back to `PropertyListSerialization`), structurally skipping `EnvironmentVariables` and non-allowlisted keys without decoding secret values.
-- **4-Category Read-Only LaunchAgent Deep Audit**: Embedded inside **Dev Doctor** as a viewable, read-only inspection covering **broken schedules**, **exit-code `127` runtime ghosts**, **`~/Library/LaunchAgents` root residue** (`lstat`-only without following symlinks), and **disabled daemons & cold weights**. Strictly preserves read-only and evidence boundaries: never deducts from `healthScore`, never expands cleanup eligibility, and for exit-code `127` entries only provides a copyable `launchctl bootout` command without executing uninstalls on your behalf.
-- **Read-Only ADE Efficiency & Context Inspection**: Embedded inside **Agent Workspace** (zero new sidebar items); every capability is strictly **viewable / read-only inspection** and never automatically modifies or cleans prompts, skills, automations, or workflows:
-  - **Context Tax Radar**: Viewable byte counts, line counts, and **byte-estimated approximate tokens** (not exact tokenizer counts) for `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and Orca Bot `SOUL.md`/`MEMORY.md`, plus read-only inspection of `SKILL.md` frontmatter `>1 KB` bloat and hard-copy drift;
-  - **Orca Automation Idle-Run Detection** (main App & `cleannest ade` CLI only; excluded from MCP): Reads automations via code-signature-verified Orca CLI with in-place `prompt` redaction to surface high-frequency jobs missing `--precheck`, and **provides copyable precheck script templates** (never automatically modifies automation configs);
-  - **Local CI Workflow Waste Scan**: Streams `.github/workflows/*.yml|yaml` only inside user-authorized local workspaces (skipping `env:` values, failing closed to `uncertain` on ambiguous YAML constructs, zero network access) to inspect missing path filters, missing concurrency cancellation, and macOS runner cost tiers.
-- **Project Build-Artifact Hot/Dormant Tiering & Preflight Guards**: Uses a fixed-path `/usr/bin/git` read-only probe to classify build artifacts into `.hot` (7-day hot-protection read-only notice), `.dormant` (cold cache), and `.unknown`. Dormant caches default to unselected (`isRecommended == false`), move to the macOS Trash only after manual confirmation with `CleanupExecutionLedger` recovery, and re-verify live Git activity and open files right before execution (auto-skipping if new commits or dirty changes appear); `.hot` and `.unknown` entries cannot be selected at any layer.
-- **9-Command CLI, 17-Tool MCP & Docs-Only CI Fast Lane**: Expands the read-only `cleannest` CLI to **9 commands** (adding `cleannest ade [--json]`) and the read-only stdio `CleanNestMCP` to **17 tools** (adding `cleannest.ade_context_tax` and `cleannest.ci_workflow_audit`, plus redacted deep-audit summaries in `cleannest.dev_doctor`); aligns `skills/cleannest/`, **4,606** trilingual keys, and **698** automated tests, and adds a fail-closed docs-only Ubuntu fast lane in `.github/workflows/ci.yml`.
+- **Pre-AppKit GUI CLI Argument Fail-Fast Guard (`GUILaunchArgumentGuard`)**: Evaluates command-line arguments against an exact allowlist shared with `CleanNestCLIParser.supportedVerbs` before AppKit/SwiftUI starts. Accidental CLI invocations against `CleanNest.app/Contents/MacOS/CleanNest` (such as `status`, `--help`, `--version`, or `--json`) exit immediately with code `64` (`EX_USAGE`), print a clear `stderr` pointer to `/Applications/CleanNest.app/Contents/Helpers/cleannest`, and keep `stdout` empty, while preserving `--menubar-only`, `-psn_*`, and valid AppKit launch options. Read-only CLI and MCP binaries remain physically isolated with zero linkage to `CleanNestMutation`.
+- **Active Local AI Runtime Correlation (`ActiveLocalModelMatcher` & `LocalModelRuntimeDiscovery`)**: Connects live local inference discovery across GUI Space Advisor, `cleannest advisor` CLI, and `cleannest.space_advisor_report` / `cleannest.local_models` MCP tools (supporting MLX Serve, oMLX, MLX-LM, Ollama, LM Studio, llama.cpp, and OpenAI-compatible servers). Uses canonical symlink path component boundaries, collection-root and ancestor blocking, normalized exact model identifier matching, and cross-engine storage isolation so running local models are never misclassified as dormant or counted into reclaimable space.
+- **Doctor for Orca Companion Section & Full Docs Sync**: Documents the optional [Doctor for Orca](https://github.com/n9896027/orca-doctor) companion integration and telemetry boundaries in the Chinese and English READMEs, and aligns architecture docs, threat model, MCP docs, `skills/cleannest/`, and all 6 language READMEs (**719** tests, **4,606** trilingual keys).
 
 ## Core Capabilities in Action
 
@@ -138,7 +133,7 @@ CleanNest includes two native macOS material themes built for clear visual hiera
 ## Download & Quick Start
 
 > [!IMPORTANT]
-> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.15.2`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
 **Option 1: Official Homebrew Tap (Recommended for developers; links the 9-command `cleannest` CLI automatically)**
 
@@ -148,7 +143,7 @@ brew install --cask n9896027/tap/cleannest
 
 **Option 2: Direct Apple-Notarized Installer**
 
-1. Open [GitHub Releases (`v0.15.1`)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.1) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.15.1-76.pkg`** (`CleanNest-0.15.1-76.zip` is also provided).
+1. Open [GitHub Releases (`v0.15.2`)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.2) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.15.2-77.pkg`** (`CleanNest-0.15.2-77.zip` is also provided).
 2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app`.
 3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl`. **No Xcode, Command Line Tools, Homebrew, or Terminal is required.**
 
@@ -195,6 +190,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 
 | Document | Scope |
 | --- | --- |
+| [0.15.2 Verification Record](docs/VERIFICATION-0.15.2.md) | Pre-AppKit GUI CLI `exit(64)` fail-fast guard, active local AI runtime model exclusion across GUI/CLI/MCP, zero `CleanNestMutation` linkage in CLI/MCP, and 719-test evidence |
 | [0.15.1 Verification Record](docs/VERIFICATION-0.15.1.md) | Hardcoded privacy denylist & byte-level plist reader, 4-category LaunchAgent deep audit, read-only ADE efficiency & context inspection, build-artifact hot/dormant tiering, 9-cmd CLI / 17-tool MCP, and 698-test evidence |
 | [0.14.9 Verification Record](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` mirror updates, HTTP 206 resume, `launchd` supervisor tracking, and 581-test evidence |
 | [0.14.8 Verification Record](docs/VERIFICATION-0.14.8.md) | Unified memory deduplication, Activity Monitor parity, `mlx-serve` JSON tolerance, and 575-test evidence |
@@ -213,7 +209,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [Metric History](docs/METRICS.md) | 60-second sampling, SQLite WAL retention, and incident flight-recorder bounds |
 | [Threat Model](docs/THREAT_MODEL.md) | Protected assets, attack surfaces, fail-closed controls, and explicit non-goals |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Permission recovery, Xcode toolchain selection, model discovery, and sensor notes |
-| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,606` keys in v0.15.1) |
+| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,606` keys in v0.15.2) |
 | [Changelog](CHANGELOG.md) | Complete version-by-version release history |
 | [Contributing](CONTRIBUTING.md) | Development workflow, CI gates, pull requests, and security rules |
 
@@ -226,4 +222,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-The current release is **`v0.15.1` (Build 76)**; source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,606 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **698** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, scripted Core/Store probes, demo screenshots, and local builds do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.15.1 verification record](docs/VERIFICATION-0.15.1.md).
+The current release is **`v0.15.2` (Build 77)**; source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,606 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **719** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, local builds, and bundled binary probes do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.15.2 verification record](docs/VERIFICATION-0.15.2.md).
