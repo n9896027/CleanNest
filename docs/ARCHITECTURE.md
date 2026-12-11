@@ -173,6 +173,14 @@ CleanNest 有两条相互独立的状态链路：
 5. **`CIWorkflowAuditor`（主 App / CLI `ade` / MCP `cleannest.ci_workflow_audit`）**：仅遍历用户明确授权的本地工作区根（深度上限 4、目录上限 2,000、仓库上限 200、单仓 workflow 上限 50、单文件上限 256 KiB），流式结构扫描 `.github/workflows/*.yml|yaml` 时跳过 `env:` 值、对 YAML 锚点/模糊语法 fail-closed 标 `uncertain`，不联网访问 GitHub。因用户授权工作区根仅保存在主 App 的 `UserDefaults.standard` 私有域，独立 `CleanNestCLI`（9 命令）与 `CleanNestMCP`（17 只读工具）进程默认传入空根列表返回 `no_authorized_workspace`，不为此新建持久化文件。
 6. **项目构建产物热冷分层（`ProjectArtifactScanner` / `ScannerWorker` / `SpaceSavingAdvisor`）**：在既有 `CleanNestScanner.xpc` 扫描链路中追加只读 `/usr/bin/git` 探针（固定参数数组、`-c core.fsmonitor=false -c core.hooksPath=/dev/null --no-optional-locks`、2 秒超时、不联网），将产物按 `.hot`（热仓受保护只读通知，不进入 `CleanupCandidate`）、`.dormant`（休眠冷缓存，默认不预选、`isRecommended == false`、不计入 `safeImmediateBytes`、仅进入人工复核并在移入废纸篓前实时复核 Git 与打开文件状态）与 `.unknown`（不可勾选、仅供查看）严格隔离。
 
+## GUI 启动参数防呆守卫与活跃本地模型运行态关联（0.15.2）
+
+1. **GUI 主入口前移式 CLI 参数白名单拦截（`GUILaunchArgumentGuard` & `CleanNestApp`）**：在 `CleanNestApp` 进入 AppKit / SwiftUI 事件循环之前执行纯函数、无副作用的命令行参数预检，与 `CleanNestCLIParser.supportedVerbs` 共享单一 CLI 动词真相源，并覆盖 `--help` / `-h` / `--version` / `-v` / `--json` 常用 CLI 标志。命中 CLI 动词或标志时立即向 `stderr` 输出明确报错与 `/Applications/CleanNest.app/Contents/Helpers/cleannest` 指路示例，以退出码 `64`（`EX_USAGE`）快速终止且 `stdout` 保持为空；空参数、`--menubar-only`、`-psn_*` 及 `-AppleLanguages` 等 Cocoa 单横线键值选项全部放行。只读 CLI（`Helpers/cleannest`）与只读 MCP（`MacOS/CleanNestMCP`）继续保持独立二进制边界，编译期与链接期均不链接 `CleanNestMutation`。
+2. **活跃本地推理模型运行态关联（`ActiveLocalModelMatcher`、`LocalModelRuntimeDiscovery`、`LocalModelStorageInspector` & `SpaceSavingAdvisor`）**：
+   - 将活跃运行态发现（支持 MLX Serve、oMLX、MLX-LM、Ollama、LM Studio、llama.cpp 与 OpenAI 兼容服务）收敛为单一真相源，统一贯通 GUI 空间顾问（`AppStore+SpaceAdvisor`）、只读 CLI（`cleannest advisor`）与只读 MCP（`cleannest.space_advisor_report`、`cleannest.local_models`）。
+   - 仅将处于活跃运行态（`.runningHealthy` / `.runningUnverified`）的模型实例纳入排除；已停止或失败的运行态不会抑制休眠模型体积核算。
+   - 匹配器同时采用符号链接规范化后的严格路径组件边界、集合根及祖先目录保护（如 `~/Models/MLX`、~/.cache/huggingface/hub 等集合目录本身永不匹配单个子模型）、规范化精确模型标识等值比较（拒绝裸 `hasPrefix` 或子串匹配，防止相似前缀与兄弟量化版本被误排除）以及跨引擎存储源隔离（Ollama 与文件型本地模型互不跨引擎误锁）。
+
 ## 发布候选与数据回退（0.7.9）
 
 ```text

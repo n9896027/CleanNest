@@ -42,19 +42,19 @@
   - 修复 Apple Silicon 统一内存重复计费边界，增强 `mlx-serve` 进程与模型驻留态发现
 - **0.14.9：国内直连更新镜像、HTTP 206 断点续传与 `launchd` 守护追踪**：上线官方国内直连更新与安装包下载镜像容灾、HTTP `206 Range` 断点续传与 `launchd` 本地模型守护进程追踪；主仓库完成 GPL-3.0 + CLA 开源协议迁移
 - **0.15.0：收敛与可信工程加固**：补齐系统维护 4 项与 `ControlCenter` 零子进程预检/前后 PID 复核与稳定英文持久化键、HTTP `206` Range Fail-Closed 校验、WidgetKit 后台节流同步、省空间推荐提级与体检断链废纸篓恢复闭环
+- **0.15.1：ADE 效能与上下文治理**：落地硬编码 `PrivacyPathDenylist` 隐私底座与字节级 `LaunchdPlistAllowlistReader`、LaunchAgent 四类只读深度体检、ADE 上下文税雷达、Orca 自动化空跑预检模板、本地 CI 工作流浪费审计、项目构建产物热冷分层与执行前复核、9 命令只读 CLI / 17 工具只读 MCP 及纯文档 Ubuntu CI 快车道
+- **0.15.2：GUI 启动参数快速失败与活跃本地模型运行态保护**：新增 GUI 主程序进入 AppKit/SwiftUI 事件循环前的 CLI 参数精确白名单 `exit(64)` Fail-Fast 守卫（共享 `CleanNestCLIParser.supportedVerbs`，指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest` 且不误伤 `--menubar-only` / `-psn_*` 与合法 AppKit 参数）；新增 `ActiveLocalModelMatcher` 与 `LocalModelRuntimeDiscovery` 活跃本地推理运行态关联，打通 GUI 空间顾问、CLI `cleannest advisor` 与 MCP `cleannest.space_advisor_report` / `cleannest.local_models`，排除活跃本地模型休眠误报；中英 README 补齐 Doctor for Orca 伴生生态联动说明
 
 ## 近期重点
 
-- **`0.15.1`（发版前封板收口中）**：完成 ADE 效能与上下文治理（隐私黑名单与字节级 plist 白名单、LaunchAgent 四类深度体检、ADE 上下文税/自动化预检模板/本地 CI 审计、17 MCP 工具与 `cleannest ade` CLI、项目构建产物热冷分层与纯文档 Ubuntu CI 快车道）的远端 CI（PR #52）全绿核验、人工走查及正式公证签发
 - 收官本机公证版 48 小时连续常驻耐久报告（覆盖休眠/唤醒、多显示器切换与菜单栏内存上限 `< 512 MB` 门禁）
 - 补齐物理 Intel Mac 真机、无电池/无风扇台式 Mac 与 `macOS 14` Sonoma 干净系统首装人工验收记录
 - 持续扩充可验证的第三方桌面 AI 客户端签名样本库与官方只读会话索引规范
-- **`v0.15.2` 待办**：
-  - GUI 主入口命令行参数精确白名单 Fail-Fast 拦截（拒绝未知 CLI 风格参数并以 `exit(64)` 明确指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest`，避免误调 GUI 主二进制进入 `NSApplication` 事件循环死锁）
-  - `AppStore+SpaceAdvisor.swift:675-691`：从省空间推荐跳转清理工作台的非冷缓存路径时重置 `cleanupFilterColdCachesOnly`，避免残留过滤态遮蔽其他候选分组
-  - `ADEEfficiencySection.swift:793-810`：CI 工作流浪费摘要对 `missingPathFilter` 采用精确计数与中性措辞，避免把缺失并发取消等其他项并入“仅改文档也触发”表述
-  - `ADEEfficiencySection.swift:314-373`：`contextTaxAllocationStrip` 在无 `promptFiles` 但存在 `residentFrontmatter` 时补充完整 `voiceOverSummary`
-  - `.github/workflows/ci.yml:51-75`：在 `Classify changed paths` 中检验 `git diff` 进程替换退出码并对 `BEFORE_SHA` 做 40 位十六进制格式校验（Fail-Closed）
+- **后续迭代待办**：
+  - `AppStore+SpaceAdvisor.swift`：从省空间推荐跳转清理工作台的非冷缓存路径时重置 `cleanupFilterColdCachesOnly`，避免残留过滤态遮蔽其他候选分组
+  - `ADEEfficiencySection.swift`：CI 工作流浪费摘要对 `missingPathFilter` 采用精确计数与中性措辞，避免把缺失并发取消等其他项并入“仅改文档也触发”表述
+  - `ADEEfficiencySection.swift`：`contextTaxAllocationStrip` 在无 `promptFiles` 但存在 `residentFrontmatter` 时补充完整 `voiceOverSummary`
+  - `.github/workflows/ci.yml`：在 `Classify changed paths` 中检验 `git diff` 进程替换退出码并对 `BEFORE_SHA` 做 40 位十六进制格式校验（Fail-Closed）
 
 ## 明确不承诺（安全红线）
 

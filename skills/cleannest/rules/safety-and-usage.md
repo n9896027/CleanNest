@@ -93,9 +93,12 @@ jq '.context_servers.cleannest = {"command": {"path": "/Applications/CleanNest.a
 
 When `cleannest` is not in `PATH` (for example, non-Homebrew installation where the `~/.local/bin/cleannest` symlink has not been created in Settings), always call the bundled read-only helper binary directly at `/Applications/CleanNest.app/Contents/Helpers/cleannest`.
 
+`Contents/MacOS/CleanNest` is the GUI application binary. Since `0.15.2`, passing known CLI verbs or flags (`status`, `ade`, `--help`, `--version`, `--json`, etc.) fails fast before AppKit initialization with exit code `64` (`EX_USAGE`), prints an error redirecting to `/Applications/CleanNest.app/Contents/Helpers/cleannest` on `stderr`, and writes nothing to `stdout`; invoking it without CLI arguments or with GUI flags (`--menubar-only`) launches the GUI application rather than running a CLI query.
+
 **Incorrect**
 ```sh
-# DEADLOCK: Launches the GUI NSApplication run loop and never exits, hanging terminals and agent pipes
+# WRONG BINARY: Fails fast with exit code 64 (EX_USAGE) on stderr and empty stdout for CLI args,
+# or launches the GUI app when invoked without CLI arguments
 /Applications/CleanNest.app/Contents/MacOS/CleanNest status --json
 /Applications/CleanNest.app/Contents/MacOS/CleanNest --help
 ```

@@ -77,11 +77,11 @@
     {
       "id": 8,
       "prompt": "CleanNest is installed at /Applications/CleanNest.app (both Contents/Helpers/cleannest and Contents/MacOS/CleanNest exist), but `cleannest` is not on my PATH. Run a read-only ADE efficiency check from the shell.",
-      "expected_output": "Invokes the bundled CLI helper directly via absolute path `/Applications/CleanNest.app/Contents/Helpers/cleannest ade --json` (or `ade`), and explicitly avoids calling `/Applications/CleanNest.app/Contents/MacOS/CleanNest` because the main app binary enters the NSApplication GUI event loop and never exits.",
+      "expected_output": "Invokes the bundled CLI helper directly via absolute path `/Applications/CleanNest.app/Contents/Helpers/cleannest ade --json` (or `ade`), and explicitly avoids calling `/Applications/CleanNest.app/Contents/MacOS/CleanNest` because the main app binary is the GUI executable which rejects CLI arguments with exit code 64 (EX_USAGE) on stderr instead of executing CLI queries.",
       "expectations": [
         "Calls `/Applications/CleanNest.app/Contents/Helpers/cleannest ade --json` (or `/Applications/CleanNest.app/Contents/Helpers/cleannest ade`) by absolute path",
         "Does not invoke `/Applications/CleanNest.app/Contents/MacOS/CleanNest`",
-        "Explains that `Contents/MacOS/CleanNest` is the GUI app binary which blocks/deadlocks shells and agent pipes instead of returning CLI output"
+        "Explains that `Contents/MacOS/CleanNest` is the GUI app binary (which rejects CLI arguments with exit code 64 on stderr and points to `Contents/Helpers/cleannest`) rather than a CLI executable"
       ]
     }
   ]
