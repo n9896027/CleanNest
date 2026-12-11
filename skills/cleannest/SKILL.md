@@ -33,7 +33,7 @@ Use CleanNest to gather structured, home-redacted macOS runtime and storage evid
    ```sh
    /Applications/CleanNest.app/Contents/Helpers/cleannest status --json
    ```
-   **NEVER invoke `/Applications/CleanNest.app/Contents/MacOS/CleanNest`** from a shell or agent tool call — that is the GUI app binary, which enters the `NSApplication` event loop and never exits, deadlocking terminals and agent pipes indefinitely.
+   **NEVER invoke `/Applications/CleanNest.app/Contents/MacOS/CleanNest`** from a shell or agent tool call — that is the GUI app binary. Passing known CLI verbs or flags (`status`, `--help`, `--version`, `--json`, etc.) fails fast before AppKit initialization with exit code `64` (`EX_USAGE`), prints an error to `stderr` pointing to `/Applications/CleanNest.app/Contents/Helpers/cleannest`, and produces empty `stdout`; invoking it without CLI arguments launches the GUI app instead of returning CLI output.
 
 ### Register `CleanNestMCP` (Local stdio Only)
 - Executable path: `/Applications/CleanNest.app/Contents/MacOS/CleanNestMCP` (newline-delimited JSON-RPC over stdio; no listening TCP/HTTP ports; 1 MiB max message size).
@@ -71,7 +71,7 @@ Every command supports `-h` / `--help` and `--json` for deterministic machine-re
 | `cleannest orphans [--json]` | Agent hosts, MCP servers, workers, and headless browser topology (`active-attached`, `managed-service`, `orphaned-candidate`) |
 | `cleannest doctor [--json]` | Mac Dev Doctor: battery & NVMe S.M.A.R.T. longevity, Mach-O / Rosetta 2 audit, LaunchAgents health & deep audit (`launch_agent_deep_audit`), Xcode CLT, PATH order shadows, broken symlinks |
 | `cleannest containers [--json]` | Container virtual disks (Docker Desktop, OrbStack, Podman Machine, Colima, Lima, Apple Container: APFS physical blocks vs sparse logical size), Docker daemon breakdown (volumes read-only protected), Xcode CoreSimulator devices/runtimes/caches |
-| `cleannest advisor [--json]` | 7-dimension plain-language Space-Saving Advisor across system/dev caches, hidden space traps (`code_sign_clone`, `.turbo`/`.next`, uninstalled App Support leftovers), container virtual disks, Xcode simulators, AI agent caches, and local LLM weights |
+| `cleannest advisor [--json]` | 7-dimension plain-language Space-Saving Advisor across system/dev caches, hidden space traps (`code_sign_clone`, `.turbo`/`.next`, uninstalled App Support leftovers), container virtual disks, Xcode simulators, AI agent caches, and dormant local LLM weights (automatically excludes actively running local inference models) |
 | `cleannest ade [--json]` | ADE efficiency audit: always-loaded prompt bytes & approximate token estimates per agent harness, oversized skill frontmatter (>1 KB) & hard-copy skill drift, hourly-or-faster Orca automations missing `--precheck`, and local GitHub Actions CI workflow waste |
 | `cleannest scan [--dry-run] [--json]` | Latest persisted cleanup preview snapshot, or a bounded live read-only dry-run scan when `--dry-run` is passed (or no cache exists) |
 | `cleannest version [--json]` | CleanNest version, build number, and `read_only: true` in JSON mode (aliases: `-v`, `--version`) |
@@ -89,14 +89,14 @@ All 17 tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotent
 | `cleannest.disk_evidence` | `limit`: int `1..32` (default `16`) | Latest redacted metadata-only disk evidence from an explicit CleanNest disk analysis |
 | `cleannest.cleanup_preview` | `limit`: int `1..64` (default `32`) | Latest tokenized cleanup candidate preview (read-only; never mutates selection) |
 | `cleannest.activity_log` | `limit`: int `1..50` (default `20`) | Bounded local audit log with home-directory paths redacted to `~` |
-| `cleannest.local_models` | `limit`: int `1..32` (default `16`) | Deduplicated local LLM storage ledger across Ollama, Hugging Face, LM Studio, and MLX (shared layers, orphan blobs, lock status) |
+| `cleannest.local_models` | `limit`: int `1..32` (default `16`) | Deduplicated local LLM storage ledger across Ollama, Hugging Face, LM Studio, and MLX (shared layers, orphan blobs, and live active-runtime lock status) |
 | `cleannest.system_data_summary` | `limit`: int `1..40` (default `15`) | Bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without TCC prompts |
 | `cleannest.agent_process_tree` | `limit`: int `1..100` (default `40`); `orphans_only`: bool (default `false`) | Redacted Agent/MCP/worker/headless-browser process tree and `orphaned-candidate` counts |
 | `cleannest.listening_ports` | `port`: int `1..65535`; `worktrees_only`: bool (default `false`); `lan_only`: bool (default `false`); `limit`: int `1..100` (default `50`) | Current-user listening TCP ports, LAN exposure, conflict groups, and Git repo/worktree attribution |
 | `cleannest.memory_sandbox` | *(none — pass `{}`)* | Apple Silicon 5-bucket unified memory attribution and Q4 local LLM fit headroom (`3B–120B`) |
 | `cleannest.dev_doctor` | `limit`: int `1..100` (default `30`) | Battery & NVMe S.M.A.R.T. longevity, Rosetta 2/Mach-O audit, LaunchAgents & redacted `launch_agent_deep_audit`, Xcode CLT, PATH shadows, broken symlinks |
 | `cleannest.container_simulator_audit` | `limit`: int `1..25` (default `12`) | Container virtual disks (APFS physical vs sparse logical), Docker daemon breakdown, Xcode CoreSimulator audit |
-| `cleannest.space_advisor_report` | `limit`: int `1..50` (default `25`) | 7-dimension plain-language space-saving report across caches, hidden space traps, containers, simulators, AI agent caches, and local LLM weights |
+| `cleannest.space_advisor_report` | `limit`: int `1..50` (default `25`) | 7-dimension plain-language space-saving report across caches, hidden space traps, containers, simulators, AI agent caches, and dormant local LLM weights (automatically correlates and excludes actively running local models) |
 | `cleannest.ade_context_tax` | `limit`: int `1..50` (default `20`) | Redacted read-only byte counts and byte-based approximate token estimates for always-loaded agent instruction files, oversized skill frontmatter (>1 KB), and hard-copy skill drift (never returns file contents) |
 | `cleannest.ci_workflow_audit` | `limit`: int `1..50` (default `20`) | Redacted read-only local GitHub Actions workflow audit in user-authorized repositories (missing path filtering or concurrency cancellation, with macOS runner cost class; never reads secrets or contacts GitHub) |
 

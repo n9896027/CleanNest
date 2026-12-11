@@ -4,6 +4,34 @@
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-11
+
+> 运行态防呆与活跃本地模型保护版：在保持只读 CLI / MCP 物理不链接 `CleanNestMutation` 的前提下，新增 GUI 主程序进入 AppKit / SwiftUI 事件循环前的 CLI 参数精确白名单 `exit(64)` 快速失败守卫；新增 `ActiveLocalModelMatcher` 与 `LocalModelRuntimeDiscovery` 单一真相源，跨 GUI、CLI 与 MCP 统一关联活跃本地推理运行态并排除运行中本地模型的休眠误报；同步中英 README 的 Doctor for Orca 伴生生态联动与反向互链章节，全套组件统一为 0.15.2（Build 77）。
+
+### Added
+
+- **GUI 主入口前移式 CLI 参数精确白名单快速失败守卫（`GUILaunchArgumentGuard` & `CleanNestApp`，#56）**：
+  - 在 `CleanNest.app/Contents/MacOS/CleanNest` 进入 AppKit / SwiftUI 事件循环前新增纯函数无副作用的命令行参数预检，与 `CleanNestCLIParser.supportedVerbs` 共享单一 CLI 动词真相源，并覆盖 `--help` / `-h` / `--version` / `-v` / `--json` 常用 CLI 标志。
+  - 误将 GUI 主程序当作 CLI 调用时，立即向 `stderr` 输出明确错误提示并指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest`（`stdout` 保持为空），以退出码 `64`（`EX_USAGE`）快速终止，避免终端或外部工具调用进入 `NSApplication` 事件循环阻塞挂起。
+  - 精确放行空参数、`--menubar-only`、`-psn_*` 以及 `-AppleLanguages` 等 Cocoa / AppKit 合法单横线键值启动参数，同时保持只读 CLI / MCP 与 `CleanNestMutation` 物理隔离。
+- **Doctor for Orca 伴生生态联动说明（`README.md` & `README.en.md`，#57）**：
+  - 在中英 README 快速安装区块补充 Doctor for Orca 伴生插件联动边界、只读遥测说明、Deep Link 与 CLI 安装指引及反向互链章节。
+
+### Fixed
+
+- **活跃本地 AI 推理模型休眠误报根治（`ActiveLocalModelMatcher`、`LocalModelRuntimeDiscovery`、`LocalModelStorageLedger`、`SpaceSavingAdvisor`、`CleanNestCLIEngine`、`MCPServer` & `AppStore+SpaceAdvisor`，#58）**：
+  - 新增 `ActiveLocalModelMatcher` 与 `LocalModelRuntimeDiscovery` 活跃模型运行态关联单一真相源，统一打通 GUI 空间顾问、只读 CLI `cleannest advisor` 与只读 MCP `cleannest.space_advisor_report` / `cleannest.local_models`（支持 MLX Serve、oMLX、MLX-LM、Ollama、LM Studio、llama.cpp 与 OpenAI 兼容推理服务）。
+  - 仅对活跃运行态（`.runningHealthy` / `.runningUnverified`）生效，采用符号链接规范化后的严格路径组件边界、集合根及祖先目录保护、规范化精确模型标识比对与跨引擎存储源隔离，既防止正在运行的本地模型被误判为休眠模型或计入可释放体积，又杜绝前缀碰撞、兄弟量化版本误锁定或已停服实例阻断休眠核算。
+
+### Changed & Polished
+
+- **文档、技能规范与多语 README 同步**：
+  - 同步更新 `ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/THREAT_MODEL.md`、`docs/MCP.md`、`docs/LOCALIZATION-STATUS.md`、`skills/cleannest/`（对齐 GUI 主二进制 `exit(64)` 快速失败现行行为）、全部 6 语 `README*.md` 以及 `docs/VERIFICATION-0.15.2.md`。
+
+### Verification
+
+- 本机发版前本地门禁实测通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI 或正式 Developer ID 签名与 Apple 公证验收）：`swift build` 通过；全量 XCTest **719 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语严格源码审计通过（简/英/繁各 **4,606** 键，`source_static_missing=0`、`source_dynamic_requires_review=0`）；本地 ad-hoc `./build.sh release` 产物实测核验 `Helpers/cleannest version --json` 为 `0.15.2`（Build `77`）、`MacOS/CleanNest --version` 以退出码 `64` 快速失败且 `stdout` 为空、以及 `Helpers/cleannest` 与 `MacOS/CleanNestMCP` 零链接 `CleanNestMutation`。详见 `docs/VERIFICATION-0.15.2.md`（未执行项如实标注）。
+
 ## [0.15.1] - 2026-12-08
 
 > ADE 效能与上下文治理版：在既有五大工作台与零新增侧栏项的前提下，新增隐私底座（硬编码 `PrivacyPathDenylist` 与字节级 `LaunchdPlistAllowlistReader`）、LaunchAgent 四类深度体检、ADE 上下文税雷达、Orca 自动化空跑预检模板、本地 CI 工作流浪费审计、项目构建产物热冷分层，以及 `.github/workflows/ci.yml` 纯文档 Ubuntu 快车道；只读 MCP 扩展至 **17** 个工具、只读 CLI 新增 `cleannest ade`（共 **9** 个功能子命令），同步三语 `Localizable.xcstrings`（`4,606` 键）；全套组件统一为 0.15.1（Build 76）。
