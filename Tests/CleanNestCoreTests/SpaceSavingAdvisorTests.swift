@@ -1576,7 +1576,7 @@ final class SpaceSavingAdvisorTests: XCTestCase {
 
         let runner = CleanNestCLIRunner(
             homeDirectory: home,
-            advisorProvider: { report }
+            advisorProvider: { _ in report }
         )
         let cliResult = await runner.run(arguments: ["advisor", "--json"])
         XCTAssertEqual(cliResult.exitCode, 0)

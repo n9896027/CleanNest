@@ -539,6 +539,27 @@ public struct ContainerSimulatorAuditor: Sendable {
         self.homeDirectory = homeDirectory.standardizedFileURL
     }
 
+    /// Diagnostic copy for the Docker daemon row. It never uses interface-relative
+    /// directions, and it does not describe a Docker Desktop disk that is not present.
+    public static func dockerDaemonDiagnostic(
+        status: DockerDaemonStatus,
+        dockerDesktopDiskExists: Bool
+    ) -> String {
+        switch status {
+        case .cliNotInstalled:
+            return "本机未安装 Docker 命令行工具。各容器引擎的虚拟磁盘占用在虚拟磁盘清单里单独列出。"
+        case .offline:
+            if dockerDesktopDiskExists {
+                return "Docker 命令行工具在，但守护进程当前没有运行。Docker Desktop 虚拟磁盘仍在清单中；确认不再使用后，可在 CleanNest 容器页把它移入废纸篓。"
+            }
+            return "Docker 命令行工具在，但守护进程当前没有运行。本机没有 Docker Desktop 虚拟磁盘，这条说明不代表其他容器引擎的磁盘。"
+        case .running:
+            return "容器服务当前正在运行；正在使用的容器和本地数据库已自动保护，不会误删。"
+        case .unreadable:
+            return "容器软件响应较慢，当前仅展示安全只读信息。"
+        }
+    }
+
     public func audit() async -> ContainerSimulatorSnapshot {
         let home = homeDirectory
         let runningEngines = Self.activeRunningEngines()
@@ -548,7 +569,21 @@ public struct ContainerSimulatorAuditor: Sendable {
         async let dockerTask = inspectDockerDaemon()
         async let simTask = inspectSimulators()
 
-        let (rawDisks, docker, sim) = await (disksTask, dockerTask, simTask)
+        let (rawDisks, rawDocker, sim) = await (disksTask, dockerTask, simTask)
+        let dockerDesktopExists = rawDisks.contains { $0.engine == .dockerDesktop && $0.exists }
+        let docker = DockerDaemonAudit(
+            status: rawDocker.status,
+            executablePath: rawDocker.executablePath,
+            categories: rawDocker.categories,
+            danglingImageCount: rawDocker.danglingImageCount,
+            danglingImageBytes: rawDocker.danglingImageBytes,
+            buildCacheReclaimableBytes: rawDocker.buildCacheReclaimableBytes,
+            runningContainerCount: rawDocker.runningContainerCount,
+            diagnostic: Self.dockerDaemonDiagnostic(
+                status: rawDocker.status,
+                dockerDesktopDiskExists: dockerDesktopExists
+            )
+        )
         let disks: [ContainerVirtualDiskFootprint] = rawDisks.map { disk in
             if disk.engine == .dockerDesktop && docker.status == .running && !disk.isEngineRunning {
                 return ContainerVirtualDiskFootprint(
@@ -989,7 +1024,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "本机未安装 Docker 命令行工具；上方仍如实展示以前留下的容器虚拟盘实际占了多少空间。"
+                diagnostic: Self.dockerDaemonDiagnostic(status: .cliNotInstalled, dockerDesktopDiskExists: false)
             )
         }
 
@@ -1009,7 +1044,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                     danglingImageBytes: 0,
                     buildCacheReclaimableBytes: 0,
                     runningContainerCount: 0,
-                    diagnostic: "Docker / 容器软件当前没有打开运行。如果这整块虚拟硬盘你已经很久不用了，可以在上方直接移入废纸篓。"
+                    diagnostic: Self.dockerDaemonDiagnostic(status: .offline, dockerDesktopDiskExists: false)
                 )
             }
 
@@ -1044,7 +1079,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: danglingBytes,
                 buildCacheReclaimableBytes: buildCacheBytes,
                 runningContainerCount: runningContainers,
-                diagnostic: "容器服务当前正在运行；你正在跑的容器和本地数据库已自动保护，不会误删。"
+                diagnostic: Self.dockerDaemonDiagnostic(status: .running, dockerDesktopDiskExists: false)
             )
         } catch {
             return DockerDaemonAudit(
@@ -1055,7 +1090,7 @@ public struct ContainerSimulatorAuditor: Sendable {
                 danglingImageBytes: 0,
                 buildCacheReclaimableBytes: 0,
                 runningContainerCount: 0,
-                diagnostic: "容器软件响应较慢，当前仅展示安全只读信息。"
+                diagnostic: Self.dockerDaemonDiagnostic(status: .unreadable, dockerDesktopDiskExists: false)
             )
         }
     }

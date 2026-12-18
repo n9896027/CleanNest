@@ -22,8 +22,9 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(try CleanNestCLIParser.parse(["doctor", "--json"]), .doctor(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["containers"]), .containers(json: false))
         XCTAssertEqual(try CleanNestCLIParser.parse(["containers", "--json"]), .containers(json: true))
-        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor"]), .advisor(json: false))
-        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor", "--json"]), .advisor(json: true))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor"]), .advisor(json: false, fast: false))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor", "--json"]), .advisor(json: true, fast: false))
+        XCTAssertEqual(try CleanNestCLIParser.parse(["advisor", "--fast", "--json"]), .advisor(json: true, fast: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["ade"]), .ade(json: false))
         XCTAssertEqual(try CleanNestCLIParser.parse(["ade", "--json"]), .ade(json: true))
         XCTAssertEqual(try CleanNestCLIParser.parse(["ade", "--help"]), .help(topic: "ade"))
@@ -689,7 +690,7 @@ final class CleanNestCLITests: XCTestCase {
                     )
                 )
             },
-            advisorProvider: {
+            advisorProvider: { _ in
                 let candidate = CleanupCandidate(
                     id: home.appendingPathComponent("Library/Caches/demo").path,
                     name: "demo",

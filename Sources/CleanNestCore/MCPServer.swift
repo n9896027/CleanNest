@@ -112,6 +112,7 @@ public actor ReadOnlyMCPServer {
     private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
+    private var thermalMonitor: NativeSystemMonitor?
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -425,21 +426,28 @@ public actor ReadOnlyMCPServer {
             let limit = try integer(arguments["limit"], default: 16, range: 1...32)
             let home = homeDirectory
             let persisted = try LocalModelLedgerPersistence.load(from: localModelLedgerURL)
+            let runtimeSnapshot = await localModelRuntimeProvider()
             let ledger: LocalModelStorageLedgerSnapshot
+            let runtimeCorrelation: String
             if let persisted {
-                ledger = persisted
+                ledger = persisted.correlatingLiveRunningRuntimes(
+                    runtimeSnapshot,
+                    homeDirectory: home
+                )
+                runtimeCorrelation = "persisted_snapshot_live_runtime"
             } else {
-                let runtimeSnapshot = await localModelRuntimeProvider()
                 ledger = await Task.detached(priority: .utility) {
                     LocalModelStorageInspector().inspect(
                         homeDirectory: home,
                         runtimeSnapshot: runtimeSnapshot
                     )
                 }.value
+                runtimeCorrelation = "live_bounded_scan"
             }
             return .object([
                 "captured_at": .string(Self.iso8601(ledger.capturedAt)),
                 "source": .string(persisted == nil ? "live_bounded_scan" : "persisted_snapshot"),
+                "runtime_correlation": .string(runtimeCorrelation),
                 "ollama_graph_complete": .bool(ledger.ollamaGraphIsComplete),
                 "total_physical_bytes": .number(Double(ledger.totalPhysicalBytes)),
                 "unlocked_exclusive_bytes": .number(Double(ledger.unlockedExclusiveBytes)),
@@ -629,6 +637,7 @@ public actor ReadOnlyMCPServer {
         case "cleannest.memory_sandbox":
             try rejectUnknown(arguments, allowed: [])
             let snapshot = await memorySandboxProvider()
+            let telemetry = await liveThermalTelemetry()
             return .object([
                 "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
                 "read_only": .bool(true),
@@ -662,7 +671,11 @@ public actor ReadOnlyMCPServer {
                         "current_verdict": .string(assessment.currentVerdict.rawValue),
                         "verdict_if_models_unloaded": .string(assessment.verdictIfModelsUnloaded.rawValue)
                     ])
-                })
+                }),
+                "power_telemetry": telemetry.power.jsonValue,
+                "cpu_cluster_frequencies": telemetry.clusters?.jsonValue ?? .null,
+                "thermal_throttle_attribution": telemetry.attribution.jsonValue,
+                "thermal_series": telemetry.series.jsonValue
             ])
 
         case "cleannest.dev_doctor":
@@ -711,6 +724,8 @@ public actor ReadOnlyMCPServer {
                     "intel_only_app_count": .number(Double(arch.intelOnlyApps.count)),
                     "intel_only_cli_count": .number(Double(arch.intelOnlyCLIBinaries.count)),
                     "running_rosetta_count": .number(Double(arch.runningRosettaProcesses.count)),
+                    "user_rosetta_count": .number(Double(arch.thirdPartyRosettaProcesses.count)),
+                    "system_builtin_rosetta_count": .number(Double(arch.systemBuiltinRosettaProcesses.count)),
                     "cli_binary_scan_truncated": .bool(arch.cliBinaryScanTruncated),
                     "intel_only_apps": .array(arch.intelOnlyApps.prefix(limit).map { finding in
                         .object([
@@ -731,7 +746,8 @@ public actor ReadOnlyMCPServer {
                         .object([
                             "pid": .number(Double(proc.pid)),
                             "name": .string(Self.sanitize(proc.name, maximumLength: 160)),
-                            "executable_path": proc.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null
+                            "executable_path": proc.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                            "is_system_builtin": .bool(proc.isSystemBuiltinTranslation)
                         ])
                     })
                 ]),
@@ -888,6 +904,39 @@ public actor ReadOnlyMCPServer {
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
+    }
+
+    private func liveThermalTelemetry() async -> (
+        power: SystemPowerFlowSnapshot,
+        clusters: CPUClusterFrequencySnapshot?,
+        attribution: ThermalThrottleAttribution,
+        series: ThermalSeriesSlice
+    ) {
+        let monitor: NativeSystemMonitor
+        if let thermalMonitor {
+            monitor = thermalMonitor
+        } else {
+            monitor = NativeSystemMonitor()
+            thermalMonitor = monitor
+        }
+        async let runtimeTask = localModelRuntimeProvider()
+        _ = await monitor.sample()
+        try? await Task.sleep(for: .milliseconds(150))
+        let sample = await monitor.sample()
+        let runtime = await runtimeTask
+        let activeCount = runtime.instances.filter {
+            $0.phase == .runningHealthy || $0.phase == .runningUnverified
+        }.count
+        let series = await monitor.thermalSeries(window: .tenMinutes, now: sample.sampledAt)
+        return (
+            sample.powerFlow,
+            sample.clusterFrequencies,
+            ThermalThrottleAttribution.make(
+                thermalState: sample.thermalState,
+                activeLocalInferenceCount: activeCount
+            ),
+            series
+        )
     }
 
     private func rejectUnknown(_ arguments: [String: JSONValue], allowed: Set<String>) throws {
@@ -1182,7 +1231,7 @@ public actor ReadOnlyMCPServer {
         tool(
             name: "cleannest.local_models",
             title: "Local model storage ledger",
-            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models, including shared-layer and lock status.",
+            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models. A persisted snapshot keeps stored sizes and refreshes only running-runtime locks from a bounded live scan; otherwise the tool performs that bounded scan. Absolute paths are redacted to ~.",
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
         ),
         tool(
@@ -1214,7 +1263,7 @@ public actor ReadOnlyMCPServer {
         tool(
             name: "cleannest.memory_sandbox",
             title: "Unified memory 5-bucket sandbox and model fit",
-            description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution (kernel/compressed, local models, Agent/MCP, containers/VMs, general apps) and Q4 local model fit headroom.",
+            description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution and Q4 local model fit headroom, plus read-only power flow, CPU cluster frequencies, thermal throttle attribution, and the current 10-minute temperature series. Missing sensors are null.",
             properties: [:]
         ),
         tool(

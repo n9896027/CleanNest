@@ -345,6 +345,8 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let heavyDecisions: [SpaceSavingHeavyDecisionItem]
     public let trashEvidence: TrashPendingSpaceEvidence
     public let protectedHotArtifactsSummary: ProtectedHotArtifactsSummary?
+    /// True when `cleannest advisor --fast` skipped deep directory walks.
+    public let isFastSummary: Bool
 
     public init(
         generatedAt: Date = Date(),
@@ -361,7 +363,8 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         agentSlimming: SpaceSavingAgentSlimmingOverview? = nil,
         heavyDecisions: [SpaceSavingHeavyDecisionItem] = [],
         trashEvidence: TrashPendingSpaceEvidence = TrashPendingSpaceEvidence(),
-        protectedHotArtifactsSummary: ProtectedHotArtifactsSummary? = nil
+        protectedHotArtifactsSummary: ProtectedHotArtifactsSummary? = nil,
+        isFastSummary: Bool = false
     ) {
         self.generatedAt = generatedAt
         self.volumeTotalBytes = max(0, volumeTotalBytes)
@@ -378,6 +381,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         self.heavyDecisions = heavyDecisions
         self.trashEvidence = trashEvidence
         self.protectedHotArtifactsSummary = protectedHotArtifactsSummary
+        self.isFastSummary = isFastSummary
     }
 
     public var totalActionableBytes: Int64 {
@@ -412,6 +416,22 @@ public enum SpaceSavingAdvisor {
         .caches, .temporaryFiles, .logs, .installerLeftovers
     ]
 
+    /// Title follows the cache kinds that were actually found, instead of a fixed `.turbo / .next` label.
+    public static func projectBuildCacheRecommendationTitle(kinds: [ProjectBuildCacheKind]) -> String {
+        var ordered: [ProjectBuildCacheKind] = []
+        for kind in kinds where !ordered.contains(kind) {
+            ordered.append(kind)
+        }
+        if ordered.isEmpty {
+            return "清理项目文件夹里膨胀的纯编译缓存"
+        }
+        if ordered.count == 1, ordered[0] == .playwrightArtifacts {
+            return "清理项目文件夹里膨胀的 Playwright 测试与构建快照缓存"
+        }
+        let labels = ordered.map(\.shortLabel).joined(separator: " / ")
+        return "清理项目文件夹里膨胀的 \(labels) 纯编译缓存"
+    }
+
     public static func evaluate(
         volume: DiskVolumeSnapshot?,
         cleanupCandidates: [CleanupCandidate],
@@ -427,7 +447,8 @@ public enum SpaceSavingAdvisor {
         activeLocalModelRuntimeSnapshot: LocalModelRuntimeSnapshot? = nil,
         activeLocalModels: [ActiveLocalModelDescriptor] = [],
         homeDirectory: URL? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        isFastSummary: Bool = false
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
         var safeTrapHighlights: [SpaceSavingSafeTrapHighlight] = []
@@ -1049,6 +1070,7 @@ public enum SpaceSavingAdvisor {
         var projectBuildCacheCount = 0
         var projectBuildCacheBytes: Int64 = 0
         var projectBuildCacheProjectNames: [String] = []
+        var projectBuildCacheKinds: [ProjectBuildCacheKind] = []
 
         if let hiddenTraps {
             // (a) macOS /private/var/folders/.../X/*.code_sign_clone dead browser/app clones
@@ -1100,6 +1122,7 @@ public enum SpaceSavingAdvisor {
                 if !projectBuildCacheProjectNames.contains(cache.projectName) {
                     projectBuildCacheProjectNames.append(cache.projectName)
                 }
+                projectBuildCacheKinds.append(cache.kind)
                 let modClue: String = {
                     guard let mod = cache.lastModifiedAt else { return "" }
                     let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
@@ -1124,7 +1147,7 @@ public enum SpaceSavingAdvisor {
                         id: "project-build-caches",
                         tier: .safeRebuildable,
                         badge: "BUILD",
-                        title: "清理项目文件夹里膨胀的 .turbo / .next 纯编译缓存",
+                        title: projectBuildCacheRecommendationTitle(kinds: projectBuildCacheKinds),
                         contextLabel: projectBuildCacheProjectNames.prefix(3).joined(separator: " / "),
                         summary: "前端与测试工具在项目内攒下的纯临时构建产物，100% 不碰源代码与 Git 记录。",
                         estimatedBytes: projectBuildCacheBytes,
@@ -1169,7 +1192,7 @@ public enum SpaceSavingAdvisor {
                         ? "以前安装大型游戏或启动器时，它偷偷下载在系统隐藏目录（Application Support）里的本体资源包；就算早就把应用程序图标删了，这包数据依然占着硬盘。"
                         : "这款软件存放在系统隐藏目录（Application Support）里的超大数据包（如游戏资源或离线素材）。"
                     let impactText = item.isConfirmedUninstalled
-                        ? "如果不玩这款游戏或不再使用该软件，直接点下方按钮移入废纸篓即可；清空废纸篓后立刻腾出 \(CleanNestFormatting.bytes(item.allocatedBytes))。"
+                        ? "如果不玩这款游戏或不再使用该软件，可在 CleanNest 中把它移入废纸篓；清空废纸篓后立刻腾出 \(CleanNestFormatting.bytes(item.allocatedBytes))。"
                         : "请先确认是否还需要里面的本地资源；如已不再需要，可先退出软件再移入废纸篓（清空前随时能放回）。"
 
                     heavyDecisions.append(
@@ -1414,7 +1437,8 @@ public enum SpaceSavingAdvisor {
             agentSlimming: agentSlimming,
             heavyDecisions: heavyDecisions,
             trashEvidence: hiddenTraps?.trashEvidence ?? TrashPendingSpaceEvidence(),
-            protectedHotArtifactsSummary: protectedHotArtifactsSummary
+            protectedHotArtifactsSummary: protectedHotArtifactsSummary,
+            isFastSummary: isFastSummary
         )
     }
 }

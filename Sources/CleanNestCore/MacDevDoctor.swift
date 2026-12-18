@@ -45,12 +45,38 @@ public struct RosettaProcessFinding: Codable, Equatable, Identifiable, Sendable 
     public let pid: Int32
     public let name: String
     public let executablePath: String?
+    /// macOS built-in translation services under `/System/Library` or `/usr/libexec`.
+    /// These are not user-installed third-party Intel apps and must not reduce the health score.
+    public let isSystemBuiltinTranslation: Bool
 
-    public init(pid: Int32, name: String, executablePath: String?) {
+    public init(
+        pid: Int32,
+        name: String,
+        executablePath: String?,
+        isSystemBuiltinTranslation: Bool? = nil
+    ) {
         self.pid = pid
         self.name = name
         self.executablePath = executablePath
         self.id = "\(pid):\(executablePath ?? name)"
+        self.isSystemBuiltinTranslation = isSystemBuiltinTranslation
+            ?? Self.isSystemBuiltinTranslationPath(executablePath)
+    }
+
+    /// True when the executable lives in a macOS system translation directory.
+    /// Component boundaries are required so `/System/LibraryFoo` does not match.
+    public static func isSystemBuiltinTranslationPath(_ path: String?) -> Bool {
+        guard let path else { return false }
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard trimmed.hasPrefix("/") else { return false }
+        let standardized = URL(fileURLWithPath: trimmed).standardizedFileURL.path
+        return hasDirectoryPrefix(standardized, "/System/Library")
+            || hasDirectoryPrefix(standardized, "/usr/libexec")
+    }
+
+    private static func hasDirectoryPrefix(_ path: String, _ root: String) -> Bool {
+        path == root || path.hasPrefix(root + "/")
     }
 }
 
@@ -85,6 +111,16 @@ public struct ArchitectureAuditSummary: Codable, Equatable, Sendable {
         self.intelOnlyCLIBinaries = intelOnlyCLIBinaries
         self.runningRosettaProcesses = runningRosettaProcesses
         self.cliBinaryScanTruncated = cliBinaryScanTruncated
+    }
+
+    /// Translated processes that are not macOS built-in services.
+    public var thirdPartyRosettaProcesses: [RosettaProcessFinding] {
+        runningRosettaProcesses.filter { !$0.isSystemBuiltinTranslation }
+    }
+
+    /// Built-in macOS translation services, such as system XPC scanners.
+    public var systemBuiltinRosettaProcesses: [RosettaProcessFinding] {
+        runningRosettaProcesses.filter(\.isSystemBuiltinTranslation)
     }
 }
 
@@ -1491,7 +1527,8 @@ public struct MacDevDoctorScanner: Sendable {
         score -= min(15, orphanedCount * 3)
 
         if architecture.hostIsAppleSilicon {
-            score -= min(8, architecture.runningRosettaProcesses.count * 2)
+            let thirdPartyCount = architecture.thirdPartyRosettaProcesses.count
+            score -= min(8, thirdPartyCount * 2)
             let intelCount = architecture.intelOnlyApps.count + architecture.intelOnlyCLIBinaries.count
             score -= min(5, intelCount)
         }
@@ -1531,7 +1568,7 @@ public struct MacDevDoctorScanner: Sendable {
         }
         let orphanedUserCount = launchAgents.filter(\.canSafelyMoveToTrash).count
         if orphanedUserCount > 0 {
-            items.append("发现 \(orphanedUserCount) 个软件卸载后忘删的开机自启残留项，可在下方勾选后移入废纸篓（清空前随时能放回）。")
+            items.append("发现 \(orphanedUserCount) 个软件卸载后忘删的开机自启残留项，可在 CleanNest 开机自启列表中勾选后移入废纸篓（清空前随时能放回）。")
         }
         let orphanedSystemCount = launchAgents.filter {
             $0.scope == .systemAgent && $0.status == .orphanedBrokenPlist
@@ -1539,8 +1576,15 @@ public struct MacDevDoctorScanner: Sendable {
         if orphanedSystemCount > 0 {
             items.append("系统目录里有 \(orphanedSystemCount) 个旧软件留下的开机自启项（已设为只读保护，不影响日常使用）。")
         }
-        if architecture.hostIsAppleSilicon, !architecture.runningRosettaProcesses.isEmpty {
-            items.append("当前有 \(architecture.runningRosettaProcesses.count) 个后台程序正靠兼容模式转译运行，换成苹果芯片新版会更省电流畅。")
+        if architecture.hostIsAppleSilicon {
+            let thirdParty = architecture.thirdPartyRosettaProcesses
+            let systemBuiltins = architecture.systemBuiltinRosettaProcesses
+            if !thirdParty.isEmpty {
+                let names = thirdParty.prefix(3).map(\.name).joined(separator: "、")
+                items.append("当前有 \(thirdParty.count) 个第三方程序正靠兼容模式转译运行（\(names)），换成苹果芯片新版会更省电流畅。")
+            } else if !systemBuiltins.isEmpty {
+                items.append("检测到 \(systemBuiltins.count) 个 macOS 系统内置转译服务正在运行。它们不是需要更换的第三方软件，不计入健康分。")
+            }
         }
         return items
     }

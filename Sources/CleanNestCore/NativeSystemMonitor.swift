@@ -470,6 +470,8 @@ public struct NativeMonitorSample: Equatable, Sendable {
     public let batteryIsCharging: Bool?
     public let batteryTimeRemainingMinutes: Int?
     public let thermalState: NativeThermalState
+    public let powerFlow: SystemPowerFlowSnapshot
+    public let clusterFrequencies: CPUClusterFrequencySnapshot?
 
     public init(
         sampledAt: Date,
@@ -504,7 +506,9 @@ public struct NativeMonitorSample: Equatable, Sendable {
         batteryStatus: String? = nil,
         batteryIsCharging: Bool? = nil,
         batteryTimeRemainingMinutes: Int? = nil,
-        thermalState: NativeThermalState = .unknown
+        thermalState: NativeThermalState = .unknown,
+        powerFlow: SystemPowerFlowSnapshot = .unavailable,
+        clusterFrequencies: CPUClusterFrequencySnapshot? = nil
     ) {
         self.sampledAt = sampledAt
         self.cpuUsage = cpuUsage
@@ -539,6 +543,8 @@ public struct NativeMonitorSample: Equatable, Sendable {
         self.batteryIsCharging = batteryIsCharging
         self.batteryTimeRemainingMinutes = batteryTimeRemainingMinutes
         self.thermalState = thermalState
+        self.powerFlow = powerFlow
+        self.clusterFrequencies = clusterFrequencies
     }
 
     public func value(for metric: MenuBarMetric) -> Double? {
@@ -992,6 +998,8 @@ public actor NativeSystemMonitor {
     private let dynamicStore: SCDynamicStore?
     private var workingTemperatureKeys: [String]?
     private var cachedFanCount: Int?
+    private let clusterProbe = AppleSiliconClusterFrequencyProbe()
+    private var thermalSeriesBuffer = ThermalTimeSeriesBuffer()
 
     public init() {
         smc = ReadOnlyAppleSMC()
@@ -1018,9 +1026,24 @@ public actor NativeSystemMonitor {
         let network = networkSample(at: sampledAt, configuration: configuration)
         let temperature = temperatureSample()
         let batteryTemperature = batteryTemperatureSample()
+        let gpuTemperature = gpuTemperatureSample()
+        let nvmeTemperature = nvmeTemperatureSample()
         let fan = fanSample()
         let battery = Self.batterySample()
         let thermalState = Self.thermalState()
+        let powerFlow = powerFlowSample()
+        let clusterFrequencies = clusterProbe.sampleSnapshot()
+        thermalSeriesBuffer.record(
+            ThermalSeriesSample(
+                cpuCelsius: temperature.value,
+                gpuCelsius: gpuTemperature,
+                nvmeCelsius: nvmeTemperature,
+                batteryCelsius: batteryTemperature.value,
+                fanRPM: fan.rpm,
+                thermalState: thermalState
+            ),
+            at: sampledAt
+        )
 
         return NativeMonitorSample(
             sampledAt: sampledAt,
@@ -1055,8 +1078,14 @@ public actor NativeSystemMonitor {
             batteryStatus: battery.status,
             batteryIsCharging: battery.isCharging,
             batteryTimeRemainingMinutes: battery.timeRemainingMinutes,
-            thermalState: thermalState
+            thermalState: thermalState,
+            powerFlow: powerFlow,
+            clusterFrequencies: clusterFrequencies
         )
+    }
+
+    public func thermalSeries(window: ThermalSeriesWindow, now: Date = Date()) -> ThermalSeriesSlice {
+        thermalSeriesBuffer.slice(window: window, now: now)
     }
 
     private static func thermalState() -> NativeThermalState {
@@ -1381,6 +1410,97 @@ public actor NativeSystemMonitor {
     }
 
     private static let cachedProcessorTemperatureKeys: [String] = temperatureKeysForCurrentProcessor()
+
+    private func powerFlowSample() -> SystemPowerFlowSnapshot {
+        let system = SystemPowerFlowSnapshot.acceptingSystemLoad(smc?.value(for: "PSTR"))
+        let adapterPDTR = SystemPowerFlowSnapshot.acceptingAdapterInput(smc?.value(for: "PDTR", allowZero: true))
+        let adapterPPBR = SystemPowerFlowSnapshot.acceptingAdapterInput(smc?.value(for: "PPBR", allowZero: true))
+        let adapter = adapterPDTR ?? adapterPPBR
+        let adapterSource: String?
+        if adapterPDTR != nil {
+            adapterSource = "AppleSMC PDTR"
+        } else if adapterPPBR != nil {
+            adapterSource = "AppleSMC PPBR"
+        } else {
+            adapterSource = nil
+        }
+        let battery = HardwareLongevityProbe.sampleBattery()
+        let batteryNet = SystemPowerFlowSnapshot.batteryNetWatts(from: battery)
+        let adapterConnected: Bool?
+        if battery.availability == .present {
+            adapterConnected = battery.isExternalConnected
+        } else {
+            adapterConnected = adapter.map { $0 > 0 }
+        }
+        return SystemPowerFlowSnapshot(
+            systemLoadWatts: system,
+            systemLoadSource: system == nil ? nil : "AppleSMC PSTR",
+            adapterInputWatts: adapter,
+            adapterInputSource: adapterSource,
+            batteryNetWatts: batteryNet,
+            batteryNetSource: batteryNet == nil ? nil : "AppleSmartBattery",
+            adapterConnected: adapterConnected
+        )
+    }
+
+    private func gpuTemperatureSample() -> Double? {
+        guard let smc else { return nil }
+        let keys = ["Tg0D", "Tg0P", "Tg0H", "Tg0T", "Tg0G", "Tg0L", "Tg0E", "Tg1D", "Tg1P"]
+        let values = keys.compactMap { key -> Double? in
+            guard let value = smc.value(for: key), (10...120).contains(value) else { return nil }
+            return value
+        }
+        guard !values.isEmpty else { return nil }
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    private func nvmeTemperatureSample() -> Double? {
+        if let value = Self.nvmeControllerTemperature() { return value }
+        guard let smc else { return nil }
+        let keys = ["TH0a", "TH0b", "TH0x", "TH0c", "THSP"]
+        let values = keys.compactMap { key -> Double? in
+            guard let value = smc.value(for: key) else { return nil }
+            return Self.normalizedStorageTemperature(value)
+        }
+        guard !values.isEmpty else { return nil }
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    private static func nvmeControllerTemperature() -> Double? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(
+            kIOMainPortDefault,
+            IOServiceMatching("IONVMeController"),
+            &iterator
+        ) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+        var readings: [Double] = []
+        var seen = 0
+        while seen < 8 {
+            let service = IOIteratorNext(iterator)
+            if service == 0 { break }
+            seen += 1
+            defer { IOObjectRelease(service) }
+            if let property = IORegistryEntryCreateCFProperty(
+                service,
+                "Temperature" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber,
+               let value = normalizedStorageTemperature(property.doubleValue) {
+                readings.append(value)
+            }
+        }
+        guard !readings.isEmpty else { return nil }
+        return readings.reduce(0, +) / Double(readings.count)
+    }
+
+    static func normalizedStorageTemperature(_ rawValue: Double) -> Double? {
+        guard rawValue.isFinite, rawValue > 0 else { return nil }
+        let value = rawValue > 115 && rawValue <= 11_500 ? rawValue / 100 : rawValue
+        guard (0...115).contains(value) else { return nil }
+        return value
+    }
 
     private func temperatureSample() -> (value: Double?, source: String?) {
         guard let smc else { return (nil, nil) }
