@@ -217,7 +217,8 @@ final class ThermalPowerTelemetryTests: XCTestCase {
     func testSubscriptionOutParameterReleasesWhenDiscarded() {
         final class Token {}
         var token: Token? = Token()
-        weak let weakToken = token
+        weak var weakToken: Token?
+        weakToken = token
         let retained = Unmanaged.passRetained(token!)
         token = nil
         XCTAssertNotNil(weakToken)
@@ -231,7 +232,8 @@ final class ThermalPowerTelemetryTests: XCTestCase {
         XCTAssertNil(missing)
 
         var dictionary: CFMutableDictionary? = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, nil, nil)
-        weak let weakDictionary = dictionary
+        weak var weakDictionary: CFMutableDictionary?
+        weakDictionary = dictionary
         let retainedDictionary = Unmanaged<CFDictionary>.passRetained(dictionary!)
         dictionary = nil
         XCTAssertNotNil(weakDictionary)
