@@ -378,6 +378,8 @@ extension AppStore {
     }
 
     func systemDidWake() async {
+        thermalCoordinator.noteWake()
+        thermalSuspended = false
         let now = Date()
         localModelLastWakeCheckAt = now
         localModelRuntimeTransitions.insert(
@@ -491,7 +493,9 @@ extension AppStore {
     }
 
     func shutdownForTermination() {
-        handBackThermalControlForSleep()
+        if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
+            handBackThermalControlForSleep()
+        }
         QuickLookPreviewController.shared.dismiss()
         FileThumbnailCache.shared.invalidate()
         isMenuBarPopoverVisible = false

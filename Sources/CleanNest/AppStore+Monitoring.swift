@@ -301,6 +301,9 @@ extension AppStore {
         nativeMonitorTask?.cancel()
         guard menuBarConfiguration.isEnabled else {
             nativeMonitorIsActive = false
+            if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
+                _ = handBackThermalControl()
+            }
             return
         }
 

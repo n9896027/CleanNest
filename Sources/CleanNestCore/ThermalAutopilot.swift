@@ -137,7 +137,10 @@ public struct ThermalAutopilotEngine: Equatable, Sendable {
     }
 
     private mutating func advanceEscort(_ input: ThermalAutopilotInput) -> ThermalAutopilotStep {
-        let cooled = input.temperatureCelsius.map { $0.isFinite && $0 <= configuration.exitTemperatureCelsius } ?? false
+        guard let temperature = input.temperatureCelsius, (10...120).contains(temperature) else {
+            return disable()
+        }
+        let cooled = temperature <= configuration.exitTemperatureCelsius
         if cooled && loadIsClear(input) {
             if recoveryStartedAt == nil { recoveryStartedAt = input.now }
             if let recoveryStartedAt,
@@ -160,13 +163,13 @@ public struct ThermalAutopilotEngine: Equatable, Sendable {
         _ input: ThermalAutopilotInput,
         forceApply: Bool
     ) -> ThermalAutopilotStep {
-        guard let temperature = input.temperatureCelsius, temperature.isFinite,
+        guard let temperature = input.temperatureCelsius, (10...120).contains(temperature),
               let percent = hysteresis.step(
                 temperatureCelsius: temperature,
                 curve: configuration.curve,
                 at: input.now
               ) else {
-            return ThermalAutopilotStep(phase: .escort, command: .renew, fanPercent: lastAppliedPercent)
+            return disable()
         }
         let changed = lastAppliedPercent.map { abs($0 - percent) >= 1 } ?? true
         let stale = lastCommandAt.map { input.now.timeIntervalSince($0) >= configuration.renewInterval } ?? true
@@ -187,7 +190,7 @@ public struct ThermalAutopilotEngine: Equatable, Sendable {
     private mutating func enteringCondition(_ input: ThermalAutopilotInput) -> Bool {
         guard loadIsActive(input),
               let temperature = input.temperatureCelsius,
-              temperature.isFinite,
+              (10...120).contains(temperature),
               temperature >= configuration.enterTemperatureCelsius else {
             return false
         }

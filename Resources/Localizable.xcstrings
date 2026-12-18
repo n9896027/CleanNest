@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "未确认系统已接管风扇，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic fan control could not be confirmed. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認系統已接管風扇，請重試。"
+          }
+        }
+      }
+    },
+    "温控需要有效的离线许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan control requires a valid offline license."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控需要有效的離線許可。"
+          }
+        }
+      }
+    },
+    "温控助手需要正式签名的 CleanNest。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thermal helper requires a production-signed copy of CleanNest."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控助手需要正式簽署的 CleanNest。"
+          }
+        }
+      }
+    },
     "未能移除温控助手。": {
       "localizations": {
         "en": {

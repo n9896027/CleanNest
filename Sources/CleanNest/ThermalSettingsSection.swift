@@ -40,7 +40,7 @@ struct ThermalSettingsSection: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
-                TextField(CNL10n.string("粘贴 CN1 凭证"), text: $credentialDraft)
+                SecureField(CNL10n.string("粘贴 CN1 凭证"), text: $credentialDraft)
                     .textFieldStyle(.roundedBorder)
                 HStack(spacing: 8) {
                     Button(CNL10n.string("激活")) {

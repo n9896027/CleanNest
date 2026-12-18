@@ -9,8 +9,10 @@ extension AppStore {
         get { ThermalCurveChoice(rawValue: thermalCurveChoiceRaw) ?? .strong }
         set {
             thermalCurveChoiceRaw = newValue.rawValue
-            var configuration = thermalAutopilotEngine.configuration
+            thermalCoordinator.thermalCurveChoiceRaw = newValue.rawValue
+            var configuration = thermalCoordinator.thermalAutopilotEngine.configuration
             configuration.curve = newValue.curve
+            thermalCoordinator.thermalAutopilotEngine.configuration = configuration
             thermalAutopilotEngine.configuration = configuration
             guard !demoMode else { return }
             settings.set(newValue.rawValue, forKey: "thermalCurveChoice")
@@ -21,286 +23,175 @@ extension AppStore {
         get { ThermalControlLease(rawValue: thermalControlLeaseRaw) ?? .fifteenMinutes }
         set {
             thermalControlLeaseRaw = newValue.rawValue
+            thermalCoordinator.thermalControlLeaseRaw = newValue.rawValue
             guard !demoMode else { return }
             settings.set(newValue.rawValue, forKey: "thermalControlLease")
         }
     }
 
     func refreshThermalSettings() {
-        refreshOfflineLicenseStatus()
-        switch ThermalHelperService.status() {
-        case .enabled:
-            thermalHelperStatusKey = "已启用"
-        case .requiresApproval:
-            thermalHelperStatusKey = "需要批准"
-        case .notRegistered, .notFound:
-            thermalHelperStatusKey = "未安装"
-        @unknown default:
-            thermalHelperStatusKey = "未启用"
-        }
-        if nativeMonitorSample?.fanCount == 0 {
-            thermalFanless = true
-        }
+        thermalCoordinator.refreshThermalSettings(fanCount: nativeMonitorSample?.fanCount)
+        syncThermalStateFromCoordinator()
     }
 
     @discardableResult
     func activateOfflineLicense(_ credential: String) -> Bool {
-        guard !demoMode else {
-            thermalControlMessage = "演示模式不保存许可。"
-            return false
-        }
-        do {
-            let store = try CN1LicenseStore.live()
-            _ = try store.activate(credential)
-            thermalControlMessage = ""
-            refreshOfflineLicenseStatus()
-            return true
-        } catch {
-            thermalControlMessage = "凭证无效，未写入。"
-            return false
-        }
+        let activated = thermalCoordinator.activateOfflineLicense(credential)
+        syncThermalStateFromCoordinator()
+        return activated
     }
 
     func removeOfflineLicense() {
-        guard !demoMode else {
-            thermalControlMessage = "演示模式不保存许可。"
-            return
+        thermalCoordinator.removeOfflineLicense()
+        if !demoMode {
+            settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
-        do {
-            try CN1LicenseStore.live().remove()
-            thermalAutopilotEnabled = false
-            settings.set(false, forKey: "thermalAutopilotEnabled")
-            handBackThermalControlForSleep()
-            thermalControlMessage = "已移除本地许可。"
-            refreshOfflineLicenseStatus()
-        } catch {
-            thermalControlMessage = "未能移除本地许可。"
-        }
+        syncThermalStateFromCoordinator()
     }
 
     /// Registers the helper. This is only called from the install button.
     func installThermalHelper() {
-        guard !demoMode else {
-            thermalControlMessage = "演示模式不安装温控助手。"
-            return
-        }
-        guard nativeMonitorSample?.fanCount != 0 else {
-            thermalFanless = true
-            thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
-            return
-        }
-        guard offlineLicenseIsActive else {
-            thermalControlMessage = "需要有效的离线许可。"
-            return
-        }
-        do {
-            try ThermalHelperService.register()
-            thermalControlMessage = ""
-        } catch {
-            thermalControlMessage = "未能安装温控助手。"
-        }
-        refreshThermalSettings()
+        thermalCoordinator.installThermalHelper(fanCount: nativeMonitorSample?.fanCount)
+        syncThermalStateFromCoordinator()
     }
 
     func removeThermalHelper() {
-        handBackIfHelperConnected()
-        do {
-            try ThermalHelperService.unregister()
-            thermalControlMessage = ""
-        } catch {
-            thermalControlMessage = "未能移除温控助手。"
+        _ = thermalCoordinator.removeThermalHelper(fanCount: nativeMonitorSample?.fanCount)
+        if !demoMode {
+            settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
-        refreshThermalSettings()
+        syncThermalStateFromCoordinator()
     }
 
     func setThermalAutopilotEnabled(_ enabled: Bool) {
-        if enabled, !offlineLicenseIsActive {
-            thermalControlMessage = "需要有效的离线许可。"
-            return
+        let changed = thermalCoordinator.setThermalAutopilotEnabled(
+            enabled,
+            context: currentThermalSampleContext()
+        )
+        if changed, !demoMode {
+            settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
-        let wasEnabled = thermalAutopilotEnabled
-        thermalAutopilotEnabled = enabled
-        if !demoMode {
-            settings.set(enabled, forKey: "thermalAutopilotEnabled")
-        }
-        guard wasEnabled, !enabled else { return }
-        let step = thermalAutopilotEngine.disable()
-        if step.command == .handBack {
-            handBackIfHelperConnected()
-            thermalControlMessage = "已交还系统温控。"
-        }
+        syncThermalStateFromCoordinator()
     }
 
     func applySelectedCurveNow() {
         guard let temperature = nativeMonitorSample?.temperatureCelsius,
+              (10...120).contains(temperature),
               let percent = thermalCurveChoice.curve.percent(at: temperature) else {
             thermalControlMessage = "当前没有温度读数，没有写入转速。"
+            thermalCoordinator.thermalControlMessage = thermalControlMessage
             return
         }
         applyManualThermalPercent(percent)
     }
 
     func applyManualThermalPercent(_ percent: Double) {
-        let clamped = min(100, max(0, percent))
-        guard clamped.isFinite else { return }
-        if thermalAutopilotEnabled {
-            setThermalAutopilotEnabled(false)
+        let context = currentThermalSampleContext()
+        let request = thermalCoordinator.prepareManualApply(percent: percent, context: context)
+        if !demoMode {
+            settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
-        guard fanWriteIsAllowed() else { return }
-        thermalManualPercent = clamped
-        dispatch(ThermalHelperApplyRequest(percent: clamped, lease: thermalControlLease))
+        syncThermalStateFromCoordinator()
+        guard let request else { return }
+        dispatch(request)
     }
 
-    func handBackThermalControl() {
-        thermalManualPercent = nil
-        if thermalAutopilotEnabled {
-            _ = thermalAutopilotEngine.disable()
-            thermalAutopilotEnabled = false
-            if !demoMode {
-                settings.set(false, forKey: "thermalAutopilotEnabled")
-            }
+    @discardableResult
+    func handBackThermalControl() -> ThermalHelperResponse? {
+        let response = thermalCoordinator.handBackThermalControl()
+        if !demoMode {
+            settings.set(false, forKey: "thermalAutopilotEnabled")
         }
-        handBackIfHelperConnected()
-        thermalControlMessage = "已交还系统温控。"
+        syncThermalStateFromCoordinator()
+        return response
     }
 
     func handBackThermalControlForSleep() {
-        thermalControlInFlight = false
-        thermalManualPercent = nil
-        _ = thermalAutopilotEngine.disable()
-        handBackIfHelperConnected()
+        thermalCoordinator.handBackThermalControlForSleep()
+        syncThermalStateFromCoordinator()
     }
 
     func considerThermalAutopilot(_ sample: NativeMonitorSample) {
-        guard thermalAutopilotEnabled, !demoMode, !thermalControlInFlight else { return }
-        guard offlineLicenseIsActive else { return }
-        guard let fanCount = sample.fanCount else { return }
-        if fanCount == 0 {
-            thermalFanless = true
-            return
-        }
-        thermalFanless = false
-        guard ThermalHelperService.status() == .enabled else { return }
-        let input = ThermalAutopilotInput(
-            now: sample.sampledAt,
+        let context = ThermalSampleContext(
+            monitorActive: nativeMonitorIsActive,
+            refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
+            fanCount: sample.fanCount,
             temperatureCelsius: sample.temperatureCelsius,
+            sampledAt: sample.sampledAt,
             systemLoadWatts: sample.powerFlow.systemLoadWatts,
             activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
         )
-        let step = thermalAutopilotEngine.advance(input)
-        switch step.command {
+        let command = thermalCoordinator.considerAutopilot(sample: context)
+        if !demoMode, !thermalCoordinator.thermalAutopilotEnabled, thermalAutopilotEnabled {
+            settings.set(false, forKey: "thermalAutopilotEnabled")
+        }
+        syncThermalStateFromCoordinator()
+        switch command {
         case .none:
             break
-        case .apply(let percent):
-            dispatch(ThermalHelperApplyRequest(percent: percent, lease: thermalControlLease))
-        case .renew:
-            dispatchRenew()
-        case .handBack:
-            handBackIfHelperConnected()
-            thermalControlMessage = "已交还系统温控。"
+        case .apply(let request):
+            dispatch(request)
+        case .renew(let request):
+            dispatchRenew(request)
         }
     }
 
-    private func refreshOfflineLicenseStatus() {
-        guard !demoMode else {
-            thermalLicenseTierKey = "未激活"
-            thermalLicenseSuffix = ""
-            thermalLicenseSeats = 0
-            return
-        }
-        guard let status = try? CN1LicenseStore.live().status() else {
-            thermalLicenseTierKey = "未激活"
-            thermalLicenseSuffix = ""
-            thermalLicenseSeats = 0
-            return
-        }
-        switch status.tier {
-        case .foundingPro:
-            thermalLicenseTierKey = "创始专业版"
-        case .teamPack:
-            thermalLicenseTierKey = "团队席位"
-        }
-        thermalLicenseSuffix = status.maskedLicenseID
-        thermalLicenseSeats = status.seats
-    }
-
-    private func fanWriteIsAllowed() -> Bool {
-        if nativeMonitorSample?.fanCount == 0 {
-            thermalFanless = true
-            thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
-            return false
-        }
-        guard nativeMonitorSample?.fanCount != nil else {
-            thermalControlMessage = "没有读到风扇数量，不会写入转速。"
-            return false
-        }
-        guard offlineLicenseIsActive else {
-            thermalControlMessage = "需要有效的离线许可。"
-            return false
-        }
-        guard ThermalHelperService.status() == .enabled else {
-            thermalControlMessage = "助手尚未安装，没有写入转速。"
-            return false
-        }
-        return true
+    private func currentThermalSampleContext() -> ThermalSampleContext {
+        ThermalSampleContext(
+            monitorActive: nativeMonitorIsActive,
+            refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
+            fanCount: nativeMonitorSample?.fanCount,
+            temperatureCelsius: nativeMonitorSample?.temperatureCelsius,
+            sampledAt: nativeMonitorSample?.sampledAt,
+            systemLoadWatts: nativeMonitorSample?.powerFlow.systemLoadWatts,
+            activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
+        )
     }
 
     private func dispatch(_ request: ThermalHelperApplyRequest) {
-        guard !thermalControlInFlight else { return }
-        thermalControlInFlight = true
-        Task { [weak self] in
-            let response = await Task.detached(priority: .utility) {
-                ThermalHelperClient.shared.apply(request)
-            }.value
-            guard let self else { return }
-            self.thermalControlInFlight = false
-            self.noteThermalResponse(response)
+        let client = thermalCoordinator.helperClient
+        dispatchThermalWrite { generation in
+            client.apply(request, generation: generation)
         }
     }
 
-    private func dispatchRenew() {
-        guard !thermalControlInFlight else { return }
-        thermalControlInFlight = true
-        let lease = thermalControlLease
+    private func dispatchRenew(_ request: ThermalHelperRenewRequest) {
+        let client = thermalCoordinator.helperClient
+        dispatchThermalWrite { generation in
+            client.renew(request, generation: generation)
+        }
+    }
+
+    private func dispatchThermalWrite(
+        _ operation: @escaping @Sendable (UInt64) -> ThermalHelperResponse?
+    ) {
+        guard let ticket = thermalCoordinator.beginWrite() else { return }
+        syncThermalStateFromCoordinator()
         Task { [weak self] in
             let response = await Task.detached(priority: .utility) {
-                ThermalHelperClient.shared.renew(lease)
+                operation(ticket.generation)
             }.value
             guard let self else { return }
-            self.thermalControlInFlight = false
-            if response?.failure != nil {
-                self.noteThermalResponse(response)
+            self.thermalCoordinator.finishWrite(requestID: ticket.requestID, response: response)
+            if !self.demoMode, !self.thermalCoordinator.thermalAutopilotEnabled {
+                self.settings.set(false, forKey: "thermalAutopilotEnabled")
             }
+            self.syncThermalStateFromCoordinator()
         }
     }
 
-    private var offlineLicenseIsActive: Bool {
-        guard !demoMode else { return false }
-        return (try? CN1LicenseStore.live().status()) != nil
-    }
-
-    private func handBackIfHelperConnected() {
-        ThermalHelperClient.shared.handBack()
-    }
-
-    private func noteThermalResponse(_ response: ThermalHelperResponse?) {
-        guard let response else {
-            thermalControlMessage = "转速写入失败，已交还系统温控。"
-            return
-        }
-        if response.phase == .fanlessUnsupported || response.failure == .fanlessUnsupported {
-            thermalFanless = true
-            thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
-            return
-        }
-        if response.failure == .handedBack || response.phase == .systemAutomatic {
-            thermalControlMessage = "已交还系统温控。"
-            return
-        }
-        if response.failure != nil {
-            thermalControlMessage = "转速写入失败，已交还系统温控。"
-            return
-        }
-        thermalControlMessage = "已写入转速。"
+    private func syncThermalStateFromCoordinator() {
+        thermalSuspended = thermalCoordinator.thermalSuspended
+        thermalAutopilotEnabled = thermalCoordinator.thermalAutopilotEnabled
+        thermalAutopilotEngine = thermalCoordinator.thermalAutopilotEngine
+        thermalLicenseTierKey = thermalCoordinator.thermalLicenseTierKey
+        thermalLicenseSuffix = thermalCoordinator.thermalLicenseSuffix
+        thermalLicenseSeats = thermalCoordinator.thermalLicenseSeats
+        thermalHelperStatusKey = thermalCoordinator.thermalHelperStatusKey
+        thermalFanless = thermalCoordinator.thermalFanless
+        thermalControlMessage = thermalCoordinator.thermalControlMessage
+        thermalManualPercent = thermalCoordinator.thermalManualPercent
+        thermalControlInFlight = thermalCoordinator.thermalControlInFlight
+        thermalControlRequestID = thermalCoordinator.thermalControlRequestID
     }
 }
