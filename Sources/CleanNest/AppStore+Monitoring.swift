@@ -308,7 +308,10 @@ extension AppStore {
         nativeMonitorIsActive = true
         let refreshSeconds = menuBarConfiguration.refreshInterval.rawValue
         nativeMonitorDiagnostic = CNL10n.format("每 %@ 秒由内置原生引擎本机采样；不上传。", String(describing: refreshSeconds))
-        let detailSampling = isMainWindowVisible || isMenuBarPopoverVisible
+        let detailSampling = ThermalDetailSamplingGate.enabled(
+            mainWindowVisible: isMainWindowVisible,
+            menuBarPopoverVisible: isMenuBarPopoverVisible
+        )
         thermalDetailSamplingEnabled = detailSampling
         nativeMonitorTask = Task { [weak self] in
             if let self, !Task.isCancelled, self.nativeMonitorSamplingID == samplingID {
@@ -438,7 +441,10 @@ extension AppStore {
     /// Starts IOReport cluster sampling only while the main window or the
     /// menu-bar popover is actually on screen, and drops the probe when both close.
     func syncThermalDetailSampling() {
-        let enabled = isMainWindowVisible || isMenuBarPopoverVisible
+        let enabled = ThermalDetailSamplingGate.enabled(
+            mainWindowVisible: isMainWindowVisible,
+            menuBarPopoverVisible: isMenuBarPopoverVisible
+        )
         guard enabled != thermalDetailSamplingEnabled else { return }
         thermalDetailSamplingEnabled = enabled
         Task { [weak self] in

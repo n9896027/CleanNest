@@ -343,7 +343,7 @@ extension AppStore {
     }
 
     func systemWillSleep() {
-        isMenuBarPopoverVisible = false
+        setMenuBarPopoverVisible(false)
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
         syncThermalDetailSampling()
