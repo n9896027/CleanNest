@@ -71,6 +71,10 @@ final class AppleSMCFanActuator: ThermalFanActuator {
     func restoreAutomatic(fanIndex: Int) -> Bool {
         controller.restoreAutomatic(fanIndex: fanIndex)
     }
+
+    func isManualMode(fanIndex: Int) -> Bool? {
+        controller.isManualMode(fanIndex: fanIndex)
+    }
 }
 
 private final class AppleSMCTransport: SMCKeyAccess {
@@ -82,17 +86,28 @@ private final class AppleSMCTransport: SMCKeyAccess {
 
     private var connection: io_connect_t = 0
 
-    init() {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
-        guard service != 0 else { return }
-        defer { IOObjectRelease(service) }
-        if IOServiceOpen(service, mach_task_self_, 0, &connection) != KERN_SUCCESS {
-            connection = 0
-        }
+    deinit {
+        closeConnection()
     }
 
-    deinit {
-        if connection != 0 { IOServiceClose(connection) }
+    private func connectIfNeeded() -> Bool {
+        if connection != 0 { return true }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return false }
+        defer { IOObjectRelease(service) }
+        var opened: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, 0, &opened) == KERN_SUCCESS else {
+            return false
+        }
+        connection = opened
+        return true
+    }
+
+    private func closeConnection() {
+        if connection != 0 {
+            IOServiceClose(connection)
+            connection = 0
+        }
     }
 
     func keyInfo(_ key: String) -> SMCKeyInfo? {
@@ -113,8 +128,12 @@ private final class AppleSMCTransport: SMCKeyAccess {
         }
     }
 
-    func writeBytes(_ key: String, bytes: [UInt8]) -> Bool {
-        guard let info = readKeyInfo(key), Int(info.dataSize) == bytes.count else { return false }
+    func writeBytes(_ key: String, bytes: [UInt8], expectedType: UInt32) -> Bool {
+        guard let info = readKeyInfo(key),
+              info.dataType == expectedType,
+              Int(info.dataSize) == bytes.count else {
+            return false
+        }
         var input = SMCCallArgument()
         var output = SMCCallArgument()
         input.key = Self.fourCC(key)
@@ -138,10 +157,19 @@ private final class AppleSMCTransport: SMCKeyAccess {
     }
 
     private func call(_ input: inout SMCCallArgument, _ output: inout SMCCallArgument) -> kern_return_t {
-        guard connection != 0 else { return KERN_FAILURE }
+        guard connectIfNeeded() else { return KERN_FAILURE }
         let inputSize = MemoryLayout<SMCCallArgument>.stride
         var outputSize = MemoryLayout<SMCCallArgument>.stride
-        return IOConnectCallStructMethod(connection, 2, &input, inputSize, &output, &outputSize)
+        let result = IOConnectCallStructMethod(connection, 2, &input, inputSize, &output, &outputSize)
+        guard result == KERN_SUCCESS else {
+            closeConnection()
+            return result
+        }
+        guard outputSize == inputSize else {
+            closeConnection()
+            return KERN_FAILURE
+        }
+        return KERN_SUCCESS
     }
 
     private static func fourCC(_ value: String) -> UInt32 {

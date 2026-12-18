@@ -3,56 +3,71 @@ import Foundation
 import IOKit.pwr_mgt
 import CleanNestThermalContract
 
-private let session = ThermalHelperSession(actuator: AppleSMCFanActuator())
+private let session = ThermalHelperSession(
+    actuator: AppleSMCFanActuator(),
+    recoveryJournal: ThermalRecoveryJournal.live()
+)
 
-private final class ConnectionCloseOnce {
+private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
+    private let owner = UUID()
     private let lock = NSLock()
-    private var fired = false
-    private let body: () -> Void
-
-    init(_ body: @escaping () -> Void) {
-        self.body = body
-    }
+    private var closed = false
 
     func close() {
         lock.lock()
-        let first = !fired
-        fired = true
-        lock.unlock()
-        if first { body() }
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+        session.disconnect(owner: owner)
     }
-}
 
-private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
-    let connectionID: UUID
-
-    init(connectionID: UUID) {
-        self.connectionID = connectionID
+    private func whileOpen(_ action: () -> ThermalHelperResponse) -> ThermalHelperResponse? {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed ? nil : action()
     }
 
     func apply(_ requestData: Data, withReply reply: @escaping (Data?, NSError?) -> Void) {
-        guard requestData.count <= 4096 else {
-            reply(nil, ThermalHelperXPC.invalidRequest())
-            return
-        }
         do {
-            let request = try ThermalHelperCodec.decode(ThermalHelperApplyRequest.self, from: requestData)
-            let response = session.apply(request, owner: connectionID)
+            let request = try ThermalHelperCodec.decodeApplyRequest(from: requestData)
+            guard let response = whileOpen({ session.apply(request, owner: owner) }) else {
+                reply(nil, Self.invalidRequest())
+                return
+            }
             reply(try ThermalHelperCodec.encode(response), nil)
         } catch {
-            reply(nil, ThermalHelperXPC.invalidRequest())
+            reply(nil, Self.invalidRequest())
+        }
+    }
+
+    func renew(_ requestData: Data, withReply reply: @escaping (Data?, NSError?) -> Void) {
+        do {
+            let request = try ThermalHelperCodec.decodeRenewRequest(from: requestData)
+            guard let response = whileOpen({ session.renew(request, owner: owner) }) else {
+                reply(nil, Self.invalidRequest())
+                return
+            }
+            reply(try ThermalHelperCodec.encode(response), nil)
+        } catch {
+            reply(nil, Self.invalidRequest())
         }
     }
 
     func renewLease(_ rawLease: String, withReply reply: @escaping (Data?, NSError?) -> Void) {
         guard let lease = ThermalControlLease(rawValue: rawLease) else {
-            reply(nil, ThermalHelperXPC.invalidRequest())
+            reply(nil, Self.invalidRequest())
             return
         }
         do {
-            reply(try ThermalHelperCodec.encode(session.renew(lease, owner: connectionID)), nil)
+            guard let response = whileOpen({
+                session.renew(lease, cn1Credential: nil, owner: owner)
+            }) else {
+                reply(nil, Self.invalidRequest())
+                return
+            }
+            reply(try ThermalHelperCodec.encode(response), nil)
         } catch {
-            reply(nil, ThermalHelperXPC.invalidRequest())
+            reply(nil, Self.invalidRequest())
         }
     }
 
@@ -60,7 +75,7 @@ private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
         do {
             reply(try ThermalHelperCodec.encode(session.handBack()), nil)
         } catch {
-            reply(nil, ThermalHelperXPC.invalidRequest())
+            reply(nil, Self.invalidRequest())
         }
     }
 
@@ -68,7 +83,7 @@ private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
         do {
             reply(try ThermalHelperCodec.encode(session.status()), nil)
         } catch {
-            reply(nil, ThermalHelperXPC.invalidRequest())
+            reply(nil, Self.invalidRequest())
         }
     }
 
@@ -82,20 +97,16 @@ private final class ThermalHelperDelegate: NSObject, NSXPCListenerDelegate {
         _ listener: NSXPCListener,
         shouldAcceptNewConnection connection: NSXPCConnection
     ) -> Bool {
-        guard let requirement = ThermalHelperPeerTrust.clientRequirement(),
-              ThermalHelperPeerTrust.auditTokenMatches(connection, requirement: requirement) else {
-            return false
-        }
+        guard let requirement = ThermalHelperPeerTrust.clientRequirement() else { return false }
         connection.setCodeSigningRequirement(requirement)
-        let connectionID = UUID()
-        let exported = ThermalHelperXPC(connectionID: connectionID)
+        let exported = ThermalHelperXPC()
         connection.exportedInterface = NSXPCInterface(with: CleanNestThermalHelperXPC.self)
         connection.exportedObject = exported
-        let close = ConnectionCloseOnce {
-            _ = session.ownerDisconnected(connectionID)
+        connection.invalidationHandler = { exported.close() }
+        connection.interruptionHandler = { [weak connection] in
+            exported.close()
+            connection?.invalidate()
         }
-        connection.invalidationHandler = { close.close() }
-        connection.interruptionHandler = { close.close() }
         connection.resume()
         return true
     }
@@ -127,8 +138,13 @@ private final class SleepWatch {
     private var kernelPort: io_connect_t = 0
     private var notifyPort: IONotificationPortRef?
     private var notifier: io_object_t = 0
+    private var pendingArgument: UnsafeMutableRawPointer?
+    private lazy var coordinator = ThermalPowerEventCoordinator(session: session) { [weak self] in
+        guard let self else { return }
+        self.allow(self.pendingArgument)
+    }
 
-    func start() {
+    func start() -> Bool {
         var port: IONotificationPortRef?
         kernelPort = IORegisterForSystemPower(
             Unmanaged.passUnretained(self).toOpaque(),
@@ -137,22 +153,24 @@ private final class SleepWatch {
             &notifier
         )
         notifyPort = port
-        guard kernelPort != 0, let notifyPort else { return }
-        let source = IONotificationPortGetRunLoopSource(notifyPort).takeUnretainedValue()
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        guard kernelPort != 0, let notifyPort,
+              let source = IONotificationPortGetRunLoopSource(notifyPort) else { return false }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source.takeUnretainedValue(), .commonModes)
+        return true
     }
 
     fileprivate func handle(_ messageType: UInt32, argument: UnsafeMutableRawPointer?) {
+        pendingArgument = argument
+        defer { pendingArgument = nil }
         switch messageType {
         case SleepMessage.canSleep:
-            allow(argument)
+            coordinator.handle(.canSleep)
         case SleepMessage.willSleep:
-            _ = session.noteSleep()
-            allow(argument)
+            coordinator.handle(.willSleep)
         case SleepMessage.willNotSleep:
-            session.noteWake()
+            coordinator.handle(.willNotSleep)
         case SleepMessage.hasPoweredOn:
-            session.noteWake()
+            coordinator.handle(.hasPoweredOn)
         default:
             break
         }
@@ -169,8 +187,11 @@ private enum TerminationWatch {
         signal(SIGTERM, SIG_IGN)
         signal(SIGINT, SIG_IGN)
         let stop = {
-            _ = session.handBack()
-            Darwin.exit(0)
+            let response = session.handBack()
+            if response.phase == .restorePending || response.failure == .restoreFailed {
+                Darwin.exit(EXIT_FAILURE)
+            }
+            Darwin.exit(EXIT_SUCCESS)
         }
         return [SIGTERM, SIGINT].map { signum in
             let source = DispatchSource.makeSignalSource(signal: signum, queue: .main)
@@ -185,16 +206,28 @@ private enum TerminationWatch {
     }
 }
 
+guard geteuid() == 0,
+      ThermalHelperTrust.selfMatchesProduction(bundleID: ThermalHelperPeerTrust.helperBundleID) else {
+    Darwin.exit(EXIT_FAILURE)
+}
+
+// Reconcile any persisted lease journal or fans left in manual mode before
+// accepting any client RPCs.
+_ = session.reconcileStartup()
+
+private let sleepWatch = SleepWatch()
+if !sleepWatch.start() {
+    _ = session.noteSleep()
+}
+
 let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
 timer.schedule(deadline: .now() + 1, repeating: 1)
 timer.setEventHandler { _ = session.evaluateClock() }
 timer.resume()
 
 TerminationWatch.start()
-private let sleepWatch = SleepWatch()
-sleepWatch.start()
 private let delegate = ThermalHelperDelegate()
-private let listener = NSXPCListener(machServiceName: ThermalHelperTrust.helperBundleID)
+private let listener = NSXPCListener(machServiceName: ThermalHelperPeerTrust.helperBundleID)
 listener.delegate = delegate
 listener.resume()
 RunLoop.main.run()
