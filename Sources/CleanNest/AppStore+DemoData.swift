@@ -445,17 +445,17 @@ extension AppStore {
             processCount: 612,
             diskUsedPercent: 68,
             diskFreeBytes: 148_000_000_000,
-            batteryLevel: 86,
-            batteryStatus: "正常 · 使用电池",
+            batteryLevel: 78,
+            batteryStatus: "充电中",
             temperatureCelsius: 43,
             temperatureSource: "CPU 温度",
             uptime: "3 天 12 小时"
         )
         batteryProbeResult = BatteryProbeResult(
             availability: .present,
-            level: 86,
-            status: "使用电池",
-            detail: "演示数据：系统电源接口检测到内置电池。"
+            level: 78,
+            status: "充电中",
+            detail: "演示数据：内置电池正在以 12.4 W 充电。"
         )
         memoryProcesses = [
             MemoryProcessSnapshot(
@@ -524,7 +524,7 @@ extension AppStore {
                 memorySwapUsedBytes: 640_000_000,
                 diskUsedPercent: 68,
                 diskFreeBytes: 148_000_000_000,
-                batteryLevel: 86,
+                batteryLevel: 78,
                 temperatureCelsius: 43,
                 processCount: 612
             )
@@ -554,7 +554,7 @@ extension AppStore {
                     ? 97 + sin(phase * 0.5)
                     : (demoShowsWarningHealth ? 87 + sin(phase * 0.5) : 58 + sin(phase * 0.5) * 4),
                 temperatureSource: "演示 CPU 核心",
-                batteryTemperatureCelsius: 31 + sin(phase * 0.2),
+                batteryTemperatureCelsius: 32.7,
                 batteryTemperatureSource: "演示电池传感器",
                 fanRPM: demoShowsCriticalHealth
                     ? 5_800 + sin(phase) * 80
@@ -563,12 +563,66 @@ extension AppStore {
                 fanLoadPercent: demoShowsCriticalHealth
                     ? 96 + sin(phase)
                     : (demoShowsWarningHealth ? 88 + sin(phase) : 31 + sin(phase) * 4),
+                batteryLevel: 78,
+                batteryStatus: "充电中",
+                batteryIsCharging: true,
                 thermalState: demoShowsCriticalHealth
                     ? .critical
-                    : (demoShowsWarningHealth ? .fair : .nominal)
+                    : (demoShowsWarningHealth ? .fair : .nominal),
+                powerFlow: SystemPowerFlowSnapshot(
+                    systemLoadWatts: 28.4,
+                    systemLoadSource: "demo",
+                    adapterInputWatts: 46,
+                    adapterInputSource: "demo",
+                    batteryNetWatts: 12.4,
+                    batteryNetSource: "demo",
+                    adapterConnected: true
+                ),
+                clusterFrequencies: CPUClusterFrequencySnapshot(
+                    source: "demo",
+                    clusters: [
+                        CPUClusterFrequencyReading(
+                            role: .efficiency,
+                            name: "ECPU",
+                            currentHertz: 1_280_000_000,
+                            maximumHertz: 2_400_000_000,
+                            activeStateCount: 8
+                        ),
+                        CPUClusterFrequencyReading(
+                            role: .performance,
+                            name: "PCPU",
+                            currentHertz: 3_620_000_000,
+                            maximumHertz: 4_050_000_000,
+                            activeStateCount: 16
+                        )
+                    ]
+                )
             )
         }
         nativeMonitorSample = nativeMonitorHistory.last
+        var thermalBuffer = ThermalTimeSeriesBuffer()
+        let thermalOrigin = now.addingTimeInterval(-12 * 60)
+        var thermalCursor = thermalOrigin
+        while thermalCursor <= now {
+            let phase = thermalCursor.timeIntervalSince(thermalOrigin) / 42
+            thermalBuffer.record(
+                ThermalSeriesSample(
+                    cpuCelsius: 54 + sin(phase) * 6,
+                    gpuCelsius: 47 + cos(phase * 0.8) * 4,
+                    nvmeCelsius: 39 + sin(phase * 0.45) * 2.2,
+                    batteryCelsius: 32.4 + sin(phase * 0.16) * 0.7,
+                    fanRPM: 1_860 + sin(phase) * 260,
+                    thermalState: demoShowsCriticalHealth
+                        ? .critical
+                        : (demoShowsWarningHealth ? .fair : .nominal)
+                ),
+                at: thermalCursor
+            )
+            thermalCursor = thermalCursor.addingTimeInterval(ThermalTimeSeriesBuffer.bucketSeconds)
+        }
+        demoThermalBuffer = thermalBuffer
+        thermalSeriesWindow = .tenMinutes
+        thermalSeriesSlice = thermalBuffer.slice(window: .tenMinutes, now: now)
         systemAlertTimeline = SystemAlertTimeline()
         for sample in nativeMonitorHistory {
             systemAlertTimeline.record(
@@ -1452,11 +1506,11 @@ extension AppStore {
                 maxCapacityMAh: 8_240,
                 healthPercent: 94.8,
                 voltageMillivolts: 12_480,
-                amperageMilliamps: -980,
-                powerWatts: 12.23,
+                amperageMilliamps: 980,
+                powerWatts: 12.4,
                 isExternalConnected: true,
-                isCharging: false,
-                temperatureCelsius: 30.4,
+                isCharging: true,
+                temperatureCelsius: 32.7,
                 sourceDetail: "IOKit AppleSmartBattery（演示样本）"
             ),
             storage: StorageLongevitySnapshot(

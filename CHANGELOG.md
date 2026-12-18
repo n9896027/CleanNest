@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-18
+
+> 只读热功耗与核簇频率版：把整机功率流、Apple Silicon 核簇频率和四路温度 / 只读风扇历史接入主窗口与菜单栏。连续光学动画只在窗口真正可见且未开启减弱动态效果时运行。不提供风扇调速、付费锁或未实现的控件。全套组件统一为 0.15.3（Build 78）。
+
+### Added
+
+- **光学功耗能量核心（`ThermalPowerTelemetry`、`ThermalPowerPresentation` & `ThermalPowerPanel`）**：
+  - 主窗口「系统状态 → 实时监测」实时显示整机负载、适配器输入与电池有符号充放电功率，并区分适配器直供、充电中、电池放电与传感器不可用。刻度跟随真实负载，读数使用等宽数字。
+  - 在频率读数有效时显示 E-Cluster / P-Cluster / Super Cluster 的实时频率与活跃占比，并用光学涟漪表示 `nominal` / `fair` / `serious` / `critical`。Intel Mac 或 `IOReport` 不可用时隐藏频点，不显示 `0.00 GHz`。
+  - 仅当系统处于热压力或核簇高载，且本机存在正在运行的本地推理（MLX、Ollama、llama.cpp 等）时，显示只读归因条。
+- **四路温度与只读风扇同轴曲线**：接入 `10m` / `30m` / `1h` 时间窗。CPU、GPU、NVMe 与电池温度和只读风扇转速画在同一时间轴上；无风扇机型标明被动散热，不把 `0 RPM` 当成故障。休眠造成的空桶保持断线，不插值。样本不足时说明仍在采集。
+- **菜单栏热功耗速览**：显示整机瓦数、峰值核心温度与热状态。点击后打开主窗口中的对应模块。
+
+### Changed & Polished
+
+- **后台 0 FPS**：能量环与热涟漪的连续动画只在所属窗口或菜单栏面板 `isVisible` 且未被完全遮挡、并且未开启「减弱动态效果」时运行。`--menubar-only` 启动不再因为隐藏主窗口变成 key window 而挂载整份工作区。
+- **三语与版本**：`Resources/Localizable.xcstrings` 覆盖 English、简体中文、繁體中文，严格源码审计 `source_static_missing=0`、`source_dynamic_requires_review=0`。版本号统一为 `0.15.3`（Build `78`）。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、Developer ID 签名或 Apple 公证）：`swift build`（arm64）0 warnings；`swift build --arch x86_64` 完成，仅有一条工具链提示，说明当前部署目标 macOS 27.3 已将 x86_64 标为废弃；全量 XCTest **748 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 全部检查通过；三语严格源码审计 **4,648** 键。本地 ad-hoc `./build.sh release` 产物核验 `Helpers/cleannest version --json` 为 `0.15.3` / `78`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，`Helpers/cleannest` 与 `MacOS/CleanNestMCP` 零 `CleanNestMutation` 符号，`CleanNestMCP` 17 工具 stdio 握手通过。
+- `--menubar-only` 常驻物理足迹低于 50 MB：主窗口与菜单栏 Popover 都未打开时不初始化核簇探针；进程会重新执行一次，让 libmalloc 交还空闲小块页。本机 `ri_phys_footprint` 六次采样结束值为 **31.0 MB**（31,729 KB，最低 30.2 MB）。`footprint(1)` 在这台机器上没有返回。详见 `docs/VERIFICATION-0.15.3.md`。
+
 ## [0.15.2] - 2026-12-11
 
 > 运行态防呆与活跃本地模型保护版：在保持只读 CLI / MCP 物理不链接 `CleanNestMutation` 的前提下，新增 GUI 主程序进入 AppKit / SwiftUI 事件循环前的 CLI 参数精确白名单 `exit(64)` 快速失败守卫；新增 `ActiveLocalModelMatcher` 与 `LocalModelRuntimeDiscovery` 单一真相源，跨 GUI、CLI 与 MCP 统一关联活跃本地推理运行态并排除运行中本地模型的休眠误报；同步中英 README 的 Doctor for Orca 伴生生态联动与反向互链章节，全套组件统一为 0.15.2（Build 77）。
