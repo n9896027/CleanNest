@@ -156,7 +156,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

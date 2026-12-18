@@ -425,21 +425,28 @@ public actor ReadOnlyMCPServer {
             let limit = try integer(arguments["limit"], default: 16, range: 1...32)
             let home = homeDirectory
             let persisted = try LocalModelLedgerPersistence.load(from: localModelLedgerURL)
+            let runtimeSnapshot = await localModelRuntimeProvider()
             let ledger: LocalModelStorageLedgerSnapshot
+            let runtimeCorrelation: String
             if let persisted {
-                ledger = persisted
+                ledger = persisted.correlatingLiveRunningRuntimes(
+                    runtimeSnapshot,
+                    homeDirectory: home
+                )
+                runtimeCorrelation = "persisted_snapshot_live_runtime"
             } else {
-                let runtimeSnapshot = await localModelRuntimeProvider()
                 ledger = await Task.detached(priority: .utility) {
                     LocalModelStorageInspector().inspect(
                         homeDirectory: home,
                         runtimeSnapshot: runtimeSnapshot
                     )
                 }.value
+                runtimeCorrelation = "live_bounded_scan"
             }
             return .object([
                 "captured_at": .string(Self.iso8601(ledger.capturedAt)),
                 "source": .string(persisted == nil ? "live_bounded_scan" : "persisted_snapshot"),
+                "runtime_correlation": .string(runtimeCorrelation),
                 "ollama_graph_complete": .bool(ledger.ollamaGraphIsComplete),
                 "total_physical_bytes": .number(Double(ledger.totalPhysicalBytes)),
                 "unlocked_exclusive_bytes": .number(Double(ledger.unlockedExclusiveBytes)),
@@ -1185,7 +1192,7 @@ public actor ReadOnlyMCPServer {
         tool(
             name: "cleannest.local_models",
             title: "Local model storage ledger",
-            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models, including shared-layer and lock status.",
+            description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models. A persisted snapshot keeps stored sizes and refreshes only running-runtime locks from a bounded live scan; otherwise the tool performs that bounded scan. Absolute paths are redacted to ~.",
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
         ),
         tool(

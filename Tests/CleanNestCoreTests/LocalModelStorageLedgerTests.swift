@@ -515,4 +515,70 @@ final class LocalModelStorageLedgerTests: XCTestCase {
         XCTAssertEqual(restored.status, CleanupExecutionItemStatus.restored)
         XCTAssertTrue(FileManager.default.fileExists(atPath: staleURL.path))
     }
+
+    func testPersistedLedgerRefreshesRunningRuntimeLocksAndKeepsConfiguredLocks() {
+        let active = LocalModelStorageEntry(
+            id: "ollama:deepseek-r1",
+            source: .ollama,
+            format: .ollamaManifest,
+            displayName: "deepseek-r1",
+            ollamaTag: "deepseek-r1",
+            displayLocation: "~/.ollama/models/manifests/library/deepseek-r1",
+            locationPath: nil,
+            logicalBytes: 4_000,
+            exclusiveBytes: 4_000,
+            lockReasons: [
+                LocalModelStorageLockReason(kind: .runningRuntime, detail: "stale"),
+                LocalModelStorageLockReason(kind: .configuredInCleanNest, detail: "已在 CleanNest 本机 AI 模型短 ID 中配置")
+            ]
+        )
+        let idle = LocalModelStorageEntry(
+            id: "ollama:idle-model",
+            source: .ollama,
+            format: .ollamaManifest,
+            displayName: "idle-model",
+            ollamaTag: "idle-model",
+            displayLocation: "~/.ollama/models/manifests/library/idle-model",
+            locationPath: nil,
+            logicalBytes: 2_000,
+            exclusiveBytes: 2_000,
+            lockReasons: [
+                LocalModelStorageLockReason(kind: .runningRuntime, detail: "stale")
+            ]
+        )
+        let stored = LocalModelStorageLedgerSnapshot(
+            entries: [active, idle],
+            totalPhysicalBytes: 6_000
+        )
+        let runtime = LocalModelRuntimeInstance(
+            id: "ollama:11434",
+            platform: .ollama,
+            phase: .runningHealthy,
+            modelIDs: ["deepseek-r1"],
+            defaultModelID: "deepseek-r1",
+            process: nil,
+            listeners: [],
+            exposure: .localOnly,
+            localNetworkAddresses: [],
+            evidence: [.platformAPI],
+            diagnostic: "healthy"
+        )
+        let refreshed = stored.correlatingLiveRunningRuntimes(
+            LocalModelRuntimeSnapshot(instances: [runtime], diagnostic: "ok"),
+            homeDirectory: temporaryHome
+        )
+
+        let hot = refreshed.entries[0]
+        XCTAssertTrue(hot.lockReasons.contains { $0.kind == .configuredInCleanNest })
+        XCTAssertFalse(hot.lockReasons.contains { $0.detail == "stale" })
+        XCTAssertTrue(hot.lockReasons.contains {
+            $0.kind == .runningRuntime && $0.detail.contains("deepseek-r1")
+        })
+        XCTAssertEqual(hot.locationPath, nil)
+        let cold = refreshed.entries[1]
+        XCTAssertFalse(cold.lockReasons.contains { $0.kind == .runningRuntime })
+        XCTAssertFalse(cold.isLocked)
+        XCTAssertEqual(refreshed.totalPhysicalBytes, 6_000)
+        XCTAssertEqual(refreshed.unlockedExclusiveBytes, 2_000)
+    }
 }

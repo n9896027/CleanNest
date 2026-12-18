@@ -31,7 +31,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.disk_evidence` | 最近一次显式磁盘分析生成的脱敏元数据证据 |
 | `cleannest.cleanup_preview` | 最近一次清理扫描的 token 化预览 |
 | `cleannest.activity_log` | 有界的活动记录，主目录路径替换为 `~` |
-| `cleannest.local_models` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本、共享层与活跃运行态锁定状态（实时接入 `LocalModelRuntimeDiscovery` + `ActiveLocalModelMatcher` 精确关联，路径脱敏为 `~`） |
+| `cleannest.local_models` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本与共享层。已有持久化快照时 `source` 为 `persisted_snapshot`，只刷新活跃运行态锁（`runtime_correlation` = `persisted_snapshot_live_runtime`，不重新遍历磁盘；持久化条目不含绝对路径，关联使用显示名、Ollama 标签、Hugging Face 仓库 ID，以及实时扫描仍保留的路径）。无快照时执行有界实时扫描（`source` 与 `runtime_correlation` 均为 `live_bounded_scan`）。两条路径都经 `ActiveLocalModelMatcher` 关联 `LocalModelRuntimeDiscovery` 的有界运行态，路径脱敏为 `~` |
 | `cleannest.system_data_summary` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
 | `cleannest.agent_process_tree` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
 | `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |

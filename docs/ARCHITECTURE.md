@@ -179,7 +179,7 @@ CleanNest 有两条相互独立的状态链路：
 2. **活跃本地推理模型运行态关联（`ActiveLocalModelMatcher`、`LocalModelRuntimeDiscovery`、`LocalModelStorageInspector` & `SpaceSavingAdvisor`）**：
    - 将活跃运行态发现（支持 MLX Serve、oMLX、MLX-LM、Ollama、LM Studio、llama.cpp 与 OpenAI 兼容服务）收敛为单一真相源，统一贯通 GUI 空间顾问（`AppStore+SpaceAdvisor`）、只读 CLI（`cleannest advisor`）与只读 MCP（`cleannest.space_advisor_report`、`cleannest.local_models`）。
    - 仅将处于活跃运行态（`.runningHealthy` / `.runningUnverified`）的模型实例纳入排除；已停止或失败的运行态不会抑制休眠模型体积核算。
-   - 匹配器同时采用符号链接规范化后的严格路径组件边界、集合根及祖先目录保护（如 `~/Models/MLX`、~/.cache/huggingface/hub 等集合目录本身永不匹配单个子模型）、规范化精确模型标识等值比较（拒绝裸 `hasPrefix` 或子串匹配，防止相似前缀与兄弟量化版本被误排除）以及跨引擎存储源隔离（Ollama 与文件型本地模型互不跨引擎误锁）。
+   - 匹配器同时采用符号链接规范化后的严格路径组件边界、集合根及祖先目录保护（如 `~/Models/MLX`、`~/.cache/huggingface/hub` 等集合目录本身永不匹配单个子模型）、规范化精确模型标识等值比较（拒绝裸 `hasPrefix` 或子串匹配，防止相似前缀与兄弟量化版本被误排除）以及跨引擎存储源隔离（Ollama 与文件型本地模型互不跨引擎误锁）。
 
 ## 发布候选与数据回退（0.7.9）
 

@@ -258,6 +258,28 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
             canRemoveWithOllamaCLI: canRemoveWithOllamaCLI
         )
     }
+
+    public func replacingLockReasons(_ lockReasons: [LocalModelStorageLockReason]) -> Self {
+        Self(
+            id: id,
+            source: source,
+            format: format,
+            displayName: displayName,
+            ollamaTag: ollamaTag,
+            huggingFaceRepoID: huggingFaceRepoID,
+            manifestDigest: manifestDigest,
+            displayLocation: displayLocation,
+            locationPath: locationPath,
+            logicalBytes: logicalBytes,
+            exclusiveBytes: exclusiveBytes,
+            sharedBytes: sharedBytes,
+            sharedLayerCount: sharedLayerCount,
+            quantization: quantization,
+            modifiedAt: modifiedAt,
+            lockReasons: lockReasons,
+            canRemoveWithOllamaCLI: canRemoveWithOllamaCLI
+        )
+    }
 }
 
 public struct LocalModelOrphanBlob: Codable, Equatable, Identifiable, Sendable {
@@ -374,6 +396,68 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
             ollamaGraphIsComplete: ollamaGraphIsComplete,
             totalPhysicalBytes: totalPhysicalBytes
         )
+    }
+
+    /// Replaces only `.runningRuntime` locks using a bounded live runtime snapshot.
+    /// Configured and reference locks stay as stored. Disk sizes are not rescanned.
+    /// Persisted entries usually have no absolute path, so matching uses the display
+    /// name, Ollama tag, Hugging Face repo id, and a location path when one is still present.
+    public func correlatingLiveRunningRuntimes(
+        _ runtimeSnapshot: LocalModelRuntimeSnapshot,
+        homeDirectory: URL
+    ) -> Self {
+        Self(
+            schemaVersion: schemaVersion,
+            capturedAt: capturedAt,
+            entries: entries.map {
+                $0.replacingLockReasons(
+                    Self.mergedRunningRuntimeLocks(
+                        entry: $0,
+                        runtimeSnapshot: runtimeSnapshot,
+                        homeDirectory: homeDirectory
+                    )
+                )
+            },
+            orphanBlobs: orphanBlobs,
+            issues: issues,
+            ollamaGraphIsComplete: ollamaGraphIsComplete,
+            totalPhysicalBytes: totalPhysicalBytes
+        )
+    }
+
+    private static func mergedRunningRuntimeLocks(
+        entry: LocalModelStorageEntry,
+        runtimeSnapshot: LocalModelRuntimeSnapshot,
+        homeDirectory: URL
+    ) -> [LocalModelStorageLockReason] {
+        var reasons = entry.lockReasons.filter { $0.kind != .runningRuntime }
+        for runtime in runtimeSnapshot.instances
+        where runtime.phase == .runningHealthy || runtime.phase == .runningUnverified {
+            let descriptors = ActiveLocalModelMatcher.descriptors(
+                from: runtime,
+                homeDirectory: homeDirectory
+            )
+            if let matched = ActiveLocalModelMatcher.firstMatchingDescriptor(
+                for: entry,
+                against: descriptors,
+                homeDirectory: homeDirectory
+            ) {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .runningRuntime,
+                    detail: "\(runtime.platform.displayName) 正在使用（\(matched.displayIdentifier)）"
+                ))
+            } else if entry.source == .ollama,
+                      runtime.platform == .ollama,
+                      descriptors.isEmpty,
+                      runtime.phase == .runningUnverified,
+                      !runtime.issues.contains(where: { $0.kind == .noLoadedModel }) {
+                reasons.append(LocalModelStorageLockReason(
+                    kind: .runningRuntime,
+                    detail: "Ollama 进程运行中且当前载入模型尚未确认"
+                ))
+            }
+        }
+        return reasons
     }
 }
 
