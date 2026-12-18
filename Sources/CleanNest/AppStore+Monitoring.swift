@@ -371,6 +371,7 @@ extension AppStore {
         }
         // Publish one coherent UI update after the sample, history and diagnostics agree.
         nativeMonitorSample = sample
+        considerThermalAutopilot(sample)
     }
 
     func openThermalPowerPanel() {

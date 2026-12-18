@@ -171,6 +171,8 @@ extension AppStore {
             await loadIncidentSnapshotsIfNeeded()
         } else if section == .advanced {
             refreshCLIMCPIntegrationStatus()
+        } else if section == .thermal {
+            refreshThermalSettings()
         }
     }
 
@@ -347,6 +349,7 @@ extension AppStore {
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
         syncThermalDetailSampling()
+        handBackThermalControlForSleep()
         let recorder = incidentFlightRecorder
         Task.detached(priority: .utility) {
             await recorder.resetRuntimeState()

@@ -173,6 +173,8 @@ struct SettingsView: View {
             case .advanced:
                 cliCard
                 mcpCard
+            case .thermal:
+                ThermalSettingsSection(store: store)
             case .about:
                 aboutCard
             }
@@ -2186,6 +2188,7 @@ private extension CleanNestSettingsSection {
         case .localAI: return "本机 AI"
         case .historyAndStorage: return "历史与存储"
         case .advanced: return "高级"
+        case .thermal: return "温控与许可"
         case .about: return "关于"
         }
     }
@@ -2198,6 +2201,7 @@ private extension CleanNestSettingsSection {
         case .localAI: return "brain.head.profile"
         case .historyAndStorage: return "clock.arrow.circlepath"
         case .advanced: return "slider.horizontal.3"
+        case .thermal: return "fan"
         case .about: return "info.circle"
         }
     }

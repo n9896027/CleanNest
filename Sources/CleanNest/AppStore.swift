@@ -5,6 +5,7 @@ import Foundation
 import ServiceManagement
 import CleanNestCore
 import CleanNestMutation
+import CleanNestThermalContract
 
 
 extension Notification.Name {
@@ -522,6 +523,19 @@ final class AppStore: ObservableObject {
     /// Cluster-frequency and thermal-series sampling. Stays off while a
     /// menu-bar-only process has neither the main window nor the popover.
     var thermalDetailSamplingEnabled = false
+    /// Off until the user turns it on. Launch does not register a helper.
+    var thermalAutopilotEnabled = false
+    var thermalCurveChoiceRaw = "strong"
+    var thermalControlLeaseRaw = "fifteenMinutes"
+    var thermalAutopilotEngine = ThermalAutopilotEngine()
+    @Published var thermalLicenseTierKey = "未激活"
+    @Published var thermalLicenseSuffix = ""
+    @Published var thermalLicenseSeats = 0
+    @Published var thermalHelperStatusKey = "未安装"
+    @Published var thermalFanless = false
+    @Published var thermalControlMessage = ""
+    var thermalManualPercent: Double?
+    var thermalControlInFlight = false
     var isSystemStatusProcessTabVisible = false
     var liveProcessSamplingTask: Task<Void, Never>?
     var liveProcessSamplingID = UUID()
@@ -599,6 +613,20 @@ final class AppStore: ObservableObject {
         }
         if settings.object(forKey: "localModelMenuBarEnabled") != nil {
             localModelMenuBarEnabled = settings.bool(forKey: "localModelMenuBarEnabled")
+        }
+        if !demoMode, settings.object(forKey: "thermalAutopilotEnabled") != nil {
+            thermalAutopilotEnabled = settings.bool(forKey: "thermalAutopilotEnabled")
+        }
+        if !demoMode, let savedCurve = settings.string(forKey: "thermalCurveChoice"),
+           ThermalCurveChoice(rawValue: savedCurve) != nil {
+            thermalCurveChoiceRaw = savedCurve
+            var configuration = thermalAutopilotEngine.configuration
+            configuration.curve = ThermalCurveChoice(rawValue: savedCurve)?.curve ?? .strongCooling
+            thermalAutopilotEngine.configuration = configuration
+        }
+        if !demoMode, let savedLease = settings.string(forKey: "thermalControlLease"),
+           ThermalControlLease(rawValue: savedLease) != nil {
+            thermalControlLeaseRaw = savedLease
         }
         if settings.object(forKey: "metricsRetentionDays") != nil {
             metricsRetentionDays = Self.validMetricsRetentionDays(

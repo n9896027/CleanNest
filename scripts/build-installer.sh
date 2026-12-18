@@ -95,7 +95,7 @@ if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
     EMBED_WIDGETS=1
 fi
 if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
-    UNIVERSAL_PRODUCTS=(CleanNest CleanNestMCP CleanNestCLI CleanNestLoginItem CleanNestScanner)
+    UNIVERSAL_PRODUCTS=(CleanNest CleanNestMCP CleanNestCLI CleanNestLoginItem CleanNestScanner CleanNestThermalHelper)
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         UNIVERSAL_PRODUCTS+=(CleanNestWidgets)
     fi
@@ -113,6 +113,7 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
     CLEANNEST_PREBUILT_CLI_EXECUTABLE="$BIN_DIR/CleanNestCLI" \
     CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE="$BIN_DIR/CleanNestLoginItem" \
     CLEANNEST_PREBUILT_SCANNER_EXECUTABLE="$BIN_DIR/CleanNestScanner" \
+    CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE="$BIN_DIR/CleanNestThermalHelper" \
     CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE="$WIDGETS_PREBUILT" \
         ./build.sh release
     UNIVERSAL_EXECUTABLES=(
@@ -121,6 +122,7 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
         "$APP_PATH/Contents/Helpers/cleannest"
         "$APP_PATH/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem"
         "$APP_PATH/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"
+        "$APP_PATH/Contents/Helpers/CleanNestThermalHelper"
     )
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         UNIVERSAL_EXECUTABLES+=("$APP_PATH/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")

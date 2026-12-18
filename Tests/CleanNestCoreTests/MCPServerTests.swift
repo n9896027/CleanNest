@@ -146,7 +146,8 @@ final class MCPServerTests: XCTestCase {
             "Resources/Info.plist",
             "Resources/CleanNestLoginItem-Info.plist",
             "Resources/CleanNestScanner-Info.plist",
-            "Resources/CleanNestWidgets-Info.plist"
+            "Resources/CleanNestWidgets-Info.plist",
+            "Resources/CleanNestThermalHelper-Info.plist"
         ]
         for relativePath in plistPaths {
             let data = try Data(contentsOf: projectRoot.appendingPathComponent(relativePath))

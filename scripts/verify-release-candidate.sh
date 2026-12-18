@@ -36,7 +36,7 @@ fi
 
 version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 build_number="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
-for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist; do
+for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist Resources/CleanNestThermalHelper-Info.plist; do
   [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
   [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build_number" ]]
 done
@@ -105,7 +105,8 @@ if [[ "$require_distribution" == "1" ]]; then
     "$app_path/Contents/Helpers/cleannest" \
     "$app_path/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem" \
     "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner" \
-    "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets"; do
+    "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets" \
+    "$app_path/Contents/Helpers/CleanNestThermalHelper"; do
     [[ -x "$executable" ]] || { print -u2 "missing release component: $executable"; exit 1; }
     [[ "$(lipo -archs "$executable")" == "x86_64 arm64" ]]
   done
