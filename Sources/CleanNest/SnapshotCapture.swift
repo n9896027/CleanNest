@@ -15,6 +15,7 @@ enum SnapshotCapture {
         }
 
         let outputURL = URL(fileURLWithPath: requestedPath).standardizedFileURL
+        store.snapshotHostsMenuBarPopover = environment["CLEANNEST_SNAPSHOT_PAGE"]?.lowercased() == "menubar"
         store.selection = snapshotPage(environment["CLEANNEST_SNAPSHOT_PAGE"])
         if store.selection == .settings,
            let rawSection = environment["CLEANNEST_SNAPSHOT_SETTINGS_SECTION"],

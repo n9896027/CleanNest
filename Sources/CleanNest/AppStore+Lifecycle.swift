@@ -197,6 +197,8 @@ extension AppStore {
             mainWindowReleaseTask = nil
             if !isMainWindowVisible {
                 isMainWindowVisible = true
+                fitMainWindowToVisibility()
+                syncThermalDetailSampling()
             }
             return
         }
@@ -204,7 +206,9 @@ extension AppStore {
         guard isMainWindowVisible || mainWindowReleaseTask == nil else { return }
         if CleanNestLaunchContext.menuBarOnly && isMainWindowVisible {
             isMainWindowVisible = false
+            fitMainWindowToVisibility()
             releaseHiddenMainWindowResources()
+            syncThermalDetailSampling()
             return
         }
 
@@ -224,8 +228,28 @@ extension AppStore {
             if self.isMainWindowVisible {
                 self.isMainWindowVisible = false
             }
+            self.fitMainWindowToVisibility()
             self.releaseHiddenMainWindowResources()
+            self.syncThermalDetailSampling()
             self.mainWindowReleaseTask = nil
+        }
+    }
+
+    /// A silent menu-bar process keeps a 1×1 ordered-out window so SwiftUI can
+    /// connect the status items without a full-size layer and IOAccelerator surface.
+    func fitMainWindowToVisibility() {
+        let visible = isMainWindowVisible
+        for window in NSApp.windows where window.canBecomeMain && !(window is NSPanel) {
+            if visible {
+                window.isRestorable = true
+                if window.frame.width < 800 || window.frame.height < 500 {
+                    window.setContentSize(NSSize(width: 1120, height: 760))
+                }
+            } else if CleanNestLaunchContext.menuBarOnly {
+                window.isRestorable = false
+                window.setFrame(NSRect(x: 0, y: 0, width: 1, height: 1), display: false)
+                window.orderOut(nil)
+            }
         }
     }
 

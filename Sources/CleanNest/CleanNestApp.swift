@@ -58,14 +58,16 @@ private struct MainWindowVisibilityObserver: NSViewRepresentable {
             tokens.append(
                 center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
                     Task { @MainActor in
-                        weakStore?.setMainWindowVisible(true)
+                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
+                        weakStore.setMainWindowVisible(true)
                     }
                 }
             )
             tokens.append(
                 center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak weakStore] _ in
                     Task { @MainActor in
-                        weakStore?.setMainWindowVisible(true)
+                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
+                        weakStore.setMainWindowVisible(true)
                     }
                 }
             )
@@ -96,12 +98,38 @@ private struct MainWindowVisibilityObserver: NSViewRepresentable {
 enum CleanNestEntryPoint {
     @MainActor
     static func main() {
+        relaunchMenuBarOnlyForCompactAllocatorIfNeeded()
         if case .reject(let rejection) = GUILaunchArgumentGuard.evaluate(arguments: CommandLine.arguments) {
             fputs(rejection.stderrMessage, stderr)
             fflush(stderr)
             Darwin.exit(rejection.exitCode)
         }
         CleanNestApp.main()
+    }
+
+    /// libmalloc reads this before `main`. A `--menubar-only` process re-execs
+    /// once so free small-zone pages are returned instead of staying dirty.
+    private static func relaunchMenuBarOnlyForCompactAllocatorIfNeeded() {
+        guard CleanNestLaunchContext.menuBarOnly,
+              ProcessInfo.processInfo.environment["MallocSpaceEfficient"] != "1" else { return }
+        let arguments = CommandLine.arguments
+        guard let path = arguments.first, !path.isEmpty else { return }
+        var argPointers: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
+        argPointers.append(nil)
+        var envPointers: [UnsafeMutablePointer<CChar>?] = ProcessInfo.processInfo.environment.map { key, value in
+            strdup("\(key)=\(value)")
+        }
+        envPointers.append(strdup("MallocSpaceEfficient=1"))
+        envPointers.append(nil)
+        defer {
+            argPointers.forEach { free($0) }
+            envPointers.forEach { free($0) }
+        }
+        _ = argPointers.withUnsafeBufferPointer { args in
+            envPointers.withUnsafeBufferPointer { env in
+                execve(path, args.baseAddress, env.baseAddress)
+            }
+        }
     }
 }
 
@@ -123,12 +151,12 @@ struct CleanNestApp: App {
             }
             .background(MainWindowVisibilityObserver(store: store))
             .frame(
-                minWidth: 900,
-                idealWidth: 1120,
-                maxWidth: .infinity,
-                minHeight: 640,
-                idealHeight: 760,
-                maxHeight: .infinity
+                minWidth: store.isMainWindowVisible ? 900 : 1,
+                idealWidth: store.isMainWindowVisible ? 1120 : 1,
+                maxWidth: store.isMainWindowVisible ? .infinity : 1,
+                minHeight: store.isMainWindowVisible ? 640 : 1,
+                idealHeight: store.isMainWindowVisible ? 760 : 1,
+                maxHeight: store.isMainWindowVisible ? .infinity : 1
             )
             .tint(CNTheme.accentStrong)
             .preferredColorScheme(store.appearancePreference.preferredColorScheme)
@@ -152,9 +180,12 @@ struct CleanNestApp: App {
                     NSApp.setActivationPolicy(.accessory)
                     store.setMainWindowVisible(false)
                     DispatchQueue.main.async {
-                        NSApp.windows
-                            .filter { $0.canBecomeMain && !($0 is NSPanel) }
-                            .forEach { $0.orderOut(nil) }
+                        store.fitMainWindowToVisibility()
+                    }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(6))
+                        guard !store.isMainWindowVisible else { return }
+                        _ = await store.relieveAllocatorPressure()
                     }
                 } else {
                     store.setMainWindowVisible(true)
@@ -259,10 +290,8 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !CleanNestLaunchContext.menuBarOnly else {
             NSApp.setActivationPolicy(.accessory)
-            DispatchQueue.main.async {
-                NSApp.windows
-                    .filter { $0.canBecomeMain && !($0 is NSPanel) }
-                    .forEach { $0.orderOut(nil) }
+            DispatchQueue.main.async { [weak self] in
+                self?.connectedStore?.fitMainWindowToVisibility()
             }
             return
         }
@@ -276,6 +305,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        connectedStore?.acceptsImplicitMainWindowPresentation = true
         connectedStore?.setMainWindowVisible(true)
         sender.setActivationPolicy(.regular)
         if let mainWin = sender.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {

@@ -474,6 +474,7 @@ extension AppStore {
     }
 
     func showMainWindow(selection: SidebarItem) {
+        acceptsImplicitMainWindowPresentation = true
         setMainWindowVisible(true)
         self.selection = selection
         NSApp.setActivationPolicy(.regular)
@@ -481,6 +482,7 @@ extension AppStore {
             if existing.isMiniaturized {
                 existing.deminiaturize(nil)
             }
+            fitMainWindowToVisibility()
             existing.makeKeyAndOrderFront(nil)
         } else {
             openMainWindowHandler?()

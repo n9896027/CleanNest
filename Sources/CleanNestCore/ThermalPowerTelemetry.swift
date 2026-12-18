@@ -820,19 +820,12 @@ final class AppleSiliconClusterFrequencyProbe {
         self.stateName = stateName
         self.stateResidency = stateResidency
 
-        guard let copied = copyChannels(
-            "CPU Stats" as CFString,
-            "CPU Complex Performance States" as CFString,
-            0, 0, 0
-        )?.takeRetainedValue() else {
-            unavailable = true
-            return false
-        }
-        var subscribed: Unmanaged<CFDictionary>?
-        let created = createSubscription(nil, copied, &subscribed, 0, nil)
-        let subbed = Self.consumeRetainedSubscription(subscribed)
-        guard let created, let subbed else {
-            if let created {
+        let subscribedChannels = subscribeToCPUStats(copyChannels: copyChannels, createSubscription: createSubscription)
+        // The temporary group dictionary is released inside `subscribeToCPUStats`.
+        // Hand the freed heap pages back before the silent process settles.
+        malloc_zone_pressure_relief(nil, 0)
+        guard let created = subscribedChannels.subscription, let subbed = subscribedChannels.channels else {
+            if let created = subscribedChannels.subscription {
                 Unmanaged<AnyObject>.fromOpaque(created).release()
             }
             unavailable = true
@@ -842,6 +835,23 @@ final class AppleSiliconClusterFrequencyProbe {
         subscription = created
         Self.changeOwnedCoreFoundationObjects(2)
         return true
+    }
+
+    private func subscribeToCPUStats(
+        copyChannels: CopyChannelsFn,
+        createSubscription: CreateSubscriptionFn
+    ) -> (subscription: UnsafeMutableRawPointer?, channels: CFDictionary?) {
+        guard let copied = copyChannels(
+            "CPU Stats" as CFString,
+            "CPU Complex Performance States" as CFString,
+            0, 0, 0
+        )?.takeRetainedValue() else {
+            return (nil, nil)
+        }
+        var subscribed: Unmanaged<CFDictionary>?
+        let created = createSubscription(nil, copied, &subscribed, 0, nil)
+        let subbed = Self.consumeRetainedSubscription(subscribed)
+        return (created, subbed)
     }
 
     private func retainPreviousSample(_ sample: CFDictionary) {

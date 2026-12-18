@@ -43,6 +43,7 @@ struct SystemStatusView: View {
     ]
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
@@ -102,6 +103,7 @@ struct SystemStatusView: View {
                 }
 
                 if selectedSection == "实时监测" {
+                    ThermalPowerPanel()
                     nativeRealtimeCard
                     systemDiskQuickAdvisorBanner
                 } else if selectedSection == "趋势与告警" {
@@ -252,6 +254,15 @@ struct SystemStatusView: View {
         } message: {
             Text("只清空本机保存的告警事件列表，不影响实时监测阈值或资源趋势数据。")
         }
+        .onChange(of: store.focusThermalPowerPanel) { _, focused in
+            guard focused else { return }
+            selectedSection = "实时监测"
+            DispatchQueue.main.async {
+                proxy.scrollTo("thermal-power-core", anchor: .top)
+                store.focusThermalPowerPanel = false
+            }
+        }
+        }
     }
 
     private var systemDiskQuickAdvisorBanner: some View {
@@ -349,9 +360,9 @@ struct SystemStatusView: View {
                     }
                     Spacer()
                     StatusPill(
-                        text: store.nativeMonitorIsActive ? "原生采样中" : "已停止",
-                        symbol: store.nativeMonitorIsActive ? "dot.radiowaves.left.and.right" : "pause",
-                        style: store.nativeMonitorIsActive ? .success : .neutral
+                        text: store.demoMode ? "演示模式" : (store.nativeMonitorIsActive ? "原生采样中" : "已停止"),
+                        symbol: store.demoMode ? "theatermasks" : (store.nativeMonitorIsActive ? "dot.radiowaves.left.and.right" : "pause"),
+                        style: store.demoMode ? .neutral : (store.nativeMonitorIsActive ? .success : .neutral)
                     )
                 }
 

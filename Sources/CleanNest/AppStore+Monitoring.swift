@@ -293,6 +293,7 @@ extension AppStore {
         guard menuBarConfiguration.isEnabled else { return }
         let sample = await nativeSystemMonitor.sample(configuration: menuBarConfiguration)
         applyNativeMonitorSample(sample)
+        await publishThermalSeries(now: sample.sampledAt)
     }
 
     func startNativeMonitoring() {
@@ -307,13 +308,19 @@ extension AppStore {
         nativeMonitorIsActive = true
         let refreshSeconds = menuBarConfiguration.refreshInterval.rawValue
         nativeMonitorDiagnostic = CNL10n.format("每 %@ 秒由内置原生引擎本机采样；不上传。", String(describing: refreshSeconds))
+        let detailSampling = isMainWindowVisible || isMenuBarPopoverVisible
+        thermalDetailSamplingEnabled = detailSampling
         nativeMonitorTask = Task { [weak self] in
+            if let self {
+                await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(detailSampling)
+            }
             while !Task.isCancelled {
                 guard let self else { break }
                 let configuration = self.menuBarConfiguration
                 let sample = await self.nativeSystemMonitor.sample(configuration: configuration)
                 guard !Task.isCancelled, self.nativeMonitorSamplingID == samplingID else { break }
                 self.applyNativeMonitorSample(sample)
+                await self.publishThermalSeries(now: sample.sampledAt)
                 do {
                     try await Task.sleep(for: .seconds(configuration.refreshInterval.rawValue))
                 } catch {
@@ -363,6 +370,27 @@ extension AppStore {
         nativeMonitorSample = sample
     }
 
+    func openThermalPowerPanel() {
+        requestedSystemStatusSection = "实时监测"
+        focusThermalPowerPanel = true
+        showMainWindow(selection: .status)
+    }
+
+    func selectThermalSeriesWindow(_ window: ThermalSeriesWindow) {
+        guard thermalSeriesWindow != window else { return }
+        thermalSeriesWindow = window
+        let sampledAt = nativeMonitorSample?.sampledAt ?? Date()
+        Task { await publishThermalSeries(now: sampledAt) }
+    }
+
+    func publishThermalSeries(now: Date) async {
+        if demoMode, let buffer = demoThermalBuffer {
+            thermalSeriesSlice = buffer.slice(window: thermalSeriesWindow, now: now)
+        } else if !demoMode {
+            thermalSeriesSlice = await nativeSystemMonitor.thermalSeries(window: thermalSeriesWindow, now: now)
+        }
+    }
+
     func scheduleSystemAlertPersistence() {
         guard !demoMode else { return }
         systemAlertPersistenceTask?.cancel()
@@ -401,6 +429,27 @@ extension AppStore {
         guard isMenuBarPopoverVisible != visible else { return }
         isMenuBarPopoverVisible = visible
         syncLiveProcessSampling()
+        syncThermalDetailSampling()
+    }
+
+    /// Starts IOReport cluster sampling only while the main window or the
+    /// menu-bar popover is actually on screen, and drops the probe when both close.
+    func syncThermalDetailSampling() {
+        let enabled = isMainWindowVisible || isMenuBarPopoverVisible
+        guard enabled != thermalDetailSamplingEnabled else { return }
+        thermalDetailSamplingEnabled = enabled
+        Task { [weak self] in
+            guard let self else { return }
+            await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(enabled)
+            if enabled, self.menuBarConfiguration.isEnabled {
+                let sample = await self.nativeSystemMonitor.sample(configuration: self.menuBarConfiguration)
+                guard self.thermalDetailSamplingEnabled else { return }
+                self.applyNativeMonitorSample(sample)
+                await self.publishThermalSeries(now: sample.sampledAt)
+            } else if !enabled {
+                _ = await self.relieveAllocatorPressure()
+            }
+        }
     }
 
     func setSystemStatusProcessTabVisible(_ visible: Bool) {
@@ -530,6 +579,7 @@ extension AppStore {
             }
         }
         applyNativeMonitorSample(monitor)
+        await publishThermalSeries(now: monitor.sampledAt)
 
         let nativeMemory = await nativeMemoryTask.value
         let processes = await processTask?.value ?? []

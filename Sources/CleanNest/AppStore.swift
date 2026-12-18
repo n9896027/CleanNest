@@ -62,6 +62,11 @@ final class AppStore: ObservableObject {
         didSet { nativeMonitorSamplePublisher.send(nativeMonitorSample) }
     }
     var nativeMonitorHistory: [NativeMonitorSample] = []
+    @Published var thermalSeriesWindow: ThermalSeriesWindow = .tenMinutes
+    @Published var thermalSeriesSlice: ThermalSeriesSlice = .empty
+    @Published var focusThermalPowerPanel = false
+    @Published var snapshotHostsMenuBarPopover = false
+    var demoThermalBuffer: ThermalTimeSeriesBuffer?
     @Published var nativeMonitorIsActive = false
     @Published var nativeMonitorDiagnostic = "正在准备菜单栏实时监测…"
     @Published var systemAlertEvents: [SystemAlertEvent] = []
@@ -373,6 +378,9 @@ final class AppStore: ObservableObject {
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
     @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly
+    /// Menu-bar-only launch must not treat the initial key window as a request
+    /// to mount the main workspace. Explicit open paths set this first.
+    var acceptsImplicitMainWindowPresentation: Bool = !CleanNestLaunchContext.menuBarOnly
     var openMainWindowHandler: (() -> Void)?
 
     var effectiveReclaimableCandidateBytes: Int64 {
@@ -511,6 +519,9 @@ final class AppStore: ObservableObject {
     var nativeMonitorTask: Task<Void, Never>?
     var nativeMonitorSamplingID = UUID()
     var isMenuBarPopoverVisible = false
+    /// Cluster-frequency and thermal-series sampling. Stays off while a
+    /// menu-bar-only process has neither the main window nor the popover.
+    var thermalDetailSamplingEnabled = false
     var isSystemStatusProcessTabVisible = false
     var liveProcessSamplingTask: Task<Void, Never>?
     var liveProcessSamplingID = UUID()

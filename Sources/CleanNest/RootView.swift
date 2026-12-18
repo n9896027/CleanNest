@@ -16,6 +16,10 @@ struct RootView: View {
         ZStack {
             CNShellBackdrop()
 
+            if store.snapshotHostsMenuBarPopover {
+                MenuBarPopoverSnapshotHost()
+                    .frame(width: 400, height: 620)
+            } else {
             HStack(spacing: 0) {
                 SidebarView(onOpenSearch: { showingFeatureSearch = true })
                     .frame(width: 232)
@@ -50,6 +54,7 @@ struct RootView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 10)
                 .padding(.trailing, 10)
+            }
             }
         }
         .tint(CNTheme.accent)

@@ -1859,7 +1859,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 }
 
-private struct MenuBarMonitorPopover: View {
+struct MenuBarMonitorPopover: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject var viewModel: MenuBarPopoverViewModel
     @State private var liveSample: NativeMonitorSample? = nil
@@ -1912,6 +1912,12 @@ private struct MenuBarMonitorPopover: View {
                 Divider()
 
                 if let sample = liveSample ?? store.nativeMonitorSample {
+                    ThermalMenuBarPill(sample: sample) {
+                        onClosePopover()
+                        store.openThermalPowerPanel()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
                     ScrollViewReader { scrollProxy in
                         ScrollView {
                             VStack(spacing: 2) {
@@ -2004,8 +2010,10 @@ private struct MenuBarMonitorPopover: View {
                         store.showMainWindow(selection: .settings)
                     } label: {
                         Label("菜单栏设置", systemImage: "slider.horizontal.3")
+                            .foregroundStyle(CNTheme.forestInk)
                     }
-                    .cnGlassButton()
+                    .buttonStyle(.bordered)
+                    .tint(CNTheme.accentStrong)
                 }
                 .controlSize(.small)
                 .padding(14)

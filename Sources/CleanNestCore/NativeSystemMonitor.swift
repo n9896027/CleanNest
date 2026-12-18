@@ -998,7 +998,11 @@ public actor NativeSystemMonitor {
     private let dynamicStore: SCDynamicStore?
     private var workingTemperatureKeys: [String]?
     private var cachedFanCount: Int?
-    private let clusterProbe = AppleSiliconClusterFrequencyProbe()
+    /// Created only after the main window or menu-bar popover asks for cluster
+    /// frequencies. `IOReport` channel dictionaries dirty several megabytes, so
+    /// a silent `--menubar-only` process must not construct this probe.
+    private var clusterProbe: AppleSiliconClusterFrequencyProbe?
+    private var clusterFrequencySamplingEnabled = false
     private var thermalSeriesBuffer = ThermalTimeSeriesBuffer()
 
     public init() {
@@ -1025,25 +1029,28 @@ public actor NativeSystemMonitor {
         let gpu = Self.gpuSample()
         let network = networkSample(at: sampledAt, configuration: configuration)
         let temperature = temperatureSample()
-        let batteryTemperature = batteryTemperatureSample()
-        let gpuTemperature = gpuTemperatureSample()
-        let nvmeTemperature = nvmeTemperatureSample()
         let fan = fanSample()
         let battery = Self.batterySample()
         let thermalState = Self.thermalState()
-        let powerFlow = powerFlowSample()
-        let clusterFrequencies = clusterProbe.sampleSnapshot()
-        thermalSeriesBuffer.record(
-            ThermalSeriesSample(
-                cpuCelsius: temperature.value,
-                gpuCelsius: gpuTemperature,
-                nvmeCelsius: nvmeTemperature,
-                batteryCelsius: batteryTemperature.value,
-                fanRPM: fan.rpm,
-                thermalState: thermalState
-            ),
-            at: sampledAt
-        )
+        let detail = clusterFrequencySamplingEnabled
+        let batteryTemperature = detail ? batteryTemperatureSample() : (value: nil, source: nil)
+        let gpuTemperature = detail ? gpuTemperatureSample() : nil
+        let nvmeTemperature = detail ? nvmeTemperatureSample() : nil
+        let powerFlow = detail ? powerFlowSample() : .unavailable
+        let clusterFrequencies = detail ? clusterFrequencySnapshot() : nil
+        if detail {
+            thermalSeriesBuffer.record(
+                ThermalSeriesSample(
+                    cpuCelsius: temperature.value,
+                    gpuCelsius: gpuTemperature,
+                    nvmeCelsius: nvmeTemperature,
+                    batteryCelsius: batteryTemperature.value,
+                    fanRPM: fan.rpm,
+                    thermalState: thermalState
+                ),
+                at: sampledAt
+            )
+        }
 
         return NativeMonitorSample(
             sampledAt: sampledAt,
@@ -1086,6 +1093,23 @@ public actor NativeSystemMonitor {
 
     public func thermalSeries(window: ThermalSeriesWindow, now: Date = Date()) -> ThermalSeriesSlice {
         thermalSeriesBuffer.slice(window: window, now: now)
+    }
+
+    /// Thermal-power and cluster-frequency sampling stay off until the main
+    /// window is visible or the menu-bar popover has opened.
+    public func setClusterFrequencySamplingEnabled(_ enabled: Bool) {
+        guard clusterFrequencySamplingEnabled != enabled else { return }
+        clusterFrequencySamplingEnabled = enabled
+        if !enabled {
+            clusterProbe = nil
+        }
+    }
+
+    private func clusterFrequencySnapshot() -> CPUClusterFrequencySnapshot? {
+        if clusterProbe == nil {
+            clusterProbe = AppleSiliconClusterFrequencyProbe()
+        }
+        return clusterProbe?.sampleSnapshot()
     }
 
     private static func thermalState() -> NativeThermalState {
