@@ -5,6 +5,7 @@ import CleanNestThermalContract
 struct ThermalSettingsSection: View {
     @ObservedObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var credentialDraft = ""
     @State private var linkedPercent = 40.0
     @State private var fanPercents: [Double] = []
@@ -15,8 +16,15 @@ struct ThermalSettingsSection: View {
 
     private var licensed: Bool { store.thermalLicenseTierKey != "未激活" }
     private var helperEnabled: Bool { store.thermalHelperStatusKey == "已启用" }
+    private var confirmedFanCount: Int? {
+        sample?.fanCount ?? store.nativeMonitorSample?.fanCount
+    }
+    private var hasConfirmedFans: Bool {
+        guard !store.thermalFanless, let fanCount = confirmedFanCount else { return false }
+        return fanCount > 0
+    }
     private var writesUnlocked: Bool {
-        licensed && helperEnabled && !store.thermalFanless
+        licensed && helperEnabled && hasConfirmedFans
     }
     private var limits: [ThermalFanHardwareLimit] {
         (sample?.fanLimits ?? []).filter(\.isUsable)
@@ -66,23 +74,24 @@ struct ThermalSettingsSection: View {
             curveDraft = store.thermalCustomPoints
             linkedPercent = store.thermalManualPercent ?? 40
             store.refreshThermalSettings()
+            store.probeThermalHardwareIfNeeded()
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample = $0 }
     }
 
     private var licenseCard: some View {
-        SurfaceCard(title: "离线许可", symbol: "checkmark.seal", tint: CNTheme.accent) {
-            VStack(alignment: .leading, spacing: 8) {
+        let canActivate = !credentialDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return SurfaceCard(title: "离线许可", symbol: "checkmark.seal", tint: CNTheme.accent) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text(CNL10n.string(store.thermalLicenseTierKey))
+                    Text(CNL10n.string(licenseHeadline))
                         .font(.system(size: 14, weight: .semibold))
-                    if licensed {
-                        StatusPill(
-                            text: store.thermalLicenseTierKey,
-                            symbol: "checkmark.seal.fill",
-                            style: .success
-                        )
-                    }
+                    Spacer(minLength: 8)
+                    StatusPill(
+                        text: store.thermalLicenseTierKey,
+                        symbol: licensed ? "checkmark.seal.fill" : "seal",
+                        style: licensed ? .success : .neutral
+                    )
                 }
                 if !store.thermalLicenseSuffix.isEmpty {
                     HStack(spacing: 12) {
@@ -100,22 +109,44 @@ struct ThermalSettingsSection: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                SecureField(CNL10n.string("粘贴 CN1 凭证"), text: $credentialDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12, design: .monospaced))
+                SecureField(
+                    text: $credentialDraft,
+                    prompt: Text(CNL10n.string("粘贴 CN1 凭证"))
+                        .foregroundStyle(credentialPlaceholderColor)
+                ) {
+                    Text(CNL10n.string("粘贴 CN1 凭证"))
+                }
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5, design: .monospaced))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    credentialFieldBackground,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(credentialFieldBorder, lineWidth: 1)
+                )
                 HStack(spacing: 8) {
-                    Button(CNL10n.string("激活")) {
+                    thermalActionButton(
+                        title: "激活",
+                        prominent: true,
+                        disabled: !canActivate
+                    ) {
                         if store.activateOfflineLicense(credentialDraft) {
                             credentialDraft = ""
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(credentialDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(CNL10n.string("移除本地凭证")) {
+                    thermalActionButton(
+                        title: "移除本地凭证",
+                        prominent: false,
+                        disabled: !licensed
+                    ) {
                         credentialDraft = ""
                         store.removeOfflineLicense()
                     }
-                    .buttonStyle(.bordered)
                 }
             }
         }
@@ -123,13 +154,14 @@ struct ThermalSettingsSection: View {
 
     private var helperCard: some View {
         SurfaceCard(title: "温控助手", symbol: "fan", tint: CNTheme.cyan) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text(CNL10n.string(store.thermalHelperStatusKey))
+                    Text(CNL10n.string(helperHeadline))
                         .font(.system(size: 14, weight: .semibold))
+                    Spacer(minLength: 8)
                     StatusPill(
                         text: store.thermalHelperStatusKey,
-                        symbol: helperEnabled ? "checkmark.circle.fill" : "fan",
+                        symbol: helperStatusSymbol,
                         style: helperStatusPillStyle
                     )
                 }
@@ -142,30 +174,131 @@ struct ThermalSettingsSection: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(CNL10n.string("打开登录项与扩展")) {
+                    thermalActionButton(
+                        title: "打开登录项与扩展",
+                        prominent: false,
+                        disabled: false
+                    ) {
                         store.openThermalHelperApprovalSettings()
                     }
-                    .buttonStyle(.bordered)
                 }
                 HStack(spacing: 8) {
-                    if !store.thermalFanless && store.thermalHelperStatusKey != "已启用" {
-                        Button(CNL10n.string("安装温控助手")) {
+                    if hasConfirmedFans && store.thermalHelperStatusKey != "已启用" {
+                        thermalActionButton(
+                            title: "安装温控助手",
+                            prominent: true,
+                            disabled: !licensed
+                        ) {
                             store.installThermalHelper()
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!licensed)
                     }
-                    Button(CNL10n.string("移除温控助手")) {
+                    thermalActionButton(
+                        title: "移除温控助手",
+                        prominent: false,
+                        disabled: false
+                    ) {
                         store.removeThermalHelper()
                     }
-                    .buttonStyle(.bordered)
-                    Button(CNL10n.string("交还系统温控")) {
+                    thermalActionButton(
+                        title: "交还系统温控",
+                        prominent: false,
+                        disabled: false
+                    ) {
                         _ = store.handBackThermalControl()
                     }
-                    .buttonStyle(.bordered)
                 }
             }
         }
+    }
+
+    private var licenseHeadline: String {
+        licensed ? "本机离线授权已生效" : "本地离线授权"
+    }
+
+    private var helperHeadline: String {
+        if store.thermalFanless {
+            return "无风扇机型无需安装特权助手"
+        }
+        switch store.thermalHelperStatusKey {
+        case "已启用":
+            return "特权风扇控制服务就绪"
+        case "需要批准":
+            return "等待系统设置批准后台服务"
+        default:
+            return "按需特权温控守护进程"
+        }
+    }
+
+    private var helperStatusSymbol: String {
+        switch store.thermalHelperStatusKey {
+        case "已启用": return "checkmark.circle.fill"
+        case "需要批准": return "exclamationmark.triangle.fill"
+        default: return "fan"
+        }
+    }
+
+    private var credentialPlaceholderColor: Color {
+        colorScheme == .dark
+            ? Color(nsColor: NSColor(srgbRed: 0.68, green: 0.72, blue: 0.79, alpha: 1))
+            : Color(nsColor: NSColor(srgbRed: 0.36, green: 0.38, blue: 0.42, alpha: 1))
+    }
+
+    private var credentialFieldBackground: Color {
+        colorScheme == .dark
+            ? Color(nsColor: NSColor(srgbRed: 0.085, green: 0.102, blue: 0.145, alpha: 1))
+            : Color.white
+    }
+
+    private var credentialFieldBorder: Color {
+        colorScheme == .dark
+            ? Color.white.opacity(0.24)
+            : Color.black.opacity(0.22)
+    }
+
+    private func thermalActionButton(
+        title: String,
+        prominent: Bool,
+        disabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isDark = colorScheme == .dark
+        let foreground: Color
+        let background: Color
+        let border: Color
+        if disabled {
+            foreground = isDark
+                ? Color.white.opacity(0.58)
+                : Color(nsColor: NSColor(srgbRed: 0.36, green: 0.37, blue: 0.40, alpha: 1))
+            background = isDark
+                ? Color.white.opacity(0.08)
+                : Color(nsColor: NSColor(srgbRed: 0.91, green: 0.90, blue: 0.88, alpha: 1))
+            border = isDark
+                ? Color.white.opacity(0.22)
+                : Color.black.opacity(0.20)
+        } else if prominent {
+            foreground = isDark ? CNTheme.forestInkForeground : Color.white
+            background = CNTheme.accent
+            border = CNTheme.accent.opacity(isDark ? 0.9 : 0.85)
+        } else {
+            foreground = Color.primary
+            background = isDark ? Color.white.opacity(0.11) : CNTheme.surfaceElevated
+            border = isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.18)
+        }
+
+        return Button(action: action) {
+            Text(CNL10n.string(title))
+                .font(.system(size: 12.5, weight: prominent ? .semibold : .medium))
+                .foregroundStyle(foreground)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(border, lineWidth: 0.9)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
     }
 
     private var helperStatusPillStyle: StatusPill.Style {
@@ -179,6 +312,9 @@ struct ThermalSettingsSection: View {
     private var helperDetail: String {
         if store.thermalFanless {
             return "这台 Mac 不能手动控速。已安装的助手仍可交还并卸载。"
+        }
+        if confirmedFanCount == nil {
+            return "正在读取风扇硬件信息，确认存在风扇后才能安装温控助手。"
         }
         return "只有你点击安装时才会请求管理员权限。"
     }
@@ -328,24 +464,29 @@ struct ThermalSettingsSection: View {
                 speedSlider(
                     title: limits.count > 1 ? "联动转速" : "转速",
                     percent: $linkedPercent,
-                    limit: limits[0]
+                    summary: limits.count > 1
+                        ? linkedSummary(percent: linkedPercent, fanCount: limits.count)
+                        : mappedCaption(limits[0], percent: linkedPercent)
                 ) { editing in
                     if !editing { store.applyManualThermalPercent(linkedPercent) }
                 }
                 if limits.count > 1 {
-                    ForEach(Array(limits.enumerated()), id: \.element.index) { _, limit in
-                        Text(mappedCaption(limit, percent: linkedPercent))
-                            .font(.system(size: 12, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(limits.enumerated()), id: \.element.index) { offset, limit in
+                            Text(fanMappedCaption(offset: offset, limit: limit, percent: linkedPercent))
+                                .font(.system(size: 12, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             } else {
                 ForEach(Array(limits.enumerated()), id: \.element.index) { offset, limit in
+                    let binding = fanPercentBinding(offset)
                     speedSlider(
                         title: fanTitle(offset),
-                        percent: fanPercentBinding(offset),
-                        limit: limit
+                        percent: binding,
+                        summary: mappedCaption(limit, percent: binding.wrappedValue)
                     ) { editing in
                         if !editing { store.applyManualFanPercents(paddedFanPercents()) }
                     }
@@ -360,7 +501,7 @@ struct ThermalSettingsSection: View {
     private func speedSlider(
         title: String,
         percent: Binding<Double>,
-        limit: ThermalFanHardwareLimit,
+        summary: String,
         onEditingChanged: @escaping (Bool) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -368,15 +509,23 @@ struct ThermalSettingsSection: View {
                 Text(CNL10n.string(title))
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
-                Text(mappedCaption(limit, percent: percent.wrappedValue))
+                Text(summary)
                     .font(.system(size: 12, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
             Slider(value: percent, in: 0...100, step: 1, onEditingChanged: onEditingChanged)
                 .accessibilityLabel(CNL10n.string(title))
-                .accessibilityValue(mappedCaption(limit, percent: percent.wrappedValue))
+                .accessibilityValue(summary)
         }
+    }
+
+    private func linkedSummary(percent: Double, fanCount: Int) -> String {
+        let pct = Int(min(100, max(0, percent)).rounded())
+        if fanCount == 2 {
+            return CNL10n.format("%d%% · 双风扇同步钳位", pct)
+        }
+        return CNL10n.format("%d%% · %d 台风扇同步钳位", pct, fanCount)
     }
 
     private func fanTitle(_ offset: Int) -> String {
@@ -389,10 +538,21 @@ struct ThermalSettingsSection: View {
         }
     }
 
+    private func fanMappedCaption(offset: Int, limit: ThermalFanHardwareLimit, percent: Double) -> String {
+        let rpm = limit.rpm(forPercent: percent).map { Int($0.rounded()) } ?? Int(limit.minRPM.rounded())
+        return CNL10n.format(
+            "%@：最低 %d · 最高 %d · 当前 %d RPM",
+            CNL10n.string(fanTitle(offset)),
+            Int(limit.minRPM.rounded()),
+            Int(limit.maxRPM.rounded()),
+            rpm
+        )
+    }
+
     private func mappedCaption(_ limit: ThermalFanHardwareLimit, percent: Double) -> String {
         let rpm = limit.rpm(forPercent: percent).map { Int($0.rounded()) } ?? Int(limit.minRPM.rounded())
         return CNL10n.format(
-            "最低 %d，最高 %d，当前 %d RPM",
+            "最低 %d · 最高 %d · 当前 %d RPM",
             Int(limit.minRPM.rounded()),
             Int(limit.maxRPM.rounded()),
             rpm

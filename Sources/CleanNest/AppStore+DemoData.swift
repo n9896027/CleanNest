@@ -425,6 +425,7 @@ extension AppStore {
         let demoShowsWarningHealth = demoHealthState == "warning"
         let demoThermalMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_THERMAL"]
         let demoFanless = demoThermalMode == "fanless"
+        let demoProThermal = demoThermalMode == "pro"
         let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
         diskRoot = Self.startupDiskRoot
         fullDiskAccessProbeResult = .accessible
@@ -554,18 +555,18 @@ extension AppStore {
                 gpuTilerUsage: 12,
                 temperatureCelsius: demoShowsCriticalHealth
                     ? 97 + sin(phase * 0.5)
-                    : (demoShowsWarningHealth ? 87 + sin(phase * 0.5) : 58 + sin(phase * 0.5) * 4),
+                    : (demoShowsWarningHealth ? 87 + sin(phase * 0.5) : (demoProThermal ? 74.2 + Double(offset % 5) * 0.6 : 56.4 + Double(offset % 4) * 0.45)),
                 temperatureSource: "演示 CPU 核心",
-                batteryTemperatureCelsius: 32.7,
+                batteryTemperatureCelsius: demoProThermal ? 34.1 : 32.6,
                 batteryTemperatureSource: "演示电池传感器",
                 fanRPM: demoFanless ? nil : (demoShowsCriticalHealth
                     ? 5_800 + sin(phase) * 80
-                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : 1_850 + sin(phase) * 220)),
+                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : (demoProThermal ? 3_680 + Double(offset % 4) * 28 : 1_890 + Double(offset % 4) * 24))),
                 fanCount: demoFanless ? 0 : 2,
-                fanSpeedsRPM: demoFanless ? [] : [1_820, 1_760],
+                fanSpeedsRPM: demoFanless ? [] : (demoProThermal ? [3_680, 4_290] : [1_890, 1_820]),
                 fanLoadPercent: demoFanless ? nil : (demoShowsCriticalHealth
                     ? 96 + sin(phase)
-                    : (demoShowsWarningHealth ? 88 + sin(phase) : 31 + sin(phase) * 4)),
+                    : (demoShowsWarningHealth ? 88 + sin(phase) : (demoProThermal ? 62 : 31))),
                 fanLimits: demoFanless ? [] : [
                     ThermalFanHardwareLimit(index: 0, minRPM: 1_200, maxRPM: 5_200),
                     ThermalFanHardwareLimit(index: 1, minRPM: 1_500, maxRPM: 6_000)
@@ -575,13 +576,13 @@ extension AppStore {
                 batteryIsCharging: true,
                 thermalState: demoShowsCriticalHealth
                     ? .critical
-                    : (demoShowsWarningHealth ? .fair : .nominal),
+                    : ((demoShowsWarningHealth || demoProThermal) ? .fair : .nominal),
                 powerFlow: SystemPowerFlowSnapshot(
-                    systemLoadWatts: 28.4,
+                    systemLoadWatts: demoProThermal ? 44.8 : 28.4,
                     systemLoadSource: "demo",
-                    adapterInputWatts: 46,
+                    adapterInputWatts: demoProThermal ? 62.5 : 46,
                     adapterInputSource: "demo",
-                    batteryNetWatts: 12.4,
+                    batteryNetWatts: demoProThermal ? 8.2 : 12.4,
                     batteryNetSource: "demo",
                     adapterConnected: true
                 ),
@@ -609,22 +610,55 @@ extension AppStore {
         nativeMonitorSample = nativeMonitorHistory.last
         var thermalBuffer = ThermalTimeSeriesBuffer()
         let thermalOrigin = now.addingTimeInterval(-12 * 60)
+        // Deterministic, workload-shaped thermal trajectory (idle baseline -> inference burst -> stepped plateau -> cooldown -> secondary compile spike).
+        let cpuProfile: [Double] = demoProThermal
+            ? [55.2, 55.8, 57.1, 61.4, 66.8, 71.5, 75.2, 77.6, 78.9, 77.4, 78.3, 79.1, 76.8, 73.5, 71.2, 70.6, 72.9, 75.4, 76.1, 74.8, 73.9, 74.6, 75.2, 74.4, 73.8]
+            : [48.6, 49.1, 49.8, 52.4, 56.2, 59.5, 61.8, 60.4, 58.9, 57.2, 54.6, 53.1, 52.4, 53.8, 57.6, 60.2, 61.1, 59.4, 56.8, 55.2, 54.5, 55.9, 57.1, 56.4, 55.8]
+        let gpuProfile: [Double] = demoProThermal
+            ? [46.5, 47.0, 48.2, 52.8, 57.6, 61.9, 64.8, 66.2, 65.4, 64.1, 65.7, 66.5, 63.9, 60.4, 58.8, 58.1, 60.5, 62.8, 63.4, 61.9, 60.7, 61.4, 62.1, 61.2, 60.6]
+            : [40.2, 40.5, 41.1, 43.2, 45.8, 48.1, 49.4, 48.6, 47.2, 45.9, 44.3, 43.1, 42.6, 43.4, 46.1, 48.0, 48.7, 47.5, 45.6, 44.4, 43.9, 44.8, 45.7, 45.1, 44.6]
+        let nvmeProfile: [Double] = demoProThermal
+            ? [38.4, 38.6, 39.0, 39.8, 41.1, 42.3, 43.0, 43.4, 43.2, 42.8, 43.1, 43.5, 42.9, 42.1, 41.6, 41.4, 41.9, 42.4, 42.6, 42.2, 41.9, 42.0, 42.3, 42.1, 41.9]
+            : [36.2, 36.3, 36.5, 37.0, 37.8, 38.6, 39.2, 39.0, 38.7, 38.2, 37.8, 37.5, 37.3, 37.6, 38.3, 38.9, 39.1, 38.8, 38.2, 37.9, 37.7, 37.9, 38.2, 38.0, 37.8]
+        let batteryProfile: [Double] = demoProThermal
+            ? [32.3, 32.4, 32.5, 32.7, 32.9, 33.2, 33.5, 33.7, 33.9, 34.0, 34.1, 34.2, 34.1, 34.0, 33.9, 33.9, 34.0, 34.1, 34.2, 34.1, 34.0, 34.0, 34.1, 34.1, 34.0]
+            : [31.8, 31.8, 31.9, 32.0, 32.1, 32.3, 32.5, 32.6, 32.6, 32.5, 32.4, 32.3, 32.3, 32.4, 32.5, 32.7, 32.8, 32.7, 32.6, 32.5, 32.5, 32.5, 32.6, 32.6, 32.5]
+        let fanProfile: [Double] = demoProThermal
+            ? [1_680, 1_720, 1_840, 2_260, 2_820, 3_340, 3_680, 3_860, 3_920, 3_810, 3_880, 3_960, 3_780, 3_520, 3_380, 3_340, 3_560, 3_720, 3_790, 3_690, 3_620, 3_660, 3_710, 3_690, 3_680]
+            : [1_520, 1_540, 1_580, 1_720, 1_960, 2_180, 2_310, 2_240, 2_120, 1_980, 1_810, 1_720, 1_680, 1_760, 2_010, 2_190, 2_250, 2_140, 1_960, 1_850, 1_810, 1_870, 1_940, 1_910, 1_890]
+
+        func interpolate(_ profile: [Double], progress: Double) -> Double {
+            guard profile.count > 1 else { return profile.first ?? 0 }
+            let clamped = min(1, max(0, progress))
+            let scaled = clamped * Double(profile.count - 1)
+            let lower = Int(scaled.rounded(.down))
+            let upper = min(profile.count - 1, lower + 1)
+            let t = scaled - Double(lower)
+            // Smoothstep easing for organic thermal inertia.
+            let smooth = t * t * (3 - 2 * t)
+            return profile[lower] + (profile[upper] - profile[lower]) * smooth
+        }
+
+        let totalSpan = max(1, now.timeIntervalSince(thermalOrigin))
         var thermalCursor = thermalOrigin
+        var sampleIndex = 0
         while thermalCursor <= now {
-            let phase = thermalCursor.timeIntervalSince(thermalOrigin) / 42
+            let progress = thermalCursor.timeIntervalSince(thermalOrigin) / totalSpan
+            let microJitter = Double(((sampleIndex * 17 + 5) % 7) - 3) * 0.08
             thermalBuffer.record(
                 ThermalSeriesSample(
-                    cpuCelsius: 54 + sin(phase) * 6,
-                    gpuCelsius: 47 + cos(phase * 0.8) * 4,
-                    nvmeCelsius: 39 + sin(phase * 0.45) * 2.2,
-                    batteryCelsius: 32.4 + sin(phase * 0.16) * 0.7,
-                    fanRPM: demoFanless ? nil : 1_860 + sin(phase) * 260,
+                    cpuCelsius: interpolate(cpuProfile, progress: progress) + microJitter * 1.4,
+                    gpuCelsius: interpolate(gpuProfile, progress: progress) - microJitter * 1.1,
+                    nvmeCelsius: interpolate(nvmeProfile, progress: progress) + microJitter * 0.4,
+                    batteryCelsius: interpolate(batteryProfile, progress: progress),
+                    fanRPM: demoFanless ? nil : interpolate(fanProfile, progress: progress) + microJitter * 35,
                     thermalState: demoShowsCriticalHealth
                         ? .critical
-                        : (demoShowsWarningHealth ? .fair : .nominal)
+                        : ((demoShowsWarningHealth || demoProThermal) ? .fair : .nominal)
                 ),
                 at: thermalCursor
             )
+            sampleIndex += 1
             thermalCursor = thermalCursor.addingTimeInterval(ThermalTimeSeriesBuffer.bucketSeconds)
         }
         demoThermalBuffer = thermalBuffer
@@ -852,8 +886,8 @@ extension AppStore {
             insights: cleanupScanInsights,
             candidates: cleanupCandidates
         )
-        let demoModelID = "DemoCoder-14B-4bit"
-        let demoModelPath = "/Users/demo/Models/MLX/DemoCoder-14B-4bit"
+        let demoModelID = "Qwen2.5-Coder-14B-MLX"
+        let demoModelPath = "/Users/demo/Models/MLX/Qwen2.5-Coder-14B-MLX"
         localAIEndpoint = "http://127.0.0.1:8080/v1"
         localAIModelPath = demoModelPath
         localAIExecutablePath = home.appendingPathComponent(".mlx-env/bin/mlx_lm.server").path
@@ -862,8 +896,8 @@ extension AppStore {
                 path: demoModelPath,
                 canonicalPath: demoModelPath,
                 displayName: demoModelID,
-                architecture: "DemoForCausalLM",
-                modelType: "demo-coder",
+                architecture: "Qwen2ForCausalLM",
+                modelType: "qwen2",
                 quantization: "4-bit",
                 weightBytes: 14_600_000_000,
                 serviceAliases: [demoModelID]
@@ -904,7 +938,7 @@ extension AppStore {
             id: "omlx:4242:8080",
             platform: .omlx,
             phase: .runningHealthy,
-            modelIDs: [demoModelID, "DemoChat-3B-4bit"],
+            modelIDs: [demoModelID, "Qwen2.5-3B-Instruct-MLX"],
             defaultModelID: demoModelID,
             process: LocalModelProcessSnapshot(
                 pid: 4_242,

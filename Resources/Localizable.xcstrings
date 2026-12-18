@@ -79326,6 +79326,390 @@
           }
         }
       }
+    },
+    "温控与许可设置…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal & License Settings…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控與授權設定…"
+          }
+        }
+      }
+    },
+    "双风扇独立控制": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Independent Dual Fans"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙風扇獨立控制"
+          }
+        }
+      }
+    },
+    "双风扇联动已锁定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dual Fans Linked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙風扇聯動已鎖定"
+          }
+        }
+      }
+    },
+    "切换双风扇联动锁定；分风扇独立微调请前往温控与许可设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle dual-fan link lock; adjust individual fans in Thermal & License Settings."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換雙風扇聯動鎖定；分風扇獨立微調請前往溫控與授權設定。"
+          }
+        }
+      }
+    },
+    "%d%% · 双风扇同步钳位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · Dual-Fan Synced Clamp"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · 雙風扇同步鉗位"
+          }
+        }
+      }
+    },
+    "%d%% · 双风扇安全钳位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · Dual-Fan Safe Clamp"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · 雙風扇安全鉗位"
+          }
+        }
+      }
+    },
+    "%d%% · %d 台风扇同步钳位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · %d Fans Synced Clamp"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · %d 台風扇同步鉗位"
+          }
+        }
+      }
+    },
+    "%d%% · %d RPM": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · %d RPM"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d%% · %d RPM"
+          }
+        }
+      }
+    },
+    "%@：%d RPM（%d–%d）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %d RPM (%d–%d)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：%d RPM（%d–%d）"
+          }
+        }
+      }
+    },
+    "实时监测整机功耗、核簇频率与关键传感器温度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live system power draw, CPU cluster frequencies, and key thermal sensors."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時監測整機功耗、核簇頻率與關鍵感測器溫度。"
+          }
+        }
+      }
+    },
+    "采样开始后这里会保留历史趋势，系统休眠期间保持断线。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historical trends appear once sampling starts; sleep intervals stay disconnected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "採樣開始後這裡會保留歷史趨勢，系統休眠期間保持斷線。"
+          }
+        }
+      }
+    },
+    "悬停或点选曲线查看该采样时刻的读数。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hover or click the chart to inspect readings at that timestamp."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "懸停或點選曲線檢視該採樣時刻的讀數。"
+          }
+        }
+      }
+    },
+    "采样时刻 %@ · %d 次采样": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample %@ · %d readings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "採樣時刻 %@ · %d 次採樣"
+          }
+        }
+      }
+    },
+    "正在采集。目前有 %d 个采样窗口，曲线会随采样变完整。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collecting samples. %d sample windows captured so far; the curve fills in as sampling continues."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在採集。目前有 %d 個採樣視窗，曲線會隨採樣變完整。"
+          }
+        }
+      }
+    },
+    "本地离线授权": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Offline License"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機離線授權"
+          }
+        }
+      }
+    },
+    "本机离线授权已生效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline License Active on This Mac"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機離線授權已生效"
+          }
+        }
+      }
+    },
+    "无风扇机型无需安装特权助手": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Privileged Helper Needed on Fanless Macs"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無風扇機型無需安裝特權助手"
+          }
+        }
+      }
+    },
+    "特权风扇控制服务就绪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privileged Fan Control Service Ready"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特權風扇控制服務就緒"
+          }
+        }
+      }
+    },
+    "等待系统设置批准后台服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Approval in System Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待系統設定核准背景服務"
+          }
+        }
+      }
+    },
+    "按需特权温控守护进程": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-Demand Privileged Thermal Daemon"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按需特權溫控背景服務"
+          }
+        }
+      }
+    },
+    "正在读取风扇硬件信息，确认存在风扇后才能安装温控助手。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading fan hardware info. Helper installation unlocks only after physical fans are confirmed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在讀取風扇硬體資訊，確認存在風扇後才能安裝溫控助手。"
+          }
+        }
+      }
+    },
+    "尚未读取到风扇数量，暂不安装温控助手。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan count has not been read yet; thermal helper installation is blocked."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未讀取到風扇數量，暫不安裝溫控助手。"
+          }
+        }
+      }
+    },
+    "%@：最低 %d · 最高 %d · 当前 %d RPM": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Min %d · Max %d · Current %d RPM"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：最低 %d · 最高 %d · 目前 %d RPM"
+          }
+        }
+      }
+    },
+    "最低 %d · 最高 %d · 当前 %d RPM": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Min %d · Max %d · Current %d RPM"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低 %d · 最高 %d · 目前 %d RPM"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
