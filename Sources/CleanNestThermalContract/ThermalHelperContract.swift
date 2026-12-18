@@ -88,11 +88,41 @@ public struct ThermalHelperApplyRequest: Codable, Equatable, Sendable {
     public var percent: Double?
     public var rpmByFan: [ThermalFanRPM]
     public var lease: ThermalControlLease
+    public var cn1Credential: String?
 
-    public init(percent: Double? = nil, rpmByFan: [ThermalFanRPM] = [], lease: ThermalControlLease) {
+    public init(
+        percent: Double? = nil,
+        rpmByFan: [ThermalFanRPM] = [],
+        lease: ThermalControlLease,
+        cn1Credential: String? = nil
+    ) {
         self.percent = percent
         self.rpmByFan = rpmByFan
         self.lease = lease
+        self.cn1Credential = cn1Credential
+    }
+
+    public func withoutCredential() -> ThermalHelperApplyRequest {
+        ThermalHelperApplyRequest(
+            percent: percent,
+            rpmByFan: rpmByFan,
+            lease: lease,
+            cn1Credential: nil
+        )
+    }
+}
+
+public struct ThermalHelperRenewRequest: Codable, Equatable, Sendable {
+    public var lease: ThermalControlLease
+    public var cn1Credential: String?
+
+    public init(lease: ThermalControlLease, cn1Credential: String? = nil) {
+        self.lease = lease
+        self.cn1Credential = cn1Credential
+    }
+
+    public func withoutCredential() -> ThermalHelperRenewRequest {
+        ThermalHelperRenewRequest(lease: lease, cn1Credential: nil)
     }
 }
 
@@ -100,6 +130,7 @@ public enum ThermalHelperPhase: String, Codable, Equatable, Sendable {
     case systemAutomatic
     case manualLease
     case fanlessUnsupported
+    case restorePending
 }
 
 public enum ThermalHelperFailure: String, Codable, Equatable, Sendable {
@@ -107,6 +138,7 @@ public enum ThermalHelperFailure: String, Codable, Equatable, Sendable {
     case invalidLimits
     case invalidRequest
     case writeFailed
+    case restoreFailed
     case unavailable
     case rejected
     case leaseExpired
@@ -134,28 +166,90 @@ public struct ThermalHelperResponse: Codable, Equatable, Sendable {
     }
 }
 
+public enum ThermalPowerEvent: Equatable, Sendable {
+    case canSleep
+    case willSleep
+    case willNotSleep
+    case hasPoweredOn
+}
+
 public protocol ThermalFanActuator: AnyObject {
     /// Negative when the fan count cannot be read. Zero is a fanless machine.
     func fanCount() -> Int
     func limits(for fanIndex: Int) -> PrivilegedFanLimit?
     func forceRPM(_ rpm: Double, fanIndex: Int) -> Bool
     func restoreAutomatic(fanIndex: Int) -> Bool
+    /// Reports whether the hardware currently has manual fan control engaged
+    /// for `fanIndex`. Returns `nil` if the mode state cannot be read.
+    func isManualMode(fanIndex: Int) -> Bool?
 }
 
 @objc public protocol CleanNestThermalHelperXPC {
     func apply(_ requestData: Data, withReply reply: @escaping (Data?, NSError?) -> Void)
+    func renew(_ requestData: Data, withReply reply: @escaping (Data?, NSError?) -> Void)
+    /// Legacy uncredentialed renew selector retained only so older same-team
+    /// clients receive an explicit `.rejected` reply instead of silent bypass.
     func renewLease(_ rawLease: String, withReply reply: @escaping (Data?, NSError?) -> Void)
     func handBack(withReply reply: @escaping (Data?, NSError?) -> Void)
     func status(withReply reply: @escaping (Data?, NSError?) -> Void)
 }
 
+public enum ThermalHelperCodecError: Error, Equatable {
+    case payloadTooLarge
+}
+
 public enum ThermalHelperCodec {
+    /// Hard upper bound for uncredentialed control fields and control-only payloads.
+    public static let maximumControlRequestBytes = 4096
+    /// Hard upper bound for XPC payloads that carry an offline CN1 credential
+    /// (up to 8192 raw UTF-8 bytes) alongside control fields.
+    public static let maximumCredentialedRequestBytes = 16384
+
     public static func encode<T: Encodable>(_ value: T) throws -> Data {
         try JSONEncoder().encode(value)
     }
 
-    public static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        try JSONDecoder().decode(type, from: data)
+    public static func decode<T: Decodable>(
+        _ type: T.Type,
+        from data: Data,
+        maximumBytes: Int = maximumControlRequestBytes
+    ) throws -> T {
+        guard data.count <= maximumBytes else {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        return try JSONDecoder().decode(type, from: data)
+    }
+
+    public static func decodeApplyRequest(from data: Data) throws -> ThermalHelperApplyRequest {
+        guard data.count <= maximumCredentialedRequestBytes else {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        let request = try JSONDecoder().decode(ThermalHelperApplyRequest.self, from: data)
+        if let credential = request.cn1Credential,
+           credential.utf8.count > CN1LicenseVerifier.maximumCredentialBytes {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        let controlBytes = try encode(request.withoutCredential())
+        guard controlBytes.count <= maximumControlRequestBytes else {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        return request
+    }
+
+    public static func decodeRenewRequest(from data: Data) throws -> ThermalHelperRenewRequest {
+        guard data.count <= maximumCredentialedRequestBytes else {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        let request = try JSONDecoder().decode(ThermalHelperRenewRequest.self, from: data)
+        if let credential = request.cn1Credential,
+           credential.utf8.count > CN1LicenseVerifier.maximumCredentialBytes {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        let controlBytes = try encode(request.withoutCredential())
+        guard controlBytes.count <= maximumControlRequestBytes else {
+            throw ThermalHelperCodecError.payloadTooLarge
+        }
+        return request
     }
 }
 
@@ -171,10 +265,6 @@ public enum ThermalHelperTrust {
             "and certificate leaf[subject.OU] = \"\(team)\""
     }
 
-    public static func identifierRequirement(bundleID: String) -> String {
-        "identifier \"\(bundleID)\""
-    }
-
     public static func validatedRequirement(_ text: String) -> String? {
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(
@@ -185,26 +275,30 @@ public enum ThermalHelperTrust {
         return text
     }
 
-    public static func isReleasePinned(_ requirement: String, bundleID: String, team: String) -> Bool {
-        requirement.contains("identifier \"\(bundleID)\"")
-            && requirement.contains("anchor apple generic")
-            && requirement.contains("certificate leaf[subject.OU] = \"\(team)\"")
-            && !requirement.contains("teamidentifier")
+    public static func productionRequirement(bundleID: String) -> String? {
+        validatedRequirement(developerIDRequirement(bundleID: bundleID, team: productionTeamID))
     }
 
-    /// Release builds accept only the production team pin. A missing team, or
-    /// any other team, is rejected. Debug builds may use an identifier rule.
-    public static func accepts(
-        _ requirement: String,
-        expectedBundleID: String,
-        signedTeam: String?,
-        releaseBuild: Bool
-    ) -> Bool {
-        guard validatedRequirement(requirement) != nil else { return false }
-        if releaseBuild {
-            guard signedTeam == productionTeamID else { return false }
-            return isReleasePinned(requirement, bundleID: expectedBundleID, team: productionTeamID)
-        }
-        return true
+    public static func selfMatchesProduction(bundleID: String) -> Bool {
+        guard let text = productionRequirement(bundleID: bundleID) else { return false }
+        let flags = SecCSFlags()
+        var code: SecCode?
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, flags, &requirement) == errSecSuccess,
+              let requirement,
+              SecCodeCopySelf(flags, &code) == errSecSuccess, let code else { return false }
+        return SecCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
+
+    public static func binaryMatchesProduction(at url: URL, bundleID: String) -> Bool {
+        guard let text = productionRequirement(bundleID: bundleID) else { return false }
+        let flags = SecCSFlags()
+        var staticCode: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, flags, &requirement) == errSecSuccess,
+              let requirement,
+              SecStaticCodeCreateWithPath(url as CFURL, flags, &staticCode) == errSecSuccess,
+              let staticCode else { return false }
+        return SecStaticCodeCheckValidity(staticCode, flags, requirement) == errSecSuccess
     }
 }
