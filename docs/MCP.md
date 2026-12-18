@@ -35,7 +35,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 | `cleannest.system_data_summary` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
 | `cleannest.agent_process_tree` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
 | `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
-| `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估 |
+| `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估，并附带只读 `power_telemetry`、`cpu_cluster_frequencies`、`thermal_throttle_attribution` 与 10 分钟 `thermal_series`（读不到的传感器为 null，不插值） |
 | `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计与 `launch_agent_deep_audit` 深度体检脱敏摘要（仅含计数、类型、证据等级、原因码及经 `~` 脱敏的路径，不含环境变量或原始路径）、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
 | `cleannest.container_simulator_audit` | 6 类容器虚拟磁盘（Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container）APFS 物理块与稀疏逻辑体积对账、Docker 守护分类账本与 Xcode CoreSimulator 设备/运行时/共享缓存只读审计 |
 | `cleannest.space_advisor_report` | 7 维通俗省空间诊断只读报告，覆盖系统与开发缓存、隐藏空间陷阱（`code_sign_clone`、`.turbo`/`.next`、已卸载软件 `App Support` 残留）、容器虚拟磁盘、Xcode 模拟器、AI Agent 缓存及本地模型权重（自动关联并排除活跃运行中的本地推理模型，防止休眠误报）；路径脱敏为 `~`，支持可选整数参数 `limit`（`1...50`，默认 `25`），不修改任何文件 |

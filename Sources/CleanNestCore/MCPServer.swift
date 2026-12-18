@@ -636,6 +636,7 @@ public actor ReadOnlyMCPServer {
         case "cleannest.memory_sandbox":
             try rejectUnknown(arguments, allowed: [])
             let snapshot = await memorySandboxProvider()
+            let telemetry = await liveThermalTelemetry()
             return .object([
                 "captured_at": .string(Self.iso8601(snapshot.capturedAt)),
                 "read_only": .bool(true),
@@ -669,7 +670,11 @@ public actor ReadOnlyMCPServer {
                         "current_verdict": .string(assessment.currentVerdict.rawValue),
                         "verdict_if_models_unloaded": .string(assessment.verdictIfModelsUnloaded.rawValue)
                     ])
-                })
+                }),
+                "power_telemetry": telemetry.power.jsonValue,
+                "cpu_cluster_frequencies": telemetry.clusters?.jsonValue ?? .null,
+                "thermal_throttle_attribution": telemetry.attribution.jsonValue,
+                "thermal_series": telemetry.series.jsonValue
             ])
 
         case "cleannest.dev_doctor":
@@ -898,6 +903,33 @@ public actor ReadOnlyMCPServer {
         default:
             throw MCPDataError.invalidArgument("未知工具。")
         }
+    }
+
+    private func liveThermalTelemetry() async -> (
+        power: SystemPowerFlowSnapshot,
+        clusters: CPUClusterFrequencySnapshot?,
+        attribution: ThermalThrottleAttribution,
+        series: ThermalSeriesSlice
+    ) {
+        let monitor = NativeSystemMonitor()
+        async let runtimeTask = localModelRuntimeProvider()
+        _ = await monitor.sample()
+        try? await Task.sleep(for: .milliseconds(150))
+        let sample = await monitor.sample()
+        let runtime = await runtimeTask
+        let activeCount = runtime.instances.filter {
+            $0.phase == .runningHealthy || $0.phase == .runningUnverified
+        }.count
+        let series = await monitor.thermalSeries(window: .tenMinutes, now: sample.sampledAt)
+        return (
+            sample.powerFlow,
+            sample.clusterFrequencies,
+            ThermalThrottleAttribution.make(
+                thermalState: sample.thermalState,
+                activeLocalInferenceCount: activeCount
+            ),
+            series
+        )
     }
 
     private func rejectUnknown(_ arguments: [String: JSONValue], allowed: Set<String>) throws {
@@ -1224,7 +1256,7 @@ public actor ReadOnlyMCPServer {
         tool(
             name: "cleannest.memory_sandbox",
             title: "Unified memory 5-bucket sandbox and model fit",
-            description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution (kernel/compressed, local models, Agent/MCP, containers/VMs, general apps) and Q4 local model fit headroom.",
+            description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution and Q4 local model fit headroom, plus read-only power flow, CPU cluster frequencies, thermal throttle attribution, and the current 10-minute temperature series. Missing sensors are null.",
             properties: [:]
         ),
         tool(

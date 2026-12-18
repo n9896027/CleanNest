@@ -66,7 +66,7 @@ Every command supports `-h` / `--help` and `--json` for deterministic machine-re
 
 | Command & Exact Flags | Evidence Returned |
 | --- | --- |
-| `cleannest status [--json]` | Apple Silicon 5-bucket unified memory sandbox, `safe_model_headroom_bytes`, Q4 model fit tiers, CPU/thermal/fan/battery telemetry, APFS available/purgeable storage, active local model runtimes |
+| `cleannest status [--json]` | Apple Silicon 5-bucket unified memory sandbox, `safe_model_headroom_bytes`, Q4 model fit tiers, CPU/thermal/fan/battery telemetry, read-only `power_telemetry`, `cpu_cluster_frequencies`, `thermal_throttle_attribution`, and a 10-minute `thermal_series` (missing sensors are null), APFS available/purgeable storage, active local model runtimes |
 | `cleannest ports [--port <N>] [--worktrees-only] [--lan-only] [--json]` | Current-user listening TCP ports (`--port` integer `1..65535`, accepts `--port N` or `--port=N`), LAN exposure alerts, conflict groups, and reverse-attributed Git repos/worktrees |
 | `cleannest orphans [--json]` | Agent hosts, MCP servers, workers, and headless browser topology (`active-attached`, `managed-service`, `orphaned-candidate`) |
 | `cleannest doctor [--json]` | Mac Dev Doctor: battery & NVMe S.M.A.R.T. longevity, Mach-O / Rosetta 2 audit, LaunchAgents health & deep audit (`launch_agent_deep_audit`), Xcode CLT, PATH order shadows, broken symlinks |
@@ -93,7 +93,7 @@ All 17 tools declare `readOnlyHint: true`, `destructiveHint: false`, `idempotent
 | `cleannest.system_data_summary` | `limit`: int `1..40` (default `15`) | Bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without TCC prompts |
 | `cleannest.agent_process_tree` | `limit`: int `1..100` (default `40`); `orphans_only`: bool (default `false`) | Redacted Agent/MCP/worker/headless-browser process tree and `orphaned-candidate` counts |
 | `cleannest.listening_ports` | `port`: int `1..65535`; `worktrees_only`: bool (default `false`); `lan_only`: bool (default `false`); `limit`: int `1..100` (default `50`) | Current-user listening TCP ports, LAN exposure, conflict groups, and Git repo/worktree attribution |
-| `cleannest.memory_sandbox` | *(none — pass `{}`)* | Apple Silicon 5-bucket unified memory attribution and Q4 local LLM fit headroom (`3B–120B`) |
+| `cleannest.memory_sandbox` | *(none — pass `{}`)* | Apple Silicon 5-bucket unified memory attribution and Q4 local LLM fit headroom (`3B–120B`), plus the same read-only `power_telemetry`, `cpu_cluster_frequencies`, `thermal_throttle_attribution`, and 10-minute `thermal_series` fields as `cleannest status` |
 | `cleannest.dev_doctor` | `limit`: int `1..100` (default `30`) | Battery & NVMe S.M.A.R.T. longevity, Rosetta 2/Mach-O audit, LaunchAgents & redacted `launch_agent_deep_audit`, Xcode CLT, PATH shadows, broken symlinks |
 | `cleannest.container_simulator_audit` | `limit`: int `1..25` (default `12`) | Container virtual disks (APFS physical vs sparse logical), Docker daemon breakdown, Xcode CoreSimulator audit |
 | `cleannest.space_advisor_report` | `limit`: int `1..50` (default `25`) | 7-dimension plain-language space-saving report across caches, hidden space traps, containers, simulators, AI agent caches, and dormant local LLM weights (automatically correlates and excludes actively running local models) |

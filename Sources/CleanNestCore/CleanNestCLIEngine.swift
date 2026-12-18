@@ -346,19 +346,22 @@ public struct CleanNestCLIStatusSnapshot: Sendable {
     public let memorySandbox: UnifiedMemorySandboxSnapshot
     public let diskVolume: DiskVolumeSnapshot?
     public let localModels: LocalModelRuntimeSnapshot
+    public let thermalSeries: ThermalSeriesSlice
 
     public init(
         capturedAt: Date = Date(),
         monitor: NativeMonitorSample,
         memorySandbox: UnifiedMemorySandboxSnapshot,
         diskVolume: DiskVolumeSnapshot?,
-        localModels: LocalModelRuntimeSnapshot
+        localModels: LocalModelRuntimeSnapshot,
+        thermalSeries: ThermalSeriesSlice = .empty
     ) {
         self.capturedAt = capturedAt
         self.monitor = monitor
         self.memorySandbox = memorySandbox
         self.diskVolume = diskVolume
         self.localModels = localModels
+        self.thermalSeries = thermalSeries
     }
 }
 
@@ -604,13 +607,15 @@ public struct CleanNestCLIRunner: Sendable {
         }.value
         let monitorSample = await monitorTask
         let diskVolume = await diskTask
+        let thermalSeries = await monitor.thermalSeries(window: .tenMinutes, now: monitorSample.sampledAt)
 
         return CleanNestCLIStatusSnapshot(
             capturedAt: Date(),
             monitor: monitorSample,
             memorySandbox: sandbox,
             diskVolume: diskVolume,
-            localModels: localModels
+            localModels: localModels,
+            thermalSeries: thermalSeries
         )
     }
 
@@ -913,6 +918,13 @@ public struct CleanNestCLIRunner: Sendable {
                     ])
                 })
             ]),
+            "power_telemetry": monitor.powerFlow.jsonValue,
+            "cpu_cluster_frequencies": monitor.clusterFrequencies?.jsonValue ?? .null,
+            "thermal_throttle_attribution": ThermalThrottleAttribution.make(
+                thermalState: monitor.thermalState,
+                activeLocalInferenceCount: runningInstances.count
+            ).jsonValue,
+            "thermal_series": status.thermalSeries.jsonValue,
             "local_models": .object([
                 "phase": .string(status.localModels.phase.rawValue),
                 "running_count": .number(Double(runningInstances.count)),
@@ -1297,7 +1309,15 @@ public struct CleanNestCLIRunner: Sendable {
         } else {
             fanText = "N/A"
         }
+        let running = status.localModels.instances.filter { $0.phase == .runningHealthy || $0.phase == .runningUnverified }
         lines.append("System : CPU \(cpuText) | Temp \(tempText) (\(monitor.thermalState.rawValue)) | Fan \(fanText) | Pressure \(sandbox.pressureLevel.rawValue)")
+        lines.append("Power  : \(Self.powerFlowLine(monitor.powerFlow))")
+        lines.append("CPU clusters : \(Self.clusterFrequencyLine(monitor.clusterFrequencies))")
+        let attribution = ThermalThrottleAttribution.make(
+            thermalState: monitor.thermalState,
+            activeLocalInferenceCount: running.count
+        )
+        lines.append("Thermal link : \(attribution.summary)")
 
         if let volume = status.diskVolume {
             let purgeable = volume.reclaimableCapacityBytes.map { " (system purgeable est. \(CleanNestFormatting.bytes($0)))" } ?? ""
@@ -1322,7 +1342,6 @@ public struct CleanNestCLIRunner: Sendable {
         lines.append("Safe Model Headroom : \(CleanNestFormatting.memoryBytes(sandbox.safeModelHeadroomBytes)) (if models unloaded: \(CleanNestFormatting.memoryBytes(sandbox.headroomIfModelsUnloadedBytes)))")
         lines.append("Highest Fit Tier    : \(sandbox.highestComfortableTier?.displayName ?? "None") | Swap: \(CleanNestFormatting.memoryBytes(sandbox.swapUsedBytes))")
 
-        let running = status.localModels.instances.filter { $0.phase == .runningHealthy || $0.phase == .runningUnverified }
         lines.append("")
         if running.isEmpty {
             lines.append("Local Models : None running (\(status.localModels.phase.rawValue))")
@@ -1805,6 +1824,29 @@ public struct CleanNestCLIRunner: Sendable {
         let hours = minutes / 60
         if hours < 24 { return "\(hours)h\(minutes % 60)m" }
         return "\(hours / 24)d\(hours % 24)h"
+    }
+
+    private static func powerFlowLine(_ flow: SystemPowerFlowSnapshot) -> String {
+        func watts(_ value: Double?) -> String {
+            guard let value else { return "N/A" }
+            return String(format: "%.1f W", value)
+        }
+        return "system \(watts(flow.systemLoadWatts)) | adapter \(watts(flow.adapterInputWatts)) | battery \(watts(flow.batteryNetWatts))"
+    }
+
+    private static func clusterFrequencyLine(_ snapshot: CPUClusterFrequencySnapshot?) -> String {
+        guard let snapshot, !snapshot.clusters.isEmpty else { return "N/A" }
+        return snapshot.clusters.map { cluster in
+            let current = cluster.currentHertz.map { String(format: "%.2f", $0 / 1_000_000_000) } ?? "N/A"
+            let maximum = String(format: "%.2f", cluster.maximumHertz / 1_000_000_000)
+            let label: String
+            switch cluster.role {
+            case .efficiency: label = "E"
+            case .performance: label = "P"
+            case .performanceSuper: label = "S"
+            }
+            return "\(label) \(current)/\(maximum) GHz"
+        }.joined(separator: " | ")
     }
 
     private func formatTable(headers: [String], rows: [[String]]) -> String {
