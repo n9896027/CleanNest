@@ -465,6 +465,7 @@ public struct NativeMonitorSample: Equatable, Sendable {
     public let fanCount: Int?
     public let fanSpeedsRPM: [Double]
     public let fanLoadPercent: Double?
+    public let fanLimits: [ThermalFanHardwareLimit]
     public let batteryLevel: Double?
     public let batteryStatus: String?
     public let batteryIsCharging: Bool?
@@ -502,6 +503,7 @@ public struct NativeMonitorSample: Equatable, Sendable {
         fanCount: Int?,
         fanSpeedsRPM: [Double] = [],
         fanLoadPercent: Double? = nil,
+        fanLimits: [ThermalFanHardwareLimit] = [],
         batteryLevel: Double? = nil,
         batteryStatus: String? = nil,
         batteryIsCharging: Bool? = nil,
@@ -538,6 +540,7 @@ public struct NativeMonitorSample: Equatable, Sendable {
         self.fanCount = fanCount
         self.fanSpeedsRPM = fanSpeedsRPM
         self.fanLoadPercent = fanLoadPercent
+        self.fanLimits = fanLimits
         self.batteryLevel = batteryLevel
         self.batteryStatus = batteryStatus
         self.batteryIsCharging = batteryIsCharging
@@ -1081,6 +1084,7 @@ public actor NativeSystemMonitor {
             fanCount: fan.count,
             fanSpeedsRPM: fan.speeds,
             fanLoadPercent: fan.loadPercent,
+            fanLimits: fan.limits,
             batteryLevel: battery.level,
             batteryStatus: battery.status,
             batteryIsCharging: battery.isCharging,
@@ -1567,9 +1571,10 @@ public actor NativeSystemMonitor {
         rpm: Double?,
         count: Int?,
         speeds: [Double],
-        loadPercent: Double?
+        loadPercent: Double?,
+        limits: [ThermalFanHardwareLimit]
     ) {
-        guard let smc else { return (nil, nil, [], nil) }
+        guard let smc else { return (nil, nil, [], nil, []) }
         let count: Int
         if let cachedFanCount {
             count = cachedFanCount
@@ -1578,24 +1583,30 @@ public actor NativeSystemMonitor {
             cachedFanCount = count
         } else {
             let probed = (0..<4).filter { smc.value(for: "F\($0)Ac", allowZero: true) != nil }.count
-            guard probed > 0 else { return (nil, nil, [], nil) }
+            guard probed > 0 else { return (nil, nil, [], nil, []) }
             count = probed
             cachedFanCount = count
         }
-        guard count > 0 else { return (nil, 0, [], nil) }
+        guard count > 0 else { return (nil, 0, [], nil, []) }
         var speeds: [Double] = []
         var loads: [Double] = []
-        for index in 0..<count {
+        var limits: [ThermalFanHardwareLimit] = []
+        for index in 0..<min(count, 10) {
+            if let minimum = smc.value(for: "F\(index)Mn"),
+               let maximum = smc.value(for: "F\(index)Mx") {
+                let limit = ThermalFanHardwareLimit(index: index, minRPM: minimum, maxRPM: maximum)
+                if limit.isUsable { limits.append(limit) }
+            }
             guard let actual = smc.value(for: "F\(index)Ac", allowZero: true),
                   actual.isFinite,
                   actual >= 0,
                   actual < 20_000 else { continue }
             speeds.append(actual)
-            if let maximum = smc.value(for: "F\(index)Mx"), maximum > 0, maximum < 20_000 {
+            if let maximum = limits.last(where: { $0.index == index })?.maxRPM, maximum > 0 {
                 loads.append(min(100, max(0, actual / maximum * 100)))
             }
         }
-        return (speeds.max(), count, speeds, loads.max())
+        return (speeds.max(), count, speeds, loads.max(), limits)
     }
 
     private static func batterySample() -> (

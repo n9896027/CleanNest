@@ -63,6 +63,10 @@ struct ThermalPowerPanel: View {
                 AlignedThermalChart(model: chart) { window in
                     store.selectThermalSeriesWindow(window)
                 }
+                ThermalControlStrip(
+                    sample: sample,
+                    ticks: animates
+                )
             }
         }
         .id("thermal-power-core")
@@ -870,7 +874,7 @@ private struct AlignedThermalChart: View {
     }
 }
 
-private struct ThermalHostProbe: NSViewRepresentable {
+struct ThermalHostProbe: NSViewRepresentable {
     var onChange: (Bool, Bool) -> Void
 
     func makeNSView(context: Context) -> ProbeView {

@@ -525,9 +525,9 @@ final class AppStore: ObservableObject {
     var thermalDetailSamplingEnabled = false
     /// Off until the user turns it on. Launch does not register a helper.
     let thermalCoordinator: ThermalControlCoordinator
-    var thermalAutopilotEnabled = false
-    var thermalCurveChoiceRaw = "strong"
-    var thermalControlLeaseRaw = "fifteenMinutes"
+    @Published var thermalAutopilotEnabled = false
+    @Published var thermalCurveChoiceRaw = "strong"
+    @Published var thermalControlLeaseRaw = "fifteenMinutes"
     var thermalAutopilotEngine = ThermalAutopilotEngine()
     @Published var thermalLicenseTierKey = "未激活"
     @Published var thermalLicenseSuffix = ""
@@ -535,6 +535,11 @@ final class AppStore: ObservableObject {
     @Published var thermalHelperStatusKey = "未安装"
     @Published var thermalFanless = false
     @Published var thermalControlMessage = ""
+    @Published var thermalEscortActive = false
+    @Published var thermalFansLinked = true
+    @Published var thermalLeaseDeadline: Date?
+    @Published var thermalCustomPoints: [ThermalCurvePoint] = ThermalControlCurve.balanced.points
+    @Published var thermalFanPercents: [Double] = []
     var thermalManualPercent: Double?
     var thermalControlInFlight = false
     var thermalControlRequestID = UUID()
@@ -623,12 +628,20 @@ final class AppStore: ObservableObject {
             thermalAutopilotEnabled = settings.bool(forKey: "thermalAutopilotEnabled")
             thermalCoordinator.thermalAutopilotEnabled = thermalAutopilotEnabled
         }
+        if !demoMode, let data = settings.data(forKey: "thermalCustomCurvePoints"),
+           let points = try? JSONDecoder().decode([ThermalCurvePoint].self, from: data),
+           let curve = ThermalControlCurve(points: points, interpolation: .linear) {
+            thermalCustomPoints = curve.points
+        }
+        if !demoMode, settings.object(forKey: "thermalFansLinked") != nil {
+            thermalFansLinked = settings.bool(forKey: "thermalFansLinked")
+        }
         if !demoMode, let savedCurve = settings.string(forKey: "thermalCurveChoice"),
-           ThermalCurveChoice(rawValue: savedCurve) != nil {
+           let choice = ThermalCurveChoice(rawValue: savedCurve) {
             thermalCurveChoiceRaw = savedCurve
             thermalCoordinator.thermalCurveChoiceRaw = savedCurve
             var configuration = thermalAutopilotEngine.configuration
-            configuration.curve = ThermalCurveChoice(rawValue: savedCurve)?.curve ?? .strongCooling
+            configuration.curve = resolvedThermalCurve(choice)
             thermalAutopilotEngine.configuration = configuration
             thermalCoordinator.thermalAutopilotEngine.configuration = configuration
         }

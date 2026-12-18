@@ -423,6 +423,8 @@ extension AppStore {
         let demoHealthState = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_HEALTH"]
         let demoShowsCriticalHealth = demoHealthState == "critical"
         let demoShowsWarningHealth = demoHealthState == "warning"
+        let demoThermalMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_THERMAL"]
+        let demoFanless = demoThermalMode == "fanless"
         let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
         diskRoot = Self.startupDiskRoot
         fullDiskAccessProbeResult = .accessible
@@ -556,13 +558,18 @@ extension AppStore {
                 temperatureSource: "演示 CPU 核心",
                 batteryTemperatureCelsius: 32.7,
                 batteryTemperatureSource: "演示电池传感器",
-                fanRPM: demoShowsCriticalHealth
+                fanRPM: demoFanless ? nil : (demoShowsCriticalHealth
                     ? 5_800 + sin(phase) * 80
-                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : 1_850 + sin(phase) * 220),
-                fanCount: 2,
-                fanLoadPercent: demoShowsCriticalHealth
+                    : (demoShowsWarningHealth ? 4_900 + sin(phase) * 80 : 1_850 + sin(phase) * 220)),
+                fanCount: demoFanless ? 0 : 2,
+                fanSpeedsRPM: demoFanless ? [] : [1_820, 1_760],
+                fanLoadPercent: demoFanless ? nil : (demoShowsCriticalHealth
                     ? 96 + sin(phase)
-                    : (demoShowsWarningHealth ? 88 + sin(phase) : 31 + sin(phase) * 4),
+                    : (demoShowsWarningHealth ? 88 + sin(phase) : 31 + sin(phase) * 4)),
+                fanLimits: demoFanless ? [] : [
+                    ThermalFanHardwareLimit(index: 0, minRPM: 1_200, maxRPM: 5_200),
+                    ThermalFanHardwareLimit(index: 1, minRPM: 1_500, maxRPM: 6_000)
+                ],
                 batteryLevel: 78,
                 batteryStatus: "充电中",
                 batteryIsCharging: true,
@@ -611,7 +618,7 @@ extension AppStore {
                     gpuCelsius: 47 + cos(phase * 0.8) * 4,
                     nvmeCelsius: 39 + sin(phase * 0.45) * 2.2,
                     batteryCelsius: 32.4 + sin(phase * 0.16) * 0.7,
-                    fanRPM: 1_860 + sin(phase) * 260,
+                    fanRPM: demoFanless ? nil : 1_860 + sin(phase) * 260,
                     thermalState: demoShowsCriticalHealth
                         ? .critical
                         : (demoShowsWarningHealth ? .fair : .nominal)
@@ -623,6 +630,23 @@ extension AppStore {
         demoThermalBuffer = thermalBuffer
         thermalSeriesWindow = .tenMinutes
         thermalSeriesSlice = thermalBuffer.slice(window: .tenMinutes, now: now)
+        // Presentation only. Demo mode does not store a credential or register a helper.
+        if demoThermalMode == "pro" {
+            thermalLicenseTierKey = "创始专业版"
+            thermalLicenseSuffix = "••••K4P2"
+            thermalLicenseSeats = 3
+            thermalHelperStatusKey = "已启用"
+            thermalAutopilotEnabled = true
+            thermalEscortActive = true
+            thermalFansLinked = true
+            thermalManualPercent = 62
+            thermalLeaseDeadline = now.addingTimeInterval(12 * 60)
+            thermalCurveChoiceRaw = ThermalCurveChoice.strong.rawValue
+        }
+        if demoFanless {
+            thermalFanless = true
+            thermalHelperStatusKey = "未注册"
+        }
         systemAlertTimeline = SystemAlertTimeline()
         for sample in nativeMonitorHistory {
             systemAlertTimeline.record(

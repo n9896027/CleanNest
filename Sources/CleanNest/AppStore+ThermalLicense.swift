@@ -10,8 +10,9 @@ extension AppStore {
         set {
             thermalCurveChoiceRaw = newValue.rawValue
             thermalCoordinator.thermalCurveChoiceRaw = newValue.rawValue
+            let resolved = resolvedThermalCurve(newValue)
             var configuration = thermalCoordinator.thermalAutopilotEngine.configuration
-            configuration.curve = newValue.curve
+            configuration.curve = resolved
             thermalCoordinator.thermalAutopilotEngine.configuration = configuration
             thermalAutopilotEngine.configuration = configuration
             guard !demoMode else { return }
@@ -30,19 +31,45 @@ extension AppStore {
     }
 
     func refreshThermalSettings() {
+        if demoMode {
+            if nativeMonitorSample?.fanCount == 0 { thermalFanless = true }
+            return
+        }
         thermalCoordinator.refreshThermalSettings(fanCount: nativeMonitorSample?.fanCount)
         syncThermalStateFromCoordinator()
+        switch thermalCoordinator.helperService.status() {
+        case .notRegistered:
+            thermalHelperStatusKey = "未注册"
+        case .notFound:
+            thermalHelperStatusKey = "未找到"
+        default:
+            break
+        }
     }
 
     @discardableResult
     func activateOfflineLicense(_ credential: String) -> Bool {
         let activated = thermalCoordinator.activateOfflineLicense(credential)
+        if !activated && !demoMode {
+            do {
+                let verifier = try CN1LicenseVerifier()
+                _ = try verifier.verify(credential)
+            } catch let error as CN1LicenseError {
+                thermalCoordinator.thermalControlMessage = licenseErrorMessage(error)
+            } catch {
+                // Keep coordinator message for storage or unexpected failures.
+            }
+        }
         syncThermalStateFromCoordinator()
         return activated
     }
 
     func removeOfflineLicense() {
         thermalCoordinator.removeOfflineLicense()
+        thermalEscortActive = false
+        if !thermalCoordinator.hasActiveControl {
+            thermalLeaseDeadline = nil
+        }
         if !demoMode {
             settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
@@ -53,14 +80,38 @@ extension AppStore {
     func installThermalHelper() {
         thermalCoordinator.installThermalHelper(fanCount: nativeMonitorSample?.fanCount)
         syncThermalStateFromCoordinator()
+        if !demoMode {
+            switch thermalCoordinator.helperService.status() {
+            case .notRegistered:
+                thermalHelperStatusKey = "未注册"
+            case .notFound:
+                thermalHelperStatusKey = "未找到"
+            default:
+                break
+            }
+        }
     }
 
     func removeThermalHelper() {
-        _ = thermalCoordinator.removeThermalHelper(fanCount: nativeMonitorSample?.fanCount)
+        let removed = thermalCoordinator.removeThermalHelper(fanCount: nativeMonitorSample?.fanCount)
+        thermalEscortActive = false
+        if removed {
+            thermalLeaseDeadline = nil
+        }
         if !demoMode {
             settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
         syncThermalStateFromCoordinator()
+        if !demoMode {
+            switch thermalCoordinator.helperService.status() {
+            case .notRegistered:
+                thermalHelperStatusKey = "未注册"
+            case .notFound:
+                thermalHelperStatusKey = "未找到"
+            default:
+                break
+            }
+        }
     }
 
     func setThermalAutopilotEnabled(_ enabled: Bool) {
@@ -68,6 +119,12 @@ extension AppStore {
             enabled,
             context: currentThermalSampleContext()
         )
+        if !thermalCoordinator.thermalAutopilotEnabled {
+            thermalEscortActive = false
+            if !thermalCoordinator.hasActiveControl {
+                thermalLeaseDeadline = nil
+            }
+        }
         if changed, !demoMode {
             settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
@@ -77,7 +134,7 @@ extension AppStore {
     func applySelectedCurveNow() {
         guard let temperature = nativeMonitorSample?.temperatureCelsius,
               (10...120).contains(temperature),
-              let percent = thermalCurveChoice.curve.percent(at: temperature) else {
+              let percent = resolvedThermalCurve(thermalCurveChoice).percent(at: temperature) else {
             thermalControlMessage = "当前没有温度读数，没有写入转速。"
             thermalCoordinator.thermalControlMessage = thermalControlMessage
             return
@@ -88,6 +145,9 @@ extension AppStore {
     func applyManualThermalPercent(_ percent: Double) {
         let context = currentThermalSampleContext()
         let request = thermalCoordinator.prepareManualApply(percent: percent, context: context)
+        if !thermalCoordinator.thermalAutopilotEnabled {
+            thermalEscortActive = false
+        }
         if !demoMode {
             settings.set(thermalCoordinator.thermalAutopilotEnabled, forKey: "thermalAutopilotEnabled")
         }
@@ -96,9 +156,98 @@ extension AppStore {
         dispatch(request)
     }
 
+    func applyManualFanPercents(_ percents: [Double]) {
+        if thermalCoordinator.thermalAutopilotEnabled {
+            thermalCoordinator.thermalAutopilotEnabled = false
+            _ = thermalCoordinator.thermalAutopilotEngine.disable()
+            thermalEscortActive = false
+            if !demoMode {
+                settings.set(false, forKey: "thermalAutopilotEnabled")
+            }
+        }
+        let context = currentThermalSampleContext()
+        guard let credential = thermalCoordinator.authorizedCredential(for: context) else {
+            syncThermalStateFromCoordinator()
+            return
+        }
+        let limits = (nativeMonitorSample?.fanLimits ?? []).filter(\.isUsable)
+        guard !limits.isEmpty, percents.count >= limits.count else {
+            thermalControlMessage = "没有读到这台风扇的安全转速范围，不会写入。"
+            thermalCoordinator.thermalControlMessage = thermalControlMessage
+            return
+        }
+        var targets: [ThermalFanRPM] = []
+        var accepted: [Double] = []
+        for (offset, limit) in limits.enumerated() {
+            let percent = min(100, max(0, percents[offset]))
+            guard percent.isFinite, let rpm = limit.rpm(forPercent: percent), rpm > 0 else {
+                thermalControlMessage = "没有读到这台风扇的安全转速范围，不会写入。"
+                thermalCoordinator.thermalControlMessage = thermalControlMessage
+                return
+            }
+            accepted.append(percent)
+            targets.append(ThermalFanRPM(index: limit.index, rpm: rpm))
+        }
+        thermalFanPercents = accepted
+        thermalCoordinator.thermalManualPercent = accepted.first ?? 0
+        syncThermalStateFromCoordinator()
+        dispatch(
+            ThermalHelperApplyRequest(
+                rpmByFan: targets,
+                lease: thermalControlLease,
+                cn1Credential: credential
+            )
+        )
+    }
+
+    func setThermalFansLinked(_ linked: Bool) {
+        thermalFansLinked = linked
+        guard !demoMode else { return }
+        settings.set(linked, forKey: "thermalFansLinked")
+    }
+
+    @discardableResult
+    func replaceCustomCurve(points: [ThermalCurvePoint]) -> Bool {
+        guard let curve = ThermalControlCurve(points: points, interpolation: .linear) else { return false }
+        thermalCustomPoints = curve.points
+        thermalCurveChoiceRaw = ThermalCurveChoice.custom.rawValue
+        thermalCoordinator.thermalCurveChoiceRaw = ThermalCurveChoice.custom.rawValue
+        var configuration = thermalCoordinator.thermalAutopilotEngine.configuration
+        configuration.curve = curve
+        thermalCoordinator.thermalAutopilotEngine.configuration = configuration
+        thermalAutopilotEngine.configuration = configuration
+        guard !demoMode else { return true }
+        settings.set(ThermalCurveChoice.custom.rawValue, forKey: "thermalCurveChoice")
+        if let data = try? JSONEncoder().encode(curve.points) {
+            settings.set(data, forKey: "thermalCustomCurvePoints")
+        }
+        return true
+    }
+
+    func resolvedThermalCurve(_ choice: ThermalCurveChoice) -> ThermalControlCurve {
+        if choice == .custom,
+           let curve = ThermalControlCurve(points: thermalCustomPoints, interpolation: .linear) {
+            return curve
+        }
+        return choice.curve
+    }
+
+    func openThermalHelperApprovalSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
+    func noteThermalLeaseClock(_ now: Date) {
+        guard !demoMode, let deadline = thermalLeaseDeadline, now >= deadline else { return }
+        _ = handBackThermalControl()
+    }
+
     @discardableResult
     func handBackThermalControl() -> ThermalHelperResponse? {
+        thermalEscortActive = false
         let response = thermalCoordinator.handBackThermalControl()
+        if thermalCoordinator.confirmedHandBack(response) || demoMode {
+            thermalLeaseDeadline = nil
+        }
         if !demoMode {
             settings.set(false, forKey: "thermalAutopilotEnabled")
         }
@@ -107,6 +256,8 @@ extension AppStore {
     }
 
     func handBackThermalControlForSleep() {
+        thermalEscortActive = false
+        thermalLeaseDeadline = nil
         thermalCoordinator.handBackThermalControlForSleep()
         syncThermalStateFromCoordinator()
     }
@@ -122,6 +273,10 @@ extension AppStore {
             activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
         )
         let command = thermalCoordinator.considerAutopilot(sample: context)
+        thermalEscortActive = thermalCoordinator.thermalAutopilotEngine.phase == .escort
+        if !thermalCoordinator.hasActiveControl && !thermalEscortActive {
+            thermalLeaseDeadline = nil
+        }
         if !demoMode, !thermalCoordinator.thermalAutopilotEnabled, thermalAutopilotEnabled {
             settings.set(false, forKey: "thermalAutopilotEnabled")
         }
@@ -172,7 +327,16 @@ extension AppStore {
                 operation(ticket.generation)
             }.value
             guard let self else { return }
+            let isCurrent = self.thermalCoordinator.thermalControlRequestID == ticket.requestID
             self.thermalCoordinator.finishWrite(requestID: ticket.requestID, response: response)
+            if isCurrent {
+                if response?.phase == .manualLease, response?.failure == nil {
+                    self.thermalLeaseDeadline = Date().addingTimeInterval(self.thermalControlLease.seconds)
+                } else {
+                    self.thermalLeaseDeadline = nil
+                    self.thermalEscortActive = self.thermalCoordinator.thermalAutopilotEngine.phase == .escort
+                }
+            }
             if !self.demoMode, !self.thermalCoordinator.thermalAutopilotEnabled {
                 self.settings.set(false, forKey: "thermalAutopilotEnabled")
             }
@@ -193,5 +357,18 @@ extension AppStore {
         thermalManualPercent = thermalCoordinator.thermalManualPercent
         thermalControlInFlight = thermalCoordinator.thermalControlInFlight
         thermalControlRequestID = thermalCoordinator.thermalControlRequestID
+    }
+
+    private func licenseErrorMessage(_ error: CN1LicenseError) -> String {
+        switch error {
+        case .malformed:
+            return "凭证格式不正确，未写入。"
+        case .invalidSignature:
+            return "凭证签名无法通过校验，未写入。"
+        case .incompatible:
+            return "凭证与 CleanNest 不兼容，未写入。"
+        case .invalidPublicKey:
+            return "凭证无效，未写入。"
+        }
     }
 }

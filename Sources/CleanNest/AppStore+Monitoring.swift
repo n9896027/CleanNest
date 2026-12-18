@@ -374,6 +374,10 @@ extension AppStore {
         }
         // Publish one coherent UI update after the sample, history and diagnostics agree.
         nativeMonitorSample = sample
+        if let count = sample.fanCount {
+            let fanless = count == 0
+            if thermalFanless != fanless { thermalFanless = fanless }
+        }
         considerThermalAutopilot(sample)
     }
 
