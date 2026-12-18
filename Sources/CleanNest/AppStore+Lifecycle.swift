@@ -171,6 +171,8 @@ extension AppStore {
             await loadIncidentSnapshotsIfNeeded()
         } else if section == .advanced {
             refreshCLIMCPIntegrationStatus()
+        } else if section == .thermal {
+            refreshThermalSettings()
         }
     }
 
@@ -343,9 +345,11 @@ extension AppStore {
     }
 
     func systemWillSleep() {
-        isMenuBarPopoverVisible = false
+        setMenuBarPopoverVisible(false)
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
+        syncThermalDetailSampling()
+        handBackThermalControlForSleep()
         let recorder = incidentFlightRecorder
         Task.detached(priority: .utility) {
             await recorder.resetRuntimeState()
@@ -374,6 +378,8 @@ extension AppStore {
     }
 
     func systemDidWake() async {
+        thermalCoordinator.noteWake()
+        thermalSuspended = false
         let now = Date()
         localModelLastWakeCheckAt = now
         localModelRuntimeTransitions.insert(
@@ -487,6 +493,9 @@ extension AppStore {
     }
 
     func shutdownForTermination() {
+        if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
+            handBackThermalControlForSleep()
+        }
         QuickLookPreviewController.shared.dismiss()
         FileThumbnailCache.shared.invalidate()
         isMenuBarPopoverVisible = false

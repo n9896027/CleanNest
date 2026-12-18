@@ -193,3 +193,5 @@ jobs:
         run: |
           swift build -c release --product CleanNest
           swift build -c release --product CleanNestMCP
+          swift build -c release --product CleanNestCLI
+          swift build -c release --product CleanNestThermalHelper

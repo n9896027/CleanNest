@@ -14,7 +14,8 @@ let package = Package(
         .executable(name: "CleanNestMCP", targets: ["CleanNestMCP"]),
         .executable(name: "CleanNestCLI", targets: ["CleanNestCLI"]),
         .executable(name: "CleanNestScanner", targets: ["CleanNestScanner"]),
-        .executable(name: "CleanNestWidgets", targets: ["CleanNestWidgets"])
+        .executable(name: "CleanNestWidgets", targets: ["CleanNestWidgets"]),
+        .executable(name: "CleanNestThermalHelper", targets: ["CleanNestThermalHelper"])
     ],
     targets: [
         .target(
@@ -26,12 +27,21 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CleanNestThermalContract",
+            linkerSettings: [
+                .linkedFramework("Security")
+            ]
+        ),
+        .target(
             name: "CleanNestMutation",
-            dependencies: ["CleanNestCore"]
+            dependencies: ["CleanNestCore", "CleanNestThermalContract"],
+            linkerSettings: [
+                .linkedFramework("ServiceManagement")
+            ]
         ),
         .executableTarget(
             name: "CleanNest",
-            dependencies: ["CleanNestCore", "CleanNestMutation"],
+            dependencies: ["CleanNestCore", "CleanNestMutation", "CleanNestThermalContract"],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("Quartz"),
@@ -67,6 +77,20 @@ let package = Package(
             dependencies: ["CleanNestCore"]
         ),
         .executableTarget(
+            name: "CleanNestThermalHelper",
+            dependencies: ["CleanNestThermalContract"],
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("Security"),
+                .unsafeFlags([
+                    "-Xlinker", "-sectcreate",
+                    "-Xlinker", "__TEXT",
+                    "-Xlinker", "__info_plist",
+                    "-Xlinker", "Resources/CleanNestThermalHelper-Info.plist"
+                ])
+            ]
+        ),
+        .executableTarget(
             name: "CleanNestWidgets",
             dependencies: ["CleanNestCore"],
             linkerSettings: [
@@ -76,7 +100,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CleanNestCoreTests",
-            dependencies: ["CleanNestCore", "CleanNestMutation"]
+            dependencies: ["CleanNestCore", "CleanNestMutation", "CleanNestThermalContract"]
         )
     ]
 )

@@ -146,7 +146,8 @@ final class MCPServerTests: XCTestCase {
             "Resources/Info.plist",
             "Resources/CleanNestLoginItem-Info.plist",
             "Resources/CleanNestScanner-Info.plist",
-            "Resources/CleanNestWidgets-Info.plist"
+            "Resources/CleanNestWidgets-Info.plist",
+            "Resources/CleanNestThermalHelper-Info.plist"
         ]
         for relativePath in plistPaths {
             let data = try Data(contentsOf: projectRoot.appendingPathComponent(relativePath))
@@ -501,6 +502,15 @@ final class MCPServerTests: XCTestCase {
         let limitedDeepAudit = try XCTUnwrap(limitedDoctor["launch_agent_deep_audit"]?.objectValue)
         XCTAssertEqual(limitedDeepAudit["findings"]?.arrayValue?.count, 1)
         XCTAssertEqual(limitedDeepAudit["cold_weight_links"]?.arrayValue?.count, 1)
+    }
+
+    func testMemorySandboxRecordsThermalBuckets() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = makeServer(root: root, metrics: root.appendingPathComponent("metrics.sqlite3"))
+        let payload = try await callTool(server, name: "cleannest.memory_sandbox", arguments: "{}")
+        let series = try XCTUnwrap(payload["thermal_series"]?.objectValue)
+        XCTAssertFalse(try XCTUnwrap(series["buckets"]?.arrayValue).isEmpty)
     }
 
     private func makeServer(root: URL, metrics: URL) -> ReadOnlyMCPServer {

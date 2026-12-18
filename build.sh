@@ -10,6 +10,8 @@ CLI_NAME="cleannest"
 LOGIN_ITEM_NAME="CleanNestLoginItem"
 SCANNER_NAME="CleanNestScanner"
 WIDGETS_NAME="CleanNestWidgets"
+THERMAL_HELPER_NAME="CleanNestThermalHelper"
+THERMAL_DAEMON_PLIST_NAME="com.zone.cleannest.thermal-helper.plist"
 BUNDLE_PATH="$PROJECT_DIR/build/$APP_NAME.app"
 APP_EXECUTABLE="$BUNDLE_PATH/Contents/MacOS/$APP_NAME"
 MCP_EXECUTABLE="$BUNDLE_PATH/Contents/MacOS/$MCP_NAME"
@@ -21,6 +23,8 @@ LOGIN_ITEM_EXECUTABLE="$LOGIN_ITEM_BUNDLE/Contents/MacOS/$LOGIN_ITEM_NAME"
 SCANNER_BUNDLE="$BUNDLE_PATH/Contents/XPCServices/$SCANNER_NAME.xpc"
 SCANNER_EXECUTABLE="$SCANNER_BUNDLE/Contents/MacOS/$SCANNER_NAME"
 WIDGETS_BUNDLE="$BUNDLE_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
+THERMAL_HELPER_EXECUTABLE="$BUNDLE_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
+THERMAL_DAEMON_PLIST="$BUNDLE_PATH/Contents/Library/LaunchDaemons/$THERMAL_DAEMON_PLIST_NAME"
 STAGING_PATH="$PROJECT_DIR/build/.$APP_NAME.app.staging.$$"
 STAGING_TMP_DIR=""
 ICON_TOOL="$PROJECT_DIR/build/CleanNestIconGenerator"
@@ -32,12 +36,13 @@ PREFERRED_SIGNING_IDENTITY="Yuan OS Local Code Signing"
 EXPECTED_WIDGET_TEAM_ID="${CLEANNEST_WIDGET_TEAM_ID:-NC33STD88A}"
 
 running_bundle_pids() {
-    ps -ww -axo pid=,command= | awk -v app_executable="$APP_EXECUTABLE" -v scanner_executable="$SCANNER_EXECUTABLE" '
+    ps -ww -axo pid=,command= | awk -v app_executable="$APP_EXECUTABLE" -v scanner_executable="$SCANNER_EXECUTABLE" -v helper_executable="$THERMAL_HELPER_EXECUTABLE" '
         {
             pid = $1
             sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", $0)
             if ($0 == app_executable || index($0, app_executable " ") == 1 ||
-                $0 == scanner_executable || index($0, scanner_executable " ") == 1) {
+                $0 == scanner_executable || index($0, scanner_executable " ") == 1 ||
+                $0 == helper_executable || index($0, helper_executable " ") == 1) {
                 print pid
             }
         }
@@ -160,13 +165,13 @@ if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
     EMBED_WIDGETS=1
 fi
 
-echo "[1/5] 编译 CleanNest、独立扫描服务、登录项、只读 CLI 与只读 MCP ($CONFIGURATION)"
-if [[ -n "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
-    if [[ -z "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" ]]; then
-        echo "预编译模式必须同时提供 App、独立扫描服务、登录项、CLI 与 MCP 五个可执行文件。" >&2
+echo "[1/5] 编译 CleanNest、独立扫描服务、登录项、只读 CLI、只读 MCP 与温控助手 ($CONFIGURATION)"
+if [[ -n "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE:-}" ]]; then
+    if [[ -z "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_MCP_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_CLI_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_SCANNER_EXECUTABLE:-}" || -z "${CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE:-}" ]]; then
+        echo "预编译模式必须同时提供 App、独立扫描服务、登录项、CLI、MCP 与温控助手六个可执行文件。" >&2
         exit 1
     fi
-    if [[ ! -x "$CLEANNEST_PREBUILT_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_MCP_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_CLI_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE" ]]; then
+    if [[ ! -x "$CLEANNEST_PREBUILT_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_MCP_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_CLI_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE" || ! -x "$CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE" ]]; then
         echo "预编译可执行文件不存在或不可执行。" >&2
         exit 1
     fi
@@ -175,6 +180,7 @@ if [[ -n "${CLEANNEST_PREBUILT_EXECUTABLE:-}" || -n "${CLEANNEST_PREBUILT_MCP_EX
     CLI_SOURCE="$CLEANNEST_PREBUILT_CLI_EXECUTABLE"
     LOGIN_ITEM_SOURCE="$CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE"
     SCANNER_SOURCE="$CLEANNEST_PREBUILT_SCANNER_EXECUTABLE"
+    THERMAL_HELPER_SOURCE="$CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE"
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         if [[ -z "${CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE:-}" || ! -x "$CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE" ]]; then
             echo "预编译模式启用 WidgetKit 时必须提供有效的 CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE。" >&2
@@ -188,6 +194,7 @@ else
     swift build -c "$CONFIGURATION" --product "$CLI_PRODUCT_NAME"
     swift build -c "$CONFIGURATION" --product "$LOGIN_ITEM_NAME"
     swift build -c "$CONFIGURATION" --product "$SCANNER_NAME"
+    swift build -c "$CONFIGURATION" --product "$THERMAL_HELPER_NAME"
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         swift build -c "$CONFIGURATION" --product "$WIDGETS_NAME"
     fi
@@ -197,6 +204,7 @@ else
     CLI_SOURCE="$BIN_DIR/$CLI_PRODUCT_NAME"
     LOGIN_ITEM_SOURCE="$BIN_DIR/$LOGIN_ITEM_NAME"
     SCANNER_SOURCE="$BIN_DIR/$SCANNER_NAME"
+    THERMAL_HELPER_SOURCE="$BIN_DIR/$THERMAL_HELPER_NAME"
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         WIDGETS_SOURCE="$BIN_DIR/$WIDGETS_NAME"
     fi
@@ -222,6 +230,7 @@ echo "[3/5] 组装 App Bundle"
 rm -rf -- "$STAGING_PATH"
 mkdir -p "$STAGING_PATH/Contents/MacOS" "$STAGING_PATH/Contents/Helpers" "$STAGING_PATH/Contents/Resources" \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/MacOS" \
+    "$STAGING_PATH/Contents/Library/LaunchDaemons" \
     "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/MacOS"
 install -m 755 "$APP_SOURCE" "$STAGING_PATH/Contents/MacOS/$APP_NAME"
 install -m 755 "$MCP_SOURCE" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
@@ -230,6 +239,10 @@ install -m 755 "$LOGIN_ITEM_SOURCE" \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/MacOS/$LOGIN_ITEM_NAME"
 install -m 755 "$SCANNER_SOURCE" \
     "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/MacOS/$SCANNER_NAME"
+install -m 755 "$THERMAL_HELPER_SOURCE" \
+    "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
+install -m 644 "$PROJECT_DIR/Resources/CleanNestThermalHelper-LaunchDaemon.plist" \
+    "$STAGING_PATH/Contents/Library/LaunchDaemons/$THERMAL_DAEMON_PLIST_NAME"
 install -m 644 "$PROJECT_DIR/Resources/Info.plist" "$STAGING_PATH/Contents/Info.plist"
 install -m 644 "$PROJECT_DIR/Resources/CleanNestLoginItem-Info.plist" \
     "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/Info.plist"
@@ -318,13 +331,25 @@ fi
 plutil -lint "$STAGING_PATH/Contents/Info.plist"
 plutil -lint "$STAGING_PATH/Contents/Library/LoginItems/$LOGIN_ITEM_NAME.app/Contents/Info.plist"
 plutil -lint "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/Info.plist"
+plutil -lint "$STAGING_PATH/Contents/Library/LaunchDaemons/$THERMAL_DAEMON_PLIST_NAME"
 plutil -lint "$STAGING_APP_ENTITLEMENTS"
+daemon_program="$(plutil -extract BundleProgram raw -o - "$STAGING_PATH/Contents/Library/LaunchDaemons/$THERMAL_DAEMON_PLIST_NAME")"
+if [[ "$daemon_program" != "Contents/Helpers/$THERMAL_HELPER_NAME" ]]; then
+    echo "温控助手布局校验失败：BundleProgram=$daemon_program" >&2
+    exit 1
+fi
 if [[ "$EMBED_WIDGETS" == "1" ]]; then
     plutil -lint "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex/Contents/Info.plist"
     plutil -lint "$STAGING_WIDGET_ENTITLEMENTS"
 fi
 
+sign_thermal_helper() {
+    codesign --force "$@" --identifier "com.zone.cleannest.thermal-helper" --sign "$SIGN_IDENTITY" \
+        "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
+}
+
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    sign_thermal_helper
     codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --sign "$SIGN_IDENTITY" \
@@ -340,6 +365,7 @@ elif [[ "$SIGN_IDENTITY" == "$PREFERRED_SIGNING_IDENTITY" ]]; then
         codesign --force --options runtime --timestamp=none --entitlements "$STAGING_WIDGET_ENTITLEMENTS" --sign "$SIGN_IDENTITY" \
             "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
     fi
+    sign_thermal_helper --options runtime --timestamp=none
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
@@ -355,6 +381,7 @@ else
         codesign --force --options runtime --timestamp --entitlements "$STAGING_WIDGET_ENTITLEMENTS" --sign "$SIGN_IDENTITY" \
             "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
     fi
+    sign_thermal_helper --options runtime --timestamp
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" \
@@ -367,6 +394,11 @@ fi
 if [[ "$EMBED_WIDGETS" == "1" ]]; then
     codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
 fi
+if [[ "$SIGN_IDENTITY" == "Developer ID Application:"* ]]; then
+    source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
+    verify_thermal_helper_bundle "$STAGING_PATH"
+fi
+codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/MacOS/$MCP_NAME"
 codesign --verify --strict --verbose=2 \
@@ -393,6 +425,7 @@ mv "$STAGING_PATH" "$BUNDLE_PATH"
 STAGING_PATH=""
 
 codesign --verify --strict --verbose=2 "$BUNDLE_PATH"
+codesign --verify --strict --verbose=2 "$THERMAL_HELPER_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$CLI_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$MCP_EXECUTABLE"
 codesign --verify --strict --verbose=2 "$LOGIN_ITEM_BUNDLE"

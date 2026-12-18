@@ -98,12 +98,12 @@ private struct MainWindowVisibilityObserver: NSViewRepresentable {
 enum CleanNestEntryPoint {
     @MainActor
     static func main() {
-        relaunchMenuBarOnlyForCompactAllocatorIfNeeded()
         if case .reject(let rejection) = GUILaunchArgumentGuard.evaluate(arguments: CommandLine.arguments) {
             fputs(rejection.stderrMessage, stderr)
             fflush(stderr)
             Darwin.exit(rejection.exitCode)
         }
+        relaunchMenuBarOnlyForCompactAllocatorIfNeeded()
         CleanNestApp.main()
     }
 
@@ -111,20 +111,18 @@ enum CleanNestEntryPoint {
     /// once so free small-zone pages are returned instead of staying dirty.
     private static func relaunchMenuBarOnlyForCompactAllocatorIfNeeded() {
         guard CleanNestLaunchContext.menuBarOnly,
-              ProcessInfo.processInfo.environment["MallocSpaceEfficient"] != "1" else { return }
-        let arguments = CommandLine.arguments
-        guard let path = arguments.first, !path.isEmpty else { return }
-        var argPointers: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
-        argPointers.append(nil)
-        var envPointers: [UnsafeMutablePointer<CChar>?] = ProcessInfo.processInfo.environment.map { key, value in
-            strdup("\(key)=\(value)")
-        }
-        envPointers.append(strdup("MallocSpaceEfficient=1"))
-        envPointers.append(nil)
+              let path = Bundle.main.executableURL?.path else { return }
+        var environment = ProcessInfo.processInfo.environment
+        guard environment.updateValue("1", forKey: "MallocSpaceEfficient") != "1" else { return }
+        var argPointers = CommandLine.arguments.map { strdup($0) }
+        var envPointers = environment.map { key, value in strdup("\(key)=\(value)") }
         defer {
             argPointers.forEach { free($0) }
             envPointers.forEach { free($0) }
         }
+        guard argPointers.allSatisfy({ $0 != nil }), envPointers.allSatisfy({ $0 != nil }) else { return }
+        argPointers.append(nil)
+        envPointers.append(nil)
         _ = argPointers.withUnsafeBufferPointer { args in
             envPointers.withUnsafeBufferPointer { env in
                 execve(path, args.baseAddress, env.baseAddress)

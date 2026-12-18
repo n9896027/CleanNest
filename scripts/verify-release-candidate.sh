@@ -36,7 +36,7 @@ fi
 
 version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 build_number="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
-for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist; do
+for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist Resources/CleanNestThermalHelper-Info.plist; do
   [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
   [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build_number" ]]
 done
@@ -62,6 +62,9 @@ fi
 app_path="$project_dir/build/CleanNest.app"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/cleannest"
+codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/CleanNestThermalHelper"
+helper_plist="$(otool -l "$app_path/Contents/Helpers/CleanNestThermalHelper")"
+[[ "$helper_plist" == *"__info_plist"* ]]
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app_path/Contents/Info.plist")" == "$version" ]]
 [[ "$(plutil -extract CFBundleVersion raw "$app_path/Contents/Info.plist")" == "$build_number" ]]
 cli_version_json="$("$app_path/Contents/Helpers/cleannest" version --json)"
@@ -97,6 +100,8 @@ pkg_notarization="not-applicable"
 if [[ "$require_distribution" == "1" ]]; then
   [[ "$signing_class" == "developer-id" ]]
   [[ "$notarization" == "stapled" ]]
+  source "$script_dir/check-thermal-helper-bundle.sh"
+  verify_thermal_helper_bundle "$app_path"
   spctl --assess --type execute --verbose=2 "$app_path"
 
   for executable in \
@@ -104,12 +109,12 @@ if [[ "$require_distribution" == "1" ]]; then
     "$app_path/Contents/MacOS/CleanNestMCP" \
     "$app_path/Contents/Helpers/cleannest" \
     "$app_path/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem" \
-    "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"; do
+    "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner" \
+    "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets" \
+    "$app_path/Contents/Helpers/CleanNestThermalHelper"; do
+    [[ -x "$executable" ]] || { print -u2 "missing release component: $executable"; exit 1; }
     [[ "$(lipo -archs "$executable")" == "x86_64 arm64" ]]
   done
-  if [[ -x "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets" ]]; then
-    [[ "$(lipo -archs "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")" == "x86_64 arm64" ]]
-  fi
 
   pkg_source="$project_dir/build/installer/CleanNest-${version}-${build_number}.pkg"
   [[ -f "$pkg_source" ]]

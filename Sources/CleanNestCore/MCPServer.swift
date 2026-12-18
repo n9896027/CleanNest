@@ -919,6 +919,7 @@ public actor ReadOnlyMCPServer {
             monitor = NativeSystemMonitor()
             thermalMonitor = monitor
         }
+        await monitor.setClusterFrequencySamplingEnabled(true)
         async let runtimeTask = localModelRuntimeProvider()
         _ = await monitor.sample()
         try? await Task.sleep(for: .milliseconds(150))

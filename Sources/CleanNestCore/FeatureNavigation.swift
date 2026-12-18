@@ -35,7 +35,8 @@ public enum FeatureDirectory {
         .init(id: "ai", page: "设置", title: "AI 连接设置", detail: "设置 · 本机模型地址、模型名和连接测试", symbol: "brain.head.profile", keywords: "AI endpoint api connection omlx 连接测试 地址 端口 id", settingsSection: .localAI),
         .init(id: "history-settings", page: "设置", title: "历史与存储设置", detail: "设置 · 采样保留期限与记录管理", symbol: "clock", keywords: "retention storage history 历史 保留 清空", settingsSection: .historyAndStorage),
         .init(id: "mcp", page: "设置", title: "只读 CLI 与 MCP", detail: "设置 · 命令行工具 cleannest 与 AI 客户端只读接口", symbol: "terminal", keywords: "advanced mcp cli cleannest terminal json 高级 客户端 命令行", settingsSection: .advanced),
-        .init(id: "about", page: "设置", title: "关于与更新", detail: "设置 · 当前版本和检查更新", symbol: "info.circle", keywords: "update version about release 更新 版本 升级", settingsSection: .about)
+        .init(id: "about", page: "设置", title: "关于与更新", detail: "设置 · 当前版本和检查更新", symbol: "info.circle", keywords: "update version about release 更新 版本 升级", settingsSection: .about),
+        .init(id: "thermal", page: "设置", title: "温控与许可", detail: "设置 · 离线许可、风扇曲线与热护航", symbol: "fan", keywords: "thermal fan curve license autopilot rpm 温控 风扇 许可 曲线 转速 热护航", settingsSection: .thermal)
     ]
 
     public static func search(_ query: String) -> [FeatureDestination] {

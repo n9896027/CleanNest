@@ -72,7 +72,7 @@ printf '%s\n' "$SIG_OUT" | grep -Fq "Developer ID Installer" || fail "Installer 
 printf '%s\n' "$SIG_OUT" | grep -Fq "(${EXPECTED_TEAM_ID})" || fail "Installer Team ID is not ${EXPECTED_TEAM_ID}"
 spctl --assess --type install "$PKG_PATH" >/dev/null 2>&1 || fail "spctl Gatekeeper assessment failed on $PKG_PATH"
 
-python3 - "$MANIFEST_PATH" "$VERSION" "$PKG_NAME" "$PKG_SHA" "$(stat -f%z "$PKG_PATH")" <<'PY'
+python3 -I - "$MANIFEST_PATH" "$VERSION" "$PKG_NAME" "$PKG_SHA" "$(stat -f%z "$PKG_PATH")" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -88,6 +88,11 @@ assert asset["name"] == pkg_name, f"Asset name mismatch: {asset['name']}"
 assert asset["state"] == "uploaded", f"Invalid state: {asset['state']}"
 assert int(asset["size"]) == pkg_size, f"Size mismatch: {asset['size']} != {pkg_size}"
 assert asset["digest"] == f"sha256:{pkg_sha}", "Digest mismatch vs local pkg"
+asset_path = f"/releases/download/v{version}/{pkg_name}"
+assert asset.get("browser_download_url") == f"https://dl.cleannest.si{asset_path}", "Unexpected mirror URL"
+assert asset.get("fallback_download_urls") == [
+    f"https://github.com/n9896027/CleanNest{asset_path}"
+], "Unexpected GitHub fallback URL"
 print(f"Verified manifest {manifest_path}: v{version}, pkg={pkg_name}, size={pkg_size}")
 PY
 

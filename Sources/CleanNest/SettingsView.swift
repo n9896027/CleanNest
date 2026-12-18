@@ -173,6 +173,8 @@ struct SettingsView: View {
             case .advanced:
                 cliCard
                 mcpCard
+            case .thermal:
+                ThermalSettingsSection(store: store)
             case .about:
                 aboutCard
             }
@@ -604,7 +606,7 @@ struct SettingsView: View {
                     Image(systemName: "lock.shield")
                         .foregroundStyle(CNTheme.success)
                         .padding(.top, 1)
-                    Text("指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；CleanNest 不控制风扇，也不要求管理员密码。")
+                    Text("指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；菜单栏监测本身不控制风扇，也不要求管理员密码。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2186,6 +2188,7 @@ private extension CleanNestSettingsSection {
         case .localAI: return "本机 AI"
         case .historyAndStorage: return "历史与存储"
         case .advanced: return "高级"
+        case .thermal: return "温控与许可"
         case .about: return "关于"
         }
     }
@@ -2198,6 +2201,7 @@ private extension CleanNestSettingsSection {
         case .localAI: return "brain.head.profile"
         case .historyAndStorage: return "clock.arrow.circlepath"
         case .advanced: return "slider.horizontal.3"
+        case .thermal: return "fan"
         case .about: return "info.circle"
         }
     }

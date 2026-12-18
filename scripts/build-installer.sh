@@ -63,7 +63,7 @@ security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$APP_IDENTITY
 security find-certificate -a -c "Developer ID Installer" -Z 2>/dev/null | grep -Fq "SHA-1 hash" \
     || fail "Keychain 中没有 Developer ID Installer 证书（pkgbuild 签名需要，且必须含私钥）"
 for tool in notarytool stapler; do xcrun --find "$tool" >/dev/null 2>&1 || fail "缺少 xcrun $tool"; done
-for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
+for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto jq; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
     || fail "notarytool 凭证 profile「$NOTARY_PROFILE」不可用，请先运行 xcrun notarytool store-credentials"
 
@@ -95,7 +95,7 @@ if [[ -n "$APP_PROVISION_PROFILE" || -n "$WIDGET_PROVISION_PROFILE" ]]; then
     EMBED_WIDGETS=1
 fi
 if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
-    UNIVERSAL_PRODUCTS=(CleanNest CleanNestMCP CleanNestCLI CleanNestLoginItem CleanNestScanner)
+    UNIVERSAL_PRODUCTS=(CleanNest CleanNestMCP CleanNestCLI CleanNestLoginItem CleanNestScanner CleanNestThermalHelper)
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         UNIVERSAL_PRODUCTS+=(CleanNestWidgets)
     fi
@@ -113,6 +113,7 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
     CLEANNEST_PREBUILT_CLI_EXECUTABLE="$BIN_DIR/CleanNestCLI" \
     CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE="$BIN_DIR/CleanNestLoginItem" \
     CLEANNEST_PREBUILT_SCANNER_EXECUTABLE="$BIN_DIR/CleanNestScanner" \
+    CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE="$BIN_DIR/CleanNestThermalHelper" \
     CLEANNEST_PREBUILT_WIDGETS_EXECUTABLE="$WIDGETS_PREBUILT" \
         ./build.sh release
     UNIVERSAL_EXECUTABLES=(
@@ -121,6 +122,7 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
         "$APP_PATH/Contents/Helpers/cleannest"
         "$APP_PATH/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem"
         "$APP_PATH/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"
+        "$APP_PATH/Contents/Helpers/CleanNestThermalHelper"
     )
     if [[ "$EMBED_WIDGETS" == "1" ]]; then
         UNIVERSAL_EXECUTABLES+=("$APP_PATH/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")
@@ -133,6 +135,8 @@ else
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" ./build.sh release
 fi
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
+verify_thermal_helper_bundle "$APP_PATH" || fail "温控助手签名或守护布局校验失败"
 
 step "2/6 提交 App 到 Apple 公证并装订"
 ditto -c -k --keepParent "$APP_PATH" "$NOTARY_ZIP"

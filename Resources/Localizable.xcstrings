@@ -1,6 +1,742 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "未确认系统已接管风扇，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic fan control could not be confirmed. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認系統已接管風扇，請重試。"
+          }
+        }
+      }
+    },
+    "温控需要有效的离线许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan control requires a valid offline license."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控需要有效的離線許可。"
+          }
+        }
+      }
+    },
+    "温控助手需要正式签名的 CleanNest。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thermal helper requires a production-signed copy of CleanNest."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控助手需要正式簽署的 CleanNest。"
+          }
+        }
+      }
+    },
+    "未能移除温控助手。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thermal helper could not be removed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能移除溫控助手。"
+          }
+        }
+      }
+    },
+    "温控与许可": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal control and license"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控與許可"
+          }
+        }
+      }
+    },
+    "离线许可": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline license"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線許可"
+          }
+        }
+      }
+    },
+    "未激活": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not activated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未啟用"
+          }
+        }
+      }
+    },
+    "创始专业版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Founding Pro"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "創始專業版"
+          }
+        }
+      }
+    },
+    "团队席位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team seats"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "團隊席位"
+          }
+        }
+      }
+    },
+    "凭证编号尾号 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License ending in %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "憑證編號尾號 %@"
+          }
+        }
+      }
+    },
+    "席位 %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d seats"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "席位 %d"
+          }
+        }
+      }
+    },
+    "粘贴 CN1 凭证": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the CN1 credential"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上 CN1 憑證"
+          }
+        }
+      }
+    },
+    "激活": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用"
+          }
+        }
+      }
+    },
+    "移除本地凭证": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the local credential"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除本機憑證"
+          }
+        }
+      }
+    },
+    "凭证无效，未写入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The credential is invalid and was not saved."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "憑證無效，未寫入。"
+          }
+        }
+      }
+    },
+    "演示模式不保存许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode does not save a license."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式不儲存許可。"
+          }
+        }
+      }
+    },
+    "已移除本地许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local license was removed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除本機許可。"
+          }
+        }
+      }
+    },
+    "未能移除本地许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local license could not be removed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能移除本機許可。"
+          }
+        }
+      }
+    },
+    "温控助手": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal helper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控助手"
+          }
+        }
+      }
+    },
+    "需要批准": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval required"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要批准"
+          }
+        }
+      }
+    },
+    "安装温控助手": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install thermal helper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝溫控助手"
+          }
+        }
+      }
+    },
+    "移除温控助手": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove thermal helper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除溫控助手"
+          }
+        }
+      }
+    },
+    "需要有效的离线许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A valid offline license is required."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要有效的離線許可。"
+          }
+        }
+      }
+    },
+    "未能安装温控助手。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thermal helper could not be installed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能安裝溫控助手。"
+          }
+        }
+      }
+    },
+    "这台 Mac 没有风扇，不能手动控速。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac has no fans, so speed cannot be set manually."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 Mac 沒有風扇，不能手動控速。"
+          }
+        }
+      }
+    },
+    "只有你点击安装时才会请求管理员权限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Administrator approval is requested only when you click Install."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有你點擊安裝時才會請求管理員權限。"
+          }
+        }
+      }
+    },
+    "演示模式不安装温控助手。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode does not install the thermal helper."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式不安裝溫控助手。"
+          }
+        }
+      }
+    },
+    "温控曲线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal curve"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控曲線"
+          }
+        }
+      }
+    },
+    "热护航": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal escort"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱護航"
+          }
+        }
+      }
+    },
+    "检测到本机推理或持续高负载时切到所选曲线，冷却后交还系统温控。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switches to the selected curve during local inference or sustained high load, then returns control after cooling."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到本機推論或持續高負載時切到所選曲線，冷卻後交還系統溫控。"
+          }
+        }
+      }
+    },
+    "安静": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安靜"
+          }
+        }
+      }
+    },
+    "均衡": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balanced"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "均衡"
+          }
+        }
+      }
+    },
+    "强冷": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong cooling"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "強冷"
+          }
+        }
+      }
+    },
+    "手动转速会关闭热护航。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A manual speed turns thermal escort off."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動轉速會關閉熱護航。"
+          }
+        }
+      }
+    },
+    "按当前温度应用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply for the current temperature"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按目前溫度套用"
+          }
+        }
+      }
+    },
+    "交还系统温控": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return control to the system"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交還系統溫控"
+          }
+        }
+      }
+    },
+    "租约": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lease"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "租約"
+          }
+        }
+      }
+    },
+    "租约 15 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15-minute lease"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "租約 15 分鐘"
+          }
+        }
+      }
+    },
+    "租约 30 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30-minute lease"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "租約 30 分鐘"
+          }
+        }
+      }
+    },
+    "租约 1 小时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1-hour lease"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "租約 1 小時"
+          }
+        }
+      }
+    },
+    "助手尚未安装，没有写入转速。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The helper is not installed, so no speed was written."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手尚未安裝，沒有寫入轉速。"
+          }
+        }
+      }
+    },
+    "已交还系统温控。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control was returned to the system."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已交還系統溫控。"
+          }
+        }
+      }
+    },
+    "当前没有温度读数，没有写入转速。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No temperature reading is available, so no speed was written."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前沒有溫度讀數，沒有寫入轉速。"
+          }
+        }
+      }
+    },
+    "没有读到风扇数量，不会写入转速。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fan count could not be read, so no speed was written."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有讀到風扇數量，不會寫入轉速。"
+          }
+        }
+      }
+    },
+    "转速写入失败，已交还系统温控。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speed write failed and control was returned to the system."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轉速寫入失敗，已交還系統溫控。"
+          }
+        }
+      }
+    },
+    "已写入转速。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speed was written."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已寫入轉速。"
+          }
+        }
+      }
+    },
     "\n\n提醒：基础检查没有发现明确异常。反复重启不会让 Mac 更快。": {
       "localizations": {
         "en": {
@@ -41834,18 +42570,18 @@
         }
       }
     },
-    "指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；CleanNest 不控制风扇，也不要求管理员密码。": {
+    "指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；菜单栏监测本身不控制风扇，也不要求管理员密码。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Metrics are read on this Mac at your chosen frequency. Network addresses are not stored and nothing is uploaded; sampling stops immediately when CleanNest quits. Temperature, GPU, and fan readings depend on counters exposed by the current hardware. CleanNest does not control fans or require an administrator password."
+            "value": "Metrics are read on this Mac at your chosen frequency. Network addresses are not stored and nothing is uploaded; sampling stops immediately when CleanNest quits. Temperature, GPU, and fan readings depend on counters exposed by the current hardware. Menu bar monitoring itself does not control fans and does not require an administrator password."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "指標按你選定的頻率在本機讀取，不保存網路位址，不上傳；結束 CleanNest 後採樣立即停止。溫度、GPU 和風扇取決於目前硬體是否提供可讀計數；CleanNest 不控制風扇，也不要求管理員密碼。"
+            "value": "指標按你選定的頻率在本機讀取，不保存網路位址，不上傳；結束 CleanNest 後採樣立即停止。溫度、GPU 和風扇取決於目前硬體是否提供可讀計數；選單列監測本身不控制風扇，也不要求管理員密碼。"
           }
         }
       }

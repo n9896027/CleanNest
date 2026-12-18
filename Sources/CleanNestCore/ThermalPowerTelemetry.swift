@@ -54,7 +54,7 @@ public struct SystemPowerFlowSnapshot: Equatable, Sendable {
     /// The two readings are multiplied only when both were actually read.
     public static func batteryNetWatts(voltageMillivolts: Int?, amperageMilliamps: Int?) -> Double? {
         guard let voltageMillivolts, voltageMillivolts > 0,
-              let amperageMilliamps, abs(amperageMilliamps) <= 100_000 else {
+              let amperageMilliamps, (-100_000...100_000).contains(amperageMilliamps) else {
             return nil
         }
         let watts = (Double(voltageMillivolts) * Double(amperageMilliamps)) / 1_000_000
@@ -194,7 +194,7 @@ public enum ClusterFrequencyCalculator {
         guard data.count >= 8, data.count.isMultiple(of: 8) else { return nil }
         var raw: [UInt32] = []
         raw.reserveCapacity(data.count / 8)
-        for offset in stride(from: 0, to: data.count, by: 8) {
+        for offset in stride(from: data.startIndex, to: data.endIndex, by: 8) {
             let freq = UInt32(data[offset])
                 | (UInt32(data[offset + 1]) << 8)
                 | (UInt32(data[offset + 2]) << 16)
@@ -578,7 +578,8 @@ public struct ThermalTimeSeriesBuffer: Equatable, Sendable {
         guard timestamp.isFinite else { return }
         let units = (timestamp / Self.bucketSeconds).rounded(.down)
         guard units.isFinite, let unitCount = Int64(exactly: units) else { return }
-        let start = unitCount * Int64(Self.bucketSeconds)
+        let (start, overflow) = unitCount.multipliedReportingOverflow(by: Int64(Self.bucketSeconds))
+        guard !overflow else { return }
         if count > 0 {
             let last = (head - 1 + Self.capacity) % Self.capacity
             if slots[last].start == start {
@@ -712,6 +713,7 @@ final class AppleSiliconClusterFrequencyProbe {
             Unmanaged<AnyObject>.fromOpaque(subscription).release()
             Self.changeOwnedCoreFoundationObjects(-1)
         }
+        if let handle { dlclose(handle) }
     }
 
     /// Balances one unbalanced retain, including a `nil` out-parameter.
@@ -766,7 +768,8 @@ final class AppleSiliconClusterFrequencyProbe {
     }
 
     static func residencyDictionary(at index: CFIndex, in array: CFArray) -> CFDictionary? {
-        guard let pointer = CFArrayGetValueAtIndex(array, index) else { return nil }
+        guard index >= 0, index < CFArrayGetCount(array),
+              let pointer = CFArrayGetValueAtIndex(array, index) else { return nil }
         guard coreFoundationTypeID(pointer) == CFDictionaryGetTypeID() else { return nil }
         return Unmanaged<CFDictionary>.fromOpaque(pointer).takeUnretainedValue()
     }
@@ -793,6 +796,10 @@ final class AppleSiliconClusterFrequencyProbe {
         if unavailable { return false }
         if opened { return copyChannels != nil && channels != nil && subscription != nil }
         opened = true
+        guard !loadFrequencyTables().isEmpty else {
+            unavailable = true
+            return false
+        }
         guard let handle = dlopen("/usr/lib/libIOReport.dylib", RTLD_LAZY) else {
             unavailable = true
             return false
@@ -914,6 +921,7 @@ final class AppleSiliconClusterFrequencyProbe {
 
     private static func cpuStatsChannelGroupIsPresent() -> Bool {
         guard let handle = dlopen("/usr/lib/libIOReport.dylib", RTLD_LAZY) else { return false }
+        defer { dlclose(handle) }
         guard let symbol = dlsym(handle, "IOReportCopyChannelsInGroup") else { return false }
         let copyChannels = unsafeBitCast(symbol, to: CopyChannelsFn.self)
         guard let copied = copyChannels(

@@ -80,6 +80,15 @@ if [[ ! "$ZIP_SHA" =~ ^[0-9a-f]{64}$ ]]; then
     exit 1
 fi
 
+verify_asset_digest() {
+    local asset="$1" expected="$2" actual
+    [[ -s "$asset" ]] || { echo "Missing release asset: $asset" >&2; exit 1; }
+    actual="$(shasum -a 256 "$asset" | awk '{print $1}')"
+    [[ "$actual" == "$expected" ]] || { echo "SHA-256 mismatch: $asset" >&2; exit 1; }
+}
+verify_asset_digest "$PKG_PATH" "$PKG_SHA"
+verify_asset_digest "$SHASUMS_DIR/$ZIP_NAME" "$ZIP_SHA"
+
 GITHUB_DOWNLOAD_BASE="https://github.com/n9896027/CleanNest/releases/download/v${VERSION}"
 PRIMARY_DOWNLOAD_BASE="${MIRROR_BASE_URL:+${MIRROR_BASE_URL}/releases/download/v${VERSION}}"
 PRIMARY_DOWNLOAD_BASE="${PRIMARY_DOWNLOAD_BASE:-$GITHUB_DOWNLOAD_BASE}"
@@ -206,7 +215,7 @@ text = replace_field(text, "build", build)
 text = replace_field(text, "pkgUrl", f"{download_base}/CleanNest-{version}-{build}.pkg")
 text = replace_field(text, "zipUrl", f"{download_base}/CleanNest-{version}-{build}.zip")
 text = replace_field(text, "releaseUrl", f"https://github.com/n9896027/CleanNest/releases/tag/v{version}")
-text = replace_field(text, "verificationUrl", f"https://github.com/n9896027/CleanNest/blob/main/docs/VERIFICATION-{version}.md")
+text = replace_field(text, "verificationUrl", f"https://github.com/n9896027/CleanNest/blob/v{version}/docs/VERIFICATION-{version}.md")
 text = replace_field(text, "pkgSha", pkg_sha)
 text = replace_field(text, "zipSha", zip_sha)
 text = replace_field(text, "testCount", test_count)

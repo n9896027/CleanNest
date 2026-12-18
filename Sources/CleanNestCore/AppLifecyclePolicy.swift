@@ -47,6 +47,7 @@ public enum CleanNestSettingsSection: String, CaseIterable, Identifiable, Codabl
     case localAI
     case historyAndStorage
     case advanced
+    case thermal
     case about
 
     public var id: String { rawValue }
@@ -99,7 +100,7 @@ public enum AppLifecyclePolicy {
             return [.fullDiskAccessProbe]
         case .localAI:
             return [.localModelCatalog, .localModelRuntimeDiscovery, .localAIProbe]
-        case .general, .menuBar, .historyAndStorage, .advanced, .about:
+        case .general, .menuBar, .historyAndStorage, .advanced, .thermal, .about:
             return []
         }
     }
