@@ -174,6 +174,10 @@ struct SettingsView: View {
                 cliCard
                 mcpCard
             case .thermal:
+                Text(CNL10n.string("读数始终可用。写入转速需要有效的离线许可、有风扇的 Mac，以及已启用的温控助手。交还系统温控和卸载助手始终可用。"))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ThermalSettingsSection(store: store)
             case .about:
                 aboutCard

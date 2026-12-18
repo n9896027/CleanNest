@@ -254,6 +254,12 @@ struct SystemStatusView: View {
         } message: {
             Text("只清空本机保存的告警事件列表，不影响实时监测阈值或资源趋势数据。")
         }
+        .onAppear {
+            scrollThermalPowerPanelIfRequested(proxy)
+        }
+        .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
+            scrollThermalPowerPanelIfRequested(proxy)
+        }
         .onChange(of: store.focusThermalPowerPanel) { _, focused in
             guard focused else { return }
             selectedSection = "实时监测"
@@ -262,6 +268,14 @@ struct SystemStatusView: View {
                 store.focusThermalPowerPanel = false
             }
         }
+        }
+    }
+
+    private func scrollThermalPowerPanelIfRequested(_ proxy: ScrollViewProxy) {
+        guard store.requestedSnapshotScrollTarget == "thermal-power-core" else { return }
+        selectedSection = "实时监测"
+        DispatchQueue.main.async {
+            proxy.scrollTo("thermal-power-core", anchor: .top)
         }
     }
 

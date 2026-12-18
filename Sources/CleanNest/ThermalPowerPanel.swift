@@ -44,7 +44,7 @@ struct ThermalPowerPanel: View {
             tint: CNTheme.accent
         ) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("只读光学仪表。窗口被遮挡或开启减弱动态效果时，动画停止。")
+                Text(CNL10n.string("实时监测整机功耗、核簇频率与关键传感器温度。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -63,8 +63,13 @@ struct ThermalPowerPanel: View {
                 AlignedThermalChart(model: chart) { window in
                     store.selectThermalSeriesWindow(window)
                 }
+                ThermalControlStrip(
+                    sample: sample,
+                    ticks: animates
+                )
             }
         }
+        .padding(.top, 4)
         .id("thermal-power-core")
         .background {
             ThermalHostProbe { visible, occlusion in
@@ -95,10 +100,6 @@ struct ThermalPowerPanel: View {
                 Text(CNL10n.string("核簇频率"))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 8)
-                ThermalRippleMark(
-                    state: sample?.thermalState ?? .unknown,
-                    animates: animates && (sample?.thermalState ?? .nominal) != .nominal
-                )
                 StatusPill(
                     text: thermalTitle(sample?.thermalState ?? .unknown),
                     symbol: "thermometer.medium",
@@ -411,53 +412,6 @@ private struct ClusterFrequencyRow: View {
     }
 }
 
-private struct ThermalRippleMark: View {
-    let state: NativeThermalState
-    let animates: Bool
-
-    var body: some View {
-        Group {
-            if animates {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
-                    marks(phase: ThermalPowerPresentation.ripplePhase(at: context.date, animates: true))
-                }
-            } else {
-                marks(phase: 0)
-            }
-        }
-        .frame(width: 28, height: 28)
-        .accessibilityHidden(true)
-    }
-
-    private func marks(phase: Double) -> some View {
-        let count: Int
-        switch state {
-        case .nominal, .unknown: count = 1
-        case .fair: count = 2
-        case .serious, .critical: count = 3
-        }
-        return ZStack {
-            Circle()
-                .fill(rippleColor)
-                .frame(width: animates ? 3 : 4, height: animates ? 3 : 4)
-            ForEach(0..<count, id: \.self) { index in
-                let spread = animates ? 0.55 + phase * 0.45 : 1
-                Circle()
-                    .stroke(rippleColor.opacity(animates ? 0.28 + (1 - phase) * 0.35 : 0.9), lineWidth: animates ? 0.8 : 1.3)
-                    .padding(CGFloat(index) * 3.2 * spread)
-            }
-        }
-    }
-
-    private var rippleColor: Color {
-        switch state {
-        case .nominal, .unknown: return CNTheme.accent
-        case .fair: return CNTheme.warning
-        case .serious, .critical: return CNTheme.danger
-        }
-    }
-}
-
 private struct ThermalAttributionStrip: View {
     let reason: ThermalAttributionReason
     let labels: [String]
@@ -557,7 +511,7 @@ private struct AlignedThermalChart: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("还没有温度历史")
                         .font(.subheadline.weight(.semibold))
-                    Text("采样开始后这里会保留真实时间桶，休眠空档保持断线。")
+                    Text("采样开始后这里会保留历史趋势，系统休眠期间保持断线。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -632,7 +586,7 @@ private struct AlignedThermalChart: View {
         .frame(height: 196)
         .accessibilityElement()
         .accessibilityLabel(CNL10n.string("温度与风扇"))
-        .accessibilityValue(CNL10n.string("悬停或点选曲线查看该时间桶的读数。"))
+        .accessibilityValue(CNL10n.string("悬停或点选曲线查看该采样时刻的读数。"))
         .accessibilityAdjustableAction { direction in
             stepSelection(direction)
         }
@@ -706,9 +660,9 @@ private struct AlignedThermalChart: View {
                 path,
                 with: .color(color(channel)),
                 style: StrokeStyle(
-                    lineWidth: channel == .fan ? 1.1 : 1.45,
+                    lineWidth: channel == .fan ? 1.25 : 1.65,
                     lineCap: .round,
-                    dash: channel == .fan ? [3, 3] : []
+                    dash: channel == .fan ? [3.5, 3] : []
                 )
             )
         }
@@ -780,7 +734,7 @@ private struct AlignedThermalChart: View {
     private func bucketReadout(_ bucket: ThermalBucketReadout) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.format(
-                "时间桶 %@ · %d 个样本",
+                "采样时刻 %@ · %d 次采样",
                 timeLabel(bucket.startedAt),
                 bucket.sampleCount
             ))
@@ -812,7 +766,7 @@ private struct AlignedThermalChart: View {
     private var coverageNote: some View {
         switch model.coverage {
         case .collecting:
-            Text(CNL10n.format("正在采集。目前有 %d 个时间桶，曲线会随采样变完整。", model.buckets.count))
+            Text(CNL10n.format("正在采集。目前有 %d 个采样窗口，曲线会随采样变完整。", model.buckets.count))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         case .degraded:
@@ -840,24 +794,30 @@ private struct AlignedThermalChart: View {
         if colorScheme == .dark {
             return Color(nsColor: NSColor(srgbRed: 0.84, green: 0.86, blue: 0.90, alpha: 1))
         }
-        return Color(nsColor: .tertiaryLabelColor)
+        return Color(nsColor: NSColor(srgbRed: 0.36, green: 0.35, blue: 0.33, alpha: 1))
     }
 
     private func color(_ channel: ThermalChartChannel) -> Color {
+        if colorScheme == .light {
+            switch channel {
+            case .cpu:
+                return Color(nsColor: NSColor(srgbRed: 0.08, green: 0.35, blue: 0.76, alpha: 1))
+            case .gpu:
+                return Color(nsColor: NSColor(srgbRed: 0.66, green: 0.14, blue: 0.56, alpha: 1))
+            case .nvme:
+                return Color(nsColor: NSColor(srgbRed: 0.78, green: 0.36, blue: 0.04, alpha: 1))
+            case .battery:
+                return Color(nsColor: NSColor(srgbRed: 0.06, green: 0.50, blue: 0.34, alpha: 1))
+            case .fan:
+                return Color(nsColor: NSColor(srgbRed: 0.28, green: 0.32, blue: 0.38, alpha: 1))
+            }
+        }
         switch channel {
         case .cpu: return CNTheme.accent
         case .gpu: return CNTheme.violet
-        case .nvme:
-            if colorScheme == .light {
-                return Color(nsColor: NSColor(srgbRed: 0.70, green: 0.40, blue: 0.04, alpha: 1))
-            }
-            return CNTheme.haloAmber
+        case .nvme: return CNTheme.haloAmber
         case .battery: return CNTheme.haloCyan
-        case .fan:
-            if colorScheme == .light {
-                return Color(nsColor: NSColor(srgbRed: 0.47, green: 0.24, blue: 0.64, alpha: 1))
-            }
-            return CNTheme.forestInk.opacity(0.72)
+        case .fan: return CNTheme.forestInk.opacity(0.72)
         }
     }
 
@@ -870,7 +830,7 @@ private struct AlignedThermalChart: View {
     }
 }
 
-private struct ThermalHostProbe: NSViewRepresentable {
+struct ThermalHostProbe: NSViewRepresentable {
     var onChange: (Bool, Bool) -> Void
 
     func makeNSView(context: Context) -> ProbeView {

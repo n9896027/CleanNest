@@ -658,15 +658,16 @@ final class ThermalHelperSafetyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: sandbox) }
 
         let appDir = sandbox.appendingPathComponent("CleanNest.app", isDirectory: true)
-        let macOSDir = appDir.appendingPathComponent("Contents/MacOS", isDirectory: true)
-        let helpersDir = appDir.appendingPathComponent("Contents/Helpers", isDirectory: true)
-        let launchDaemonsDir = appDir.appendingPathComponent("Contents/Library/LaunchDaemons", isDirectory: true)
+        let contentsDir = appDir.appendingPathComponent("Contents", isDirectory: true)
+        let macOSDir = contentsDir.appendingPathComponent("MacOS", isDirectory: true)
+        let helpersDir = contentsDir.appendingPathComponent("Helpers", isDirectory: true)
+        let launchDaemonsDir = contentsDir.appendingPathComponent("Library/LaunchDaemons", isDirectory: true)
         try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: launchDaemonsDir, withIntermediateDirectories: true)
 
         let appInfoPlist = root.appendingPathComponent("Resources/Info.plist")
-        let installedAppInfoPlist = appDir.appendingPathComponent("Contents/Info.plist")
+        let installedAppInfoPlist = contentsDir.appendingPathComponent("Info.plist")
         try FileManager.default.copyItem(at: appInfoPlist, to: installedAppInfoPlist)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installedAppInfoPlist.path)
 
@@ -695,27 +696,25 @@ final class ThermalHelperSafetyTests: XCTestCase {
         let gateScript = root.appendingPathComponent("scripts/check-thermal-helper-bundle.sh").path
         let arch = try processStdout("/usr/bin/lipo", ["-archs", helperBin.path]).trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // 1) Sign inside-out (helper first, then .app bundle); valid layout passes while ad-hoc signature is rejected by verify_thermal_helper_bundle.
-        let signHelper = try runProcess(
-            "/usr/bin/codesign",
-            ["--force", "--identifier", "com.zone.cleannest.thermal-helper", "--sign", "-", helperBin.path]
-        )
+        // 1) Valid layout passes verify_thermal_helper_layout, while ad-hoc signature is rejected by verify_thermal_helper_bundle.
+        // Sign nested helper first, then the outer .app bundle (matching build.sh order).
+        let signHelper = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest.thermal-helper", helperBin.path])
         XCTAssertEqual(signHelper.status, 0, signHelper.output)
-        let signApp = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", appDir.path])
+        let signApp = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest", appDir.path])
         XCTAssertEqual(signApp.status, 0, signApp.output)
         XCTAssertFalse(ThermalHelperTrust.binaryMatchesProduction(at: appBin, bundleID: ThermalHelperTrust.clientBundleID))
         XCTAssertFalse(ThermalHelperTrust.binaryMatchesProduction(at: helperBin, bundleID: ThermalHelperTrust.helperBundleID))
 
-        let validLayout = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
-        XCTAssertEqual(validLayout.status, 0, validLayout.output)
-        let adHocBundle = try runGateScript(gateScript, call: "verify_thermal_helper_bundle \"\(appDir.path)\"")
-        XCTAssertNotEqual(adHocBundle.status, 0, adHocBundle.output)
+        let layoutPass = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
+        XCTAssertEqual(layoutPass.status, 0, layoutPass.output)
+        let bundleReject = try runGateScript(gateScript, call: "verify_thermal_helper_bundle \"\(appDir.path)\"")
+        XCTAssertNotEqual(bundleReject.status, 0, bundleReject.output)
 
         // 2) Entitlement checks: clean helper & clean app pass; non-empty helper entitlement fails; high-risk app entitlement fails.
-        let cleanHelperEntitlements = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
-        XCTAssertEqual(cleanHelperEntitlements.status, 0, cleanHelperEntitlements.output)
-        let cleanAppEntitlements = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
-        XCTAssertEqual(cleanAppEntitlements.status, 0, cleanAppEntitlements.output)
+        let cleanHelperEnt = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
+        XCTAssertEqual(cleanHelperEnt.status, 0, cleanHelperEnt.output)
+        let cleanAppEnt = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
+        XCTAssertEqual(cleanAppEnt.status, 0, cleanAppEnt.output)
 
         let riskyEntitlements = sandbox.appendingPathComponent("risky.entitlements")
         try """
@@ -724,26 +723,19 @@ final class ThermalHelperSafetyTests: XCTestCase {
         <plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>
         """.write(to: riskyEntitlements, atomically: true, encoding: .utf8)
 
-        let signRiskyHelper = try runProcess(
-            "/usr/bin/codesign",
-            ["--force", "--identifier", "com.zone.cleannest.thermal-helper", "--sign", "-", "--entitlements", riskyEntitlements.path, helperBin.path]
-        )
+        let signRiskyHelper = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest.thermal-helper", "--entitlements", riskyEntitlements.path, helperBin.path])
         XCTAssertEqual(signRiskyHelper.status, 0, signRiskyHelper.output)
-        let riskyHelperCheck = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
-        XCTAssertNotEqual(riskyHelperCheck.status, 0, riskyHelperCheck.output)
+        let rejectRiskyHelper = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
+        XCTAssertNotEqual(rejectRiskyHelper.status, 0, rejectRiskyHelper.output)
 
-        let signRiskyApp = try runProcess(
-            "/usr/bin/codesign",
-            ["--force", "--sign", "-", "--entitlements", riskyEntitlements.path, appDir.path]
-        )
+        let signRiskyApp = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest", "--entitlements", riskyEntitlements.path, appDir.path])
         XCTAssertEqual(signRiskyApp.status, 0, signRiskyApp.output)
-        let riskyAppCheck = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
-        XCTAssertNotEqual(riskyAppCheck.status, 0, riskyAppCheck.output)
+        let rejectRiskyApp = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
+        XCTAssertNotEqual(rejectRiskyApp.status, 0, rejectRiskyApp.output)
 
         // 3) Permission & plist tampering (world-writable plist, missing KeepAlive, symlinked plist) must be rejected.
         try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: installedDaemon.path)
-        let writablePlistCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
-        XCTAssertNotEqual(writablePlistCheck.status, 0, writablePlistCheck.output)
+        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"").status, 0)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installedDaemon.path)
 
         try """
@@ -755,14 +747,12 @@ final class ThermalHelperSafetyTests: XCTestCase {
         <key>MachServices</key><dict><key>com.zone.cleannest.thermal-helper</key><true/></dict>
         </dict></plist>
         """.write(to: installedDaemon, atomically: true, encoding: .utf8)
-        let missingKeepAliveCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
-        XCTAssertNotEqual(missingKeepAliveCheck.status, 0, missingKeepAliveCheck.output)
+        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"").status, 0)
 
         // Symlinked daemon plist must be rejected.
         try FileManager.default.removeItem(at: installedDaemon)
         try FileManager.default.createSymbolicLink(at: installedDaemon, withDestinationURL: daemonPlistURL)
-        let symlinkPlistCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
-        XCTAssertNotEqual(symlinkPlistCheck.status, 0, symlinkPlistCheck.output)
+        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"").status, 0)
     }
 
     func testHelperSourceHardeningInvariants() throws {
@@ -810,6 +800,107 @@ final class ThermalHelperSafetyTests: XCTestCase {
         XCTAssertTrue(functionBody(lifecycle, "func shutdownForTermination()").contains("handBackThermalControlForSleep()"))
     }
 
+    func testDisablingMenuBarMonitoringHandsBackThermalControlImmediately() throws {
+        let root = projectRoot()
+        let monitoring = try String(
+            contentsOf: root.appendingPathComponent("Sources/CleanNest/AppStore+Monitoring.swift"),
+            encoding: .utf8
+        )
+        let toggleBody = functionBody(monitoring, "func setMenuBarMonitoringEnabled(_ enabled: Bool)")
+        let elseRange = try XCTUnwrap(toggleBody.range(of: "} else {"))
+        let disableBranch = String(toggleBody[elseRange.upperBound...])
+        XCTAssertTrue(disableBranch.contains("thermalCoordinator.hasActiveControl"))
+        XCTAssertTrue(disableBranch.contains("handBackThermalControl()"))
+
+        let startBody = functionBody(monitoring, "func startNativeMonitoring()")
+        XCTAssertTrue(startBody.contains("thermalCoordinator.hasActiveControl"))
+        XCTAssertTrue(startBody.contains("handBackThermalControl()"))
+
+        let license = FakeLicenseStore()
+        let rpc = FakeThermalHelperClient()
+        rpc.handBackResponse = ThermalHelperResponse(
+            phase: .systemAutomatic,
+            failure: .handedBack,
+            fanCount: 2
+        )
+        let service = FakeThermalHelperService(currentStatus: .enabled)
+        let now = Date()
+        let coordinator = ThermalControlCoordinator(
+            demoMode: false,
+            licenseStore: license,
+            helperClient: rpc,
+            helperService: service,
+            selfMatchesProduction: { true },
+            now: { now }
+        )
+        let credential = makeValidCN1(seats: 3, licenseID: "CN1-TEST-MONITOR")
+        let claims = try makeTestVerifier().verify(credential)
+        license.state = .active(
+            credential: credential,
+            status: CN1ActivationStatus(claims: claims)
+        )
+
+        let activeSample = ThermalSampleContext(
+            monitorActive: true,
+            refreshIntervalSeconds: 2,
+            fanCount: 2,
+            temperatureCelsius: 84,
+            sampledAt: now,
+            systemLoadWatts: 38,
+            activeInference: true
+        )
+        XCTAssertTrue(coordinator.setThermalAutopilotEnabled(true, context: activeSample))
+        XCTAssertNotNil(coordinator.prepareManualApply(percent: 62, context: activeSample))
+        XCTAssertTrue(coordinator.hasActiveControl)
+
+        // Symmetric synchronous hand-back path executed when menu-bar monitoring is disabled.
+        let response = coordinator.handBackThermalControl()
+        XCTAssertEqual(rpc.handBackCalls, 1)
+        XCTAssertTrue(coordinator.confirmedHandBack(response))
+        XCTAssertFalse(coordinator.hasActiveControl)
+        XCTAssertFalse(coordinator.thermalAutopilotEnabled)
+        XCTAssertNil(coordinator.thermalManualPercent)
+    }
+
+    func testInstallThermalHelperRejectsNilOrZeroFanCount() throws {
+        let license = FakeLicenseStore()
+        let rpc = FakeThermalHelperClient()
+        let service = FakeThermalHelperService(currentStatus: .notRegistered)
+        let now = Date()
+        let coordinator = ThermalControlCoordinator(
+            demoMode: false,
+            licenseStore: license,
+            helperClient: rpc,
+            helperService: service,
+            selfMatchesProduction: { true },
+            now: { now }
+        )
+        let credential = makeValidCN1(seats: 3, licenseID: "CN1-TEST-FANCOUNT")
+        let claims = try makeTestVerifier().verify(credential)
+        license.state = .active(
+            credential: credential,
+            status: CN1ActivationStatus(claims: claims)
+        )
+
+        // Unknown fan count (nil before first probe) must fail closed and refuse helper registration.
+        coordinator.installThermalHelper(fanCount: nil)
+        XCTAssertEqual(service.registerCalls, 0)
+        XCTAssertFalse(coordinator.thermalFanless)
+        XCTAssertEqual(coordinator.thermalControlMessage, "尚未读取到风扇数量，暂不安装温控助手。")
+
+        // Zero fans (fanless Mac) must fail closed, mark fanless, and refuse helper registration.
+        coordinator.installThermalHelper(fanCount: 0)
+        XCTAssertEqual(service.registerCalls, 0)
+        XCTAssertTrue(coordinator.thermalFanless)
+        XCTAssertEqual(coordinator.thermalControlMessage, "这台 Mac 没有风扇，不能手动控速。")
+
+        // Confirmed fanned hardware (> 0) with valid CN1 license is allowed to register on demand.
+        coordinator.thermalFanless = false
+        coordinator.installThermalHelper(fanCount: 2)
+        XCTAssertEqual(service.registerCalls, 1)
+        XCTAssertEqual(coordinator.thermalControlMessage, "")
+    }
+
     func testReadOnlyToolsDoNotDependOnMutationOrTheThermalContract() throws {
         let manifest = try String(contentsOf: projectRoot().appendingPathComponent("Package.swift"), encoding: .utf8)
         for product in ["CleanNestCLI", "CleanNestMCP"] {
@@ -844,16 +935,23 @@ final class ThermalHelperSafetyTests: XCTestCase {
 
     private func runProcess(_ executable: String, _ arguments: [String]) throws -> ProcessResult {
         let process = Process()
-        let pipe = Pipe()
+        let out = Pipe()
+        let err = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        process.standardOutput = pipe
-        process.standardError = pipe
+        process.standardOutput = out
+        process.standardError = err
         try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let outData = out.fileHandleForReading.readDataToEndOfFile()
+        let errData = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return ProcessResult(status: process.terminationStatus, output: output)
+        let combined = [
+            String(data: outData, encoding: .utf8) ?? "",
+            String(data: errData, encoding: .utf8) ?? ""
+        ]
+        .filter { !$0.isEmpty }
+        .joined(separator: "\n")
+        return ProcessResult(status: process.terminationStatus, output: combined)
     }
 
     private func processStdout(_ executable: String, _ arguments: [String]) throws -> String {

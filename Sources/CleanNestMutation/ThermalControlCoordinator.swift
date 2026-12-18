@@ -174,9 +174,13 @@ public final class ThermalControlCoordinator {
             thermalControlMessage = "温控助手需要正式签名的 CleanNest。"
             return
         }
-        guard fanCount != 0 else {
-            thermalFanless = true
-            thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
+        guard let fanCount, fanCount > 0 else {
+            if fanCount == 0 {
+                thermalFanless = true
+                thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
+            } else {
+                thermalControlMessage = "尚未读取到风扇数量，暂不安装温控助手。"
+            }
             return
         }
         guard licenseStore.verifiedCredential() != nil else {

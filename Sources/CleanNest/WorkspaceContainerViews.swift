@@ -10,16 +10,18 @@ struct WorkspaceDetailContainerView: View {
     }
 
     var body: some View {
-        detailContent
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if activeWorkspace.subItems.count > 1 {
-                    WorkspaceSubTabBar(
-                        workspace: activeWorkspace,
-                        activeItem: activeItem
-                    )
-                }
+        VStack(spacing: 0) {
+            if activeWorkspace.subItems.count > 1 {
+                WorkspaceSubTabBar(
+                    workspace: activeWorkspace,
+                    activeItem: activeItem
+                )
             }
+            detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder

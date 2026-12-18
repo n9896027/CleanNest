@@ -128,6 +128,9 @@ extension AppStore {
             nativeMonitorTask?.cancel()
             nativeMonitorTask = nil
             nativeMonitorIsActive = false
+            if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
+                _ = handBackThermalControl()
+            }
             nativeMonitorDiagnostic = "菜单栏监测已关闭；CleanNest 不再进行 2 秒采样。"
         }
     }
@@ -374,6 +377,10 @@ extension AppStore {
         }
         // Publish one coherent UI update after the sample, history and diagnostics agree.
         nativeMonitorSample = sample
+        if let count = sample.fanCount {
+            let fanless = count == 0
+            if thermalFanless != fanless { thermalFanless = fanless }
+        }
         considerThermalAutopilot(sample)
     }
 
