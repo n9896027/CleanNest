@@ -63,11 +63,11 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 
 ## v0.16.0（Build 79）更新重点
 
-**`v0.16.0`（Build 79）** 在只读热功耗与核簇频率之上，新增**可选离线 `CN1` 授权与按需特权温控助手 `CleanNestThermalHelper`**，并合入只读 CLI / MCP 核簇遥测与 `< 50 MiB` 菜单栏内存门禁加固：本机 **797 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **4,739 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md)：
+**`v0.16.0`（Build 79）** 在只读热功耗与核簇频率之上，新增**可选离线 `CN1` 授权与按需特权温控助手 `CleanNestThermalHelper`**，并合入只读 CLI / MCP 核簇遥测与 `< 50 MiB` 菜单栏内存门禁加固：本机 **799 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **4,763 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md)：
 
 - **离线 `CN1` 许可与按需温控助手**：核心监测、空间治理与 CLI/MCP 继续完全开源免费；有风扇机型可在设置页粘贴离线 `CN1` 凭证（本地 Ed25519 验签，不联网、不回传）后按需安装 `SMAppService.daemon` 温控助手（默认不注册）。正式构建下主 App 与助手按团队 `NC33STD88A` 双向校验代码签名，daemon 侧独立复验 `CN1` 凭证。
 - **AI 算力热护航与物理安全交还**：解锁后支持「AI 算力热护航」（推理升温切入强冷、退载冷却后交还系统）、安静 / 均衡 / 强冷 / 自定义多点曲线、双风扇联动与 `minRPM...maxRPM` 安全钳位滑块及 `15m / 30m / 1h` 看门狗租约；写入前落盘 `ThermalRecoveryJournal` 支持崩溃重启恢复，交还控制经 SMC 读回确认，交还与卸载始终无条件放行。
-- **无风扇 Fail-Closed 与后台零 FPS**：无风扇机型隐藏全部写入与助手安装入口，仅保留只读监测；窗口不可见、被遮挡或开启减弱动态效果时连续动画与周期倒计时全部停止（`0 FPS`）；`--menubar-only` 静默物理内存实测稳态 **30.2 MiB（30,913 KB）**，远低于 `50 MiB`。
+- **无风扇 Fail-Closed 与后台零 FPS**：无风扇机型隐藏全部写入与助手安装入口，仅保留只读监测；窗口不可见、被遮挡或开启减弱动态效果时连续动画与周期倒计时全部停止（`0 FPS`）；`--menubar-only` 静默物理内存实测稳态 **31.3 MiB（32,001 KB）**，远低于 `50 MiB`。
 
 ## 六大核心能力与真实界面
 
@@ -188,7 +188,7 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md) | 离线 `CN1` 授权、按需 `CleanNestThermalHelper`、崩溃恢复日志与 SMC 读回确认、AI 热护航与自定义曲线、CLI/MCP 零写符号、797 项测试；`--menubar-only` 稳态物理足迹 30.2 MiB（30,913 KB），低于 50 MiB |
+| [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md) | 离线 `CN1` 授权、按需 `CleanNestThermalHelper`、崩溃恢复日志与 SMC 读回确认、AI 热护航与自定义曲线、CLI/MCP 零写符号、799 项测试；`--menubar-only` 稳态物理足迹 31.3 MiB（32,001 KB），低于 50 MiB |
 | [0.15.3 验证记录](docs/VERIFICATION-0.15.3.md) | 只读热功耗、核簇频率与四路温度 / 风扇历史，CLI/MCP 零链接 `CleanNestMutation`，748 项测试；`--menubar-only` 物理足迹实测结束值 31.0 MB（31,729 KB），低于 50 MB |
 | [0.15.2 验证记录](docs/VERIFICATION-0.15.2.md) | GUI 主入口前移式 CLI 参数 `exit(64)` 快速失败守卫、活跃本地推理模型运行态关联（跨 GUI/CLI/MCP 排除休眠误报）、CLI/MCP 零链接 `CleanNestMutation` 与 719 项测试证据 |
 | [0.15.1 验证记录](docs/VERIFICATION-0.15.1.md) | 隐私黑名单与字节级 plist 读取、LaunchAgent 四类深度体检、ADE 效能与上下文只读盘点、构建产物热冷分层、9 命令 CLI / 17 工具 MCP 与 698 项测试证据 |
@@ -209,7 +209,7 @@ open build/CleanNest.app
 | [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
 | [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
 | [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.16.0 共 4,739 键） |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.16.0 共 4,763 键） |
 | [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
 | [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
@@ -222,4 +222,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **`v0.16.0`（Build 79）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于在有风扇 Mac 上解锁按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **4,739 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**797 项**本机自动化单测（0 失败，2 项按条件跳过）与 `CleanNestSelfTest` 也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机 `--menubar-only` 物理足迹实测稳态结束值 30.2 MiB（30,913 KB），低于 50 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md) 中如实披露。
+当前正式版本为 **`v0.16.0`（Build 79）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于在有风扇 Mac 上解锁按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **4,763 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**799 项**本机自动化单测（0 失败，2 项按条件跳过）与 `CleanNestSelfTest` 也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机 `--menubar-only` 物理足迹实测稳态结束值 31.3 MiB（32,001 KB），低于 50 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md) 中如实披露。

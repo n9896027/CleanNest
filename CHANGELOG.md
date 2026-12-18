@@ -28,11 +28,11 @@
 
 ### Changed & Polished
 
-- **零 FPS 后台静默与三语本地化**：主窗口或菜单栏面板不可见、被完全遮挡或开启「减弱动态效果」时，光学动画与租约周期刷新全部停止（`0 FPS`）。English、简体中文、繁體中文 String Catalog 扩展至 **4,739** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.16.0`（Build `79`）。
+- **零 FPS 后台静默与三语本地化**：主窗口或菜单栏面板不可见、被完全遮挡或开启「减弱动态效果」时，光学动画与租约周期刷新全部停止（`0 FPS`）。English、简体中文、繁體中文 String Catalog 扩展至 **4,763** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.16.0`（Build `79`）。
 
 ### Verification
 
-- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误 0 警告**；全量 XCTest **797 项执行，0 失败，2 项按条件跳过**（含 5 组热控安全、崩溃恢复与 `CN1` 协议套件）；`CleanNestSelfTest` 通过；三语严格源码审计 **4,739** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 布局/权限校验通过，`Helpers/cleannest version --json` 为 `0.16.0` / `79`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.2 MiB（30,913 KB）**、峰值 **34.6 MiB（35,457 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.16.0.md`。
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误 0 警告**；全量 XCTest **799 项执行，0 失败，2 项按条件跳过**（含 5 组热控安全、崩溃恢复、监测关闭同步交还、未确认风扇数门控与 `CN1` 协议套件）；`CleanNestSelfTest` 通过；三语严格源码审计 **4,763** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 布局/权限校验通过，`Helpers/cleannest version --json` 为 `0.16.0` / `79`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **31.3 MiB（32,001 KB）**、峰值 **35.2 MiB（36,081 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.16.0.md`。
 
 ## [0.15.3] - 2026-12-18
 

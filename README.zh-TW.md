@@ -47,11 +47,11 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.16.0（Build 79）更新重點
 
-**`v0.16.0`（Build 79）** 在唯讀熱功耗與核簇頻率之上，新增**可選離線 `CN1` 授權與按需特權溫控助手 `CleanNestThermalHelper`**，並整合唯讀 CLI / MCP 核簇遙測與 `< 50 MiB` 選單列記憶體門禁加固：本機 **797 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **4,739 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md)：
+**`v0.16.0`（Build 79）** 在唯讀熱功耗與核簇頻率之上，新增**可選離線 `CN1` 授權與按需特權溫控助手 `CleanNestThermalHelper`**，並整合唯讀 CLI / MCP 核簇遙測與 `< 50 MiB` 選單列記憶體門禁加固：本機 **799 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **4,763 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md)：
 
 - **離線 `CN1` 授權與按需溫控助手**：核心監測、空間治理與 CLI/MCP 維持開源免費；有風扇機型可在設定頁貼上離線 `CN1` 憑證（本機 Ed25519 驗簽，不連網）後按需安裝 `SMAppService.daemon` 溫控助手（預設不註冊）。正式建置下主 App 與助手按團隊 `NC33STD88A` 雙向校驗程式碼簽章，daemon 端獨立複驗 `CN1` 憑證。
 - **AI 算力熱護航與安全交還**：解鎖後支援 AI 算力熱護航、安靜 / 均衡 / 強冷 / 自訂多點曲線、雙風扇聯動與 `minRPM...maxRPM` 安全鉗位滑桿及 `15m / 30m / 1h` 租約；寫入前落盤 `ThermalRecoveryJournal` 支援崩潰重啟恢復，交還系統溫控經 SMC 讀回確認，交還與卸載始終無條件放行。
-- **無風扇 Fail-Closed 與背景零 FPS**：無風扇機型隱藏所有寫入與助手安裝入口；視窗不可見、被遮擋或開啟減弱動態效果時連續動畫與倒數停止（`0 FPS`）；`--menubar-only` 實體足跡穩態結束值 **30.2 MiB（30,913 KB）**，低於 `50 MiB`。
+- **無風扇 Fail-Closed 與背景零 FPS**：無風扇機型隱藏所有寫入與助手安裝入口；視窗不可見、被遮擋或開啟減弱動態效果時連續動畫與倒數停止（`0 FPS`）；`--menubar-only` 實體足跡穩態結束值 **31.3 MiB（32,001 KB）**，低於 `50 MiB`。
 
 ## 六大核心能力
 
@@ -130,7 +130,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
-| [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md) | 離線 `CN1` 授權、按需 `CleanNestThermalHelper`、崩潰恢復日誌與 SMC 讀回確認、AI 熱護航與自訂曲線、CLI/MCP 零寫入符號、797 項測試；`--menubar-only` 實體足跡穩態 30.2 MiB（30,913 KB），低於 50 MiB |
+| [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md) | 離線 `CN1` 授權、按需 `CleanNestThermalHelper`、崩潰恢復日誌與 SMC 讀回確認、AI 熱護航與自訂曲線、CLI/MCP 零寫入符號、799 項測試；`--menubar-only` 實體足跡穩態 31.3 MiB（32,001 KB），低於 50 MiB |
 | [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md) | 唯讀熱功耗、核簇頻率與四路溫度／風扇歷史，CLI/MCP 零連結 `CleanNestMutation`，748 項測試；`--menubar-only` 實體足跡實測結束值 31.0 MB（31,729 KB），低於 50 MB |
 | [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) | 隱私黑名單與位元組級 plist 讀取、LaunchAgent 四類深度體檢、ADE 效能與上下文唯讀盤點、建置產物熱冷分層、9 指令 CLI / 17 工具 MCP 與 698 項測試證據 |
 | [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` 雙通道更新、HTTP 206 續傳、`launchd` 守護追蹤與 581 項測試證據 |
@@ -154,4 +154,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **v0.16.0（Build 79）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於在有風扇 Mac 上解鎖按需溫控助手與風扇曲線寫入。English、简体中文與繁體中文共 **4,739 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **797 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機 `--menubar-only` 實體足跡實測穩態結束值 30.2 MiB（30,913 KB），低於 50 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md) 中據實揭露。
+目前版本為 **v0.16.0（Build 79）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於在有風扇 Mac 上解鎖按需溫控助手與風扇曲線寫入。English、简体中文與繁體中文共 **4,763 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **799 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機 `--menubar-only` 實體足跡實測穩態結束值 31.3 MiB（32,001 KB），低於 50 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.16.0 驗證記錄](docs/VERIFICATION-0.16.0.md) 中據實揭露。
