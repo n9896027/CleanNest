@@ -574,12 +574,26 @@ public struct ThermalTimeSeriesBuffer: Equatable, Sendable {
     public var occupiedCount: Int { count }
 
     public mutating func record(_ sample: ThermalSeriesSample, at date: Date) {
-        let start = Int64((date.timeIntervalSince1970 / Self.bucketSeconds).rounded(.down))
-            * Int64(Self.bucketSeconds)
+        let timestamp = date.timeIntervalSince1970
+        guard timestamp.isFinite else { return }
+        let units = (timestamp / Self.bucketSeconds).rounded(.down)
+        guard units.isFinite, let unitCount = Int64(exactly: units) else { return }
+        let start = unitCount * Int64(Self.bucketSeconds)
         if count > 0 {
             let last = (head - 1 + Self.capacity) % Self.capacity
             if slots[last].start == start {
                 slots[last].add(sample)
+                return
+            }
+            if start < slots[last].start {
+                let first = (head - count + Self.capacity) % Self.capacity
+                for offset in 0..<count {
+                    let index = (first + offset) % Self.capacity
+                    if slots[index].start == start {
+                        slots[index].add(sample)
+                        return
+                    }
+                }
                 return
             }
         }
@@ -635,7 +649,7 @@ final class AppleSiliconClusterFrequencyProbe {
     private typealias CreateSubscriptionFn = @convention(c) (
         UnsafeMutableRawPointer?,
         CFDictionary,
-        UnsafeMutablePointer<UnsafeMutableRawPointer?>,
+        UnsafeMutablePointer<Unmanaged<CFDictionary>?>,
         UInt64,
         UnsafeMutableRawPointer?
     ) -> UnsafeMutableRawPointer?
@@ -667,14 +681,14 @@ final class AppleSiliconClusterFrequencyProbe {
         guard prepare() else { return nil }
         guard let current = absoluteSample() else { return nil }
         guard let previousSample else {
-            self.previousSample = current
+            self.retainPreviousSample(current)
             return nil
         }
         guard let delta = deltaSample(previous: previousSample, current: current) else {
             return nil
         }
         let interval = residencies(from: delta)
-        self.previousSample = current
+        self.retainPreviousSample(current)
         guard let interval else { return nil }
         return ClusterFrequencyCalculator.snapshot(
             intervalResidencies: interval,
@@ -686,13 +700,82 @@ final class AppleSiliconClusterFrequencyProbe {
     }
 
     deinit {
-        #if arch(arm64)
-        previousSample = nil
-        channels = nil
+        if previousSample != nil {
+            Self.changeOwnedCoreFoundationObjects(-1)
+            previousSample = nil
+        }
+        if channels != nil {
+            Self.changeOwnedCoreFoundationObjects(-1)
+            channels = nil
+        }
         if let subscription {
             Unmanaged<AnyObject>.fromOpaque(subscription).release()
+            Self.changeOwnedCoreFoundationObjects(-1)
         }
-        #endif
+    }
+
+    /// Balances one unbalanced retain, including a `nil` out-parameter.
+    static func consumeRetained<T: AnyObject>(_ value: Unmanaged<T>?) -> T? {
+        value?.takeRetainedValue()
+    }
+
+    /// Balances the +1 retain written through `IOReportCreateSubscription`'s channel out-parameter.
+    static func consumeRetainedSubscription(
+        _ subscribed: Unmanaged<CFDictionary>?
+    ) -> CFDictionary? {
+        consumeRetained(subscribed)
+    }
+
+    private static let coreFoundationOwnershipLock = NSLock()
+    private static var coreFoundationOwnershipCount = 0
+
+    static var ownedCoreFoundationObjects: Int {
+        coreFoundationOwnershipLock.lock()
+        defer { coreFoundationOwnershipLock.unlock() }
+        return coreFoundationOwnershipCount
+    }
+
+    static func changeOwnedCoreFoundationObjects(_ delta: Int) {
+        coreFoundationOwnershipLock.lock()
+        coreFoundationOwnershipCount += delta
+        coreFoundationOwnershipLock.unlock()
+    }
+
+    static func ioReportChannelArray(in dictionary: CFDictionary) -> CFArray? {
+        let key = "IOReportChannels" as CFString
+        return withExtendedLifetime(key) { key in
+            guard let raw = CFDictionaryGetValue(
+                dictionary,
+                Unmanaged.passUnretained(key).toOpaque()
+            ) else {
+                return nil
+            }
+            guard coreFoundationTypeID(raw) == CFArrayGetTypeID() else { return nil }
+            return Unmanaged<CFArray>.fromOpaque(raw).takeUnretainedValue()
+        }
+    }
+
+    static func residencyDictionary(at index: CFIndex, in array: CFArray) -> CFDictionary? {
+        guard let pointer = CFArrayGetValueAtIndex(array, index) else { return nil }
+        guard coreFoundationTypeID(pointer) == CFDictionaryGetTypeID() else { return nil }
+        return Unmanaged<CFDictionary>.fromOpaque(pointer).takeUnretainedValue()
+    }
+
+    static func channelDictionaries(in dictionary: CFDictionary) -> [CFDictionary]? {
+        guard let array = ioReportChannelArray(in: dictionary) else { return nil }
+        let count = CFArrayGetCount(array)
+        guard count > 0, count < 64 else { return nil }
+        var dictionaries: [CFDictionary] = []
+        dictionaries.reserveCapacity(count)
+        for index in 0..<count {
+            guard let channel = residencyDictionary(at: index, in: array) else { return nil }
+            dictionaries.append(channel)
+        }
+        return dictionaries
+    }
+
+    private static func coreFoundationTypeID(_ pointer: UnsafeRawPointer) -> CFTypeID {
+        CFGetTypeID(Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue())
     }
 
     #if arch(arm64)
@@ -735,14 +818,27 @@ final class AppleSiliconClusterFrequencyProbe {
             unavailable = true
             return false
         }
-        var subscribed: UnsafeMutableRawPointer?
-        guard let created = createSubscription(nil, copied, &subscribed, 0, nil) else {
+        var subscribed: Unmanaged<CFDictionary>?
+        let created = createSubscription(nil, copied, &subscribed, 0, nil)
+        let subbed = Self.consumeRetainedSubscription(subscribed)
+        guard let created, let subbed else {
+            if let created {
+                Unmanaged<AnyObject>.fromOpaque(created).release()
+            }
             unavailable = true
             return false
         }
-        channels = copied
+        channels = subbed
         subscription = created
+        Self.changeOwnedCoreFoundationObjects(2)
         return true
+    }
+
+    private func retainPreviousSample(_ sample: CFDictionary) {
+        if previousSample == nil {
+            Self.changeOwnedCoreFoundationObjects(1)
+        }
+        previousSample = sample
     }
 
     private func symbol<T>(_ name: String) -> T? {
@@ -762,15 +858,9 @@ final class AppleSiliconClusterFrequencyProbe {
 
     private func residencies(from delta: CFDictionary) -> [ClusterResidencyChannel]? {
         guard let channelName, let stateCount, let stateName, let stateResidency else { return nil }
-        let key = Unmanaged.passUnretained("IOReportChannels" as CFString).toOpaque()
-        guard let raw = CFDictionaryGetValue(delta, key) else { return nil }
-        let array = Unmanaged<CFArray>.fromOpaque(raw).takeUnretainedValue()
-        let count = CFArrayGetCount(array)
-        guard count > 0, count < 64 else { return nil }
+        guard let channelDictionaries = Self.channelDictionaries(in: delta) else { return nil }
         var channels: [ClusterResidencyChannel] = []
-        for index in 0..<count {
-            guard let pointer = CFArrayGetValueAtIndex(array, index) else { return nil }
-            let channel = Unmanaged<CFDictionary>.fromOpaque(pointer).takeUnretainedValue()
+        for channel in channelDictionaries {
             guard let nameRef = channelName(channel)?.takeUnretainedValue() else { return nil }
             let name = nameRef as String
             guard ClusterFrequencyCalculator.isPerformanceClusterChannel(name) else { continue }

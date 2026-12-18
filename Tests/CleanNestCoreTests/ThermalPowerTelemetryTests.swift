@@ -173,6 +173,100 @@ final class ThermalPowerTelemetryTests: XCTestCase {
         XCTAssertEqual(full.buckets.first?.cpuCelsiusMean ?? -1, 1, accuracy: 0.01)
     }
 
+    func testSeriesMergesRewoundBucketsAndDropsNonFiniteTimestamps() {
+        var buffer = ThermalTimeSeriesBuffer()
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        buffer.record(ThermalSeriesSample(cpuCelsius: 40, thermalState: .nominal), at: start)
+        buffer.record(ThermalSeriesSample(cpuCelsius: 50, thermalState: .fair), at: start.addingTimeInterval(10))
+        buffer.record(ThermalSeriesSample(cpuCelsius: 60, thermalState: .serious), at: start)
+        buffer.record(ThermalSeriesSample(cpuCelsius: 90, thermalState: .critical), at: start.addingTimeInterval(-30))
+        buffer.record(ThermalSeriesSample(cpuCelsius: 1, thermalState: .nominal), at: Date(timeIntervalSince1970: .nan))
+        buffer.record(ThermalSeriesSample(cpuCelsius: 1, thermalState: .nominal), at: Date(timeIntervalSince1970: .infinity))
+        buffer.record(ThermalSeriesSample(cpuCelsius: 1, thermalState: .nominal), at: Date(timeIntervalSince1970: -.infinity))
+
+        XCTAssertEqual(buffer.occupiedCount, 2)
+        let slice = buffer.slice(window: .oneHour, now: start.addingTimeInterval(20))
+        XCTAssertEqual(slice.buckets.count, 2)
+        XCTAssertEqual(slice.buckets.map(\.startedAt.timeIntervalSince1970), [1_700_000_000, 1_700_000_010])
+        XCTAssertEqual(slice.buckets[0].sampleCount, 2)
+        XCTAssertEqual(slice.buckets[0].cpuCelsiusMean ?? -1, 50, accuracy: 0.01)
+        XCTAssertEqual(slice.buckets[1].sampleCount, 1)
+        XCTAssertEqual(slice.buckets[1].cpuCelsiusMean ?? -1, 50, accuracy: 0.01)
+    }
+
+    func testIOReportChannelLookupFailsClosedOnMismatchedTypes() {
+        let wrongType = NSDictionary(dictionary: ["IOReportChannels": "not-an-array"]) as CFDictionary
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.ioReportChannelArray(in: wrongType))
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.channelDictionaries(in: wrongType))
+
+        let mismatched = NSDictionary(dictionary: [
+            "IOReportChannels": NSArray(array: ["not-a-dictionary"])
+        ]) as CFDictionary
+        XCTAssertNotNil(AppleSiliconClusterFrequencyProbe.ioReportChannelArray(in: mismatched))
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.channelDictionaries(in: mismatched))
+
+        let empty = NSDictionary(dictionary: ["IOReportChannels": NSArray()]) as CFDictionary
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.channelDictionaries(in: empty))
+
+        let valid = NSDictionary(dictionary: [
+            "IOReportChannels": NSArray(array: [NSDictionary(dictionary: ["channel": "ECPU"])])
+        ]) as CFDictionary
+        XCTAssertEqual(AppleSiliconClusterFrequencyProbe.channelDictionaries(in: valid)?.count, 1)
+    }
+
+    func testSubscriptionOutParameterReleasesWhenDiscarded() {
+        final class Token {}
+        var token: Token? = Token()
+        weak let weakToken = token
+        let retained = Unmanaged.passRetained(token!)
+        token = nil
+        XCTAssertNotNil(weakToken)
+        autoreleasepool {
+            let taken: Token? = AppleSiliconClusterFrequencyProbe.consumeRetained(retained)
+            XCTAssertNotNil(taken)
+            XCTAssertTrue(taken === weakToken)
+        }
+        XCTAssertNil(weakToken)
+        let missing: Token? = AppleSiliconClusterFrequencyProbe.consumeRetained(nil)
+        XCTAssertNil(missing)
+
+        var dictionary: CFMutableDictionary? = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, nil, nil)
+        weak let weakDictionary = dictionary
+        let retainedDictionary = Unmanaged<CFDictionary>.passRetained(dictionary!)
+        dictionary = nil
+        XCTAssertNotNil(weakDictionary)
+        autoreleasepool {
+            XCTAssertNotNil(AppleSiliconClusterFrequencyProbe.consumeRetainedSubscription(retainedDictionary))
+        }
+        XCTAssertNil(weakDictionary)
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.consumeRetainedSubscription(nil))
+    }
+
+    func testClusterProbePrepareSampleAndReleaseOwnsNoCoreFoundationObjects() async throws {
+        let baseline = AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects
+        var sawPreparedOwnership = false
+        for _ in 0..<3 {
+            var probe: AppleSiliconClusterFrequencyProbe? = AppleSiliconClusterFrequencyProbe()
+            XCTAssertNil(probe?.sampleSnapshot())
+            try await Task.sleep(nanoseconds: 160_000_000)
+            _ = probe?.sampleSnapshot()
+            let whileAlive = AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects
+            let ownedDelta = whileAlive - baseline
+            XCTAssertTrue(
+                ownedDelta == 0 || ownedDelta == 2 || ownedDelta == 3,
+                "owned CoreFoundation objects drifted by \(ownedDelta)"
+            )
+            if ownedDelta > 0 {
+                sawPreparedOwnership = true
+            }
+            probe = nil
+            XCTAssertEqual(AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects, baseline)
+        }
+        #if arch(arm64)
+        XCTAssertTrue(sawPreparedOwnership)
+        #endif
+    }
+
     func testLiveClusterProbeIsNilUntilADeltaExists() async throws {
         let probe = AppleSiliconClusterFrequencyProbe()
         XCTAssertNil(probe.sampleSnapshot())

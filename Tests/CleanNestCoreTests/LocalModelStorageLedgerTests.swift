@@ -581,4 +581,101 @@ final class LocalModelStorageLedgerTests: XCTestCase {
         XCTAssertEqual(refreshed.totalPhysicalBytes, 6_000)
         XCTAssertEqual(refreshed.unlockedExclusiveBytes, 2_000)
     }
+
+    func testIdleOllamaEntryBecomesLockedAndCannotBeRemovedWhileRunning() {
+        let idle = ollamaEntry(tag: "deepseek-r1", locks: [], canRemove: true)
+        XCTAssertTrue(idle.canRemoveWithOllamaCLI)
+        let forced = idle.replacingLockReasons([
+            LocalModelStorageLockReason(kind: .configuredInCleanNest, detail: "configured")
+        ])
+        XCTAssertTrue(forced.isLocked)
+        XCTAssertFalse(forced.canRemoveWithOllamaCLI)
+
+        let refreshed = LocalModelStorageLedgerSnapshot(
+            entries: [idle],
+            totalPhysicalBytes: 2_000
+        ).correlatingLiveRunningRuntimes(
+            ollamaRuntime(modelID: "deepseek-r1"),
+            homeDirectory: temporaryHome
+        )
+        let locked = refreshed.entries[0]
+        XCTAssertTrue(locked.lockReasons.contains { $0.kind == .runningRuntime })
+        XCTAssertFalse(locked.canRemoveWithOllamaCLI)
+    }
+
+    func testRunningOllamaLockClearsAndRemovalIsAllowedAfterTheRuntimeStops() {
+        let running = ollamaEntry(
+            tag: "deepseek-r1",
+            locks: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "stale")],
+            canRemove: false
+        )
+        let invalid = ollamaEntry(
+            tag: "--help",
+            locks: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "stale")],
+            canRemove: false
+        )
+        let stopped = LocalModelStorageLedgerSnapshot(
+            entries: [running, invalid],
+            totalPhysicalBytes: 4_000
+        ).correlatingLiveRunningRuntimes(
+            LocalModelRuntimeSnapshot(instances: [], diagnostic: "stopped"),
+            homeDirectory: temporaryHome
+        )
+        XCTAssertFalse(stopped.entries[0].isLocked)
+        XCTAssertTrue(stopped.entries[0].canRemoveWithOllamaCLI)
+        XCTAssertFalse(stopped.entries[1].isLocked)
+        XCTAssertFalse(stopped.entries[1].canRemoveWithOllamaCLI)
+
+        let incomplete = LocalModelStorageLedgerSnapshot(
+            entries: [running],
+            ollamaGraphIsComplete: false,
+            totalPhysicalBytes: 2_000
+        ).correlatingLiveRunningRuntimes(
+            LocalModelRuntimeSnapshot(instances: [], diagnostic: "stopped"),
+            homeDirectory: temporaryHome
+        )
+        XCTAssertFalse(incomplete.entries[0].isLocked)
+        XCTAssertFalse(incomplete.entries[0].canRemoveWithOllamaCLI)
+    }
+
+    private func ollamaEntry(
+        tag: String?,
+        locks: [LocalModelStorageLockReason],
+        canRemove: Bool
+    ) -> LocalModelStorageEntry {
+        LocalModelStorageEntry(
+            id: "ollama:\(tag ?? "untagged")",
+            source: .ollama,
+            format: .ollamaManifest,
+            displayName: tag ?? "untagged",
+            ollamaTag: tag,
+            displayLocation: "~/.ollama/models/manifests/library/\(tag ?? "untagged")",
+            locationPath: nil,
+            logicalBytes: 2_000,
+            exclusiveBytes: 2_000,
+            lockReasons: locks,
+            canRemoveWithOllamaCLI: canRemove
+        )
+    }
+
+    private func ollamaRuntime(modelID: String) -> LocalModelRuntimeSnapshot {
+        LocalModelRuntimeSnapshot(
+            instances: [
+                LocalModelRuntimeInstance(
+                    id: "ollama:11434",
+                    platform: .ollama,
+                    phase: .runningHealthy,
+                    modelIDs: [modelID],
+                    defaultModelID: modelID,
+                    process: nil,
+                    listeners: [],
+                    exposure: .localOnly,
+                    localNetworkAddresses: [],
+                    evidence: [.platformAPI],
+                    diagnostic: "healthy"
+                )
+            ],
+            diagnostic: "ok"
+        )
+    }
 }

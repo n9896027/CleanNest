@@ -2,13 +2,13 @@ import XCTest
 @testable import CleanNestCore
 
 private extension JSONValue {
-    var waveArray: [JSONValue]? {
+    var arrayValues: [JSONValue]? {
         guard case .array(let value) = self else { return nil }
         return value
     }
 }
 
-final class WaveABacklogTests: XCTestCase {
+final class DiagnosticCopyAndCLIContractTests: XCTestCase {
     func testSystemBuiltinRosettaPathsAreClassifiedAndDoNotReduceHealthScore() {
         let systemPath = "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/CarbonComponentScannerXPC.xpc/Contents/MacOS/CarbonComponentScannerXPC"
         let libexecPath = "/usr/libexec/rosetta/oahd"
@@ -16,6 +16,8 @@ final class WaveABacklogTests: XCTestCase {
         XCTAssertTrue(RosettaProcessFinding.isSystemBuiltinTranslationPath(libexecPath))
         XCTAssertFalse(RosettaProcessFinding.isSystemBuiltinTranslationPath("/Applications/Legacy.app/Contents/MacOS/Legacy"))
         XCTAssertFalse(RosettaProcessFinding.isSystemBuiltinTranslationPath("/System/LibraryFoo/tool"))
+        XCTAssertFalse(RosettaProcessFinding.isSystemBuiltinTranslationPath("System/Library/foo"))
+        XCTAssertFalse(RosettaProcessFinding.isSystemBuiltinTranslationPath("usr/libexec/bar"))
         XCTAssertFalse(RosettaProcessFinding.isSystemBuiltinTranslationPath(nil))
 
         let system = RosettaProcessFinding(pid: 11, name: "CarbonComponentScannerXPC", executablePath: systemPath)
@@ -227,15 +229,38 @@ final class WaveABacklogTests: XCTestCase {
         let totals = try XCTUnwrap(tax["totals"]?.objectValue)
         XCTAssertEqual(totals["duplicate_hardcopy_count"], .number(1))
         XCTAssertEqual(totals["content_drifted_count"], .number(1))
-        let duplicates = try XCTUnwrap(tax["duplicate_hardcopy_skills"]?.waveArray)
-        let drifted = try XCTUnwrap(tax["content_drifted_skills"]?.waveArray)
-        let legacy = try XCTUnwrap(tax["drifted_skills"]?.waveArray)
+        let duplicates = try XCTUnwrap(tax["duplicate_hardcopy_skills"]?.arrayValues)
+        let drifted = try XCTUnwrap(tax["content_drifted_skills"]?.arrayValues)
+        let legacy = try XCTUnwrap(tax["drifted_skills"]?.arrayValues)
         XCTAssertEqual(duplicates.count, 1)
         XCTAssertEqual(drifted.count, 1)
         XCTAssertEqual(duplicates.first?.objectValue?["sync_state"], .string("duplicateHardCopyInSync"))
         XCTAssertEqual(drifted.first?.objectValue?["sync_state"], .string("driftedHardCopy"))
         XCTAssertFalse(legacy.contains { $0.objectValue?["sync_state"] == .string("duplicateHardCopyInSync") })
         XCTAssertFalse(result.stdout.contains(home.path))
+    }
+
+    func testFastAdvisorPrefersInjectedVolumeSnapshot() async {
+        let injected = DiskVolumeSnapshot(
+            selectedRoot: URL(fileURLWithPath: "/", isDirectory: true),
+            volumeRoot: URL(fileURLWithPath: "/", isDirectory: true),
+            volumeName: "InjectedVolume",
+            totalBytes: 42_424_242,
+            availableBytes: 24_242,
+            availableForImportantUsageBytes: nil,
+            selectedRootIsVolumeRoot: true
+        )
+        let overrides = CleanNestCLIRunner.LiveAdvisorHostScannerOverrides(
+            volumeProvider: { injected }
+        )
+        let report = await CleanNestCLIRunner.captureLiveAdvisor(
+            homeDirectory: FileManager.default.temporaryDirectory,
+            hostScannerOverrides: overrides,
+            fast: true
+        )
+        XCTAssertTrue(report.isFastSummary)
+        XCTAssertEqual(report.volumeTotalBytes, 42_424_242)
+        XCTAssertEqual(report.volumeAvailableBytes, 24_242)
     }
 
     private func skill(

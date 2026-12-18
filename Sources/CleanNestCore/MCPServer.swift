@@ -112,6 +112,7 @@ public actor ReadOnlyMCPServer {
     private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
+    private var thermalMonitor: NativeSystemMonitor?
     private var negotiatedLegacyVersion: String?
 
     public init(
@@ -911,7 +912,13 @@ public actor ReadOnlyMCPServer {
         attribution: ThermalThrottleAttribution,
         series: ThermalSeriesSlice
     ) {
-        let monitor = NativeSystemMonitor()
+        let monitor: NativeSystemMonitor
+        if let thermalMonitor {
+            monitor = thermalMonitor
+        } else {
+            monitor = NativeSystemMonitor()
+            thermalMonitor = monitor
+        }
         async let runtimeTask = localModelRuntimeProvider()
         _ = await monitor.sample()
         try? await Task.sleep(for: .milliseconds(150))

@@ -700,9 +700,14 @@ public struct CleanNestCLIRunner: Sendable {
         fast: Bool = false
     ) async -> SpaceSavingAdvisorReport {
         if fast {
-            let volume = await Task.detached(priority: .utility) {
-                DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
-            }.value
+            let volume: DiskVolumeSnapshot?
+            if let volumeProvider = hostScannerOverrides.volumeProvider {
+                volume = await volumeProvider()
+            } else {
+                volume = await Task.detached(priority: .utility) {
+                    DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
+                }.value
+            }
             return SpaceSavingAdvisor.evaluate(
                 volume: volume,
                 cleanupCandidates: [],

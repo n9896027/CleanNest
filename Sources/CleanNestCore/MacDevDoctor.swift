@@ -69,6 +69,7 @@ public struct RosettaProcessFinding: Codable, Equatable, Identifiable, Sendable 
         guard let path else { return false }
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
+        guard trimmed.hasPrefix("/") else { return false }
         let standardized = URL(fileURLWithPath: trimmed).standardizedFileURL.path
         return hasDirectoryPrefix(standardized, "/System/Library")
             || hasDirectoryPrefix(standardized, "/usr/libexec")

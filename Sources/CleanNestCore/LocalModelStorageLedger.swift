@@ -259,8 +259,12 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
         )
     }
 
-    public func replacingLockReasons(_ lockReasons: [LocalModelStorageLockReason]) -> Self {
-        Self(
+    public func replacingLockReasons(
+        _ lockReasons: [LocalModelStorageLockReason],
+        canRemoveWithOllamaCLI proposedRemoval: Bool? = nil
+    ) -> Self {
+        let proposed = proposedRemoval ?? canRemoveWithOllamaCLI
+        return Self(
             id: id,
             source: source,
             format: format,
@@ -277,7 +281,7 @@ public struct LocalModelStorageEntry: Codable, Equatable, Identifiable, Sendable
             quantization: quantization,
             modifiedAt: modifiedAt,
             lockReasons: lockReasons,
-            canRemoveWithOllamaCLI: canRemoveWithOllamaCLI
+            canRemoveWithOllamaCLI: lockReasons.isEmpty && proposed
         )
     }
 }
@@ -409,12 +413,18 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
         Self(
             schemaVersion: schemaVersion,
             capturedAt: capturedAt,
-            entries: entries.map {
-                $0.replacingLockReasons(
-                    Self.mergedRunningRuntimeLocks(
-                        entry: $0,
-                        runtimeSnapshot: runtimeSnapshot,
-                        homeDirectory: homeDirectory
+            entries: entries.map { entry in
+                let newLocks = Self.mergedRunningRuntimeLocks(
+                    entry: entry,
+                    runtimeSnapshot: runtimeSnapshot,
+                    homeDirectory: homeDirectory
+                )
+                return entry.replacingLockReasons(
+                    newLocks,
+                    canRemoveWithOllamaCLI: Self.canRemoveOllamaEntryWithCLI(
+                        entry: entry,
+                        lockReasons: newLocks,
+                        ollamaGraphIsComplete: ollamaGraphIsComplete
                     )
                 )
             },
@@ -458,6 +468,16 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
             }
         }
         return reasons
+    }
+
+    private static func canRemoveOllamaEntryWithCLI(
+        entry: LocalModelStorageEntry,
+        lockReasons: [LocalModelStorageLockReason],
+        ollamaGraphIsComplete: Bool
+    ) -> Bool {
+        guard entry.source == .ollama else { return false }
+        let validTag = entry.ollamaTag.map(LocalModelStorageInspector.isValidOllamaModelTag) == true
+        return validTag && lockReasons.isEmpty && ollamaGraphIsComplete
     }
 }
 
