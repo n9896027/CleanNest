@@ -284,18 +284,16 @@ extension AppStore {
                 try await Task.detached(priority: .utility) {
                     try verified.revalidate()
                 }.value
-                let trust = try await self.appUpdateInstallerValidator.validate(packageAt: candidate.url)
-                let reverified = try VerifiedAppUpdatePackage(
-                    releaseVersion: verified.releaseVersion,
-                    releaseBuild: verified.releaseBuild,
-                    package: verified.package,
-                    fileURL: candidate.url,
-                    trust: trust
-                )
+                _ = try await self.appUpdateInstallerValidator.validate(packageAt: candidate.url)
+                try await Task.detached(priority: .utility) {
+                    try verified.revalidate()
+                }.value
                 try Task.checkCancellation()
                 guard self.appUpdateDownloadID == openID else { return }
-                self.verifiedAppUpdatePackage = reverified
-                self.persistVerifiedAppUpdatePackage()
+                guard self.isExpectedUpdateCacheURL(candidate.url),
+                      try AppUpdateCachedFileIdentity.capture(at: candidate.url) == verified.fileIdentity else {
+                    throw AppUpdateCachedPackageError.missingOrChanged
+                }
                 guard NSWorkspace.shared.open(candidate.url) else {
                     self.appUpdateDownloadState = .failed(
                         message: AppUpdateClientError.installerOpenFailed.localizedDescription,
@@ -450,7 +448,8 @@ extension AppStore {
         let expected = cacheRoot
             .appendingPathComponent("CleanNest/Updates", isDirectory: true)
             .standardizedFileURL
-        return url.standardizedFileURL.deletingLastPathComponent() == expected
+        return url.isFileURL && url.standardizedFileURL.deletingLastPathComponent() == expected
+            && AppUpdateCacheLocation.hasExpectedDirectories(expected)
     }
 
     func invalidateAppUpdateDownload(removeFile: Bool) {

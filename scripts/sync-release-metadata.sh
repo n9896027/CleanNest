@@ -56,18 +56,27 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$SHASUMS_PATH" && -f "$SHASUMS_PATH" ]] || { echo "Missing valid --shasums file: $SHASUMS_PATH" >&2; exit 1; }
-if [[ -n "$MIRROR_BASE_URL" && ! "$MIRROR_BASE_URL" =~ ^https://[^/]+$ ]]; then
-    echo "Invalid --mirror-base-url (must be bare https://host): $MIRROR_BASE_URL" >&2
+if [[ -n "$MIRROR_BASE_URL" && "$MIRROR_BASE_URL" != "https://dl.cleannest.si" ]]; then
+    echo "Invalid --mirror-base-url (must be https://dl.cleannest.si)" >&2
     exit 1
 fi
 
 SHASUMS_DIR="$(cd "$(dirname "$SHASUMS_PATH")" && pwd)"
 VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 BUILD_NUMBER="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "Invalid version/build in Info.plist" >&2; exit 1; }
+for count in "$TEST_COUNT" "$MCP_TOOL_COUNT" "$L10N_KEYS"; do
+    [[ -z "$count" || "$count" =~ ^([0-9]+|[0-9]{1,3}(,[0-9]{3})+)$ ]] || { echo "Invalid numeric counter: $count" >&2; exit 1; }
+done
+[[ -z "$COMPONENTS_COUNT" || "$COMPONENTS_COUNT" =~ ^([0-9]+|[0-9]{1,3}(,[0-9]{3})+|[0-9]+\ /\ [0-9]+)$ ]] || { echo "Invalid components counter: $COMPONENTS_COUNT" >&2; exit 1; }
 PKG_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.pkg"
 ZIP_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.zip"
 PKG_PATH="${SHASUMS_DIR}/${PKG_NAME}"
 
+for name in "$PKG_NAME" "$ZIP_NAME"; do
+    [[ "$(awk -v target="$name" '$2 == target || $2 == ("*" target) {n++} END {print n+0}' "$SHASUMS_PATH")" == 1 ]] \
+        || { echo "Expected unique SHA256SUMS entry for $name" >&2; exit 1; }
+done
 PKG_SHA="$(awk -v target="$PKG_NAME" '$2 == target || $2 == ("*" target) {print $1; exit}' "$SHASUMS_PATH")"
 ZIP_SHA="$(awk -v target="$ZIP_NAME" '$2 == target || $2 == ("*" target) {print $1; exit}' "$SHASUMS_PATH")"
 

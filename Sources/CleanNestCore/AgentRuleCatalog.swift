@@ -204,7 +204,12 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
         revision = try values.decode(String.self, forKey: .revision)
         issuedAt = try values.decode(Date.self, forKey: .issuedAt)
         let decodedProviders = try values.decode([AgentProviderRule].self, forKey: .providers)
-        let decodedSet = Set(decodedProviders.map(\.provider))
+        var decodedSet = Set<AgentWorkspaceProvider>()
+        for rule in decodedProviders {
+            guard decodedSet.insert(rule.provider).inserted else {
+                throw AgentRuleCatalogError.duplicateProvider(rule.provider.rawValue)
+            }
+        }
         if Self.legacyBaselineProviders.isSubset(of: decodedSet),
            decodedSet != Set(AgentWorkspaceProvider.allCases) {
             let byProvider = Dictionary(uniqueKeysWithValues: decodedProviders.map { ($0.provider, $0) })
@@ -826,4 +831,90 @@ private func agentDesktopData(
         )
     }
     return rules
+}
+
+public enum AgentRuleCatalogArchiveStagingError: Error, Equatable, Sendable {
+    case invalidArchive
+}
+
+public enum AgentRuleCatalogArchiveStager {
+    public static let bundleName = "CleanNestAgentRules.bundle"
+    public static let expectedRelativeFiles = [
+        "Contents/Info.plist",
+        "Contents/_CodeSignature/CodeResources",
+        "Contents/Resources/AgentRules.json"
+    ]
+    public static let maximumArchiveBytes = 2_097_152
+    public static let maximumProjectedFileBytes = 1_048_576
+
+    /// Materializes only the fixed signed bundle files as regular files at locally chosen paths.
+    /// The decompressor never chooses an output path or restores ZIP metadata.
+    public static func stageBundle(
+        from archive: Data,
+        in workspace: URL,
+        commandRunner: CommandRunner = CommandRunner()
+    ) async throws -> URL {
+        guard !archive.isEmpty, archive.count <= maximumArchiveBytes else {
+            throw AgentRuleCatalogArchiveStagingError.invalidArchive
+        }
+        let archiveURL = workspace.appendingPathComponent("rules.zip")
+        try archive.write(to: archiveURL, options: .withoutOverwriting)
+        let bundle = workspace.appendingPathComponent(bundleName, isDirectory: true)
+        for relativePath in expectedRelativeFiles {
+            let output = bundle.appendingPathComponent(relativePath)
+            try FileManager.default.createDirectory(
+                at: output.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            do {
+                _ = try await commandRunner.runChecked(
+                    executable: URL(fileURLWithPath: "/bin/bash"),
+                    arguments: [
+                        "-c", #"ulimit -f 1024 && exec /usr/bin/unzip -p "$1" "$2" > "$3" 2>/dev/null"#,
+                        "CleanNestRuleArchive", archiveURL.path, "\(bundleName)/\(relativePath)", output.path
+                    ],
+                    environment: ["BASH_ENV": "/dev/null", "ENV": "/dev/null", "UNZIP": "", "UNZIPOPT": ""],
+                    timeout: 10
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw AgentRuleCatalogArchiveStagingError.invalidArchive
+            }
+            let values = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            let length = values.fileSize ?? 0
+            guard values.isRegularFile == true,
+                  values.isSymbolicLink != true,
+                  1...maximumProjectedFileBytes ~= length else {
+                throw AgentRuleCatalogArchiveStagingError.invalidArchive
+            }
+        }
+        return bundle
+    }
+}
+
+public enum AgentRuleCatalogRollbackPolicy {
+    public static func allowsLoad(
+        candidate: AgentRuleCatalog,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> Bool {
+        candidate.issuedAt >= builtIn.issuedAt
+    }
+
+    public static func effectiveFloor(
+        installed: AgentRuleCatalog?,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> AgentRuleCatalog {
+        installed.flatMap { $0.issuedAt >= builtIn.issuedAt ? $0 : nil } ?? builtIn
+    }
+
+    public static func allowsInstall(
+        candidate: AgentRuleCatalog,
+        staged: AgentRuleCatalog,
+        installed: AgentRuleCatalog?,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> Bool {
+        let floor = effectiveFloor(installed: installed, builtIn: builtIn)
+        return staged == candidate && (staged == floor || staged.issuedAt > floor.issuedAt)
+    }
 }

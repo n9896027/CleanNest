@@ -118,5 +118,8 @@ public struct VerifiedAppUpdatePackage: Codable, Equatable, Sendable {
             throw AppUpdateCachedPackageError.missingOrChanged
         }
         try AppUpdatePackageVerifier.verify(fileAt: fileURL, package: package)
+        guard try AppUpdateCachedFileIdentity.capture(at: fileURL) == fileIdentity else {
+            throw AppUpdateCachedPackageError.missingOrChanged
+        }
     }
 }

@@ -42,6 +42,9 @@ NOTARY_ZIP="$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER-notarization.zip"
 fail() { echo "安装包构建中止：$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[0-9]+$ ]] \
+    || fail "无效的版本或构建号"
+
 # Do not require a system-wide xcode-select change. Full Xcode can be selected
 # for this build only, which also works for unattended release builds.
 if ! xcodebuild -version >/dev/null 2>&1; then
@@ -134,7 +137,8 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
 else
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" ./build.sh release
 fi
-codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+codesign --verify --deep --strict --verbose=2 \
+    --test-requirement 'anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$APP_PATH"
 source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
 verify_thermal_helper_bundle "$APP_PATH" || fail "温控助手签名或守护布局校验失败"
 
@@ -162,7 +166,9 @@ productbuild \
     --version "$VERSION" \
     --sign "$INSTALLER_IDENTITY" \
     "$PKG_PATH"
-pkgutil --check-signature "$PKG_PATH"
+PKG_SIGNATURE="$(LC_ALL=C pkgutil --check-signature "$PKG_PATH")"
+grep -Eq '^[[:space:]]*1\. Developer ID Installer: .+ \(NC33STD88A\)[[:space:]]*$' <<< "$PKG_SIGNATURE" \
+    || fail "安装包签名叶证书不符合预期"
 pkgutil --payload-files "$PKG_PATH" >/dev/null
 rm -f -- "$COMPONENT_PKG"
 

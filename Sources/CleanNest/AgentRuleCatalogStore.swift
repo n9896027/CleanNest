@@ -30,6 +30,7 @@ enum AgentRuleCatalogStoreError: LocalizedError {
     case signerMismatch
     case missingCatalog
     case catalogTooLarge
+    case staleCatalog
     case installFailed(String)
 
     var errorDescription: String? {
@@ -40,6 +41,7 @@ enum AgentRuleCatalogStoreError: LocalizedError {
         case .signerMismatch: return "规则包与当前 CleanNest 不是同一签名者，已拒绝导入。"
         case .missingCatalog: return "规则包缺少 Contents/Resources/AgentRules.json。"
         case .catalogTooLarge: return "规则文件超过 1 MB 安全上限。"
+        case .staleCatalog: return AgentRuleCatalogUpdateClient.UpdateError.olderThanCurrent.localizedDescription
         case .installFailed(let detail): return CNL10n.format("规则包安装失败：%@", String(describing: detail))
         }
     }
@@ -49,6 +51,7 @@ enum AgentRuleCatalogStoreError: LocalizedError {
 /// currently running CleanNest bundle. Catalog data can extend read-only
 /// detection; mutation authority is not represented in this format.
 struct AgentRuleCatalogStore: Sendable {
+    private static let installLock = NSLock()
     private var fileManager: FileManager { .default }
 
     var installedBundleURL: URL {
@@ -57,11 +60,16 @@ struct AgentRuleCatalogStore: Sendable {
     }
 
     func load() -> (AgentRuleCatalog, AgentRuleCatalogSource, String) {
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
         guard fileManager.fileExists(atPath: installedBundleURL.path) else {
             return (.builtIn, .builtIn, "正在使用随 App 发布并经过测试的内置规则。")
         }
         do {
             let catalog = try verifiedCatalog(at: installedBundleURL)
+            guard AgentRuleCatalogRollbackPolicy.allowsLoad(candidate: catalog) else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
             return (catalog, .signedBundle(installedBundleURL), "外部规则签名与内容校验均已通过。")
         } catch {
             return (.builtIn, .rejectedBundle(installedBundleURL), CNL10n.format("外部规则未通过校验，已失败关闭并回退内置规则：%@", String(describing: error.localizedDescription)))
@@ -77,6 +85,8 @@ struct AgentRuleCatalogStore: Sendable {
     }
 
     func install(from source: URL) throws -> AgentRuleCatalog {
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
         let source = source.standardizedFileURL
         guard source.pathExtension.lowercased() == "bundle"
                 || source.pathExtension.lowercased() == "cleannestrules" else {
@@ -96,7 +106,15 @@ struct AgentRuleCatalogStore: Sendable {
         let staging = parent.appendingPathComponent(".AgentRules-\(UUID().uuidString).bundle", isDirectory: true)
         do {
             try fileManager.copyItem(at: source, to: staging)
-            _ = try verifiedCatalog(at: staging)
+            let staged = try verifiedCatalog(at: staging)
+            let installed = try? verifiedCatalog(at: installedBundleURL)
+            guard AgentRuleCatalogRollbackPolicy.allowsInstall(
+                candidate: catalog,
+                staged: staged,
+                installed: installed
+            ) else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
             if fileManager.fileExists(atPath: installedBundleURL.path) {
                 _ = try fileManager.replaceItemAt(
                     installedBundleURL,
@@ -107,8 +125,7 @@ struct AgentRuleCatalogStore: Sendable {
             } else {
                 try fileManager.moveItem(at: staging, to: installedBundleURL)
             }
-            _ = try verifiedCatalog(at: installedBundleURL)
-            return catalog
+            return try verifiedCatalog(at: installedBundleURL)
         } catch {
             try? fileManager.removeItem(at: staging)
             if let known = error as? AgentRuleCatalogStoreError { throw known }
@@ -117,6 +134,8 @@ struct AgentRuleCatalogStore: Sendable {
     }
 
     func reset() throws {
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
         guard fileManager.fileExists(atPath: installedBundleURL.path) else { return }
         let parent = installedBundleURL.deletingLastPathComponent().standardizedFileURL
         let expectedParent = CleanNestDataPaths.applicationSupportDirectory().standardizedFileURL
@@ -153,7 +172,13 @@ struct AgentRuleCatalogStore: Sendable {
     private func verifySignature(_ candidateURL: URL) throws {
         let hostURL = Bundle.main.bundleURL.standardizedFileURL
         let hostCertificates = try certificates(at: hostURL)
-        let candidateCertificates = try certificates(at: candidateURL)
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(
+            #"identifier "com.zone.cleannest.agentrules""# as CFString, [], &requirement
+        ) == errSecSuccess, let requirement else {
+            throw AgentRuleCatalogStoreError.invalidBundle
+        }
+        let candidateCertificates = try certificates(at: candidateURL, requirement: requirement)
         guard let hostLeaf = hostCertificates.first,
               let candidateLeaf = candidateCertificates.first,
               SecCertificateCopyData(hostLeaf) as Data == SecCertificateCopyData(candidateLeaf) as Data else {
@@ -161,7 +186,7 @@ struct AgentRuleCatalogStore: Sendable {
         }
     }
 
-    private func certificates(at url: URL) throws -> [SecCertificate] {
+    private func certificates(at url: URL, requirement: SecRequirement? = nil) throws -> [SecCertificate] {
         var code: SecStaticCode?
         let creation = SecStaticCodeCreateWithPath(url as CFURL, [], &code)
         guard creation == errSecSuccess, let code else {
@@ -170,7 +195,7 @@ struct AgentRuleCatalogStore: Sendable {
         let validation = SecStaticCodeCheckValidity(
             code,
             SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures),
-            nil
+            requirement
         )
         guard validation == errSecSuccess else {
             throw AgentRuleCatalogStoreError.unsignedBundle(CNL10n.format("系统校验状态 %@。", String(describing: validation)))

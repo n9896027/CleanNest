@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CleanNestCore
 
@@ -241,10 +242,11 @@ struct GitHubAppUpdateClient: Sendable {
         request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AppUpdateClientError.invalidResponse
-        }
+        let (data, httpResponse) = try await session.boundedUpdateBody(
+            for: request,
+            maximumBytes: GitHubReleaseParser.maximumResponseBytes,
+            overflowError: GitHubReleaseParsingError.responseTooLarge
+        )
         var headers: [String: String] = [:]
         for (key, value) in httpResponse.allHeaderFields {
             headers[String(describing: key)] = String(describing: value)
@@ -282,7 +284,14 @@ struct GitHubAppUpdateClient: Sendable {
         let updatesDirectory = cacheRoot
             .appendingPathComponent("CleanNest", isDirectory: true)
             .appendingPathComponent("Updates", isDirectory: true)
-        try FileManager.default.createDirectory(at: updatesDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: updatesDirectory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        guard AppUpdateCacheLocation.hasExpectedDirectories(updatesDirectory) else {
+            throw AppUpdateClientError.downloadCacheUnavailable
+        }
         let partURL = updatesDirectory.appendingPathComponent(
             "\(package.sha256.prefix(16))-\(package.name).part"
         )
@@ -518,7 +527,9 @@ struct GitHubAppUpdateClient: Sendable {
                 requestTimeout: endpoint.requestTimeout,
                 resourceTimeout: endpoint.resourceTimeout,
                 bypassSystemProxy: bypassSystemProxy
-            )
+            ),
+            delegate: UpdateRedirectDelegate(trustedHosts: [endpoint.expectedHost], exactURL: endpoint.url),
+            delegateQueue: nil
         )
     }
 
@@ -699,8 +710,8 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
                     completionHandler(.cancel)
                     return
                 }
-                let handle = try FileHandle(forWritingTo: partURL)
-                _ = try handle.seekToEnd()
+                let handle = try openPartialFile(flags: O_WRONLY, expectedOffset: offset)
+                try handle.seek(toOffset: UInt64(offset))
                 lock.withLock {
                     fileHandle = handle
                     writtenBytesTotal = offset
@@ -742,10 +753,21 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         }
     }
 
+    private func openPartialFile(flags: Int32, expectedOffset: Int64) throws -> FileHandle {
+        do {
+            return try AppUpdateCacheLocation.openPartialFile(
+                at: partURL,
+                flags: flags,
+                expectedOffset: expectedOffset
+            )
+        } catch {
+            throw AppUpdateClientError.downloadCacheUnavailable
+        }
+    }
+
     private func prepareFreshFile(strongETag: String?) throws {
-        FileManager.default.createFile(atPath: partURL.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: partURL)
-        try handle.truncate(atOffset: 0)
+        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+        let handle = try openPartialFile(flags: O_WRONLY | O_CREAT | O_EXCL, expectedOffset: 0)
         if let origin {
             AppUpdateDownloadRangePlanner.savePartialMetadata(
                 AppUpdatePartialMetadata(origin: origin, strongETag: strongETag),
@@ -817,47 +839,28 @@ struct AppUpdateInstallerValidator: Sendable {
     /// prompt on a clean Mac. Gatekeeper acceptance is evidence of system trust,
     /// not proof that a notarization ticket is stapled locally.
     func validate(packageAt url: URL) async throws -> AppUpdateInstallerTrustEvidence {
+        let runner = commandRunner
         do {
-            let result = try await commandRunner.runChecked(
-                executable: URL(fileURLWithPath: "/usr/sbin/pkgutil"),
-                arguments: ["--check-signature", url.path],
-                timeout: 60
-            )
-            let output = result.standardOutput + "\n" + result.standardError
-            let hasExpectedSigner = output
-                .split(whereSeparator: \.isNewline)
-                .contains { line in
-                    line.contains("Developer ID Installer")
-                        && line.contains("(\(Self.expectedTeamIdentifier))")
-                }
-            guard hasExpectedSigner else {
-                throw AppUpdateClientError.signatureValidationFailed
-            }
-        } catch let error as AppUpdateClientError {
-            throw error
-        } catch CommandRunnerError.nonZeroExit {
-            throw AppUpdateClientError.signatureValidationFailed
-        } catch {
-            throw AppUpdateClientError.validationUnavailable(error.localizedDescription)
-        }
-
-        do {
-            _ = try await commandRunner.runChecked(
-                executable: URL(fileURLWithPath: "/usr/sbin/spctl"),
-                arguments: ["--assess", "--type", "install", url.path],
-                timeout: 60
-            )
-        } catch CommandRunnerError.nonZeroExit(let result) {
-            let detail = (result.standardOutput + "\n" + result.standardError).lowercased()
-            if detail.contains("assessment unavailable") || detail.contains("-67030") {
-                throw AppUpdateClientError.validationUnavailable(
-                    result.standardError.isEmpty ? "Gatekeeper 评估服务不可用" : result.standardError
+            return try await AppUpdateInstallerSignaturePolicy.validate(
+                packageAt: url,
+                expectedTeamIdentifier: Self.expectedTeamIdentifier
+            ) { executable, arguments, environment, timeout in
+                try await runner.runChecked(
+                    executable: executable,
+                    arguments: arguments,
+                    environment: environment,
+                    timeout: timeout
                 )
             }
-            throw AppUpdateClientError.gatekeeperValidationFailed
-        } catch {
-            throw AppUpdateClientError.validationUnavailable(error.localizedDescription)
+        } catch let error as AppUpdateInstallerValidationError {
+            switch error {
+            case .signatureValidationFailed:
+                throw AppUpdateClientError.signatureValidationFailed
+            case .gatekeeperValidationFailed:
+                throw AppUpdateClientError.gatekeeperValidationFailed
+            case .validationUnavailable(let detail):
+                throw AppUpdateClientError.validationUnavailable(detail)
+            }
         }
-        return AppUpdateInstallerTrustEvidence(teamIdentifier: Self.expectedTeamIdentifier)
     }
 }

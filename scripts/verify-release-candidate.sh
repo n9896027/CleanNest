@@ -24,7 +24,9 @@ if [[ "$require_strict_localization" != "0" && "$require_strict_localization" !=
   exit 64
 fi
 
+source_commit="$(git rev-parse HEAD)"
 git diff --check
+git diff --cached --check
 source_dirty="false"
 if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   source_dirty="true"
@@ -54,6 +56,7 @@ swift "${localization_arguments[@]}"
 swift test
 swift run CleanNestSelfTest
 if [[ "$require_distribution" == "1" ]]; then
+  [[ "$source_dirty" == "false" && "$require_strict_localization" == "1" ]]
   scripts/build-installer.sh
 else
   ./build.sh release
@@ -99,6 +102,8 @@ pkg_source=""
 pkg_notarization="not-applicable"
 if [[ "$require_distribution" == "1" ]]; then
   [[ "$signing_class" == "developer-id" ]]
+  codesign --verify --deep --strict \
+    --test-requirement 'anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app_path"
   [[ "$notarization" == "stapled" ]]
   source "$script_dir/check-thermal-helper-bundle.sh"
   verify_thermal_helper_bundle "$app_path"
@@ -118,7 +123,8 @@ if [[ "$require_distribution" == "1" ]]; then
 
   pkg_source="$project_dir/build/installer/CleanNest-${version}-${build_number}.pkg"
   [[ -f "$pkg_source" ]]
-  pkgutil --check-signature "$pkg_source"
+  pkg_signature="$(LC_ALL=C pkgutil --check-signature "$pkg_source")"
+  grep -Eq '^[[:space:]]*1\. Developer ID Installer: .+ \(NC33STD88A\)[[:space:]]*$' <<< "$pkg_signature"
   xcrun stapler validate "$pkg_source"
   pkg_notarization="stapled"
   spctl --assess --type install --verbose=2 "$pkg_source"
@@ -126,6 +132,10 @@ if [[ "$require_distribution" == "1" ]]; then
 fi
 
 commit="$(git rev-parse HEAD)"
+[[ "$commit" == "$source_commit" ]]
+if [[ "$require_distribution" == "1" ]]; then
+  [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
+fi
 short_commit="${commit[1,12]}"
 output_dir="${CLEANNEST_RELEASE_OUTPUT_DIR:-$project_dir/build/release-candidate/${version}-${short_commit}}"
 mkdir -p "$output_dir"

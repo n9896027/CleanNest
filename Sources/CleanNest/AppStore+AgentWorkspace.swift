@@ -32,7 +32,8 @@ extension AppStore {
             requestID: scanID.uuidString,
             homeDirectory: home,
             previousObservation: previous,
-            ruleCatalog: agentRuleCatalog,
+            // The workspace snapshot also authorizes cleanup and recovery actions.
+            ruleCatalog: .builtIn,
             providers: nil,
             detailProvider: nil
         )
@@ -192,7 +193,8 @@ extension AppStore {
             requestID: scanID.uuidString,
             homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
             previousObservation: previous,
-            ruleCatalog: agentRuleCatalog,
+            // The workspace snapshot also authorizes cleanup and recovery actions.
+            ruleCatalog: .builtIn,
             providers: [provider],
             detailProvider: provider
         )
