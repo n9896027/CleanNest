@@ -595,7 +595,8 @@ public struct CleanNestCLIRunner: Sendable {
             DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
         }.value
 
-        // Prime CPU tick baseline then take real sample after a short interval.
+        await monitor.setClusterFrequencySamplingEnabled(true)
+        // Prime CPU ticks and cluster residency before taking the second sample.
         _ = await monitor.sample(configuration: config)
         try? await Task.sleep(for: .milliseconds(120))
         async let monitorTask = monitor.sample(configuration: config)
@@ -2097,6 +2098,7 @@ public struct CleanNestADEJSONEncoder: Sendable {
             $0.syncState == .driftedHardCopy
                 || $0.syncState == .divergentCopies
                 || $0.syncState == .brokenOrOutOfScopeLink
+                || $0.syncState == .duplicateHardCopyInSync
         })
         let duplicateItems = skillItems(duplicateHardCopies)
         let contentDriftedItems = skillItems(contentDrifted)

@@ -346,6 +346,7 @@ extension AppStore {
         isMenuBarPopoverVisible = false
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
+        syncThermalDetailSampling()
         let recorder = incidentFlightRecorder
         Task.detached(priority: .utility) {
             await recorder.resetRuntimeState()

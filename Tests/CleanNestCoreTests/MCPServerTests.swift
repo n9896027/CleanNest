@@ -503,6 +503,15 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(limitedDeepAudit["cold_weight_links"]?.arrayValue?.count, 1)
     }
 
+    func testMemorySandboxRecordsThermalBuckets() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = makeServer(root: root, metrics: root.appendingPathComponent("metrics.sqlite3"))
+        let payload = try await callTool(server, name: "cleannest.memory_sandbox", arguments: "{}")
+        let series = try XCTUnwrap(payload["thermal_series"]?.objectValue)
+        XCTAssertFalse(try XCTUnwrap(series["buckets"]?.arrayValue).isEmpty)
+    }
+
     private func makeServer(root: URL, metrics: URL) -> ReadOnlyMCPServer {
         ReadOnlyMCPServer(
             metricsDatabaseURL: metrics,

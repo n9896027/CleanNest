@@ -311,8 +311,8 @@ extension AppStore {
         let detailSampling = isMainWindowVisible || isMenuBarPopoverVisible
         thermalDetailSamplingEnabled = detailSampling
         nativeMonitorTask = Task { [weak self] in
-            if let self {
-                await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(detailSampling)
+            if let self, !Task.isCancelled, self.nativeMonitorSamplingID == samplingID {
+                await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(self.thermalDetailSamplingEnabled)
             }
             while !Task.isCancelled {
                 guard let self else { break }
@@ -387,7 +387,10 @@ extension AppStore {
         if demoMode, let buffer = demoThermalBuffer {
             thermalSeriesSlice = buffer.slice(window: thermalSeriesWindow, now: now)
         } else if !demoMode {
-            thermalSeriesSlice = await nativeSystemMonitor.thermalSeries(window: thermalSeriesWindow, now: now)
+            let window = thermalSeriesWindow
+            let slice = await nativeSystemMonitor.thermalSeries(window: window, now: now)
+            guard window == thermalSeriesWindow else { return }
+            thermalSeriesSlice = slice
         }
     }
 
@@ -439,7 +442,7 @@ extension AppStore {
         guard enabled != thermalDetailSamplingEnabled else { return }
         thermalDetailSamplingEnabled = enabled
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.thermalDetailSamplingEnabled == enabled else { return }
             await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(enabled)
             if enabled, self.menuBarConfiguration.isEnabled {
                 let sample = await self.nativeSystemMonitor.sample(configuration: self.menuBarConfiguration)

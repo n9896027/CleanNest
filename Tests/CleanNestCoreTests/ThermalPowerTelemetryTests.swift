@@ -312,4 +312,29 @@ final class ThermalPowerTelemetryTests: XCTestCase {
             }
         }
     }
+
+    func testExtremeReadingsAndNonzeroBasedDataFailSafely() {
+        XCTAssertNil(SystemPowerFlowSnapshot.batteryNetWatts(
+            voltageMillivolts: 12_000,
+            amperageMilliamps: .min
+        ))
+        let state = Data([0x60, 0x90, 0x0f, 0, 0, 0, 0, 0])
+        var padded = Data([0xff])
+        padded.append(state)
+        XCTAssertEqual(
+            ClusterFrequencyCalculator.hertzTable(fromSRAM: padded.dropFirst()),
+            [1_020_000_000]
+        )
+        var buffer = ThermalTimeSeriesBuffer()
+        buffer.record(
+            .init(cpuCelsius: 40, thermalState: .nominal),
+            at: Date(timeIntervalSince1970: Double(Int64.min))
+        )
+        XCTAssertEqual(buffer.occupiedCount, 0)
+
+        let channels = NSArray(array: [NSDictionary(dictionary: ["channel": "ECPU"])]) as CFArray
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.residencyDictionary(at: -1, in: channels))
+        XCTAssertNil(AppleSiliconClusterFrequencyProbe.residencyDictionary(at: 1, in: channels))
+        XCTAssertNotNil(AppleSiliconClusterFrequencyProbe.residencyDictionary(at: 0, in: channels))
+    }
 }

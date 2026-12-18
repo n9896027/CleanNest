@@ -686,12 +686,19 @@ private struct AlignedThermalChart: View {
             let ordered = points.sorted { $0.startedAt < $1.startedAt }
             guard let channel = ordered.first?.channel else { continue }
             var path = Path()
-            for (index, point) in ordered.enumerated() {
+            var previousStart: Date?
+            for point in ordered {
                 let location = CGPoint(
                     x: xPosition(point.startedAt, plot: plot),
                     y: yPosition(point, plot: plot)
                 )
-                if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
+                if let previousStart,
+                   point.startedAt.timeIntervalSince(previousStart) <= ThermalTimeSeriesBuffer.bucketSeconds * 1.5 {
+                    path.addLine(to: location)
+                } else {
+                    path.move(to: location)
+                }
+                previousStart = point.startedAt
                 let mark = Path(ellipseIn: CGRect(x: location.x - 2.1, y: location.y - 2.1, width: 4.2, height: 4.2))
                 context.fill(mark, with: .color(color(channel)))
             }

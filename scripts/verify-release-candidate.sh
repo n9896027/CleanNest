@@ -104,12 +104,11 @@ if [[ "$require_distribution" == "1" ]]; then
     "$app_path/Contents/MacOS/CleanNestMCP" \
     "$app_path/Contents/Helpers/cleannest" \
     "$app_path/Contents/Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem" \
-    "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner"; do
+    "$app_path/Contents/XPCServices/CleanNestScanner.xpc/Contents/MacOS/CleanNestScanner" \
+    "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets"; do
+    [[ -x "$executable" ]] || { print -u2 "missing release component: $executable"; exit 1; }
     [[ "$(lipo -archs "$executable")" == "x86_64 arm64" ]]
   done
-  if [[ -x "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets" ]]; then
-    [[ "$(lipo -archs "$app_path/Contents/PlugIns/CleanNestWidgets.appex/Contents/MacOS/CleanNestWidgets")" == "x86_64 arm64" ]]
-  fi
 
   pkg_source="$project_dir/build/installer/CleanNest-${version}-${build_number}.pkg"
   [[ -f "$pkg_source" ]]

@@ -24,7 +24,8 @@ Usage: scripts/measure-idle-footprint.sh [options]
   --interval <seconds>            Sampling interval in seconds (default: 10)
   --samples <count>               Number of samples to collect (default: 6)
   --output <path.tsv>             Write TSV samples to file (also echoed to stdout)
-  --enforce-budget                Fail if steady footprint > 250 MB or peak RSS > 512 MB
+  --enforce-budget                Fail at >=50 MiB phys footprint in menu-bar-only samples;
+                                  otherwise fail at >250 MiB steady footprint or >512 MiB peak RSS
 EOF
 }
 
@@ -42,6 +43,8 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+[[ "$SAMPLES" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid --samples" >&2; exit 1; }
 
 OWNED_PID=""
 cleanup() {
@@ -100,6 +103,21 @@ print(int(round(val * scale)))
 ' "$1" 2>/dev/null || echo 0
 }
 
+physical_footprint_kb() {
+    swift -e '
+import Darwin
+guard CommandLine.arguments.count > 1, let pid = Int32(CommandLine.arguments[1]) else { exit(1) }
+var usage = rusage_info_v4()
+let result = withUnsafeMutablePointer(to: &usage) { pointer in
+    pointer.withMemoryRebound(to: Optional<UnsafeMutableRawPointer>.self, capacity: 1) {
+        proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+    }
+}
+guard result == 0, usage.ri_phys_footprint >= 1024 else { exit(1) }
+print(usage.ri_phys_footprint / 1024)
+' "$1"
+}
+
 count_windows() {
     swift -e '
 import CoreGraphics
@@ -125,6 +143,7 @@ CLOSED_MAIN=0
 FIRST_FOOTPRINT_KB=0
 LAST_FOOTPRINT_KB=0
 PEAK_RSS_KB=0
+PEAK_FOOTPRINT_KB=0
 LAST_CA_KB=0
 
 for ((i = 1; i <= SAMPLES; i++)); do
@@ -146,18 +165,25 @@ for ((i = 1; i <= SAMPLES; i++)); do
     RSS_KB="$(ps -o rss= -p "$PID" | tr -d ' ')"
     RSS_KB="${RSS_KB:-0}"
 
-    FP_OUT="$(footprint "$PID" 2>/dev/null || true)"
-    FP_RAW="$(printf '%s\n' "$FP_OUT" | sed -n 's/.*Footprint: \([0-9.][0-9.]* [A-Za-z]*\).*/\1/p' | head -n 1)"
-    if [[ -z "$FP_RAW" ]]; then
-        FP_RAW="$(printf '%s\n' "$FP_OUT" | awk '/phys_footprint:/ {print $2$3; exit}')"
-    fi
-    FP_KB="$(to_kb "${FP_RAW:-0K}")"
+    if (( LAUNCH_MENUBAR_ONLY )); then
+        FP_KB="$(physical_footprint_kb "$PID")" || { echo "No valid physical footprint" >&2; exit 1; }
+        [[ "$FP_KB" =~ ^[1-9][0-9]*$ ]] || exit 1
+        CA_KB=-1
+        MALLOC_KB=-1
+    else
+        FP_OUT="$(footprint "$PID" 2>/dev/null || true)"
+        FP_RAW="$(printf '%s\n' "$FP_OUT" | sed -n 's/.*Footprint: \([0-9.][0-9.]* [A-Za-z]*\).*/\1/p' | head -n 1)"
+        if [[ -z "$FP_RAW" ]]; then
+            FP_RAW="$(printf '%s\n' "$FP_OUT" | awk '/phys_footprint:/ {print $2$3; exit}')"
+        fi
+        FP_KB="$(to_kb "${FP_RAW:-0K}")"
 
-    VMMAP_SUM="$(vmmap -summary "$PID" 2>/dev/null || true)"
-    CA_RAW="$(printf '%s\n' "$VMMAP_SUM" | awk '/^CoreAnimation / {print $4; exit}')"
-    CA_KB="$(to_kb "${CA_RAW:-0K}")"
-    MALLOC_RAW="$(printf '%s\n' "$VMMAP_SUM" | awk '/^TOTAL/ {vals[NR]=$4} END {for (k in vals) last=vals[k]; print last}')"
-    MALLOC_KB="$(to_kb "${MALLOC_RAW:-0K}")"
+        VMMAP_SUM="$(vmmap -summary "$PID" 2>/dev/null || true)"
+        CA_RAW="$(printf '%s\n' "$VMMAP_SUM" | awk '/^CoreAnimation / {print $4; exit}')"
+        CA_KB="$(to_kb "${CA_RAW:-0K}")"
+        MALLOC_RAW="$(printf '%s\n' "$VMMAP_SUM" | awk '/^TOTAL/ {vals[NR]=$4} END {for (k in vals) last=vals[k]; print last}')"
+        MALLOC_KB="$(to_kb "${MALLOC_RAW:-0K}")"
+    fi
 
     WIN_COUNTS="$(count_windows "$PID")"
     ONSCREEN_WIN="$(printf '%s' "$WIN_COUNTS" | cut -f1)"
@@ -169,6 +195,7 @@ for ((i = 1; i <= SAMPLES; i++)); do
         FIRST_FOOTPRINT_KB="$FP_KB"
     fi
     LAST_FOOTPRINT_KB="$FP_KB"
+    if (( FP_KB > PEAK_FOOTPRINT_KB )); then PEAK_FOOTPRINT_KB="$FP_KB"; fi
     LAST_CA_KB="$CA_KB"
     if [[ "$RSS_KB" -gt "$PEAK_RSS_KB" ]]; then
         PEAK_RSS_KB="$RSS_KB"
@@ -192,6 +219,10 @@ echo "# Summary: start_footprint=${FIRST_FOOTPRINT_KB}KB end_footprint=${LAST_FO
 if [[ "$ENFORCE_BUDGET" == "1" ]]; then
     if [[ "$PEAK_RSS_KB" -gt "$PEAK_RSS_BUDGET_KB" ]]; then
         echo "FAIL: peak RSS ${PEAK_RSS_KB}KB exceeds budget ${PEAK_RSS_BUDGET_KB}KB" >&2
+        exit 1
+    fi
+    if (( LAUNCH_MENUBAR_ONLY && PEAK_FOOTPRINT_KB >= 50 * 1024 )); then
+        echo "FAIL: menu-bar-only physical footprint must stay below 50 MiB" >&2
         exit 1
     fi
     if [[ "$LAST_FOOTPRINT_KB" -gt "$STEADY_FOOTPRINT_BUDGET_KB" ]]; then

@@ -417,6 +417,14 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertTrue(out.stdout.contains("1 broken/out-of-scope link"))
     }
 
+    func testLiveCLIStatusRecordsThermalBuckets() async throws {
+        let result = await CleanNestCLIRunner().run(arguments: ["status", "--json"])
+        XCTAssertEqual(result.exitCode, 0)
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(result.stdout.utf8))
+        let series = try XCTUnwrap(json.objectValue?["thermal_series"]?.objectValue)
+        XCTAssertFalse(try XCTUnwrap(series["buckets"]?.arrayValue).isEmpty)
+    }
+
     private func makeFixtureRunner(home: URL) -> CleanNestCLIRunner {
         let gib = UnifiedMemorySandboxCalculator.giB
         let sandbox = UnifiedMemorySandboxCalculator.calculate(

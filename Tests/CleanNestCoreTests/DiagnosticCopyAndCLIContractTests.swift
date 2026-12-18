@@ -236,7 +236,10 @@ final class DiagnosticCopyAndCLIContractTests: XCTestCase {
         XCTAssertEqual(drifted.count, 1)
         XCTAssertEqual(duplicates.first?.objectValue?["sync_state"], .string("duplicateHardCopyInSync"))
         XCTAssertEqual(drifted.first?.objectValue?["sync_state"], .string("driftedHardCopy"))
-        XCTAssertFalse(legacy.contains { $0.objectValue?["sync_state"] == .string("duplicateHardCopyInSync") })
+        XCTAssertEqual(
+            legacy.compactMap { $0.objectValue?["sync_state"]?.stringValue },
+            ["driftedHardCopy", "duplicateHardCopyInSync"]
+        )
         XCTAssertFalse(result.stdout.contains(home.path))
     }
 
