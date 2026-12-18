@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.2)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.2) · [更新記錄](CHANGELOG.md) · [0.15.2 驗證記錄](docs/VERIFICATION-0.15.2.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.3)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.3) · [更新記錄](CHANGELOG.md) · [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.2`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.2-77.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
+- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.15.3`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.15.3-78.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
 - **內建 17 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 9 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應、統一記憶體餘裕及 ADE 提示詞上下文稅/本地 CI 浪費，架構上不開放任何刪除或強制終止權限。
 
 <table>
@@ -45,13 +45,13 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成展示資料（<code>CLEANNEST_DEMO=1</code>） · 真實本機 App 介面 · 不含使用者檔案、真實程序或私人模型資訊</sub></p>
 
-## v0.15.2（Build 77）更新重點
+## v0.15.3（Build 78）更新重點
 
-**`v0.15.2`（Build 77）** 在 `v0.15.1`（ADE 效能與上下文治理、硬編碼隱私黑名單、位元組級 plist 讀取、LaunchAgent 四類深度體檢與建置產物熱冷分層）基礎上，聚焦**執行態防呆與活躍本機模型保護**：本機 **719 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **4,606 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過，完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.15.2 驗證記錄](docs/VERIFICATION-0.15.2.md)：
+**`v0.15.3`（Build 78）** 在 `v0.15.2` 的啟動守衛與活躍本機模型保護之上，接入**零特權唯讀熱功耗與核簇頻率**：本機 **748 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **4,648 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md)：
 
-- **GUI 主入口前移式 CLI 參數快速失敗守衛（`GUILaunchArgumentGuard`）**：於 `CleanNest.app/Contents/MacOS/CleanNest` 進入 AppKit / SwiftUI 事件迴圈前加入精確白名單攔截（與 `CleanNestCLIParser.supportedVerbs` 共用單一真相源），誤傳 CLI 子指令或 `--help`/`-h`/`--version`/`-v`/`--json` 時立即以退出碼 `64`（`EX_USAGE`）終止，向 `stderr` 指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest` 且 `stdout` 保持空白；完整放行 `--menubar-only`、`-psn_*` 與合法 AppKit 啟動參數，維持唯讀 CLI / MCP 物理不連結 `CleanNestMutation`。
-- **活躍本機 AI 推論模型休眠誤報根治（`ActiveLocalModelMatcher` & `LocalModelRuntimeDiscovery`）**：統一貫通 GUI 空間顧問、唯讀 CLI `cleannest advisor` 與唯讀 MCP `cleannest.space_advisor_report` / `cleannest.local_models` 的活躍執行態關聯（支援 MLX Serve、oMLX、MLX-LM、Ollama、LM Studio、llama.cpp 與 OpenAI 相容服務）；透過符號連結正規化路徑元件邊界、集合根與祖先目錄阻斷、正規化精確識別比對與跨引擎儲存源隔離，確保執行中的本機模型絕不被誤判為休眠模型或計入可釋放空間。
-- **Doctor for Orca 伴生生態與全文件對齊**：同步中英 README 的 [Doctor for Orca](https://github.com/n9896027/orca-doctor) 伴生外掛唯讀遙測說明，並對齊架構文件、威脅模型、MCP 文件、`skills/cleannest/` 與全 6 語 README（**719 項**測試、**4,606 鍵**三語審計）。
+- **光學功耗能量核心**：即時顯示整機負載、變壓器輸入與電池有號功率流（變壓器直供、充電中、電池放電；感測器不可用時留空）。刻度跟隨真實負載，數字等寬對齊。
+- **核簇頻率與唯讀熱歸因**：讀數有效時顯示 E / P / Super 核簇頻率與活躍占比，以及熱狀態。只有在熱壓力或核簇高載，且本機確實有正在執行的本地推論時，才顯示唯讀歸因。沒有風扇調速、付費鎖或未實作的按鈕。Intel 或 `IOReport` 不可用時隱藏頻點，不顯示 `0.00 GHz`。
+- **四路溫度與唯讀風扇曲線，以及選單列速覽**：CPU、GPU、NVMe、電池與風扇轉速共用 `10m` / `30m` / `1h`。無風扇機型標明被動散熱，休眠空桶不插值。視窗不可見、被完全遮擋或開啟減弱動態效果時，連續動畫停止。選單列顯示整機瓦數、峰值核心溫度與熱狀態，點擊後打開主視窗對應模組。
 
 ## 六大核心能力
 
@@ -101,7 +101,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.15.2-77.pkg`**（備用壓縮檔為 `CleanNest-0.15.2-77.zip`）。
+1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.15.3-78.pkg`**（備用壓縮檔為 `CleanNest-0.15.3-78.zip`）。
 2. 依同頁 `SHA256SUMS` 核對雜湊值，開啟 PKG 於 macOS 安裝器確認安裝至 `/Applications/CleanNest.app`。
 3. 一般安裝、日常使用與 App 內更新校驗皆使用 macOS 內建 `pkgutil` 與 `spctl`，**不需要安裝 Xcode、Command Line Tools、Homebrew 或終端機工具**。
 
@@ -130,7 +130,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
-| [0.15.2 驗證記錄](docs/VERIFICATION-0.15.2.md) | GUI 主入口前移式 CLI 參數 `exit(64)` 快速失敗守衛、活躍本機推論模型執行態關聯（跨 GUI/CLI/MCP 排除休眠誤報）、CLI/MCP 零連結 `CleanNestMutation` 與 719 項測試證據 |
+| [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md) | 唯讀熱功耗、核簇頻率與四路溫度／風扇歷史，CLI/MCP 零連結 `CleanNestMutation`，748 項測試；`--menubar-only` 實體足跡實測結束值 31.0 MB（31,729 KB），低於 50 MB |
 | [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) | 隱私黑名單與位元組級 plist 讀取、LaunchAgent 四類深度體檢、ADE 效能與上下文唯讀盤點、建置產物熱冷分層、9 指令 CLI / 17 工具 MCP 與 698 項測試證據 |
 | [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` 雙通道更新、HTTP 206 續傳、`launchd` 守護追蹤與 581 項測試證據 |
 | [0.14.8 驗證記錄](docs/VERIFICATION-0.14.8.md) | 統一記憶體去重、活動監視器口徑對齊、`mlx-serve` 容錯解析與 575 項測試證據 |
@@ -153,4 +153,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **v0.15.2（Build 77）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,606 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **719 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.15.2 驗證記錄](docs/VERIFICATION-0.15.2.md) 中據實揭露。
+目前版本為 **v0.15.3（Build 78）**，主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)）。English、简体中文與繁體中文共 **4,648 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **748 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機 `--menubar-only` 實體足跡實測結束值 31.0 MB（31,729 KB），低於 50 MB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md) 中據實揭露。
