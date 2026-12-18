@@ -47,6 +47,22 @@ extension AppStore {
         }
     }
 
+    func probeThermalHardwareIfNeeded() {
+        guard !demoMode, nativeMonitorSample?.fanCount == nil else { return }
+        let configuration = menuBarConfiguration
+        Task { [weak self] in
+            guard let self else { return }
+            let probed = await self.nativeSystemMonitor.sample(configuration: configuration)
+            guard self.nativeMonitorSample?.fanCount == nil else { return }
+            self.nativeMonitorSample = probed
+            if let count = probed.fanCount {
+                let fanless = count == 0
+                if self.thermalFanless != fanless { self.thermalFanless = fanless }
+            }
+            self.refreshThermalSettings()
+        }
+    }
+
     @discardableResult
     func activateOfflineLicense(_ credential: String) -> Bool {
         let activated = thermalCoordinator.activateOfflineLicense(credential)

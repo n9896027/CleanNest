@@ -128,6 +128,9 @@ extension AppStore {
             nativeMonitorTask?.cancel()
             nativeMonitorTask = nil
             nativeMonitorIsActive = false
+            if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
+                _ = handBackThermalControl()
+            }
             nativeMonitorDiagnostic = "菜单栏监测已关闭；CleanNest 不再进行 2 秒采样。"
         }
     }
