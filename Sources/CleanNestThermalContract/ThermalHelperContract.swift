@@ -192,8 +192,8 @@ public enum ThermalHelperTrust {
             && !requirement.contains("teamidentifier")
     }
 
-    /// A release binary that has a team identifier must present the pinned rule.
-    /// Debug builds, and ad-hoc builds with no team, may use the identifier fallback.
+    /// Release builds accept only the production team pin. A missing team, or
+    /// any other team, is rejected. Debug builds may use an identifier rule.
     public static func accepts(
         _ requirement: String,
         expectedBundleID: String,
@@ -201,8 +201,9 @@ public enum ThermalHelperTrust {
         releaseBuild: Bool
     ) -> Bool {
         guard validatedRequirement(requirement) != nil else { return false }
-        if releaseBuild, let signedTeam, !signedTeam.isEmpty {
-            return isReleasePinned(requirement, bundleID: expectedBundleID, team: signedTeam)
+        if releaseBuild {
+            guard signedTeam == productionTeamID else { return false }
+            return isReleasePinned(requirement, bundleID: expectedBundleID, team: productionTeamID)
         }
         return true
     }

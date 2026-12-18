@@ -491,6 +491,7 @@ extension AppStore {
     }
 
     func shutdownForTermination() {
+        handBackThermalControlForSleep()
         QuickLookPreviewController.shared.dismiss()
         FileThumbnailCache.shared.invalidate()
         isMenuBarPopoverVisible = false

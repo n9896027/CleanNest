@@ -62,6 +62,9 @@ fi
 app_path="$project_dir/build/CleanNest.app"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/cleannest"
+codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/CleanNestThermalHelper"
+helper_plist="$(otool -l "$app_path/Contents/Helpers/CleanNestThermalHelper")"
+[[ "$helper_plist" == *"__info_plist"* ]]
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app_path/Contents/Info.plist")" == "$version" ]]
 [[ "$(plutil -extract CFBundleVersion raw "$app_path/Contents/Info.plist")" == "$build_number" ]]
 cli_version_json="$("$app_path/Contents/Helpers/cleannest" version --json)"

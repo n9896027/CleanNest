@@ -1,32 +1,48 @@
+import Darwin
 import Foundation
 
+public enum ThermalMonotonicClock {
+    public static func seconds() -> TimeInterval {
+        var info = mach_timebase_info_data_t()
+        guard mach_timebase_info(&info) == KERN_SUCCESS, info.denom != 0 else { return 0 }
+        let nanos = mach_continuous_time() &* UInt64(info.numer) / UInt64(info.denom)
+        return TimeInterval(nanos) / 1_000_000_000
+    }
+}
+
 /// Privileged fan session. Hardware limits are read from the actuator, then
-/// every requested speed is clamped before a write. Losing the client, sleep,
-/// an expired lease, or an explicit hand-back restores system control.
+/// every requested speed is clamped before a write. Losing the lease owner,
+/// sleep, an expired lease, or an explicit hand-back restores system control.
 public final class ThermalHelperSession: @unchecked Sendable {
     private let actuator: ThermalFanActuator
-    private let now: () -> Date
+    private let now: () -> TimeInterval
     private let lock = NSLock()
-    private var deadline: Date?
-    private var connectionAlive = true
+    private var deadline: TimeInterval?
     private var sleepImminent = false
     private var phase: ThermalHelperPhase = .systemAutomatic
     private var applied: [ThermalFanRPM] = []
+    private var ownerConnectionID: UUID?
+    private var lastFanCount = 0
 
-    public init(actuator: ThermalFanActuator, now: @escaping () -> Date = Date.init) {
+    public init(
+        actuator: ThermalFanActuator,
+        now: @escaping () -> TimeInterval = ThermalMonotonicClock.seconds
+    ) {
         self.actuator = actuator
         self.now = now
     }
 
-    public func apply(_ request: ThermalHelperApplyRequest) -> ThermalHelperResponse {
+    public func apply(
+        _ request: ThermalHelperApplyRequest,
+        owner: UUID = UUID()
+    ) -> ThermalHelperResponse {
         lock.lock()
         defer { lock.unlock() }
         if sleepImminent { return restoreLocked(failure: .systemWillSleep) }
-        if !connectionAlive { return response(failure: .rejected) }
         guard request.lease.seconds <= ThermalLeaseGate.maximumSeconds else {
             return response(failure: .invalidRequest)
         }
-        let count = actuator.fanCount()
+        let count = remember(actuator.fanCount())
         if count < 0 { return response(failure: .unavailable, fanCount: -1) }
         if count == 0 {
             phase = .fanlessUnsupported
@@ -44,6 +60,10 @@ public final class ThermalHelperSession: @unchecked Sendable {
         }
         let planned: [ThermalFanRPM]
         if !request.rpmByFan.isEmpty {
+            let indexes = request.rpmByFan.map(\.index)
+            guard Set(indexes).count == indexes.count else {
+                return response(failure: .invalidRequest, fanCount: count)
+            }
             guard let absolute = planAbsolute(request.rpmByFan, limits: limits) else {
                 return response(failure: .invalidLimits, fanCount: count)
             }
@@ -63,23 +83,23 @@ public final class ThermalHelperSession: @unchecked Sendable {
         }
         applied = planned
         phase = .manualLease
-        deadline = now().addingTimeInterval(request.lease.seconds)
+        ownerConnectionID = owner
+        deadline = now() + request.lease.seconds
         return response(fanCount: count)
     }
 
-    public func renew(_ lease: ThermalControlLease) -> ThermalHelperResponse {
+    public func renew(_ lease: ThermalControlLease, owner: UUID) -> ThermalHelperResponse {
         lock.lock()
         defer { lock.unlock() }
         if sleepImminent { return restoreLocked(failure: .systemWillSleep) }
-        if !connectionAlive { return response(failure: .rejected) }
-        guard phase == .manualLease, deadline != nil else {
+        guard phase == .manualLease, deadline != nil, ownerConnectionID == owner else {
             return response(failure: .rejected)
         }
         guard lease.seconds <= ThermalLeaseGate.maximumSeconds else {
             return response(failure: .invalidRequest)
         }
-        deadline = now().addingTimeInterval(lease.seconds)
-        return response(fanCount: actuator.fanCount())
+        deadline = now() + lease.seconds
+        return response(fanCount: remember(actuator.fanCount()))
     }
 
     public func handBack() -> ThermalHelperResponse {
@@ -101,21 +121,25 @@ public final class ThermalHelperSession: @unchecked Sendable {
         lock.unlock()
     }
 
-    public func noteConnection(alive: Bool) -> ThermalHelperResponse {
+    /// Hands control back only when the connection that holds the lease closes.
+    public func ownerDisconnected(_ id: UUID) -> ThermalHelperResponse {
         lock.lock()
         defer { lock.unlock() }
-        connectionAlive = alive
-        guard alive else { return restoreLocked(failure: .connectionDropped) }
-        return response(fanCount: max(0, actuator.fanCount()))
+        guard ownerConnectionID == id else { return cachedResponse() }
+        ownerConnectionID = nil
+        return restoreLocked(failure: .connectionDropped)
     }
 
     public func evaluateClock() -> ThermalHelperResponse {
         lock.lock()
         defer { lock.unlock() }
+        if phase == .systemAutomatic {
+            return cachedResponse()
+        }
         if phase == .manualLease, let deadline, now() >= deadline {
             return restoreLocked(failure: .leaseExpired)
         }
-        return response(fanCount: max(0, actuator.fanCount()))
+        return response(fanCount: remember(actuator.fanCount()))
     }
 
     public func status() -> ThermalHelperResponse {
@@ -124,7 +148,7 @@ public final class ThermalHelperSession: @unchecked Sendable {
         if phase == .manualLease, let deadline, now() >= deadline {
             return restoreLocked(failure: .leaseExpired)
         }
-        return response(fanCount: max(0, actuator.fanCount()))
+        return response(fanCount: remember(actuator.fanCount()))
     }
 
     private func planPercent(_ percent: Double, limits: [PrivilegedFanLimit]) -> [ThermalFanRPM]? {
@@ -143,8 +167,10 @@ public final class ThermalHelperSession: @unchecked Sendable {
 
     private func planAbsolute(_ requests: [ThermalFanRPM], limits: [PrivilegedFanLimit]) -> [ThermalFanRPM]? {
         var planned: [ThermalFanRPM] = []
+        var seen: Set<Int> = []
         for request in requests.sorted(by: { $0.index < $1.index }) {
-            guard let limit = limits.first(where: { $0.index == request.index }),
+            guard seen.insert(request.index).inserted,
+                  let limit = limits.first(where: { $0.index == request.index }),
                   let rpm = ThermalRPMClamp.clamped(
                     request.rpm,
                     minimum: limit.minRPM,
@@ -162,7 +188,7 @@ public final class ThermalHelperSession: @unchecked Sendable {
         count explicitCount: Int? = nil,
         force: Bool = false
     ) -> ThermalHelperResponse {
-        let count = explicitCount ?? actuator.fanCount()
+        let count = explicitCount ?? remember(actuator.fanCount())
         let hadManualControl = force || phase == .manualLease || !applied.isEmpty
         if hadManualControl, count > 0 {
             for index in 0..<min(count, 10) {
@@ -171,15 +197,31 @@ public final class ThermalHelperSession: @unchecked Sendable {
         }
         deadline = nil
         applied = []
+        ownerConnectionID = nil
         phase = count == 0 ? .fanlessUnsupported : .systemAutomatic
+        if count >= 0 { lastFanCount = count }
         return response(failure: failure, fanCount: count)
+    }
+
+    private func remember(_ count: Int) -> Int {
+        if count >= 0 { lastFanCount = count }
+        return count
+    }
+
+    private func cachedResponse(failure: ThermalHelperFailure? = nil) -> ThermalHelperResponse {
+        ThermalHelperResponse(
+            phase: phase,
+            failure: failure,
+            fanCount: lastFanCount,
+            appliedRPM: applied
+        )
     }
 
     private func response(
         failure: ThermalHelperFailure? = nil,
         fanCount: Int? = nil
     ) -> ThermalHelperResponse {
-        let count = fanCount ?? actuator.fanCount()
+        let count = fanCount ?? remember(actuator.fanCount())
         return ThermalHelperResponse(
             phase: phase,
             failure: failure,

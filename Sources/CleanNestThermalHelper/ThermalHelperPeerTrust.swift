@@ -12,6 +12,7 @@ enum ThermalHelperPeerTrust {
     }
 
     static func clientRequirement() -> String? {
+        #if DEBUG
         let team = ownTeamIdentifier()
         let text = team.map {
             ThermalHelperTrust.developerIDRequirement(
@@ -19,6 +20,13 @@ enum ThermalHelperPeerTrust {
                 team: $0
             )
         } ?? ThermalHelperTrust.identifierRequirement(bundleID: ThermalHelperTrust.clientBundleID)
+        #else
+        let team: String? = ThermalHelperTrust.productionTeamID
+        let text = ThermalHelperTrust.developerIDRequirement(
+            bundleID: ThermalHelperTrust.clientBundleID,
+            team: ThermalHelperTrust.productionTeamID
+        )
+        #endif
         guard ThermalHelperTrust.accepts(
             text,
             expectedBundleID: ThermalHelperTrust.clientBundleID,

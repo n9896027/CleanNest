@@ -54,13 +54,26 @@ public final class ThermalHelperClient: @unchecked Sendable {
         }
     }
 
-    public func handBack(timeout: TimeInterval = 0.4) {
+    @discardableResult
+    public func handBack(timeout: TimeInterval = 0.4) -> Bool {
         queue.sync {
-            guard connection != nil, let proxy = proxy() else { return }
-            _ = call(timeout: timeout) { reply in
-                proxy.handBack(withReply: reply)
+            if connection == nil, ThermalHelperService.status() != .enabled {
+                return false
             }
+            if performHandBack(timeout: timeout) { return true }
+            guard ThermalHelperService.status() == .enabled else { return false }
+            connection?.invalidate()
+            connection = nil
+            return performHandBack(timeout: timeout)
         }
+    }
+
+    private func performHandBack(timeout: TimeInterval) -> Bool {
+        guard let proxy = proxy() else { return false }
+        let response = call(timeout: timeout) { reply in
+            proxy.handBack(withReply: reply)
+        }
+        return response != nil
     }
 
     private func proxy() -> CleanNestThermalHelperXPC? {
@@ -101,6 +114,7 @@ public final class ThermalHelperClient: @unchecked Sendable {
     }
 
     private static func helperRequirement() -> String? {
+        #if DEBUG
         let team = ownTeamIdentifier()
         let text = team.map {
             ThermalHelperTrust.developerIDRequirement(
@@ -108,6 +122,13 @@ public final class ThermalHelperClient: @unchecked Sendable {
                 team: $0
             )
         } ?? ThermalHelperTrust.identifierRequirement(bundleID: ThermalHelperTrust.helperBundleID)
+        #else
+        let team: String? = ThermalHelperTrust.productionTeamID
+        let text = ThermalHelperTrust.developerIDRequirement(
+            bundleID: ThermalHelperTrust.helperBundleID,
+            team: ThermalHelperTrust.productionTeamID
+        )
+        #endif
         guard ThermalHelperTrust.accepts(
             text,
             expectedBundleID: ThermalHelperTrust.helperBundleID,

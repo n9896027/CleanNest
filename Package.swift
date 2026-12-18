@@ -81,7 +81,13 @@ let package = Package(
             dependencies: ["CleanNestThermalContract"],
             linkerSettings: [
                 .linkedFramework("IOKit"),
-                .linkedFramework("Security")
+                .linkedFramework("Security"),
+                .unsafeFlags([
+                    "-Xlinker", "-sectcreate",
+                    "-Xlinker", "__TEXT",
+                    "-Xlinker", "__info_plist",
+                    "-Xlinker", "Resources/CleanNestThermalHelper-Info.plist"
+                ])
             ]
         ),
         .executableTarget(

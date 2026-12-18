@@ -1,16 +1,43 @@
+import Darwin
 import Foundation
 import IOKit.pwr_mgt
 import CleanNestThermalContract
 
 private let session = ThermalHelperSession(actuator: AppleSMCFanActuator())
-private let connectionLock = NSLock()
-private var liveConnections = 0
+
+private final class ConnectionCloseOnce {
+    private let lock = NSLock()
+    private var fired = false
+    private let body: () -> Void
+
+    init(_ body: @escaping () -> Void) {
+        self.body = body
+    }
+
+    func close() {
+        lock.lock()
+        let first = !fired
+        fired = true
+        lock.unlock()
+        if first { body() }
+    }
+}
 
 private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
+    let connectionID: UUID
+
+    init(connectionID: UUID) {
+        self.connectionID = connectionID
+    }
+
     func apply(_ requestData: Data, withReply reply: @escaping (Data?, NSError?) -> Void) {
+        guard requestData.count <= 4096 else {
+            reply(nil, ThermalHelperXPC.invalidRequest())
+            return
+        }
         do {
             let request = try ThermalHelperCodec.decode(ThermalHelperApplyRequest.self, from: requestData)
-            let response = session.apply(request)
+            let response = session.apply(request, owner: connectionID)
             reply(try ThermalHelperCodec.encode(response), nil)
         } catch {
             reply(nil, ThermalHelperXPC.invalidRequest())
@@ -23,7 +50,7 @@ private final class ThermalHelperXPC: NSObject, CleanNestThermalHelperXPC {
             return
         }
         do {
-            reply(try ThermalHelperCodec.encode(session.renew(lease)), nil)
+            reply(try ThermalHelperCodec.encode(session.renew(lease, owner: connectionID)), nil)
         } catch {
             reply(nil, ThermalHelperXPC.invalidRequest())
         }
@@ -60,35 +87,17 @@ private final class ThermalHelperDelegate: NSObject, NSXPCListenerDelegate {
             return false
         }
         connection.setCodeSigningRequirement(requirement)
-        let exported = ThermalHelperXPC()
+        let connectionID = UUID()
+        let exported = ThermalHelperXPC(connectionID: connectionID)
         connection.exportedInterface = NSXPCInterface(with: CleanNestThermalHelperXPC.self)
         connection.exportedObject = exported
-        connection.invalidationHandler = {
-            ThermalHelperRuntime.connectionClosed()
+        let close = ConnectionCloseOnce {
+            _ = session.ownerDisconnected(connectionID)
         }
-        connection.interruptionHandler = {
-            ThermalHelperRuntime.connectionClosed()
-        }
-        ThermalHelperRuntime.connectionOpened()
+        connection.invalidationHandler = { close.close() }
+        connection.interruptionHandler = { close.close() }
         connection.resume()
         return true
-    }
-}
-
-private enum ThermalHelperRuntime {
-    static func connectionOpened() {
-        connectionLock.lock()
-        liveConnections += 1
-        connectionLock.unlock()
-        _ = session.noteConnection(alive: true)
-    }
-
-    static func connectionClosed() {
-        connectionLock.lock()
-        liveConnections = max(0, liveConnections - 1)
-        let alive = liveConnections > 0
-        connectionLock.unlock()
-        _ = session.noteConnection(alive: alive)
     }
 }
 
@@ -98,6 +107,7 @@ private enum SleepMessage {
     static let commonBase: UInt32 = 0x38 << 26
     static let canSleep: UInt32 = commonBase | 0x270
     static let willSleep: UInt32 = commonBase | 0x280
+    static let willNotSleep: UInt32 = commonBase | 0x290
     static let hasPoweredOn: UInt32 = commonBase | 0x300
 }
 
@@ -134,9 +144,13 @@ private final class SleepWatch {
 
     fileprivate func handle(_ messageType: UInt32, argument: UnsafeMutableRawPointer?) {
         switch messageType {
-        case SleepMessage.canSleep, SleepMessage.willSleep:
+        case SleepMessage.canSleep:
+            allow(argument)
+        case SleepMessage.willSleep:
             _ = session.noteSleep()
             allow(argument)
+        case SleepMessage.willNotSleep:
+            session.noteWake()
         case SleepMessage.hasPoweredOn:
             session.noteWake()
         default:
@@ -150,12 +164,33 @@ private final class SleepWatch {
     }
 }
 
-_ = session.noteConnection(alive: false)
+private enum TerminationWatch {
+    static let sources: [DispatchSourceSignal] = {
+        signal(SIGTERM, SIG_IGN)
+        signal(SIGINT, SIG_IGN)
+        let stop = {
+            _ = session.handBack()
+            Darwin.exit(0)
+        }
+        return [SIGTERM, SIGINT].map { signum in
+            let source = DispatchSource.makeSignalSource(signal: signum, queue: .main)
+            source.setEventHandler(handler: stop)
+            source.resume()
+            return source
+        }
+    }()
+
+    static func start() {
+        _ = sources
+    }
+}
+
 let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
 timer.schedule(deadline: .now() + 1, repeating: 1)
 timer.setEventHandler { _ = session.evaluateClock() }
 timer.resume()
 
+TerminationWatch.start()
 private let sleepWatch = SleepWatch()
 sleepWatch.start()
 private let delegate = ThermalHelperDelegate()

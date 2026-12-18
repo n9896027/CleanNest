@@ -305,6 +305,22 @@
         }
       }
     },
+    "需要有效的离线许可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A valid offline license is required."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要有效的離線許可。"
+          }
+        }
+      }
+    },
     "未能安装温控助手。": {
       "localizations": {
         "en": {
@@ -42506,18 +42522,18 @@
         }
       }
     },
-    "指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；CleanNest 不控制风扇，也不要求管理员密码。": {
+    "指标按你选定的频率在本机读取，不保存网络地址，不上传；退出 CleanNest 后采样立即停止。温度、GPU 和风扇取决于当前硬件是否提供可读计数；菜单栏监测本身不控制风扇，也不要求管理员密码。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Metrics are read on this Mac at your chosen frequency. Network addresses are not stored and nothing is uploaded; sampling stops immediately when CleanNest quits. Temperature, GPU, and fan readings depend on counters exposed by the current hardware. CleanNest does not control fans or require an administrator password."
+            "value": "Metrics are read on this Mac at your chosen frequency. Network addresses are not stored and nothing is uploaded; sampling stops immediately when CleanNest quits. Temperature, GPU, and fan readings depend on counters exposed by the current hardware. Menu bar monitoring itself does not control fans and does not require an administrator password."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "指標按你選定的頻率在本機讀取，不保存網路位址，不上傳；結束 CleanNest 後採樣立即停止。溫度、GPU 和風扇取決於目前硬體是否提供可讀計數；CleanNest 不控制風扇，也不要求管理員密碼。"
+            "value": "指標按你選定的頻率在本機讀取，不保存網路位址，不上傳；結束 CleanNest 後採樣立即停止。溫度、GPU 和風扇取決於目前硬體是否提供可讀計數；選單列監測本身不控制風扇，也不要求管理員密碼。"
           }
         }
       }

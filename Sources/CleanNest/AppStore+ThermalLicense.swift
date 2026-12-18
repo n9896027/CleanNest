@@ -68,6 +68,9 @@ extension AppStore {
         }
         do {
             try CN1LicenseStore.live().remove()
+            thermalAutopilotEnabled = false
+            settings.set(false, forKey: "thermalAutopilotEnabled")
+            handBackThermalControlForSleep()
             thermalControlMessage = "已移除本地许可。"
             refreshOfflineLicenseStatus()
         } catch {
@@ -84,6 +87,10 @@ extension AppStore {
         guard nativeMonitorSample?.fanCount != 0 else {
             thermalFanless = true
             thermalControlMessage = "这台 Mac 没有风扇，不能手动控速。"
+            return
+        }
+        guard offlineLicenseIsActive else {
+            thermalControlMessage = "需要有效的离线许可。"
             return
         }
         do {
@@ -107,6 +114,10 @@ extension AppStore {
     }
 
     func setThermalAutopilotEnabled(_ enabled: Bool) {
+        if enabled, !offlineLicenseIsActive {
+            thermalControlMessage = "需要有效的离线许可。"
+            return
+        }
         let wasEnabled = thermalAutopilotEnabled
         thermalAutopilotEnabled = enabled
         if !demoMode {
@@ -162,6 +173,7 @@ extension AppStore {
 
     func considerThermalAutopilot(_ sample: NativeMonitorSample) {
         guard thermalAutopilotEnabled, !demoMode, !thermalControlInFlight else { return }
+        guard offlineLicenseIsActive else { return }
         guard let fanCount = sample.fanCount else { return }
         if fanCount == 0 {
             thermalFanless = true
@@ -222,6 +234,10 @@ extension AppStore {
             thermalControlMessage = "没有读到风扇数量，不会写入转速。"
             return false
         }
+        guard offlineLicenseIsActive else {
+            thermalControlMessage = "需要有效的离线许可。"
+            return false
+        }
         guard ThermalHelperService.status() == .enabled else {
             thermalControlMessage = "助手尚未安装，没有写入转速。"
             return false
@@ -256,6 +272,11 @@ extension AppStore {
                 self.noteThermalResponse(response)
             }
         }
+    }
+
+    private var offlineLicenseIsActive: Bool {
+        guard !demoMode else { return false }
+        return (try? CN1LicenseStore.live().status()) != nil
     }
 
     private func handBackIfHelperConnected() {

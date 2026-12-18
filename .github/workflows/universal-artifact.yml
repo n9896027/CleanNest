@@ -44,18 +44,24 @@ jobs:
         run: |
           swift build -c release --product CleanNest
           swift build -c release --product CleanNestMCP
+          swift build -c release --product CleanNestCLI
           swift build -c release --product CleanNestLoginItem
           swift build -c release --product CleanNestScanner
+          swift build -c release --product CleanNestThermalHelper
           bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p artifact
           install -m 755 "$bin_dir/CleanNest" artifact/CleanNest
           install -m 755 "$bin_dir/CleanNestMCP" artifact/CleanNestMCP
+          install -m 755 "$bin_dir/CleanNestCLI" artifact/CleanNestCLI
           install -m 755 "$bin_dir/CleanNestLoginItem" artifact/CleanNestLoginItem
           install -m 755 "$bin_dir/CleanNestScanner" artifact/CleanNestScanner
+          install -m 755 "$bin_dir/CleanNestThermalHelper" artifact/CleanNestThermalHelper
           test "$(lipo -archs artifact/CleanNest)" = "${{ matrix.architecture }}"
           test "$(lipo -archs artifact/CleanNestMCP)" = "${{ matrix.architecture }}"
+          test "$(lipo -archs artifact/CleanNestCLI)" = "${{ matrix.architecture }}"
           test "$(lipo -archs artifact/CleanNestLoginItem)" = "${{ matrix.architecture }}"
           test "$(lipo -archs artifact/CleanNestScanner)" = "${{ matrix.architecture }}"
+          test "$(lipo -archs artifact/CleanNestThermalHelper)" = "${{ matrix.architecture }}"
 
       - name: Upload architecture binaries
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -98,21 +104,34 @@ jobs:
           mkdir -p universal
           lipo -create architecture/arm64/CleanNest architecture/x86_64/CleanNest -output universal/CleanNest
           lipo -create architecture/arm64/CleanNestMCP architecture/x86_64/CleanNestMCP -output universal/CleanNestMCP
+          lipo -create architecture/arm64/CleanNestCLI architecture/x86_64/CleanNestCLI -output universal/CleanNestCLI
           lipo -create architecture/arm64/CleanNestLoginItem architecture/x86_64/CleanNestLoginItem -output universal/CleanNestLoginItem
           lipo -create architecture/arm64/CleanNestScanner architecture/x86_64/CleanNestScanner -output universal/CleanNestScanner
-          chmod 755 universal/CleanNest universal/CleanNestMCP universal/CleanNestLoginItem universal/CleanNestScanner
+          lipo -create architecture/arm64/CleanNestThermalHelper architecture/x86_64/CleanNestThermalHelper -output universal/CleanNestThermalHelper
+          chmod 755 universal/CleanNest universal/CleanNestMCP universal/CleanNestCLI universal/CleanNestLoginItem universal/CleanNestScanner universal/CleanNestThermalHelper
           test "$(lipo -archs universal/CleanNest)" = "x86_64 arm64"
           test "$(lipo -archs universal/CleanNestMCP)" = "x86_64 arm64"
+          test "$(lipo -archs universal/CleanNestCLI)" = "x86_64 arm64"
           test "$(lipo -archs universal/CleanNestLoginItem)" = "x86_64 arm64"
           test "$(lipo -archs universal/CleanNestScanner)" = "x86_64 arm64"
+          test "$(lipo -archs universal/CleanNestThermalHelper)" = "x86_64 arm64"
+          codesign --sign - universal/CleanNest universal/CleanNestMCP universal/CleanNestCLI universal/CleanNestLoginItem universal/CleanNestScanner universal/CleanNestThermalHelper
+          codesign --verify --strict --verbose=2 universal/CleanNest
+          codesign --verify --strict --verbose=2 universal/CleanNestMCP
+          codesign --verify --strict --verbose=2 universal/CleanNestCLI
+          codesign --verify --strict --verbose=2 universal/CleanNestLoginItem
+          codesign --verify --strict --verbose=2 universal/CleanNestScanner
+          codesign --verify --strict --verbose=2 universal/CleanNestThermalHelper
 
       - name: Build ad-hoc signed app bundle
         env:
           CLEANNEST_CODESIGN_IDENTITY: "-"
           CLEANNEST_PREBUILT_EXECUTABLE: ${{ github.workspace }}/universal/CleanNest
           CLEANNEST_PREBUILT_MCP_EXECUTABLE: ${{ github.workspace }}/universal/CleanNestMCP
+          CLEANNEST_PREBUILT_CLI_EXECUTABLE: ${{ github.workspace }}/universal/CleanNestCLI
           CLEANNEST_PREBUILT_LOGIN_ITEM_EXECUTABLE: ${{ github.workspace }}/universal/CleanNestLoginItem
           CLEANNEST_PREBUILT_SCANNER_EXECUTABLE: ${{ github.workspace }}/universal/CleanNestScanner
+          CLEANNEST_PREBUILT_THERMAL_HELPER_EXECUTABLE: ${{ github.workspace }}/universal/CleanNestThermalHelper
         run: ./build.sh release
 
       - name: Verify bundle and embedded MCP
@@ -125,6 +144,8 @@ jobs:
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/MacOS/CleanNestMCP
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Library/LoginItems/CleanNestLoginItem.app
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/XPCServices/CleanNestScanner.xpc
+          codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Helpers/cleannest
+          codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Helpers/CleanNestThermalHelper
           test -f build/CleanNest.app/Contents/Resources/en.lproj/Localizable.strings
           test -f build/CleanNest.app/Contents/Resources/zh-Hans.lproj/Localizable.strings
           test -f build/CleanNest.app/Contents/Resources/zh-Hant.lproj/Localizable.strings

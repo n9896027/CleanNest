@@ -73,7 +73,7 @@ struct ThermalSettingsSection: View {
                         store.installThermalHelper()
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(store.thermalFanless)
+                    .disabled(store.thermalFanless || store.thermalLicenseTierKey == "未激活")
                     Button(CNL10n.string("移除温控助手")) {
                         store.removeThermalHelper()
                     }
@@ -128,13 +128,13 @@ struct ThermalSettingsSection: View {
                         if !editing { store.applyManualThermalPercent(manualPercent) }
                     }
                 )
-                .disabled(store.thermalFanless)
+                .disabled(store.thermalFanless || store.thermalLicenseTierKey == "未激活")
                 HStack(spacing: 8) {
                     Button(CNL10n.string("按当前温度应用")) {
                         store.applySelectedCurveNow()
                     }
                     .buttonStyle(.bordered)
-                    .disabled(store.thermalFanless)
+                    .disabled(store.thermalFanless || store.thermalLicenseTierKey == "未激活")
                     Button(CNL10n.string("交还系统温控")) {
                         store.handBackThermalControl()
                     }
