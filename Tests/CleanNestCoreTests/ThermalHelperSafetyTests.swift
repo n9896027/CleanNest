@@ -665,6 +665,11 @@ final class ThermalHelperSafetyTests: XCTestCase {
         try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: launchDaemonsDir, withIntermediateDirectories: true)
 
+        let appInfoPlist = root.appendingPathComponent("Resources/Info.plist")
+        let installedAppInfoPlist = appDir.appendingPathComponent("Contents/Info.plist")
+        try FileManager.default.copyItem(at: appInfoPlist, to: installedAppInfoPlist)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installedAppInfoPlist.path)
+
         let dummyC = sandbox.appendingPathComponent("dummy.c")
         try "int main(void) { return 0; }\n".write(to: dummyC, atomically: true, encoding: .utf8)
 
@@ -672,15 +677,14 @@ final class ThermalHelperSafetyTests: XCTestCase {
         let helperBin = helpersDir.appendingPathComponent("CleanNestThermalHelper")
         let helperInfoPlist = root.appendingPathComponent("Resources/CleanNestThermalHelper-Info.plist")
 
-        XCTAssertEqual(try runProcess("/usr/bin/clang", [dummyC.path, "-o", appBin.path]), 0)
-        XCTAssertEqual(
-            try runProcess("/usr/bin/clang", [
-                dummyC.path,
-                "-Wl,-sectcreate,__TEXT,__info_plist,\(helperInfoPlist.path)",
-                "-o", helperBin.path
-            ]),
-            0
-        )
+        let compileApp = try runProcess("/usr/bin/clang", [dummyC.path, "-o", appBin.path])
+        XCTAssertEqual(compileApp.status, 0, compileApp.output)
+        let compileHelper = try runProcess("/usr/bin/clang", [
+            dummyC.path,
+            "-Wl,-sectcreate,__TEXT,__info_plist,\(helperInfoPlist.path)",
+            "-o", helperBin.path
+        ])
+        XCTAssertEqual(compileHelper.status, 0, compileHelper.output)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: appBin.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helperBin.path)
 
@@ -691,18 +695,27 @@ final class ThermalHelperSafetyTests: XCTestCase {
         let gateScript = root.appendingPathComponent("scripts/check-thermal-helper-bundle.sh").path
         let arch = try processStdout("/usr/bin/lipo", ["-archs", helperBin.path]).trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // 1) Valid layout passes verify_thermal_helper_layout, while ad-hoc signature is rejected by verify_thermal_helper_bundle.
-        XCTAssertEqual(try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest", appBin.path]), 0)
-        XCTAssertEqual(try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "-i", "com.zone.cleannest.thermal-helper", helperBin.path]), 0)
+        // 1) Sign inside-out (helper first, then .app bundle); valid layout passes while ad-hoc signature is rejected by verify_thermal_helper_bundle.
+        let signHelper = try runProcess(
+            "/usr/bin/codesign",
+            ["--force", "--identifier", "com.zone.cleannest.thermal-helper", "--sign", "-", helperBin.path]
+        )
+        XCTAssertEqual(signHelper.status, 0, signHelper.output)
+        let signApp = try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", appDir.path])
+        XCTAssertEqual(signApp.status, 0, signApp.output)
         XCTAssertFalse(ThermalHelperTrust.binaryMatchesProduction(at: appBin, bundleID: ThermalHelperTrust.clientBundleID))
         XCTAssertFalse(ThermalHelperTrust.binaryMatchesProduction(at: helperBin, bundleID: ThermalHelperTrust.helperBundleID))
 
-        XCTAssertEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\""), 0)
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_bundle \"\(appDir.path)\""), 0)
+        let validLayout = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
+        XCTAssertEqual(validLayout.status, 0, validLayout.output)
+        let adHocBundle = try runGateScript(gateScript, call: "verify_thermal_helper_bundle \"\(appDir.path)\"")
+        XCTAssertNotEqual(adHocBundle.status, 0, adHocBundle.output)
 
         // 2) Entitlement checks: clean helper & clean app pass; non-empty helper entitlement fails; high-risk app entitlement fails.
-        XCTAssertEqual(try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1"), 0)
-        XCTAssertEqual(try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0"), 0)
+        let cleanHelperEntitlements = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
+        XCTAssertEqual(cleanHelperEntitlements.status, 0, cleanHelperEntitlements.output)
+        let cleanAppEntitlements = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
+        XCTAssertEqual(cleanAppEntitlements.status, 0, cleanAppEntitlements.output)
 
         let riskyEntitlements = sandbox.appendingPathComponent("risky.entitlements")
         try """
@@ -711,21 +724,26 @@ final class ThermalHelperSafetyTests: XCTestCase {
         <plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>
         """.write(to: riskyEntitlements, atomically: true, encoding: .utf8)
 
-        XCTAssertEqual(
-            try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", riskyEntitlements.path, helperBin.path]),
-            0
+        let signRiskyHelper = try runProcess(
+            "/usr/bin/codesign",
+            ["--force", "--identifier", "com.zone.cleannest.thermal-helper", "--sign", "-", "--entitlements", riskyEntitlements.path, helperBin.path]
         )
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1"), 0)
+        XCTAssertEqual(signRiskyHelper.status, 0, signRiskyHelper.output)
+        let riskyHelperCheck = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(helperBin.path)\" \"\(arch)\" 1")
+        XCTAssertNotEqual(riskyHelperCheck.status, 0, riskyHelperCheck.output)
 
-        XCTAssertEqual(
-            try runProcess("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", riskyEntitlements.path, appBin.path]),
-            0
+        let signRiskyApp = try runProcess(
+            "/usr/bin/codesign",
+            ["--force", "--sign", "-", "--entitlements", riskyEntitlements.path, appDir.path]
         )
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0"), 0)
+        XCTAssertEqual(signRiskyApp.status, 0, signRiskyApp.output)
+        let riskyAppCheck = try runGateScript(gateScript, call: "verify_thermal_helper_entitlements \"\(appBin.path)\" \"\(arch)\" 0")
+        XCTAssertNotEqual(riskyAppCheck.status, 0, riskyAppCheck.output)
 
         // 3) Permission & plist tampering (world-writable plist, missing KeepAlive, symlinked plist) must be rejected.
         try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: installedDaemon.path)
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\""), 0)
+        let writablePlistCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
+        XCTAssertNotEqual(writablePlistCheck.status, 0, writablePlistCheck.output)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: installedDaemon.path)
 
         try """
@@ -737,12 +755,14 @@ final class ThermalHelperSafetyTests: XCTestCase {
         <key>MachServices</key><dict><key>com.zone.cleannest.thermal-helper</key><true/></dict>
         </dict></plist>
         """.write(to: installedDaemon, atomically: true, encoding: .utf8)
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\""), 0)
+        let missingKeepAliveCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
+        XCTAssertNotEqual(missingKeepAliveCheck.status, 0, missingKeepAliveCheck.output)
 
         // Symlinked daemon plist must be rejected.
         try FileManager.default.removeItem(at: installedDaemon)
         try FileManager.default.createSymbolicLink(at: installedDaemon, withDestinationURL: daemonPlistURL)
-        XCTAssertNotEqual(try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\""), 0)
+        let symlinkPlistCheck = try runGateScript(gateScript, call: "verify_thermal_helper_layout \"\(appDir.path)\"")
+        XCTAssertNotEqual(symlinkPlistCheck.status, 0, symlinkPlistCheck.output)
     }
 
     func testHelperSourceHardeningInvariants() throws {
@@ -817,15 +837,23 @@ final class ThermalHelperSafetyTests: XCTestCase {
         return String(next.map { tail[..<$0.lowerBound] } ?? tail)
     }
 
-    private func runProcess(_ executable: String, _ arguments: [String]) throws -> Int32 {
+    private struct ProcessResult {
+        let status: Int32
+        let output: String
+    }
+
+    private func runProcess(_ executable: String, _ arguments: [String]) throws -> ProcessResult {
         let process = Process()
+        let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
         try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return process.terminationStatus
+        let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ProcessResult(status: process.terminationStatus, output: output)
     }
 
     private func processStdout(_ executable: String, _ arguments: [String]) throws -> String {
@@ -836,12 +864,12 @@ final class ThermalHelperSafetyTests: XCTestCase {
         process.standardOutput = out
         process.standardError = Pipe()
         try process.run()
-        process.waitUntilExit()
         let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    private func runGateScript(_ scriptPath: String, call: String) throws -> Int32 {
+    private func runGateScript(_ scriptPath: String, call: String) throws -> ProcessResult {
         try runProcess("/bin/bash", ["-c", "source \"\(scriptPath)\" && \(call)"])
     }
 
