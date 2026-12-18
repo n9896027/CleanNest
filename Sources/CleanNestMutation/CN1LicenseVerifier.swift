@@ -35,14 +35,13 @@ public enum CN1LicenseError: Error, Equatable {
 /// segment, so JSON key order cannot change what was signed. Nothing in this
 /// type opens a network connection.
 public struct CN1LicenseVerifier: Sendable {
-    /// Placeholder public key. Replace these 32 bytes when the production
-    /// key is published. The matching private key is not stored here, and
-    /// tests inject a different key.
+    /// Production Ed25519 verify key. The signing key is not stored here,
+    /// and tests that need a positive signature inject a different key.
     public static let productionPublicKey = Data([
-        0xCB, 0x03, 0x8B, 0x1B, 0xC2, 0x68, 0x50, 0xA3,
-        0x70, 0x11, 0xC0, 0x0B, 0x02, 0x99, 0xF8, 0x3E,
-        0xDF, 0x8F, 0xE7, 0xFB, 0xC8, 0x7D, 0x37, 0x02,
-        0xC3, 0x68, 0x89, 0x9D, 0x83, 0xE8, 0x74, 0x59
+        0x7D, 0x5B, 0x8A, 0xA8, 0xAD, 0x43, 0x91, 0xA1,
+        0x02, 0x29, 0x09, 0x16, 0xC4, 0x88, 0x74, 0xA9,
+        0x6D, 0xB1, 0x34, 0x08, 0x6C, 0xCB, 0xD7, 0x97,
+        0x02, 0xD1, 0xD3, 0xDF, 0x75, 0x05, 0xCE, 0x1A
     ])
 
     private let publicKey: Curve25519.Signing.PublicKey
@@ -57,17 +56,19 @@ public struct CN1LicenseVerifier: Sendable {
     }
 
     public func verify(_ credential: String) throws -> CN1LicenseClaims {
-        let cleaned = credential.unicodeScalars.filter { scalar in
-            !CharacterSet.whitespacesAndNewlines.contains(scalar)
-        }
+        let cleaned = credential.unicodeScalars.filter { !Self.isASCIIWhitespace($0) }
         let token = String(String.UnicodeScalarView(cleaned))
         let parts = token.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3, parts[0] == "CN1" else { throw CN1LicenseError.malformed }
         let payloadSegment = parts[1]
         let signatureSegment = parts[2]
-        guard !payloadSegment.isEmpty,
-              !signatureSegment.isEmpty,
+        let payloadCount = payloadSegment.utf8.count
+        guard payloadCount > 0,
+              payloadCount <= 4096,
+              payloadCount % 4 != 1,
               payloadSegment.utf8.allSatisfy(Self.isBase64URL),
+              signatureSegment.utf8.count == 86,
+              signatureSegment.utf8.count % 4 != 1,
               signatureSegment.utf8.allSatisfy(Self.isBase64URL),
               let signature = Self.decodeBase64URL(signatureSegment),
               signature.count == 64 else {
@@ -90,13 +91,12 @@ public struct CN1LicenseVerifier: Sendable {
               let tierRaw = object["tier"] as? String,
               let tier = CN1LicenseTier(rawValue: tierRaw),
               let seats = strictInt(object["seats"]),
-              seats == 1 || seats == 5,
+              (1...10000).contains(seats),
               let licenseID = object["lic_id"] as? String else {
             throw CN1LicenseError.incompatible
         }
         let trimmedID = licenseID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedID.isEmpty,
-              trimmedID.count <= 128,
+        guard (1...128).contains(trimmedID.count),
               trimmedID.unicodeScalars.allSatisfy({
                   !CharacterSet.newlines.contains($0) && $0.value >= 0x20
               }) else {
@@ -152,9 +152,24 @@ public struct CN1LicenseVerifier: Sendable {
         }
     }
 
+    private static func isASCIIWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09, 0x0A, 0x0D, 0x20:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Display metadata only. Whole seconds and fractional `.SSS` are both
+    /// accepted, and the instant is never compared with the local clock.
     private static func parseIssuedAt(_ text: String) -> Date? {
         let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
+        if text.contains(".") {
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        } else {
+            formatter.formatOptions = [.withInternetDateTime]
+        }
         return formatter.date(from: text)
     }
 }

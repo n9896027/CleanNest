@@ -6,8 +6,15 @@ final class CN1LicenseTests: XCTestCase {
     private let privateKey = Curve25519.Signing.PrivateKey()
 
     func testProductionPublicKeyIsADistinct32BytePoint() throws {
+        let key = try Curve25519.Signing.PublicKey(
+            rawRepresentation: CN1LicenseVerifier.productionPublicKey
+        )
+        let hex = SHA256.hash(data: key.rawRepresentation)
+            .map { String(format: "%02x", $0) }
+            .joined()
+        XCTAssertEqual(key.rawRepresentation.count, 32)
+        XCTAssertEqual(hex, "e7fa614c94ba38d65d12c1787ad4f106978cd50f0f6ed275020d0798b2457da9")
         let verifier = try CN1LicenseVerifier()
-        XCTAssertEqual(CN1LicenseVerifier.productionPublicKey.count, 32)
         XCTAssertThrowsError(try verifier.verify(token(tier: "founding_pro", seats: 1))) {
             XCTAssertEqual($0 as? CN1LicenseError, .invalidSignature)
         }
@@ -16,7 +23,7 @@ final class CN1LicenseTests: XCTestCase {
     func testAcceptsASignedCredentialIgnoringSurroundingWhitespace() throws {
         let verifier = try makeVerifier()
         let credential = token(tier: "founding_pro", seats: 1, licenseID: "lic_alpha_7781")
-        let wrapped = " \n" + credential.replacingOccurrences(of: ".", with: ".\n") + "\n"
+        let wrapped = " \t\r\n" + credential.replacingOccurrences(of: ".", with: ".\r\n") + "\t"
         let claims = try verifier.verify(wrapped)
         XCTAssertEqual(claims.tier, .foundingPro)
         XCTAssertEqual(claims.seats, 1)
@@ -59,12 +66,55 @@ final class CN1LicenseTests: XCTestCase {
         XCTAssertThrowsError(try verifier.verify("CN1.onlyone")) {
             XCTAssertEqual($0 as? CN1LicenseError, .malformed)
         }
+        let payload = CN1LicenseVerifier.encodeBase64URL(Data(#"{"v":1}"#.utf8))
+        let eightySix = String(repeating: "A", count: 86)
+        XCTAssertThrowsError(try verifier.verify("CN1.\(payload).\(eightySix.dropLast())")) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+        XCTAssertThrowsError(try verifier.verify("CN1.\(payload).\(eightySix)A")) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+        XCTAssertThrowsError(try verifier.verify("CN1.A.\(eightySix)")) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+        XCTAssertThrowsError(try verifier.verify("CN1.\(String(repeating: "A", count: 4100)).\(eightySix)")) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
 
         for payload in incompatiblePayloads() {
             XCTAssertThrowsError(try verifier.verify(token(payloadJSON: payload))) {
                 XCTAssertEqual($0 as? CN1LicenseError, .incompatible)
             }
         }
+    }
+
+    func testStoresTheIssuedSeatCountAndAcceptsFractionalTimeWithoutExpiry() throws {
+        let verifier = try makeVerifier()
+        for seats in [1, 2, 5, 25, 10000] {
+            let claims = try verifier.verify(token(tier: "team_pack", seats: seats, licenseID: "seat_count_case"))
+            XCTAssertEqual(claims.seats, seats)
+        }
+        let identifier = String(repeating: "b", count: 128)
+        let fractional = """
+        {"v":1,"product":"cleannest","tier":"founding_pro","seats":25,"lic_id":"\(identifier)","issued_at":"2026-06-01T12:00:00.123Z","kid":"cn1-2026"}
+        """
+        let claims = try verifier.verify(token(payloadJSON: fractional))
+        XCTAssertEqual(claims.seats, 25)
+        XCTAssertEqual(claims.licenseID, identifier)
+        let expected = ISO8601DateFormatter()
+        expected.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        XCTAssertEqual(claims.issuedAt, expected.date(from: "2026-06-01T12:00:00.123Z"))
+
+        let future = #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":10,"lic_id":"lic_future","issued_at":"2099-01-01T00:00:00Z"}"#
+        XCTAssertEqual(try verifier.verify(token(payloadJSON: future)).seats, 10)
+
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cn1-seats-\(UUID().uuidString)", isDirectory: true)
+        let store = CN1LicenseStore(directory: directory, verifier: verifier)
+        let activated = try store.activate(token(tier: "team_pack", seats: 25, licenseID: "qty_times_five"))
+        XCTAssertEqual(activated.seats, 25)
+        XCTAssertEqual(store.status()?.seats, 25)
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func testShortLicenseIdentifierIsFullyMasked() {
@@ -136,8 +186,10 @@ final class CN1LicenseTests: XCTestCase {
             #"{"v":2,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
             #"{"v":1,"product":"other","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
             #"{"v":1,"product":"cleannest","tier":"personal","seats":1,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
-            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":2,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":0,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":10001,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#,
             #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"\#(String(repeating: "c", count: 129))","issued_at":"2026-01-15T00:00:00Z"}"#,
             #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"yesterday"}"#,
             #"{"v":true,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#
         ]
