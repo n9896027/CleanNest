@@ -79,7 +79,7 @@ final class GUILaunchArgumentGuardTests: XCTestCase {
     }
 
     func testRejectsAllFiveCommonCLIFlags() {
-        let expectedFlags = ["--help", "-h", "--version", "-v", "--json"]
+        let expectedFlags = ["--help", "-h", "--version", "-v", "--json", "--fast"]
         XCTAssertEqual(GUILaunchArgumentGuard.cliFlags, Set(expectedFlags))
 
         for flag in expectedFlags {

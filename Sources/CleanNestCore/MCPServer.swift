@@ -711,6 +711,8 @@ public actor ReadOnlyMCPServer {
                     "intel_only_app_count": .number(Double(arch.intelOnlyApps.count)),
                     "intel_only_cli_count": .number(Double(arch.intelOnlyCLIBinaries.count)),
                     "running_rosetta_count": .number(Double(arch.runningRosettaProcesses.count)),
+                    "user_rosetta_count": .number(Double(arch.thirdPartyRosettaProcesses.count)),
+                    "system_builtin_rosetta_count": .number(Double(arch.systemBuiltinRosettaProcesses.count)),
                     "cli_binary_scan_truncated": .bool(arch.cliBinaryScanTruncated),
                     "intel_only_apps": .array(arch.intelOnlyApps.prefix(limit).map { finding in
                         .object([
@@ -731,7 +733,8 @@ public actor ReadOnlyMCPServer {
                         .object([
                             "pid": .number(Double(proc.pid)),
                             "name": .string(Self.sanitize(proc.name, maximumLength: 160)),
-                            "executable_path": proc.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null
+                            "executable_path": proc.executablePath.map { .string(redact($0, maximumLength: 260)) } ?? .null,
+                            "is_system_builtin": .bool(proc.isSystemBuiltinTranslation)
                         ])
                     })
                 ]),

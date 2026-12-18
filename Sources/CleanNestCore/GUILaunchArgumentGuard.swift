@@ -44,7 +44,8 @@ public enum GUILaunchArgumentGuard {
         "-h",
         "--version",
         "-v",
-        "--json"
+        "--json",
+        "--fast"
     ]
 
     public static let knownGUIFlags: Set<String> = [

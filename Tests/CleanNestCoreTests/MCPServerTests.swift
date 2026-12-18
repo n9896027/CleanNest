@@ -401,18 +401,20 @@ final class MCPServerTests: XCTestCase {
         XCTAssertFalse(adeJSONText.contains(root.path), "ade_context_tax must redact home directory")
         XCTAssertEqual(
             Set(adeContent.keys),
-            Set(["captured_at", "is_partial", "token_method", "totals", "prompt_files", "oversized_skills", "drifted_skills", "skill_roots"])
+            Set(["captured_at", "is_partial", "token_method", "totals", "prompt_files", "oversized_skills", "duplicate_hardcopy_skills", "content_drifted_skills", "drifted_skills", "skill_roots"])
         )
         XCTAssertEqual(adeContent["token_method"], .string("ascii_div4_plus_non_ascii_scalars"))
         let adeTotals = try XCTUnwrap(adeContent["totals"]?.objectValue)
         XCTAssertEqual(
             Set(adeTotals.keys),
-            Set(["resident_prompt_bytes", "resident_frontmatter_bytes", "approximate_resident_tokens", "unreadable_count"])
+            Set(["resident_prompt_bytes", "resident_frontmatter_bytes", "approximate_resident_tokens", "unreadable_count", "duplicate_hardcopy_count", "content_drifted_count"])
         )
         XCTAssertEqual(adeTotals["resident_prompt_bytes"], .number(16_460))
         XCTAssertEqual(adeTotals["resident_frontmatter_bytes"], .number(3_400))
         XCTAssertEqual(adeTotals["approximate_resident_tokens"], .number(5_830))
         XCTAssertEqual(adeTotals["unreadable_count"], .number(0))
+        XCTAssertEqual(adeTotals["duplicate_hardcopy_count"], .number(0))
+        XCTAssertEqual(adeTotals["content_drifted_count"], .number(1))
 
         let promptFiles = try XCTUnwrap(adeContent["prompt_files"]?.arrayValue)
         XCTAssertEqual(promptFiles.count, 1)

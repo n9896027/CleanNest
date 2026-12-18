@@ -457,10 +457,11 @@ struct MacDevDoctorView: View {
                     .monospacedDigit()
                 }
 
-                if !audit.runningRosettaProcesses.isEmpty {
+                let thirdPartyRosetta = audit.thirdPartyRosettaProcesses
+                if !thirdPartyRosetta.isEmpty {
                     InlineBanner(
-                        title: CNL10n.format("当前有 %d 个程序正靠兼容转译运行（比原生版更耗电占内存）", audit.runningRosettaProcesses.count),
-                        detail: audit.runningRosettaProcesses.prefix(5).map { "\($0.name) (PID \($0.pid))" }.joined(separator: " · "),
+                        title: CNL10n.format("当前有 %d 个程序正靠兼容转译运行（比原生版更耗电占内存）", thirdPartyRosetta.count),
+                        detail: thirdPartyRosetta.prefix(5).map { "\($0.name) (PID \($0.pid))" }.joined(separator: " · "),
                         kind: .warning
                     )
                 }

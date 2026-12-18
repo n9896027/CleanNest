@@ -6,7 +6,7 @@ public enum CleanNestCLICommand: Equatable, Sendable {
     case orphans(json: Bool)
     case doctor(json: Bool)
     case containers(json: Bool)
-    case advisor(json: Bool)
+    case advisor(json: Bool, fast: Bool)
     case ade(json: Bool)
     case scan(dryRun: Bool, json: Bool)
     case version(json: Bool)
@@ -187,9 +187,11 @@ public enum CleanNestCLIParser {
 
         case "advisor":
             var json = false
+            var fast = false
             for arg in rest {
                 switch arg {
                 case "--json": json = true
+                case "--fast": fast = true
                 case "-h", "--help": return .help(topic: "advisor")
                 default:
                     if arg.hasPrefix("-") {
@@ -198,7 +200,7 @@ public enum CleanNestCLIParser {
                     throw CleanNestCLIParseError.unexpectedArgument(command: "advisor", argument: arg)
                 }
             }
-            return .advisor(json: json)
+            return .advisor(json: json, fast: fast)
 
         case "ade":
             var json = false
@@ -286,11 +288,12 @@ public enum CleanNestCLIParser {
             """
         case "advisor":
             return """
-            Usage: cleannest advisor [--json]
+            Usage: cleannest advisor [--json] [--fast]
 
             Generate a 7-dimension plain-language Space-Saving Advisor report across system/dev caches,
             hidden space traps (code_sign_clone, .turbo/.next, uninstalled App Support leftovers),
             container virtual disks, Xcode simulators, AI agent caches, and local LLM weights.
+            --fast skips deep directory walks and returns a read-only volume summary from quick probes.
             Strictly read-only: never moves, modifies, or deletes any files.
             """
         case "ade":
@@ -323,7 +326,7 @@ public enum CleanNestCLIParser {
               orphans [--json]                                 Orphaned MCP & Agent process topology audit
               doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
               containers [--json]                              Container virtual disks & Xcode Simulator audit
-              advisor [--json]                                 7-dimension plain-language Space-Saving Advisor
+              advisor [--json] [--fast]                        7-dimension plain-language Space-Saving Advisor
               ade [--json]                                     ADE prompt-context tax, automation precheck & CI waste
               scan [--dry-run] [--json]                        Read-only cleanup candidate summary
               version [--json]                                 Print CleanNest version and build number
@@ -391,7 +394,7 @@ public struct CleanNestCLIRunner: Sendable {
     public typealias OrphansProvider = @Sendable () async -> AgentProcessTopologySnapshot
     public typealias DoctorProvider = @Sendable () async -> MacDevDoctorReport
     public typealias ContainersProvider = @Sendable () async -> ContainerSimulatorSnapshot
-    public typealias AdvisorProvider = @Sendable () async -> SpaceSavingAdvisorReport
+    public typealias AdvisorProvider = @Sendable (_ fast: Bool) async -> SpaceSavingAdvisorReport
     public typealias ADEProvider = @Sendable () async -> CleanNestCLIADEReport
     public typealias ScanProvider = @Sendable (_ dryRun: Bool) async -> CleanNestCLIScanResult
 
@@ -439,10 +442,11 @@ public struct CleanNestCLIRunner: Sendable {
         self.containersProvider = containersProvider ?? {
             await ContainerSimulatorAuditor(homeDirectory: standardizedHome).audit()
         }
-        self.advisorProvider = advisorProvider ?? {
+        self.advisorProvider = advisorProvider ?? { fast in
             await Self.captureLiveAdvisor(
                 homeDirectory: standardizedHome,
-                systemDataURL: standardizedSystemDataURL
+                systemDataURL: standardizedSystemDataURL,
+                fast: fast
             )
         }
         self.adeProvider = adeProvider ?? {
@@ -554,8 +558,8 @@ public struct CleanNestCLIRunner: Sendable {
             }
             return CleanNestCLIResult(exitCode: 0, stdout: renderContainersHuman(snapshot))
 
-        case .advisor(let json):
-            let report = await advisorProvider()
+        case .advisor(let json, let fast):
+            let report = await advisorProvider(fast)
             if json {
                 return jsonResult(advisorJSON(report))
             }
@@ -687,8 +691,29 @@ public struct CleanNestCLIRunner: Sendable {
         homeDirectory: URL,
         systemDataURL: URL = CleanNestDataPaths.systemDataSnapshot(),
         runtimeDiscoveryProvider: (@Sendable () async -> LocalModelRuntimeSnapshot)? = nil,
-        hostScannerOverrides: LiveAdvisorHostScannerOverrides = .live
+        hostScannerOverrides: LiveAdvisorHostScannerOverrides = .live,
+        fast: Bool = false
     ) async -> SpaceSavingAdvisorReport {
+        if fast {
+            let volume = await Task.detached(priority: .utility) {
+                DiskVolumeSnapshot.capture(for: URL(fileURLWithPath: "/", isDirectory: true))
+            }.value
+            return SpaceSavingAdvisor.evaluate(
+                volume: volume,
+                cleanupCandidates: [],
+                containerSnapshot: nil,
+                nativeTools: nil,
+                agentSnapshot: nil,
+                modelLedger: nil,
+                applications: [],
+                systemData: nil,
+                diskReport: nil,
+                hiddenTraps: nil,
+                activeLocalModelRuntimeSnapshot: nil,
+                homeDirectory: homeDirectory.standardizedFileURL,
+                isFastSummary: true
+            )
+        }
         let stdHome = homeDirectory.standardizedFileURL
         async let volumeTask: DiskVolumeSnapshot? = {
             if let provider = hostScannerOverrides.volumeProvider {
@@ -1065,6 +1090,8 @@ public struct CleanNestCLIRunner: Sendable {
                 "intel_only_app_count": .number(Double(arch.intelOnlyApps.count)),
                 "intel_only_cli_count": .number(Double(arch.intelOnlyCLIBinaries.count)),
                 "running_rosetta_count": .number(Double(arch.runningRosettaProcesses.count)),
+                "user_rosetta_count": .number(Double(arch.thirdPartyRosettaProcesses.count)),
+                "system_builtin_rosetta_count": .number(Double(arch.systemBuiltinRosettaProcesses.count)),
                 "cli_binary_scan_truncated": .bool(arch.cliBinaryScanTruncated),
                 "intel_only_apps": .array(arch.intelOnlyApps.map { item in
                     .object([
@@ -1085,7 +1112,8 @@ public struct CleanNestCLIRunner: Sendable {
                     .object([
                         "pid": .number(Double(proc.pid)),
                         "name": .string(proc.name),
-                        "executable_path": proc.executablePath.map { .string(redact($0)) } ?? .null
+                        "executable_path": proc.executablePath.map { .string(redact($0)) } ?? .null,
+                        "is_system_builtin": .bool(proc.isSystemBuiltinTranslation)
                     ])
                 })
             ]),
@@ -1398,8 +1426,23 @@ public struct CleanNestCLIRunner: Sendable {
         let writtenText = storage.dataWrittenBytes.map { CleanNestFormatting.bytes($0) } ?? "N/A"
         lines.append("Battery      : \(batteryLine)")
         lines.append("NVMe SMART   : \(storage.status.rawValue) | \(storage.mediaName ?? "Startup Disk") | \(wearText) | Written \(writtenText)")
-        lines.append("Architecture : ARM64 Native \(arch.appleSiliconNativeCount) | Universal2 \(arch.universal2Count) | Intel-only Apps \(arch.intelOnlyApps.count) | Intel-only CLI \(arch.intelOnlyCLIBinaries.count) | Rosetta Active \(arch.runningRosettaProcesses.count)")
+        lines.append("Architecture : ARM64 Native \(arch.appleSiliconNativeCount) | Universal2 \(arch.universal2Count) | Intel-only Apps \(arch.intelOnlyApps.count) | Intel-only CLI \(arch.intelOnlyCLIBinaries.count) | Rosetta Active \(arch.runningRosettaProcesses.count) (third-party \(arch.thirdPartyRosettaProcesses.count), system \(arch.systemBuiltinRosettaProcesses.count))")
         lines.append("LaunchAgents : Total \(report.launchAgents.count) | Orphaned User \(report.orphanedUserLaunchAgents.count) | Orphaned System \(report.orphanedSystemLaunchAgents.count) | Invalid \(report.invalidLaunchAgents.count)")
+        if !report.invalidLaunchAgents.isEmpty {
+            lines.append("")
+            lines.append("Invalid LaunchAgents:")
+            for entry in report.invalidLaunchAgents.prefix(12) {
+                lines.append("  - \(redact(entry.label)): \(redact(entry.detail))")
+            }
+        }
+        if !arch.thirdPartyRosettaProcesses.isEmpty {
+            lines.append("")
+            lines.append("Third-party Rosetta processes:")
+            for proc in arch.thirdPartyRosettaProcesses.prefix(12) {
+                let path = proc.executablePath.map { redact($0) } ?? "path unavailable"
+                lines.append("  - \(redact(proc.name)) (PID \(proc.pid)): translated third-party executable at \(path)")
+            }
+        }
         lines.append("Toolchain    : Xcode CLT \(toolchain.isXcodeCLTInstalled ? "OK" : "Missing") | PATH Order Conflict \(toolchain.hasAppleSiliconPathOrderConflict ? "YES" : "No") | Shadows \(toolchain.commandShadows.count) | Broken Symlinks \(toolchain.brokenSymlinks.count)")
 
         if !report.recommendations.isEmpty {
@@ -1553,6 +1596,9 @@ public struct CleanNestCLIRunner: Sendable {
                     ]
                 }
             ))
+        }
+        if report.isFastSummary {
+            lines.append("Scan mode: fast. Deep directory traversal was skipped; this is a read-only volume summary.")
         }
         lines.append("")
         lines.append("Note: cleannest advisor is 100% read-only. Open CleanNest GUI -> Space Advisor to move selected items to Trash.")
@@ -1855,7 +1901,7 @@ public struct CleanNestADEJSONEncoder: Sendable {
                 "deletion_impact": .string(redact(heavy.deletionImpact))
             ])
         }
-        return .object([
+        var payload: [String: JSONValue] = [
             "schema_version": .number(1),
             "version": .string(CleanNestVersion.current),
             "build": .string(CleanNestVersion.build),
@@ -1866,7 +1912,11 @@ public struct CleanNestADEJSONEncoder: Sendable {
             "recommendations": .array(recsArr),
             "safe_trap_highlights": .array(trapsArr),
             "heavy_decisions": .array(heavyArr)
-        ])
+        ]
+        if report.isFastSummary {
+            payload["scan_mode"] = .string("fast")
+        }
+        return .object(payload)
     }
 
     public func launchAgentDeepAuditJSON(
@@ -1969,33 +2019,41 @@ public struct CleanNestADEJSONEncoder: Sendable {
             ])
         }
 
-        let driftedStates: Set<ADESkillSyncState> = [
-            .driftedHardCopy,
-            .duplicateHardCopyInSync,
-            .divergentCopies,
-            .brokenOrOutOfScopeLink
-        ]
-        let driftedSkills = report.skills
-            .filter { driftedStates.contains($0.syncState) }
-            .sorted { lhs, rhs in
+        func skillItems(_ skills: [ADESkillTax]) -> [JSONValue] {
+            skills.prefix(clampedLimit).map { skill in
+                let sanitizedPrefix: JSONValue = skill.sha256Prefix.map {
+                    .string(String($0.lowercased().prefix(12)))
+                } ?? .null
+                return .object([
+                    "root": .string(skill.rootName),
+                    "skill": .string(redactBounded(skill.displayName, maximumLength: 80)),
+                    "path": .string(redactBounded(skill.path, maximumLength: 260)),
+                    "install_form": .string(skill.installForm.rawValue),
+                    "sync_state": .string(skill.syncState.rawValue),
+                    "sha256_prefix": sanitizedPrefix,
+                    "evidence": .string(skill.evidence.rawValue)
+                ])
+            }
+        }
+        func sortedSkills(_ skills: [ADESkillTax]) -> [ADESkillTax] {
+            skills.sorted { lhs, rhs in
                 if lhs.rootName != rhs.rootName { return lhs.rootName < rhs.rootName }
                 if lhs.displayName != rhs.displayName { return lhs.displayName < rhs.displayName }
                 return lhs.path < rhs.path
             }
-        let driftedItems: [JSONValue] = driftedSkills.prefix(clampedLimit).map { skill in
-            let sanitizedPrefix: JSONValue = skill.sha256Prefix.map {
-                .string(String($0.lowercased().prefix(12)))
-            } ?? .null
-            return .object([
-                "root": .string(skill.rootName),
-                "skill": .string(redactBounded(skill.displayName, maximumLength: 80)),
-                "path": .string(redactBounded(skill.path, maximumLength: 260)),
-                "install_form": .string(skill.installForm.rawValue),
-                "sync_state": .string(skill.syncState.rawValue),
-                "sha256_prefix": sanitizedPrefix,
-                "evidence": .string(skill.evidence.rawValue)
-            ])
         }
+        let duplicateHardCopies = sortedSkills(report.skills.filter { $0.syncState == .duplicateHardCopyInSync })
+        let contentDrifted = sortedSkills(report.skills.filter {
+            $0.syncState == .driftedHardCopy || $0.syncState == .divergentCopies
+        })
+        let driftedSkills = sortedSkills(report.skills.filter {
+            $0.syncState == .driftedHardCopy
+                || $0.syncState == .divergentCopies
+                || $0.syncState == .brokenOrOutOfScopeLink
+        })
+        let duplicateItems = skillItems(duplicateHardCopies)
+        let contentDriftedItems = skillItems(contentDrifted)
+        let driftedItems = skillItems(driftedSkills)
 
         let rootItems: [JSONValue] = canonicalRoots.map { rootName in
             let summary = rootSummaryByName[rootName]
@@ -2016,10 +2074,14 @@ public struct CleanNestADEJSONEncoder: Sendable {
                 "resident_prompt_bytes": .number(Double(report.residentPromptBytes)),
                 "resident_frontmatter_bytes": .number(Double(report.residentFrontmatterBytes)),
                 "approximate_resident_tokens": .number(Double(report.approximateResidentTokens)),
-                "unreadable_count": .number(Double(report.unreadableCount))
+                "unreadable_count": .number(Double(report.unreadableCount)),
+                "duplicate_hardcopy_count": .number(Double(duplicateHardCopies.count)),
+                "content_drifted_count": .number(Double(contentDrifted.count))
             ]),
             "prompt_files": .array(promptItems),
             "oversized_skills": .array(oversizedItems),
+            "duplicate_hardcopy_skills": .array(duplicateItems),
+            "content_drifted_skills": .array(contentDriftedItems),
             "drifted_skills": .array(driftedItems),
             "skill_roots": .array(rootItems)
         ])
