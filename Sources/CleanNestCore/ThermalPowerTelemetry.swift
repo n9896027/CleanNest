@@ -735,6 +735,16 @@ final class AppleSiliconClusterFrequencyProbe {
         return coreFoundationOwnershipCount
     }
 
+    /// True when this host publishes both pmgr frequency tables and an IOReport CPU Stats group.
+    static func hostExposesClusterFrequencyChannels() -> Bool {
+        #if arch(arm64)
+        guard !pmgrFrequencyTables().isEmpty else { return false }
+        return autoreleasepool { cpuStatsChannelGroupIsPresent() }
+        #else
+        return false
+        #endif
+    }
+
     static func changeOwnedCoreFoundationObjects(_ delta: Int) {
         coreFoundationOwnershipLock.lock()
         coreFoundationOwnershipCount += delta
@@ -890,6 +900,21 @@ final class AppleSiliconClusterFrequencyProbe {
         let loaded = Self.pmgrFrequencyTables()
         frequencyTables = loaded
         return loaded
+    }
+
+    private static func cpuStatsChannelGroupIsPresent() -> Bool {
+        guard let handle = dlopen("/usr/lib/libIOReport.dylib", RTLD_LAZY) else { return false }
+        guard let symbol = dlsym(handle, "IOReportCopyChannelsInGroup") else { return false }
+        let copyChannels = unsafeBitCast(symbol, to: CopyChannelsFn.self)
+        guard let copied = copyChannels(
+            "CPU Stats" as CFString,
+            "CPU Complex Performance States" as CFString,
+            0, 0, 0
+        )?.takeRetainedValue() else {
+            return false
+        }
+        guard let channels = ioReportChannelArray(in: copied) else { return false }
+        return CFArrayGetCount(channels) > 0
     }
 
     private static func pmgrFrequencyTables() -> [[Double]] {

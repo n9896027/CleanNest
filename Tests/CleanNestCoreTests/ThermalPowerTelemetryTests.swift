@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import CleanNestCore
@@ -245,13 +246,14 @@ final class ThermalPowerTelemetryTests: XCTestCase {
     }
 
     func testClusterProbePrepareSampleAndReleaseOwnsNoCoreFoundationObjects() async throws {
+        let expectsLiveSubscription = Self.expectsLiveClusterSubscription()
         let baseline = AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects
         var sawPreparedOwnership = false
         for _ in 0..<3 {
             var probe: AppleSiliconClusterFrequencyProbe? = AppleSiliconClusterFrequencyProbe()
             XCTAssertNil(probe?.sampleSnapshot())
             try await Task.sleep(nanoseconds: 160_000_000)
-            _ = probe?.sampleSnapshot()
+            let sample = probe?.sampleSnapshot()
             let whileAlive = AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects
             let ownedDelta = whileAlive - baseline
             XCTAssertTrue(
@@ -262,11 +264,37 @@ final class ThermalPowerTelemetryTests: XCTestCase {
                 sawPreparedOwnership = true
             }
             probe = nil
-            XCTAssertEqual(AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects, baseline)
+            XCTAssertEqual(
+                AppleSiliconClusterFrequencyProbe.ownedCoreFoundationObjects,
+                baseline,
+                "CoreFoundation objects remained after the probe left scope"
+            )
+            if !expectsLiveSubscription {
+                XCTAssertNil(sample)
+                XCTAssertEqual(ownedDelta, 0)
+            }
         }
-        #if arch(arm64)
-        XCTAssertTrue(sawPreparedOwnership)
-        #endif
+        if expectsLiveSubscription {
+            XCTAssertTrue(sawPreparedOwnership)
+        } else {
+            XCTAssertFalse(sawPreparedOwnership)
+        }
+    }
+
+    /// Bare metal Apple Silicon with pmgr tables and CPU Stats channels must subscribe.
+    /// A virtualized guest, or a host without those channels, must fail closed instead.
+    private static func expectsLiveClusterSubscription() -> Bool {
+        if isVirtualizedGuest() { return false }
+        return AppleSiliconClusterFrequencyProbe.hostExposesClusterFrequencyChannels()
+    }
+
+    private static func isVirtualizedGuest() -> Bool {
+        var present: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.hv_vmm_present", &present, &size, nil, 0) == 0 else {
+            return false
+        }
+        return present == 1
     }
 
     func testLiveClusterProbeIsNilUntilADeltaExists() async throws {
