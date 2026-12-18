@@ -2,6 +2,24 @@ import XCTest
 @testable import CleanNestCore
 
 final class ThermalAutopilotTests: XCTestCase {
+    func testMissingAndOutOfRangeTemperatureHandsBackWithinOneSample() {
+        let begin = Date(timeIntervalSince1970: 10)
+        for missing: Double? in [nil, .nan, -1, 121] {
+            var engine = ThermalAutopilotEngine()
+            _ = engine.advance(.init(now: begin, temperatureCelsius: 83, systemLoadWatts: 30, activeInference: true))
+            XCTAssertEqual(engine.advance(.init(
+                now: begin.addingTimeInterval(20), temperatureCelsius: 83,
+                systemLoadWatts: 30, activeInference: true
+            )).phase, .escort)
+            let result = engine.advance(.init(
+                now: begin.addingTimeInterval(21), temperatureCelsius: missing,
+                systemLoadWatts: 30, activeInference: true
+            ))
+            XCTAssertEqual(result.phase, .systemAutomatic)
+            XCTAssertEqual(result.command, .handBack)
+        }
+    }
+
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     func testHighLoadMustStayHotBeforeStrongCoolingEngages() {

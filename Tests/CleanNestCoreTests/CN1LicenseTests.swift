@@ -156,6 +156,148 @@ final class CN1LicenseTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testCredentialEnvelopeHasABoundBeforeWhitespaceIsRemoved() throws {
+        let verifier = try makeVerifier()
+        let credential = token(tier: "team_pack", seats: 5, licenseID: "fixture")
+        XCTAssertThrowsError(try verifier.verify(String(repeating: " ", count: 8192) + credential)) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+    }
+
+    func testSignedCN1SchemaAgreement() throws {
+        let verifier = try makeVerifier()
+
+        // Duplicate keys (literal and \uXXXX escape-equivalent) must fail closed.
+        let duplicatePayloads = [
+            #"{"v":1,"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_dup","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"\u0076":2,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_esc","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","ti\u0065r":"team_pack","seats":1,"lic_id":"lic_esc2","issued_at":"2026-01-15T00:00:00Z"}"#
+        ]
+        for payload in duplicatePayloads {
+            XCTAssertThrowsError(try verifier.verify(token(payloadJSON: payload)), payload) {
+                XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+            }
+        }
+
+        // Non-canonical numeric lexemes and booleans for integer claims must fail closed.
+        let nonCanonicalNumbers = [
+            #"{"v":1.0,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_num1","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1e0,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_num2","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1.0,"lic_id":"lic_num3","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1e2,"lic_id":"lic_num4","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":true,"lic_id":"lic_num5","issued_at":"2026-01-15T00:00:00Z"}"#,
+            #"{"v":true,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_num6","issued_at":"2026-01-15T00:00:00Z"}"#
+        ]
+        for payload in nonCanonicalNumbers {
+            XCTAssertThrowsError(try verifier.verify(token(payloadJSON: payload)), payload) {
+                XCTAssertEqual($0 as? CN1LicenseError, .incompatible)
+            }
+        }
+
+        // Unknown temporal/expiration claims must be rejected rather than treated as perpetual.
+        let unknownTemporalClaims = [
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_exp1","issued_at":"2026-01-15T00:00:00Z","expires_at":"2027-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_exp2","issued_at":"2026-01-15T00:00:00Z","exp":1800000000}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_exp3","issued_at":"2026-01-15T00:00:00Z","nbf":1700000000}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_exp4","issued_at":"2026-01-15T00:00:00Z","valid_until":"2027-01-15T00:00:00Z"}"#,
+            #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_exp5","issued_at":"2026-01-15T00:00:00Z","revoked_at":"2026-02-01T00:00:00Z"}"#
+        ]
+        for payload in unknownTemporalClaims {
+            XCTAssertThrowsError(try verifier.verify(token(payloadJSON: payload)), payload) {
+                XCTAssertEqual($0 as? CN1LicenseError, .incompatible)
+            }
+        }
+
+        // Non-canonical Base64URL padding bits in either payload or signature segment must fail.
+        let basePayload = #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_b64","issued_at":"2026-01-15T00:00:00Z"}"#
+        let rawPayloadBytes = Data(basePayload.utf8)
+        let paddedPayload = rawPayloadBytes.count % 3 == 0 ? Data((basePayload + " ").utf8) : rawPayloadBytes
+        var canonicalSegment = CN1LicenseVerifier.encodeBase64URL(paddedPayload)
+        let nonCanonicalPayloadSegment = flipUnusedBase64URLTailBit(canonicalSegment)
+        XCTAssertNotEqual(nonCanonicalPayloadSegment, canonicalSegment)
+        let nonCanonicalPayloadToken = token(
+            payloadSegment: nonCanonicalPayloadSegment,
+            signing: Data(nonCanonicalPayloadSegment.utf8)
+        )
+        XCTAssertThrowsError(try verifier.verify(nonCanonicalPayloadToken)) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+
+        canonicalSegment = CN1LicenseVerifier.encodeBase64URL(rawPayloadBytes)
+        let validSig = try privateKey.signature(for: Data(canonicalSegment.utf8))
+        let canonicalSigSegment = CN1LicenseVerifier.encodeBase64URL(validSig)
+        let nonCanonicalSigSegment = flipUnusedBase64URLTailBit(canonicalSigSegment)
+        XCTAssertNotEqual(nonCanonicalSigSegment, canonicalSigSegment)
+        XCTAssertThrowsError(try verifier.verify("CN1.\(canonicalSegment).\(nonCanonicalSigSegment)")) {
+            XCTAssertEqual($0 as? CN1LicenseError, .malformed)
+        }
+
+        // Store rejects symlinks and oversized files fail-closed.
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cn1-safety-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = CN1LicenseStore(directory: directory, verifier: verifier)
+        let targetFile = directory.appendingPathComponent("real.cn1")
+        let validToken = token(tier: "founding_pro", seats: 1, licenseID: "lic_valid_9001")
+        try Data(validToken.utf8).write(to: targetFile)
+        let linkFile = directory.appendingPathComponent("offline-license.cn1")
+        try FileManager.default.createSymbolicLink(at: linkFile, withDestinationURL: targetFile)
+        XCTAssertNil(store.status())
+        XCTAssertNil(store.verifiedCredential())
+        try FileManager.default.removeItem(at: linkFile)
+
+        // Daemon independently rejects missing/forged CN1 on apply & renew while
+        // unconditionally allowing handBack & status without any credential.
+        let actuator = LicenseGateActuator()
+        let session = ThermalHelperSession(actuator: actuator, licenseVerifier: verifier)
+        let owner = UUID()
+        XCTAssertEqual(
+            session.apply(ThermalHelperApplyRequest(percent: 50, lease: .fifteenMinutes, cn1Credential: nil), owner: owner).failure,
+            .rejected
+        )
+        let forged = "CN1.\(canonicalSegment).\(String(repeating: "A", count: 86))"
+        XCTAssertEqual(
+            session.apply(ThermalHelperApplyRequest(percent: 50, lease: .fifteenMinutes, cn1Credential: forged), owner: owner).failure,
+            .rejected
+        )
+        XCTAssertTrue(actuator.forced.isEmpty)
+
+        // Valid CN1 authorizes apply & renew; dropping/corrupting CN1 on renew forces hand-back.
+        XCTAssertEqual(
+            session.apply(ThermalHelperApplyRequest(percent: 50, lease: .fifteenMinutes, cn1Credential: validToken), owner: owner).phase,
+            .manualLease
+        )
+        XCTAssertEqual(
+            session.renew(.fifteenMinutes, cn1Credential: validToken, owner: owner).phase,
+            .manualLease
+        )
+        let rejectedRenew = session.renew(.fifteenMinutes, cn1Credential: nil, owner: owner)
+        XCTAssertEqual(rejectedRenew.failure, .rejected)
+        XCTAssertEqual(rejectedRenew.phase, .systemAutomatic)
+        XCTAssertEqual(actuator.restored, [0])
+
+        // Re-engage, then verify handBack & status always succeed with zero credential.
+        actuator.restored = []
+        XCTAssertEqual(
+            session.apply(ThermalHelperApplyRequest(percent: 60, lease: .fifteenMinutes, cn1Credential: validToken), owner: owner).phase,
+            .manualLease
+        )
+        XCTAssertEqual(session.status().phase, .manualLease)
+        let handedBack = session.handBack()
+        XCTAssertEqual(handedBack.phase, .systemAutomatic)
+        XCTAssertEqual(handedBack.failure, .handedBack)
+        XCTAssertEqual(actuator.restored, [0])
+    }
+
+    private func flipUnusedBase64URLTailBit(_ segment: String) -> String {
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+        var chars = Array(segment)
+        guard let last = chars.last, let index = alphabet.firstIndex(of: last) else { return segment }
+        chars[chars.count - 1] = alphabet[index ^ 1]
+        return String(chars)
+    }
+
     private func makeVerifier() throws -> CN1LicenseVerifier {
         try CN1LicenseVerifier(publicKeyRawBytes: privateKey.publicKey.rawRepresentation)
     }
@@ -193,5 +335,33 @@ final class CN1LicenseTests: XCTestCase {
             #"{"v":1,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"yesterday"}"#,
             #"{"v":true,"product":"cleannest","tier":"founding_pro","seats":1,"lic_id":"lic_ok","issued_at":"2026-01-15T00:00:00Z"}"#
         ]
+    }
+}
+
+private final class LicenseGateActuator: ThermalFanActuator {
+    var forced: [(index: Int, rpm: Double)] = []
+    var restored: [Int] = []
+    private var manualFans: Set<Int> = []
+
+    func fanCount() -> Int { 1 }
+
+    func limits(for fanIndex: Int) -> PrivilegedFanLimit? {
+        fanIndex == 0 ? PrivilegedFanLimit(index: 0, minRPM: 1_200, maxRPM: 5_000) : nil
+    }
+
+    func forceRPM(_ rpm: Double, fanIndex: Int) -> Bool {
+        forced.append((fanIndex, rpm))
+        manualFans.insert(fanIndex)
+        return true
+    }
+
+    func restoreAutomatic(fanIndex: Int) -> Bool {
+        restored.append(fanIndex)
+        manualFans.remove(fanIndex)
+        return true
+    }
+
+    func isManualMode(fanIndex: Int) -> Bool? {
+        manualFans.contains(fanIndex)
     }
 }
