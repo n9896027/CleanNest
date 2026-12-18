@@ -63,7 +63,7 @@ security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$APP_IDENTITY
 security find-certificate -a -c "Developer ID Installer" -Z 2>/dev/null | grep -Fq "SHA-1 hash" \
     || fail "Keychain 中没有 Developer ID Installer 证书（pkgbuild 签名需要，且必须含私钥）"
 for tool in notarytool stapler; do xcrun --find "$tool" >/dev/null 2>&1 || fail "缺少 xcrun $tool"; done
-for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
+for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto jq; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
     || fail "notarytool 凭证 profile「$NOTARY_PROFILE」不可用，请先运行 xcrun notarytool store-credentials"
 
@@ -135,6 +135,8 @@ else
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" ./build.sh release
 fi
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
+verify_thermal_helper_bundle "$APP_PATH" || fail "温控助手签名或守护布局校验失败"
 
 step "2/6 提交 App 到 Apple 公证并装订"
 ditto -c -k --keepParent "$APP_PATH" "$NOTARY_ZIP"

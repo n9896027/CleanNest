@@ -394,6 +394,10 @@ fi
 if [[ "$EMBED_WIDGETS" == "1" ]]; then
     codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/PlugIns/$WIDGETS_NAME.appex"
 fi
+if [[ "$SIGN_IDENTITY" == "Developer ID Application:"* ]]; then
+    source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
+    verify_thermal_helper_bundle "$STAGING_PATH"
+fi
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$THERMAL_HELPER_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/Helpers/$CLI_NAME"
 codesign --verify --strict --verbose=2 "$STAGING_PATH/Contents/MacOS/$MCP_NAME"

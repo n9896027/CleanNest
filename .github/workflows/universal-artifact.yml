@@ -144,8 +144,10 @@ jobs:
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/MacOS/CleanNestMCP
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Library/LoginItems/CleanNestLoginItem.app
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/XPCServices/CleanNestScanner.xpc
-          codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Helpers/cleannest
+          test "$(lipo -archs build/CleanNest.app/Contents/Helpers/CleanNestThermalHelper)" = "x86_64 arm64"
           codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Helpers/CleanNestThermalHelper
+          test "$(lipo -archs build/CleanNest.app/Contents/Helpers/cleannest)" = "x86_64 arm64"
+          codesign --verify --strict --verbose=2 build/CleanNest.app/Contents/Helpers/cleannest
           test -f build/CleanNest.app/Contents/Resources/en.lproj/Localizable.strings
           test -f build/CleanNest.app/Contents/Resources/zh-Hans.lproj/Localizable.strings
           test -f build/CleanNest.app/Contents/Resources/zh-Hant.lproj/Localizable.strings

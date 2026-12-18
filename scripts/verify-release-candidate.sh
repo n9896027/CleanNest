@@ -100,6 +100,8 @@ pkg_notarization="not-applicable"
 if [[ "$require_distribution" == "1" ]]; then
   [[ "$signing_class" == "developer-id" ]]
   [[ "$notarization" == "stapled" ]]
+  source "$script_dir/check-thermal-helper-bundle.sh"
+  verify_thermal_helper_bundle "$app_path"
   spctl --assess --type execute --verbose=2 "$app_path"
 
   for executable in \
