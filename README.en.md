@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.15.3)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.3) · [Changelog](CHANGELOG.md) · [0.15.3 Verification](docs/VERIFICATION-0.15.3.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.16.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.16.0) · [Changelog](CHANGELOG.md) · [0.16.0 Verification](docs/VERIFICATION-0.16.0.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Long **Claude Code, Codex, and Cursor** sessions leave orphan MCP helper process
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.15.3-78.pkg` directly from [GitHub Releases (`v0.15.3`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
+- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.16.0-79.pkg` directly from [GitHub Releases (`v0.16.0`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
 - **Built-in 17-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and a 9-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, unified memory headroom, and ADE prompt-context tax / local CI waste without any delete or kill privileges.
 
 ### Companion: Doctor for Orca
@@ -61,13 +61,13 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | --- | --- | --- | --- | --- |
 | 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
-## What's New in v0.15.3 (Build 78)
+## What's New in v0.16.0 (Build 79)
 
-**`v0.15.3` (Build 78)** builds on `v0.15.2` (CLI/GUI entry guard and active local-model protection) with a **zero-privilege, read-only thermal and cluster-frequency panel**. Locally, all **748 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **4,648-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.15.3 verification record](docs/VERIFICATION-0.15.3.md)):
+**`v0.16.0` (Build 79)** builds on the read-only thermal power panel with **optional offline `CN1` licensing and an on-demand privileged `CleanNestThermalHelper`**, plus consolidated read-only CLI/MCP cluster telemetry and `< 50 MiB` idle menu-bar footprint enforcement. Locally, all **797 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **4,739-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.16.0 verification record](docs/VERIFICATION-0.16.0.md)):
 
-- **Optical power core**: Live system load, adapter input, and signed battery power, labeled as adapter supply, charging, discharging, or unavailable. Tick marks follow the real load. Digits stay monospaced.
-- **Cluster frequency and a read-only heat note**: E / P / Super cluster frequency and active share appear only when the reading is real, next to `nominal` / `fair` / `serious` / `critical`. A short attribution line appears only when thermal pressure or a hot cluster coincides with a local model that is actually running. There is no fan-speed control, paywall, or placeholder button. Intel Macs and machines without `IOReport` hide the frequency instead of showing `0.00 GHz`.
-- **Four temperatures, read-only fan history, and a menu-bar summary**: CPU, GPU, NVMe, battery, and fan speed share `10m` / `30m` / `1h`. Fanless machines say so. Sleep gaps stay broken. The ring and ripple stop when the window is hidden, fully covered, or Reduce Motion is on. The menu bar shows system watts, peak core temperature, and thermal state, and opens the same panel.
+- **Offline `CN1` licensing & on-demand helper**: Read-only telemetry, storage governance, CLI, and MCP remain free and open source under GPL-3.0. On fanned Macs, pasting an offline `CN1` credential (verified locally with Ed25519, zero network calls) unlocks on-demand installation of `CleanNestThermalHelper` (`SMAppService.daemon`, never registered by default). Production builds enforce mutual `NC33STD88A` code-signing verification and independent daemon-side `CN1` verification before every write.
+- **AI thermal autopilot & physical fail-safe hand-back**: Unlocked fanned Macs gain AI thermal autopilot (ramps to the selected strong curve during sustained inference heat and hands back after cooldown), quiet/balanced/strong/custom multi-point curves, linked or per-fan `minRPM...maxRPM` clamped sliders, and `15m / 30m / 1h` watchdog leases. `ThermalRecoveryJournal` restores system control on crash restart, SMC read-back confirms automatic mode, and hand-back/uninstall controls stay unconditionally available.
+- **Fanless fail-closed & 0 FPS idle**: Fanless Macs hide every write and helper-install control and keep read-only monitoring. Optical animations and lease ticks pause completely (`0 FPS`) when hidden, occluded, or under Reduce Motion. Silent `--menubar-only` physical footprint ended at **30.2 MiB (30,913 KB)**, well under `50 MiB`.
 
 ## Core Capabilities in Action
 
@@ -133,7 +133,7 @@ CleanNest includes two native macOS material themes built for clear visual hiera
 ## Download & Quick Start
 
 > [!IMPORTANT]
-> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.15.3`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.16.0`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
 **Option 1: Official Homebrew Tap (Recommended for developers; links the 9-command `cleannest` CLI automatically)**
 
@@ -143,7 +143,7 @@ brew install --cask n9896027/tap/cleannest
 
 **Option 2: Direct Apple-Notarized Installer**
 
-1. Open [GitHub Releases (`v0.15.3`)](https://github.com/n9896027/CleanNest/releases/tag/v0.15.3) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.15.3-78.pkg`** (`CleanNest-0.15.3-78.zip` is also provided).
+1. Open [GitHub Releases (`v0.16.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.16.0) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.16.0-79.pkg`** (`CleanNest-0.16.0-79.zip` is also provided).
 2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app`.
 3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl`. **No Xcode, Command Line Tools, Homebrew, or Terminal is required.**
 
@@ -190,6 +190,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 
 | Document | Scope |
 | --- | --- |
+| [0.16.0 Verification Record](docs/VERIFICATION-0.16.0.md) | Offline `CN1` licensing, on-demand `CleanNestThermalHelper`, crash recovery journal & SMC read-back confirmation, AI thermal autopilot & custom curves, zero write symbols in CLI/MCP, 797 tests; `--menubar-only` steady footprint 30.2 MiB (30,913 KB), under 50 MiB |
 | [0.15.3 Verification Record](docs/VERIFICATION-0.15.3.md) | Read-only thermal power, cluster frequency, and four-temperature / fan history; zero `CleanNestMutation` linkage; 748 tests. Menu-bar-only physical footprint ended at 31.0 MB (31,729 KB), under 50 MB |
 | [0.15.2 Verification Record](docs/VERIFICATION-0.15.2.md) | Pre-AppKit GUI CLI `exit(64)` fail-fast guard, active local AI runtime model exclusion across GUI/CLI/MCP, zero `CleanNestMutation` linkage in CLI/MCP, and 719-test evidence |
 | [0.15.1 Verification Record](docs/VERIFICATION-0.15.1.md) | Hardcoded privacy denylist & byte-level plist reader, 4-category LaunchAgent deep audit, read-only ADE efficiency & context inspection, build-artifact hot/dormant tiering, 9-cmd CLI / 17-tool MCP, and 698-test evidence |
@@ -210,7 +211,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [Metric History](docs/METRICS.md) | 60-second sampling, SQLite WAL retention, and incident flight-recorder bounds |
 | [Threat Model](docs/THREAT_MODEL.md) | Protected assets, attack surfaces, fail-closed controls, and explicit non-goals |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Permission recovery, Xcode toolchain selection, model discovery, and sensor notes |
-| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,648` keys in v0.15.3) |
+| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`4,739` keys in v0.16.0) |
 | [Changelog](CHANGELOG.md) | Complete version-by-version release history |
 | [Contributing](CONTRIBUTING.md) | Development workflow, CI gates, pull requests, and security rules |
 
@@ -223,4 +224,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-The current release is **`v0.15.3` (Build 78)**; source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components). English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,648 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **748** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, local builds, and bundled binary probes do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. The menu-bar-only physical footprint ended at 31.0 MB (31,729 KB), under 50 MB. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.15.3 verification record](docs/VERIFICATION-0.15.3.md).
+The current release is **`v0.16.0` (Build 79)** under a dual-licensing model: source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components), while an optional offline `CN1` commercial license (local Ed25519 verification, zero network calls) unlocks on-demand fan-curve and autopilot writes on fanned Macs. English, Simplified Chinese, and Traditional Chinese String Catalogs (**4,739 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **797** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, local builds, and bundled binary probes do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, live privileged helper SMC writes on physical fanned Macs, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. The menu-bar-only physical footprint ended at 30.2 MiB (30,913 KB), under 50 MiB. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.16.0 verification record](docs/VERIFICATION-0.16.0.md).

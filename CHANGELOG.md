@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-18
+
+> 按需热护航与离线授权版：在只读热功耗与核簇频率的基础上，为主窗口与设置页接入离线 `CN1` 授权、按需安装的独立特权温控助手 `CleanNestThermalHelper`、AI 算力热护航、多档与自定义温控曲线及物理安全交还机制，并同步合入只读 CLI / MCP 核簇遥测、ADE 兼容性与菜单栏静默 `< 50 MiB` 物理内存门禁加固。助手默认不安装，无风扇机型不提供任何写入。全套 7 项签名组件统一为 0.16.0（Build 79）。
+
+### Added
+
+- **离线 `CN1` 许可与按需特权温控助手（`CleanNestThermalContract`、`CleanNestThermalHelper` & `ThermalControlCoordinator`）**：
+  - 设置页「温控」提供离线 `CN1` 凭证掩码粘贴与自动空白清洗，本地 Ed25519 验签（严格 RFC 8259 校验，拒绝重复键、非法整数格式与未知生命周期字段），清晰区分格式错误、验签失败与版本不兼容，展示创始专业版（`Founding Pro`）或团队席位（`Team Pack`）、授权席位与脱敏尾号；移除凭证时同步交还系统温控。
+  - `CleanNestThermalHelper` 以 `SMAppService.daemon` 按需注册（默认不安装、不随主 App 启动），支持 `未注册` / `已启用` / `需要批准` 状态显示与「登录项与扩展」直达引导；正式签名构建下主 App 与助手按团队 `NC33STD88A` 双向校验代码签名，且 daemon 侧每次写入前独立复验 `CN1` 离线凭证。
+  - **崩溃恢复与 SMC 读回确认**：每次手动写入前原子落盘 `ThermalRecoveryJournal`，配合 `LaunchDaemon` `KeepAlive.SuccessfulExit = false`，若进程或助手异常退出重启，启动阶段即主动恢复所有风扇至系统自动控制；交还控制时通过 SMC 读回确认自动模式生效，未确认前保留待恢复标记并持续重试，卸载已启用助手前必须确认交还成功；交还系统温控与卸载入口始终无条件放行。
+- **AI 算力热护航、多点自定义曲线与手动钳位控速**：
+  - 支持开启「AI 算力热护航」：结合本机推理活动与持续升温自动切入所选强冷曲线，退载冷却后交还 macOS 系统温控，并在主窗口热功耗面板实时展示护航状态与剩余租约。
+  - 提供安静、均衡、强冷三档预设与可拖拽/步进调节的多点自定义曲线（2–6 个温度点）；手动滑块按每台风扇真实硬件范围（`minRPM...maxRPM`）严格钳位且绝不停转，支持双风扇联动锁、`15 分钟 / 30 分钟 / 1 小时` 看门狗租约倒计时与一键立即交回 macOS。
+- **无风扇 Fail-Closed 与免费只读态**：无风扇机型隐藏全部调速与助手安装入口，仅保留只读监测与硬件说明；未激活许可时保留完整只读热功耗核心、核簇频率、四温与风扇同轴曲线及本机推理升温提示，附克制离线凭证入口。
+
+### Fixed & Hardened
+
+- **只读 CLI / MCP 核簇遥测、ADE 兼容性与静默内存门禁加固**：
+  - 修复只读 CLI 与 MCP 的核簇频率/热遥测字段与只读契约边界测试，强化 `ADE` 相关路径与边界兼容；
+  - 升级 `scripts/measure-idle-footprint.sh` 在 `--menubar-only` 模式下直接采集核内 `proc_pid_rusage`（`ri_phys_footprint`）并执行 `< 50 MiB` 强制预算校验；休眠前同步关闭热功耗详细采样并主动交还风扇控制。
+- **只读 CLI / MCP 零写隔离**：`Helpers/cleannest` 与 `MacOS/CleanNestMCP` 物理不链接 `CleanNestMutation`、`CleanNestThermalContract` 或任何 SMC 写入符号。
+
+### Changed & Polished
+
+- **零 FPS 后台静默与三语本地化**：主窗口或菜单栏面板不可见、被完全遮挡或开启「减弱动态效果」时，光学动画与租约周期刷新全部停止（`0 FPS`）。English、简体中文、繁體中文 String Catalog 扩展至 **4,739** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.16.0`（Build `79`）。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误 0 警告**；全量 XCTest **797 项执行，0 失败，2 项按条件跳过**（含 5 组热控安全、崩溃恢复与 `CN1` 协议套件）；`CleanNestSelfTest` 通过；三语严格源码审计 **4,739** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 布局/权限校验通过，`Helpers/cleannest version --json` 为 `0.16.0` / `79`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.2 MiB（30,913 KB）**、峰值 **34.6 MiB（35,457 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.16.0.md`。
+
 ## [0.15.3] - 2026-12-18
 
 > 只读热功耗与核簇频率版：把整机功率流、Apple Silicon 核簇频率和四路温度 / 只读风扇历史接入主窗口与菜单栏。连续光学动画只在窗口真正可见且未开启减弱动态效果时运行。不提供风扇调速、付费锁或未实现的控件。全套组件统一为 0.15.3（Build 78）。

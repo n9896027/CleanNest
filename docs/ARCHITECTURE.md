@@ -12,7 +12,8 @@ AppStore 状态与任务编排
     ├─ CleanNestScanner.xpc：可丢弃的独立文件扫描进程
     │       ↓ 版本化 JSON Data，只返回进度与完整结果
     │  CleanNestCore：扫描、解码、安全策略、进程复核、SQLite 指标
-    ├─ CleanNestMutation：仅 GUI 链接的废纸篓移动能力
+    ├─ CleanNestMutation：仅 GUI 链接的废纸篓移动、本地离线许可存储与温控客户端协调
+    ├─ CleanNestThermalContract：共享的离线 CN1 验签、风扇钳位、恢复日志与 XPC 契约
     ├─ NativeSystemMonitor + NativeSystemSnapshotBuilder：原生系统状态与长期指标
     ├─ oMLX / mlx_lm.server：仅 127.0.0.1 的可选本机解释服务
             ↓ 严格 JSON 校验
@@ -22,15 +23,22 @@ AppStore 状态与任务编排
        SIGTERM 优先；精确用户 LaunchAgent 可确认后 disable + bootout，并可重新启用
     └─ CleanNestMCP：stdio only 的独立只读进程
             ↓ 只读打开本机快照与 SQLite WAL
-       无 HTTP、无写工具、无文件正文
+       无 HTTP、无写工具、无文件正文、无风扇写入
 
 macOS ServiceManagement
-    └─ CleanNestLoginItem：登录后以 --menubar-only 打开主 App
+    ├─ CleanNestLoginItem：登录后以 --menubar-only 打开主 App
+    └─ CleanNestThermalHelper：默认不注册、不随主 App 启动安装
+            ↓ 用户在设置页激活离线凭证并明确点击安装后，SMAppService.daemon 按需拉起
+       特权 Mach 服务；双向 NC33STD88A 代码签名校验 + daemon 侧独立 CN1 复验 + 崩溃恢复日志 + SMC 读回确认
 ```
 
+正式发布包内共包含 **7 个独立签名可执行组件**：主应用 `CleanNest`、独立扫描服务 `CleanNestScanner.xpc`、登录项 `CleanNestLoginItem.app`、桌面小组件扩展 `CleanNestWidgets.appex`、只读命令行工具 `Helpers/cleannest`、只读 MCP 服务 `MacOS/CleanNestMCP` 与按需特权温控助手 `Helpers/CleanNestThermalHelper`（本地无双端 Provisioning Profile 的 ad-hoc 构建会跳过 `CleanNestWidgets.appex` 注入）。
+
 - `Sources/CleanNest`：窗口、视图、App 生命周期、本机 MLX 进程管理和用户操作编排。
-- `Sources/CleanNestCore`：不依赖 SwiftUI 的模型、扫描器、命令运行器、JSON 解码、AI 协议和安全策略。ADE 上下文税、本地 CI 工作流审计与 Orca 自动化 `--precheck` 检测属于主 App 与只读 CLI 直接调用的只读 Core 元数据扫描，不经 `CleanNestScanner.xpc`。
-- `Sources/CleanNestMutation`：原子、排他的 App 废纸篓移动实现；只由 GUI 与测试链接，MCP 不依赖该模块。
+- `Sources/CleanNestCore`：不依赖 SwiftUI 的模型、扫描器、命令运行器、JSON 解码、热功耗遥测/曲线/护航状态机、AI 协议和安全策略。ADE 上下文税、本地 CI 工作流审计与 Orca 自动化 `--precheck` 检测属于主 App 与只读 CLI 直接调用的只读 Core 元数据扫描，不经 `CleanNestScanner.xpc`。
+- `Sources/CleanNestThermalContract`：主 App 与特权温控助手共享的零副作用契约层，包含离线 `CN1` Ed25519 验签（严格 RFC 8259）、硬件风扇范围钳位、`ThermalRecoveryJournal` 崩溃恢复日志、`SMCFanControl` 读回确认状态机与 XPC 请求/响应模型。只读 CLI 与 MCP 绝不链接此模块。
+- `Sources/CleanNestMutation`：原子、排他的 App 废纸篓移动实现、本地离线许可存储与 `ThermalControlCoordinator` / `ThermalHelperClient`；只由 GUI 与测试链接，只读 CLI 与 MCP 不依赖该模块。
+- `Sources/CleanNestThermalHelper`：嵌入 `Contents/Helpers/CleanNestThermalHelper`（配 `Contents/Library/LaunchDaemons/com.zone.cleannest.thermal-helper.plist`）的按需特权守护进程，默认不注册，仅在有风扇机型由用户主动安装后提供受限 SMC 风扇调速与自动交还。
 - `Sources/CleanNestSelfTest`：跨模块集成自检，包括进程树终止和协议绕过回归。
 - `Sources/CleanNestMCP`：换行分隔 JSON-RPC 的 stdio 入口；协议和工具实现位于 Core。
 - `Sources/CleanNestLoginItem`：嵌入 `Contents/Library/LoginItems` 的极小登录项；只负责静默打开主 App，不采样、不持有文件权限。
@@ -181,6 +189,16 @@ CleanNest 有两条相互独立的状态链路：
    - 仅将处于活跃运行态（`.runningHealthy` / `.runningUnverified`）的模型实例纳入排除；已停止或失败的运行态不会抑制休眠模型体积核算。
    - 匹配器同时采用符号链接规范化后的严格路径组件边界、集合根及祖先目录保护（如 `~/Models/MLX`、`~/.cache/huggingface/hub` 等集合目录本身永不匹配单个子模型）、规范化精确模型标识等值比较（拒绝裸 `hasPrefix` 或子串匹配，防止相似前缀与兄弟量化版本被误排除）以及跨引擎存储源隔离（Ollama 与文件型本地模型互不跨引擎误锁）。
 
+## 按需特权温控助手与离线 `CN1` 授权边界（0.16.0）
+
+1. **按需注册与无风扇 Fail-Closed**：`CleanNestThermalHelper`（`com.zone.cleannest.thermal-helper`）通过 `SMAppService.daemon` 按需注册，默认不安装、不随主 App 冷启动激活。无风扇机型（`FNum == 0`）在 UI、协调器与助手三层全面隐藏并拒绝一切转速写入和安装操作，仅保留只读热功耗监测与既有助手的卸载/交还能力。
+2. **双向 `NC33STD88A` 代码签名与最小权限**：正式发布构建中，主 App 与 `CleanNestThermalHelper` 在建立 XPC 会话前互相校验 Apple 锚链、Bundle Identifier 与 Team ID `NC33STD88A`，拒绝缺少团队、其他签名身份或仅按标识符放行的连接；`CleanNestThermalHelper` 自身不附带多余 entitlements，且内嵌 `__info_plist` 与 `LaunchDaemon` 声明由 `scripts/check-thermal-helper-bundle.sh` 统一校验。
+3. **离线 `CN1` Ed25519 双端验签**：`CN1` 凭证在本地完成 Ed25519 验签（严格 RFC 8259，拒绝重复键、非规范整数与未知时间/吊销字段），不发起任何网络请求；除主 App 校验外，`CleanNestThermalHelper` 在每次受理 `apply` / `renew` 写请求前独立复验携带的 `CN1` 凭证，客户端绕过无法驱动 SMC 写入。交还系统温控（`handBack`）与卸载助手始终无条件放行，不依赖许可状态。
+4. **`ThermalRecoveryJournal` 崩溃重启恢复与 SMC 读回确认**：
+   - `LaunchDaemon` 声明 `KeepAlive.SuccessfulExit = false`，写入任何手动风扇转速前先将待恢复记录原子落盘至 `ThermalRecoveryJournal`；若助手或宿主进程异常崩溃并由 `launchd` 拉起，启动初始化阶段立刻读取恢复日志并将全部风扇交回系统自动控制，确认完成后清除日志。
+   - 转速写入按每台风扇真实硬件范围（`F{i}Mn`...`F{i}Mx`）严格钳位且绝不为 0 RPM；看门狗租约仅允许 `15 分钟 / 30 分钟 / 1 小时`。租约到期、主 App 断连/退出、系统休眠、明确交还或写入失败均触发恢复；恢复执行后必须经 SMC 读回确认自动模式生效，若 SMC 瞬时拒绝则保留待恢复标记并在后续时钟与新请求中持续重试；已启用助手在未收到系统接管确认前拒绝卸载。
+5. **CLI / MCP 零写隔离**：只读 `Helpers/cleannest` 与 `MacOS/CleanNestMCP` 仅链接 `CleanNestCore`，在编译与链接层物理不包含 `CleanNestMutation`、`CleanNestThermalContract` 及任何 SMC 写入符号。
+
 ## 发布候选与数据回退（0.7.9）
 
 ```text
@@ -212,7 +230,8 @@ CleanNest 有两条相互独立的状态链路：
 - 网络：AI 端点固定为 IPv4 loopback HTTP，禁用代理、Cookie、凭据存储、缓存和重定向。
 - 模型运行时：只读发现不访问其他局域网设备；启动和 launchctl 参数均为固定结构化数组，不拼接 shell；自有实例按持有身份正常终止；外部实例先复核进程身份；守护停用只允许当前用户标准 LaunchAgent 并复核标签、作用域与 plist 文件身份，系统/其他用户守护只读，配置不删除且可恢复。
 - 更新检查：仅在用户点击后通过临时无 Cookie 会话读取 GitHub 公开的最新正式 Release；限制响应大小、验证语义版本和官方仓库 HTTPS 页面，只提供浏览器跳转，不下载或替换 App。
-- MCP：只允许本机 stdio，工具集合固定为 17 项只读查询（不含 Orca 自动化调用）；不暴露文件处理、进程结束、提示词/技能编辑或设置修改。
+- MCP：只允许本机 stdio，工具集合固定为 17 项只读查询（不含 Orca 自动化调用）；不暴露文件处理、进程结束、提示词/技能编辑、风扇转速写入或设置修改。
+- 温控助手：仅在有风扇机型由用户激活离线 `CN1` 凭证并主动安装后通过 `SMAppService.daemon` 运行；双向 `NC33STD88A` 签名与 daemon 侧独立 `CN1` 复验缺一不可；单次写入限制在真实硬件安全区间与最长 1 小时租约内；交还控制经 SMC 读回确认，崩溃重启通过 `ThermalRecoveryJournal` 自动回退系统温控。
 
 ## 发布信任边界
 
