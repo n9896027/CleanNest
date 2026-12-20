@@ -136,8 +136,9 @@ pkg_source=""
 pkg_notarization="not-applicable"
 if [[ "$require_distribution" == "1" ]]; then
   [[ "$signing_class" == "developer-id" ]]
+  app_test_requirement='anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
   codesign --verify --deep --strict \
-    --test-requirement 'anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app_path"
+    --test-requirement "=${app_test_requirement#=}" "$app_path"
   [[ "$notarization" == "stapled" ]]
   source "$script_dir/check-thermal-helper-bundle.sh"
   verify_thermal_helper_bundle "$app_path"

@@ -29,4 +29,8 @@ final class ReleaseScriptTests: XCTestCase {
     func testLivecheckTransitionsAndRejectionDiagnostics() async throws {
         try await runFixture("livecheck")
     }
+
+    func testCodesignTestRequirementInlinePrefixRegression() async throws {
+        try await runFixture("codesign_requirement")
+    }
 }

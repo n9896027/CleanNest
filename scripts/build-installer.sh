@@ -137,8 +137,9 @@ if [[ "${CLEANNEST_UNIVERSAL:-1}" == "1" ]]; then
 else
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" ./build.sh release
 fi
+APP_TEST_REQUIREMENT='anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
 codesign --verify --deep --strict --verbose=2 \
-    --test-requirement 'anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$APP_PATH"
+    --test-requirement "=${APP_TEST_REQUIREMENT#=}" "$APP_PATH"
 source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
 verify_thermal_helper_bundle "$APP_PATH" || fail "温控助手签名或守护布局校验失败"
 

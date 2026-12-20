@@ -33,7 +33,7 @@
 
 ### Verification
 
-- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` **0 错误 0 警告**，`swift build --arch x86_64 --build-tests` **0 错误**；全量 XCTest **865 项执行，0 失败，2 项按条件跳过**（含 `ProSuiteEngineTests` 33 项）；`CleanNestSelfTest` 通过；三语严格源码审计 **5,041** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.17.0` / `80`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.7 MiB（31,425 KB）**、峰值 **34.8 MiB（35,649 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.17.0.md`。
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` **0 错误 0 警告**，`swift build --arch x86_64 --build-tests` **0 错误**；全量 XCTest **866 项执行，0 失败，2 项按条件跳过**（含 `ProSuiteEngineTests` 33 项）；`CleanNestSelfTest` 通过；三语严格源码审计 **5,041** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.17.0` / `80`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.7 MiB（31,425 KB）**、峰值 **34.8 MiB（35,649 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.17.0.md`。
 
 ## [0.16.0] - 2026-12-18
 
