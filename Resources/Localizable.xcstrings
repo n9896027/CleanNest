@@ -84030,6 +84030,134 @@
           }
         }
       }
+    },
+    "当前为「创始专业版」：支持只读合规对账与导出本机策略包；一键导入并批量应用团队策略包为「团队席位版（$79）」专属能力。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Founding Pro includes read-only compliance auditing and local policy export. One-click import and batch apply of Team Policy Packs require Team Pack ($79)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前為「創始專業版」：支援唯讀合規對帳與匯出本機策略包；一鍵匯入並批次套用團隊策略包為「團隊席位版（$79）」專屬能力。"
+          }
+        }
+      }
+    },
+    "开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enabled"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟"
+          }
+        }
+      }
+    },
+    "极限推理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max Inference"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極限推理"
+          }
+        }
+      }
+    },
+    "含核簇与内存控制器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SoC cores & memory controller"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含核心叢集與記憶體控制器"
+          }
+        }
+      }
+    },
+    "当前整机负载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live system load"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前整機負載"
+          }
+        }
+      }
+    },
+    "共享块占比 %.0f%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Blocks %.0f%%"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享區塊佔比 %.0f%%"
+          }
+        }
+      }
+    },
+    "独立物理占用 · 写时复制共享": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclusive Physical · Copy-on-Write Shared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立實體佔用 · 寫時複製共享"
+          }
+        }
+      }
+    },
+    "当前模型金库未发现可进一步写时复制合并的跨目录重复大权重。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No additional cross-directory duplicate weights eligible for copy-on-write deduplication were found."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前模型金庫未發現可進一步寫時複製合併的跨目錄重複大權重。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
