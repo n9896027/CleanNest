@@ -23,6 +23,7 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertFalse(workloads.contains(.macDevDoctor))
         XCTAssertFalse(workloads.contains(.hardwareLongevity))
         XCTAssertFalse(workloads.contains(.containerSimulatorAudit))
+        XCTAssertFalse(workloads.contains(.proCockpitTelemetry))
     }
 
     func testAgentAndSystemWorkloadsAreBoundToTheirOwnPages() {
@@ -57,6 +58,10 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertTrue(
             AppLifecyclePolicy.foregroundWorkloads(for: .desktopWidgets).isEmpty
         )
+        XCTAssertEqual(
+            AppLifecyclePolicy.foregroundWorkloads(for: .proCockpit),
+            [.proCockpitTelemetry]
+        )
         XCTAssertTrue(
             AppLifecyclePolicy.foregroundWorkloads(for: .overview).isEmpty
         )
@@ -81,6 +86,7 @@ final class AppLifecyclePolicyTests: XCTestCase {
         XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .systemStatus))
         XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .runtimeProcesses))
         XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .portRadar))
+        XCTAssertTrue(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .proCockpit))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .activity))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .overview))
         XCTAssertFalse(AppLifecyclePolicy.releasesHeavyPresentationData(whenLeaving: .cleanup))

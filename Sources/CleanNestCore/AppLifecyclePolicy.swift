@@ -17,6 +17,7 @@ public enum CleanNestSurface: String, CaseIterable, Codable, Sendable {
     case learning
     case activity
     case desktopWidgets
+    case proCockpit
     case settings
 }
 
@@ -38,6 +39,7 @@ public enum CleanNestWorkload: String, CaseIterable, Codable, Hashable, Sendable
     case macDevDoctor
     case hardwareLongevity
     case containerSimulatorAudit
+    case proCockpitTelemetry
 }
 
 public enum CleanNestSettingsSection: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -87,6 +89,8 @@ public enum AppLifecyclePolicy {
             return [.agentWorkspaceScan, .agentDependencyGraph, .nativeDeveloperStorage]
         case .localModels:
             return [.localModelCatalog, .localModelRuntimeDiscovery, .localAIProbe]
+        case .proCockpit:
+            return [.proCockpitTelemetry]
         case .settings:
             return []
         }
@@ -107,7 +111,7 @@ public enum AppLifecyclePolicy {
 
     public static func releasesHeavyPresentationData(whenLeaving surface: CleanNestSurface) -> Bool {
         switch surface {
-        case .agentWorkspace, .systemStatus, .runtimeProcesses, .portRadar:
+        case .agentWorkspace, .systemStatus, .runtimeProcesses, .portRadar, .proCockpit:
             return true
         default:
             return false

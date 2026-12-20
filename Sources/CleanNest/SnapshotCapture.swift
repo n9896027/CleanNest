@@ -22,6 +22,11 @@ enum SnapshotCapture {
            let parsedSection = CleanNestSettingsSection(rawValue: rawSection) {
             store.selectedSettingsSection = parsedSection
         }
+        if store.selection == .proCockpit,
+           let rawProTab = environment["CLEANNEST_SNAPSHOT_PRO_TAB"]?.lowercased(),
+           let parsedTab = ProCockpitSection(rawValue: rawProTab) {
+            store.selectedProSection = parsedTab
+        }
         if store.selection == .agentWorkspace {
             if let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],
                let provider = AgentWorkspaceProvider(rawValue: rawProvider) {
@@ -141,6 +146,7 @@ enum SnapshotCapture {
         case "evolution", "learning": return .evolution
         case "activity": return .activity
         case "widgets", "desktopwidgets": return .desktopWidgets
+        case "pro", "procockpit", "pro_cockpit": return .proCockpit
         case "settings": return .settings
         default: return .overview
         }

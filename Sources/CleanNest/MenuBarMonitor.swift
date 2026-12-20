@@ -1723,6 +1723,14 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         refreshItem.target = self
         menu.addItem(refreshItem)
 
+        let proCockpitItem = NSMenuItem(
+            title: CNL10n.string("打开 Pro 驾驶舱"),
+            action: #selector(openProCockpitFromMenu),
+            keyEquivalent: ""
+        )
+        proCockpitItem.target = self
+        menu.addItem(proCockpitItem)
+
         let statusWindowItem = NSMenuItem(
             title: CNL10n.string("打开系统状态"),
             action: #selector(openSystemStatusFromMenu),
@@ -1776,6 +1784,11 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     @objc private func refreshSampleFromMenu() {
         guard let store else { return }
         Task { await store.refreshNativeMonitorNow() }
+    }
+
+    @objc private func openProCockpitFromMenu() {
+        popover.performClose(nil)
+        store?.openProCockpit()
     }
 
     @objc private func openSystemStatusFromMenu() {
@@ -1918,6 +1931,11 @@ struct MenuBarMonitorPopover: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 10)
+
+                    ProMenuBarTacticalStrip(onClosePopover: onClosePopover)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 7)
+
                     ScrollViewReader { scrollProxy in
                         ScrollView {
                             VStack(spacing: 2) {

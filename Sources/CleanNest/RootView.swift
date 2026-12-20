@@ -222,6 +222,15 @@ private struct SidebarView: View {
                 return ("!", CNTheme.warning)
             }
             return nil
+        case .pro:
+            switch store.proLicenseOverview.tier {
+            case .unlicensed:
+                return ("PRO", CNTheme.accent)
+            case .foundingPro:
+                return ("PRO", CNTheme.success)
+            case .teamPack:
+                return ("TEAM", CNTheme.violet)
+            }
         default:
             return nil
         }

@@ -373,6 +373,7 @@ extension AppStore {
         thermalManualPercent = thermalCoordinator.thermalManualPercent
         thermalControlInFlight = thermalCoordinator.thermalControlInFlight
         thermalControlRequestID = thermalCoordinator.thermalControlRequestID
+        syncProLicenseOverviewFromThermalState()
     }
 
     private func licenseErrorMessage(_ error: CN1LicenseError) -> String {
