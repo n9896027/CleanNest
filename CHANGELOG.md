@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-20
+
+> 旗舰 Pro 驾驶舱与本地 AI 算力加速套件版：新增独立一级工作区 **`Pro 驾驶舱`（`⌘6`）** 与菜单栏快捷战术条，全面集成 Live Preview-Before-Unlock 本机实时预览与内联离线 `CN1` 一键解锁，交付四大硬核板块——**LLM Turbo 算力腾退与全息遥测（含 Apple Silicon DRAM 带宽、内核 Wired VRAM 防砖护栏与悬浮全息胶囊 HUD）**、**APFS 径向空间透镜与模型金库零损 `clonefile(2)` 去重**、**无人值守磁盘水位巡航与孤儿进程熔断**，以及 **16:9 离线脱敏 AI Rig 战绩名片、7 日周报与团队策略包合规对账**。全套 5 份清单与内部版本源统一为 0.17.0（Build 80）。
+
+### Added
+
+- **独立一级 `Pro 驾驶舱`（`⌘6`）、冷启动 `CN1` 即时感知与双入口直达**：
+  - `AppStore.bootstrap()` 前置轻量读取本地 `ProLicenseGate` 与 `ProValueLedgerStore`（`< 1 ms`，零网络、零 XPC），并与设置页「温控与许可」100% 双向实时同步；
+  - 左侧一级侧栏新增显眼 `Pro 驾驶舱`（`⌘6`）与克制精密 `PRO` / `TEAM` 胶囊铭牌，支持 `⌘K` 全局命令面板检索 Pro / LLM Turbo / 模型去重 / Autopilot / 战绩卡；菜单栏 Popover 顶部新增紧凑 Pro 快捷战术条，右键菜单新增「打开 Pro 驾驶舱」；未激活态 100% 展示本机真实只读数据并内联 `CN1.` 凭证原地解锁输入框。
+- **板块 ① · LLM Turbo 算力腾退、Apple Silicon DRAM 带宽与悬浮全息胶囊 HUD**：
+  - `LLMTurboPlanner` & `LLMTurboCoordinator` 呈现 `3B–120B` 模型装载档位跃升预测，支持勾选孤儿无头 Agent/MCP 与闲置高内存后台应用优雅腾退，写入 `0600` `O_NOFOLLOW` 会话日志并支持**无条件免许可一键恢复上次会话应用**（重启前 `lstat` 非符号链接与 `CFBundleIdentifier` 强校验），有风扇且已启用温控助手时支持联动切入 AI 热护航强冷曲线；
+  - `SiliconBandwidthProbe` 通过零权限动态 `IOReport` 读取实时 DRAM 读写带宽（GB/s）与活跃模型理论带宽天花板（硬件未暴露通道时诚实只读不合成假数值）；`WiredVRAMGuardProbe` 只读评估 `iogpu.wired_limit_mb` 内核防砖保留底线（`max(6 GiB, 15%)`）并提供一键复制调优/还原命令；
+  - 新增桌面无边框置顶 **悬浮全息胶囊 HUD（`ProFloatingHUDController`）**，白瓷/黑曜双材质展示实时功耗、带宽/主频、活跃模型与热护航状态，关闭时立即销毁窗口与采样（`0 FPS`）。
+- **板块 ② · 模型金库与交互式 APFS 径向空间透镜（`AIModelVaultScanner` & `APFSModelCoWDeduplicator`）**：
+  - SwiftUI `Canvas` 绘制白瓷/黑曜双材质多层径向空间透镜，支持点击扇区钻取子目录、点击圆心返回与面包屑导航，真实拆解逻辑体积、独立物理占用与 APFS CoW 共享块，支持目录级用户态 **Time Machine 备份排除**；
+  - 针对同卷跨工具重复大模型权重（HF / Ollama / LM Studio / MLX），经全量 1 MiB 流式 SHA-256 校验、活跃模型路径与 `modelID` 双重保护、`fchmodat(0o0777, AT_SYMLINK_NOFOLLOW)` 与替换前双端 `lstat` TOCTOU 复核后执行原子 `clonefile(2)` 零损克隆去重，并同步只读核查中断下载残片。
+- **板块 ③ · 无人值守磁盘水位巡航与孤儿进程熔断（`ProAutopilotAndPolicyService`）**：
+  - 绑定可持久化策略配置（`5%–40%` 磁盘安全水位滑块、`1–365` 天冷构建缓存保留、干跑预警 / 白名单冷缓存移入废纸篓可恢复、孤儿自动温和熔断），提供低频小时级后台巡航钩子（完成后立即释放局部缓冲并调用 `relieveAllocatorPressure()`）与完整本地审计摘要。
+- **板块 ④ · 16:9 离线脱敏 AI Rig 战绩名片、7 日周报与团队策略包**：
+  - 支持白瓷/黑曜双材质实时预览 16:9 脱敏 AI Rig 战绩名片，并通过 `@MainActor ImageRenderer(scale: 2.0)` 一键保存高清 PNG 或复制到剪贴板；
+  - `ProWeeklyReportBuilder` 与 `ProPrivacyRedactor`（含多尾段压缩 IPv6 如 `fd00::1:2` 与编码前脱敏零破坏 JSON schema key）支持一键导出 Markdown / JSON 周报；支持 5 项配置团队策略包合规对账、JSON 导出及 `Team Pack` 专属一键导入应用。
+
+### Changed & Polished
+
+- **后台零 FPS、大树缓存自动回收与三语本地化**：`ProModelVaultLensView` 与 `ProFloatingHUD` 严格接入 `ThermalHostProbe` + `ThermalMotionPolicy.shouldAnimate(...)`；离开 `Pro 驾驶舱` 或主窗口隐藏时按 `AppLifecyclePolicy` 释放大型空间透镜与计划缓存；English、简体中文、繁體中文 String Catalog 扩展至 **4,967** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.17.0`（Build `80`）。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` **0 错误 0 警告**，`swift build --arch x86_64 --build-tests` **0 错误**；全量 XCTest **864 项执行，0 失败，2 项按条件跳过**（含 `ProSuiteEngineTests` 32 项）；`CleanNestSelfTest` 通过；三语严格源码审计 **4,967** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.17.0` / `80`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.8 MiB（31,569 KB）**、峰值 **35.5 MiB（36,353 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.17.0.md`。
+
 ## [0.16.0] - 2026-12-18
 
 > 按需热护航与离线授权版：在只读热功耗与核簇频率的基础上，为主窗口与设置页接入离线 `CN1` 授权、按需安装的独立特权温控助手 `CleanNestThermalHelper`、AI 算力热护航、多档与自定义温控曲线及物理安全交还机制，并同步合入只读 CLI / MCP 核簇遥测、ADE 兼容性与菜单栏静默 `< 50 MiB` 物理内存门禁加固。助手默认不安装，无风扇机型不提供任何写入。全套 7 项签名组件统一为 0.16.0（Build 79）。

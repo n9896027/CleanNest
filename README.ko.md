@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.16.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.16.0) · [변경 내역](CHANGELOG.md) · [0.16.0 검증 기록](docs/VERIFICATION-0.16.0.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.17.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.17.0) · [변경 내역](CHANGELOG.md) · [0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.16.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.16.0-79.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
+- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.17.0`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.17.0-80.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
 - **17개 도구 읽기 전용 `CleanNestMCP` 내장**: 9개 명령 읽기 전용 `cleannest` CLI와 17개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유, ADE 컨텍스트 세금 및 로컬 CI 낭비를 점검할 수 있습니다.
 
 <table>
@@ -45,13 +45,13 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## v0.16.0(Build 79) 주요 업데이트
+## v0.17.0(Build 80) 주요 업데이트
 
-**v0.16.0(Build 79)**는 읽기 전용 열·전력 패널 위에 **선택형 오프라인 `CN1` 라이선스와 온디맨드 특권 헬퍼 `CleanNestThermalHelper`**를 추가하고, 읽기 전용 CLI/MCP 클러스터 텔레메트리 및 `< 50 MiB` 메뉴 막대 메모리 예산 검증을 통합했습니다. 로컬에서 **799개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **4,763개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.16.0 검증 기록](docs/VERIFICATION-0.16.0.md)):
+**v0.17.0(Build 80)**는 독립 기본 작업 공간인 **`Pro 조종석` (`⌘6`)**과 메뉴 막대 Pro 퀵 스트립을 도입해, 미활성화 상태의 실제 로컬 데이터 실시간 미리보기, 인라인 오프라인 `CN1` 활성화 및 4대 로컬 AI 워크스테이션 모듈을 제공합니다. 로컬에서 **864개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **4,967개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)):
 
-- **오프라인 `CN1` 인증 및 온디맨드 헬퍼**: 읽기 전용 모니터링, 스토리지 정리, CLI, MCP는 GPL-3.0으로 계속 무료 제공됩니다. 팬이 있는 Mac에서는 설정에서 오프라인 `CN1` 자격 증명을 붙여넣고(로컬 Ed25519 검증, 네트워크 없음) 필요 시 `SMAppService.daemon` 헬퍼를 설치할 수 있습니다(기본 미등록). 정식 서명 빌드에서는 `NC33STD88A` 상호 코드 서명 검증과 데몬 측 독립 `CN1` 재검증을 수행합니다.
-- **AI 열 호위 및 물리 안전 반환**: 잠금 해제 시 AI 열 호위, 조용함 / 균형 / 강냉 / 사용자 지정 다점 곡선, 듀얼 팬 연동 및 `minRPM...maxRPM` 안전 클램프 슬라이더, `15m / 30m / 1h` 워치독 리스를 지원합니다. `ThermalRecoveryJournal` 기반 크래시 재시작 복구와 SMC 읽기 복귀 확인을 제공하며, 시스템 제어 반환과 제거는 항상 열려 있습니다.
-- **팬 없는 기기 Fail-Closed 및 0 FPS 대기**: 팬이 없는 Mac에서는 모든 팬 쓰기 UI와 헬퍼 설치를 숨깁니다. 창이 숨겨지거나 가려지거나 동작 줄이기가 켜지면 연속 애니메이션과 리스 카운트다운이 완전히 멈추며(`0 FPS`), `--menubar-only` 물리 메모리 발자국은 안정화 기준 **31.3 MiB(32,001 KB)**로 `50 MiB` 미만입니다.
+- **LLM Turbo · Apple Silicon DRAM 대역폭 · 플로팅 캡슐 HUD**: `3B–120B` 모델 적합 등급 상승 예측, 고아 에이전트 및 유휴 백그라운드 앱 안전 메모리 확보, 라이선스 무관 무조건 세션 복원(재실행 전 비심볼릭 링크 `lstat` 및 `CFBundleIdentifier` 검증), 무권한 `IOReport` DRAM 대역폭 계측, 읽기 전용 `iogpu.wired_limit_mb` 가드레일 및 비활성화 시 창을 파괴하는 `0 FPS` 플로팅 캡슐 HUD를 지원합니다.
+- **APFS 방사형 공간 렌즈 & 무손실 모델 복제 중복 제거**: SwiftUI `Canvas` 기반 다층 방사형 렌즈로 논리 크기·단독 물리 점유·APFS 공유 블록을 시각화하며 사용자 권한 Time Machine 제외를 지원합니다. 중복 모델 가중치는 전체 스트리밍 SHA-256과 교체 전 이중 `lstat` 검증 후 원자적 `clonefile(2)`로 무손실 중복 제거합니다.
+- **무인 오토파일럿 · 16:9 익명화 AI Rig 카드 · 팀 정책 팩**: 저빈도 시간당 디스크 수위 감시(`5%–40%`) 및 휴지통 기반 복구형 콜드 캐시 정리, 2× Retina PNG/클립보드 출력 AI Rig 카드, 7일 주간 리포트 및 팀 정책 준수 감사를 제공하며 `--menubar-only` 물리 발자국은 안정화 **30.8 MiB(31,569 KB)**·피크 **35.5 MiB(36,353 KB)**로 `50 MiB` 미만입니다.
 
 ## 6대 핵심 기능
 
@@ -100,7 +100,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.16.0-79.pkg`**(또는 `CleanNest-0.16.0-79.zip`)를 다운로드합니다.
+1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.17.0-80.pkg`**(또는 `CleanNest-0.17.0-80.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 
@@ -108,4 +108,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,763개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(799개), `CleanNestSelfTest`, 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 메뉴 막대 상주의 물리 발자국은 안정화 종료값 31.3 MiB(32,001 KB)로, 50 MiB 미만입니다([0.16.0 검증 기록](docs/VERIFICATION-0.16.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(4,967개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(864개), `CleanNestSelfTest`, 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 메뉴 막대 상주의 물리 발자국은 안정화 종료값 30.8 MiB(31,569 KB)·피크 35.5 MiB(36,353 KB)로, 50 MiB 미만입니다([0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.
