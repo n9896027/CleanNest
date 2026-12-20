@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.17.0（Build 80）更新重點
 
-**`v0.17.0`（Build 80）** 正式推出獨立一級工作區 **`Pro 駕駛艙`（`⌘6`）** 與選單列 Pro 快捷戰術條，為本機 AI 與高負載 Mac 工作站帶來未啟用實機真資料即時預覽、內嵌離線 `CN1` 原地解鎖與四大硬核模組：本機 **865 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **5,041 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md)：
+**`v0.17.0`（Build 80）** 正式推出獨立一級工作區 **`Pro 駕駛艙`（`⌘6`）** 與選單列 Pro 快捷戰術條，為本機 AI 與高負載 Mac 工作站帶來未啟用實機真資料即時預覽、內嵌離線 `CN1` 原地解鎖與四大硬核模組：本機 **866 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **5,041 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md)：
 
 - **LLM Turbo 算力騰退、DRAM 頻寬與懸浮全息膠囊 HUD**：預測 `3B–120B` 模型裝載檔位躍升，優雅騰退孤兒無頭 Agent/MCP 與閒置高記憶體背景應用程式並支援**無條件免授權恢復上次工作階段**；整合零權限 `IOReport` Apple Silicon DRAM 讀寫頻寬、唯讀 `iogpu.wired_limit_mb` 防磚護欄與置頂雙材質懸浮膠囊 HUD（關閉即銷毀，`0 FPS`）。
 - **APFS 徑向空間透鏡與模型金庫零損複製去重**：Canvas 互動式多層徑向空間透鏡支援下鑽與麵包屑返回，真實呈現邏輯體積、獨立實體佔用與 APFS 共享區塊並支援使用者態 Time Machine 排除；跨工具重複權重經串流 SHA-256 與雙端 `lstat` TOCTOU 複核後執行原子 `clonefile(2)` 零損去重。
@@ -130,7 +130,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
-| [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md) | 獨立 `Pro 駕駛艙`（`⌘6`）、LLM Turbo 算力騰退與無條件恢復、Apple Silicon DRAM 頻寬與 Wired VRAM 護欄、桌面遙測膠囊、APFS 徑向透鏡與零損 `clonefile(2)` 去重、無人巡航與 16:9 脫敏 AI Rig 戰績名片、865 項測試與 5,041 三語鍵；`--menubar-only` 實體足跡穩態 30.7 MiB（31,425 KB），低於 50 MiB |
+| [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md) | 獨立 `Pro 駕駛艙`（`⌘6`）、LLM Turbo 算力騰退與無條件恢復、Apple Silicon DRAM 頻寬與 Wired VRAM 護欄、桌面遙測膠囊、APFS 徑向透鏡與零損 `clonefile(2)` 去重、無人巡航與 16:9 脫敏 AI Rig 戰績名片、866 項測試與 5,041 三語鍵；`--menubar-only` 實體足跡穩態 30.7 MiB（31,425 KB），低於 50 MiB |
 | [0.15.3 驗證記錄](docs/VERIFICATION-0.15.3.md) | 唯讀熱功耗、核簇頻率與四路溫度／風扇歷史，CLI/MCP 零連結 `CleanNestMutation`，748 項測試；`--menubar-only` 實體足跡實測結束值 31.0 MB（31,729 KB），低於 50 MB |
 | [0.15.1 驗證記錄](docs/VERIFICATION-0.15.1.md) | 隱私黑名單與位元組級 plist 讀取、LaunchAgent 四類深度體檢、ADE 效能與上下文唯讀盤點、建置產物熱冷分層、9 指令 CLI / 17 工具 MCP 與 698 項測試證據 |
 | [0.14.9 驗證記錄](docs/VERIFICATION-0.14.9.md) | `dl.cleannest.si` 雙通道更新、HTTP 206 續傳、`launchd` 守護追蹤與 581 項測試證據 |
@@ -154,4 +154,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **v0.17.0（Build 80）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 駕駛艙` 進階自動化執行與有風扇 Mac 的按需溫控助手及風扇曲線寫入。English、简体中文與繁體中文共 **5,041 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **865 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機 `--menubar-only` 實體足跡實測穩態結束值 30.7 MiB（31,425 KB）、峰值 34.8 MiB（35,649 KB），低於 50 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md) 中據實揭露。
+目前版本為 **v0.17.0（Build 80）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 駕駛艙` 進階自動化執行與有風扇 Mac 的按需溫控助手及風扇曲線寫入。English、简体中文與繁體中文共 **5,041 鍵** String Catalog 與嚴格原始碼審計、`CleanNestSelfTest` 以及 **866 項**本機自動化單元測試（0 失敗，2 項條件跳過）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機 `--menubar-only` 實體足跡實測穩態結束值 30.7 MiB（31,425 KB）、峰值 34.8 MiB（35,649 KB），低於 50 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.17.0 驗證記錄](docs/VERIFICATION-0.17.0.md) 中據實揭露。

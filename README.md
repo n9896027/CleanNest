@@ -63,7 +63,7 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 
 ## v0.17.0（Build 80）更新重点
 
-**`v0.17.0`（Build 80）** 正式上线旗舰级独立一级工作区 **`Pro 驾驶舱`（`⌘6`）** 与菜单栏 Pro 快捷战术条，面向本地 AI 与高负载 Mac 工作站提供 Live Preview-Before-Unlock 本机真数据实时预览、内联离线 `CN1` 原地解锁与四大硬核板块：本机 **865 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **5,041 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md)：
+**`v0.17.0`（Build 80）** 正式上线旗舰级独立一级工作区 **`Pro 驾驶舱`（`⌘6`）** 与菜单栏 Pro 快捷战术条，面向本地 AI 与高负载 Mac 工作站提供 Live Preview-Before-Unlock 本机真数据实时预览、内联离线 `CN1` 原地解锁与四大硬核板块：本机 **866 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **5,041 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md)：
 
 - **LLM Turbo 算力腾退、DRAM 带宽与悬浮全息胶囊 HUD**：预测 `3B–120B` 模型装载档位跃升，勾选孤儿无头 Agent/MCP 与闲置高内存后台应用优雅腾退，写入 `0600` 恢复日志并支持**无条件免许可恢复上次会话**（启动前 `lstat` 非符号链接 + `CFBundleIdentifier` 校验）；提供零权限 `IOReport` Apple Silicon DRAM 读写带宽读数、只读 `iogpu.wired_limit_mb` 防砖护栏与白瓷/黑曜双材质置顶悬浮全息胶囊 HUD（关闭即销毁，`0 FPS`）。
 - **APFS 径向空间透镜与模型金库零损克隆去重**：Canvas 交互式多层径向空间透镜支持扇区下钻与面包屑返回，真实拆解逻辑体积、独立物理占用与 APFS 共享块，支持用户态 Time Machine 排除；跨工具重复大权重经全量流式 SHA-256 与双端 `lstat` TOCTOU 复核后执行原子 `clonefile(2)` 零损去重。
@@ -188,7 +188,7 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md) | 独立 `Pro 驾驶舱`（`⌘6`）、LLM Turbo 算力腾退与无条件恢复、Apple Silicon DRAM 带宽与 Wired VRAM 护栏、桌面遥测胶囊、APFS 径向透镜与零损 `clonefile(2)` 去重、无人巡航与 16:9 脱敏 AI Rig 战绩名片、865 项测试与 5,041 三语键；`--menubar-only` 稳态物理足迹 30.7 MiB（31,425 KB），低于 50 MiB |
+| [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md) | 独立 `Pro 驾驶舱`（`⌘6`）、LLM Turbo 算力腾退与无条件恢复、Apple Silicon DRAM 带宽与 Wired VRAM 护栏、桌面遥测胶囊、APFS 径向透镜与零损 `clonefile(2)` 去重、无人巡航与 16:9 脱敏 AI Rig 战绩名片、866 项测试与 5,041 三语键；`--menubar-only` 稳态物理足迹 30.7 MiB（31,425 KB），低于 50 MiB |
 | [0.16.0 验证记录](docs/VERIFICATION-0.16.0.md) | 离线 `CN1` 授权、按需 `CleanNestThermalHelper`、崩溃恢复日志与 SMC 读回确认、AI 热护航与自定义曲线、CLI/MCP 零写符号、799 项测试；`--menubar-only` 稳态物理足迹 31.3 MiB（32,001 KB），低于 50 MiB |
 | [0.15.3 验证记录](docs/VERIFICATION-0.15.3.md) | 只读热功耗、核簇频率与四路温度 / 风扇历史，CLI/MCP 零链接 `CleanNestMutation`，748 项测试；`--menubar-only` 物理足迹实测结束值 31.0 MB（31,729 KB），低于 50 MB |
 | [0.15.2 验证记录](docs/VERIFICATION-0.15.2.md) | GUI 主入口前移式 CLI 参数 `exit(64)` 快速失败守卫、活跃本地推理模型运行态关联（跨 GUI/CLI/MCP 排除休眠误报）、CLI/MCP 零链接 `CleanNestMutation` 与 719 项测试证据 |
@@ -223,4 +223,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **`v0.17.0`（Build 80）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 驾驶舱` 高级自动化执行及有风扇 Mac 的按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **5,041 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**865 项**本机自动化单测（0 失败，2 项按条件跳过）与 `CleanNestSelfTest` 也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机 `--menubar-only` 物理足迹实测稳态结束值 30.7 MiB（31,425 KB）、峰值 34.8 MiB（35,649 KB），低于 50 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md) 中如实披露。
+当前正式版本为 **`v0.17.0`（Build 80）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 驾驶舱` 高级自动化执行及有风扇 Mac 的按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **5,041 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**866 项**本机自动化单测（0 失败，2 项按条件跳过）与 `CleanNestSelfTest` 也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机 `--menubar-only` 物理足迹实测稳态结束值 30.7 MiB（31,425 KB）、峰值 34.8 MiB（35,649 KB），低于 50 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md) 中如实披露。

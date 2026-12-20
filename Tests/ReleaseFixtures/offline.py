@@ -25,7 +25,22 @@ case "$tool" in
   python3) exec /usr/bin/python3 -O "$@" ;;
   xcodebuild|spctl|xcrun|hdiutil) exit 0 ;;
   pgrep) exit 1 ;;
-  codesign) echo 'Authority=Developer ID Application: Fixture' ;;
+  codesign)
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --test-requirement)
+          shift
+          [[ $# -gt 0 ]] || { echo 'invalid requirement specification' >&2; exit 1; }
+          [[ "$1" == =* && "$1" != ==* ]] || { echo "$1: No such file or directory" >&2; echo 'invalid requirement specification' >&2; exit 1; }
+          printf '%s\n' "$1" >> "$STATE/codesign-test-requirements" ;;
+        --test-requirement=*)
+          req="${1#--test-requirement=}"
+          [[ "$req" == =* && "$req" != ==* ]] || { echo "$req: No such file or directory" >&2; echo 'invalid requirement specification' >&2; exit 1; }
+          printf '%s\n' "$req" >> "$STATE/codesign-test-requirements" ;;
+      esac
+      shift
+    done
+    echo 'Authority=Developer ID Application: Fixture' ;;
   security) echo "\"$CLEANNEST_CODESIGN_IDENTITY\""; echo 'SHA-1 hash' ;;
   plutil) if [[ $2 == CFBundleVersion ]]; then echo "${NUMBER-4}"; else echo "${VERSION-1.2.3}"; fi ;;
   otool) echo __info_plist ;;
@@ -375,9 +390,33 @@ class Fixture:
         check(not any(path.exists() for path in self.pointers), "first publish failed to roll back")
         print("faults", len(events), events)
 
+    def codesign_requirement(self):
+        log = self.state / "codesign-test-requirements"
+        log.unlink(missing_ok=True)
+        self.run(BUILD)
+        build_reqs = log.read_text().splitlines() if log.exists() else []
+        check(len(build_reqs) >= 1, f"build-installer.sh did not pass --test-requirement: {build_reqs}")
+        for req in build_reqs:
+            check(req.startswith("=") and not req.startswith("=="), f"unexpected inline requirement prefix: {req}")
+            check('certificate leaf[subject.OU] = "NC33STD88A"' in req
+                  and "certificate leaf[field.1.2.840.113635.100.6.1.13]" in req, req)
+        log.unlink(missing_ok=True)
+        self.run(VERIFY)
+        verify_reqs = log.read_text().splitlines() if log.exists() else []
+        check(len(verify_reqs) >= 2, f"verify-release-candidate.sh did not pass --test-requirement: {verify_reqs}")
+        for req in verify_reqs:
+            check(req.startswith("=") and not req.startswith("=="), f"unexpected inline requirement prefix: {req}")
+            check('certificate leaf[subject.OU] = "NC33STD88A"' in req
+                  and "certificate leaf[field.1.2.840.113635.100.6.1.13]" in req, req)
+        missing_prefix = self.run("codesign", "--verify", "--test-requirement", "anchor apple generic", "app", ok=False)
+        check("invalid requirement specification" in missing_prefix, missing_prefix)
+        double_prefix = self.run("codesign", "--verify", "--test-requirement", "==anchor apple generic", "app", ok=False)
+        check("invalid requirement specification" in double_prefix, double_prefix)
+        self.run("codesign", "--verify", "--test-requirement", "=anchor apple generic", "app", ok=True)
+
 
 if __name__ == "__main__":
-    for test in sys.argv[1:] or ["gates", "livecheck", "archive", "mirror"]:
+    for test in sys.argv[1:] or ["gates", "livecheck", "archive", "mirror", "codesign_requirement"]:
         with tempfile.TemporaryDirectory() as directory:
             getattr(Fixture(Path(directory).resolve()), test)()
         print(test, "OK", flush=True)
