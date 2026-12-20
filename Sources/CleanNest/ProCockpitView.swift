@@ -78,6 +78,7 @@ struct CNProSegmentedControl<Option: Hashable>: View {
 
     let items: [Item]
     @Binding var selection: Option
+    var subdued: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -85,6 +86,25 @@ struct CNProSegmentedControl<Option: Hashable>: View {
         HStack(spacing: 3) {
             ForEach(items) { item in
                 let isSelected = selection == item.value
+                let selectedForeground: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.92) : Color(red: 0.14, green: 0.16, blue: 0.20)
+                    }
+                    return Color.white
+                }()
+                let selectedFill: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.14) : Color.white
+                    }
+                    return isDark ? Color(red: 0.145, green: 0.565, blue: 0.816) : CNTheme.accentStrong
+                }()
+                let selectedBorder: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.24) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.22)
+                    }
+                    return isDark ? Color(red: 0.50, green: 0.86, blue: 1.0).opacity(0.50) : Color.white.opacity(0.22)
+                }()
+
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
                         selection = item.value
@@ -101,8 +121,8 @@ struct CNProSegmentedControl<Option: Hashable>: View {
                     }
                     .foregroundStyle(
                         isSelected
-                            ? Color.white
-                            : (isDark ? Color.white.opacity(0.72) : Color(red: 0.28, green: 0.29, blue: 0.33))
+                            ? selectedForeground
+                            : (isDark ? Color.white.opacity(subdued ? 0.62 : 0.72) : Color(red: 0.28, green: 0.29, blue: 0.33))
                     )
                     .padding(.horizontal, 11)
                     .padding(.vertical, 5.5)
@@ -110,13 +130,10 @@ struct CNProSegmentedControl<Option: Hashable>: View {
                     .background {
                         if isSelected {
                             RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                .fill(isDark ? Color(red: 0.145, green: 0.565, blue: 0.816) : CNTheme.accentStrong)
+                                .fill(selectedFill)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                        .strokeBorder(
-                                            isDark ? Color(red: 0.50, green: 0.86, blue: 1.0).opacity(0.50) : Color.white.opacity(0.22),
-                                            lineWidth: 0.85
-                                        )
+                                        .strokeBorder(selectedBorder, lineWidth: 0.85)
                                 )
                         }
                     }
@@ -246,6 +263,9 @@ struct ProCockpitView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             proxy.scrollTo(target, anchor: .top)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
+            proxy.scrollTo(target, anchor: .top)
+        }
     }
 
     // MARK: - Top License & Value Ledger Banner
@@ -312,20 +332,25 @@ struct ProCockpitView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "key.horizontal")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    SecureField(
-                        text: $credentialDraft,
-                        prompt: Text(CNL10n.string("粘贴 CN1. 离线凭证原地解锁整座驾驶舱（零联网、不上传）"))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.52) : Color.black.opacity(0.42))
-                    ) {
-                        Text(CNL10n.string("粘贴 CN1. 离线凭证"))
-                    }
-                    .labelsHidden()
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .focused($activationFieldFocused)
-                    .onSubmit {
-                        submitInlineLicense()
+                        .foregroundStyle(isDark ? Color.white.opacity(0.68) : Color(red: 0.36, green: 0.38, blue: 0.42))
+                    ZStack(alignment: .leading) {
+                        if credentialDraft.isEmpty {
+                            Text(CNL10n.string("粘贴 CN1. 离线凭证原地解锁整座驾驶舱（零联网、不上传）"))
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(isDark ? Color.white.opacity(0.64) : Color(red: 0.38, green: 0.40, blue: 0.44))
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                        }
+                        SecureField(text: $credentialDraft) {
+                            Text(CNL10n.string("粘贴 CN1. 离线凭证"))
+                        }
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .focused($activationFieldFocused)
+                        .onSubmit {
+                            submitInlineLicense()
+                        }
                     }
                 }
                 .padding(.horizontal, 11)
@@ -337,8 +362,10 @@ struct ProCockpitView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(
-                            activationFieldFocused ? CNTheme.accent : CNTheme.hairline,
-                            lineWidth: activationFieldFocused ? 1.25 : 0.9
+                            activationFieldFocused
+                                ? CNTheme.accent
+                                : (isDark ? Color.white.opacity(0.16) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.32)),
+                            lineWidth: activationFieldFocused ? 1.25 : 0.95
                         )
                 )
 

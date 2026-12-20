@@ -27,6 +27,9 @@ enum SnapshotCapture {
             if rawProTab == "report_policy" || rawProTab == "policy" || rawProTab == "weekly" {
                 store.selectedProSection = .rigCardAndPolicy
                 store.requestedSnapshotScrollTarget = "pro-weekly-report-and-policy"
+            } else if rawProTab == "vault_duplicates" || rawProTab == "model_vault_duplicates" || rawProTab == "duplicates" {
+                store.selectedProSection = .modelVaultLens
+                store.requestedSnapshotScrollTarget = "pro-model-vault-duplicates"
             } else if let parsedTab = ProCockpitSection(rawValue: rawProTab) {
                 store.selectedProSection = parsedTab
             }

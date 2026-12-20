@@ -88,6 +88,7 @@ struct ProModelVaultLensView: View {
         VStack(alignment: .leading, spacing: 14) {
             lensAndInspectorCard
             duplicateGroupsCard
+                .id("pro-model-vault-duplicates")
             if let partials = report?.stalePartialArtifacts, !partials.isEmpty {
                 stalePartialsCard(partials)
             }
@@ -462,7 +463,7 @@ struct ProModelVaultLensView: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(CNL10n.format("CoW 共享占比 %.0f%%", sharedRatio * 100))
+                        Text(CNL10n.format("共享块占比 %.0f%%", sharedRatio * 100))
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(CNTheme.violet)
@@ -523,7 +524,7 @@ struct ProModelVaultLensView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(CNL10n.string("独立物理占用 · CoW 共享"))
+                        Text(CNL10n.string("独立物理占用 · 写时复制共享"))
                             .font(.system(size: 10.5))
                             .foregroundStyle(mutedCaptionColor)
                     }
@@ -652,7 +653,7 @@ struct ProModelVaultLensView: View {
                 }
 
                 if groups.isEmpty {
-                    Text(CNL10n.string("当前模型金库未发现可进一步 CoW 合并的跨目录重复大权重。"))
+                    Text(CNL10n.string("当前模型金库未发现可进一步写时复制合并的跨目录重复大权重。"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 8)

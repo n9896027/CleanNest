@@ -913,6 +913,96 @@ final class ProSuiteEngineTests: XCTestCase {
         let aligned = teamPolicy.evaluateCompliance(against: teamPolicy)
         XCTAssertTrue(aligned.isCompliant)
         XCTAssertEqual(aligned.driftCount, 0)
+
+        // Verify raw machine contract stays intact while localized display formatting translates cleanly.
+        let byKey = Dictionary(uniqueKeysWithValues: compliance.items.map { ($0.fieldKey, $0) })
+        let retentionItem = try XCTUnwrap(byKey["coldBuildCacheRetentionDays"])
+        XCTAssertEqual(retentionItem.expectedValue, "14d")
+        XCTAssertEqual(retentionItem.formattedExpectedValue(language: .zhHans), "14 天")
+        XCTAssertEqual(retentionItem.formattedExpectedValue(language: .en), "14d")
+
+        let reapItem = try XCTUnwrap(byKey["orphanAgentAutoReapEnabled"])
+        XCTAssertEqual(reapItem.expectedValue, "true")
+        XCTAssertEqual(reapItem.observedValue, "false")
+        XCTAssertEqual(reapItem.formattedExpectedValue(language: .zhHans), "开启")
+        XCTAssertEqual(reapItem.formattedObservedValue(language: .zhHans), "关闭")
+        XCTAssertEqual(reapItem.formattedExpectedValue(language: .en), "Enabled")
+        XCTAssertEqual(reapItem.formattedObservedValue(language: .en), "Disabled")
+
+        let thermalItem = try XCTUnwrap(byKey["defaultThermalPreset"])
+        XCTAssertEqual(thermalItem.expectedValue, "strong")
+        XCTAssertEqual(thermalItem.observedValue, "balanced")
+        XCTAssertEqual(thermalItem.formattedExpectedValue(language: .zhHans), "强冷")
+        XCTAssertEqual(thermalItem.formattedObservedValue(language: .zhHans), "均衡")
+        XCTAssertEqual(thermalItem.formattedExpectedValue(language: .en), "Strong")
+        XCTAssertEqual(thermalItem.formattedObservedValue(language: .en), "Balanced")
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("quiet", fieldKey: "defaultThermalPreset", language: .zhHans),
+            "安静"
+        )
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("silent", fieldKey: "defaultThermalPreset", language: .en),
+            "Quiet"
+        )
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("max_inference", fieldKey: "defaultThermalPreset", language: .zhHans),
+            "极限推理"
+        )
+    }
+
+    func testWeeklyReportFormatsHumanizedThermalDurationAndThousandsSeparatedTokens() throws {
+        let root = try makeTempDir()
+        let (store, gate) = makeGate(in: root)
+        _ = try store.activate(makeCN1(tier: "founding_pro"))
+
+        let giB = UnifiedMemorySandboxCalculator.giB
+        let memory = UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: 64 * giB,
+            wiredBytes: 6 * giB,
+            compressedBytes: 2 * giB,
+            processes: []
+        )
+        let guardRec = WiredVRAMGuardProbe.evaluate(totalPhysicalBytes: 64 * giB, currentWiredLimitMB: nil)
+        let adeReport = ADEContextTaxReport(
+            capturedAt: Date(),
+            promptFiles: [],
+            skills: [],
+            residentPromptBytes: 31_200,
+            residentFrontmatterBytes: 10_400,
+            approximateResidentTokens: 10_400,
+            isPartial: false,
+            unreadableCount: 0
+        )
+        let input = ProWeeklyReportInput(
+            chipLabel: "Apple M4 Max",
+            licenseOverview: gate.currentOverview(),
+            memorySandbox: memory,
+            bandwidthSnapshot: nil,
+            wiredVRAMGuard: guardRec,
+            adeContextTax: adeReport,
+            valueLedger: ProValueLedgerSnapshot(
+                cumulativeCoWDeduplicatedBytes: 10 * giB,
+                cumulativeAutopilotTrashedBytes: 2 * giB,
+                cumulativeOrphansReapedCount: 47,
+                cumulativeThermalSteadySeconds: 51_840
+            )
+        )
+
+        let zh = ProWeeklyReportBuilder.build(input: input, language: .zhHans)
+        let en = ProWeeklyReportBuilder.build(input: input, language: .en)
+
+        XCTAssertTrue(zh.markdown.contains("14.4 小时"))
+        XCTAssertFalse(zh.markdown.contains("51840 秒"))
+        XCTAssertTrue(zh.markdown.contains("10,400 tokens"))
+        XCTAssertFalse(zh.markdown.contains("10400 tokens"))
+
+        XCTAssertTrue(en.markdown.contains("14.4 h"))
+        XCTAssertFalse(en.markdown.contains("51840s"))
+        XCTAssertTrue(en.markdown.contains("~10,400 tokens"))
+
+        // Underlying JSON contract preserves exact integer fields.
+        XCTAssertEqual(zh.rigCard.cumulativeThermalSteadySeconds, 51_840)
+        XCTAssertEqual(zh.rigCard.adeResidentTokens, 10_400)
     }
 
     // MARK: - 8. Pro Autopilot Allowlisted Cold Build Cache Trash & Restore

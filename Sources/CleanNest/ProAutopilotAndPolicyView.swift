@@ -26,8 +26,11 @@ private struct CNProWatermarkSlider: View {
             ? CNTheme.warning
             : (isDark ? Color(red: 0.220, green: 0.741, blue: 0.973) : CNTheme.accentStrong)
         let trackBg: Color = isDark
+            ? Color.white.opacity(0.16)
+            : Color(red: 0.706, green: 0.690, blue: 0.663)
+        let trackBorder: Color = isDark
             ? Color.white.opacity(0.14)
-            : Color(red: 0.808, green: 0.796, blue: 0.773)
+            : Color(red: 0.420, green: 0.396, blue: 0.365).opacity(0.36)
         let tickColor: Color = isDark
             ? Color.white.opacity(0.62)
             : Color(red: 0.36, green: 0.37, blue: 0.40)
@@ -41,6 +44,9 @@ private struct CNProWatermarkSlider: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(trackBg)
+                        .overlay(
+                            Capsule().strokeBorder(trackBorder, lineWidth: 0.8)
+                        )
                         .frame(height: 6)
 
                     Capsule()
@@ -479,7 +485,8 @@ struct ProRigCardAndPolicyView: View {
                         selection: Binding(
                             get: { effectiveCardDark },
                             set: { cardMaterialIsDark = $0 }
-                        )
+                        ),
+                        subdued: true
                     )
                     .frame(width: 210)
                 }
@@ -671,6 +678,8 @@ struct ProRigCardAndPolicyView: View {
 
                 VStack(spacing: 7) {
                     ForEach(report.items) { item in
+                        let observedDisplay = localizedComplianceValue(item.observedValue, fieldKey: item.fieldKey)
+                        let expectedDisplay = localizedComplianceValue(item.expectedValue, fieldKey: item.fieldKey)
                         HStack(spacing: 8) {
                             Image(systemName: item.isCompliant ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                                 .font(.system(size: 11.5))
@@ -678,8 +687,9 @@ struct ProRigCardAndPolicyView: View {
                             Text(CNL10n.string(policyFieldDisplayKey(item.fieldKey)))
                                 .font(.system(size: 12, weight: .medium))
                             Spacer(minLength: 6)
-                            Text(verbatim: "\(item.observedValue) / \(item.expectedValue)")
-                                .font(.system(size: 11.5, design: .monospaced))
+                            Text(verbatim: "\(observedDisplay) / \(expectedDisplay)")
+                                .font(.system(size: 11.5, design: .rounded))
+                                .monospacedDigit()
                                 .foregroundStyle(item.isCompliant ? .secondary : CNTheme.warning)
                         }
                         .padding(.horizontal, 10)
@@ -692,7 +702,7 @@ struct ProRigCardAndPolicyView: View {
                 }
 
                 if store.proLicenseOverview.tier == .foundingPro {
-                    Text(CNL10n.string("当前为「创始专业版」：支持只读合规对账与导出本机策略包；一键导入并批量应用团队策略包为「团队席位版（$79 Team Pack）」专属能力。"))
+                    Text(CNL10n.string("当前为「创始专业版」：支持只读合规对账与导出本机策略包；一键导入并批量应用团队策略包为「团队席位版（$79）」专属能力。"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -723,6 +733,36 @@ struct ProRigCardAndPolicyView: View {
         case "defaultThermalPreset": return "默认热护航预设"
         case "adeRuleDriftTolerance": return "ADE 规则漂移容忍"
         default: return key
+        }
+    }
+
+    private func localizedComplianceValue(_ rawValue: String, fieldKey: String) -> String {
+        let isEnglish = Bundle.main.preferredLocalizations.first?.lowercased().hasPrefix("en") == true
+        if isEnglish {
+            return ProTeamPolicyComplianceItem.formattedValue(rawValue, fieldKey: fieldKey, language: .en)
+        }
+        switch fieldKey {
+        case "coldBuildCacheRetentionDays":
+            if rawValue.hasSuffix("d"), let days = Int(rawValue.dropLast()) {
+                return CNL10n.format("%d 天", days)
+            }
+            return rawValue
+        case "orphanAgentAutoReapEnabled":
+            switch rawValue.lowercased() {
+            case "true": return CNL10n.string("开启")
+            case "false": return CNL10n.string("关闭")
+            default: return rawValue
+            }
+        case "defaultThermalPreset":
+            switch rawValue.lowercased() {
+            case "strong": return CNL10n.string("强冷")
+            case "balanced": return CNL10n.string("均衡")
+            case "silent", "quiet": return CNL10n.string("安静")
+            case "max_inference": return CNL10n.string("极限推理")
+            default: return rawValue
+            }
+        default:
+            return rawValue
         }
     }
 }
@@ -859,17 +899,17 @@ struct ProAIRigCardCanvas: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 // 1. Header Row
                 HStack(alignment: .center, spacing: 12) {
-                    CNNestMark(size: 30, castsShadow: false)
-                    VStack(alignment: .leading, spacing: 2) {
+                    CNNestMark(size: 32, castsShadow: false)
+                    VStack(alignment: .leading, spacing: 2.5) {
                         Text(CNL10n.string("CleanNest Pro · AI 算力战绩名片"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11.5, weight: .bold))
                             .tracking(0.4)
                             .foregroundStyle(accentColor)
                         Text(CNL10n.format("%@ · %d GB 统一内存", snapshot.chipLabel, snapshot.totalMemoryGiB))
-                            .font(.system(size: 19, weight: .bold))
+                            .font(.system(size: 20, weight: .bold))
                             .tracking(-0.35)
                             .foregroundStyle(primaryInk)
                             .lineLimit(1)
@@ -880,41 +920,45 @@ struct ProAIRigCardCanvas: View {
                         .textCase(.uppercase)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(accentColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4.5)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
                         .background(accentColor.opacity(isDark ? 0.18 : 0.12), in: Capsule())
                         .overlay(Capsule().stroke(accentColor.opacity(0.42), lineWidth: 0.9))
                 }
 
+                Spacer(minLength: 14)
+
                 // 2. Dual Progress Telemetry Rails (Unified Memory Allocation + DRAM Bandwidth Utilization)
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     memoryAllocationRailCard
                     bandwidthUtilizationRailCard
                 }
 
+                Spacer(minLength: 14)
+
                 // 3. 3B–120B Model Fit Ruler (Muted lower tiers, highlight top comfortable fit & Turbo target)
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 9) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(CNL10n.string("本地大模型安全装载标尺"))
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(secondaryInk)
                         Spacer()
                         HStack(spacing: 8) {
                             Text(CNL10n.format("当前最高流畅：%@", snapshot.highestComfortableModelTier))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(accentColor)
                             if let turboTarget = projectedTurboTier {
                                 Text(CNL10n.format("Turbo 后可达 %@", turboTarget))
                                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                     .foregroundStyle(violetAccent)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
+                                    .padding(.horizontal, 7.5)
+                                    .padding(.vertical, 2.5)
                                     .background(violetAccent.opacity(isDark ? 0.16 : 0.11), in: Capsule())
                             }
                         }
                     }
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         ForEach(Array(ModelFitTier.allCases.enumerated()), id: \.element.id) { idx, modelTier in
                             let isTopFit = highestTierIndex == idx
                             let isLowerFit = highestTierIndex.map { idx < $0 } ?? false
@@ -922,10 +966,10 @@ struct ProAIRigCardCanvas: View {
 
                             HStack(spacing: 4) {
                                 Text(verbatim: modelTier.displayName)
-                                    .font(.system(size: 11.5, weight: isTopFit ? .bold : .semibold, design: .monospaced))
+                                    .font(.system(size: 12, weight: isTopFit ? .bold : .semibold, design: .monospaced))
                                 if isTopFit {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 10, weight: .bold))
+                                        .font(.system(size: 10.5, weight: .bold))
                                 } else if isTurboTarget {
                                     Image(systemName: "arrow.up.right")
                                         .font(.system(size: 9.5, weight: .bold))
@@ -939,7 +983,7 @@ struct ProAIRigCardCanvas: View {
                                         : (isLowerFit ? accentColor.opacity(isDark ? 0.82 : 0.86) : subtleInk))
                             )
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 9.5)
                             .background(
                                 isTopFit
                                     ? AnyShapeStyle(
@@ -975,12 +1019,14 @@ struct ProAIRigCardCanvas: View {
                     }
                 }
 
+                Spacer(minLength: 14)
+
                 // 4. Four Core Achievement Stat Tiles
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     cardStatTile(
                         label: CNL10n.string("实时整机功耗"),
                         value: liveWatts.map { String(format: "%.1f W", $0) } ?? "— W",
-                        detail: snapshot.peakBandwidthGBps.map { CNL10n.format("峰值 %.0f GB/s", $0) } ?? "Apple Silicon"
+                        detail: liveWatts != nil ? CNL10n.string("含核簇与内存控制器") : CNL10n.string("当前整机负载")
                     )
                     cardStatTile(
                         label: CNL10n.string("模型金库去重"),
@@ -999,9 +1045,13 @@ struct ProAIRigCardCanvas: View {
                     )
                 }
 
-                Spacer(minLength: 0)
+                Rectangle()
+                    .fill(tileStroke)
+                    .frame(height: 0.75)
+                    .padding(.top, 14)
+                    .padding(.bottom, 10)
 
-                // 5. Crisp Footer
+                // 5. Crisp Footer (anchored tightly beneath stat tiles without an empty gap band)
                 HStack {
                     Text(CNL10n.format("CleanNest v%@ · 100%% 本地离线 · 零遥测 · 隐私已脱敏 · 2× 高清", CleanNestVersion.current))
                         .font(.system(size: 10.5, weight: .medium))
@@ -1012,8 +1062,8 @@ struct ProAIRigCardCanvas: View {
                         .foregroundStyle(accentColor)
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
@@ -1032,15 +1082,15 @@ struct ProAIRigCardCanvas: View {
 
     private var memoryAllocationRailCard: some View {
         let usedRatio = max(0, min(1, 1.0 - memoryHeadroomRatio))
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
                 Text(CNL10n.string("统一内存分配与安全算力余量"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(secondaryInk)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(CNL10n.format("余量 %.1f / %d GB", snapshot.safeModelHeadroomGiB, snapshot.totalMemoryGiB))
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(accentColor)
             }
@@ -1064,21 +1114,21 @@ struct ProAIRigCardCanvas: View {
                     }
                 }
             }
-            .frame(height: 8)
+            .frame(height: 9)
 
             HStack {
                 Text(CNL10n.format("已占与内核保留 %.1f GB", memoryUsedGB))
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(subtleInk)
                 Spacer()
                 Text(CNL10n.format("可用算力占比 %.0f%%", memoryHeadroomRatio * 100))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(accentColor)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12.5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
@@ -1090,15 +1140,15 @@ struct ProAIRigCardCanvas: View {
     private var bandwidthUtilizationRailCard: some View {
         let hasLive = snapshot.observedBandwidthGBps != nil && snapshot.peakBandwidthGBps != nil
         let utilPercent = bandwidthUtilizationRatio * 100.0
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
                 Text(CNL10n.string("DRAM 带宽利用率"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(secondaryInk)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(verbatim: bandwidthHeadline)
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(primaryInk)
             }
@@ -1118,22 +1168,22 @@ struct ProAIRigCardCanvas: View {
                         .opacity(hasLive ? 1.0 : 0.45)
                 }
             }
-            .frame(height: 8)
+            .frame(height: 9)
 
             HStack {
                 Text(CNL10n.string(hasLive ? "实时内存控制器读/写总吞吐" : "只读芯片理论峰值基线"))
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(subtleInk)
                     .lineLimit(1)
                 Spacer()
                 Text(hasLive ? String(format: "%.1f%%", utilPercent) : CNL10n.string("动态只读"))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(hasLive ? violetAccent : subtleInk)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12.5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
@@ -1143,13 +1193,13 @@ struct ProAIRigCardCanvas: View {
     }
 
     private func cardStatTile(label: String, value: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5.5) {
             Text(verbatim: label)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(secondaryInk)
                 .lineLimit(1)
             Text(verbatim: value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 17.5, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(primaryInk)
                 .lineLimit(1)
@@ -1160,8 +1210,8 @@ struct ProAIRigCardCanvas: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
         .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)

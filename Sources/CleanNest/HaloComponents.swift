@@ -165,8 +165,8 @@ struct CNHaloToggleStyle: ToggleStyle {
                                 )
                                 : LinearGradient(
                                     colors: [
-                                        Color(red: 0.745, green: 0.729, blue: 0.702),
-                                        Color(red: 0.804, green: 0.788, blue: 0.761)
+                                        Color(red: 0.635, green: 0.620, blue: 0.592),
+                                        Color(red: 0.706, green: 0.690, blue: 0.663)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
@@ -176,8 +176,8 @@ struct CNHaloToggleStyle: ToggleStyle {
                             Capsule().strokeBorder(
                                 isOn
                                     ? Color(red: 0.102, green: 0.337, blue: 0.486).opacity(0.45)
-                                    : Color(red: 0.420, green: 0.396, blue: 0.365).opacity(0.26),
-                                lineWidth: 0.9
+                                    : Color(red: 0.330, green: 0.310, blue: 0.285).opacity(0.44),
+                                lineWidth: 1.0
                             )
                         )
                 }
