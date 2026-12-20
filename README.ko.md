@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.17.0(Build 80) 주요 업데이트
 
-**v0.17.0(Build 80)**는 독립 기본 작업 공간인 **`Pro 조종석` (`⌘6`)**과 메뉴 막대 Pro 퀵 스트립을 도입해, 미활성화 상태의 실제 로컬 데이터 실시간 미리보기, 인라인 오프라인 `CN1` 활성화 및 4대 로컬 AI 워크스테이션 모듈을 제공합니다. 로컬에서 **864개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **5,033개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)):
+**v0.17.0(Build 80)**는 독립 기본 작업 공간인 **`Pro 조종석` (`⌘6`)**과 메뉴 막대 Pro 퀵 스트립을 도입해, 미활성화 상태의 실제 로컬 데이터 실시간 미리보기, 인라인 오프라인 `CN1` 활성화 및 4대 로컬 AI 워크스테이션 모듈을 제공합니다. 로컬에서 **865개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **5,041개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)):
 
 - **LLM Turbo · Apple Silicon DRAM 대역폭 · 플로팅 캡슐 HUD**: `3B–120B` 모델 적합 등급 상승 예측, 고아 에이전트 및 유휴 백그라운드 앱 안전 메모리 확보, 라이선스 무관 무조건 세션 복원(재실행 전 비심볼릭 링크 `lstat` 및 `CFBundleIdentifier` 검증), 무권한 `IOReport` DRAM 대역폭 계측, 읽기 전용 `iogpu.wired_limit_mb` 가드레일 및 비활성화 시 창을 파괴하는 `0 FPS` 플로팅 캡슐 HUD를 지원합니다.
 - **APFS 방사형 공간 렌즈 & 무손실 모델 복제 중복 제거**: SwiftUI `Canvas` 기반 다층 방사형 렌즈로 논리 크기·단독 물리 점유·APFS 공유 블록을 시각화하며 사용자 권한 Time Machine 제외를 지원합니다. 중복 모델 가중치는 전체 스트리밍 SHA-256과 교체 전 이중 `lstat` 검증 후 원자적 `clonefile(2)`로 무손실 중복 제거합니다.
@@ -108,4 +108,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(5,033개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(864개), `CleanNestSelfTest`, 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 메뉴 막대 상주의 물리 발자국은 안정화 종료값 30.7 MiB(31,425 KB)·피크 34.8 MiB(35,649 KB)로, 50 MiB 미만입니다([0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(5,041개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(865개), `CleanNestSelfTest`, 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 메뉴 막대 상주의 물리 발자국은 안정화 종료값 30.7 MiB(31,425 KB)·피크 34.8 MiB(35,649 KB)로, 50 MiB 미만입니다([0.17.0 검증 기록](docs/VERIFICATION-0.17.0.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.

@@ -29,11 +29,11 @@
 ### Changed & Polished
 
 - **Pro 驾驶舱视觉精修与活跃模型匹配对齐**：高辨识度品牌强调色 Toggle 开关与自定义高反差分段选择器、严格 16:9 双轨遥测 AI Rig 战绩名片、APFS 径向空间透镜扇区高亮外扩与右侧紧凑色标图例联动、5% 整数刻度磁盘水位滑块、每页唯一实心主 CTA 与中性细边框收敛、全界面 `GB / MB` 口径及 `CN1.` 掩码格式统一；`AppStore.activeLocalModelDescriptors` 复用 `CleanNestCore.ActiveLocalModelMatcher` 完整透传并发多 `modelIDs` 与 CLI `modelPaths`。
-- **后台零 FPS、大树缓存自动回收与三语本地化**：`ProModelVaultLensView` 与 `ProFloatingHUD` 严格接入 `ThermalHostProbe` + `ThermalMotionPolicy.shouldAnimate(...)`；离开 `Pro 驾驶舱` 或主窗口隐藏时按 `AppLifecyclePolicy` 释放大型空间透镜与计划缓存；English、简体中文、繁體中文 String Catalog 扩展至 **5,033** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.17.0`（Build `80`）。
+- **后台零 FPS、大树缓存自动回收与三语本地化**：`ProModelVaultLensView` 与 `ProFloatingHUD` 严格接入 `ThermalHostProbe` + `ThermalMotionPolicy.shouldAnimate(...)`；离开 `Pro 驾驶舱` 或主窗口隐藏时按 `AppLifecyclePolicy` 释放大型空间透镜与计划缓存；English、简体中文、繁體中文 String Catalog 扩展至 **5,041** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.17.0`（Build `80`）。
 
 ### Verification
 
-- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` **0 错误 0 警告**，`swift build --arch x86_64 --build-tests` **0 错误**；全量 XCTest **864 项执行，0 失败，2 项按条件跳过**（含 `ProSuiteEngineTests` 32 项）；`CleanNestSelfTest` 通过；三语严格源码审计 **5,033** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.17.0` / `80`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.7 MiB（31,425 KB）**、峰值 **34.8 MiB（35,649 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.17.0.md`。
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` **0 错误 0 警告**，`swift build --arch x86_64 --build-tests` **0 错误**；全量 XCTest **865 项执行，0 失败，2 项按条件跳过**（含 `ProSuiteEngineTests` 33 项）；`CleanNestSelfTest` 通过；三语严格源码审计 **5,041** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.17.0` / `80`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **30.7 MiB（31,425 KB）**、峰值 **34.8 MiB（35,649 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.17.0.md`。
 
 ## [0.16.0] - 2026-12-18
 
