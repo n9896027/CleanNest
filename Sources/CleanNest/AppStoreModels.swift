@@ -7,6 +7,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
     case storage = "空间治理"
     case health = "体检与状态"
     case ledger = "账本与习惯"
+    case pro = "Pro 驾驶舱"
     case settings = "设置"
 
     var id: String { rawValue }
@@ -24,6 +25,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         case .storage: return CNL10n.string("清理、省空间、虚拟盘与大文件")
         case .health: return CNL10n.string("体检、状态与系统维护")
         case .ledger: return CNL10n.string("操作记录与小组件")
+        case .pro: return CNL10n.string("算力腾退、无损去重、巡航与战绩卡")
         case .settings: return CNL10n.string("偏好与连接设置")
         }
     }
@@ -35,6 +37,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         case .storage: return "internaldrive"
         case .health: return "heart.text.square"
         case .ledger: return "clock.arrow.circlepath"
+        case .pro: return "dial.high"
         case .settings: return "gearshape"
         }
     }
@@ -51,6 +54,8 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
             return [.devDoctor, .status, .maintenance]
         case .ledger:
             return [.activity, .evolution, .desktopWidgets]
+        case .pro:
+            return [.proCockpit]
         case .settings:
             return [.settings]
         }
@@ -60,13 +65,14 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         subItems.first ?? .overview
     }
 
-    /// Top 5 primary workspaces mapped to ⌘1–⌘5.
+    /// Top 6 primary workspaces mapped to ⌘1–⌘6.
     static let primaryWorkspaces: [PrimaryWorkspace] = [
         .cockpit,
         .runtime,
         .storage,
         .health,
-        .ledger
+        .ledger,
+        .pro
     ]
 
     var shortcutNumber: Int? {
@@ -78,6 +84,33 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
             return "⌘\(number)"
         }
         return self == .settings ? "⌘," : ""
+    }
+}
+
+enum ProCockpitSection: String, CaseIterable, Identifiable {
+    case turboAndTelemetry = "turbo"
+    case modelVaultLens = "vault"
+    case autopilotGuard = "autopilot"
+    case rigCardAndPolicy = "card"
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .turboAndTelemetry: return "算力腾退与遥测"
+        case .modelVaultLens: return "模型金库与透镜"
+        case .autopilotGuard: return "无人巡航与熔断"
+        case .rigCardAndPolicy: return "战绩名片与策略"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .turboAndTelemetry: return "speedometer"
+        case .modelVaultLens: return "circle.hexagongrid"
+        case .autopilotGuard: return "shield.checkered"
+        case .rigCardAndPolicy: return "rectangle.inset.filled.and.person.filled"
+        }
     }
 }
 
@@ -98,6 +131,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case evolution = "清理习惯"
     case activity = "活动记录"
     case desktopWidgets = "桌面小组件"
+    case proCockpit = "Pro 驾驶舱"
     case settings = "设置"
 
     var id: String { rawValue }
@@ -124,6 +158,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
             return .health
         case .activity, .evolution, .desktopWidgets:
             return .ledger
+        case .proCockpit:
+            return .pro
         case .settings:
             return .settings
         }
@@ -147,6 +183,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .evolution: return "sparkles.rectangle.stack"
         case .activity: return "clock.arrow.circlepath"
         case .desktopWidgets: return "rectangle.3.group"
+        case .proCockpit: return "dial.high"
         case .settings: return "gearshape"
         }
     }
@@ -172,6 +209,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .evolution: return .learning
         case .activity: return .activity
         case .desktopWidgets: return .desktopWidgets
+        case .proCockpit: return .proCockpit
         case .settings: return .settings
         }
     }

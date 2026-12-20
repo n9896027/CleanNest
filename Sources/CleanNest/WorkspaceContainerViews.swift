@@ -37,6 +37,8 @@ struct WorkspaceDetailContainerView: View {
             healthDetailContent
         case .ledger:
             ledgerDetailContent
+        case .pro:
+            ProCockpitView()
         case .settings:
             SettingsView()
         }

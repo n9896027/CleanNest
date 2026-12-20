@@ -21,6 +21,7 @@ final class FeatureNavigationTests: XCTestCase {
             "清理习惯",
             "活动记录",
             "桌面小组件",
+            "Pro 驾驶舱",
             "设置"
         ]))
         XCTAssertEqual(
@@ -55,7 +56,12 @@ final class FeatureNavigationTests: XCTestCase {
             ("深度体检", "dev-doctor"),
             ("冷缓存", "space-advisor"),
             ("冷缓存", "cleanup"),
-            ("热缓存", "space-advisor")
+            ("热缓存", "space-advisor"),
+            ("Pro", "pro-cockpit"),
+            ("LLM Turbo", "pro-cockpit"),
+            ("模型去重", "pro-cockpit"),
+            ("Autopilot", "pro-cockpit"),
+            ("战绩卡", "pro-cockpit")
         ] {
             XCTAssertTrue(FeatureDirectory.search(query).contains { $0.id == expected }, query)
         }

@@ -1,0 +1,1322 @@
+import SwiftUI
+import CleanNestCore
+import CleanNestMutation
+
+/// Solid brand-accent primary CTA button exclusively for the single primary action
+/// on each Pro Cockpit section, with accessible disabled contrast in light & dark modes.
+struct CNProPrimaryActionButton: View {
+    let title: String
+    var symbol: String? = nil
+    var disabled: Bool = false
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let enabledBg: Color = isDark
+            ? (isHovered ? Color(red: 0.165, green: 0.612, blue: 0.863) : Color(red: 0.125, green: 0.545, blue: 0.796))
+            : (isHovered ? Color(red: 0.110, green: 0.345, blue: 0.494) : Color(red: 0.141, green: 0.412, blue: 0.576))
+        let disabledBg: Color = isDark
+            ? Color.white.opacity(0.11)
+            : Color(red: 0.855, green: 0.843, blue: 0.824)
+        let fgColor: Color = disabled
+            ? (isDark ? Color.white.opacity(0.55) : Color(red: 0.345, green: 0.349, blue: 0.373))
+            : Color.white
+        let borderColor: Color = disabled
+            ? (isDark ? Color.white.opacity(0.14) : Color(red: 0.52, green: 0.50, blue: 0.47).opacity(0.28))
+            : (isDark ? Color(red: 0.45, green: 0.84, blue: 1.0).opacity(0.45) : Color(red: 0.08, green: 0.28, blue: 0.41).opacity(0.32))
+
+        Button(action: action) {
+            HStack(spacing: 6.5) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                Text(CNL10n.string(title))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(fgColor)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(disabled ? disabledBg : enabledBg)
+            )
+            .overlay(
+                Capsule().strokeBorder(borderColor, lineWidth: 0.9)
+            )
+            .shadow(
+                color: disabled
+                    ? .clear
+                    : (isDark ? Color(red: 0.10, green: 0.52, blue: 0.80).opacity(0.30) : Color(red: 0.12, green: 0.35, blue: 0.50).opacity(0.18)),
+                radius: 7,
+                y: 2
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(disabled)
+        .onHover { hovering in
+            isHovered = disabled ? false : hovering
+        }
+        .onChange(of: disabled) { _, isDisabled in
+            if isDisabled { isHovered = false }
+        }
+    }
+}
+
+/// High-contrast custom segmented switcher for Pro Cockpit controls (no ambiguous native tint inversion).
+struct CNProSegmentedControl<Option: Hashable>: View {
+    struct Item: Identifiable {
+        let value: Option
+        let titleKey: String
+        var symbol: String? = nil
+        var id: Option { value }
+    }
+
+    let items: [Item]
+    @Binding var selection: Option
+    var subdued: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        HStack(spacing: 3) {
+            ForEach(items) { item in
+                let isSelected = selection == item.value
+                let selectedForeground: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.92) : Color(red: 0.14, green: 0.16, blue: 0.20)
+                    }
+                    return Color.white
+                }()
+                let selectedFill: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.14) : Color.white
+                    }
+                    return isDark ? Color(red: 0.145, green: 0.565, blue: 0.816) : CNTheme.accentStrong
+                }()
+                let selectedBorder: Color = {
+                    if subdued {
+                        return isDark ? Color.white.opacity(0.24) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.22)
+                    }
+                    return isDark ? Color(red: 0.50, green: 0.86, blue: 1.0).opacity(0.50) : Color.white.opacity(0.22)
+                }()
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        selection = item.value
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if let symbol = item.symbol {
+                            Image(systemName: symbol)
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        Text(CNL10n.string(item.titleKey))
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(
+                        isSelected
+                            ? selectedForeground
+                            : (isDark ? Color.white.opacity(subdued ? 0.62 : 0.72) : Color(red: 0.28, green: 0.29, blue: 0.33))
+                    )
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                .fill(selectedFill)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                        .strokeBorder(selectedBorder, lineWidth: 0.85)
+                                )
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isDark ? Color(red: 0.082, green: 0.098, blue: 0.137) : Color(red: 0.902, green: 0.890, blue: 0.867))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    isDark ? Color.white.opacity(0.14) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.20),
+                    lineWidth: 0.85
+                )
+        )
+    }
+}
+
+struct ProCockpitView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var credentialDraft = ""
+    @FocusState private var activationFieldFocused: Bool
+
+    private var isUnlocked: Bool {
+        store.proLicenseOverview.isProUnlocked
+    }
+
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.64) : Color(red: 0.36, green: 0.37, blue: 0.40)
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    PageHeader(
+                        title: "Pro 驾驶舱",
+                        subtitle: "面向本地 AI 与高负载 Mac 工作站的算力腾退、无损去重、无人巡航与脱敏战绩中枢。",
+                        eyebrow: "CleanNest Pro · 100% 离线本地引擎"
+                    ) {
+                        HStack(spacing: 8) {
+                            if store.proIsExecutingAction || store.proModelVaultIsScanning {
+                                ProgressView().controlSize(.small)
+                            }
+                            Button {
+                                store.openSettings(.thermal)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "slider.horizontal.3")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(CNL10n.string("温控与许可"))
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button {
+                                Task { await store.refreshProCockpit() }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(CNL10n.string("刷新遥测"))
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.proIsExecutingAction)
+                        }
+                    }
+
+                    licenseAndLedgerBanner
+                        .id("pro-license-banner")
+
+                    if let message = store.proActionMessage, !message.isEmpty {
+                        proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
+                    }
+
+                    sectionCapsuleBar
+
+                    switch store.selectedProSection {
+                    case .turboAndTelemetry:
+                        ProTurboAndTelemetryView()
+                    case .modelVaultLens:
+                        ProModelVaultLensView()
+                    case .autopilotGuard:
+                        ProAutopilotGuardView()
+                    case .rigCardAndPolicy:
+                        ProRigCardAndPolicyView()
+                    }
+                }
+                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 20)
+            }
+            .onAppear {
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
+            }
+            .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
+            }
+            .onChange(of: store.selectedProSection) { _, _ in
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
+            }
+            .onChange(of: store.proActivationFocusRequestID) { _, _ in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo("pro-license-banner", anchor: .top)
+                }
+                activationFieldFocused = true
+            }
+        }
+    }
+
+    private func scrollToSnapshotTargetIfNeeded(proxy: ScrollViewProxy) {
+        guard let target = store.requestedSnapshotScrollTarget, !target.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+    }
+
+    // MARK: - Top License & Value Ledger Banner
+
+    @ViewBuilder
+    private var licenseAndLedgerBanner: some View {
+        if isUnlocked {
+            unlockedStatusBanner
+        } else {
+            unlicensedLivePreviewBanner
+        }
+    }
+
+    private var unlicensedLivePreviewBanner: some View {
+        let isDark = colorScheme == .dark
+        let canActivate = !credentialDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    livePreviewHeadline
+                    Spacer(minLength: 10)
+                    previewBenefitMetrics
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    livePreviewHeadline
+                    previewBenefitMetrics
+                }
+            }
+
+            if let hint = store.proActivationPromptHint, !hint.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(CNTheme.accent)
+                    Text(verbatim: hint)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button {
+                        store.clearProActivationHint()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .background(
+                    CNTheme.accent.opacity(isDark ? 0.16 : 0.10),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(CNTheme.accent.opacity(0.32), lineWidth: 0.75)
+                )
+            }
+
+            // Inline CN1. activation bar (zero navigation friction)
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "key.horizontal")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.68) : Color(red: 0.36, green: 0.38, blue: 0.42))
+                    ZStack(alignment: .leading) {
+                        if credentialDraft.isEmpty {
+                            Text(CNL10n.string("粘贴 CN1. 离线凭证原地解锁整座驾驶舱（零联网、不上传）"))
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(isDark ? Color.white.opacity(0.64) : Color(red: 0.38, green: 0.40, blue: 0.44))
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                        }
+                        SecureField(text: $credentialDraft) {
+                            Text(CNL10n.string("粘贴 CN1. 离线凭证"))
+                        }
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .focused($activationFieldFocused)
+                        .onSubmit {
+                            submitInlineLicense()
+                        }
+                    }
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .background(
+                    isDark ? Color(red: 0.043, green: 0.051, blue: 0.075) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            activationFieldFocused
+                                ? CNTheme.accent
+                                : (isDark ? Color.white.opacity(0.16) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.32)),
+                            lineWidth: activationFieldFocused ? 1.25 : 0.95
+                        )
+                )
+
+                CNProPrimaryActionButton(
+                    title: "离线激活",
+                    symbol: "checkmark.seal",
+                    disabled: !canActivate
+                ) {
+                    submitInlineLicense()
+                }
+            }
+
+            if !store.thermalControlMessage.isEmpty && !isUnlocked {
+                Text(CNL10n.string(store.thermalControlMessage))
+                    .font(.system(size: 12))
+                    .foregroundStyle(CNTheme.warning)
+            }
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [CNTheme.ceramicHeroStart, CNTheme.ceramicHeroEnd],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(
+                    CNTheme.thinFilmRimGradient(isDark: isDark),
+                    lineWidth: isDark ? 1.05 : 1.15
+                )
+        }
+        .shadow(
+            color: isDark ? Color.black.opacity(0.34) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.06),
+            radius: 10,
+            y: 3
+        )
+    }
+
+    private var livePreviewHeadline: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                StatusPill(text: "实机真数据实时预览", symbol: nil, style: .neutral, showDot: false)
+                Text(CNL10n.string("未激活亦可完整观测本机可腾退内存、重复模型与带宽指标"))
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            Text(CNL10n.string("一次性买断离线 CN1. 凭证，100% 本地验签、开源核心零遥测；确认本机真实收益后即可原地解锁自动化执行。"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(mutedCaptionColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var previewBenefitMetrics: some View {
+        let reclaimableMem = max(
+            store.selectedProTurboEstimatedReclaimBytes,
+            store.proTurboPlan?.estimatedTotalReclaimableBytes ?? 0
+        )
+        let dedupBytes = store.proModelVaultReport?.totalEstimatedCoWReclaimableBytes ?? 0
+        let bwText: String = {
+            if let bw = store.proBandwidthSnapshot {
+                return String(format: "%.1f GB/s", bw.totalGBps)
+            }
+            if let chip = SiliconBandwidthCalculator.currentChipBrand(),
+               let peak = SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: chip) {
+                return String(format: "%.0f GB/s", peak)
+            }
+            return "—"
+        }()
+
+        return HStack(spacing: 8) {
+            ledgerStatChip(
+                labelKey: "可腾退内存",
+                value: reclaimableMem > 0 ? CleanNestFormatting.memoryBytes(reclaimableMem) : "0 GB",
+                tint: CNTheme.accent
+            )
+            ledgerStatChip(
+                labelKey: "可零损去重空间",
+                value: dedupBytes > 0 ? CleanNestFormatting.bytes(dedupBytes) : CNL10n.string("待扫描"),
+                tint: CNTheme.success
+            )
+            ledgerStatChip(
+                labelKey: "实时内存带宽",
+                value: bwText,
+                tint: CNTheme.violet
+            )
+        }
+    }
+
+    private var unlockedStatusBanner: some View {
+        let isDark = colorScheme == .dark
+        let overview = store.proLicenseOverview
+        let ledger = store.proValueLedger
+        let tierTitle = overview.tier == .teamPack
+            ? CNL10n.string("团队席位版 Team Pack")
+            : CNL10n.string("创始专业版 Founding Pro")
+        let steadyHours = Double(ledger.cumulativeThermalSteadySeconds) / 3_600.0
+        let steadyText = steadyHours >= 1.0
+            ? String(format: "%.1f h", steadyHours)
+            : "\(max(0, ledger.cumulativeThermalSteadySeconds / 60)) min"
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                unlockedIdentityBlock(tierTitle: tierTitle, overview: overview)
+                Spacer(minLength: 10)
+                unlockedLedgerMetrics(ledger: ledger, steadyText: steadyText)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                unlockedIdentityBlock(tierTitle: tierTitle, overview: overview)
+                unlockedLedgerMetrics(ledger: ledger, steadyText: steadyText)
+            }
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [CNTheme.ceramicHeroStart, CNTheme.ceramicHeroEnd],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
+                .strokeBorder(
+                    CNTheme.thinFilmRimGradient(isDark: isDark),
+                    lineWidth: isDark ? 1.05 : 1.15
+                )
+        }
+        .shadow(
+            color: isDark ? Color.black.opacity(0.34) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.06),
+            radius: 10,
+            y: 3
+        )
+    }
+
+    private func unlockedIdentityBlock(tierTitle: String, overview: ProLicenseOverview) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(CNTheme.accent.opacity(colorScheme == .dark ? 0.18 : 0.11))
+                    .frame(width: 40, height: 40)
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(colorScheme == .dark ? CNTheme.haloCyan : CNTheme.accent)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(verbatim: tierTitle)
+                        .font(.system(size: 15.5, weight: .bold))
+                    StatusPill(text: "离线验签生效", symbol: nil, style: .success, showDot: false)
+                }
+                HStack(spacing: 10) {
+                    Text(CNL10n.format("席位 %d", overview.seats))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    if let formattedMask = Self.formattedCN1Mask(overview.maskedLicenseID) {
+                        Text(verbatim: formattedMask)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(CNL10n.string("100% 本地离线 · 零遥测"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(mutedCaptionColor)
+                }
+            }
+        }
+    }
+
+    static func formattedCN1Mask(_ rawMask: String?) -> String? {
+        guard let rawMask, !rawMask.isEmpty else { return nil }
+        if rawMask.hasPrefix("CN1.") {
+            return rawMask
+        }
+        let cleaned = rawMask
+            .replacingOccurrences(of: "CN1-", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        let suffix = String(cleaned.suffix(4))
+        guard !suffix.isEmpty else { return "CN1.•••••" }
+        return "CN1.•••••\(suffix)"
+    }
+
+    private func unlockedLedgerMetrics(ledger: ProValueLedgerSnapshot, steadyText: String) -> some View {
+        HStack(spacing: 10) {
+            ledgerStatChip(
+                labelKey: "累计节省 / 去重空间",
+                value: CleanNestFormatting.bytes(ledger.totalSavedAndReclaimedBytes),
+                tint: CNTheme.accent
+            )
+            ledgerStatChip(
+                labelKey: "累计收割孤儿进程",
+                value: "\(ledger.cumulativeOrphansReapedCount)",
+                tint: CNTheme.cyan
+            )
+            ledgerStatChip(
+                labelKey: "热护航稳频时长",
+                value: steadyText,
+                tint: CNTheme.violet
+            )
+        }
+    }
+
+    private func ledgerStatChip(labelKey: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(CNL10n.string(labelKey))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(verbatim: value)
+                .font(.system(size: 15.5, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7.5)
+        .background(CNTheme.surfaceSubtle.opacity(0.68), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(CNTheme.hairline, lineWidth: 0.7)
+        )
+    }
+
+    private func submitInlineLicense() {
+        let trimmed = credentialDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if store.activateOfflineLicense(trimmed) {
+            credentialDraft = ""
+            store.clearProActivationHint()
+            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。")
+            store.proActionMessageIsWarning = false
+            activationFieldFocused = false
+        } else {
+            store.proActionMessage = CNL10n.string(store.thermalControlMessage.isEmpty ? "离线凭证无效，未写入。" : store.thermalControlMessage)
+            store.proActionMessageIsWarning = true
+        }
+    }
+
+    // MARK: - Section Capsule Switcher
+
+    private var sectionCapsuleBar: some View {
+        HStack(spacing: 4) {
+            ForEach(ProCockpitSection.allCases) { section in
+                let isSelected = store.selectedProSection == section
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                        store.selectedProSection = section
+                    }
+                    if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
+                        Task { await store.scanProModelVault() }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: section.symbol)
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                        Text(CNL10n.string(section.titleKey))
+                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 6.5)
+                    .background {
+                        if isSelected {
+                            if colorScheme == .dark {
+                                Capsule()
+                                    .fill(CNTheme.glassActiveFill)
+                                    .shadow(color: Color.black.opacity(0.32), radius: 4, y: 1.5)
+                            } else {
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color.white, Color(red: 0.980, green: 0.973, blue: 0.957)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.10), radius: 5, y: 2)
+                            }
+                        }
+                    }
+                    .overlay {
+                        if isSelected {
+                            Capsule()
+                                .strokeBorder(colorScheme == .dark ? CNTheme.glassRimTop : Color.white, lineWidth: 0.75)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background {
+            if colorScheme == .dark {
+                Capsule()
+                    .fill(Color(red: 0.043, green: 0.051, blue: 0.075))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.085), lineWidth: 0.75))
+            } else {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.890, green: 0.875, blue: 0.843), Color(red: 0.933, green: 0.922, blue: 0.898)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.80), lineWidth: 0.65))
+            }
+        }
+    }
+
+    private func proFeedbackStrip(message: String, isWarning: Bool) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(isWarning ? CNTheme.warning : CNTheme.success)
+            Text(verbatim: message)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            Button {
+                store.proActionMessage = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            (isWarning ? CNTheme.warning : CNTheme.success).opacity(colorScheme == .dark ? 0.14 : 0.09),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke((isWarning ? CNTheme.warning : CNTheme.success).opacity(0.32), lineWidth: 0.7)
+        )
+    }
+}
+
+// MARK: - Section 1: LLM Turbo & Silicon Telemetry
+
+private struct ProTurboAndTelemetryView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var plan: LLMTurboPlan? { store.proTurboPlan }
+
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.62) : Color(red: 0.38, green: 0.39, blue: 0.42)
+    }
+
+    private func verdict(for tier: ModelFitTier, headroomBytes: Int64) -> ModelFitVerdict {
+        if headroomBytes >= tier.comfortableThresholdBytes {
+            return .comfortable
+        }
+        if headroomBytes >= tier.estimatedFootprintBytes {
+            return .tight
+        }
+        return .insufficient
+    }
+
+    private func highestComfortableTier(for headroomBytes: Int64) -> ModelFitTier? {
+        ModelFitTier.allCases.last { headroomBytes >= $0.comfortableThresholdBytes }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            turboUpgradeCard
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    bandwidthAndHUDCard
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    wiredVRAMGuardCard
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    bandwidthAndHUDCard
+                    wiredVRAMGuardCard
+                }
+            }
+        }
+    }
+
+    // MARK: 1.1 LLM Turbo Plan & Candidate Checklist
+
+    private var turboUpgradeCard: some View {
+        let selectedBytes = store.selectedProTurboEstimatedReclaimBytes
+        let currentHeadroom = plan?.currentSafeHeadroomBytes ?? store.unifiedMemorySandbox?.safeModelHeadroomBytes ?? 0
+        let projectedHeadroom = currentHeadroom + selectedBytes
+        let currentTierName = highestComfortableTier(for: currentHeadroom)?.displayName
+            ?? plan?.currentHighestComfortableTier?.displayName
+            ?? CNL10n.string("基础档位")
+        let projectedTierName = highestComfortableTier(for: projectedHeadroom)?.displayName ?? currentTierName
+
+        return SurfaceCard(
+            title: "LLM Turbo · 一键算力内存腾退",
+            symbol: "bolt.fill",
+            prominence: .standard,
+            tint: CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                // 3B–120B Tier Leap Bar
+                VStack(alignment: .leading, spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(CNL10n.string("3B–120B 模型装载档位跃升预测"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                            Spacer()
+                            HStack(spacing: 8) {
+                                Text(CNL10n.format(
+                                    "当前 %@（%@）· 腾退 +%@",
+                                    CleanNestFormatting.memoryBytes(currentHeadroom),
+                                    currentTierName,
+                                    CleanNestFormatting.memoryBytes(selectedBytes)
+                                ))
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                Text(CNL10n.format(
+                                    "预计可用 %@（可装载 %@）",
+                                    CleanNestFormatting.memoryBytes(projectedHeadroom),
+                                    projectedTierName
+                                ))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(CNTheme.accent)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(CNL10n.string("3B–120B 模型装载档位跃升预测"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                            Text(CNL10n.format(
+                                "预计可用 %@（可装载 %@）",
+                                CleanNestFormatting.memoryBytes(projectedHeadroom),
+                                projectedTierName
+                            ))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(CNTheme.accent)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(ModelFitTier.allCases) { tier in
+                            let currentVerdict = verdict(for: tier, headroomBytes: currentHeadroom)
+                            let projectedVerdict = verdict(for: tier, headroomBytes: projectedHeadroom)
+                            let upgraded = currentVerdict != .comfortable && projectedVerdict == .comfortable
+                            let comfortable = projectedVerdict == .comfortable
+                            tierPill(
+                                tier: tier,
+                                comfortable: comfortable,
+                                upgraded: upgraded,
+                                tight: projectedVerdict == .tight
+                            )
+                        }
+                    }
+                }
+
+                Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+
+                // Two-column selectable candidates (Orphan Agents & Idle GUI Apps)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        orphanCandidatesColumn
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        backgroundAppsColumn
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        orphanCandidatesColumn
+                        backgroundAppsColumn
+                    }
+                }
+
+                if let skipped = plan?.skippedProtectedAppNames, !skipped.isEmpty {
+                    Text(CNL10n.format("已自动保护跳过（前景 / 系统 / 推理宿主）：%@", skipped.prefix(6).joined(separator: "、")))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(mutedCaptionColor)
+                        .lineLimit(2)
+                }
+
+                Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+
+                // Action Bar: Single Primary Solid CTA + Secondary Restore + Thermal Escort Link
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 12) {
+                        turboPrimaryButtons
+                        Spacer(minLength: 10)
+                        if store.proTurboThermalEscortEligible {
+                            thermalEscortLinkToggle
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        turboPrimaryButtons
+                        if store.proTurboThermalEscortEligible {
+                            thermalEscortLinkToggle
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var turboPrimaryButtons: some View {
+        HStack(spacing: 10) {
+            CNProPrimaryActionButton(
+                title: store.proLicenseOverview.isProUnlocked ? "一键启动 LLM Turbo" : "解锁并启动 LLM Turbo",
+                symbol: "bolt.fill",
+                disabled: store.proIsExecutingAction
+            ) {
+                Task { await store.executeLLMTurbo() }
+            }
+
+            if let journal = store.proTurboJournal, !journal.terminatedApps.isEmpty {
+                Button {
+                    Task { await store.restoreLastTurboSession() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(CNL10n.format("恢复上次会话应用（%d）", journal.terminatedApps.count))
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(store.proIsExecutingAction)
+                .help(CNL10n.string("恢复上次 Turbo 会话无条件可用，不受离线许可状态限制。"))
+            } else {
+                Button {
+                    Task { await store.restoreLastTurboSession() }
+                } label: {
+                    Text(CNL10n.string("恢复上次会话应用"))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.48) : Color(red: 0.40, green: 0.41, blue: 0.44))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(true)
+            }
+        }
+    }
+
+    private var thermalEscortLinkToggle: some View {
+        HStack(spacing: 8) {
+            Text(CNL10n.string("联动切入 AI 热护航强冷"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            Toggle(
+                CNL10n.string("联动切入 AI 热护航强冷"),
+                isOn: Binding(
+                    get: { store.proTurboLinkThermalEscort },
+                    set: { store.setProTurboLinkThermalEscort($0) }
+                )
+            )
+            .labelsHidden()
+            .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
+        }
+    }
+
+    private func tierPill(tier: ModelFitTier, comfortable: Bool, upgraded: Bool, tight: Bool) -> some View {
+        let isDark = colorScheme == .dark
+        let fillColor: Color
+        let fgColor: Color
+        if upgraded {
+            fillColor = isDark ? CNTheme.haloCyan.opacity(0.24) : CNTheme.accent.opacity(0.18)
+            fgColor = isDark ? CNTheme.haloCyan : CNTheme.accentStrong
+        } else if comfortable {
+            fillColor = CNTheme.success.opacity(isDark ? 0.16 : 0.11)
+            fgColor = CNTheme.success
+        } else if tight {
+            fillColor = CNTheme.warning.opacity(isDark ? 0.14 : 0.11)
+            fgColor = CNTheme.warning
+        } else {
+            fillColor = CNTheme.surfaceSubtle.opacity(0.65)
+            fgColor = mutedCaptionColor
+        }
+
+        return VStack(spacing: 2) {
+            HStack(spacing: 3) {
+                Text(verbatim: tier.displayName)
+                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                if upgraded {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                }
+            }
+            Text(CNL10n.string(upgraded ? "跃升流畅" : (comfortable ? "流畅" : (tight ? "紧凑" : "不足"))))
+                .font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(fgColor)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6.5)
+        .background(fillColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(upgraded ? fgColor.opacity(0.68) : CNTheme.hairline, lineWidth: upgraded ? 1.15 : 0.7)
+        )
+    }
+
+    private var orphanCandidatesColumn: some View {
+        let orphans = plan?.eligibleOrphanProcesses ?? []
+        let selectedOrphans = store.selectedProTurboOrphans
+        let selectedBytes = selectedOrphans.reduce(Int64(0)) { $0 + max(0, $1.physicalFootprintBytes) }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(CNL10n.format("孤儿无头 Agent / MCP · 已选 %d / 共 %d", selectedOrphans.count, orphans.count))
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Text(verbatim: CleanNestFormatting.memoryBytes(selectedBytes))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CNTheme.warning)
+            }
+            if orphans.isEmpty {
+                Text(CNL10n.string("未检测到残留的孤儿无头 Agent 或浏览器进程。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 10)
+            } else {
+                VStack(spacing: 5) {
+                    ForEach(orphans.prefix(6)) { node in
+                        let checked = store.proSelectedOrphanIDs.contains(node.id)
+                        Button {
+                            if checked {
+                                store.proSelectedOrphanIDs.remove(node.id)
+                            } else {
+                                store.proSelectedOrphanIDs.insert(node.id)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(checked ? CNTheme.accent : .secondary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(verbatim: node.displayName)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(verbatim: "PID \(node.pid) · \(node.role.displayName)")
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 6)
+                                Text(verbatim: CleanNestFormatting.memoryBytes(node.physicalFootprintBytes))
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(checked ? .primary : .secondary)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6.5)
+                            .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var backgroundAppsColumn: some View {
+        let apps = plan?.eligibleBackgroundApps ?? []
+        let selectedApps = store.selectedProTurboApps
+        let selectedBytes = selectedApps.reduce(Int64(0)) { $0 + max(0, $1.physicalFootprintBytes) }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(CNL10n.format("闲置高内存后台应用 · 已选 %d / 共 %d", selectedApps.count, apps.count))
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Text(verbatim: CleanNestFormatting.memoryBytes(selectedBytes))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CNTheme.accent)
+            }
+            if apps.isEmpty {
+                Text(CNL10n.string("当前没有可优雅暂退的高内存后台 GUI 应用。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 10)
+            } else {
+                VStack(spacing: 5) {
+                    ForEach(apps.prefix(6)) { app in
+                        let checked = store.proSelectedBackgroundAppIDs.contains(app.id)
+                        Button {
+                            if checked {
+                                store.proSelectedBackgroundAppIDs.remove(app.id)
+                            } else {
+                                store.proSelectedBackgroundAppIDs.insert(app.id)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(checked ? CNTheme.accent : .secondary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(verbatim: app.displayName)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(checked ? .primary : .secondary)
+                                        .lineLimit(1)
+                                    Text(verbatim: app.bundleIdentifier)
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                Text(verbatim: CleanNestFormatting.memoryBytes(app.physicalFootprintBytes))
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(checked ? .primary : .secondary)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6.5)
+                            .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 1.2 Silicon DRAM Bandwidth & Desktop Telemetry Capsule
+
+    private var bandwidthAndHUDCard: some View {
+        let bw = store.proBandwidthSnapshot
+        let peakFallback = SiliconBandwidthCalculator.currentChipBrand().flatMap {
+            SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: $0)
+        }
+
+        return SurfaceCard(
+            title: "Apple Silicon DRAM 带宽与桌面遥测胶囊",
+            symbol: "waveform.path.ecg.rectangle",
+            tint: CNTheme.cyan
+        ) {
+            VStack(alignment: .leading, spacing: 11) {
+                if let bw {
+                    HStack(spacing: 10) {
+                        bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
+                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.violet)
+                        bwStatBox(labelKey: "实时总计", value: String(format: "%.1f GB/s", bw.totalGBps), tint: CNTheme.accent)
+                    }
+
+                    if let peak = bw.theoreticalPeakGBps, let util = bw.utilizationPercent {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(CNL10n.format("相对理论峰值（%.0f GB/s）", peak))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(String(format: "%.1f%%", util))
+                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(CNTheme.accent)
+                            }
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(CNTheme.surfaceSubtle)
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.violet],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        .frame(width: max(6, geo.size.width * CGFloat(min(1, max(0, util / 100.0)))))
+                                }
+                            }
+                            .frame(height: 7)
+                        }
+                    }
+
+                    if !bw.activeModelEstimates.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(CNL10n.string("活跃模型理论带宽天花板"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(bw.activeModelEstimates.prefix(3)) { est in
+                                HStack {
+                                    Text(verbatim: est.modelIdentifier)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if let tok = est.theoreticalPeakTokensPerSecond {
+                                        Text(String(format: "~%.1f tok/s", tok))
+                                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(CNTheme.accent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(CNL10n.string("本机未暴露零权限 DRAM 实时带宽硬件通道"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(
+                            peakFallback.map {
+                                CNL10n.format("已识别本机芯片理论统一内存峰值约 %.0f GB/s；当前系统未向用户态开放 AMC/DCS 带宽计数器，严守诚实只读不合成假数值。", $0)
+                            } ?? CNL10n.string("当前芯片或虚拟化环境未开放用户态内存控制器通道，严守诚实只读不合成假数值。")
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Rectangle().fill(CNTheme.divider).frame(height: 0.7)
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CNL10n.string("桌面遥测胶囊"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(CNL10n.string("置顶轻量显示整机功耗、带宽/主频、活跃模型与热护航状态；关闭时自动销毁窗口（0 FPS）。"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle(
+                        CNL10n.string("桌面遥测胶囊"),
+                        isOn: Binding(
+                            get: { store.proFloatingHUDEnabled },
+                            set: { store.setProFloatingHUDEnabled($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
+                }
+            }
+        }
+    }
+
+    private func bwStatBox(labelKey: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(CNL10n.string(labelKey))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(verbatim: value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    // MARK: 1.3 Kernel iogpu.wired_limit_mb Read-Only Brick Guardrail
+
+    private var wiredVRAMGuardCard: some View {
+        let rec = store.proWiredVRAMGuard ?? WiredVRAMGuardProbe.captureLive()
+        let riskStyle: StatusPill.Style
+        let riskTitleKey: String
+        switch rec.riskLevel {
+        case .systemDefault:
+            riskStyle = .neutral
+            riskTitleKey = "系统默认动态池"
+        case .safe:
+            riskStyle = .success
+            riskTitleKey = "处于安全护栏内"
+        case .elevated:
+            riskStyle = .warning
+            riskTitleKey = "高于保守推荐"
+        case .criticalBrickRisk:
+            riskStyle = .danger
+            riskTitleKey = "高风险 · 建议下调"
+        }
+
+        return SurfaceCard(
+            title: "内核 Wired VRAM 防砖护栏（只读）",
+            symbol: "memorychip",
+            tint: CNTheme.violet
+        ) {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 8) {
+                    CNTelemetryTag(text: "iogpu.wired_limit_mb")
+                    Spacer()
+                    StatusPill(text: riskTitleKey, symbol: "shield.lefthalf.filled", style: riskStyle, showDot: false)
+                }
+
+                HStack(spacing: 10) {
+                    bwStatBox(
+                        labelKey: "当前内核上限",
+                        value: rec.currentLimitMB.map { "\($0) MB" } ?? CNL10n.string("动态默认"),
+                        tint: .primary
+                    )
+                    bwStatBox(
+                        labelKey: "推荐安全上限",
+                        value: "\(rec.recommendedWiredLimitMB) MB",
+                        tint: CNTheme.success
+                    )
+                    bwStatBox(
+                        labelKey: "内核防砖保留底线",
+                        value: CleanNestFormatting.memoryBytes(rec.minimumKernelReserveBytes),
+                        tint: CNTheme.warning
+                    )
+                }
+
+                Text(verbatim: rec.riskSummary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: rec.applyRecommendedCommand)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Button(CNL10n.string("复制调优命令")) {
+                            store.copyTextToPasteboard(
+                                rec.applyRecommendedCommand,
+                                feedback: CNL10n.string("已复制推荐 iogpu.wired_limit_mb 终端调优命令（只读护栏，需用户自行在终端确认执行）。")
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    HStack(spacing: 8) {
+                        Text(verbatim: rec.resetToDefaultCommand)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Button(CNL10n.string("复制还原命令")) {
+                            store.copyTextToPasteboard(
+                                rec.resetToDefaultCommand,
+                                feedback: CNL10n.string("已复制还原 macOS 默认 Wired VRAM 池的终端命令。")
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(CNTheme.surfaceSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+    }
+}

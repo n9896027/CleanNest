@@ -2164,5 +2164,455 @@ extension AppStore {
             )
         )
         recomputeSpaceSavingAdvisorReport()
+        seedDemoProCockpit(home: home, now: now)
+    }
+
+    private func seedDemoProCockpit(home: URL, now: Date) {
+        let env = ProcessInfo.processInfo.environment
+        let requestedTier = env["CLEANNEST_DEMO_PRO_TIER"]?.lowercased()
+        let demoThermalMode = env["CLEANNEST_DEMO_THERMAL"]?.lowercased()
+
+        if requestedTier == "team_pack" || requestedTier == "team" {
+            thermalLicenseTierKey = "团队席位"
+            thermalLicenseSuffix = "T8M4"
+            thermalLicenseSeats = 10
+            thermalHelperStatusKey = "已启用"
+            thermalAutopilotEnabled = true
+            thermalEscortActive = true
+        } else if requestedTier == "founding_pro" || requestedTier == "pro" || demoThermalMode == "pro" {
+            thermalLicenseTierKey = "创始专业版"
+            thermalLicenseSuffix = "K4P2"
+            thermalLicenseSeats = 3
+            thermalHelperStatusKey = "已启用"
+            thermalAutopilotEnabled = true
+            thermalEscortActive = true
+        } else {
+            thermalLicenseTierKey = "未激活"
+            thermalLicenseSuffix = ""
+            thermalLicenseSeats = 0
+        }
+        syncProLicenseOverviewFromThermalState()
+
+        proBandwidthChannelAvailable = true
+        proBandwidthSnapshot = MemoryBandwidthSnapshot(
+            capturedAt: now,
+            source: "ioreport_amc_delta",
+            sampleIntervalSeconds: 2.5,
+            readGBps: 248.6,
+            writeGBps: 94.2,
+            totalGBps: 342.8,
+            theoreticalPeakGBps: 546.0,
+            utilizationPercent: 62.8,
+            activeModelEstimates: [
+                ModelBandwidthEstimate(
+                    modelIdentifier: "Qwen3.5-32B-Q4",
+                    runtimeID: "omlx:local",
+                    estimatedWeightBytes: 18_400_000_000,
+                    theoreticalPeakTokensPerSecond: 23.7,
+                    observedBandwidthUtilizationPercent: 62.8
+                ),
+                ModelBandwidthEstimate(
+                    modelIdentifier: "DeepSeek-R1-Distill-14B-Q4",
+                    runtimeID: "ollama:local",
+                    estimatedWeightBytes: 8_200_000_000,
+                    theoreticalPeakTokensPerSecond: 53.3,
+                    observedBandwidthUtilizationPercent: 62.8
+                )
+            ]
+        )
+
+        proWiredVRAMGuard = WiredVRAMGuardProbe.evaluate(
+            totalPhysicalBytes: 64 * WiredVRAMGuardProbe.giB,
+            currentWiredLimitMB: nil
+        )
+
+        let demoOrphans: [AgentProcessNode] = [
+            AgentProcessNode(
+                pid: 48210,
+                parentPID: 1,
+                ownerUserID: UInt32(getuid()),
+                startSeconds: UInt64(max(0, Int64(now.timeIntervalSince1970) - 18_400)),
+                name: "node",
+                displayName: "playwright-mcp-server",
+                executablePath: "/opt/homebrew/bin/node",
+                role: .mcpServer,
+                disposition: .orphanedCandidate,
+                matchedSignature: "playwright-mcp",
+                redactedCommandSummary: "node ~/.npm/_npx/playwright-mcp/server.js --headless",
+                physicalFootprintBytes: 1_420_000_000,
+                cpuPercent: 1.8,
+                ageSeconds: 18_400,
+                reason: "父级 AI 编辑器已退出，但无头 MCP 服务与渲染器仍驻留内存。",
+                terminationImpact: "温和退出后释放约 1.42 GB 统一内存，不影响已保存代码。"
+            ),
+            AgentProcessNode(
+                pid: 48394,
+                parentPID: 1,
+                ownerUserID: UInt32(getuid()),
+                startSeconds: UInt64(max(0, Int64(now.timeIntervalSince1970) - 14_200)),
+                name: "chrome-headless-shell",
+                displayName: "chromium-headless-shell",
+                executablePath: "~/Library/Caches/ms-playwright/chromium/chrome-headless-shell",
+                role: .headlessBrowser,
+                disposition: .orphanedCandidate,
+                matchedSignature: "chrome-headless-shell",
+                redactedCommandSummary: "chrome-headless-shell --remote-debugging-port=9222",
+                physicalFootprintBytes: 1_180_000_000,
+                cpuPercent: 0.9,
+                ageSeconds: 14_200,
+                reason: "上次自动化任务遗留的无头浏览器孤儿进程。",
+                terminationImpact: "温和退出后释放约 1.18 GB 统一内存。"
+            )
+        ]
+
+        let demoApps: [LLMTurboBackgroundAppCandidate] = [
+            LLMTurboBackgroundAppCandidate(
+                bundleIdentifier: "com.figma.Desktop",
+                displayName: "Figma",
+                bundleURL: URL(fileURLWithPath: "/Applications/Figma.app"),
+                pid: 21044,
+                physicalFootprintBytes: 4_850_000_000
+            ),
+            LLMTurboBackgroundAppCandidate(
+                bundleIdentifier: "com.tinyspeck.slackmacgap",
+                displayName: "Slack",
+                bundleURL: URL(fileURLWithPath: "/Applications/Slack.app"),
+                pid: 21108,
+                physicalFootprintBytes: 2_640_000_000
+            ),
+            LLMTurboBackgroundAppCandidate(
+                bundleIdentifier: "com.microsoft.VSCode",
+                displayName: "Visual Studio Code",
+                bundleURL: URL(fileURLWithPath: "/Applications/Visual Studio Code.app"),
+                pid: 21490,
+                physicalFootprintBytes: 3_420_000_000
+            ),
+            LLMTurboBackgroundAppCandidate(
+                bundleIdentifier: "com.spotify.client",
+                displayName: "Spotify",
+                bundleURL: URL(fileURLWithPath: "/Applications/Spotify.app"),
+                pid: 21802,
+                physicalFootprintBytes: 1_120_000_000
+            )
+        ]
+
+        let demoSandbox = UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: 64 * UnifiedMemorySandboxCalculator.giB,
+            wiredBytes: 9 * UnifiedMemorySandboxCalculator.giB,
+            compressedBytes: 4 * UnifiedMemorySandboxCalculator.giB,
+            processSnapshots: [],
+            capturedAt: now,
+            systemUsedBytes: 38 * UnifiedMemorySandboxCalculator.giB
+        )
+        unifiedMemorySandbox = demoSandbox
+
+        let plan = LLMTurboPlanner.buildPlan(
+            memorySnapshot: demoSandbox,
+            activeModels: activeLocalModelDescriptors,
+            orphanCandidates: demoOrphans,
+            backgroundAppCandidates: demoApps,
+            capturedAt: now
+        )
+        proTurboPlan = plan
+        proSelectedOrphanIDs = Set(plan.eligibleOrphanProcesses.map { $0.id })
+        proSelectedBackgroundAppIDs = Set(plan.eligibleBackgroundApps.prefix(3).map { $0.id })
+        proTurboLinkThermalEscort = true
+
+        proTurboJournal = proLicenseOverview.isProUnlocked
+            ? TurboSessionJournal(
+                createdAt: now.addingTimeInterval(-1_620),
+                terminatedApps: [
+                    TurboSessionJournalEntry(
+                        bundleIdentifier: "com.figma.Desktop",
+                        displayName: "Figma",
+                        bundlePath: "/Applications/Figma.app",
+                        physicalFootprintBytes: 4_850_000_000
+                    ),
+                    TurboSessionJournalEntry(
+                        bundleIdentifier: "com.tinyspeck.slackmacgap",
+                        displayName: "Slack",
+                        bundlePath: "/Applications/Slack.app",
+                        physicalFootprintBytes: 2_640_000_000
+                    )
+                ]
+            )
+            : nil
+
+        let hfRoot = home.appendingPathComponent(".cache/huggingface/hub").path
+        let ollamaRoot = home.appendingPathComponent(".ollama/models").path
+        let lmStudioRoot = home.appendingPathComponent(".lmstudio/models").path
+        let mlxRoot = home.appendingPathComponent(".omlx/models").path
+
+        let hfNode = SpaceLensNode(
+            name: "HuggingFace Hub",
+            path: hfRoot,
+            isDirectory: true,
+            logicalBytes: 86_400_000_000,
+            exclusivePhysicalBytes: 68_200_000_000,
+            sharedBlockBytes: 18_200_000_000,
+            fileCount: 412,
+            isTimeMachineExcluded: true,
+            children: [
+                SpaceLensNode(
+                    name: "Qwen3.5-32B-MLX-4bit",
+                    path: "\(hfRoot)/models--Qwen--Qwen3.5-32B-MLX-4bit",
+                    isDirectory: true,
+                    logicalBytes: 34_800_000_000,
+                    exclusivePhysicalBytes: 21_400_000_000,
+                    sharedBlockBytes: 13_400_000_000,
+                    fileCount: 84,
+                    isTimeMachineExcluded: true
+                ),
+                SpaceLensNode(
+                    name: "DeepSeek-R1-Distill-32B",
+                    path: "\(hfRoot)/models--deepseek-ai--DeepSeek-R1-32B",
+                    isDirectory: true,
+                    logicalBytes: 29_600_000_000,
+                    exclusivePhysicalBytes: 24_800_000_000,
+                    sharedBlockBytes: 4_800_000_000,
+                    fileCount: 96,
+                    isTimeMachineExcluded: true
+                ),
+                SpaceLensNode(
+                    name: "Gemma-3-27B-it-Q4",
+                    path: "\(hfRoot)/models--google--gemma-3-27b-it",
+                    isDirectory: true,
+                    logicalBytes: 22_000_000_000,
+                    exclusivePhysicalBytes: 22_000_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 68,
+                    isTimeMachineExcluded: true
+                )
+            ]
+        )
+
+        let ollamaNode = SpaceLensNode(
+            name: "Ollama Blobs",
+            path: ollamaRoot,
+            isDirectory: true,
+            logicalBytes: 48_900_000_000,
+            exclusivePhysicalBytes: 41_500_000_000,
+            sharedBlockBytes: 7_400_000_000,
+            fileCount: 64,
+            isTimeMachineExcluded: false,
+            children: [
+                SpaceLensNode(
+                    name: "sha256-qwen32b-q4km.gguf",
+                    path: "\(ollamaRoot)/blobs/sha256-qwen32b-q4km",
+                    isDirectory: false,
+                    logicalBytes: 19_800_000_000,
+                    exclusivePhysicalBytes: 19_800_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 1,
+                    isTimeMachineExcluded: false
+                ),
+                SpaceLensNode(
+                    name: "sha256-llama33-70b-q3.gguf",
+                    path: "\(ollamaRoot)/blobs/sha256-llama33-70b-q3",
+                    isDirectory: false,
+                    logicalBytes: 21_700_000_000,
+                    exclusivePhysicalBytes: 21_700_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 1,
+                    isTimeMachineExcluded: false
+                )
+            ]
+        )
+
+        let lmStudioNode = SpaceLensNode(
+            name: "LM Studio Vault",
+            path: lmStudioRoot,
+            isDirectory: true,
+            logicalBytes: 39_600_000_000,
+            exclusivePhysicalBytes: 39_600_000_000,
+            sharedBlockBytes: 0,
+            fileCount: 52,
+            isTimeMachineExcluded: false,
+            children: [
+                SpaceLensNode(
+                    name: "Qwen3.5-32B-Q4_K_M.gguf",
+                    path: "\(lmStudioRoot)/Qwen/Qwen3.5-32B-Q4_K_M.gguf",
+                    isDirectory: false,
+                    logicalBytes: 19_800_000_000,
+                    exclusivePhysicalBytes: 19_800_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 1,
+                    isTimeMachineExcluded: false
+                ),
+                SpaceLensNode(
+                    name: "Mistral-Small-24B-Q6_K.gguf",
+                    path: "\(lmStudioRoot)/Mistral/Mistral-Small-24B-Q6_K.gguf",
+                    isDirectory: false,
+                    logicalBytes: 19_800_000_000,
+                    exclusivePhysicalBytes: 19_800_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 1,
+                    isTimeMachineExcluded: false
+                )
+            ]
+        )
+
+        let mlxNode = SpaceLensNode(
+            name: "oMLX Local Models",
+            path: mlxRoot,
+            isDirectory: true,
+            logicalBytes: 26_400_000_000,
+            exclusivePhysicalBytes: 15_200_000_000,
+            sharedBlockBytes: 11_200_000_000,
+            fileCount: 128,
+            isTimeMachineExcluded: true,
+            children: [
+                SpaceLensNode(
+                    name: "Qwen3.5-9B-4bit",
+                    path: "\(mlxRoot)/Qwen3.5-9B-4bit",
+                    isDirectory: true,
+                    logicalBytes: 11_200_000_000,
+                    exclusivePhysicalBytes: 0,
+                    sharedBlockBytes: 11_200_000_000,
+                    fileCount: 38,
+                    isTimeMachineExcluded: true
+                ),
+                SpaceLensNode(
+                    name: "Devstral-24B-MLX-4bit",
+                    path: "\(mlxRoot)/Devstral-24B-MLX-4bit",
+                    isDirectory: true,
+                    logicalBytes: 15_200_000_000,
+                    exclusivePhysicalBytes: 15_200_000_000,
+                    sharedBlockBytes: 0,
+                    fileCount: 44,
+                    isTimeMachineExcluded: true
+                )
+            ]
+        )
+
+        let duplicateGroups: [ModelDuplicateCandidateGroup] = [
+            ModelDuplicateCandidateGroup(
+                deviceID: 1,
+                fileSizeBytes: 19_800_000_000,
+                quickFingerprint: "e4f29a81c04b77d2",
+                files: [
+                    ModelDuplicateCandidateFile(
+                        path: "\(ollamaRoot)/blobs/sha256-qwen32b-q4km",
+                        fileName: "Qwen3.5-32B-Q4_K_M.gguf (Ollama)",
+                        logicalBytes: 19_800_000_000,
+                        allocatedBytes: 19_800_000_000,
+                        mayShareBlocks: false,
+                        deviceID: 1,
+                        inode: 10042,
+                        modificationDate: now.addingTimeInterval(-86_400 * 6)
+                    ),
+                    ModelDuplicateCandidateFile(
+                        path: "\(lmStudioRoot)/Qwen/Qwen3.5-32B-Q4_K_M.gguf",
+                        fileName: "Qwen3.5-32B-Q4_K_M.gguf (LM Studio)",
+                        logicalBytes: 19_800_000_000,
+                        allocatedBytes: 19_800_000_000,
+                        mayShareBlocks: false,
+                        deviceID: 1,
+                        inode: 10918,
+                        modificationDate: now.addingTimeInterval(-86_400 * 4)
+                    )
+                ],
+                estimatedReclaimablePhysicalBytes: 19_800_000_000
+            ),
+            ModelDuplicateCandidateGroup(
+                deviceID: 1,
+                fileSizeBytes: 8_400_000_000,
+                quickFingerprint: "91ac08f53d102ee4",
+                files: [
+                    ModelDuplicateCandidateFile(
+                        path: "\(hfRoot)/models--Qwen--Qwen3.5-32B-MLX-4bit/model-00001-of-00004.safetensors",
+                        fileName: "model-00001-of-00004.safetensors (HF)",
+                        logicalBytes: 8_400_000_000,
+                        allocatedBytes: 8_400_000_000,
+                        mayShareBlocks: false,
+                        deviceID: 1,
+                        inode: 20411,
+                        modificationDate: now.addingTimeInterval(-86_400 * 11)
+                    ),
+                    ModelDuplicateCandidateFile(
+                        path: "\(mlxRoot)/Devstral-24B-MLX-4bit/model-00001-of-00004.safetensors",
+                        fileName: "model-00001-of-00004.safetensors (oMLX)",
+                        logicalBytes: 8_400_000_000,
+                        allocatedBytes: 8_400_000_000,
+                        mayShareBlocks: false,
+                        deviceID: 1,
+                        inode: 20884,
+                        modificationDate: now.addingTimeInterval(-86_400 * 9)
+                    )
+                ],
+                estimatedReclaimablePhysicalBytes: 8_400_000_000
+            )
+        ]
+
+        let stalePartials: [ModelStalePartialArtifact] = [
+            ModelStalePartialArtifact(
+                path: "\(hfRoot)/models--meta-llama--Llama-3.3-70B/model-00012.safetensors.incomplete",
+                fileName: "model-00012.safetensors.incomplete",
+                logicalBytes: 4_320_000_000,
+                allocatedBytes: 4_320_000_000,
+                modificationDate: now.addingTimeInterval(-86_400 * 17),
+                ageSeconds: 86_400 * 17
+            )
+        ]
+
+        proModelVaultReport = AIModelVaultScanReport(
+            capturedAt: now,
+            scannedRoots: [hfRoot, ollamaRoot, lmStudioRoot, mlxRoot],
+            totalLogicalBytes: 201_300_000_000,
+            totalExclusivePhysicalBytes: 164_500_000_000,
+            totalSharedBlockBytes: 36_800_000_000,
+            totalFileCount: 656,
+            rootNodes: [hfNode, ollamaNode, lmStudioNode, mlxNode],
+            duplicateGroups: duplicateGroups,
+            stalePartialArtifacts: stalePartials,
+            truncatedByLimit: false
+        )
+
+        proAutopilotEnabled = proLicenseOverview.isProUnlocked
+        proAutopilotMode = .trashColdBuildCaches
+        proAutopilotDiskThresholdPercent = 18
+        proAutopilotRetentionDays = 14
+        proAutopilotOrphanReapEnabled = true
+        proAutopilotThermalPreset = .strong
+        proAutopilotADEDriftTolerance = 5
+
+        proAppliedTeamPolicy = ProTeamPolicyPack(
+            policyName: "AI-Platform-MacStudio-Baseline",
+            diskFreeThresholdPercent: 18,
+            coldBuildCacheRetentionDays: 14,
+            orphanAgentAutoReapEnabled: true,
+            defaultThermalPreset: .strong,
+            adeRuleDriftTolerance: 5
+        )
+
+        proValueLedger = ProValueLedgerSnapshot(
+            updatedAt: now.addingTimeInterval(-1_800),
+            cumulativeCoWDeduplicatedBytes: 46_800_000_000,
+            cumulativeAutopilotTrashedBytes: 28_400_000_000,
+            cumulativeOrphansReapedCount: 47,
+            cumulativeThermalSteadySeconds: 51_840,
+            cumulativeTurboSessionsCount: 19,
+            cumulativeTurboReclaimedBytes: 164_200_000_000,
+            recentAutopilotRuns: [
+                ProAutopilotRunSummary(
+                    ranAt: now.addingTimeInterval(-3_600 * 2),
+                    mode: ProAutopilotMode.trashColdBuildCaches.rawValue,
+                    diskFreePercent: 16.4,
+                    trashedItemCount: 4,
+                    trashedBytes: 6_840_000_000,
+                    reapedOrphanCount: 2,
+                    summary: "自动巡航完成：已将 4 处超期冷构建缓存（6.84 GB）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 2 个。"
+                ),
+                ProAutopilotRunSummary(
+                    ranAt: now.addingTimeInterval(-3_600 * 26),
+                    mode: ProAutopilotMode.dryRunAlert.rawValue,
+                    diskFreePercent: 21.8,
+                    trashedItemCount: 0,
+                    trashedBytes: 0,
+                    reapedOrphanCount: 0,
+                    summary: "自动巡航正常：磁盘可用率 21.8% 高于策略阈值 18%（仅提醒，未改动文件）。"
+                )
+            ]
+        )
     }
 }

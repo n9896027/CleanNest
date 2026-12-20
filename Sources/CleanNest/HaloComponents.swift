@@ -97,8 +97,8 @@ struct CNAkoyaPearlOrb: View {
 // MARK: - 01 CNHaloToggleStyle (Halo Switch / Akoya Pearl Switch)
 
 /// Control 01 from Halo Optical Spec:
-/// - OFF: Matte recessed obsidian groove (Dark) / Carved bisque porcelain groove (Light), zero glow
-/// - ON: Slides 3D Akoya Pearl Orb right and ignites a right-arc thin-film / mother-of-pearl refraction rim
+/// - OFF: Neutral recessed slate/bisque groove with crisp border
+/// - ON: High-contrast brand accent fill (both light & dark) so state is unmistakable at a glance
 struct CNHaloToggleStyle: ToggleStyle {
     var width: CGFloat = 46
     var height: CGFloat = 25
@@ -115,96 +115,99 @@ struct CNHaloToggleStyle: ToggleStyle {
             if reduceMotion {
                 configuration.isOn.toggle()
             } else {
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
                     configuration.isOn.toggle()
                 }
             }
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                // Groove Track
+                // High-contrast track fill: brand accent when ON, neutral slate/stone gray when OFF
                 if isDark {
                     Capsule()
                         .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.047, green: 0.055, blue: 0.078),
-                                    Color(red: 0.031, green: 0.035, blue: 0.051)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .shadow(.inner(color: .black.opacity(0.85), radius: 3, x: 0, y: 1.5))
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-                        )
-                } else {
-                    Capsule()
-                        .fill(
-                            (isOn
+                            isOn
                                 ? LinearGradient(
                                     colors: [
-                                        Color(red: 0.890, green: 0.871, blue: 0.839),
-                                        Color(red: 0.980, green: 0.871, blue: 0.910),
-                                        Color(red: 0.898, green: 0.871, blue: 0.988),
-                                        Color(red: 0.804, green: 0.925, blue: 0.965)
+                                        Color(red: 0.118, green: 0.569, blue: 0.835),
+                                        Color(red: 0.220, green: 0.741, blue: 0.973)
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                                 : LinearGradient(
                                     colors: [
-                                        Color(red: 0.867, green: 0.847, blue: 0.812),
-                                        Color(red: 0.918, green: 0.902, blue: 0.871)
+                                        Color(red: 0.175, green: 0.195, blue: 0.245),
+                                        Color(red: 0.145, green: 0.162, blue: 0.205)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
-                                ))
-                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.20), radius: 3, x: 0, y: 1.8))
-                            .shadow(.inner(color: .white.opacity(0.92), radius: 0.8, x: 0, y: -1.0))
+                                )
                         )
                         .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.75)
+                            Capsule().strokeBorder(
+                                isOn
+                                    ? Color(red: 0.48, green: 0.86, blue: 1.00).opacity(0.65)
+                                    : Color.white.opacity(0.20),
+                                lineWidth: 1.0
+                            )
                         )
-                }
-
-                // Right-Arc Thin-Film / Nacre Halo (ONLY when ON!)
-                if isOn {
+                } else {
                     Capsule()
-                        .strokeBorder(
-                            AngularGradient(
-                                stops: isDark
-                                    ? [
-                                        .init(color: .clear, location: 0.00),
-                                        .init(color: .clear, location: 0.62),
-                                        .init(color: CNTheme.haloCoral, location: 0.76),
-                                        .init(color: CNTheme.haloViolet, location: 0.88),
-                                        .init(color: CNTheme.haloCyan, location: 0.97),
-                                        .init(color: CNTheme.haloCyan, location: 1.00)
-                                    ]
-                                    : [
-                                        .init(color: .clear, location: 0.00),
-                                        .init(color: .clear, location: 0.60),
-                                        .init(color: Color(red: 0.949, green: 0.616, blue: 0.573), location: 0.74),
-                                        .init(color: .white, location: 0.83),
-                                        .init(color: Color(red: 0.757, green: 0.678, blue: 0.949), location: 0.91),
-                                        .init(color: Color(red: 0.486, green: 0.796, blue: 0.890), location: 1.00)
+                        .fill(
+                            isOn
+                                ? LinearGradient(
+                                    colors: [
+                                        Color(red: 0.122, green: 0.396, blue: 0.565),
+                                        Color(red: 0.176, green: 0.510, blue: 0.690)
                                     ],
-                                center: UnitPoint(x: 0.68, y: 0.50),
-                                angle: .degrees(-90)
-                            ),
-                            lineWidth: 1.6
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                : LinearGradient(
+                                    colors: [
+                                        Color(red: 0.635, green: 0.620, blue: 0.592),
+                                        Color(red: 0.706, green: 0.690, blue: 0.663)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
                         )
-                        .shadow(
-                            color: isDark
-                                ? CNTheme.haloCyan.opacity(0.45)
-                                : Color(red: 0.76, green: 0.68, blue: 0.95).opacity(0.42),
-                            radius: 5,
-                            x: 3
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isOn
+                                    ? Color(red: 0.102, green: 0.337, blue: 0.486).opacity(0.45)
+                                    : Color(red: 0.330, green: 0.310, blue: 0.285).opacity(0.44),
+                                lineWidth: 1.0
+                            )
                         )
                 }
 
-                CNAkoyaPearlOrb(diameter: orbSize, isEnergized: isOn)
+                // Crisp white ceramic thumb with clear edge separation against both ON accent and OFF neutral tracks
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white,
+                                isDark ? Color(red: 0.94, green: 0.96, blue: 0.99) : Color(red: 0.98, green: 0.98, blue: 0.97)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        Circle().strokeBorder(
+                            isDark
+                                ? Color.black.opacity(0.18)
+                                : Color.black.opacity(0.08),
+                            lineWidth: 0.6
+                        )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(isDark ? 0.38 : 0.22),
+                        radius: 2.2,
+                        y: 1.0
+                    )
+                    .frame(width: orbSize, height: orbSize)
                     .padding(pad)
             }
             .frame(width: width, height: height)

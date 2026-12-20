@@ -883,6 +883,7 @@ struct StatusPill: View {
     let text: String
     let symbol: String?
     var style: Style = .neutral
+    var showDot: Bool = true
 
     private var dotColor: Color {
         switch style {
@@ -903,24 +904,31 @@ struct StatusPill: View {
                 Image(systemName: symbol)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(dotColor)
-            } else {
+            } else if showDot {
                 Circle()
                     .fill(dotColor)
                     .frame(width: 6, height: 6)
             }
             Text(CNL10n.string(text))
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(isAlert ? dotColor : .secondary)
+                .foregroundStyle(isAlert ? dotColor : (style == .success && !showDot ? dotColor : .secondary))
         }
         .padding(.horizontal, 9.5)
         .padding(.vertical, 4)
         .background(
-            isAlert ? dotColor.opacity(0.11) : CNTheme.surfaceSubtle,
+            isAlert
+                ? dotColor.opacity(0.11)
+                : (style == .success && !showDot ? dotColor.opacity(0.10) : CNTheme.surfaceSubtle),
             in: Capsule()
         )
         .overlay(
             Capsule()
-                .strokeBorder(isAlert ? dotColor.opacity(0.22) : CNTheme.hairline, lineWidth: 0.6)
+                .strokeBorder(
+                    isAlert
+                        ? dotColor.opacity(0.24)
+                        : (style == .success && !showDot ? dotColor.opacity(0.24) : CNTheme.hairline),
+                    lineWidth: 0.65
+                )
         )
     }
 }

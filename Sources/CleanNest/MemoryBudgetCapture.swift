@@ -66,7 +66,7 @@ enum MemoryBudgetCapture {
             let pages: [SidebarItem] = [
                 .overview, .cleanup, .spaceAdvisor, .containersAndSimulators, .applications, .analyze, .status,
                 .maintenance, .agentWorkspace, .models, .evolution,
-                .activity, .settings
+                .activity, .proCockpit, .settings
             ]
             for page in pages {
                 store.selection = page

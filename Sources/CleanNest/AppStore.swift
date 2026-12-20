@@ -544,6 +544,50 @@ final class AppStore: ObservableObject {
     var thermalControlInFlight = false
     var thermalControlRequestID = UUID()
     var thermalSuspended = false
+
+    // MARK: - Pro Cockpit State & Services
+    let proLicenseGate = ProLicenseGate()
+    let proValueLedgerStore = ProValueLedgerStore()
+    let proTurboCoordinator = LLMTurboCoordinator()
+    let proModelCoWDeduplicator = APFSModelCoWDeduplicator()
+    let proAutopilotService = ProAutopilotAndPolicyService()
+    let proBandwidthProbe = SiliconBandwidthProbe()
+
+    @Published var proLicenseOverview: ProLicenseOverview = .unlicensed
+    @Published var proValueLedger: ProValueLedgerSnapshot = ProValueLedgerSnapshot()
+    @Published var selectedProSection: ProCockpitSection = .turboAndTelemetry
+    @Published var proBandwidthSnapshot: MemoryBandwidthSnapshot?
+    @Published var proBandwidthChannelAvailable = false
+    @Published var proWiredVRAMGuard: WiredVRAMGuardRecommendation?
+    @Published var proTurboPlan: LLMTurboPlan?
+    @Published var proTurboJournal: TurboSessionJournal?
+    @Published var proSelectedOrphanIDs = Set<String>()
+    @Published var proSelectedBackgroundAppIDs = Set<String>()
+    @Published var proTurboLinkThermalEscort = false
+    @Published var proModelVaultReport: AIModelVaultScanReport?
+    @Published var proModelVaultIsScanning = false
+    @Published var proAutopilotEnabled = false
+    @Published var proAutopilotMode: ProAutopilotMode = .dryRunAlert
+    @Published var proAutopilotDiskThresholdPercent: Int = 15
+    @Published var proAutopilotRetentionDays: Int = 14
+    @Published var proAutopilotOrphanReapEnabled = true
+    @Published var proAutopilotThermalPreset: ProThermalPreset = .strong
+    @Published var proAutopilotADEDriftTolerance: Int = 5
+    @Published var proAppliedTeamPolicy: ProTeamPolicyPack?
+    @Published var proLastAutopilotResult: ProAutopilotPassResult?
+    @Published var proFloatingHUDEnabled = false
+    @Published var proIsExecutingAction = false
+    @Published var proActionMessage: String?
+    @Published var proActionMessageIsWarning = false
+    @Published var proActivationFocusRequestID = UUID()
+    @Published var proActivationPromptHint: String?
+
+    var proCockpitReleaseTask: Task<Void, Never>?
+    var proBandwidthSamplingTask: Task<Void, Never>?
+    var proAutopilotBackgroundTask: Task<Void, Never>?
+    var proModelVaultScanTask: Task<AIModelVaultScanReport, Never>?
+    var proModelVaultScanID = UUID()
+    var proTurboRefreshID = UUID()
     var isSystemStatusProcessTabVisible = false
     var liveProcessSamplingTask: Task<Void, Never>?
     var liveProcessSamplingID = UUID()
@@ -661,6 +705,49 @@ final class AppStore: ObservableObject {
         }
         if settings.object(forKey: "automaticallyChecksForUpdates") != nil {
             automaticallyChecksForUpdates = settings.bool(forKey: "automaticallyChecksForUpdates")
+        }
+        if !demoMode {
+            if settings.object(forKey: "proAutopilotEnabled") != nil {
+                proAutopilotEnabled = settings.bool(forKey: "proAutopilotEnabled")
+            }
+            if let rawMode = settings.string(forKey: "proAutopilotMode"),
+               let parsedMode = ProAutopilotMode(rawValue: rawMode) {
+                proAutopilotMode = parsedMode
+            }
+            if settings.object(forKey: "proAutopilotDiskThresholdPercent") != nil {
+                let stored = settings.integer(forKey: "proAutopilotDiskThresholdPercent")
+                if ProTeamPolicyPack.diskThresholdRange.contains(stored) {
+                    proAutopilotDiskThresholdPercent = stored
+                }
+            }
+            if settings.object(forKey: "proAutopilotRetentionDays") != nil {
+                let stored = settings.integer(forKey: "proAutopilotRetentionDays")
+                if ProTeamPolicyPack.retentionDaysRange.contains(stored) {
+                    proAutopilotRetentionDays = stored
+                }
+            }
+            if settings.object(forKey: "proAutopilotOrphanReapEnabled") != nil {
+                proAutopilotOrphanReapEnabled = settings.bool(forKey: "proAutopilotOrphanReapEnabled")
+            }
+            if let rawPreset = settings.string(forKey: "proAutopilotThermalPreset"),
+               let parsedPreset = ProThermalPreset(rawValue: rawPreset) {
+                proAutopilotThermalPreset = parsedPreset
+            }
+            if settings.object(forKey: "proAutopilotADEDriftTolerance") != nil {
+                let stored = settings.integer(forKey: "proAutopilotADEDriftTolerance")
+                if ProTeamPolicyPack.adeDriftToleranceRange.contains(stored) {
+                    proAutopilotADEDriftTolerance = stored
+                }
+            }
+            if settings.object(forKey: "proTurboLinkThermalEscort") != nil {
+                proTurboLinkThermalEscort = settings.bool(forKey: "proTurboLinkThermalEscort")
+            }
+            // Note: proFloatingHUDEnabled is intentionally not persisted as auto-open
+            // on --menubar-only cold launch to keep resident memory strictly < 50 MiB.
+            if !CleanNestLaunchContext.menuBarOnly,
+               settings.object(forKey: "proFloatingHUDEnabled") != nil {
+                proFloatingHUDEnabled = settings.bool(forKey: "proFloatingHUDEnabled")
+            }
         }
         if !demoMode {
             if settings.object(forKey: "desktopWidgetsEnabled") != nil {

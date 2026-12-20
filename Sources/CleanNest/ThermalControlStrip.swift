@@ -49,8 +49,8 @@ struct ThermalControlStrip: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button(CNL10n.string("用离线凭证解锁热护航")) {
-                        store.openSettings(.thermal)
+                    Button(CNL10n.string("前往 Pro 驾驶舱解锁热护航")) {
+                        store.openProCockpit(section: .turboAndTelemetry)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

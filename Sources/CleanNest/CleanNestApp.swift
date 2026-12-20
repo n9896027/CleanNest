@@ -226,6 +226,8 @@ struct CleanNestApp: App {
                             await store.refreshLocalModelStorageLedger()
                         case .desktopWidgets:
                             await store.refreshWidgetSnapshotNow()
+                        case .proCockpit:
+                            await store.refreshProCockpit()
                         default: break
                         }
                     }
@@ -248,6 +250,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarMonitorController: MenuBarMonitorController?
     private var localModelMenuBarController: LocalModelMenuBarController?
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
+    private var proFloatingHUDController: ProFloatingHUDController?
     private var workspaceNotificationsConnected = false
 
     func connect(store: AppStore) {
@@ -263,9 +266,13 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
             if desktopWidgetHUDController == nil {
                 desktopWidgetHUDController = DesktopWidgetHUDController()
             }
+            if proFloatingHUDController == nil {
+                proFloatingHUDController = ProFloatingHUDController()
+            }
             menuBarMonitorController?.connect(store: store)
             localModelMenuBarController?.connect(store: store)
             desktopWidgetHUDController?.connect(store: store)
+            proFloatingHUDController?.connect(store: store)
         }
         if !workspaceNotificationsConnected {
             let notifications = NSWorkspace.shared.notificationCenter
@@ -320,6 +327,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         desktopWidgetHUDController?.disconnect()
+        proFloatingHUDController?.disconnect()
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.removeObserver(self)
         workspaceNotificationsConnected = false

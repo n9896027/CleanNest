@@ -11,6 +11,8 @@ import CleanNestMutation
 extension AppStore {
     func bootstrap() async {
         if demoMode { return }
+        // Fast, zero-network, zero-XPC cold-start load of offline CN1 license & Pro value ledger (< 1 ms).
+        bootstrapProStateLightweight()
         let ruleCatalogStore = agentRuleCatalogStore
         let operation = ruleCatalogStore.beginOperation()
         let loadedRuleState = await Task.detached(priority: .utility) {
@@ -139,6 +141,10 @@ extension AppStore {
             if workloads.contains(.localAIProbe), localAIEnabled { await probeLocalAI() }
         case .learning:
             ensureEvolutionMemoryLoaded()
+        case .proCockpit:
+            proCockpitReleaseTask?.cancel()
+            proCockpitReleaseTask = nil
+            await activateProCockpit()
         case .settings:
             break
         }
@@ -278,6 +284,7 @@ extension AppStore {
             runtimeGuardSummary.record(portRadar: localPortRadar)
             localPortRadar = .empty
             agentWorkspaceState.releaseHeavyDetails()
+            releaseProCockpitHeavyState()
             FileThumbnailCache.shared.invalidate()
         }
 
@@ -307,6 +314,9 @@ extension AppStore {
             scheduleRuntimeProcessRelease()
         case .portRadar:
             schedulePortRadarRelease()
+        case .proCockpit:
+            stopProBandwidthSampling()
+            scheduleProCockpitRelease()
         default:
             break
         }
@@ -530,6 +540,14 @@ extension AppStore {
         activeSpaceAdvisorTask = nil
         portRadarReleaseTask?.cancel()
         portRadarReleaseTask = nil
+        proCockpitReleaseTask?.cancel()
+        proCockpitReleaseTask = nil
+        proBandwidthSamplingTask?.cancel()
+        proBandwidthSamplingTask = nil
+        proAutopilotBackgroundTask?.cancel()
+        proAutopilotBackgroundTask = nil
+        proModelVaultScanTask?.cancel()
+        proModelVaultScanTask = nil
         mainWindowReleaseTask?.cancel()
         mainWindowReleaseTask = nil
         widgetSnapshotSyncTask?.cancel()

@@ -141,8 +141,8 @@ public struct ProAutopilotAndPolicyService: Sendable {
         if input.mode == .dryRunAlert {
             let potentialBytes = eligibleColdCaches.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             let summary = triggered
-                ? "Autopilot 巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(input.orphanCandidates.count) 个孤儿进程候选（Dry-Run 仅提示，未改动文件）。"
-                : "Autopilot 巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%（Dry-Run，无写入）。"
+                ? "自动巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(input.orphanCandidates.count) 个孤儿进程候选（仅提醒，未改动文件）。"
+                : "自动巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%（仅提醒，未改动文件）。"
 
             let runSummary = ProAutopilotRunSummary(
                 ranAt: timestamp,
@@ -226,9 +226,9 @@ public struct ProAutopilotAndPolicyService: Sendable {
 
         let summary: String
         if !triggered && reapedOrphans == 0 {
-            summary = "Autopilot 巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓。"
+            summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓。"
         } else {
-            summary = "Autopilot 巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 \(reapedOrphans) 个。"
+            summary = "自动巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 \(reapedOrphans) 个。"
         }
 
         let runSummary = ProAutopilotRunSummary(

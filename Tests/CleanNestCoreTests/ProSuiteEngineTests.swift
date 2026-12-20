@@ -913,6 +913,96 @@ final class ProSuiteEngineTests: XCTestCase {
         let aligned = teamPolicy.evaluateCompliance(against: teamPolicy)
         XCTAssertTrue(aligned.isCompliant)
         XCTAssertEqual(aligned.driftCount, 0)
+
+        // Verify raw machine contract stays intact while localized display formatting translates cleanly.
+        let byKey = Dictionary(uniqueKeysWithValues: compliance.items.map { ($0.fieldKey, $0) })
+        let retentionItem = try XCTUnwrap(byKey["coldBuildCacheRetentionDays"])
+        XCTAssertEqual(retentionItem.expectedValue, "14d")
+        XCTAssertEqual(retentionItem.formattedExpectedValue(language: .zhHans), "14 天")
+        XCTAssertEqual(retentionItem.formattedExpectedValue(language: .en), "14d")
+
+        let reapItem = try XCTUnwrap(byKey["orphanAgentAutoReapEnabled"])
+        XCTAssertEqual(reapItem.expectedValue, "true")
+        XCTAssertEqual(reapItem.observedValue, "false")
+        XCTAssertEqual(reapItem.formattedExpectedValue(language: .zhHans), "开启")
+        XCTAssertEqual(reapItem.formattedObservedValue(language: .zhHans), "关闭")
+        XCTAssertEqual(reapItem.formattedExpectedValue(language: .en), "Enabled")
+        XCTAssertEqual(reapItem.formattedObservedValue(language: .en), "Disabled")
+
+        let thermalItem = try XCTUnwrap(byKey["defaultThermalPreset"])
+        XCTAssertEqual(thermalItem.expectedValue, "strong")
+        XCTAssertEqual(thermalItem.observedValue, "balanced")
+        XCTAssertEqual(thermalItem.formattedExpectedValue(language: .zhHans), "强冷")
+        XCTAssertEqual(thermalItem.formattedObservedValue(language: .zhHans), "均衡")
+        XCTAssertEqual(thermalItem.formattedExpectedValue(language: .en), "Strong")
+        XCTAssertEqual(thermalItem.formattedObservedValue(language: .en), "Balanced")
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("quiet", fieldKey: "defaultThermalPreset", language: .zhHans),
+            "安静"
+        )
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("silent", fieldKey: "defaultThermalPreset", language: .en),
+            "Quiet"
+        )
+        XCTAssertEqual(
+            ProTeamPolicyComplianceItem.formattedValue("max_inference", fieldKey: "defaultThermalPreset", language: .zhHans),
+            "极限推理"
+        )
+    }
+
+    func testWeeklyReportFormatsHumanizedThermalDurationAndThousandsSeparatedTokens() throws {
+        let root = try makeTempDir()
+        let (store, gate) = makeGate(in: root)
+        _ = try store.activate(makeCN1(tier: "founding_pro"))
+
+        let giB = UnifiedMemorySandboxCalculator.giB
+        let memory = UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: 64 * giB,
+            wiredBytes: 6 * giB,
+            compressedBytes: 2 * giB,
+            processes: []
+        )
+        let guardRec = WiredVRAMGuardProbe.evaluate(totalPhysicalBytes: 64 * giB, currentWiredLimitMB: nil)
+        let adeReport = ADEContextTaxReport(
+            capturedAt: Date(),
+            promptFiles: [],
+            skills: [],
+            residentPromptBytes: 31_200,
+            residentFrontmatterBytes: 10_400,
+            approximateResidentTokens: 10_400,
+            isPartial: false,
+            unreadableCount: 0
+        )
+        let input = ProWeeklyReportInput(
+            chipLabel: "Apple M4 Max",
+            licenseOverview: gate.currentOverview(),
+            memorySandbox: memory,
+            bandwidthSnapshot: nil,
+            wiredVRAMGuard: guardRec,
+            adeContextTax: adeReport,
+            valueLedger: ProValueLedgerSnapshot(
+                cumulativeCoWDeduplicatedBytes: 10 * giB,
+                cumulativeAutopilotTrashedBytes: 2 * giB,
+                cumulativeOrphansReapedCount: 47,
+                cumulativeThermalSteadySeconds: 51_840
+            )
+        )
+
+        let zh = ProWeeklyReportBuilder.build(input: input, language: .zhHans)
+        let en = ProWeeklyReportBuilder.build(input: input, language: .en)
+
+        XCTAssertTrue(zh.markdown.contains("14.4 小时"))
+        XCTAssertFalse(zh.markdown.contains("51840 秒"))
+        XCTAssertTrue(zh.markdown.contains("10,400 tokens"))
+        XCTAssertFalse(zh.markdown.contains("10400 tokens"))
+
+        XCTAssertTrue(en.markdown.contains("14.4 h"))
+        XCTAssertFalse(en.markdown.contains("51840s"))
+        XCTAssertTrue(en.markdown.contains("~10,400 tokens"))
+
+        // Underlying JSON contract preserves exact integer fields.
+        XCTAssertEqual(zh.rigCard.cumulativeThermalSteadySeconds, 51_840)
+        XCTAssertEqual(zh.rigCard.adeResidentTokens, 10_400)
     }
 
     // MARK: - 8. Pro Autopilot Allowlisted Cold Build Cache Trash & Restore
@@ -1376,6 +1466,195 @@ final class ProSuiteEngineTests: XCTestCase {
             try ProTeamPolicyPack(policyName: "TooLong", coldBuildCacheRetentionDays: 400).validate()
         ) { error in
             XCTAssertEqual(error as? ProTeamPolicyValidationError, .retentionDaysOutOfRange(400))
+        }
+    }
+
+    // MARK: - 7. Defense-in-Depth Hardening Regression Tests
+
+    func testAPFSClonefileAbortsWhenCanonicalMutatedBeforeRename() throws {
+        let root = try makeTempDir()
+        let (store, gate) = makeGate(in: root)
+        _ = try store.activate(makeCN1(tier: "founding_pro"))
+
+        let vaultRoot = root.appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
+        try FileManager.default.createDirectory(at: vaultRoot, withIntermediateDirectories: true)
+        let payload = Data(repeating: 0x5A, count: 1_048_576 + 8_192)
+        let canonical = vaultRoot.appendingPathComponent("canonical.gguf")
+        let duplicate = vaultRoot.appendingPathComponent("duplicate.gguf")
+        try payload.write(to: canonical)
+        try payload.write(to: duplicate)
+
+        let staleDate = Date().addingTimeInterval(-300)
+        try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: canonical.path)
+        try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: duplicate.path)
+
+        let deduplicator = APFSModelCoWDeduplicator(
+            licenseGate: gate,
+            homeDirectory: root,
+            allowedRoots: [vaultRoot],
+            valueLedgerStore: ProValueLedgerStore(fileURL: root.appendingPathComponent("value.json")),
+            dedupLedgerURL: root.appendingPathComponent("cow.json"),
+            minimumQuiescentSeconds: 60,
+            beforeRenameHook: { _ in
+                // Concurrently mutate canonical before rename while leaving duplicate untouched.
+                let mutated = Data(repeating: 0xA5, count: 1_048_576 + 8_192)
+                try? mutated.write(to: canonical, options: [])
+            }
+        )
+
+        XCTAssertThrowsError(
+            try deduplicator.deduplicateGroup(canonicalFile: canonical, duplicateFiles: [duplicate])
+        ) { error in
+            XCTAssertEqual(error as? APFSModelCoWError, .toctouTargetModified)
+        }
+        // Original duplicate must remain intact.
+        XCTAssertEqual(try Data(contentsOf: duplicate), payload)
+    }
+
+    func testAPFSClonefileBlocksActiveModelMatchedByModelIDWithoutModelPath() throws {
+        let root = try makeTempDir()
+        let (store, gate) = makeGate(in: root)
+        _ = try store.activate(makeCN1(tier: "founding_pro"))
+
+        let hfModelDir = root.appendingPathComponent(
+            ".cache/huggingface/hub/models--Qwen--Qwen2.5-32B/snapshots/main",
+            isDirectory: true
+        )
+        let lmDir = root.appendingPathComponent(".lmstudio/models/Qwen/Qwen2.5-32B", isDirectory: true)
+        try FileManager.default.createDirectory(at: hfModelDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: lmDir, withIntermediateDirectories: true)
+
+        let payload = Data(repeating: 0x3C, count: 1_048_576 + 4_096)
+        let canonical = hfModelDir.appendingPathComponent("model.safetensors")
+        let duplicate = lmDir.appendingPathComponent("model.safetensors")
+        try payload.write(to: canonical)
+        try payload.write(to: duplicate)
+
+        let staleDate = Date().addingTimeInterval(-300)
+        try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: canonical.path)
+        try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: duplicate.path)
+
+        let deduplicator = APFSModelCoWDeduplicator(
+            licenseGate: gate,
+            homeDirectory: root,
+            allowedRoots: [
+                root.appendingPathComponent(".cache/huggingface/hub", isDirectory: true),
+                root.appendingPathComponent(".lmstudio/models", isDirectory: true)
+            ],
+            valueLedgerStore: ProValueLedgerStore(fileURL: root.appendingPathComponent("value.json")),
+            dedupLedgerURL: root.appendingPathComponent("cow.json"),
+            minimumQuiescentSeconds: 60
+        )
+
+        let activeByModelIDOnly = ActiveLocalModelDescriptor(
+            platform: .omlx,
+            runtimeID: "omlx:local",
+            modelID: "Qwen/Qwen2.5-32B",
+            modelPath: nil
+        )
+
+        XCTAssertThrowsError(
+            try deduplicator.deduplicateGroup(
+                canonicalFile: canonical,
+                duplicateFiles: [duplicate],
+                activeModelDescriptors: [activeByModelIDOnly]
+            )
+        ) { error in
+            guard case APFSModelCoWError.activeModelPathProtected = error else {
+                XCTFail("Expected activeModelPathProtected, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testWeeklyReportJSONSchemaSurvivesShortHostnamesLikeProRigNotes() throws {
+        let root = try makeTempDir()
+        let (store, gate) = makeGate(in: root)
+        _ = try store.activate(makeCN1(tier: "founding_pro"))
+
+        // Short hostnames that collide with JSON schema keys (`pro`, `rig`, `notes`, `language`).
+        let context = ProRedactionContext(
+            username: "dev",
+            hostNames: ["pro", "rig", "notes", "pro.local"]
+        )
+        let input = makeSampleReportInput(
+            overview: gate.currentOverview(),
+            notes: ["Checked host pro.local and /Users/dev/work"]
+        )
+
+        let output = ProWeeklyReportBuilder.build(input: input, language: .en, redactionContext: context)
+        let decoded = try JSONSerialization.jsonObject(with: output.jsonData) as? [String: Any]
+        XCTAssertNotNil(decoded)
+        XCTAssertEqual(decoded?["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(decoded?["licenseTier"] as? String, "founding_pro")
+        XCTAssertNotNil(decoded?["rigCard"] as? [String: Any])
+        let notes = decoded?["notes"] as? [String] ?? []
+        XCTAssertEqual(notes.count, 1)
+        XCTAssertFalse(notes[0].contains("/Users/dev"))
+        XCTAssertFalse(notes[0].contains("pro.local"))
+        XCTAssertTrue(notes[0].contains(ProPrivacyRedactor.hostPlaceholder))
+    }
+
+    func testPrivacyRedactorStripsMultiTrailingSegmentCompressedIPv6() {
+        let sample = "Internal hosts fd00::1:2 and 2001:db8::8a2e:370:7334 and ::1 reached."
+        let redacted = ProPrivacyRedactor.redact(
+            sample,
+            context: ProRedactionContext(username: nil, hostNames: [])
+        )
+        XCTAssertFalse(redacted.contains("fd00::1:2"))
+        XCTAssertFalse(redacted.contains("2001:db8::8a2e:370:7334"))
+        XCTAssertFalse(redacted.contains("::1"))
+        XCTAssertEqual(
+            redacted.components(separatedBy: ProPrivacyRedactor.ipPlaceholder).count - 1,
+            3
+        )
+    }
+
+    func testWorkspaceAppLaunchDriverRejectsSymlinkAndMismatchedBundleID() throws {
+        let root = try makeTempDir()
+        let appURL = root.appendingPathComponent("Sample.app", isDirectory: true)
+        let contentsDir = appURL.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+
+        let infoPlist: [String: Any] = [
+            "CFBundleIdentifier": "com.example.actual-app",
+            "CFBundleName": "Sample",
+            "CFBundlePackageType": "APPL"
+        ]
+        let plistData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
+        try plistData.write(to: contentsDir.appendingPathComponent("Info.plist"))
+
+        // Exact match succeeds validation.
+        XCTAssertNoThrow(
+            try WorkspaceAppLaunchDriver.validateBundleForLaunch(
+                at: appURL,
+                expectedBundleIdentifier: "com.example.actual-app"
+            )
+        )
+
+        // Mismatched bundle identifier is rejected.
+        XCTAssertThrowsError(
+            try WorkspaceAppLaunchDriver.validateBundleForLaunch(
+                at: appURL,
+                expectedBundleIdentifier: "com.example.other-app"
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? WorkspaceAppLaunchError,
+                .bundleIdentifierMismatch(expected: "com.example.other-app", actual: "com.example.actual-app")
+            )
+        }
+
+        // Symlinked bundle path is rejected.
+        let symlinkURL = root.appendingPathComponent("Symlink.app")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: appURL)
+        XCTAssertThrowsError(
+            try WorkspaceAppLaunchDriver.validateBundleForLaunch(
+                at: symlinkURL,
+                expectedBundleIdentifier: "com.example.actual-app"
+            )
+        ) { error in
+            XCTAssertEqual(error as? WorkspaceAppLaunchError, .symlinkRejected("Symlink.app"))
         }
     }
 

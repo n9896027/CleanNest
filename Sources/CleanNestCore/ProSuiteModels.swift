@@ -353,6 +353,19 @@ public enum ProThermalPreset: String, Codable, CaseIterable, Equatable, Sendable
     case balanced
     case strong
     case maxInference = "max_inference"
+
+    public func displayName(for language: ProReportLanguage) -> String {
+        switch (self, language) {
+        case (.silent, .zhHans): return "安静"
+        case (.balanced, .zhHans): return "均衡"
+        case (.strong, .zhHans): return "强冷"
+        case (.maxInference, .zhHans): return "极限推理"
+        case (.silent, .en): return "Quiet"
+        case (.balanced, .en): return "Balanced"
+        case (.strong, .en): return "Strong"
+        case (.maxInference, .en): return "Max Inference"
+        }
+    }
 }
 
 public enum ProTeamPolicyValidationError: LocalizedError, Equatable, Sendable {
@@ -398,6 +411,50 @@ public struct ProTeamPolicyComplianceItem: Codable, Equatable, Identifiable, Sen
         self.expectedValue = expectedValue
         self.observedValue = observedValue
         self.isCompliant = isCompliant
+    }
+
+    public func formattedExpectedValue(language: ProReportLanguage) -> String {
+        Self.formattedValue(expectedValue, fieldKey: fieldKey, language: language)
+    }
+
+    public func formattedObservedValue(language: ProReportLanguage) -> String {
+        Self.formattedValue(observedValue, fieldKey: fieldKey, language: language)
+    }
+
+    /// Formats machine-stable compliance values (`14d`, `true`, `strong`, etc.) into
+    /// human-readable localized strings without altering the underlying JSON contract.
+    public static func formattedValue(
+        _ rawValue: String,
+        fieldKey: String,
+        language: ProReportLanguage
+    ) -> String {
+        switch fieldKey {
+        case "coldBuildCacheRetentionDays":
+            if rawValue.hasSuffix("d"), let days = Int(rawValue.dropLast()) {
+                return language == .zhHans ? "\(days) 天" : "\(days)d"
+            }
+            return rawValue
+        case "orphanAgentAutoReapEnabled":
+            switch rawValue.lowercased() {
+            case "true":
+                return language == .zhHans ? "开启" : "Enabled"
+            case "false":
+                return language == .zhHans ? "关闭" : "Disabled"
+            default:
+                return rawValue
+            }
+        case "defaultThermalPreset":
+            let normalized = rawValue.lowercased()
+            if normalized == "quiet" {
+                return ProThermalPreset.silent.displayName(for: language)
+            }
+            if let preset = ProThermalPreset(rawValue: normalized) {
+                return preset.displayName(for: language)
+            }
+            return rawValue
+        default:
+            return rawValue
+        }
     }
 }
 
@@ -577,7 +634,7 @@ public enum ProPrivacyRedactor {
     )
 
     private static let ipv6Regex = try! NSRegularExpression(
-        pattern: #"(?<![0-9A-Fa-f:])(?:(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{0,4}|fe80:[0-9A-Fa-f:%._-]+|::1)(?![0-9A-Fa-f:])"#,
+        pattern: #"(?<![0-9A-Fa-f:])(?:fe80:[0-9A-Fa-f:%._-]+|(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,7})(?![0-9A-Fa-f:])"#,
         options: [.caseInsensitive]
     )
 
@@ -822,20 +879,43 @@ public enum ProWeeklyReportBuilder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        let encodedString: String
-        if let rawData = try? encoder.encode(envelope),
-           let rawText = String(data: rawData, encoding: .utf8) {
-            encodedString = ProPrivacyRedactor.redact(rawText, context: redactionContext)
-        } else {
-            encodedString = "{}"
-        }
+        // All dynamic string fields in `envelope` (`rigCard.chipLabel`, `notes`) are already
+        // redacted prior to JSON encoding, so we never run blind post-encode substring replacement
+        // that could corrupt JSON schema keys when a short hostname matches a key name (e.g. "pro", "rig", "notes").
+        let encodedData = (try? encoder.encode(envelope)) ?? Data("{}".utf8)
 
         return ProWeeklyReportOutput(
             language: language,
             markdown: redactedMarkdown,
-            jsonData: Data(encodedString.utf8),
+            jsonData: encodedData,
             rigCard: rigCard
         )
+    }
+
+    public static func formatThermalSteadyDuration(
+        seconds: Int64,
+        language: ProReportLanguage
+    ) -> String {
+        let clamped = max(0, seconds)
+        if clamped >= 3_600 {
+            let hours = Double(clamped) / 3_600.0
+            return language == .zhHans
+                ? String(format: "%.1f 小时", hours)
+                : String(format: "%.1f h", hours)
+        }
+        if clamped >= 60 {
+            let minutes = clamped / 60
+            return language == .zhHans ? "\(minutes) 分钟" : "\(minutes) min"
+        }
+        return language == .zhHans ? "\(clamped) 秒" : "\(clamped) s"
+    }
+
+    public static func formatIntegerWithThousandsSeparator(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
     private static func renderMarkdown(
@@ -861,9 +941,32 @@ public enum ProWeeklyReportBuilder {
 
         let adeLine: String
         if let tokens = rigCard.adeResidentTokens {
-            adeLine = language == .zhHans ? "约 \(tokens) tokens" : "~\(tokens) tokens"
+            let formattedTokens = formatIntegerWithThousandsSeparator(tokens)
+            adeLine = language == .zhHans ? "约 \(formattedTokens) tokens" : "~\(formattedTokens) tokens"
         } else {
             adeLine = language == .zhHans ? "未采集" : "Not captured"
+        }
+
+        let steadyDuration = formatThermalSteadyDuration(
+            seconds: rigCard.cumulativeThermalSteadySeconds,
+            language: language
+        )
+
+        let vramLabelZh: String
+        let vramLabelEn: String
+        switch rigCard.wiredVRAMRiskLevel {
+        case .systemDefault:
+            vramLabelZh = "动态显存池"
+            vramLabelEn = "Dynamic VRAM Pool"
+        case .safe:
+            vramLabelZh = "安全护栏内"
+            vramLabelEn = "Within Safe Guard"
+        case .elevated:
+            vramLabelZh = "高于保守推荐"
+            vramLabelEn = "Elevated"
+        case .criticalBrickRisk:
+            vramLabelZh = "高风险 · 建议下调"
+            vramLabelEn = "Over-Cap · Lower Recommended"
         }
 
         var lines: [String] = []
@@ -872,13 +975,13 @@ public enum ProWeeklyReportBuilder {
             lines.append("")
             lines.append("- 生成时间：\(stamp)")
             lines.append("- 授权档位：\(input.licenseOverview.tier.displayNameZh)")
-            lines.append("- 硬件概览：\(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GiB 统一内存")
-            lines.append("- 安全模型余量：\(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GiB（最高流畅档位：\(rigCard.highestComfortableModelTier)）")
+            lines.append("- 硬件概览：\(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GB 统一内存")
+            lines.append("- 安全模型余量：\(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GB（最高流畅档位：\(rigCard.highestComfortableModelTier)）")
             lines.append("- DRAM 内存带宽：\(bwLine)")
-            lines.append("- 内核 Wired VRAM 护栏：\(rigCard.wiredVRAMRiskLevel.rawValue)")
-            lines.append("- ADE 常驻上下文税：\(adeLine)")
+            lines.append("- 内核 Wired VRAM 护栏：\(vramLabelZh)")
+            lines.append("- ADE 上下文税（常驻规则）：\(adeLine)")
             lines.append("- AI 模型金库物理空间：独立占用 \(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))，APFS 共享块 \(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))")
-            lines.append("- 累计守护战绩：累计节省/回收 \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))，收割孤儿进程 \(rigCard.cumulativeOrphansReaped) 个，热护航稳频 \(rigCard.cumulativeThermalSteadySeconds) 秒")
+            lines.append("- 累计守护战绩：累计节省/回收 \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))，收割孤儿进程 \(rigCard.cumulativeOrphansReaped) 个，热护航稳频 \(steadyDuration)")
             if !sanitizedNotes.isEmpty {
                 lines.append("")
                 lines.append("## 巡航摘要")
@@ -891,13 +994,13 @@ public enum ProWeeklyReportBuilder {
             lines.append("")
             lines.append("- Generated At: \(stamp)")
             lines.append("- License Tier: \(input.licenseOverview.tier.displayNameEn)")
-            lines.append("- Hardware: \(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GiB Unified Memory")
-            lines.append("- Safe Model Headroom: \(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GiB (Highest Comfortable Tier: \(rigCard.highestComfortableModelTier))")
+            lines.append("- Hardware: \(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GB Unified Memory")
+            lines.append("- Safe Model Headroom: \(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GB (Highest Comfortable Tier: \(rigCard.highestComfortableModelTier))")
             lines.append("- DRAM Bandwidth: \(bwLine)")
-            lines.append("- Kernel Wired VRAM Guard: \(rigCard.wiredVRAMRiskLevel.rawValue)")
+            lines.append("- Kernel Wired VRAM Guard: \(vramLabelEn)")
             lines.append("- ADE Resident Context Tax: \(adeLine)")
             lines.append("- AI Model Vault Physical Storage: Exclusive \(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes)), APFS Shared \(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))")
-            lines.append("- Cumulative Value Ledger: Saved/Reclaimed \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes)), Orphans Reaped \(rigCard.cumulativeOrphansReaped), Thermal Steady \(rigCard.cumulativeThermalSteadySeconds)s")
+            lines.append("- Cumulative Value Ledger: Saved/Reclaimed \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes)), Orphans Reaped \(rigCard.cumulativeOrphansReaped), Thermal Steady \(steadyDuration)")
             if !sanitizedNotes.isEmpty {
                 lines.append("")
                 lines.append("## Patrol Notes")

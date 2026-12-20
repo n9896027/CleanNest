@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.16.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.16.0) · [更新履歴](CHANGELOG.md) · [0.16.0 検証記録](docs/VERIFICATION-0.16.0.md) · [セキュリティ](SECURITY.md)
+[公式サイト cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.17.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.17.0) · [更新履歴](CHANGELOG.md) · [0.17.0 検証記録](docs/VERIFICATION-0.17.0.md) · [セキュリティ](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公証インストーラ**：[GitHub Releases (`v0.16.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.16.0-79.pkg` を直接入手できます。Xcode やターミナルは不要です。
+- **Apple 公証インストーラ**：[GitHub Releases (`v0.17.0`)](https://github.com/n9896027/CleanNest/releases) または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si`）から Universal 2 公証済み `CleanNest-0.17.0-80.pkg` を直接入手できます。Xcode やターミナルは不要です。
 - **17 ツール読み取り専用 `CleanNestMCP` 内蔵**：9 コマンドの読み取り専用 `cleannest` CLI と 17 ツールの読み取り専用 stdio MCP サーバーを同梱し、AI エージェントが削除・終了権限なしでディスク使用量、孤児 MCP プロセス、ポートと Git Worktree の対応、統合メモリ余裕、ADE コンテキスト税やローカル CI 無駄を監査できます。
 
 <table>
@@ -45,13 +45,13 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
-## v0.16.0（Build 79）の主な更新
+## v0.17.0（Build 80）の主な更新
 
-**v0.16.0（Build 79）** は読み取り専用の熱・電力パネルの上に、**任意のオフライン `CN1` ライセンスとオンデマンド特権ヘルパー `CleanNestThermalHelper`** を追加し、読み取り専用 CLI / MCP のクラスタテレメトリと `< 50 MiB` メニューバー常駐メモリ門禁を統合しました。ローカルで **799 件の自動テスト**（失敗 0・条件付きスキップ 2）、`CleanNestSelfTest`、3 言語 **4,763 キー**の厳格ソース監査（欠落 0・要確認 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.16.0 検証記録](docs/VERIFICATION-0.16.0.md)）：
+**v0.17.0（Build 80）** では独立したプライマリワークスペース **`Pro コックピット`（`⌘6`）** とメニューバー Pro クイックストリップを追加し、未アクティベート時の実データライブプレビュー・インライン `CN1` オフライン認証および 4 つのローカル AI ワークステーション機能を提供します。ローカルで **865 件の自動テスト**（失敗 0・条件付きスキップ 2）、`CleanNestSelfTest`、3 言語 **5,041 キー**の厳格ソース監査（欠落 0・要確認 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.17.0 検証記録](docs/VERIFICATION-0.17.0.md)）：
 
-- **オフライン `CN1` 認証とオンデマンド温控ヘルパー**：読み取り専用計測・空間管理・CLI/MCP は GPL-3.0 でそのまま無料利用できます。ファン搭載 Mac では設定画面にオフライン `CN1` 認証情報を貼り付け（ローカル Ed25519 検証・通信なし）、必要時のみ `SMAppService.daemon` を登録できます（既定では未登録）。正式署名ビルドでは `NC33STD88A` の相互コード署名検証と daemon 側での独立した `CN1` 再検証を実施します。
-- **AI 熱護航と物理フェイルセーフ返却**：解除後は AI 熱護航、静音 / バランス / 強冷 / カスタム多点カーブ、デュアルファン連動と `minRPM...maxRPM` 安全クランプ、15分 / 30分 / 1時間のウォッチドッグリースに対応します。`ThermalRecoveryJournal` によるクラッシュ再起動復旧と SMC 読み戻し確認を備え、システム制御への返却とアンインストールは常時利用できます。
-- **ファンレス Fail-Closed と 0 FPS 待機**：ファン非搭載機では全書き込み UI とヘルパー登録を隠し読み取り専用を維持します。非表示・遮蔽・視差効果を減らす設定時は連続アニメーションと周期更新を完全停止（`0 FPS`）し、`--menubar-only` 物理フットプリントは定常 **31.3 MiB（32,001 KB）**（50 MiB 未満）です。
+- **LLM Turbo・Apple Silicon DRAM 帯域・フローティングカプセル HUD**：`3B–120B` モデル適合ランクの上昇予測、孤児エージェントや待機中バックグラウンドアプリの安全なメモリ解放、ライセンス不要の無条件セッション復元（再起動前に非シンボリックリンク `lstat` と `CFBundleIdentifier` を検証）、ゼロ権限 `IOReport` DRAM 帯域表示、読み取り専用 `iogpu.wired_limit_mb` ガードレール、およびオフ時に破棄される `0 FPS` フローティングカプセル HUD を搭載。
+- **APFS ラジアル空間レンズ＆モデル重複排除**：SwiftUI `Canvas` による階層ドリルダウン対応ラジアルレンズで論理容量・占有物理容量・APFS 共有ブロックを可視化し、ユーザー権限での Time Machine 除外に対応。重複モデルウェイトは全量 SHA-256 と置換前二重 `lstat` 検証のうえで `clonefile(2)` により無劣化重複排除します。
+- **無人オートパイロット・16:9 匿名化 AI Rig カード・チームポリシーパック**：低頻度 1 時間間隔のディスク水位監視（`5%–40%`）とゴミ箱経由の安全な冷キャッシュ整理、2× Retina PNG / クリップボード出力対応 AI Rig カード、7 日間レポートおよびチームポリシー適合監査を提供。`--menubar-only` 物理フットプリントは定常 **30.7 MiB（31,425 KB）**・ピーク **34.8 MiB（35,649 KB）**（50 MiB 未満）です。
 
 ## 6 つのコア機能
 
@@ -100,7 +100,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.16.0-79.pkg`**（または `CleanNest-0.16.0-79.zip`）をダウンロードします。
+1. または [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` エッジミラー）や [最新の公式 Release](https://github.com/n9896027/CleanNest/releases/latest) から **`CleanNest-0.17.0-80.pkg`**（または `CleanNest-0.17.0-80.zip`）をダウンロードします。
 2. `SHA256SUMS` でチェックサムを確認し、macOS インストーラで `/Applications/CleanNest.app` へインストールします。
 3. 通常の利用やアップデート確認は macOS 標準の `pkgutil` / `spctl` のみを使用し、**Xcode・Command Line Tools・Homebrew は不要**です（対応 OS：macOS 14 Sonoma 以降、Universal 2）。
 
@@ -108,4 +108,4 @@ brew install --cask n9896027/tap/cleannest
 
 クラウドテレメトリやアカウント登録は一切ありません。`/System`、`/Library`、ホーム直下、`/Volumes`、シンボリックリンクは整理対象外であり、`rm -rf` は使用しません。任意のローカル AI 連携は `http://127.0.0.1:<port>/v1` のみを受け付け、削除やプロセス終了の権限を持ちません（詳細は [SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)）。
 
-アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（4,763 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（799 件）、`CleanNestSelfTest`、ローカルビルドおよび静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません。メニューバー常駐の物理フットプリントは定常終了値 31.3 MiB（32,001 KB）で、50 MiB 未満です（詳細は [0.16.0 検証記録](docs/VERIFICATION-0.16.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（ローカル Ed25519 検証・通信なし）とのデュアルライセンス方式を採用しています。
+アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（5,041 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（865 件）、`CleanNestSelfTest`、ローカルビルドおよび静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません。メニューバー常駐の物理フットプリントは定常終了値 30.7 MiB（31,425 KB）・ピーク 34.8 MiB（35,649 KB）で、50 MiB 未満です（詳細は [0.17.0 検証記録](docs/VERIFICATION-0.17.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（ローカル Ed25519 検証・通信なし）とのデュアルライセンス方式を採用しています。

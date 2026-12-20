@@ -45,6 +45,8 @@
 - **0.15.1：ADE 效能与上下文治理**：落地硬编码 `PrivacyPathDenylist` 隐私底座与字节级 `LaunchdPlistAllowlistReader`、LaunchAgent 四类只读深度体检、ADE 上下文税雷达、Orca 自动化空跑预检模板、本地 CI 工作流浪费审计、项目构建产物热冷分层与执行前复核、9 命令只读 CLI / 17 工具只读 MCP 及纯文档 Ubuntu CI 快车道
 - **0.15.2：GUI 启动参数快速失败与活跃本地模型运行态保护**：新增 GUI 主程序进入 AppKit/SwiftUI 事件循环前的 CLI 参数精确白名单 `exit(64)` Fail-Fast 守卫（共享 `CleanNestCLIParser.supportedVerbs`，指路 `/Applications/CleanNest.app/Contents/Helpers/cleannest` 且不误伤 `--menubar-only` / `-psn_*` 与合法 AppKit 参数）；新增 `ActiveLocalModelMatcher` 与 `LocalModelRuntimeDiscovery` 活跃本地推理运行态关联，打通 GUI 空间顾问、CLI `cleannest advisor` 与 MCP `cleannest.space_advisor_report` / `cleannest.local_models`，排除活跃本地模型休眠误报；中英 README 补齐 Doctor for Orca 伴生生态联动说明
 - **0.15.3：只读热功耗、核簇频率与同轴温度曲线**：主窗口与菜单栏接入整机功率流、有效核簇频率和 CPU / GPU / NVMe / 电池温度及只读风扇历史（`10m` / `30m` / `1h`）。无读数、无风扇和休眠空桶都按缺测展示。连续动画只在窗口可见且未开启减弱动态效果时运行。本机封板实测 `--menubar-only` 物理足迹结束值 31.0 MB，低于 50 MB 目标
+- **0.16.0：按需热护航与离线 `CN1` 授权**：交付按需注册的特权温控守护进程 `CleanNestThermalHelper`、本地 Ed25519 离线 `CN1` 授权、AI 算力热护航、多点自定义风扇曲线、`ThermalRecoveryJournal` 崩溃重启恢复与 SMC 读回确认、无风扇 Fail-Closed 隔离及 `< 50 MiB` 静默内存门禁
+- **0.17.0：旗舰 `Pro 驾驶舱` 与本地 AI 算力加速套件**：新增一级 `Pro 驾驶舱`（`⌘6`）与菜单栏 Pro 快捷战术条，提供未激活实机预览与内联 `CN1` 原地激活；交付 **LLM Turbo** 算力腾退与无条件恢复、Apple Silicon DRAM 带宽与 `iogpu.wired_limit_mb` 防砖护栏、桌面遥测胶囊、交互式 **APFS 径向空间透镜**与原子 `clonefile(2)` 模型零损去重、无人值守水位巡航与孤儿熔断、16:9 离线脱敏 AI Rig 战绩名片、7 日周报与团队策略包合规对账；全量 **865 项 XCTest** 与 **5,041 键**三语严格审计通过，`--menubar-only` 实测稳态 **30.7 MiB（31,425 KB）**
 
 ## 近期重点
 
