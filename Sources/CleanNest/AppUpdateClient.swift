@@ -284,29 +284,26 @@ struct GitHubAppUpdateClient: Sendable {
         let updatesDirectory = cacheRoot
             .appendingPathComponent("CleanNest", isDirectory: true)
             .appendingPathComponent("Updates", isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: updatesDirectory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        guard AppUpdateCacheLocation.hasExpectedDirectories(updatesDirectory) else {
-            throw AppUpdateClientError.downloadCacheUnavailable
-        }
+        let cache = try AppUpdateCacheDirectory(updatesDirectory, create: true)
         let partURL = updatesDirectory.appendingPathComponent(
             "\(package.sha256.prefix(16))-\(package.name).part"
         )
         let packageURL = updatesDirectory.appendingPathComponent(
             "\(package.sha256.prefix(16))-\(package.name)"
         )
-        if FileManager.default.fileExists(atPath: packageURL.path) {
-            do {
-                try await Task.detached(priority: .utility) {
-                    try AppUpdatePackageVerifier.verify(fileAt: packageURL, package: package)
-                }.value
-                return (packageURL, package)
-            } catch {
-                try? FileManager.default.removeItem(at: packageURL)
-            }
+        if (try? await Task.detached(priority: .utility) {
+            try cache.verify(packageURL, package: package)
+        }.value) != nil {
+            return (packageURL, package)
+        }
+        try cache.remove(packageURL)
+
+        func promoteVerifiedPart() async throws {
+            let verified = try await Task.detached(priority: .utility) {
+                try cache.verify(partURL, package: package)
+            }.value
+            try Task.checkCancellation()
+            try cache.promote(partURL, to: packageURL, verified: verified)
         }
 
         var lastError: Error = AppUpdateClientError.invalidResponse
@@ -315,38 +312,32 @@ struct GitHubAppUpdateClient: Sendable {
         for (originIndex, candidateURL) in trustedCandidates.enumerated() {
             if originIndex > 0 {
                 // Never splice Range prefixes across distinct download origins.
-                AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                try cache.removePartialFiles(at: partURL)
             }
             let currentOrigin = AppUpdateDownloadRangePlanner.canonicalOrigin(for: candidateURL)
             let initialHost = candidateURL.host?.lowercased()
             let requestTimeout: TimeInterval = initialHost == GitHubReleaseParser.officialMirrorDownloadHost ? 12 : 30
             let resourceTimeout: TimeInterval = initialHost == GitHubReleaseParser.officialMirrorDownloadHost ? 8 * 60 : 15 * 60
 
-            for attempt in 0..<maxAttemptsPerOrigin {
+            attempts: for attempt in 0..<maxAttemptsPerOrigin {
                 try Task.checkCancellation()
 
-                var currentPartialBytes = AppUpdateDownloadRangePlanner.existingPartialByteCount(at: partURL)
+                let partialIdentity = try? cache.identity(partURL)
+                var currentPartialBytes = partialIdentity?.byteCount ?? 0
                 var cachedStrongETag: String?
                 if currentPartialBytes > package.byteCount {
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try cache.removePartialFiles(at: partURL)
                     currentPartialBytes = 0
                 } else if currentPartialBytes == package.byteCount {
                     do {
-                        try await Task.detached(priority: .utility) {
-                            try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
-                        }.value
-                        try? FileManager.default.removeItem(at: packageURL)
-                        try FileManager.default.moveItem(at: partURL, to: packageURL)
-                        try? FileManager.default.removeItem(
-                            at: AppUpdateDownloadRangePlanner.metadataURL(for: partURL)
-                        )
+                        try await promoteVerifiedPart()
                         return (packageURL, package)
                     } catch {
-                        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                        try cache.removePartialFiles(at: partURL)
                         currentPartialBytes = 0
                     }
                 } else if currentPartialBytes > 0 {
-                    let recordedMetadata = AppUpdateDownloadRangePlanner.loadPartialMetadata(for: partURL)
+                    let recordedMetadata = cache.loadPartialMetadata(for: partURL)
                     switch AppUpdateDownloadRangePlanner.planPartialReuse(
                         existingPartialBytes: currentPartialBytes,
                         recordedMetadata: recordedMetadata,
@@ -356,20 +347,20 @@ struct GitHubAppUpdateClient: Sendable {
                         currentPartialBytes = offset
                         cachedStrongETag = strongETag
                     case .discardPartialAndStartFresh:
-                        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                        try cache.removePartialFiles(at: partURL)
                         currentPartialBytes = 0
                         cachedStrongETag = nil
                     }
                 } else {
-                    try? FileManager.default.removeItem(
-                        at: AppUpdateDownloadRangePlanner.metadataURL(for: partURL)
-                    )
+                    try cache.remove(AppUpdateDownloadRangePlanner.metadataURL(for: partURL))
                 }
 
                 let outcome: AppUpdateStreamingDownloadDelegate.Outcome
                 do {
                     outcome = try await downloadSingleAttempt(
                         from: candidateURL,
+                        cache: cache,
+                        partialIdentity: partialIdentity,
                         partURL: partURL,
                         origin: currentOrigin,
                         requestedOffset: currentPartialBytes,
@@ -381,10 +372,10 @@ struct GitHubAppUpdateClient: Sendable {
                         bypassSystemProxy: initialHost == GitHubReleaseParser.officialMirrorDownloadHost && attempt > 0
                     )
                 } catch is CancellationError {
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try cache.removePartialFiles(at: partURL)
                     throw CancellationError()
                 } catch let verificationError as AppUpdatePackageVerificationError {
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try cache.removePartialFiles(at: partURL)
                     lastError = verificationError
                     break
                 } catch {
@@ -404,42 +395,28 @@ struct GitHubAppUpdateClient: Sendable {
                 case .completedTransfer:
                     do {
                         try Task.checkCancellation()
-                        try await Task.detached(priority: .utility) {
-                            try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
-                        }.value
-                        try Task.checkCancellation()
-                        try? FileManager.default.removeItem(at: packageURL)
-                        try FileManager.default.moveItem(at: partURL, to: packageURL)
-                        try? FileManager.default.removeItem(
-                            at: AppUpdateDownloadRangePlanner.metadataURL(for: partURL)
-                        )
+                        try await promoteVerifiedPart()
                         return (packageURL, package)
                     } catch is CancellationError {
-                        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                        try cache.removePartialFiles(at: partURL)
                         throw CancellationError()
                     } catch {
                         // Fail closed: remove tampered or corrupted partial file before next origin.
-                        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                        try cache.removePartialFiles(at: partURL)
                         lastError = error
+                        break attempts
                     }
                 case .rangeNotSatisfiable416:
-                    if (try? await Task.detached(priority: .utility) {
-                        try AppUpdatePackageVerifier.verify(fileAt: partURL, package: package)
-                    }.value) != nil {
-                        try? FileManager.default.removeItem(at: packageURL)
-                        try FileManager.default.moveItem(at: partURL, to: packageURL)
-                        try? FileManager.default.removeItem(
-                            at: AppUpdateDownloadRangePlanner.metadataURL(for: partURL)
-                        )
+                    if (try? await promoteVerifiedPart()) != nil {
                         return (packageURL, package)
                     }
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try cache.removePartialFiles(at: partURL)
                     lastError = AppUpdateClientError.serverError(416)
                     if attempt + 1 < maxAttemptsPerOrigin {
                         continue
                     }
                 case .invalidPartialResponse(let retrySameOrigin):
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try cache.removePartialFiles(at: partURL)
                     lastError = AppUpdateClientError.invalidResponse
                     if retrySameOrigin, attempt + 1 < maxAttemptsPerOrigin {
                         let delay = AppUpdateDownloadRangePlanner.retryBackoffNanoseconds[
@@ -448,7 +425,7 @@ struct GitHubAppUpdateClient: Sendable {
                         try await Task.sleep(nanoseconds: delay)
                         continue
                     }
-                    break
+                    break attempts
                 case .httpError(let statusCode):
                     let err = AppUpdateTransportError.serverError(statusCode)
                     lastError = AppUpdateClientError.serverError(statusCode)
@@ -461,18 +438,20 @@ struct GitHubAppUpdateClient: Sendable {
                         continue
                     }
                     // Non-retryable HTTP (403/404/410) fails over to the next candidate URL immediately.
-                    break
+                    break attempts
                 }
             }
         }
 
-        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
-        try? FileManager.default.removeItem(at: packageURL)
+        try cache.removePartialFiles(at: partURL)
+        try? cache.remove(packageURL)
         throw lastError
     }
 
     private func downloadSingleAttempt(
         from url: URL,
+        cache: AppUpdateCacheDirectory,
+        partialIdentity: AppUpdateCachedFileIdentity?,
         partURL: URL,
         origin: String?,
         requestedOffset: Int64,
@@ -488,7 +467,9 @@ struct GitHubAppUpdateClient: Sendable {
             owner: Self.owner,
             repository: Self.repository,
             tagName: tagName,
-            initialHost: url.host?.lowercased(),
+            initialURL: url,
+            cache: cache,
+            partialIdentity: partialIdentity,
             origin: origin,
             partURL: partURL,
             requestedOffset: requestedOffset,
@@ -528,7 +509,7 @@ struct GitHubAppUpdateClient: Sendable {
                 resourceTimeout: endpoint.resourceTimeout,
                 bypassSystemProxy: bypassSystemProxy
             ),
-            delegate: UpdateRedirectDelegate(trustedHosts: [endpoint.expectedHost], exactURL: endpoint.url),
+            delegate: UpdateRedirectDelegate(trustedHosts: [endpoint.expectedHost], initialURL: endpoint.url, exactURL: endpoint.url),
             delegateQueue: nil
         )
     }
@@ -551,7 +532,7 @@ struct GitHubAppUpdateClient: Sendable {
     }
 }
 
-private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     enum Outcome {
         case completedTransfer
         case rangeNotSatisfiable416
@@ -564,6 +545,9 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
     private let owner: String
     private let repository: String
     private let tagName: String
+    private let cache: AppUpdateCacheDirectory
+    private let partialIdentity: AppUpdateCachedFileIdentity?
+    private let redirects: UpdateRedirectBudget
     private let initialHost: String?
     private let origin: String?
     private let partURL: URL
@@ -581,7 +565,9 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         owner: String,
         repository: String,
         tagName: String,
-        initialHost: String?,
+        initialURL: URL,
+        cache: AppUpdateCacheDirectory,
+        partialIdentity: AppUpdateCachedFileIdentity?,
         origin: String?,
         partURL: URL,
         requestedOffset: Int64,
@@ -591,7 +577,10 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         self.owner = owner
         self.repository = repository
         self.tagName = tagName
-        self.initialHost = initialHost
+        self.cache = cache
+        self.partialIdentity = partialIdentity
+        self.initialHost = initialURL.host?.lowercased()
+        redirects = UpdateRedirectBudget(initialURL: initialURL)
         self.origin = origin
         self.partURL = partURL
         self.requestedOffset = requestedOffset
@@ -645,7 +634,7 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard let url = request.url,
+        guard let url = request.url, redirects.accept(url),
               GitHubReleaseParser.isTrustedPackageResponseURL(
                 url,
                 package: package,
@@ -700,12 +689,12 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
         switch decision {
         case .appendFromOffset(let offset):
             do {
-                let actualOffset = AppUpdateDownloadRangePlanner.existingPartialByteCount(at: partURL)
+                let actualOffset = (try? cache.identity(partURL).byteCount) ?? 0
                 guard AppUpdateDownloadRangePlanner.planPartialFileWrite(
                     decision: decision,
                     actualPartialBytes: actualOffset
                 ) == .appendAtOffset(offset) else {
-                    AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                    try? cache.removePartialFiles(at: partURL)
                     finish(.success(.invalidPartialResponse(retrySameOrigin: true)))
                     completionHandler(.cancel)
                     return
@@ -738,13 +727,13 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
             completionHandler(.cancel)
 
         case .resetPartialAndRetrySameOrigin:
-            AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+            try? cache.removePartialFiles(at: partURL)
             finish(.success(.invalidPartialResponse(retrySameOrigin: true)))
             completionHandler(.cancel)
 
         case .tryNextOrigin:
             if httpResponse.statusCode == 206 {
-                AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+                try? cache.removePartialFiles(at: partURL)
                 finish(.success(.invalidPartialResponse(retrySameOrigin: false)))
             } else {
                 finish(.success(.httpError(httpResponse.statusCode)))
@@ -755,10 +744,11 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
 
     private func openPartialFile(flags: Int32, expectedOffset: Int64) throws -> FileHandle {
         do {
-            return try AppUpdateCacheLocation.openPartialFile(
+            return try cache.openPartialFile(
                 at: partURL,
                 flags: flags,
-                expectedOffset: expectedOffset
+                expectedOffset: expectedOffset,
+                expectedIdentity: expectedOffset > 0 ? partialIdentity : nil
             )
         } catch {
             throw AppUpdateClientError.downloadCacheUnavailable
@@ -766,10 +756,10 @@ private final class AppUpdateStreamingDownloadDelegate: NSObject, URLSessionData
     }
 
     private func prepareFreshFile(strongETag: String?) throws {
-        AppUpdateDownloadRangePlanner.removePartialFiles(at: partURL)
+        try cache.removePartialFiles(at: partURL)
         let handle = try openPartialFile(flags: O_WRONLY | O_CREAT | O_EXCL, expectedOffset: 0)
         if let origin {
-            AppUpdateDownloadRangePlanner.savePartialMetadata(
+            try cache.savePartialMetadata(
                 AppUpdatePartialMetadata(origin: origin, strongETag: strongETag),
                 for: partURL
             )

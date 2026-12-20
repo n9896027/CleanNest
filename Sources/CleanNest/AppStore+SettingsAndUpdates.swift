@@ -220,6 +220,7 @@ extension AppStore {
                     packageURL: downloaded.packageURL,
                     package: downloaded.package
                 )
+                let assessed = try AppUpdateCachedFileIdentity.capture(at: downloaded.packageURL)
                 let trust = try await self.appUpdateInstallerValidator.validate(packageAt: downloaded.packageURL)
                 let verified = try VerifiedAppUpdatePackage(
                     releaseVersion: release.version.description,
@@ -229,6 +230,7 @@ extension AppStore {
                     trust: trust
                 )
                 guard self.appUpdateDownloadID == downloadID else { return }
+                guard verified.fileIdentity == assessed else { throw AppUpdateCachedPackageError.missingOrChanged }
                 self.verifiedAppUpdatePackage = verified
                 self.persistVerifiedAppUpdatePackage()
                 self.appUpdateDownloadState = .readyToInstall(
@@ -239,7 +241,7 @@ extension AppStore {
             } catch {
                 guard self.appUpdateDownloadID == downloadID else { return }
                 if let packageURL = self.appUpdateDownloadState.packageURL {
-                    try? FileManager.default.removeItem(at: packageURL)
+                    try? AppUpdateCacheDirectory(packageURL.deletingLastPathComponent()).remove(packageURL)
                 }
                 self.verifiedAppUpdatePackage = nil
                 self.persistVerifiedAppUpdatePackage()
@@ -294,6 +296,8 @@ extension AppStore {
                       try AppUpdateCachedFileIdentity.capture(at: candidate.url) == verified.fileIdentity else {
                     throw AppUpdateCachedPackageError.missingOrChanged
                 }
+                // Launch Services accepts a URL, not the verified descriptor. Keep
+                // the final identity check adjacent; resolution after handoff is outside our control.
                 guard NSWorkspace.shared.open(candidate.url) else {
                     self.appUpdateDownloadState = .failed(
                         message: AppUpdateClientError.installerOpenFailed.localizedDescription,
@@ -424,7 +428,7 @@ extension AppStore {
             }
         } catch {
             if isExpectedUpdateCacheURL(cached.fileURL) {
-                try? FileManager.default.removeItem(at: cached.fileURL)
+                try? AppUpdateCacheDirectory(cached.fileURL.deletingLastPathComponent()).remove(cached.fileURL)
             }
             verifiedAppUpdatePackage = nil
             persistVerifiedAppUpdatePackage()
@@ -460,7 +464,7 @@ extension AppStore {
         if removeFile {
             let packageURL = verifiedAppUpdatePackage?.fileURL ?? appUpdateDownloadState.packageURL
             if let packageURL, isExpectedUpdateCacheURL(packageURL) {
-                try? FileManager.default.removeItem(at: packageURL)
+                try? AppUpdateCacheDirectory(packageURL.deletingLastPathComponent()).remove(packageURL)
             }
             verifiedAppUpdatePackage = nil
             persistVerifiedAppUpdatePackage()

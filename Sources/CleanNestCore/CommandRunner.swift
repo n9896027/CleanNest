@@ -152,6 +152,61 @@ public struct CommandRunner: Sendable {
         }
     }
 
+    /// Stream binary output without buffering the decompressor's entire response.
+    func project(executable: URL, arguments: [String], to output: URL,
+                 maximumBytes: Int, timeout: TimeInterval) async throws {
+        guard processRegistry.beginCommand() else { throw CancellationError() }
+        defer { processRegistry.endCommand() }
+        let state = CommandProcessState(registry: processRegistry)
+        defer { state.markFinished() }
+        let timer = Task.detached {
+            try await Task.sleep(for: .seconds(timeout))
+            state.requestStop(.timedOut)
+        }
+        defer { timer.cancel() }
+        try await withTaskCancellationHandler {
+            try await Task.detached {
+                let invalid = AgentRuleCatalogArchiveStagingError.invalidArchive
+                let fd = Darwin.open(output.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                guard fd >= 0 else { throw invalid }
+                let destination = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                defer { try? destination.close() }
+                let process = Process()
+                let pipe = Pipe()
+                process.executableURL = executable
+                process.arguments = arguments
+                process.environment = ["PATH": "/usr/bin:/bin", "LC_ALL": "C"]
+                process.standardInput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                process.standardOutput = pipe
+                state.install(process)
+                try process.run()
+                state.processDidLaunch()
+                do {
+                    var count = 0
+                    while let chunk = try pipe.fileHandleForReading.read(upToCount: min(65536, maximumBytes - count + 1)),
+                          !chunk.isEmpty {
+                        count += chunk.count
+                        guard count <= maximumBytes else { throw invalid }
+                        try destination.write(contentsOf: chunk)
+                    }
+                    process.waitUntilExit()
+                    try destination.close()
+                    guard count > 0, process.terminationReason == .exit,
+                          process.terminationStatus == 0, state.stopReason == nil else { throw invalid }
+                } catch {
+                    try? pipe.fileHandleForReading.close()
+                    if process.isRunning { state.requestStop(.cancelled) }
+                    process.waitUntilExit()
+                    throw invalid
+                }
+            }.value
+            try Task.checkCancellation()
+        } onCancel: {
+            state.requestStop(.cancelled)
+        }
+    }
+
     public func runChecked(
         executable: URL,
         arguments: [String] = [],

@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import XCTest
 @testable import CleanNestCore
+@testable import CleanNest
 import CleanNestMutation
 
 final class UpdateAndRuleSupplyChainTests: XCTestCase {
@@ -34,7 +35,7 @@ final class UpdateAndRuleSupplyChainTests: XCTestCase {
         let exactURL = URL(string: "https://dl.cleannest.si/releases/latest.json")!
         let exactDelegate = UpdateRedirectDelegate(
             trustedHosts: ["dl.cleannest.si"],
-            exactURL: exactURL
+            initialURL: exactURL, exactURL: exactURL
         )
         XCTAssertTrue(exactDelegate.isAllowedRedirectURL(exactURL))
         XCTAssertFalse(exactDelegate.isAllowedRedirectURL(URL(string: "https://dl.cleannest.si/releases/other.json")!))
@@ -43,7 +44,7 @@ final class UpdateAndRuleSupplyChainTests: XCTestCase {
         XCTAssertFalse(exactDelegate.isAllowedRedirectURL(URL(string: "https://dl.cleannest.si:8443/releases/latest.json")!))
         XCTAssertFalse(exactDelegate.isAllowedRedirectURL(URL(string: "https://user:pass@dl.cleannest.si/releases/latest.json")!))
 
-        let hostOnlyDelegate = UpdateRedirectDelegate(trustedHosts: ["dl.cleannest.si", "release-assets.githubusercontent.com"])
+        let hostOnlyDelegate = UpdateRedirectDelegate(trustedHosts: ["dl.cleannest.si", "release-assets.githubusercontent.com"], initialURL: exactURL)
         XCTAssertTrue(hostOnlyDelegate.isAllowedRedirectURL(URL(string: "https://release-assets.githubusercontent.com/asset/1")!))
         XCTAssertFalse(hostOnlyDelegate.isAllowedRedirectURL(URL(string: "https://untrusted.githubusercontent.com/asset/1")!))
 
@@ -729,6 +730,187 @@ final class UpdateAndRuleSupplyChainTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    func testUnknownLengthExactLowDeclaredOverflowAndLargeErrorBody() async throws {
+        let url = URL(string: "https://dl.cleannest.si/test")!
+        for (status, length, count) in [(200, nil, 1024), (200, "1", 1025), (503, "2097152", 2097152)] {
+            StubUpdateURLProtocol.setHandler { _ in
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                    headerFields: length.map { ["Content-Length": $0] })!
+                return (.response(response, chunks: [Data(repeating: 7, count: count)]), nil)
+            }
+            let session = makeStubSession()
+            defer { session.invalidateAndCancel() }
+            do {
+                let result = try await session.boundedUpdateBody(for: URLRequest(url: url), maximumBytes: 1024,
+                                                                 overflowError: StubOverflowError.tooLarge)
+                XCTAssertNotEqual(count, 1025)
+                XCTAssertEqual(result.0.count, status == 200 ? 1024 : 0)
+                XCTAssertEqual(result.1.statusCode, status)
+            } catch {
+                XCTAssertEqual(count, 1025)
+                XCTAssertEqual(error as? StubOverflowError, .tooLarge)
+            }
+        }
+    }
+
+    func testRedirectLoopsBudgetOriginAndMetadataFailover() async throws {
+        let start = URL(string: "https://github.com/start")!
+        let session = makeStubSession()
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: start)
+        let response = HTTPURLResponse(url: start, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        func follow(_ delegate: UpdateRedirectDelegate, _ url: URL) -> Bool {
+            let result = LockedBox(false)
+            delegate.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                newRequest: URLRequest(url: url)) { request in
+                result.withLock { $0 = request != nil }
+            }
+            return result.withLock { $0 }
+        }
+        let rules = UpdateRedirectDelegate(trustedHosts: ["github.com"], initialURL: start)
+        XCTAssertFalse(follow(rules, start))
+        XCTAssertTrue(follow(rules, start.appendingPathComponent("b")))
+        XCTAssertFalse(follow(rules, start))
+        let fresh = UpdateRedirectDelegate(trustedHosts: ["github.com"], initialURL: start)
+        for i in 1...UpdateRedirectBudget.maxRedirects {
+            XCTAssertTrue(follow(fresh, start.appendingPathComponent(String(i))))
+        }
+        XCTAssertFalse(follow(fresh, start.appendingPathComponent("over")))
+        let pkg = makeUpdatePackage(payload: Data([1]))
+        let github = URL(string: "https://github.com/n9896027/CleanNest/releases/download/v0.15.4/\(pkg.name)")!
+        for url in [github, URL(string: "https://objects.githubusercontent.com/asset")!,
+                    URL(string: "https://release-assets.githubusercontent.com/asset")!] {
+            for host in ["github.com", "dl.cleannest.si"] {
+                XCTAssertEqual(GitHubReleaseParser.isTrustedPackageResponseURL(url, package: pkg,
+                    owner: "n9896027", repository: "CleanNest", tagName: "v0.15.4", initialHost: host),
+                    host == "github.com")
+            }
+        }
+        let endpoints = AppUpdateMetadataEndpoint.standardEndpoints()
+        let first = endpoints[0]
+        let exact = UpdateRedirectDelegate(trustedHosts: [first.expectedHost], initialURL: first.url, exactURL: first.url)
+        XCTAssertFalse(follow(exact, endpoints[1].url))
+        let visited = LockedBox<[URL]>([])
+        let release = try await AppUpdateMetadataFailover.fetchLatestRelease(endpoints: endpoints,
+            owner: "n9896027", repository: "CleanNest") { endpoint in
+            visited.withLock { $0.append(endpoint.url) }
+            let json = #"{"tag_name":"v1.2.3","draft":false,"prerelease":false,"html_url":"https://github.com/n9896027/CleanNest/releases/tag/v1.2.3"}"#
+            return AppUpdateHTTPMetadataResponse(statusCode: 200, headers: [:],
+                responseURL: endpoints[1].url, data: Data(json.utf8))
+        }
+        XCTAssertEqual(release?.tagName, "v1.2.3")
+        XCTAssertEqual(visited.withLock { $0 }, [first.url, endpoints[1].url])
+    }
+
+    func testStreamingDelegateUsesFreshBudgetForEachPackageOrigin() throws {
+        let session = makeStubSession()
+        defer { session.invalidateAndCancel() }
+        let pkg = makeUpdatePackage(payload: Data([1]))
+        let github = URL(string: "https://github.com/n9896027/CleanNest/releases/download/v0.15.4/\(pkg.name)")!
+        let asset = URL(string: "https://objects.githubusercontent.com/asset")!
+        let updates = tempRoot.appendingPathComponent("CleanNest/Updates", isDirectory: true)
+        let cache = try AppUpdateCacheDirectory(updates, create: true)
+        let part = updates.appendingPathComponent("a.pkg.part")
+        func delegate(_ start: URL) -> AppUpdateStreamingDownloadDelegate {
+            AppUpdateStreamingDownloadDelegate(package: pkg, owner: "n9896027", repository: "CleanNest",
+                tagName: "v0.15.4", initialURL: start, cache: cache, partialIdentity: nil,
+                origin: AppUpdateDownloadRangePlanner.canonicalOrigin(for: start),
+                partURL: part, requestedOffset: 0, cachedStrongETag: nil)
+        }
+        func follow(_ delegate: AppUpdateStreamingDownloadDelegate, from start: URL, to url: URL) -> Bool {
+            let result = LockedBox(false)
+            delegate.urlSession(session, task: session.dataTask(with: start), willPerformHTTPRedirection:
+                HTTPURLResponse(url: start, statusCode: 302, httpVersion: nil, headerFields: nil)!,
+                newRequest: URLRequest(url: url)) { request in result.withLock { $0 = request != nil } }
+            return result.withLock { $0 }
+        }
+        XCTAssertFalse(follow(delegate(pkg.downloadURL), from: pkg.downloadURL, to: github))
+        XCTAssertFalse(follow(delegate(pkg.downloadURL), from: pkg.downloadURL, to: asset))
+        let fresh = delegate(github)
+        XCTAssertTrue(follow(fresh, from: github, to: asset))
+        XCTAssertFalse(follow(fresh, from: asset, to: github))
+        let limited = delegate(github)
+        for i in 0...UpdateRedirectBudget.maxRedirects {
+            XCTAssertEqual(follow(limited, from: github, to: asset.appendingPathComponent(String(i))),
+                           i < UpdateRedirectBudget.maxRedirects)
+        }
+    }
+
+    func testCacheMigrationPromotionAndParentReplacement() throws {
+        let fm = FileManager.default
+        let parent = tempRoot.appendingPathComponent("CleanNest", isDirectory: true)
+        let dir = parent.appendingPathComponent("Updates", isDirectory: true)
+        let part = dir.appendingPathComponent("file.part")
+        let pkg = dir.appendingPathComponent("file.pkg")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        let data = Data("fixture".utf8)
+        try data.write(to: part)
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: part.path)
+        let legacy = dir.appendingPathComponent("legacy.pkg.part")
+        try data.write(to: legacy)
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: legacy.path)
+        let cache = try AppUpdateCacheDirectory(dir, create: true)
+        XCTAssertEqual(try fm.attributesOfItem(atPath: legacy.path)[.posixPermissions] as? Int, 0o600)
+        let resume = try cache.identity(legacy)
+        try data.write(to: legacy, options: .atomic)
+        XCTAssertThrowsError(try cache.openPartialFile(at: legacy, flags: O_WRONLY, expectedOffset: resume.byteCount,
+                                                       expectedIdentity: resume))
+        let package = makeUpdatePackage(payload: data)
+        let identity = try cache.verify(part, package: package)
+        for (url, mode) in [(dir, 0o700), (part, 0o600)] {
+            XCTAssertEqual(try fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, mode)
+        }
+        try fm.linkItem(at: part, to: pkg)
+        XCTAssertThrowsError(try cache.verify(part, package: package))
+        XCTAssertThrowsError(try AppUpdateCachedFileIdentity.capture(at: pkg))
+        try fm.removeItem(at: pkg)
+        try cache.promote(part, to: pkg, verified: identity)
+        XCTAssertEqual(try cache.verify(pkg, package: package), identity)
+        try data.write(to: part)
+        XCTAssertThrowsError(try cache.promote(part, to: pkg, verified: identity))
+        try fm.moveItem(at: parent, to: tempRoot.appendingPathComponent("original"))
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: pkg)
+        XCTAssertThrowsError(try cache.remove(pkg))
+        XCTAssertThrowsError(try cache.openPartialFile(at: part, flags: O_WRONLY | O_CREAT | O_EXCL, expectedOffset: 0))
+        XCTAssertTrue(fm.fileExists(atPath: pkg.path))
+    }
+
+    func testSharedLeafSamplesStderrAndAssessmentClassificationNeverOpen() async throws {
+        let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("ReleaseFixtures/leaf.json")
+        let fixtures = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: samples)) as? [[Any]])
+        for row in fixtures {
+            let text = try XCTUnwrap(row[1] as? String)
+            XCTAssertEqual(AppUpdateInstallerSignaturePolicy.hasExpectedLeafSigner(in: text), row[0] as? Bool, text)
+        }
+        let leaf = try XCTUnwrap(fixtures[0][1] as? String)
+        var opened = 0
+        for reason in ["-67030", "assessment unavailable", "rejected", "timeout", "stderr", "duplicate", "pkg exit"] {
+            do {
+                _ = try await AppUpdateInstallerSignaturePolicy.validate(packageAt: samples) { tool, args, _, _ in
+                    let pkg = tool.lastPathComponent == "pkgutil"
+                    if !pkg && reason == "timeout" { throw CommandRunnerError.timedOut(60) }
+                    let output = reason == "stderr" ? "diagnostic" : (reason == "duplicate" ? leaf + "\n1. Other" : leaf)
+                    let result = CommandResult(executable: tool, arguments: args,
+                        exitCode: pkg && reason != "pkg exit" ? 0 : 1, standardOutput: pkg ? output : "",
+                        standardError: pkg ? leaf : reason, duration: 0.01)
+                    if result.exitCode != 0 { throw CommandRunnerError.nonZeroExit(result) }
+                    return result
+                }
+                opened += 1
+            } catch let error as AppUpdateInstallerValidationError {
+                switch error {
+                case .signatureValidationFailed: XCTAssertTrue(["stderr", "duplicate", "pkg exit"].contains(reason))
+                case .gatekeeperValidationFailed: XCTAssertEqual(reason, "rejected")
+                case .validationUnavailable: XCTAssertTrue(["timeout", "-67030", "assessment unavailable"].contains(reason))
+                }
+            }
+        }
+        XCTAssertEqual(opened, 0)
+    }
 
     private func makeStubSession(delegate: URLSessionDelegate? = nil) -> URLSession {
         let config = URLSessionConfiguration.ephemeral

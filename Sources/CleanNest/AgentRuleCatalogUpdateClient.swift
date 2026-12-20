@@ -54,7 +54,7 @@ struct AgentRuleCatalogUpdateClient: Sendable {
 
     let store: AgentRuleCatalogStore
 
-    func checkForUpdate(current: AgentRuleCatalog) async throws -> AgentRuleCatalog? {
+    func checkForUpdate(current: AgentRuleCatalog, operation: AgentRuleCatalogStore.Operation) async throws -> AgentRuleCatalog? {
         var lastError: Error = UpdateError.notPublished
         var allNotPublished = true
 
@@ -119,10 +119,10 @@ struct AgentRuleCatalogUpdateClient: Sendable {
             let candidate = try await Task.detached(priority: .userInitiated) {
                 try catalogStore.inspect(source: bundle)
             }.value
-            guard candidate.issuedAt >= current.issuedAt else { throw UpdateError.olderThanCurrent }
+            guard AgentRuleCatalogRollbackPolicy.allowsLoad(candidate: candidate, builtIn: current) else { throw UpdateError.olderThanCurrent }
             guard candidate.revision != current.revision || candidate != current else { return nil }
             return try await Task.detached(priority: .userInitiated) {
-                try catalogStore.install(from: bundle)
+                try catalogStore.install(from: bundle, expected: candidate, operation: operation)
             }.value
         }
 
@@ -153,7 +153,7 @@ struct AgentRuleCatalogUpdateClient: Sendable {
             configuration.connectionProxyDictionary = [:]
         }
         let redirectDelegate = UpdateRedirectDelegate(
-            trustedHosts: endpoint.trustedFinalHosts
+            trustedHosts: endpoint.trustedFinalHosts, initialURL: endpoint.url
         )
         let session = URLSession(
             configuration: configuration,

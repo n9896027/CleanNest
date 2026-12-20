@@ -854,42 +854,37 @@ public enum AgentRuleCatalogArchiveStager {
         in workspace: URL,
         commandRunner: CommandRunner = CommandRunner()
     ) async throws -> URL {
-        guard !archive.isEmpty, archive.count <= maximumArchiveBytes else {
-            throw AgentRuleCatalogArchiveStagingError.invalidArchive
-        }
+        try await stageBundle(from: archive, in: workspace, commandRunner: commandRunner,
+                              executable: URL(fileURLWithPath: "/usr/bin/unzip"), timeout: 10)
+    }
+
+    static func stageBundle(from archive: Data, in workspace: URL, commandRunner: CommandRunner = CommandRunner(),
+                            executable: URL, timeout: TimeInterval) async throws -> URL {
+        let invalid = AgentRuleCatalogArchiveStagingError.invalidArchive
+        guard !archive.isEmpty, archive.count <= maximumArchiveBytes else { throw invalid }
         let archiveURL = workspace.appendingPathComponent("rules.zip")
         try archive.write(to: archiveURL, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
         let bundle = workspace.appendingPathComponent(bundleName, isDirectory: true)
-        for relativePath in expectedRelativeFiles {
-            let output = bundle.appendingPathComponent(relativePath)
-            try FileManager.default.createDirectory(
-                at: output.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            do {
-                _ = try await commandRunner.runChecked(
-                    executable: URL(fileURLWithPath: "/bin/bash"),
-                    arguments: [
-                        "-c", #"ulimit -f 1024 && exec /usr/bin/unzip -p "$1" "$2" > "$3" 2>/dev/null"#,
-                        "CleanNestRuleArchive", archiveURL.path, "\(bundleName)/\(relativePath)", output.path
-                    ],
-                    environment: ["BASH_ENV": "/dev/null", "ENV": "/dev/null", "UNZIP": "", "UNZIPOPT": ""],
-                    timeout: 10
-                )
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                throw AgentRuleCatalogArchiveStagingError.invalidArchive
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
+        do {
+            for relativePath in expectedRelativeFiles {
+                let output = bundle.appendingPathComponent(relativePath)
+                try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try await commandRunner.project(executable: executable,
+                    arguments: ["-p", archiveURL.path, "\(bundleName)/\(relativePath)"],
+                    to: output, maximumBytes: maximumProjectedFileBytes, timeout: timeout)
+                let values = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink == false,
+                      1...maximumProjectedFileBytes ~= (values.fileSize ?? 0) else { throw invalid }
             }
-            let values = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            let length = values.fileSize ?? 0
-            guard values.isRegularFile == true,
-                  values.isSymbolicLink != true,
-                  1...maximumProjectedFileBytes ~= length else {
-                throw AgentRuleCatalogArchiveStagingError.invalidArchive
-            }
+            return bundle
+        } catch {
+            try? FileManager.default.removeItem(at: bundle)
+            try Task.checkCancellation()
+            throw invalid
         }
-        return bundle
     }
 }
 
@@ -898,14 +893,14 @@ public enum AgentRuleCatalogRollbackPolicy {
         candidate: AgentRuleCatalog,
         builtIn: AgentRuleCatalog = .builtIn
     ) -> Bool {
-        candidate.issuedAt >= builtIn.issuedAt
+        candidate == builtIn || candidate.issuedAt > builtIn.issuedAt
     }
 
     public static func effectiveFloor(
         installed: AgentRuleCatalog?,
         builtIn: AgentRuleCatalog = .builtIn
     ) -> AgentRuleCatalog {
-        installed.flatMap { $0.issuedAt >= builtIn.issuedAt ? $0 : nil } ?? builtIn
+        installed.flatMap { allowsLoad(candidate: $0, builtIn: builtIn) ? $0 : nil } ?? builtIn
     }
 
     public static func allowsInstall(
@@ -915,6 +910,6 @@ public enum AgentRuleCatalogRollbackPolicy {
         builtIn: AgentRuleCatalog = .builtIn
     ) -> Bool {
         let floor = effectiveFloor(installed: installed, builtIn: builtIn)
-        return staged == candidate && (staged == floor || staged.issuedAt > floor.issuedAt)
+        return staged == candidate && allowsLoad(candidate: staged, builtIn: floor)
     }
 }

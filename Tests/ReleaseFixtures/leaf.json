@@ -1,0 +1,14 @@
+[
+  [true, "Package A:\n  Certificate Chain:\n    1. Developer ID Installer: Example Studio (NC33STD88A)\n    2. Apple CA\n"],
+  [true, "Certificate Chain:\n 1. Developer ID Installer: 李明 & O’Brien, Inc. (NC33STD88A)"],
+  [false, "1. Developer ID Installer: Example (NC33STD88A)"],
+  [false, "Certificate Chain:\n2. Unknown\n1. Developer ID Installer: Example (NC33STD88A)"],
+  [false, "Certificate Chain:\n1. Developer ID Installer: Example (NC33STD88A)\n1. Other"],
+  [false, "1. Other\nCertificate Chain:\n1. Developer ID Installer: Example (NC33STD88A)"],
+  [false, "Certificate Chain:\n1. Developer ID Installer:  (NC33STD88A)"],
+  [false, "Certificate Chain:\n1. Developer ID Installer: Example (NC33STD88A) (NC33STD88A)"],
+  [false, "Certificate Chain:\n1. Developer ID Installer: Example (WRONGTEAM1)"],
+  [false, "Certificate Chain:\n1. Developer ID Installer: Example (NC33STD88A)\nCertificate Chain:"],
+  [false, "Certificate Chain:\n1. Developer ID Installer: Example\t(NC33STD88A)"],
+  [false, "Certificate Chain:\nStatus: mock\n1. Developer ID Installer: Example (NC33STD88A)"]
+]

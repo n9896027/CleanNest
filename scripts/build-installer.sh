@@ -166,8 +166,7 @@ productbuild \
     --version "$VERSION" \
     --sign "$INSTALLER_IDENTITY" \
     "$PKG_PATH"
-PKG_SIGNATURE="$(LC_ALL=C pkgutil --check-signature "$PKG_PATH")"
-grep -Eq '^[[:space:]]*1\. Developer ID Installer: .+ \(NC33STD88A\)[[:space:]]*$' <<< "$PKG_SIGNATURE" \
+LC_ALL=C pkgutil --check-signature "$PKG_PATH" | python3 -I scripts/release_checks.py leaf \
     || fail "安装包签名叶证书不符合预期"
 pkgutil --payload-files "$PKG_PATH" >/dev/null
 rm -f -- "$COMPONENT_PKG"
@@ -206,6 +205,10 @@ if [[ "$MAKE_DMG" == "1" ]]; then
 else
     step "6/6 跳过 DMG（设置 CLEANNEST_MAKE_DMG=1 可同时生成）"
 fi
+
+artifacts=("$(basename "$PKG_PATH")" CleanNestAgentRules.zip)
+if [[ "$MAKE_DMG" == "1" ]]; then artifacts+=("$(basename "$DMG_PATH")"); fi
+python3 -I scripts/release_checks.py sums "$OUT_DIR/SHA256SUMS" "${artifacts[@]}" >/dev/null
 
 printf '\n完成：%s\n' "$PKG_PATH"
 echo "版本：$VERSION ($BUILD_NUMBER)"

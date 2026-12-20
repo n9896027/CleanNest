@@ -23,7 +23,9 @@ L10N_KEYS=""
 usage() {
     cat <<'EOF'
 Usage: scripts/sync-release-metadata.sh --shasums <SHA256SUMS> [options]
-  --shasums <path>           Path to release SHA256SUMS file (required)
+  --candidate-dir <dir>      Output directory of verify-release-candidate.sh
+  --shasums <path>           Alternate explicit candidate SHA256SUMS path
+  --check-livecheck <json>   Validate a GitHub Release JSON offline and exit
   --tap-cask <cleannest.rb>  Path to homebrew-tap/Casks/cleannest.rb
   --site-dir <app-dir>       Path to cleannest-site root directory (containing src/content.ts)
   --manifest-out <path>      Output path for static edge update manifest JSON (latest.json)
@@ -39,6 +41,8 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --check-livecheck) exec python3 -I scripts/release_checks.py livecheck "$2" ;;
+        --candidate-dir) SHASUMS_PATH="$2/SHA256SUMS"; shift 2 ;;
         --shasums) SHASUMS_PATH="$2"; shift 2 ;;
         --tap-cask) TAP_CASK_PATH="$2"; shift 2 ;;
         --site-dir) SITE_DIR="$2"; shift 2 ;;
@@ -73,30 +77,8 @@ PKG_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.pkg"
 ZIP_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.zip"
 PKG_PATH="${SHASUMS_DIR}/${PKG_NAME}"
 
-for name in "$PKG_NAME" "$ZIP_NAME"; do
-    [[ "$(awk -v target="$name" '$2 == target || $2 == ("*" target) {n++} END {print n+0}' "$SHASUMS_PATH")" == 1 ]] \
-        || { echo "Expected unique SHA256SUMS entry for $name" >&2; exit 1; }
-done
-PKG_SHA="$(awk -v target="$PKG_NAME" '$2 == target || $2 == ("*" target) {print $1; exit}' "$SHASUMS_PATH")"
-ZIP_SHA="$(awk -v target="$ZIP_NAME" '$2 == target || $2 == ("*" target) {print $1; exit}' "$SHASUMS_PATH")"
-
-if [[ ! "$PKG_SHA" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Failed to extract valid 64-hex SHA-256 for $PKG_NAME from $SHASUMS_PATH" >&2
-    exit 1
-fi
-if [[ ! "$ZIP_SHA" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Failed to extract valid 64-hex SHA-256 for $ZIP_NAME from $SHASUMS_PATH" >&2
-    exit 1
-fi
-
-verify_asset_digest() {
-    local asset="$1" expected="$2" actual
-    [[ -s "$asset" ]] || { echo "Missing release asset: $asset" >&2; exit 1; }
-    actual="$(shasum -a 256 "$asset" | awk '{print $1}')"
-    [[ "$actual" == "$expected" ]] || { echo "SHA-256 mismatch: $asset" >&2; exit 1; }
-}
-verify_asset_digest "$PKG_PATH" "$PKG_SHA"
-verify_asset_digest "$SHASUMS_DIR/$ZIP_NAME" "$ZIP_SHA"
+hashes="$(python3 -I scripts/release_checks.py sums "$SHASUMS_PATH" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip)"
+read -r PKG_SHA ZIP_SHA RULES_SHA <<< "$hashes"
 
 GITHUB_DOWNLOAD_BASE="https://github.com/n9896027/CleanNest/releases/download/v${VERSION}"
 PRIMARY_DOWNLOAD_BASE="${MIRROR_BASE_URL:+${MIRROR_BASE_URL}/releases/download/v${VERSION}}"
@@ -105,7 +87,7 @@ PRIMARY_DOWNLOAD_BASE="${PRIMARY_DOWNLOAD_BASE:-$GITHUB_DOWNLOAD_BASE}"
 write_manifest() {
     local target_path="$1"
     mkdir -p "$(dirname "$target_path")"
-    python3 - "$target_path" "$VERSION" "$BUILD_NUMBER" "$PKG_NAME" "$PKG_SHA" "$PKG_PATH" "$MIRROR_BASE_URL" "$NOTES_FILE" "$PROJECT_DIR/CHANGELOG.md" <<'PY'
+    python3 -I - "$target_path" "$VERSION" "$BUILD_NUMBER" "$PKG_NAME" "$PKG_SHA" "$PKG_PATH" "$MIRROR_BASE_URL" "$NOTES_FILE" "$PROJECT_DIR/CHANGELOG.md" <<'PY'
 import json
 import re
 import sys
@@ -169,6 +151,7 @@ payload = {
 out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"Wrote static update manifest {out_path}: v{version} ({build}), size={pkg_size}, primary={primary_pkg_url}")
 PY
+    python3 -I scripts/release_checks.py livecheck "$target_path"
 }
 
 if [[ -n "$MANIFEST_OUT" ]]; then
@@ -177,7 +160,7 @@ fi
 
 if [[ -n "$TAP_CASK_PATH" ]]; then
     [[ -f "$TAP_CASK_PATH" ]] || { echo "Tap cask not found: $TAP_CASK_PATH" >&2; exit 1; }
-    python3 - "$TAP_CASK_PATH" "$VERSION" "$BUILD_NUMBER" "$PKG_SHA" "$MIRROR_BASE_URL" <<'PY'
+    python3 -I - "$TAP_CASK_PATH" "$VERSION" "$BUILD_NUMBER" "$PKG_SHA" "$MIRROR_BASE_URL" <<'PY'
 import re, sys
 from pathlib import Path
 
@@ -201,7 +184,7 @@ fi
 if [[ -n "$SITE_DIR" ]]; then
     CONTENT_TS="$SITE_DIR/src/content.ts"
     [[ -f "$CONTENT_TS" ]] || { echo "Website content.ts not found: $CONTENT_TS" >&2; exit 1; }
-    python3 - "$CONTENT_TS" "$VERSION" "$BUILD_NUMBER" "$PKG_SHA" "$ZIP_SHA" "$PRIMARY_DOWNLOAD_BASE" "$TEST_COUNT" "$COMPONENTS_COUNT" "$MCP_TOOL_COUNT" "$L10N_KEYS" <<'PY'
+    python3 -I - "$CONTENT_TS" "$VERSION" "$BUILD_NUMBER" "$PKG_SHA" "$ZIP_SHA" "$PRIMARY_DOWNLOAD_BASE" "$TEST_COUNT" "$COMPONENTS_COUNT" "$MCP_TOOL_COUNT" "$L10N_KEYS" <<'PY'
 import re, sys
 from pathlib import Path
 

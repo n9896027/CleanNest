@@ -338,6 +338,7 @@ public enum GitHubReleaseParser {
         guard hasSecureURLShape(url) else { return false }
         let host = url.host?.lowercased()
         if host == officialMirrorDownloadHost {
+            guard initialHost == nil || initialHost == host else { return false }
             return isTrustedPackageURL(
                 url,
                 package: package,
@@ -347,6 +348,7 @@ public enum GitHubReleaseParser {
             )
         }
         if host == "github.com" {
+            guard initialHost == nil || initialHost == host else { return false }
             return isTrustedPackageURL(
                 url,
                 package: package,
@@ -596,12 +598,21 @@ public enum AppUpdatePackageVerifier {
         guard package.byteCount > 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
         }
+        if url.deletingLastPathComponent().lastPathComponent == "Updates" {
+            _ = try AppUpdateCacheDirectory(url.deletingLastPathComponent()).verify(url, package: package)
+            return
+        }
         let descriptor = url.path.withCString { Darwin.open($0, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) }
         guard descriptor >= 0 else { throw AppUpdatePackageVerificationError.invalidFile }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
+        try verify(handle, package: package)
+    }
+
+    static func verify(_ handle: FileHandle, package: AppUpdatePackage) throws {
         var info = stat()
-        guard fstat(descriptor, &info) == 0,
+        guard package.byteCount > 0, fstat(handle.fileDescriptor, &info) == 0,
+              info.st_uid == geteuid(), info.st_nlink == 1,
               (info.st_mode & S_IFMT) == S_IFREG,
               info.st_size >= 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
@@ -991,11 +1002,29 @@ public enum AppUpdateDownloadRangePlanner {
     }
 }
 
+/// One instance per request, including the streaming download delegate.
+public final class UpdateRedirectBudget: @unchecked Sendable {
+    public static let maxRedirects = 4
+    private let lock = NSLock()
+    private var visitedURLs: Set<URL>
+
+    public init(initialURL: URL) { visitedURLs = [initialURL] }
+
+    public func accept(_ url: URL) -> Bool {
+        lock.withLock {
+            visitedURLs.count <= Self.maxRedirects && visitedURLs.insert(url).inserted
+        }
+    }
+}
+
 public final class UpdateRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let trustedHosts: Set<String>
     private let exactURL: URL?
 
-    public init(trustedHosts: Set<String>, exactURL: URL? = nil) {
+    private let budget: UpdateRedirectBudget
+
+    public init(trustedHosts: Set<String>, initialURL: URL, exactURL: URL? = nil) {
+        budget = UpdateRedirectBudget(initialURL: initialURL)
         self.trustedHosts = Set(trustedHosts.map { $0.lowercased() })
         self.exactURL = exactURL
     }
@@ -1020,7 +1049,7 @@ public final class UpdateRedirectDelegate: NSObject, URLSessionTaskDelegate, @un
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard let url = request.url, isAllowedRedirectURL(url) else {
+        guard let url = request.url, isAllowedRedirectURL(url), budget.accept(url) else {
             completionHandler(nil)
             return
         }
@@ -1060,13 +1089,7 @@ public enum AppUpdateCacheLocationError: Error, Equatable, Sendable {
 
 public enum AppUpdateCacheLocation {
     public static func hasExpectedDirectories(_ updates: URL) -> Bool {
-        [updates.deletingLastPathComponent(), updates].allSatisfy { url in
-            var info = stat()
-            return url.path.withCString { lstat($0, &info) } == 0
-                && info.st_mode & S_IFMT == S_IFDIR
-                && info.st_uid == geteuid()
-                && info.st_mode & 0o022 == 0
-        }
+        (try? AppUpdateCacheDirectory(updates)) != nil
     }
 
     public static func openPartialFile(
@@ -1074,25 +1097,8 @@ public enum AppUpdateCacheLocation {
         flags: Int32,
         expectedOffset: Int64
     ) throws -> FileHandle {
-        guard hasExpectedDirectories(partURL.deletingLastPathComponent()) else {
-            throw AppUpdateCacheLocationError.unavailable
-        }
-        let descriptor = partURL.path.withCString {
-            Darwin.open($0, flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, mode_t(0o600))
-        }
-        guard descriptor >= 0 else {
-            throw AppUpdateCacheLocationError.unavailable
-        }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0,
-              info.st_mode & S_IFMT == S_IFREG,
-              info.st_uid == geteuid(),
-              info.st_nlink == 1,
-              info.st_size == expectedOffset else {
-            Darwin.close(descriptor)
-            throw AppUpdateCacheLocationError.unavailable
-        }
-        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try AppUpdateCacheDirectory(partURL.deletingLastPathComponent())
+            .openPartialFile(at: partURL, flags: flags, expectedOffset: expectedOffset)
     }
 }
 
@@ -1109,13 +1115,20 @@ public enum AppUpdateInstallerSignaturePolicy {
         in pkgutilOutput: String,
         expectedTeamIdentifier: String = expectedTeamIdentifier
     ) -> Bool {
-        pkgutilOutput
-            .split(whereSeparator: \.isNewline)
-            .contains { line in
-                let leaf = line.trimmingCharacters(in: .whitespaces)
-                return leaf.hasPrefix("1. Developer ID Installer: ")
-                    && leaf.hasSuffix("(\(expectedTeamIdentifier))")
-            }
+        let lines = pkgutilOutput.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t")) }
+            .filter { !$0.isEmpty }
+        guard lines.filter({ $0 == "Certificate Chain:" }).count == 1,
+              let chain = lines.firstIndex(of: "Certificate Chain:"), chain + 1 < lines.count,
+              lines.filter({ $0.hasPrefix("1.") }).count == 1 else { return false }
+        let leaf = lines[chain + 1]
+        let prefix = "1. Developer ID Installer: "
+        let suffix = " (\(expectedTeamIdentifier))"
+        guard leaf.hasPrefix(prefix), leaf.hasSuffix(suffix),
+              leaf.count > prefix.count + suffix.count else { return false }
+        let name = String(leaf.dropFirst(prefix.count).dropLast(suffix.count))
+        return name == name.trimmingCharacters(in: .whitespaces)
+            && name.range(of: #"^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'’&_-]*\z"#, options: .regularExpression) != nil
     }
 
     public static func validate(
@@ -1130,8 +1143,7 @@ public enum AppUpdateInstallerSignaturePolicy {
                 ["LC_ALL": "C"],
                 60
             )
-            let output = result.standardOutput + "\n" + result.standardError
-            guard hasExpectedLeafSigner(in: output, expectedTeamIdentifier: expectedTeamIdentifier) else {
+            guard result.exitCode == 0, hasExpectedLeafSigner(in: result.standardOutput, expectedTeamIdentifier: expectedTeamIdentifier) else {
                 throw AppUpdateInstallerValidationError.signatureValidationFailed
             }
         } catch let error as AppUpdateInstallerValidationError {
@@ -1143,12 +1155,13 @@ public enum AppUpdateInstallerSignaturePolicy {
         }
 
         do {
-            _ = try await runChecked(
+            let assessment = try await runChecked(
                 URL(fileURLWithPath: "/usr/sbin/spctl"),
                 ["--assess", "--type", "install", url.path],
                 [:],
                 60
             )
+            guard assessment.exitCode == 0 else { throw CommandRunnerError.nonZeroExit(assessment) }
         } catch CommandRunnerError.nonZeroExit(let result) {
             let detail = (result.standardOutput + "\n" + result.standardError).lowercased()
             if detail.contains("assessment unavailable") || detail.contains("-67030") {

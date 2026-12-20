@@ -28,7 +28,8 @@ source_commit="$(git rev-parse HEAD)"
 git diff --check
 git diff --cached --check
 source_dirty="false"
-if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+tree_status="$(git status --porcelain --untracked-files=all)"
+if [[ -n "$tree_status" ]]; then
   source_dirty="true"
   if [[ "$allow_dirty" != "1" ]]; then
     print -u2 "release candidate gate: source tree is dirty"
@@ -36,8 +37,40 @@ if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   fi
 fi
 
+source_dir="$project_dir"
+check_source() {
+  local current tree
+  current="$(git -C "$source_dir" rev-parse HEAD)" || return 1
+  [[ "$current" == "$source_commit" ]] || return 1
+  if [[ "$require_distribution" == "1" ]]; then
+    git -C "$source_dir" diff --cached --quiet "$source_commit" -- || return 1
+    git -C "$source_dir" diff --quiet -- || return 1
+    tree="$(git -C "$source_dir" status --porcelain --untracked-files=all)" || return 1
+    [[ -z "$tree" ]] || return 1
+    if [[ "$source_dir" != "$project_dir" ]]; then
+      git --no-optional-locks -C "$source_dir" --work-tree="$project_dir" diff --quiet "$source_commit" -- || return 1
+    fi
+  fi
+}
+
+if [[ "$require_distribution" == "1" ]]; then
+  [[ "$source_dirty" == "false" && "$require_strict_localization" == "1" ]]
+  check_source
+  snapshot="$(mktemp -d)"
+  trap 'rm -rf -- "$snapshot"' EXIT
+  project_dir="$snapshot/source"
+  mkdir "$project_dir" "$snapshot/products" "$snapshot/swift"
+  git archive "$source_commit" | tar -x -C "$project_dir"
+  ln -s "$snapshot/products" "$project_dir/build"
+  ln -s "$snapshot/swift" "$project_dir/.build"
+  script_dir="$project_dir/scripts"
+  cd "$project_dir"
+  check_source
+fi
+
 version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 build_number="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
+[[ "$version" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && "$build_number" =~ '^[0-9]+$' ]] || exit 1
 for plist in Resources/CleanNestLoginItem-Info.plist Resources/CleanNestScanner-Info.plist Resources/CleanNestWidgets-Info.plist Resources/CleanNestThermalHelper-Info.plist; do
   [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
   [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build_number" ]]
@@ -123,22 +156,22 @@ if [[ "$require_distribution" == "1" ]]; then
 
   pkg_source="$project_dir/build/installer/CleanNest-${version}-${build_number}.pkg"
   [[ -f "$pkg_source" ]]
-  pkg_signature="$(LC_ALL=C pkgutil --check-signature "$pkg_source")"
-  grep -Eq '^[[:space:]]*1\. Developer ID Installer: .+ \(NC33STD88A\)[[:space:]]*$' <<< "$pkg_signature"
+  LC_ALL=C pkgutil --check-signature "$pkg_source" | python3 -I scripts/release_checks.py leaf
+  python3 -I scripts/release_checks.py sums "$project_dir/build/installer/SHA256SUMS" "${pkg_source:t}" CleanNestAgentRules.zip >/dev/null
   xcrun stapler validate "$pkg_source"
   pkg_notarization="stapled"
   spctl --assess --type install --verbose=2 "$pkg_source"
   gate_status="distribution-candidate"
 fi
 
-commit="$(git rev-parse HEAD)"
-[[ "$commit" == "$source_commit" ]]
-if [[ "$require_distribution" == "1" ]]; then
-  [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
-fi
+check_source
+commit="$source_commit"
 short_commit="${commit[1,12]}"
-output_dir="${CLEANNEST_RELEASE_OUTPUT_DIR:-$project_dir/build/release-candidate/${version}-${short_commit}}"
+output_dir="${CLEANNEST_RELEASE_OUTPUT_DIR:-$source_dir/build/release-candidate/${version}-${short_commit}}"
+if [[ "$output_dir" != /* ]]; then output_dir="$source_dir/$output_dir"; fi
 mkdir -p "$output_dir"
+output_dir="${output_dir:A}"
+[[ "$output_dir" != "$project_dir"/* || "$require_distribution" == "0" ]] || exit 1
 sbom_path="$output_dir/CleanNest-${version}.spdx.json"
 archive_path="$output_dir/CleanNest-${version}-${build_number}.zip"
 checksums_path="$output_dir/SHA256SUMS"
@@ -186,7 +219,8 @@ swift_version="$(swift --version | head -n 1)"
 blockers_json="$(printf '%s\n' "${blockers[@]:-}" | jq -R -s 'split("\n") | map(select(length > 0))')"
 
 jq -n \
-  --arg schemaVersion "2" \
+  --arg schemaVersion "3" \
+  --arg sumsSHA256 "$(shasum -a 256 "$checksums_path" | awk '{print $1}')" \
   --arg product "CleanNest" \
   --arg version "$version" \
   --arg build "$build_number" \
@@ -229,10 +263,13 @@ jq -n \
       {name: $archive, sha256: $archiveSHA256},
       {name: $sbom, sha256: $sbomSHA256}
     ] + (if $pkg == "" then [] else [{name: $pkg, sha256: $pkgSHA256}] end)
-      + (if $rules == "" then [] else [{name: $rules, sha256: $rulesSHA256}] end))
+      + (if $rules == "" then [] else [{name: $rules, sha256: $rulesSHA256}] end)
+      + [{name: "SHA256SUMS", sha256: $sumsSHA256}])
   }' > "$provenance_path"
 
 jq empty "$sbom_path" "$provenance_path"
+python3 -I scripts/release_checks.py provenance "$output_dir" "$commit" "$version" "$build_number" "$gate_status" "${artifacts_to_hash[@]}"
+check_source
 print "release_candidate=$output_dir"
 print "version=$version build=$build_number commit=$commit"
 print "gate_status=$gate_status signing=$signing_class notarization=$notarization pkg_notarization=$pkg_notarization"

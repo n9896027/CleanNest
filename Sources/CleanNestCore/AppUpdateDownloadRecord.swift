@@ -12,11 +12,21 @@ public struct AppUpdateCachedFileIdentity: Codable, Equatable, Sendable {
     public let modificationNanoseconds: Int64
 
     public static func capture(at url: URL) throws -> Self {
-        var value = stat()
-        guard url.path.withCString({ lstat($0, &value) }) == 0 else {
-            throw AppUpdateCachedPackageError.missingOrChanged
+        if url.deletingLastPathComponent().lastPathComponent == "Updates" {
+            do { return try AppUpdateCacheDirectory(url.deletingLastPathComponent()).identity(url) }
+            catch { throw AppUpdateCachedPackageError.missingOrChanged }
         }
-        guard value.st_mode & S_IFMT == S_IFREG else {
+        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw AppUpdateCachedPackageError.missingOrChanged }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        return try capture(handle)
+    }
+
+    static func capture(_ handle: FileHandle) throws -> Self {
+        var value = stat()
+        guard fstat(handle.fileDescriptor, &value) == 0, value.st_mode & S_IFMT == S_IFREG,
+              value.st_uid == geteuid(), value.st_nlink == 1 else {
             throw AppUpdateCachedPackageError.missingOrChanged
         }
         return Self(

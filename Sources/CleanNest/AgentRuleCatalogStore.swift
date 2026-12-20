@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 import CleanNestCore
@@ -54,22 +55,90 @@ struct AgentRuleCatalogStore: Sendable {
     private static let installLock = NSLock()
     private var fileManager: FileManager { .default }
 
-    var installedBundleURL: URL {
-        CleanNestDataPaths.applicationSupportDirectory()
-            .appendingPathComponent("AgentRules.bundle", isDirectory: true)
+    private let directory: URL
+    private let signatureCheck: (@Sendable (URL) throws -> Void)?
+    // Accessed exclusively under installLock. A reset invalidates queued installs
+    // as well as results waiting to be delivered on the main actor.
+    private static var generations: [URL: UUID] = [:]
+    struct Operation: Sendable {
+        let start: UUID?
+        let id = UUID()
+    }
+
+    init(directory: URL = CleanNestDataPaths.applicationSupportDirectory(),
+         signatureCheck: (@Sendable (URL) throws -> Void)? = nil) {
+        self.directory = directory.standardizedFileURL
+        self.signatureCheck = signatureCheck
+    }
+
+    func beginOperation() -> Operation {
+        Self.installLock.withLock { Operation(start: Self.generations[directory]) }
+    }
+
+    func isCurrent(_ operation: Operation, committed: Bool = false) -> Bool {
+        Self.installLock.withLock {
+            Self.generations[directory] == (committed ? operation.id : operation.start)
+        }
+    }
+
+    var installedBundleURL: URL { directory.appendingPathComponent("AgentRules.bundle", isDirectory: true) }
+    private var floorURL: URL { directory.appendingPathComponent("AgentRules.floor.json") }
+
+    private struct Floor: Codable, Equatable {
+        let issuedAt: Date
+        let revision: String
+        let digest: Data
+
+        init(_ catalog: AgentRuleCatalog) throws {
+            issuedAt = catalog.issuedAt
+            revision = catalog.revision
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            digest = Data(SHA256.hash(data: try encoder.encode(catalog)))
+        }
+
+        func accepts(_ candidate: Floor) -> Bool {
+            candidate.issuedAt > issuedAt || self == candidate
+        }
+    }
+
+    private func exists(_ url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == 0 { return true }
+        if errno == ENOENT { return false }
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+
+    private func readFloor() throws -> Floor {
+        guard try exists(floorURL) else { return try Floor(.builtIn) }
+        let values = try floorURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink == false,
+              (values.fileSize ?? Int.max) <= 4096 else { throw AgentRuleCatalogStoreError.invalidBundle }
+        let floor = try JSONDecoder().decode(Floor.self, from: Data(contentsOf: floorURL))
+        guard floor.digest.count == 32 else { throw AgentRuleCatalogStoreError.invalidBundle }
+        return floor
+    }
+
+    private func persist(_ floor: Floor) throws {
+        try JSONEncoder().encode(floor).write(to: floorURL, options: .atomic)
     }
 
     func load() -> (AgentRuleCatalog, AgentRuleCatalogSource, String) {
         Self.installLock.lock()
         defer { Self.installLock.unlock() }
-        guard fileManager.fileExists(atPath: installedBundleURL.path) else {
-            return (.builtIn, .builtIn, "正在使用随 App 发布并经过测试的内置规则。")
-        }
         do {
-            let catalog = try verifiedCatalog(at: installedBundleURL)
-            guard AgentRuleCatalogRollbackPolicy.allowsLoad(candidate: catalog) else {
-                throw AgentRuleCatalogStoreError.staleCatalog
+            let floor = try readFloor()
+            guard try exists(installedBundleURL) else {
+                // Preserve the reset action if the bundle vanished after acceptance.
+                if try exists(floorURL) { throw AgentRuleCatalogStoreError.missingCatalog }
+                return (.builtIn, .builtIn, "正在使用随 App 发布并经过测试的内置规则。")
             }
+            let catalog = try verifiedCatalog(at: installedBundleURL)
+            let identity = try Floor(catalog)
+            guard AgentRuleCatalogRollbackPolicy.allowsLoad(candidate: catalog),
+                  floor.accepts(identity) else { throw AgentRuleCatalogStoreError.staleCatalog }
+            // Migrate previously accepted bundles on first verified load.
+            if identity != floor { try persist(identity) }
             return (catalog, .signedBundle(installedBundleURL), "外部规则签名与内容校验均已通过。")
         } catch {
             return (.builtIn, .rejectedBundle(installedBundleURL), CNL10n.format("外部规则未通过校验，已失败关闭并回退内置规则：%@", String(describing: error.localizedDescription)))
@@ -84,74 +153,84 @@ struct AgentRuleCatalogStore: Sendable {
         return try verifiedCatalog(at: source)
     }
 
-    func install(from source: URL) throws -> AgentRuleCatalog {
+    func install(from source: URL, expected: AgentRuleCatalog, operation: Operation) throws -> AgentRuleCatalog {
         Self.installLock.lock()
         defer { Self.installLock.unlock() }
-        let source = source.standardizedFileURL
-        guard source.pathExtension.lowercased() == "bundle"
-                || source.pathExtension.lowercased() == "cleannestrules" else {
+        guard Self.generations[directory] == operation.start,
+              ["bundle", "cleannestrules"].contains(source.pathExtension.lowercased()) else {
             throw AgentRuleCatalogStoreError.invalidBundle
         }
-        let values = try source.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isDirectory == true else { throw AgentRuleCatalogStoreError.invalidBundle }
-        guard values.isSymbolicLink != true else { throw AgentRuleCatalogStoreError.symbolicLink }
-        let catalog = try verifiedCatalog(at: source)
+        let source = source.standardizedFileURL
+        guard try inspect(source: source) == expected else { throw AgentRuleCatalogStoreError.staleCatalog }
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+        let staging = temporaryBundle()
+        let backup = temporaryBundle()
+        defer { try? fileManager.removeItem(at: staging) }
+        try fileManager.copyItem(at: source, to: staging)
+        let staged = try verifiedCatalog(at: staging)
+        let floor = try readFloor()
+        // Only ENOENT means absent. A rejected signature/schema requires explicit
+        // reset; propagate I/O errors unchanged so a retry cannot lower the floor.
+        let installed = try exists(installedBundleURL) ? try verifiedCatalog(at: installedBundleURL) : nil
+        let policy = AgentRuleCatalogRollbackPolicy.self
+        guard policy.allowsInstall(candidate: expected, staged: staged, installed: installed),
+              floor.accepts(try Floor(staged)) else { throw AgentRuleCatalogStoreError.staleCatalog }
 
-        let parent = installedBundleURL.deletingLastPathComponent()
-        try fileManager.createDirectory(
-            at: parent,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: NSNumber(value: 0o700)]
-        )
-        let staging = parent.appendingPathComponent(".AgentRules-\(UUID().uuidString).bundle", isDirectory: true)
+        if installed != nil { try fileManager.moveItem(at: installedBundleURL, to: backup) }
         do {
-            try fileManager.copyItem(at: source, to: staging)
-            let staged = try verifiedCatalog(at: staging)
-            let installed = try? verifiedCatalog(at: installedBundleURL)
-            guard AgentRuleCatalogRollbackPolicy.allowsInstall(
-                candidate: catalog,
-                staged: staged,
-                installed: installed
-            ) else {
+            try fileManager.moveItem(at: staging, to: installedBundleURL)
+            let final = try verifiedCatalog(at: installedBundleURL)
+            let identity = try Floor(final)
+            guard final == staged, final == expected, floor.accepts(identity),
+                  policy.allowsInstall(candidate: expected, staged: final, installed: installed) else {
                 throw AgentRuleCatalogStoreError.staleCatalog
             }
-            if fileManager.fileExists(atPath: installedBundleURL.path) {
-                _ = try fileManager.replaceItemAt(
-                    installedBundleURL,
-                    withItemAt: staging,
-                    backupItemName: nil,
-                    options: []
-                )
-            } else {
-                try fileManager.moveItem(at: staging, to: installedBundleURL)
-            }
-            return try verifiedCatalog(at: installedBundleURL)
+            try persist(identity)
+            Self.generations[directory] = operation.id
+            if installed != nil { try? fileManager.removeItem(at: backup) }
+            return final
         } catch {
-            try? fileManager.removeItem(at: staging)
-            if let known = error as? AgentRuleCatalogStoreError { throw known }
-            throw AgentRuleCatalogStoreError.installFailed(error.localizedDescription)
+            // Keep the backup if the filesystem itself refuses restoration.
+            let failed = temporaryBundle()
+            if try exists(installedBundleURL) { try fileManager.moveItem(at: installedBundleURL, to: failed) }
+            if installed != nil { try fileManager.moveItem(at: backup, to: installedBundleURL) }
+            try? fileManager.removeItem(at: failed)
+            throw error
         }
+    }
+
+    private func temporaryBundle() -> URL {
+        directory.appendingPathComponent(".AgentRules-\(UUID()).bundle", isDirectory: true)
     }
 
     func reset() throws {
         Self.installLock.lock()
         defer { Self.installLock.unlock() }
-        guard fileManager.fileExists(atPath: installedBundleURL.path) else { return }
-        let parent = installedBundleURL.deletingLastPathComponent().standardizedFileURL
-        let expectedParent = CleanNestDataPaths.applicationSupportDirectory().standardizedFileURL
-        guard parent.path == expectedParent.path,
-              installedBundleURL.lastPathComponent == "AgentRules.bundle" else {
-            throw AgentRuleCatalogStoreError.installFailed("规则包路径不在 CleanNest 数据目录。")
+        let backup = temporaryBundle()
+        let present = try exists(installedBundleURL)
+        if present { try fileManager.moveItem(at: installedBundleURL, to: backup) }
+        do {
+            // Absence of the floor explicitly restores the current built-in baseline.
+            if try exists(floorURL) { try fileManager.removeItem(at: floorURL) }
+        } catch {
+            if present { try fileManager.moveItem(at: backup, to: installedBundleURL) }
+            throw error
         }
-        try fileManager.removeItem(at: installedBundleURL)
+        Self.generations[directory] = UUID()
+        if present { try? fileManager.removeItem(at: backup) }
     }
 
     private func verifiedCatalog(at bundleURL: URL) throws -> AgentRuleCatalog {
-        try verifySignature(bundleURL)
+        let bundle = try bundleURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard bundle.isDirectory == true, bundle.isSymbolicLink == false else {
+            throw AgentRuleCatalogStoreError.invalidBundle
+        }
+        if let signatureCheck { try signatureCheck(bundleURL) } else { try verifySignature(bundleURL) }
         let catalogURL = bundleURL
             .appendingPathComponent("Contents/Resources", isDirectory: true)
             .appendingPathComponent("AgentRules.json", isDirectory: false)
-        guard fileManager.fileExists(atPath: catalogURL.path) else {
+        guard try exists(catalogURL) else {
             throw AgentRuleCatalogStoreError.missingCatalog
         }
         let values = try catalogURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
