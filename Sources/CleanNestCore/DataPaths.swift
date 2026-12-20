@@ -109,4 +109,24 @@ public enum CleanNestDataPaths {
         applicationSupportDirectory(fileManager: fileManager)
             .appendingPathComponent("widget-snapshot.json", isDirectory: false)
     }
+
+    public static func proValueLedger(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("pro-value-ledger.json", isDirectory: false)
+    }
+
+    public static func turboSessionJournal(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("turbo-session-journal.json", isDirectory: false)
+    }
+
+    public static func modelCoWDedupLedger(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("model-cow-dedup-ledger.json", isDirectory: false)
+    }
+
+    public static func proTeamPolicyConfig(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("pro-team-policy.json", isDirectory: false)
+    }
 }
