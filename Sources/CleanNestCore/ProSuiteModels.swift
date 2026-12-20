@@ -577,7 +577,7 @@ public enum ProPrivacyRedactor {
     )
 
     private static let ipv6Regex = try! NSRegularExpression(
-        pattern: #"(?<![0-9A-Fa-f:])(?:(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{0,4}|fe80:[0-9A-Fa-f:%._-]+|::1)(?![0-9A-Fa-f:])"#,
+        pattern: #"(?<![0-9A-Fa-f:])(?:fe80:[0-9A-Fa-f:%._-]+|(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,7})(?![0-9A-Fa-f:])"#,
         options: [.caseInsensitive]
     )
 
@@ -822,18 +822,15 @@ public enum ProWeeklyReportBuilder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        let encodedString: String
-        if let rawData = try? encoder.encode(envelope),
-           let rawText = String(data: rawData, encoding: .utf8) {
-            encodedString = ProPrivacyRedactor.redact(rawText, context: redactionContext)
-        } else {
-            encodedString = "{}"
-        }
+        // All dynamic string fields in `envelope` (`rigCard.chipLabel`, `notes`) are already
+        // redacted prior to JSON encoding, so we never run blind post-encode substring replacement
+        // that could corrupt JSON schema keys when a short hostname matches a key name (e.g. "pro", "rig", "notes").
+        let encodedData = (try? encoder.encode(envelope)) ?? Data("{}".utf8)
 
         return ProWeeklyReportOutput(
             language: language,
             markdown: redactedMarkdown,
-            jsonData: Data(encodedString.utf8),
+            jsonData: encodedData,
             rigCard: rigCard
         )
     }

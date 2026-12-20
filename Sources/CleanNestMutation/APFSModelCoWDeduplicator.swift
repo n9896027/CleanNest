@@ -235,9 +235,9 @@ public struct APFSModelCoWDeduplicator: Sendable {
                 throw APFSModelCoWError.clonefileFailed(err)
             }
 
-            // Preserve original duplicate POSIX mode and mtime on the temp clone.
-            let mode = dupStat.st_mode & 0o7777
-            _ = tempURL.path.withCString { Darwin.chmod($0, mode) }
+            // Preserve original duplicate POSIX mode (without special bits) and mtime on the temp clone without following symlinks.
+            let mode = dupStat.st_mode & 0o0777
+            _ = tempURL.path.withCString { fchmodat(AT_FDCWD, $0, mode, AT_SYMLINK_NOFOLLOW) }
             let times = [dupStat.st_atimespec, dupStat.st_mtimespec]
             _ = tempURL.path.withCString { cPath in
                 times.withUnsafeBufferPointer { buf in
@@ -248,7 +248,17 @@ public struct APFSModelCoWDeduplicator: Sendable {
             // Optional test hook to deterministically exercise TOCTOU concurrent mutation.
             beforeRenameHook?(duplicate)
 
-            // Re-lstat the duplicate immediately before atomic rename to catch concurrent changes.
+            // Re-lstat BOTH canonical and duplicate immediately before atomic rename to catch concurrent changes.
+            var preRenameCanonicalStat = stat()
+            let canonicalStillExists = canonical.path.withCString { Darwin.lstat($0, &preRenameCanonicalStat) } == 0
+            let canonicalMatchesBeforeHash = canonicalStillExists
+                && (preRenameCanonicalStat.st_mode & S_IFMT) == S_IFREG
+                && preRenameCanonicalStat.st_dev == canonicalStat.st_dev
+                && preRenameCanonicalStat.st_ino == canonicalStat.st_ino
+                && preRenameCanonicalStat.st_size == canonicalStat.st_size
+                && preRenameCanonicalStat.st_mtimespec.tv_sec == canonicalStat.st_mtimespec.tv_sec
+                && preRenameCanonicalStat.st_mtimespec.tv_nsec == canonicalStat.st_mtimespec.tv_nsec
+
             var preRenameStat = stat()
             let stillExists = duplicate.path.withCString { Darwin.lstat($0, &preRenameStat) } == 0
             let matchesBeforeHash = stillExists
@@ -259,7 +269,7 @@ public struct APFSModelCoWDeduplicator: Sendable {
                 && preRenameStat.st_mtimespec.tv_sec == dupStat.st_mtimespec.tv_sec
                 && preRenameStat.st_mtimespec.tv_nsec == dupStat.st_mtimespec.tv_nsec
 
-            guard matchesBeforeHash else {
+            guard canonicalMatchesBeforeHash && matchesBeforeHash else {
                 _ = tempURL.path.withCString { Darwin.unlink($0) }
                 throw APFSModelCoWError.toctouTargetModified
             }
@@ -431,6 +441,7 @@ public struct APFSModelCoWDeduplicator: Sendable {
             throw APFSModelCoWError.fileTooRecent(standardized.lastPathComponent)
         }
 
+        let pathCandidateIDs = Self.candidateIdentifiers(fromModelFilePath: standardized)
         for descriptor in activeModelDescriptors {
             if let activePath = descriptor.modelPath,
                ActiveLocalModelMatcher.pathsMatch(
@@ -440,9 +451,53 @@ public struct APFSModelCoWDeduplicator: Sendable {
                ) {
                 throw APFSModelCoWError.activeModelPathProtected(standardized.lastPathComponent)
             }
+            if let modelID = descriptor.modelID, !modelID.isEmpty {
+                let activeIDs = ActiveLocalModelMatcher.normalizedIdentifiers(for: modelID)
+                for candidateID in pathCandidateIDs {
+                    let entryIDs = ActiveLocalModelMatcher.normalizedIdentifiers(for: candidateID)
+                    if ActiveLocalModelMatcher.identifiersMatch(
+                        entry: entryIDs,
+                        active: activeIDs,
+                        allowUntaggedRepoFallback: true
+                    ) {
+                        throw APFSModelCoWError.activeModelPathProtected(standardized.lastPathComponent)
+                    }
+                }
+            }
         }
 
         return st
+    }
+
+    private static func candidateIdentifiers(fromModelFilePath url: URL) -> [String] {
+        var candidates: [String] = []
+        let components = url.pathComponents
+        for component in components {
+            if component.hasPrefix("models--") {
+                let stripped = String(component.dropFirst("models--".count))
+                let repo = stripped.replacingOccurrences(of: "--", with: "/")
+                if !repo.isEmpty {
+                    candidates.append(repo)
+                    candidates.append(component)
+                }
+            }
+        }
+        let stem = url.deletingPathExtension().lastPathComponent
+        if !stem.isEmpty {
+            candidates.append(stem)
+        }
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        let grandParent = url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        if !parent.isEmpty && parent != "/" {
+            candidates.append(parent)
+            if !grandParent.isEmpty && grandParent != "/" {
+                candidates.append("\(grandParent)/\(parent)")
+            }
+            if !stem.isEmpty {
+                candidates.append("\(parent)/\(stem)")
+            }
+        }
+        return candidates
     }
 
     private func isInsideAllowedDirectoryScope(_ target: URL, allowRootSelf: Bool) -> Bool {

@@ -1,5 +1,6 @@
 import AppKit
 import CleanNestCore
+import Darwin
 import Foundation
 
 // MARK: - Injectable App Lifecycle Drivers
@@ -31,14 +32,60 @@ public protocol AppLaunchDriver: Sendable {
     func launchApplication(at bundleURL: URL, bundleIdentifier: String) async throws
 }
 
+public enum WorkspaceAppLaunchError: LocalizedError, Equatable, Sendable {
+    case symlinkRejected(String)
+    case bundleNotDirectory(String)
+    case bundleIdentifierMismatch(expected: String, actual: String?)
+
+    public var errorDescription: String? {
+        switch self {
+        case .symlinkRejected(let name):
+            return "拒绝启动符号链接应用路径：\(name)"
+        case .bundleNotDirectory(let name):
+            return "应用包路径不存在或不是常规目录：\(name)"
+        case .bundleIdentifierMismatch(let expected, let actual):
+            return "应用 Bundle ID 校验不匹配（预期 \(expected)，实际 \(actual ?? "无")），已拒绝恢复启动。"
+        }
+    }
+}
+
 public struct WorkspaceAppLaunchDriver: AppLaunchDriver {
     public init() {}
 
+    /// Verifies via `lstat` that `bundleURL` is a real non-symlink bundle directory
+    /// and that its `CFBundleIdentifier` matches `expectedBundleIdentifier`.
+    public static func validateBundleForLaunch(
+        at bundleURL: URL,
+        expectedBundleIdentifier: String
+    ) throws {
+        let standardized = bundleURL.standardizedFileURL
+        var st = stat()
+        guard standardized.path.withCString({ Darwin.lstat($0, &st) }) == 0 else {
+            throw WorkspaceAppLaunchError.bundleNotDirectory(standardized.lastPathComponent)
+        }
+        let fileType = st.st_mode & S_IFMT
+        if fileType == S_IFLNK {
+            throw WorkspaceAppLaunchError.symlinkRejected(standardized.lastPathComponent)
+        }
+        guard fileType == S_IFDIR else {
+            throw WorkspaceAppLaunchError.bundleNotDirectory(standardized.lastPathComponent)
+        }
+        let actualBundleID = Bundle(url: standardized)?.bundleIdentifier
+        guard actualBundleID == expectedBundleIdentifier else {
+            throw WorkspaceAppLaunchError.bundleIdentifierMismatch(
+                expected: expectedBundleIdentifier,
+                actual: actualBundleID
+            )
+        }
+    }
+
     public func launchApplication(at bundleURL: URL, bundleIdentifier: String) async throws {
+        let standardized = bundleURL.standardizedFileURL
+        try Self.validateBundleForLaunch(at: standardized, expectedBundleIdentifier: bundleIdentifier)
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
         config.addsToRecentItems = false
-        _ = try await NSWorkspace.shared.openApplication(at: bundleURL, configuration: config)
+        _ = try await NSWorkspace.shared.openApplication(at: standardized, configuration: config)
     }
 }
 
