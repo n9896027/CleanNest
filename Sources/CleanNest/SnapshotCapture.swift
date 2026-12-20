@@ -23,9 +23,13 @@ enum SnapshotCapture {
             store.selectedSettingsSection = parsedSection
         }
         if store.selection == .proCockpit,
-           let rawProTab = environment["CLEANNEST_SNAPSHOT_PRO_TAB"]?.lowercased(),
-           let parsedTab = ProCockpitSection(rawValue: rawProTab) {
-            store.selectedProSection = parsedTab
+           let rawProTab = environment["CLEANNEST_SNAPSHOT_PRO_TAB"]?.lowercased() {
+            if rawProTab == "report_policy" || rawProTab == "policy" || rawProTab == "weekly" {
+                store.selectedProSection = .rigCardAndPolicy
+                store.requestedSnapshotScrollTarget = "pro-weekly-report-and-policy"
+            } else if let parsedTab = ProCockpitSection(rawValue: rawProTab) {
+                store.selectedProSection = parsedTab
+            }
         }
         if store.selection == .agentWorkspace {
             if let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],

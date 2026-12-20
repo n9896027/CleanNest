@@ -39,19 +39,53 @@ struct ProModelVaultLensView: View {
         return max(report.totalLogicalBytes, report.totalPhysicalBytes)
     }
 
+    private var activeNodeID: String? {
+        let allVisible = currentChildren + currentChildren.flatMap(\.children)
+        if let hoveredNodeID, allVisible.contains(where: { $0.id == hoveredNodeID }) {
+            return hoveredNodeID
+        }
+        if let selectedNodeID, allVisible.contains(where: { $0.id == selectedNodeID }) {
+            return selectedNodeID
+        }
+        return currentChildren.first?.id
+    }
+
     private var inspectedNode: SpaceLensNode? {
         let allVisible = currentChildren + currentChildren.flatMap(\.children)
-        if let hoveredNodeID, let found = allVisible.first(where: { $0.id == hoveredNodeID }) {
-            return found
-        }
-        if let selectedNodeID, let found = allVisible.first(where: { $0.id == selectedNodeID }) {
+        if let activeNodeID, let found = allVisible.first(where: { $0.id == activeNodeID }) {
             return found
         }
         return drillStack.last ?? currentChildren.first
     }
 
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.62) : Color(red: 0.38, green: 0.39, blue: 0.42)
+    }
+
+    private func lensPaletteColor(at index: Int) -> Color {
+        let isDark = colorScheme == .dark
+        let darkPalette: [Color] = [
+            Color(red: 0.220, green: 0.741, blue: 0.973), // Glacial Cyan
+            Color(red: 0.204, green: 0.827, blue: 0.600), // Emerald Teal
+            Color(red: 0.961, green: 0.647, blue: 0.145), // Warm Amber
+            Color(red: 0.655, green: 0.545, blue: 0.980), // Amethyst Violet
+            Color(red: 0.984, green: 0.443, blue: 0.522), // Coral Rose
+            Color(red: 0.376, green: 0.647, blue: 0.980)  // Cobalt Blue
+        ]
+        let lightPalette: [Color] = [
+            Color(red: 0.133, green: 0.475, blue: 0.659), // Deep Celadon
+            Color(red: 0.114, green: 0.541, blue: 0.420), // Jade Green
+            Color(red: 0.769, green: 0.471, blue: 0.071), // Kiln Amber
+            Color(red: 0.431, green: 0.357, blue: 0.816), // Iris Violet
+            Color(red: 0.784, green: 0.290, blue: 0.369), // Cinnabar Rose
+            Color(red: 0.231, green: 0.435, blue: 0.831)  // Ultramarine
+        ]
+        let palette = isDark ? darkPalette : lightPalette
+        return palette[index % palette.count]
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             lensAndInspectorCard
             duplicateGroupsCard
             if let partials = report?.stalePartialArtifacts, !partials.isEmpty {
@@ -82,7 +116,7 @@ struct ProModelVaultLensView: View {
         SurfaceCard(
             title: "APFS 径向空间透镜",
             symbol: "circle.hexagongrid",
-            prominence: .prominent,
+            prominence: .standard,
             tint: CNTheme.cyan
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -109,15 +143,15 @@ struct ProModelVaultLensView: View {
 
                 if let report, !report.rootNodes.isEmpty {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 22) {
+                        HStack(alignment: .top, spacing: 20) {
                             radialLensStage(report: report)
-                                .frame(width: 316, height: 316)
+                                .frame(width: 288, height: 288)
                             inspectorPanel(report: report)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 14) {
                             radialLensStage(report: report)
-                                .frame(width: 296, height: 296)
+                                .frame(width: 276, height: 276)
                                 .frame(maxWidth: .infinity, alignment: .center)
                             inspectorPanel(report: report)
                         }
@@ -171,7 +205,7 @@ struct ProModelVaultLensView: View {
                 ForEach(Array(drillStack.enumerated()), id: \.element.id) { index, crumb in
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(mutedCaptionColor)
                     Button {
                         drillStack = Array(drillStack.prefix(index + 1))
                         selectedNodeID = crumb.id
@@ -196,6 +230,7 @@ struct ProModelVaultLensView: View {
     private func radialLensStage(report: AIModelVaultScanReport) -> some View {
         let slices = buildLensSlices(nodes: currentChildren)
         let isDark = colorScheme == .dark
+        let highlightedID = activeNodeID
         let centerTitle = drillStack.last?.name ?? CNL10n.string("模型金库")
         let centerPrimary = CleanNestFormatting.bytes(currentTotalBytes)
         let centerSecondary = drillStack.isEmpty
@@ -206,13 +241,13 @@ struct ProModelVaultLensView: View {
             let side = min(geo.size.width, geo.size.height)
             let center = CGPoint(x: side / 2, y: side / 2)
             let innerHoleRadius = side * 0.22
-            let ring1Outer = side * 0.365
-            let ring2Outer = side * 0.48
+            let ring1Outer = side * 0.36
+            let ring2Outer = side * 0.465
 
             ZStack {
                 Canvas { context, size in
                     let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    // Subtle optical porcelain/obsidian track rings
+                    // Subtle optical track guide rings
                     for radius in [innerHoleRadius, ring1Outer, ring2Outer] {
                         let ringRect = CGRect(
                             x: c.x - radius,
@@ -222,20 +257,31 @@ struct ProModelVaultLensView: View {
                         )
                         context.stroke(
                             Path(ellipseIn: ringRect),
-                            with: .color(isDark ? Color.white.opacity(0.065) : Color(red: 0.45, green: 0.41, blue: 0.37).opacity(0.11)),
-                            lineWidth: 0.75
+                            with: .color(isDark ? Color.white.opacity(0.08) : Color(red: 0.45, green: 0.41, blue: 0.37).opacity(0.12)),
+                            lineWidth: 0.7
                         )
                     }
 
-                    for slice in slices {
-                        let isHighlighted = slice.node.id == hoveredNodeID || slice.node.id == selectedNodeID
-                        let rInner = slice.depth == 0 ? innerHoleRadius + 4 : ring1Outer + 4
-                        let rOuter = slice.depth == 0 ? ring1Outer - 2 : ring2Outer - 2
-                        let gapAngle = slice.endAngle - slice.startAngle > 0.08 ? 0.018 : 0.004
+                    // Draw non-highlighted slices first, then highlighted slice on top so stroke & offset stay crisp
+                    let orderedSlices = slices.sorted { lhs, rhs in
+                        let lHi = (lhs.node.id == highlightedID || lhs.parentID == highlightedID)
+                        let rHi = (rhs.node.id == highlightedID || rhs.parentID == highlightedID)
+                        if lHi != rHi { return !lHi }
+                        return lhs.depth < rhs.depth
+                    }
+
+                    for slice in orderedSlices {
+                        let isDirectHit = slice.node.id == highlightedID
+                        let isChildOfHit = slice.depth == 1 && slice.parentID == highlightedID
+                        let outerOffset: CGFloat = isDirectHit ? 5.0 : (isChildOfHit ? 3.0 : 0.0)
+                        let rInner = slice.depth == 0 ? innerHoleRadius + 3 : ring1Outer + 3
+                        let rOuter = (slice.depth == 0 ? ring1Outer - 1.5 : ring2Outer - 1.5) + outerOffset
+                        let gapAngle = slice.endAngle - slice.startAngle > 0.08 ? 0.009 : 0.003
+
                         var path = Path()
                         path.addArc(
                             center: c,
-                            radius: rOuter + (isHighlighted ? 3 : 0),
+                            radius: rOuter,
                             startAngle: .radians(slice.startAngle + gapAngle),
                             endAngle: .radians(slice.endAngle - gapAngle),
                             clockwise: false
@@ -249,17 +295,26 @@ struct ProModelVaultLensView: View {
                         )
                         path.closeSubpath()
 
-                        let fillOpacity: Double = isHighlighted
-                            ? (isDark ? 0.92 : 0.88)
-                            : (slice.depth == 0 ? (isDark ? 0.70 : 0.68) : (isDark ? 0.46 : 0.44))
+                        let fillOpacity: Double
+                        if isDirectHit {
+                            fillOpacity = isDark ? 0.96 : 0.92
+                        } else if isChildOfHit {
+                            fillOpacity = isDark ? 0.68 : 0.64
+                        } else if slice.depth == 0 {
+                            fillOpacity = isDark ? 0.66 : 0.64
+                        } else {
+                            fillOpacity = isDark ? 0.38 : 0.36
+                        }
+
                         context.fill(path, with: .color(slice.color.opacity(fillOpacity)))
-                        context.stroke(
-                            path,
-                            with: .color(isHighlighted
-                                ? (isDark ? Color.white.opacity(0.85) : Color.white)
-                                : (isDark ? Color.black.opacity(0.45) : Color.white.opacity(0.85))),
-                            lineWidth: isHighlighted ? 1.4 : 0.8
-                        )
+
+                        let strokeColor: Color = isDirectHit
+                            ? (isDark ? Color.white.opacity(0.95) : Color(red: 0.09, green: 0.11, blue: 0.15).opacity(0.75))
+                            : (isChildOfHit
+                                ? (isDark ? Color.white.opacity(0.45) : Color.white.opacity(0.90))
+                                : (isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.78)))
+                        let strokeWidth: CGFloat = isDirectHit ? 2.0 : (isChildOfHit ? 1.0 : 0.65)
+                        context.stroke(path, with: .color(strokeColor), lineWidth: strokeWidth)
                     }
                 }
                 .frame(width: side, height: side)
@@ -272,7 +327,7 @@ struct ProModelVaultLensView: View {
                             center: center,
                             innerHoleRadius: innerHoleRadius,
                             ring1Outer: ring1Outer,
-                            ring2Outer: ring2Outer,
+                            ring2Outer: ring2Outer + 6,
                             slices: slices
                         )
                         hoveredNodeID = hit?.node.id
@@ -294,11 +349,10 @@ struct ProModelVaultLensView: View {
                         center: center,
                         innerHoleRadius: innerHoleRadius,
                         ring1Outer: ring1Outer,
-                        ring2Outer: ring2Outer,
+                        ring2Outer: ring2Outer + 6,
                         slices: slices
                     ) {
-                        selectedNodeID = hit.node.id
-                        if hit.node.isDirectory && !hit.node.children.isEmpty {
+                        if selectedNodeID == hit.node.id && hit.node.isDirectory && !hit.node.children.isEmpty {
                             if animates {
                                 withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
                                     drillStack.append(hit.node)
@@ -306,6 +360,8 @@ struct ProModelVaultLensView: View {
                             } else {
                                 drillStack.append(hit.node)
                             }
+                        } else {
+                            selectedNodeID = hit.node.id
                         }
                     }
                 }
@@ -334,7 +390,7 @@ struct ProModelVaultLensView: View {
 
     private func inspectorPanel(report: AIModelVaultScanReport) -> some View {
         let node = inspectedNode
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CNL10n.string("当前检视目录"))
@@ -346,12 +402,28 @@ struct ProModelVaultLensView: View {
                 }
                 Spacer(minLength: 6)
                 if let node, node.isDirectory, !node.children.isEmpty, drillStack.last?.id != node.id {
-                    Button(CNL10n.string("钻取子目录")) {
+                    Button {
                         drillStack.append(node)
-                        selectedNodeID = node.id
+                        selectedNodeID = node.children.first?.id ?? node.id
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(CNL10n.string("钻取子目录"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .foregroundStyle(CNTheme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            CNTheme.accent.opacity(colorScheme == .dark ? 0.16 : 0.10),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(CNTheme.accent.opacity(0.38), lineWidth: 0.8)
+                        )
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -359,7 +431,8 @@ struct ProModelVaultLensView: View {
                 Text(verbatim: ProPrivacyRedactor.redact(node.path))
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
 
                 HStack(spacing: 10) {
@@ -409,7 +482,7 @@ struct ProModelVaultLensView: View {
                             }
                         }
                     }
-                    .frame(height: 7)
+                    .frame(height: 6.5)
                 }
 
                 if node.isDirectory {
@@ -418,7 +491,7 @@ struct ProModelVaultLensView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(CNL10n.string("Time Machine 备份排除"))
                                 .font(.system(size: 12.5, weight: .semibold))
-                            Text(CNL10n.string("写入用户态扩展属性，避免百 GB 模型权重重复挤爆外置备份盘。"))
+                            Text(CNL10n.string("标记不纳入 Time Machine 备份（免管理员权限），避免百 GB 模型权重重复挤爆外置备份盘。"))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -436,7 +509,28 @@ struct ProModelVaultLensView: View {
                             )
                         )
                         .labelsHidden()
-                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
+                        .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
+                    }
+                }
+            }
+
+            // Compact synchronized color-legend directory list (bidirectional selection with radial slices)
+            if !currentChildren.isEmpty {
+                Rectangle().fill(CNTheme.divider).frame(height: 0.7)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(CNL10n.string("已扫描模型目录色标图例"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(CNL10n.string("独立物理占用 · CoW 共享"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(mutedCaptionColor)
+                    }
+                    VStack(spacing: 4) {
+                        ForEach(Array(currentChildren.enumerated()), id: \.element.id) { idx, child in
+                            legendRow(child: child, color: lensPaletteColor(at: idx))
+                        }
                     }
                 }
             }
@@ -451,11 +545,66 @@ struct ProModelVaultLensView: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(report.totalEstimatedCoWReclaimableBytes > 0 ? CNTheme.success : .secondary)
                 Spacer()
-                Text(CNL10n.string("点击扇区可下钻，点击圆心返回"))
+                Text(CNL10n.string(drillStack.isEmpty ? "点击扇区或图例切换检视目录" : "点击圆心返回上级"))
                     .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(mutedCaptionColor)
             }
         }
+    }
+
+    private func legendRow(child: SpaceLensNode, color: Color) -> some View {
+        let isSelected = activeNodeID == child.id
+        let denom = max(Int64(1), child.exclusivePhysicalBytes + child.sharedBlockBytes)
+        let sharedRatio = Double(child.sharedBlockBytes) / Double(denom)
+
+        return Button {
+            selectedNodeID = child.id
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 8.5, height: 8.5)
+                Text(verbatim: child.name)
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(verbatim: CleanNestFormatting.bytes(child.exclusivePhysicalBytes))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(CNTheme.surfaceSubtle)
+                    Capsule()
+                        .fill(CNTheme.violet.opacity(0.85))
+                        .frame(width: max(sharedRatio > 0.01 ? 4 : 0, 44 * CGFloat(sharedRatio)))
+                }
+                .frame(width: 44, height: 5)
+                Text(String(format: "%.0f%%", sharedRatio * 100))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(sharedRatio > 0.01 ? CNTheme.violet : mutedCaptionColor)
+                    .frame(width: 30, alignment: .trailing)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? color.opacity(colorScheme == .dark ? 0.16 : 0.11)
+                            : CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.36 : 0.42)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? color.opacity(0.60) : Color.clear,
+                        lineWidth: 0.9
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func lensMetricBox(titleKey: String, value: String, tint: Color) -> some View {
@@ -471,7 +620,7 @@ struct ProModelVaultLensView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7.5)
         .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -487,7 +636,7 @@ struct ProModelVaultLensView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Text(CNL10n.string("同一 APFS 卷内跨工具重复保存的大权重文件，经全量流式 SHA-256 校验后使用原子 clonefile(2) 共享物理块，逻辑路径零改动、推理无感知。"))
+                    Text(CNL10n.string("同一 APFS 卷内跨工具重复保存的大权重文件，经全量流式 SHA-256 校验后以写时复制无损共享物理数据块，逻辑路径零改动、推理无感知。"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -496,8 +645,9 @@ struct ProModelVaultLensView: View {
                         text: totalSave > 0
                             ? CNL10n.format("可零损释放 %@", CleanNestFormatting.bytes(totalSave))
                             : CNL10n.string("已无重复权重"),
-                        symbol: totalSave > 0 ? "sparkles" : "checkmark.circle",
-                        style: totalSave > 0 ? .success : .neutral
+                        symbol: nil,
+                        style: totalSave > 0 ? .success : .neutral,
+                        showDot: false
                     )
                 }
 
@@ -508,8 +658,8 @@ struct ProModelVaultLensView: View {
                         .padding(.vertical, 8)
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(groups) { group in
-                            duplicateGroupRow(group)
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
+                            duplicateGroupRow(group, isPrimaryAction: idx == 0)
                         }
                     }
                 }
@@ -517,7 +667,7 @@ struct ProModelVaultLensView: View {
         }
     }
 
-    private func duplicateGroupRow(_ group: ModelDuplicateCandidateGroup) -> some View {
+    private func duplicateGroupRow(_ group: ModelDuplicateCandidateGroup, isPrimaryAction: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -525,7 +675,7 @@ struct ProModelVaultLensView: View {
                         .font(.system(size: 13.5, weight: .semibold))
                         .lineLimit(1)
                     Text(CNL10n.format(
-                        "单文件 %@ · 共 %d 份相同指纹 · 预计释放 %@ 物理块",
+                        "单文件 %@ · 共 %d 份相同指纹 · 预计零损释放 %@ 物理块",
                         CleanNestFormatting.bytes(group.fileSizeBytes),
                         group.files.count,
                         CleanNestFormatting.bytes(group.estimatedReclaimablePhysicalBytes)
@@ -534,29 +684,62 @@ struct ProModelVaultLensView: View {
                     .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 10)
-                CNCeramicActionButton(
-                    title: store.proLicenseOverview.isProUnlocked ? "一键 APFS 零损去重" : "解锁并零损去重",
-                    symbol: "square.on.square.intersection.dashed",
-                    disabled: store.proIsExecutingAction
-                ) {
-                    Task { await store.deduplicateModelGroup(group) }
+                if isPrimaryAction {
+                    CNProPrimaryActionButton(
+                        title: store.proLicenseOverview.isProUnlocked ? "执行无损克隆去重" : "解锁并执行去重",
+                        symbol: "square.on.square.intersection.dashed",
+                        disabled: store.proIsExecutingAction
+                    ) {
+                        Task { await store.deduplicateModelGroup(group) }
+                    }
+                } else {
+                    Button {
+                        Task { await store.deduplicateModelGroup(group) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "square.on.square.intersection.dashed")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(CNL10n.string(store.proLicenseOverview.isProUnlocked ? "执行无损克隆去重" : "解锁并执行去重"))
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .disabled(store.proIsExecutingAction)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(group.files.enumerated()), id: \.element.id) { index, file in
-                    HStack(spacing: 6) {
-                        CNTelemetryTag(text: index == 0 ? "CANONICAL" : "CLONE->")
+                    let isCanonical = index == 0
+                    HStack(spacing: 7) {
+                        Text(CNL10n.string(isCanonical ? "基准副本" : "重复副本"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(isCanonical ? CNTheme.accent : CNTheme.warning)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2)
+                            .background(
+                                (isCanonical ? CNTheme.accent : CNTheme.warning)
+                                    .opacity(colorScheme == .dark ? 0.16 : 0.11),
+                                in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            )
                         Text(verbatim: ProPrivacyRedactor.redact(file.path))
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 6)
-                        Text(verbatim: CleanNestFormatting.bytes(file.allocatedBytes))
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        if isCanonical {
+                            Text(verbatim: CleanNestFormatting.bytes(file.allocatedBytes))
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(CNL10n.format("可零损释放 %@", CleanNestFormatting.bytes(file.allocatedBytes)))
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(CNTheme.success)
+                        }
                     }
                 }
             }
@@ -611,6 +794,7 @@ struct ProModelVaultLensView: View {
     private struct LensSlice: Identifiable {
         let id: String
         let node: SpaceLensNode
+        let parentID: String?
         let depth: Int
         let startAngle: Double
         let endAngle: Double
@@ -618,14 +802,6 @@ struct ProModelVaultLensView: View {
     }
 
     private func buildLensSlices(nodes: [SpaceLensNode]) -> [LensSlice] {
-        let palette: [Color] = [
-            CNTheme.accent,
-            CNTheme.cyan,
-            CNTheme.violet,
-            CNTheme.haloCoral,
-            CNTheme.haloAmber,
-            CNTheme.mint
-        ]
         let total = max(Int64(1), nodes.reduce(Int64(0)) { $0 + max($1.logicalBytes, $1.totalPhysicalBytes) })
         var cursor = -Double.pi / 2
         var result: [LensSlice] = []
@@ -635,11 +811,12 @@ struct ProModelVaultLensView: View {
             let span = max(0.06, weight * Double.pi * 2.0)
             let start = cursor
             let end = min(-Double.pi / 2 + Double.pi * 2.0, cursor + span)
-            let baseColor = palette[idx % palette.count]
+            let baseColor = lensPaletteColor(at: idx)
             result.append(
                 LensSlice(
                     id: "d0:\(node.id)",
                     node: node,
+                    parentID: nil,
                     depth: 0,
                     startAngle: start,
                     endAngle: end,
@@ -658,6 +835,7 @@ struct ProModelVaultLensView: View {
                         LensSlice(
                             id: "d1:\(child.id)",
                             node: child,
+                            parentID: node.id,
                             depth: 1,
                             startAngle: subCursor,
                             endAngle: childEnd,

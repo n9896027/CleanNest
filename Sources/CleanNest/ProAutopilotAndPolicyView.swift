@@ -4,6 +4,105 @@ import UniformTypeIdentifiers
 import CleanNestCore
 import CleanNestMutation
 
+// MARK: - High-Contrast Watermark Slider (5%–40% Integer Ticks)
+
+private struct CNProWatermarkSlider: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let isWarning: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let ticks = [5, 10, 15, 20, 25, 30, 35, 40]
+
+    private var fraction: CGFloat {
+        let span = max(1, range.upperBound - range.lowerBound)
+        let clamped = min(range.upperBound, max(range.lowerBound, value))
+        return CGFloat(clamped - range.lowerBound) / CGFloat(span)
+    }
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let fillColor: Color = isWarning
+            ? CNTheme.warning
+            : (isDark ? Color(red: 0.220, green: 0.741, blue: 0.973) : CNTheme.accentStrong)
+        let trackBg: Color = isDark
+            ? Color.white.opacity(0.14)
+            : Color(red: 0.808, green: 0.796, blue: 0.773)
+        let tickColor: Color = isDark
+            ? Color.white.opacity(0.62)
+            : Color(red: 0.36, green: 0.37, blue: 0.40)
+
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let thumbDiameter: CGFloat = 17
+                let usableWidth = max(1, geo.size.width - thumbDiameter)
+                let thumbCenterX = thumbDiameter / 2 + usableWidth * fraction
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(trackBg)
+                        .frame(height: 6)
+
+                    Capsule()
+                        .fill(fillColor)
+                        .frame(width: max(6, thumbCenterX), height: 6)
+
+                    Circle()
+                        .fill(Color.white)
+                        .overlay(
+                            Circle().strokeBorder(
+                                fillColor.opacity(isDark ? 0.90 : 0.75),
+                                lineWidth: 1.6
+                            )
+                        )
+                        .shadow(color: Color.black.opacity(isDark ? 0.40 : 0.20), radius: 2.5, y: 1)
+                        .frame(width: thumbDiameter, height: thumbDiameter)
+                        .position(x: thumbCenterX, y: geo.size.height / 2)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { drag in
+                            let ratio = min(1, max(0, (drag.location.x - thumbDiameter / 2) / usableWidth))
+                            let mapped = Double(range.lowerBound) + Double(range.upperBound - range.lowerBound) * Double(ratio)
+                            let next = Int(mapped.rounded())
+                            if next != value {
+                                value = next
+                            }
+                        }
+                )
+            }
+            .frame(height: 20)
+            .accessibilityElement()
+            .accessibilityLabel(CNL10n.string("磁盘安全水位阈值"))
+            .accessibilityValue("\(value)%")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    value = min(range.upperBound, value + 1)
+                case .decrement:
+                    value = max(range.lowerBound, value - 1)
+                @unknown default:
+                    break
+                }
+            }
+
+            // Natural 5% integer ticks across 5%...40% (7 equal intervals, zero scale drift)
+            HStack(spacing: 0) {
+                ForEach(Array(ticks.enumerated()), id: \.offset) { idx, tick in
+                    Text(verbatim: "\(tick)%")
+                        .font(.system(size: 10.5, weight: tick == value ? .bold : .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(tick == value ? fillColor : tickColor)
+                    if idx < ticks.count - 1 {
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Section 3: Unattended Autopilot & Circuit Breaker
 
 struct ProAutopilotGuardView: View {
@@ -19,8 +118,12 @@ struct ProAutopilotGuardView: View {
         store.diskTotalBytes > 0 && currentDiskFreePercent <= Double(store.proAutopilotDiskThresholdPercent)
     }
 
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.62) : Color(red: 0.38, green: 0.39, blue: 0.42)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             autopilotPolicyCard
             recentRunsCard
         }
@@ -30,23 +133,24 @@ struct ProAutopilotGuardView: View {
         SurfaceCard(
             title: "无人值守磁盘水位与孤儿进程熔断",
             symbol: "shield.checkered",
-            prominence: .prominent,
+            prominence: .standard,
             tint: CNTheme.accent
         ) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 autopilotMasterToggle
 
                 Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
                 // Current Disk Watermark Bar
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(CNL10n.string("磁盘安全水位阈值"))
                             .font(.system(size: 13, weight: .semibold))
                         StatusPill(
                             text: CNL10n.format("低于 %d%% 触发", store.proAutopilotDiskThresholdPercent),
-                            symbol: isBelowThreshold ? "exclamationmark.triangle" : "checkmark.shield",
-                            style: isBelowThreshold ? .warning : .success
+                            symbol: isBelowThreshold ? "exclamationmark.triangle" : nil,
+                            style: isBelowThreshold ? .warning : .success,
+                            showDot: false
                         )
                         Spacer(minLength: 8)
                         Text(CNL10n.format(
@@ -59,38 +163,21 @@ struct ProAutopilotGuardView: View {
                         .foregroundStyle(.secondary)
                     }
 
-                    Slider(
+                    CNProWatermarkSlider(
                         value: Binding(
-                            get: { Double(store.proAutopilotDiskThresholdPercent) },
-                            set: { store.setProAutopilotDiskThresholdPercent(Int($0.rounded())) }
+                            get: { store.proAutopilotDiskThresholdPercent },
+                            set: { store.setProAutopilotDiskThresholdPercent($0) }
                         ),
-                        in: Double(ProTeamPolicyPack.diskThresholdRange.lowerBound)...Double(ProTeamPolicyPack.diskThresholdRange.upperBound),
-                        step: 1
+                        range: ProTeamPolicyPack.diskThresholdRange,
+                        isWarning: isBelowThreshold
                     )
-                    // Linearly spaced 7% steps across 5%...40% (exact 0% scale drift)
-                    HStack {
-                        Text("5%")
-                        Spacer()
-                        Text("12%")
-                        Spacer()
-                        Text("19%")
-                        Spacer()
-                        Text("26%")
-                        Spacer()
-                        Text("33%")
-                        Spacer()
-                        Text("40%")
-                    }
-                    .font(.system(size: 10.5, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
                 }
 
                 Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
                 // Retention Days & Action Mode
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 28) {
+                    HStack(alignment: .top, spacing: 24) {
                         retentionDaysControl
                             .frame(maxWidth: .infinity, alignment: .leading)
                         actionModeControl
@@ -109,7 +196,7 @@ struct ProAutopilotGuardView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程发送温和终止信号（绝不强制 SIGKILL 或触碰活跃编辑器）。"))
+                        Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。"))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -161,11 +248,12 @@ struct ProAutopilotGuardView: View {
                         .font(.system(size: 14, weight: .semibold))
                     StatusPill(
                         text: store.proAutopilotEnabled ? "守护运行中" : "手动巡检",
-                        symbol: store.proAutopilotEnabled ? "checkmark.circle.fill" : "pause.circle",
-                        style: store.proAutopilotEnabled ? .success : .neutral
+                        symbol: nil,
+                        style: store.proAutopilotEnabled ? .success : .neutral,
+                        showDot: false
                     )
                 }
-                Text(CNL10n.string("每 60 分钟轻量评估一次磁盘水位与孤儿进程，完成后立即释放临时缓存与分配器内存，保持菜单栏驻留 < 50 MiB。"))
+                Text(CNL10n.string("每 60 分钟轻量评估一次磁盘水位与孤儿进程，巡航后即刻回收缓存，菜单栏常驻 < 50 MB。"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -184,9 +272,9 @@ struct ProAutopilotGuardView: View {
     }
 
     private var runCheckButton: some View {
-        CNCeramicActionButton(
-            title: store.proLicenseOverview.isProUnlocked ? "立即执行一次巡航检查" : "解锁并运行巡航检查",
-            symbol: "play.circle",
+        CNProPrimaryActionButton(
+            title: store.proLicenseOverview.isProUnlocked ? "立即执行巡航检查" : "解锁并运行巡航检查",
+            symbol: "play.fill",
             disabled: store.proIsExecutingAction
         ) {
             Task { await store.runProAutopilotCheckNow() }
@@ -222,22 +310,19 @@ struct ProAutopilotGuardView: View {
     }
 
     private var actionModeControl: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             Text(CNL10n.string("水位触发动作模式"))
                 .font(.system(size: 12.5, weight: .semibold))
-            Picker(
-                CNL10n.string("水位触发动作模式"),
+            CNProSegmentedControl(
+                items: [
+                    .init(value: ProAutopilotMode.dryRunAlert, titleKey: "仅提醒（零改动）"),
+                    .init(value: ProAutopilotMode.trashColdBuildCaches, titleKey: "自动移入废纸篓（可恢复）")
+                ],
                 selection: Binding(
                     get: { store.proAutopilotMode },
                     set: { store.setProAutopilotMode($0) }
                 )
-            ) {
-                Text(CNL10n.string("仅干跑预警（零写入）")).tag(ProAutopilotMode.dryRunAlert)
-                Text(CNL10n.string("冷缓存自动移入废纸篓（可恢复）")).tag(ProAutopilotMode.trashColdBuildCaches)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .controlSize(.small)
+            )
         }
     }
 
@@ -249,16 +334,29 @@ struct ProAutopilotGuardView: View {
             tint: CNTheme.cyan
         ) {
             if runs.isEmpty {
-                Text(CNL10n.string("尚未记录巡航摘要。点击上方「立即执行一次巡航检查」即可生成首条本地审计记录。"))
+                Text(CNL10n.string("尚未记录巡航摘要。点击上方「立即执行巡航检查」即可生成首条本地审计记录。"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
             } else {
                 VStack(spacing: 10) {
                     ForEach(runs.prefix(8)) { run in
+                        let isDryRun = run.mode == ProAutopilotMode.dryRunAlert.rawValue
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
-                                CNTelemetryTag(text: run.mode == ProAutopilotMode.dryRunAlert.rawValue ? "DRY-RUN" : "TRASH-GUARD")
+                                Text(CNL10n.string(isDryRun ? "仅提醒" : "废纸篓守护"))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(isDryRun ? .secondary : CNTheme.accent)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        (isDryRun ? CNTheme.surfaceSubtle : CNTheme.accent.opacity(colorScheme == .dark ? 0.16 : 0.11)),
+                                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .strokeBorder(isDryRun ? CNTheme.hairline : CNTheme.accent.opacity(0.28), lineWidth: 0.65)
+                                    )
                                 Text(CNL10n.format("磁盘可用 %.1f%%", run.diskFreePercent))
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
@@ -275,9 +373,9 @@ struct ProAutopilotGuardView: View {
                                 Spacer()
                                 Text(verbatim: CleanNestFormatting.relativePastTime(from: run.ranAt))
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(mutedCaptionColor)
                             }
-                            Text(verbatim: run.summary)
+                            Text(verbatim: localizedRunSummary(run.summary))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -291,6 +389,18 @@ struct ProAutopilotGuardView: View {
                 }
             }
         }
+    }
+
+    private func localizedRunSummary(_ raw: String) -> String {
+        var text = raw
+        if text.contains("Autopilot") {
+            text = text.replacingOccurrences(of: "Autopilot ", with: CNL10n.string("自动"))
+            text = text.replacingOccurrences(of: "Autopilot", with: CNL10n.string("自动巡航"))
+        }
+        if text.contains("Dry-Run") {
+            text = text.replacingOccurrences(of: "Dry-Run", with: CNL10n.string("仅提醒"))
+        }
+        return text
     }
 }
 
@@ -313,23 +423,35 @@ struct ProRigCardAndPolicyView: View {
         store.proTeamPolicyComplianceReport
     }
 
+    private var projectedTurboTierName: String? {
+        let currentHeadroom = store.proTurboPlan?.currentSafeHeadroomBytes
+            ?? store.unifiedMemorySandbox?.safeModelHeadroomBytes
+            ?? 0
+        let projectedHeadroom = currentHeadroom + store.selectedProTurboEstimatedReclaimBytes
+        let currentTier = ModelFitTier.allCases.last { currentHeadroom >= $0.comfortableThresholdBytes }
+        let projectedTier = ModelFitTier.allCases.last { projectedHeadroom >= $0.comfortableThresholdBytes }
+        guard let projectedTier, projectedTier != currentTier else { return nil }
+        return projectedTier.displayName
+    }
+
     var body: some View {
         let output = weeklyOutput
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             rigCardSection(rigCard: output.rigCard)
 
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 18) {
+                HStack(alignment: .top, spacing: 14) {
                     weeklyReportCard(output: output)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     teamPolicyCard
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     weeklyReportCard(output: output)
                     teamPolicyCard
                 }
             }
+            .id("pro-weekly-report-and-policy")
         }
     }
 
@@ -339,7 +461,7 @@ struct ProRigCardAndPolicyView: View {
         SurfaceCard(
             title: "16:9 离线脱敏 AI Rig 战绩名片",
             symbol: "rectangle.inset.filled.and.person.filled",
-            prominence: .prominent,
+            prominence: .standard,
             tint: CNTheme.violet
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -349,34 +471,33 @@ struct ProRigCardAndPolicyView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 10)
-                    Picker(
-                        CNL10n.string("名片材质"),
+                    CNProSegmentedControl(
+                        items: [
+                            .init(value: true, titleKey: "黑曜薄膜", symbol: "moon.fill"),
+                            .init(value: false, titleKey: "珠光白瓷", symbol: "sun.max.fill")
+                        ],
                         selection: Binding(
                             get: { effectiveCardDark },
                             set: { cardMaterialIsDark = $0 }
                         )
-                    ) {
-                        Text(CNL10n.string("黑曜薄膜")).tag(true)
-                        Text(CNL10n.string("珠光白瓷")).tag(false)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .frame(width: 170)
+                    )
+                    .frame(width: 210)
                 }
 
+                // Strict 16:9 preview container (736x414 = exact 16:9) matching 1920x1080 (960x540 @2x) export ratio
                 ProAIRigCardCanvas(
                     snapshot: rigCard,
+                    projectedTurboTier: projectedTurboTierName,
                     liveWatts: store.nativeMonitorSample?.powerFlow.systemLoadWatts,
                     tier: store.proLicenseOverview.tier,
                     isDark: effectiveCardDark
                 )
+                .frame(width: 736, height: 414)
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .frame(maxWidth: 780)
                 .frame(maxWidth: .infinity, alignment: .center)
 
                 HStack(spacing: 10) {
-                    CNCeramicActionButton(
+                    CNProPrimaryActionButton(
                         title: store.proLicenseOverview.isProUnlocked ? "保存 2× 高清 PNG" : "解锁并保存 PNG",
                         symbol: "square.and.arrow.down",
                         disabled: false
@@ -398,7 +519,7 @@ struct ProRigCardAndPolicyView: View {
                     .controlSize(.regular)
 
                     Spacer()
-                    CNTelemetryTag(text: "ZERO-PII REDACTED · 2X RETINA")
+                    CNTelemetryTag(text: CNL10n.string("隐私已脱敏 · 2× 高清"))
                 }
             }
         }
@@ -408,6 +529,7 @@ struct ProRigCardAndPolicyView: View {
     private func renderRigCardNSImage(snapshot: AIRigCardSnapshot) -> NSImage? {
         let renderView = ProAIRigCardCanvas(
             snapshot: snapshot,
+            projectedTurboTier: projectedTurboTierName,
             liveWatts: store.nativeMonitorSample?.powerFlow.systemLoadWatts,
             tier: store.proLicenseOverview.tier,
             isDark: effectiveCardDark
@@ -489,12 +611,12 @@ struct ProRigCardAndPolicyView: View {
                 ScrollView {
                     Text(verbatim: output.markdown)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.primary.opacity(0.88))
+                        .foregroundStyle(.primary.opacity(0.90))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
-                        .padding(10)
+                        .padding(11)
                 }
-                .frame(height: 170)
+                .frame(height: 224)
                 .background(
                     CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.55 : 0.65),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -508,7 +630,7 @@ struct ProRigCardAndPolicyView: View {
                     Button(CNL10n.string("导出 Markdown")) {
                         store.exportProWeeklyReport(asJSON: false)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
 
                     Button(CNL10n.string("导出 JSON")) {
@@ -541,12 +663,13 @@ struct ProRigCardAndPolicyView: View {
                         text: report.isCompliant
                             ? CNL10n.string("全部合规")
                             : CNL10n.format("%d 项漂移", report.driftCount),
-                        symbol: report.isCompliant ? "checkmark.seal.fill" : "exclamationmark.triangle",
-                        style: report.isCompliant ? .success : .warning
+                        symbol: report.isCompliant ? nil : "exclamationmark.triangle",
+                        style: report.isCompliant ? .success : .warning,
+                        showDot: false
                     )
                 }
 
-                VStack(spacing: 6) {
+                VStack(spacing: 7) {
                     ForEach(report.items) { item in
                         HStack(spacing: 8) {
                             Image(systemName: item.isCompliant ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -559,8 +682,8 @@ struct ProRigCardAndPolicyView: View {
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .foregroundStyle(item.isCompliant ? .secondary : CNTheme.warning)
                         }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
                         .background(
                             CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.48 : 0.55),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -585,7 +708,7 @@ struct ProRigCardAndPolicyView: View {
                     Button(CNL10n.string(isTeamPack ? "导入并应用策略包" : "导入策略包（需团队版）")) {
                         store.importAndApplyTeamPolicyPack()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
             }
@@ -604,10 +727,11 @@ struct ProRigCardAndPolicyView: View {
     }
 }
 
-// MARK: - Offscreen & Live 16:9 AI Rig Card View (Dual-Material Obsidian / Dehua Porcelain)
+// MARK: - Offscreen & Live Strict 16:9 AI Rig Card View (Dual-Material Obsidian / Dehua Porcelain)
 
 struct ProAIRigCardCanvas: View {
     let snapshot: AIRigCardSnapshot
+    var projectedTurboTier: String? = nil
     let liveWatts: Double?
     let tier: ProLicenseTier
     let isDark: Bool
@@ -617,29 +741,65 @@ struct ProAIRigCardCanvas: View {
     }
 
     private var secondaryInk: Color {
-        isDark ? Color.white.opacity(0.66) : Color(red: 0.34, green: 0.35, blue: 0.40)
+        isDark ? Color.white.opacity(0.72) : Color(red: 0.30, green: 0.32, blue: 0.36)
+    }
+
+    private var subtleInk: Color {
+        isDark ? Color.white.opacity(0.58) : Color(red: 0.40, green: 0.42, blue: 0.46)
     }
 
     private var accentColor: Color {
-        isDark ? Color(red: 0.31, green: 0.77, blue: 0.97) : Color(red: 0.165, green: 0.435, blue: 0.592)
+        isDark ? Color(red: 0.259, green: 0.757, blue: 0.969) : Color(red: 0.133, green: 0.408, blue: 0.569)
+    }
+
+    private var violetAccent: Color {
+        isDark ? Color(red: 0.729, green: 0.533, blue: 0.988) : Color(red: 0.431, green: 0.357, blue: 0.816)
     }
 
     private var tileFill: Color {
-        isDark ? Color.white.opacity(0.055) : Color.white.opacity(0.84)
+        isDark ? Color.white.opacity(0.058) : Color.white.opacity(0.86)
     }
 
     private var tileStroke: Color {
-        isDark ? Color.white.opacity(0.10) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.14)
+        isDark ? Color.white.opacity(0.11) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.16)
     }
 
-    private var bandwidthLabel: String {
+    private var trackFill: Color {
+        isDark ? Color.white.opacity(0.10) : Color(red: 0.85, green: 0.83, blue: 0.80)
+    }
+
+    private var tierBadgeLabel: String {
+        switch tier {
+        case .teamPack: return CNL10n.string("团队席位版")
+        case .foundingPro: return CNL10n.string("创始专业版")
+        case .unlicensed: return CNL10n.string("实机预览")
+        }
+    }
+
+    private var memoryHeadroomRatio: Double {
+        guard snapshot.totalMemoryGiB > 0 else { return 0 }
+        return min(1.0, max(0.0, snapshot.safeModelHeadroomGiB / Double(snapshot.totalMemoryGiB)))
+    }
+
+    private var memoryUsedGB: Double {
+        max(0, Double(snapshot.totalMemoryGiB) - snapshot.safeModelHeadroomGiB)
+    }
+
+    private var bandwidthUtilizationRatio: Double {
+        if let observed = snapshot.observedBandwidthGBps, let peak = snapshot.peakBandwidthGBps, peak > 0 {
+            return min(1.0, max(0.0, observed / peak))
+        }
+        return 0
+    }
+
+    private var bandwidthHeadline: String {
         if let observed = snapshot.observedBandwidthGBps, let peak = snapshot.peakBandwidthGBps {
-            return String(format: "%.0f / %.0f GB/s", observed, peak)
+            return String(format: "%.1f / %.0f GB/s", observed, peak)
         }
         if let peak = snapshot.peakBandwidthGBps {
-            return String(format: "%.0f GB/s Peak", peak)
+            return CNL10n.format("理论峰值 %.0f GB/s", peak)
         }
-        return "Unified Memory"
+        return CNL10n.string("统一内存通道")
     }
 
     private var steadyHoursText: String {
@@ -648,108 +808,182 @@ struct ProAIRigCardCanvas: View {
             return String(format: "%.1f h", hours)
         }
         let minutes = max(0, snapshot.cumulativeThermalSteadySeconds / 60)
-        return "\(minutes) m"
+        return "\(minutes) min"
     }
 
     private var vramBadgeText: String {
         switch snapshot.wiredVRAMRiskLevel {
-        case .systemDefault: return "VRAM Dynamic"
-        case .safe: return "VRAM Safe"
-        case .elevated: return "VRAM Elevated"
-        case .criticalBrickRisk: return "VRAM Over-Cap"
+        case .systemDefault: return CNL10n.string("动态显存池")
+        case .safe: return CNL10n.string("显存安全")
+        case .elevated: return CNL10n.string("显存偏高")
+        case .criticalBrickRisk: return CNL10n.string("显存超限")
         }
+    }
+
+    private var highestTierIndex: Int? {
+        ModelFitTier.allCases.firstIndex(where: { $0.displayName == snapshot.highestComfortableModelTier })
     }
 
     var body: some View {
         ZStack {
             // Base Chassis (Obsidian Halo or Dehua Bone Porcelain)
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: isDark
-                            ? [Color(red: 0.055, green: 0.068, blue: 0.102), Color(red: 0.028, green: 0.033, blue: 0.052)]
-                            : [Color(red: 0.996, green: 0.992, blue: 0.984), Color(red: 0.949, green: 0.937, blue: 0.914)],
+                            ? [Color(red: 0.055, green: 0.071, blue: 0.110), Color(red: 0.028, green: 0.035, blue: 0.055)]
+                            : [Color(red: 0.996, green: 0.992, blue: 0.984), Color(red: 0.945, green: 0.933, blue: 0.910)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
 
-            // Subtle optical prism sheen corner
+            // Subtle optical prism sheen corners
             RadialGradient(
                 colors: isDark
                     ? [Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), Color.clear]
-                    : [Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.16), Color.clear],
+                    : [Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.20), Color.clear],
                 center: .topTrailing,
-                startRadius: 20,
+                startRadius: 16,
                 endRadius: 340
             )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 18) {
-                // Header Row
+            RadialGradient(
+                colors: isDark
+                    ? [Color(red: 0.65, green: 0.45, blue: 0.98).opacity(0.10), Color.clear]
+                    : [Color(red: 0.95, green: 0.72, blue: 0.68).opacity(0.14), Color.clear],
+                center: .bottomLeading,
+                startRadius: 16,
+                endRadius: 280
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 12) {
+                // 1. Header Row
                 HStack(alignment: .center, spacing: 12) {
                     CNNestMark(size: 30, castsShadow: false)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("CLEANNEST PRO · AI RIG BENCHMARK CARD")
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .tracking(1.1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CNL10n.string("CleanNest Pro · AI 算力战绩名片"))
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(0.4)
                             .foregroundStyle(accentColor)
-                        Text(verbatim: "\(snapshot.chipLabel) · \(snapshot.totalMemoryGiB) GiB Unified Memory")
+                        Text(CNL10n.format("%@ · %d GB 统一内存", snapshot.chipLabel, snapshot.totalMemoryGiB))
                             .font(.system(size: 19, weight: .bold))
                             .tracking(-0.35)
                             .foregroundStyle(primaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
-                    Spacer()
-                    Text(verbatim: tier == .teamPack ? "TEAM PACK" : (tier == .foundingPro ? "FOUNDING PRO" : "LIVE PREVIEW"))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    Spacer(minLength: 8)
+                    Text(verbatim: tierBadgeLabel)
+                        .textCase(.uppercase)
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(accentColor)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(accentColor.opacity(isDark ? 0.16 : 0.11), in: Capsule())
-                        .overlay(Capsule().stroke(accentColor.opacity(0.35), lineWidth: 0.8))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4.5)
+                        .background(accentColor.opacity(isDark ? 0.18 : 0.12), in: Capsule())
+                        .overlay(Capsule().stroke(accentColor.opacity(0.42), lineWidth: 0.9))
                 }
 
-                // 3B–120B Model Fit Ruler
+                // 2. Dual Progress Telemetry Rails (Unified Memory Allocation + DRAM Bandwidth Utilization)
+                HStack(spacing: 10) {
+                    memoryAllocationRailCard
+                    bandwidthUtilizationRailCard
+                }
+
+                // 3. 3B–120B Model Fit Ruler (Muted lower tiers, highlight top comfortable fit & Turbo target)
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(CNL10n.string("本地大模型安全装载标尺"))
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(secondaryInk)
                         Spacer()
-                        Text(verbatim: "\(String(format: "%.1f", snapshot.safeModelHeadroomGiB)) GiB Safe Headroom · Top Fit \(snapshot.highestComfortableModelTier)")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(accentColor)
+                        HStack(spacing: 8) {
+                            Text(CNL10n.format("当前最高流畅：%@", snapshot.highestComfortableModelTier))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(accentColor)
+                            if let turboTarget = projectedTurboTier {
+                                Text(CNL10n.format("Turbo 后可达 %@", turboTarget))
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(violetAccent)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(violetAccent.opacity(isDark ? 0.16 : 0.11), in: Capsule())
+                            }
+                        }
                     }
+
                     HStack(spacing: 6) {
-                        ForEach(ModelFitTier.allCases) { modelTier in
-                            let fits = isTierComfortable(modelTier)
-                            Text(verbatim: modelTier.displayName)
-                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(fits ? (isDark ? Color.black : Color.white) : secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(
-                                    fits ? accentColor : tileFill,
-                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(fits ? Color.clear : tileStroke, lineWidth: 0.7)
-                                )
+                        ForEach(Array(ModelFitTier.allCases.enumerated()), id: \.element.id) { idx, modelTier in
+                            let isTopFit = highestTierIndex == idx
+                            let isLowerFit = highestTierIndex.map { idx < $0 } ?? false
+                            let isTurboTarget = projectedTurboTier == modelTier.displayName && !isTopFit
+
+                            HStack(spacing: 4) {
+                                Text(verbatim: modelTier.displayName)
+                                    .font(.system(size: 11.5, weight: isTopFit ? .bold : .semibold, design: .monospaced))
+                                if isTopFit {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                } else if isTurboTarget {
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                }
+                            }
+                            .foregroundStyle(
+                                isTopFit
+                                    ? Color.white
+                                    : (isTurboTarget
+                                        ? violetAccent
+                                        : (isLowerFit ? accentColor.opacity(isDark ? 0.82 : 0.86) : subtleInk))
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(
+                                isTopFit
+                                    ? AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: isDark
+                                                ? [Color(red: 0.125, green: 0.565, blue: 0.825), Color(red: 0.220, green: 0.741, blue: 0.973)]
+                                                : [Color(red: 0.125, green: 0.388, blue: 0.549), Color(red: 0.176, green: 0.506, blue: 0.686)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    : (isTurboTarget
+                                        ? AnyShapeStyle(violetAccent.opacity(isDark ? 0.15 : 0.10))
+                                        : (isLowerFit
+                                            ? AnyShapeStyle(accentColor.opacity(isDark ? 0.10 : 0.08))
+                                            : AnyShapeStyle(tileFill))),
+                                in: RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                    .strokeBorder(
+                                        isTopFit
+                                            ? Color.white.opacity(isDark ? 0.45 : 0.25)
+                                            : (isTurboTarget
+                                                ? violetAccent.opacity(0.65)
+                                                : (isLowerFit ? accentColor.opacity(0.26) : tileStroke)),
+                                        style: isTurboTarget
+                                            ? StrokeStyle(lineWidth: 1.1, dash: [4, 2.5])
+                                            : StrokeStyle(lineWidth: isTopFit ? 1.1 : 0.7)
+                                    )
+                            )
                         }
                     }
                 }
 
-                // Telemetry + Cumulative Value Grid
+                // 4. Four Core Achievement Stat Tiles
                 HStack(spacing: 10) {
                     cardStatTile(
-                        label: CNL10n.string("DRAM 带宽"),
-                        value: bandwidthLabel,
-                        detail: liveWatts.map { String(format: "%.1f W Live", $0) } ?? "Apple Silicon"
+                        label: CNL10n.string("实时整机功耗"),
+                        value: liveWatts.map { String(format: "%.1f W", $0) } ?? "— W",
+                        detail: snapshot.peakBandwidthGBps.map { CNL10n.format("峰值 %.0f GB/s", $0) } ?? "Apple Silicon"
                     )
                     cardStatTile(
-                        label: CNL10n.string("模型金库 CoW"),
+                        label: CNL10n.string("模型金库去重"),
                         value: CleanNestFormatting.bytes(snapshot.vaultSharedCoWBytes),
                         detail: CNL10n.format("独立占用 %@", CleanNestFormatting.bytes(snapshot.vaultExclusiveModelBytes))
                     )
@@ -767,24 +1001,26 @@ struct ProAIRigCardCanvas: View {
 
                 Spacer(minLength: 0)
 
-                // Footer
+                // 5. Crisp Footer
                 HStack {
-                    Text(verbatim: "CleanNest v\(CleanNestVersion.current) · 100% Local Offline · Zero Telemetry · PII Redacted")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    Text(CNL10n.format("CleanNest v%@ · 100%% 本地离线 · 零遥测 · 隐私已脱敏 · 2× 高清", CleanNestVersion.current))
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(secondaryInk)
                     Spacer()
                     Text(verbatim: "github.com/n9896027/CleanNest")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(accentColor)
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
                     CNTheme.thinFilmRimGradient(isDark: isDark),
-                    lineWidth: isDark ? 1.2 : 1.4
+                    lineWidth: isDark ? 1.15 : 1.3
                 )
         }
         .shadow(
@@ -794,14 +1030,116 @@ struct ProAIRigCardCanvas: View {
         )
     }
 
-    private func isTierComfortable(_ tier: ModelFitTier) -> Bool {
-        let all = ModelFitTier.allCases
-        guard let highest = all.first(where: { $0.displayName == snapshot.highestComfortableModelTier }),
-              let highestIndex = all.firstIndex(of: highest),
-              let tierIndex = all.firstIndex(of: tier) else {
-            return false
+    private var memoryAllocationRailCard: some View {
+        let usedRatio = max(0, min(1, 1.0 - memoryHeadroomRatio))
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(CNL10n.string("统一内存分配与安全算力余量"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(secondaryInk)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(CNL10n.format("余量 %.1f / %d GB", snapshot.safeModelHeadroomGiB, snapshot.totalMemoryGiB))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(accentColor)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(trackFill)
+                    HStack(spacing: 2) {
+                        Capsule()
+                            .fill(isDark ? Color.white.opacity(0.26) : Color(red: 0.56, green: 0.58, blue: 0.64))
+                            .frame(width: max(6, geo.size.width * CGFloat(usedRatio) - 2))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [accentColor, violetAccent],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(8, geo.size.width * CGFloat(memoryHeadroomRatio)))
+                    }
+                }
+            }
+            .frame(height: 8)
+
+            HStack {
+                Text(CNL10n.format("已占与内核保留 %.1f GB", memoryUsedGB))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(subtleInk)
+                Spacer()
+                Text(CNL10n.format("可用算力占比 %.0f%%", memoryHeadroomRatio * 100))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(accentColor)
+            }
         }
-        return tierIndex <= highestIndex
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(tileStroke, lineWidth: 0.75)
+        )
+    }
+
+    private var bandwidthUtilizationRailCard: some View {
+        let hasLive = snapshot.observedBandwidthGBps != nil && snapshot.peakBandwidthGBps != nil
+        let utilPercent = bandwidthUtilizationRatio * 100.0
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(CNL10n.string("DRAM 带宽利用率"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(secondaryInk)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(verbatim: bandwidthHeadline)
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(primaryInk)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(trackFill)
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [accentColor, violetAccent],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: hasLive ? max(8, geo.size.width * CGFloat(bandwidthUtilizationRatio)) : max(8, geo.size.width * 0.14))
+                        .opacity(hasLive ? 1.0 : 0.45)
+                }
+            }
+            .frame(height: 8)
+
+            HStack {
+                Text(CNL10n.string(hasLive ? "实时内存控制器读/写总吞吐" : "只读芯片理论峰值基线"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(subtleInk)
+                    .lineLimit(1)
+                Spacer()
+                Text(hasLive ? String(format: "%.1f%%", utilPercent) : CNL10n.string("动态只读"))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(hasLive ? violetAccent : subtleInk)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(tileStroke, lineWidth: 0.75)
+        )
     }
 
     private func cardStatTile(label: String, value: String, detail: String) -> some View {
@@ -809,15 +1147,16 @@ struct ProAIRigCardCanvas: View {
             Text(verbatim: label)
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(secondaryInk)
+                .lineLimit(1)
             Text(verbatim: value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(size: 16, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(primaryInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(verbatim: detail)
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(secondaryInk)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(subtleInk)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -826,7 +1165,7 @@ struct ProAIRigCardCanvas: View {
         .background(tileFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(tileStroke, lineWidth: 0.7)
+                .stroke(tileStroke, lineWidth: 0.75)
         )
     }
 }

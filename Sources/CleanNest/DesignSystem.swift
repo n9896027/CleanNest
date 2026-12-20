@@ -73,7 +73,7 @@ enum CNTheme {
         dark: (0.220, 0.741, 0.973, 1.0)   // #38BDF8 Glacial Cyan
     )
     static let warning = dynamicColor(
-        light: (0.722, 0.420, 0.098, 1.0), // #B86B19 Warm Kiln Amber
+        light: (0.612, 0.341, 0.043, 1.0), // #9C570B High-Contrast Kiln Amber
         dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Luminous Amber
     )
     static let danger = dynamicColor(

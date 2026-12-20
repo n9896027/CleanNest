@@ -37,7 +37,7 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         case .storage: return "internaldrive"
         case .health: return "heart.text.square"
         case .ledger: return "clock.arrow.circlepath"
-        case .pro: return "bolt.shield"
+        case .pro: return "dial.high"
         case .settings: return "gearshape"
         }
     }
@@ -106,7 +106,7 @@ enum ProCockpitSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .turboAndTelemetry: return "bolt.fill"
+        case .turboAndTelemetry: return "speedometer"
         case .modelVaultLens: return "circle.hexagongrid"
         case .autopilotGuard: return "shield.checkered"
         case .rigCardAndPolicy: return "rectangle.inset.filled.and.person.filled"
@@ -183,7 +183,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .evolution: return "sparkles.rectangle.stack"
         case .activity: return "clock.arrow.circlepath"
         case .desktopWidgets: return "rectangle.3.group"
-        case .proCockpit: return "bolt.shield"
+        case .proCockpit: return "dial.high"
         case .settings: return "gearshape"
         }
     }

@@ -2,6 +2,144 @@ import SwiftUI
 import CleanNestCore
 import CleanNestMutation
 
+/// Solid brand-accent primary CTA button exclusively for the single primary action
+/// on each Pro Cockpit section, with accessible disabled contrast in light & dark modes.
+struct CNProPrimaryActionButton: View {
+    let title: String
+    var symbol: String? = nil
+    var disabled: Bool = false
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let enabledBg: Color = isDark
+            ? (isHovered ? Color(red: 0.165, green: 0.612, blue: 0.863) : Color(red: 0.125, green: 0.545, blue: 0.796))
+            : (isHovered ? Color(red: 0.110, green: 0.345, blue: 0.494) : Color(red: 0.141, green: 0.412, blue: 0.576))
+        let disabledBg: Color = isDark
+            ? Color.white.opacity(0.11)
+            : Color(red: 0.855, green: 0.843, blue: 0.824)
+        let fgColor: Color = disabled
+            ? (isDark ? Color.white.opacity(0.55) : Color(red: 0.345, green: 0.349, blue: 0.373))
+            : Color.white
+        let borderColor: Color = disabled
+            ? (isDark ? Color.white.opacity(0.14) : Color(red: 0.52, green: 0.50, blue: 0.47).opacity(0.28))
+            : (isDark ? Color(red: 0.45, green: 0.84, blue: 1.0).opacity(0.45) : Color(red: 0.08, green: 0.28, blue: 0.41).opacity(0.32))
+
+        Button(action: action) {
+            HStack(spacing: 6.5) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                Text(CNL10n.string(title))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(fgColor)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(disabled ? disabledBg : enabledBg)
+            )
+            .overlay(
+                Capsule().strokeBorder(borderColor, lineWidth: 0.9)
+            )
+            .shadow(
+                color: disabled
+                    ? .clear
+                    : (isDark ? Color(red: 0.10, green: 0.52, blue: 0.80).opacity(0.30) : Color(red: 0.12, green: 0.35, blue: 0.50).opacity(0.18)),
+                radius: 7,
+                y: 2
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(disabled)
+        .onHover { hovering in
+            isHovered = disabled ? false : hovering
+        }
+        .onChange(of: disabled) { _, isDisabled in
+            if isDisabled { isHovered = false }
+        }
+    }
+}
+
+/// High-contrast custom segmented switcher for Pro Cockpit controls (no ambiguous native tint inversion).
+struct CNProSegmentedControl<Option: Hashable>: View {
+    struct Item: Identifiable {
+        let value: Option
+        let titleKey: String
+        var symbol: String? = nil
+        var id: Option { value }
+    }
+
+    let items: [Item]
+    @Binding var selection: Option
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        HStack(spacing: 3) {
+            ForEach(items) { item in
+                let isSelected = selection == item.value
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        selection = item.value
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if let symbol = item.symbol {
+                            Image(systemName: symbol)
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        Text(CNL10n.string(item.titleKey))
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(
+                        isSelected
+                            ? Color.white
+                            : (isDark ? Color.white.opacity(0.72) : Color(red: 0.28, green: 0.29, blue: 0.33))
+                    )
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                .fill(isDark ? Color(red: 0.145, green: 0.565, blue: 0.816) : CNTheme.accentStrong)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                        .strokeBorder(
+                                            isDark ? Color(red: 0.50, green: 0.86, blue: 1.0).opacity(0.50) : Color.white.opacity(0.22),
+                                            lineWidth: 0.85
+                                        )
+                                )
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isDark ? Color(red: 0.082, green: 0.098, blue: 0.137) : Color(red: 0.902, green: 0.890, blue: 0.867))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    isDark ? Color.white.opacity(0.14) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.20),
+                    lineWidth: 0.85
+                )
+        )
+    }
+}
+
 struct ProCockpitView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
@@ -12,10 +150,14 @@ struct ProCockpitView: View {
         store.proLicenseOverview.isProUnlocked
     }
 
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.64) : Color(red: 0.36, green: 0.37, blue: 0.40)
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     PageHeader(
                         title: "Pro 驾驶舱",
                         subtitle: "面向本地 AI 与高负载 Mac 工作站的算力腾退、无损去重、无人巡航与脱敏战绩中枢。",
@@ -38,13 +180,19 @@ struct ProCockpitView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
 
-                            CNCeramicActionButton(
-                                title: "刷新遥测",
-                                symbol: "arrow.clockwise",
-                                disabled: store.proIsExecutingAction
-                            ) {
+                            Button {
                                 Task { await store.refreshProCockpit() }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(CNL10n.string("刷新遥测"))
+                                        .font(.system(size: 12, weight: .medium))
+                                }
                             }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.proIsExecutingAction)
                         }
                     }
 
@@ -69,7 +217,17 @@ struct ProCockpitView: View {
                     }
                 }
                 .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                .padding(CNTheme.pagePadding)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 20)
+            }
+            .onAppear {
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
+            }
+            .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
+            }
+            .onChange(of: store.selectedProSection) { _, _ in
+                scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }
             .onChange(of: store.proActivationFocusRequestID) { _, _ in
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -77,6 +235,16 @@ struct ProCockpitView: View {
                 }
                 activationFieldFocused = true
             }
+        }
+    }
+
+    private func scrollToSnapshotTargetIfNeeded(proxy: ScrollViewProxy) {
+        guard let target = store.requestedSnapshotScrollTarget, !target.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            proxy.scrollTo(target, anchor: .top)
         }
     }
 
@@ -95,23 +263,23 @@ struct ProCockpitView: View {
         let isDark = colorScheme == .dark
         let canActivate = !credentialDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: 14) {
                     livePreviewHeadline
                     Spacer(minLength: 10)
-                    trustPillsRow
+                    previewBenefitMetrics
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     livePreviewHeadline
-                    trustPillsRow
+                    previewBenefitMetrics
                 }
             }
 
             if let hint = store.proActivationPromptHint, !hint.isEmpty {
                 HStack(spacing: 8) {
-                    Image(systemName: "bolt.shield.fill")
-                        .font(.system(size: 12.5))
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 12))
                         .foregroundStyle(CNTheme.accent)
                     Text(verbatim: hint)
                         .font(.system(size: 12.5, weight: .medium))
@@ -139,7 +307,7 @@ struct ProCockpitView: View {
                 )
             }
 
-            // Inline CN1 activation bar (zero navigation friction)
+            // Inline CN1. activation bar (zero navigation friction)
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "key.horizontal")
@@ -148,9 +316,9 @@ struct ProCockpitView: View {
                     SecureField(
                         text: $credentialDraft,
                         prompt: Text(CNL10n.string("粘贴 CN1. 离线凭证原地解锁整座驾驶舱（零联网、不上传）"))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.38))
+                            .foregroundStyle(isDark ? Color.white.opacity(0.52) : Color.black.opacity(0.42))
                     ) {
-                        Text(CNL10n.string("粘贴 CN1 凭证"))
+                        Text(CNL10n.string("粘贴 CN1. 离线凭证"))
                     }
                     .labelsHidden()
                     .textFieldStyle(.plain)
@@ -170,11 +338,11 @@ struct ProCockpitView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(
                             activationFieldFocused ? CNTheme.accent : CNTheme.hairline,
-                            lineWidth: activationFieldFocused ? 1.25 : 0.85
+                            lineWidth: activationFieldFocused ? 1.25 : 0.9
                         )
                 )
 
-                CNCeramicActionButton(
+                CNProPrimaryActionButton(
                     title: "离线激活",
                     symbol: "checkmark.seal",
                     disabled: !canActivate
@@ -189,7 +357,7 @@ struct ProCockpitView: View {
                     .foregroundStyle(CNTheme.warning)
             }
         }
-        .padding(18)
+        .padding(16)
         .background {
             RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
                 .fill(
@@ -204,47 +372,64 @@ struct ProCockpitView: View {
             RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
                 .strokeBorder(
                     CNTheme.thinFilmRimGradient(isDark: isDark),
-                    lineWidth: isDark ? 1.1 : 1.25
+                    lineWidth: isDark ? 1.05 : 1.15
                 )
         }
         .shadow(
-            color: isDark ? Color.black.opacity(0.38) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.07),
-            radius: 12,
-            y: 4
+            color: isDark ? Color.black.opacity(0.34) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.06),
+            radius: 10,
+            y: 3
         )
     }
 
     private var livePreviewHeadline: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                StatusPill(text: "实机真数据实时预览", symbol: "eye", style: .neutral)
+                StatusPill(text: "实机真数据实时预览", symbol: nil, style: .neutral, showDot: false)
                 Text(CNL10n.string("未激活亦可完整观测本机可腾退内存、重复模型与带宽指标"))
                     .font(.system(size: 13.5, weight: .semibold))
             }
-            Text(CNL10n.string("不打马赛克、不锁观测交互；验证真实收益后粘贴离线 CN1 凭证即可原地解锁所有自动化执行能力。"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            Text(CNL10n.string("一次性买断离线 CN1. 凭证，100% 本地验签、开源核心零遥测；确认本机真实收益后即可原地解锁自动化执行。"))
+                .font(.system(size: 11.5))
+                .foregroundStyle(mutedCaptionColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var trustPillsRow: some View {
-        HStack(spacing: 6) {
-            trustBadge("$19 Founding Pro / $79 Team")
-            trustBadge(CNL10n.string("一次性买断"))
-            trustBadge(CNL10n.string("100% 离线 CN1 验签"))
-            trustBadge(CNL10n.string("开源核心零遥测"))
-        }
-    }
+    private var previewBenefitMetrics: some View {
+        let reclaimableMem = max(
+            store.selectedProTurboEstimatedReclaimBytes,
+            store.proTurboPlan?.estimatedTotalReclaimableBytes ?? 0
+        )
+        let dedupBytes = store.proModelVaultReport?.totalEstimatedCoWReclaimableBytes ?? 0
+        let bwText: String = {
+            if let bw = store.proBandwidthSnapshot {
+                return String(format: "%.1f GB/s", bw.totalGBps)
+            }
+            if let chip = SiliconBandwidthCalculator.currentChipBrand(),
+               let peak = SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: chip) {
+                return String(format: "%.0f GB/s", peak)
+            }
+            return "—"
+        }()
 
-    private func trustBadge(_ text: String) -> some View {
-        Text(verbatim: text)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(CNTheme.surfaceSubtle.opacity(0.8), in: Capsule())
-            .overlay(Capsule().stroke(CNTheme.hairline, lineWidth: 0.65))
+        return HStack(spacing: 8) {
+            ledgerStatChip(
+                labelKey: "可腾退内存",
+                value: reclaimableMem > 0 ? CleanNestFormatting.memoryBytes(reclaimableMem) : "0 GB",
+                tint: CNTheme.accent
+            )
+            ledgerStatChip(
+                labelKey: "可零损去重空间",
+                value: dedupBytes > 0 ? CleanNestFormatting.bytes(dedupBytes) : CNL10n.string("待扫描"),
+                tint: CNTheme.success
+            )
+            ledgerStatChip(
+                labelKey: "实时内存带宽",
+                value: bwText,
+                tint: CNTheme.violet
+            )
+        }
     }
 
     private var unlockedStatusBanner: some View {
@@ -270,7 +455,7 @@ struct ProCockpitView: View {
                 unlockedLedgerMetrics(ledger: ledger, steadyText: steadyText)
             }
         }
-        .padding(18)
+        .padding(16)
         .background {
             RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
                 .fill(
@@ -285,13 +470,13 @@ struct ProCockpitView: View {
             RoundedRectangle(cornerRadius: CNTheme.cardRadius, style: .continuous)
                 .strokeBorder(
                     CNTheme.thinFilmRimGradient(isDark: isDark),
-                    lineWidth: isDark ? 1.1 : 1.25
+                    lineWidth: isDark ? 1.05 : 1.15
                 )
         }
         .shadow(
-            color: isDark ? Color.black.opacity(0.38) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.07),
-            radius: 12,
-            y: 4
+            color: isDark ? Color.black.opacity(0.34) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.06),
+            radius: 10,
+            y: 3
         )
     }
 
@@ -300,32 +485,45 @@ struct ProCockpitView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(CNTheme.accent.opacity(colorScheme == .dark ? 0.18 : 0.11))
-                    .frame(width: 42, height: 42)
-                Image(systemName: "bolt.shield.fill")
-                    .font(.system(size: 19, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(colorScheme == .dark ? CNTheme.haloCyan : CNTheme.accent)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(verbatim: tierTitle)
                         .font(.system(size: 15.5, weight: .bold))
-                    StatusPill(text: "离线验签生效", symbol: "checkmark.seal.fill", style: .success)
+                    StatusPill(text: "离线验签生效", symbol: nil, style: .success, showDot: false)
                 }
                 HStack(spacing: 10) {
                     Text(CNL10n.format("席位 %d", overview.seats))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    if let masked = overview.maskedLicenseID, !masked.isEmpty {
-                        Text(verbatim: masked)
+                    if let formattedMask = Self.formattedCN1Mask(overview.maskedLicenseID) {
+                        Text(verbatim: formattedMask)
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(.secondary)
                     }
                     Text(CNL10n.string("100% 本地离线 · 零遥测"))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(mutedCaptionColor)
                 }
             }
         }
+    }
+
+    static func formattedCN1Mask(_ rawMask: String?) -> String? {
+        guard let rawMask, !rawMask.isEmpty else { return nil }
+        if rawMask.hasPrefix("CN1.") {
+            return rawMask
+        }
+        let cleaned = rawMask
+            .replacingOccurrences(of: "CN1-", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        let suffix = String(cleaned.suffix(4))
+        guard !suffix.isEmpty else { return "CN1.•••••" }
+        return "CN1.•••••\(suffix)"
     }
 
     private func unlockedLedgerMetrics(ledger: ProValueLedgerSnapshot, steadyText: String) -> some View {
@@ -354,16 +552,17 @@ struct ProCockpitView: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(verbatim: value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 15.5, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint)
+                .lineLimit(1)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7.5)
         .background(CNTheme.surfaceSubtle.opacity(0.68), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(CNTheme.hairline, lineWidth: 0.65)
+                .stroke(CNTheme.hairline, lineWidth: 0.7)
         )
     }
 
@@ -373,7 +572,7 @@ struct ProCockpitView: View {
         if store.activateOfflineLicense(trimmed) {
             credentialDraft = ""
             store.clearProActivationHint()
-            store.proActionMessage = CNL10n.string("离线 CN1 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。")
+            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。")
             store.proActionMessageIsWarning = false
             activationFieldFocused = false
         } else {
@@ -442,7 +641,7 @@ struct ProCockpitView: View {
             if colorScheme == .dark {
                 Capsule()
                     .fill(Color(red: 0.043, green: 0.051, blue: 0.075))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.085), lineWidth: 0.75))
             } else {
                 Capsule()
                     .fill(
@@ -497,17 +696,35 @@ private struct ProTurboAndTelemetryView: View {
 
     private var plan: LLMTurboPlan? { store.proTurboPlan }
 
+    private var mutedCaptionColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.62) : Color(red: 0.38, green: 0.39, blue: 0.42)
+    }
+
+    private func verdict(for tier: ModelFitTier, headroomBytes: Int64) -> ModelFitVerdict {
+        if headroomBytes >= tier.comfortableThresholdBytes {
+            return .comfortable
+        }
+        if headroomBytes >= tier.estimatedFootprintBytes {
+            return .tight
+        }
+        return .insufficient
+    }
+
+    private func highestComfortableTier(for headroomBytes: Int64) -> ModelFitTier? {
+        ModelFitTier.allCases.last { headroomBytes >= $0.comfortableThresholdBytes }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             turboUpgradeCard
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 18) {
+                HStack(alignment: .top, spacing: 14) {
                     bandwidthAndHUDCard
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     wiredVRAMGuardCard
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     bandwidthAndHUDCard
                     wiredVRAMGuardCard
                 }
@@ -521,16 +738,18 @@ private struct ProTurboAndTelemetryView: View {
         let selectedBytes = store.selectedProTurboEstimatedReclaimBytes
         let currentHeadroom = plan?.currentSafeHeadroomBytes ?? store.unifiedMemorySandbox?.safeModelHeadroomBytes ?? 0
         let projectedHeadroom = currentHeadroom + selectedBytes
-        let currentTierName = plan?.currentHighestComfortableTier?.displayName ?? CNL10n.string("基础档位")
-        let projectedTierName = plan?.projectedHighestComfortableTier?.displayName ?? currentTierName
+        let currentTierName = highestComfortableTier(for: currentHeadroom)?.displayName
+            ?? plan?.currentHighestComfortableTier?.displayName
+            ?? CNL10n.string("基础档位")
+        let projectedTierName = highestComfortableTier(for: projectedHeadroom)?.displayName ?? currentTierName
 
         return SurfaceCard(
             title: "LLM Turbo · 一键算力内存腾退",
             symbol: "bolt.fill",
-            prominence: .prominent,
+            prominence: .standard,
             tint: CNTheme.accent
         ) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 // 3B–120B Tier Leap Bar
                 VStack(alignment: .leading, spacing: 8) {
                     ViewThatFits(in: .horizontal) {
@@ -538,36 +757,43 @@ private struct ProTurboAndTelemetryView: View {
                             Text(CNL10n.string("3B–120B 模型装载档位跃升预测"))
                                 .font(.system(size: 13.5, weight: .semibold))
                             Spacer()
-                            Text(CNL10n.format(
-                                "当前 %@（%@）→ 腾退 +%@ 后预计 %@（%@）",
-                                currentTierName,
-                                CleanNestFormatting.memoryBytes(currentHeadroom),
-                                CleanNestFormatting.memoryBytes(selectedBytes),
-                                projectedTierName,
-                                CleanNestFormatting.memoryBytes(projectedHeadroom)
-                            ))
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(CNTheme.accent)
+                            HStack(spacing: 8) {
+                                Text(CNL10n.format(
+                                    "当前 %@（%@）· 腾退 +%@",
+                                    CleanNestFormatting.memoryBytes(currentHeadroom),
+                                    currentTierName,
+                                    CleanNestFormatting.memoryBytes(selectedBytes)
+                                ))
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                Text(CNL10n.format(
+                                    "预计可用 %@（可装载 %@）",
+                                    CleanNestFormatting.memoryBytes(projectedHeadroom),
+                                    projectedTierName
+                                ))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(CNTheme.accent)
+                            }
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(CNL10n.string("3B–120B 模型装载档位跃升预测"))
                                 .font(.system(size: 13.5, weight: .semibold))
                             Text(CNL10n.format(
-                                "当前 %@ → 预计腾退 +%@ 跃升至 %@",
-                                currentTierName,
-                                CleanNestFormatting.memoryBytes(selectedBytes),
+                                "预计可用 %@（可装载 %@）",
+                                CleanNestFormatting.memoryBytes(projectedHeadroom),
                                 projectedTierName
                             ))
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(CNTheme.accent)
                         }
                     }
 
                     HStack(spacing: 8) {
                         ForEach(ModelFitTier.allCases) { tier in
-                            let currentVerdict = plan?.currentAssessments.first(where: { $0.tier == tier })?.currentVerdict
-                            let projectedVerdict = plan?.projectedAssessments.first(where: { $0.tier == tier })?.currentVerdict
+                            let currentVerdict = verdict(for: tier, headroomBytes: currentHeadroom)
+                            let projectedVerdict = verdict(for: tier, headroomBytes: projectedHeadroom)
                             let upgraded = currentVerdict != .comfortable && projectedVerdict == .comfortable
                             let comfortable = projectedVerdict == .comfortable
                             tierPill(
@@ -584,13 +810,13 @@ private struct ProTurboAndTelemetryView: View {
 
                 // Two-column selectable candidates (Orphan Agents & Idle GUI Apps)
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 18) {
+                    HStack(alignment: .top, spacing: 16) {
                         orphanCandidatesColumn
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         backgroundAppsColumn
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
                         orphanCandidatesColumn
                         backgroundAppsColumn
                     }
@@ -599,13 +825,13 @@ private struct ProTurboAndTelemetryView: View {
                 if let skipped = plan?.skippedProtectedAppNames, !skipped.isEmpty {
                     Text(CNL10n.format("已自动保护跳过（前景 / 系统 / 推理宿主）：%@", skipped.prefix(6).joined(separator: "、")))
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(mutedCaptionColor)
                         .lineLimit(2)
                 }
 
                 Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
-                // Action Bar: Execute Turbo + Thermal Escort Link + Unconditional Restore
+                // Action Bar: Single Primary Solid CTA + Secondary Restore + Thermal Escort Link
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 12) {
                         turboPrimaryButtons
@@ -627,7 +853,7 @@ private struct ProTurboAndTelemetryView: View {
 
     private var turboPrimaryButtons: some View {
         HStack(spacing: 10) {
-            CNCeramicActionButton(
+            CNProPrimaryActionButton(
                 title: store.proLicenseOverview.isProUnlocked ? "一键启动 LLM Turbo" : "解锁并启动 LLM Turbo",
                 symbol: "bolt.fill",
                 disabled: store.proIsExecutingAction
@@ -643,17 +869,20 @@ private struct ProTurboAndTelemetryView: View {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 11, weight: .semibold))
                         Text(CNL10n.format("恢复上次会话应用（%d）", journal.terminatedApps.count))
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .medium))
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(CNTheme.cyan)
+                .buttonStyle(.bordered)
                 .controlSize(.regular)
                 .disabled(store.proIsExecutingAction)
                 .help(CNL10n.string("恢复上次 Turbo 会话无条件可用，不受离线许可状态限制。"))
             } else {
-                Button(CNL10n.string("恢复上次会话应用")) {
+                Button {
                     Task { await store.restoreLastTurboSession() }
+                } label: {
+                    Text(CNL10n.string("恢复上次会话应用"))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.48) : Color(red: 0.40, green: 0.41, blue: 0.44))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
@@ -675,7 +904,7 @@ private struct ProTurboAndTelemetryView: View {
                 )
             )
             .labelsHidden()
-            .toggleStyle(CNHaloToggleStyle(width: 38, height: 21))
+            .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
         }
     }
 
@@ -690,11 +919,11 @@ private struct ProTurboAndTelemetryView: View {
             fillColor = CNTheme.success.opacity(isDark ? 0.16 : 0.11)
             fgColor = CNTheme.success
         } else if tight {
-            fillColor = CNTheme.warning.opacity(isDark ? 0.14 : 0.10)
+            fillColor = CNTheme.warning.opacity(isDark ? 0.14 : 0.11)
             fgColor = CNTheme.warning
         } else {
             fillColor = CNTheme.surfaceSubtle.opacity(0.65)
-            fgColor = .secondary
+            fgColor = mutedCaptionColor
         }
 
         return VStack(spacing: 2) {
@@ -711,23 +940,25 @@ private struct ProTurboAndTelemetryView: View {
         }
         .foregroundStyle(fgColor)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6.5)
         .background(fillColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(upgraded ? fgColor.opacity(0.65) : CNTheme.hairline, lineWidth: upgraded ? 1.1 : 0.65)
+                .stroke(upgraded ? fgColor.opacity(0.68) : CNTheme.hairline, lineWidth: upgraded ? 1.15 : 0.7)
         )
     }
 
     private var orphanCandidatesColumn: some View {
         let orphans = plan?.eligibleOrphanProcesses ?? []
-        return VStack(alignment: .leading, spacing: 8) {
+        let selectedOrphans = store.selectedProTurboOrphans
+        let selectedBytes = selectedOrphans.reduce(Int64(0)) { $0 + max(0, $1.physicalFootprintBytes) }
+        return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(CNL10n.format("孤儿无头 Agent / MCP（%d）", orphans.count))
+                Text(CNL10n.format("孤儿无头 Agent / MCP · 已选 %d / 共 %d", selectedOrphans.count, orphans.count))
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
-                Text(verbatim: CleanNestFormatting.memoryBytes(plan?.estimatedReclaimableOrphanBytes ?? 0))
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                Text(verbatim: CleanNestFormatting.memoryBytes(selectedBytes))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(CNTheme.warning)
             }
@@ -737,7 +968,7 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: 5) {
                     ForEach(orphans.prefix(6)) { node in
                         let checked = store.proSelectedOrphanIDs.contains(node.id)
                         Button {
@@ -764,10 +995,10 @@ private struct ProTurboAndTelemetryView: View {
                                 Text(verbatim: CleanNestFormatting.memoryBytes(node.physicalFootprintBytes))
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(checked ? .primary : .secondary)
                             }
                             .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 6.5)
                             .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -779,13 +1010,15 @@ private struct ProTurboAndTelemetryView: View {
 
     private var backgroundAppsColumn: some View {
         let apps = plan?.eligibleBackgroundApps ?? []
-        return VStack(alignment: .leading, spacing: 8) {
+        let selectedApps = store.selectedProTurboApps
+        let selectedBytes = selectedApps.reduce(Int64(0)) { $0 + max(0, $1.physicalFootprintBytes) }
+        return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(CNL10n.format("闲置高内存后台应用（%d）", apps.count))
+                Text(CNL10n.format("闲置高内存后台应用 · 已选 %d / 共 %d", selectedApps.count, apps.count))
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
-                Text(verbatim: CleanNestFormatting.memoryBytes(plan?.estimatedReclaimableAppBytes ?? 0))
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                Text(verbatim: CleanNestFormatting.memoryBytes(selectedBytes))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(CNTheme.accent)
             }
@@ -795,7 +1028,7 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: 5) {
                     ForEach(apps.prefix(6)) { app in
                         let checked = store.proSelectedBackgroundAppIDs.contains(app.id)
                         Button {
@@ -812,7 +1045,7 @@ private struct ProTurboAndTelemetryView: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(verbatim: app.displayName)
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(checked ? .primary : .secondary)
                                         .lineLimit(1)
                                     Text(verbatim: app.bundleIdentifier)
                                         .font(.system(size: 10.5, design: .monospaced))
@@ -823,10 +1056,10 @@ private struct ProTurboAndTelemetryView: View {
                                 Text(verbatim: CleanNestFormatting.memoryBytes(app.physicalFootprintBytes))
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(checked ? .primary : .secondary)
                             }
                             .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 6.5)
                             .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -836,7 +1069,7 @@ private struct ProTurboAndTelemetryView: View {
         }
     }
 
-    // MARK: 1.2 Silicon DRAM Bandwidth & Floating Holographic Capsule HUD
+    // MARK: 1.2 Silicon DRAM Bandwidth & Desktop Telemetry Capsule
 
     private var bandwidthAndHUDCard: some View {
         let bw = store.proBandwidthSnapshot
@@ -845,11 +1078,11 @@ private struct ProTurboAndTelemetryView: View {
         }
 
         return SurfaceCard(
-            title: "Apple Silicon DRAM 带宽与全息胶囊 HUD",
+            title: "Apple Silicon DRAM 带宽与桌面遥测胶囊",
             symbol: "waveform.path.ecg.rectangle",
             tint: CNTheme.cyan
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 if let bw {
                     HStack(spacing: 10) {
                         bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
@@ -926,7 +1159,7 @@ private struct ProTurboAndTelemetryView: View {
 
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(CNL10n.string("桌面悬浮全息胶囊 HUD"))
+                        Text(CNL10n.string("桌面遥测胶囊"))
                             .font(.system(size: 12.5, weight: .semibold))
                         Text(CNL10n.string("置顶轻量显示整机功耗、带宽/主频、活跃模型与热护航状态；关闭时自动销毁窗口（0 FPS）。"))
                             .font(.system(size: 11.5))
@@ -935,14 +1168,14 @@ private struct ProTurboAndTelemetryView: View {
                     }
                     Spacer(minLength: 8)
                     Toggle(
-                        CNL10n.string("桌面悬浮全息胶囊 HUD"),
+                        CNL10n.string("桌面遥测胶囊"),
                         isOn: Binding(
                             get: { store.proFloatingHUDEnabled },
                             set: { store.setProFloatingHUDEnabled($0) }
                         )
                     )
                     .labelsHidden()
-                    .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
+                    .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
                 }
             }
         }
@@ -991,11 +1224,11 @@ private struct ProTurboAndTelemetryView: View {
             symbol: "memorychip",
             tint: CNTheme.violet
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
                     CNTelemetryTag(text: "iogpu.wired_limit_mb")
                     Spacer()
-                    StatusPill(text: riskTitleKey, symbol: "shield.lefthalf.filled", style: riskStyle)
+                    StatusPill(text: riskTitleKey, symbol: "shield.lefthalf.filled", style: riskStyle, showDot: false)
                 }
 
                 HStack(spacing: 10) {

@@ -863,16 +863,33 @@ public enum ProWeeklyReportBuilder {
             adeLine = language == .zhHans ? "未采集" : "Not captured"
         }
 
+        let vramLabelZh: String
+        let vramLabelEn: String
+        switch rigCard.wiredVRAMRiskLevel {
+        case .systemDefault:
+            vramLabelZh = "动态显存池"
+            vramLabelEn = "Dynamic VRAM Pool"
+        case .safe:
+            vramLabelZh = "安全护栏内"
+            vramLabelEn = "Within Safe Guard"
+        case .elevated:
+            vramLabelZh = "高于保守推荐"
+            vramLabelEn = "Elevated"
+        case .criticalBrickRisk:
+            vramLabelZh = "高风险 · 建议下调"
+            vramLabelEn = "Over-Cap · Lower Recommended"
+        }
+
         var lines: [String] = []
         if language == .zhHans {
             lines.append("# CleanNest Pro 本地 AI 工作站周报")
             lines.append("")
             lines.append("- 生成时间：\(stamp)")
             lines.append("- 授权档位：\(input.licenseOverview.tier.displayNameZh)")
-            lines.append("- 硬件概览：\(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GiB 统一内存")
-            lines.append("- 安全模型余量：\(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GiB（最高流畅档位：\(rigCard.highestComfortableModelTier)）")
+            lines.append("- 硬件概览：\(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GB 统一内存")
+            lines.append("- 安全模型余量：\(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GB（最高流畅档位：\(rigCard.highestComfortableModelTier)）")
             lines.append("- DRAM 内存带宽：\(bwLine)")
-            lines.append("- 内核 Wired VRAM 护栏：\(rigCard.wiredVRAMRiskLevel.rawValue)")
+            lines.append("- 内核 Wired VRAM 护栏：\(vramLabelZh)")
             lines.append("- ADE 常驻上下文税：\(adeLine)")
             lines.append("- AI 模型金库物理空间：独立占用 \(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))，APFS 共享块 \(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))")
             lines.append("- 累计守护战绩：累计节省/回收 \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))，收割孤儿进程 \(rigCard.cumulativeOrphansReaped) 个，热护航稳频 \(rigCard.cumulativeThermalSteadySeconds) 秒")
@@ -888,10 +905,10 @@ public enum ProWeeklyReportBuilder {
             lines.append("")
             lines.append("- Generated At: \(stamp)")
             lines.append("- License Tier: \(input.licenseOverview.tier.displayNameEn)")
-            lines.append("- Hardware: \(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GiB Unified Memory")
-            lines.append("- Safe Model Headroom: \(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GiB (Highest Comfortable Tier: \(rigCard.highestComfortableModelTier))")
+            lines.append("- Hardware: \(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GB Unified Memory")
+            lines.append("- Safe Model Headroom: \(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GB (Highest Comfortable Tier: \(rigCard.highestComfortableModelTier))")
             lines.append("- DRAM Bandwidth: \(bwLine)")
-            lines.append("- Kernel Wired VRAM Guard: \(rigCard.wiredVRAMRiskLevel.rawValue)")
+            lines.append("- Kernel Wired VRAM Guard: \(vramLabelEn)")
             lines.append("- ADE Resident Context Tax: \(adeLine)")
             lines.append("- AI Model Vault Physical Storage: Exclusive \(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes)), APFS Shared \(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))")
             lines.append("- Cumulative Value Ledger: Saved/Reclaimed \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes)), Orphans Reaped \(rigCard.cumulativeOrphansReaped), Thermal Steady \(rigCard.cumulativeThermalSteadySeconds)s")

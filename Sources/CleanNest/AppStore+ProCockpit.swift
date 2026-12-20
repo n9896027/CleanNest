@@ -31,7 +31,7 @@ extension AppStore {
             default:
                 tier = .unlicensed
             }
-            let masked = thermalLicenseSuffix.isEmpty ? nil : "CN1-••••-\(thermalLicenseSuffix)"
+            let masked = thermalLicenseSuffix.isEmpty ? nil : "CN1.•••••\(thermalLicenseSuffix)"
             proLicenseOverview = ProLicenseOverview(
                 tier: tier,
                 seats: thermalLicenseSeats,
@@ -167,7 +167,7 @@ extension AppStore {
     func setProFloatingHUDEnabled(_ enabled: Bool) {
         if enabled && !proLicenseOverview.isProUnlocked {
             promptProActivation(
-                benefitHint: CNL10n.string("输入离线 CN1 凭证即可开启桌面悬浮全息胶囊 HUD，随时掌握整机功耗、带宽与热护航状态。")
+                benefitHint: CNL10n.string("输入离线 CN1 凭证即可开启桌面遥测胶囊，随时掌握整机功耗、带宽与热护航状态。")
             )
             openProCockpit(section: .turboAndTelemetry)
             return
@@ -186,17 +186,10 @@ extension AppStore {
     // MARK: - Section 1: LLM Turbo & Silicon Bandwidth Telemetry
 
     var activeLocalModelDescriptors: [ActiveLocalModelDescriptor] {
-        localModelRuntimeSnapshot.instances.compactMap { instance in
-            guard instance.phase == .runningHealthy || instance.phase == .runningUnverified else {
-                return nil
-            }
-            return ActiveLocalModelDescriptor(
-                platform: instance.platform,
-                runtimeID: instance.id,
-                modelID: instance.primaryModelID,
-                modelPath: nil
-            )
-        }
+        ActiveLocalModelMatcher.descriptors(
+            from: localModelRuntimeSnapshot,
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+        )
     }
 
     var estimatedProMenuBarReclaimBytes: Int64 {
@@ -780,8 +773,8 @@ extension AppStore {
             let now = Date()
             let freePercent = diskTotalBytes > 0 ? (Double(diskFreeBytes) / Double(diskTotalBytes)) * 100.0 : 18.4
             let summaryText = proAutopilotMode == .dryRunAlert
-                ? CNL10n.format("Autopilot 干跑巡航完成：当前磁盘可用 %.1f%%，发现 3 处超期冷构建缓存（约 4.6 GB）与 2 个孤儿无头进程（未改动文件）。", freePercent)
-                : CNL10n.format("Autopilot 巡航完成：已将 3 处超期冷构建缓存（4.6 GB）安全移入废纸篓并记入可恢复账本，温和收割 2 个孤儿进程（演示态）。")
+                ? CNL10n.format("自动巡航完成：当前磁盘可用 %.1f%%，发现 3 处超期冷构建缓存（约 4.6 GB）与 2 个孤儿无头进程（仅提醒，未改动文件）。", freePercent)
+                : CNL10n.format("自动巡航完成：已将 3 处超期冷构建缓存（4.6 GB）安全移入废纸篓并记入可恢复账本，温和收割 2 个孤儿进程（演示态）。")
             let result = ProAutopilotPassResult(
                 ranAt: now,
                 mode: proAutopilotMode,

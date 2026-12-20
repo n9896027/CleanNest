@@ -2601,7 +2601,7 @@ extension AppStore {
                     trashedItemCount: 4,
                     trashedBytes: 6_840_000_000,
                     reapedOrphanCount: 2,
-                    summary: "Autopilot 巡航完成：已将 4 处超期冷构建缓存（6.84 GB）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 2 个。"
+                    summary: "自动巡航完成：已将 4 处超期冷构建缓存（6.84 GB）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 2 个。"
                 ),
                 ProAutopilotRunSummary(
                     ranAt: now.addingTimeInterval(-3_600 * 26),
@@ -2610,7 +2610,7 @@ extension AppStore {
                     trashedItemCount: 0,
                     trashedBytes: 0,
                     reapedOrphanCount: 0,
-                    summary: "Autopilot 巡航正常：磁盘可用率 21.8% 高于策略阈值 18%（Dry-Run，无写入）。"
+                    summary: "自动巡航正常：磁盘可用率 21.8% 高于策略阈值 18%（仅提醒，未改动文件）。"
                 )
             ]
         )

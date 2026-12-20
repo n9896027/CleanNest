@@ -244,8 +244,8 @@ private struct ProFloatingCapsuleHUDView: View {
                     .background(CNTheme.surfaceSubtle.opacity(0.75), in: Circle())
             }
             .buttonStyle(.plain)
-            .help(CNL10n.string("关闭悬浮全息胶囊 HUD"))
-            .accessibilityLabel(CNL10n.string("关闭悬浮全息胶囊 HUD"))
+            .help(CNL10n.string("关闭桌面遥测胶囊"))
+            .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
         }
         .padding(.leading, 10)
         .padding(.trailing, 10)
@@ -391,7 +391,7 @@ struct ProMenuBarTacticalStrip: View {
                     Image(systemName: store.proFloatingHUDEnabled ? "capsule.fill" : "capsule")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(store.proFloatingHUDEnabled ? CNTheme.success : .secondary)
-                    Text(CNL10n.string("悬浮 HUD"))
+                    Text(CNL10n.string("遥测胶囊"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(store.proFloatingHUDEnabled ? .primary : .secondary)
                 }
