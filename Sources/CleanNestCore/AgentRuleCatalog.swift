@@ -889,6 +889,16 @@ public enum AgentRuleCatalogArchiveStager {
 }
 
 public enum AgentRuleCatalogRollbackPolicy {
+    public static let maximumRecordBytes = 4096
+
+    public static func encodeRecord<T: Encodable>(_ record: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(record)
+        guard data.count <= maximumRecordBytes else { throw AgentRuleCatalogError.oversizedCatalog }
+        return data
+    }
+
     public static func allowsLoad(
         candidate: AgentRuleCatalog,
         builtIn: AgentRuleCatalog = .builtIn

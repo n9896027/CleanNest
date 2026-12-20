@@ -12,7 +12,7 @@ public struct AppUpdateCachedFileIdentity: Codable, Equatable, Sendable {
     public let modificationNanoseconds: Int64
 
     public static func capture(at url: URL) throws -> Self {
-        if url.deletingLastPathComponent().lastPathComponent == "Updates" {
+        if AppUpdateCacheLocation.contains(url) {
             do { return try AppUpdateCacheDirectory(url.deletingLastPathComponent()).identity(url) }
             catch { throw AppUpdateCachedPackageError.missingOrChanged }
         }

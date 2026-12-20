@@ -4,6 +4,7 @@ Serialize publishers externally. Wrangler CLI offers no atomic multi-key transac
 or compare-and-swap between our last observation and a write.
 """
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -100,30 +101,42 @@ class Publisher:
                     continue
                 attempted.append(item)
                 self.put(*item)
-        except (Exception, KeyboardInterrupt):
-            self.record("publish failed")
+            self.record("publish verified")
+        except (Exception, KeyboardInterrupt) as original:
+            summary = []
+
+            def report(event):
+                summary.append(event)
+                try:
+                    self.record(event)
+                except (Exception, KeyboardInterrupt) as error:
+                    summary.append(f"status.log failed: {error!r}")
+
+            report(f"publish failed: {original!r}")
             if not attempted:
-                self.record("mutable objects untouched")
+                report("mutable objects untouched")
             for item in reversed(attempted):
                 try:
                     state = self.recover(*item, backups[item[0]])
-                except Exception as error:
+                except (Exception, KeyboardInterrupt) as error:
                     state = f"unconfirmed: {error}"
-                self.record(f"recovery {item[0]} {state}")
-            raise
-        self.record("publish verified")
+                report(f"recovery {item[0]} {state}")
+            raise RuntimeError("\n".join(summary)) from original
 
 
 def main():
-    bucket, version, pkg, archive, work, candidate, dry_run = sys.argv[1:]
+    bucket, version, pkg, archive, work, candidate, dry_run, pin = sys.argv[1:]
     work = Path(work)
     prefix = f"releases/download/v{version}"
     rules = "CleanNestAgentRules.zip"
-    immutable = [(f"{prefix}/{name}", work / name, IMMUTABLE, mime) for name, mime in (
+    artifacts = work / "artifacts"
+    checksums = runpy.run_path(str(Path(__file__).with_name("release_checks.py")))["checksums"]
+    checksums(artifacts / "SHA256SUMS", [pkg, archive, rules], expected=pin)
+    immutable = [(f"{prefix}/{name}", artifacts / name, IMMUTABLE, mime) for name, mime in (
         (pkg, "application/x-newton-compatible-pkg"), (archive, "application/zip"),
         (rules, "application/zip"), ("SHA256SUMS", "text/plain; charset=utf-8"))]
     pointers = [
-        (f"releases/latest/download/{rules}", work / rules,
+        (f"releases/latest/download/{rules}", artifacts / rules,
          "public, max-age=300, must-revalidate", "application/zip"),
         ("releases/latest.json", work / "latest.json",
          "public, max-age=60, must-revalidate", "application/json; charset=utf-8")]

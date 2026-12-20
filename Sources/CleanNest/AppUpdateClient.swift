@@ -277,14 +277,8 @@ struct GitHubAppUpdateClient: Sendable {
         guard !trustedCandidates.isEmpty else {
             throw AppUpdateClientError.untrustedDownloadOrigin
         }
-        guard let cacheRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
-            throw AppUpdateClientError.downloadCacheUnavailable
-        }
-
-        let updatesDirectory = cacheRoot
-            .appendingPathComponent("CleanNest", isDirectory: true)
-            .appendingPathComponent("Updates", isDirectory: true)
-        let cache = try AppUpdateCacheDirectory(updatesDirectory, create: true)
+        let cache = try AppUpdateCacheDirectory.prepare()
+        let updatesDirectory = cache.url
         let partURL = updatesDirectory.appendingPathComponent(
             "\(package.sha256.prefix(16))-\(package.name).part"
         )

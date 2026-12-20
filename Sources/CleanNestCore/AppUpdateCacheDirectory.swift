@@ -6,13 +6,25 @@ import Foundation
 public final class AppUpdateCacheDirectory: Sendable {
     private let parent: Int32
     private let directory: Int32
-    private let url: URL
+    public let url: URL
     private static let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
     private static let unavailable = AppUpdateCacheLocationError.unavailable
 
-    public init(_ updates: URL, create: Bool = false) throws {
+    public static func prepare() throws -> AppUpdateCacheDirectory {
+        guard let updates = AppUpdateCacheLocation.updatesURL else { throw unavailable }
+        return try AppUpdateCacheDirectory(updates, create: true)
+    }
+
+    public convenience init(_ updates: URL) throws {
+        try self.init(updates, create: false)
+    }
+
+    // Only the explicit preparation path can migrate a cache. Tests use an
+    // isolated cache root with the same application-specific layout.
+    init(_ updates: URL, create: Bool) throws {
         let base = updates.deletingLastPathComponent()
-        guard updates.isFileURL, updates.lastPathComponent == "Updates" else { throw Self.unavailable }
+        guard updates.isFileURL, updates.lastPathComponent == "Updates",
+              !create || base.lastPathComponent == "CleanNest" else { throw Self.unavailable }
         let root = Darwin.open(base.deletingLastPathComponent().path, Self.flags)
         guard root >= 0 else { throw Self.unavailable }
         defer { close(root) }
@@ -25,7 +37,7 @@ public final class AppUpdateCacheDirectory: Sendable {
             do {
                 var info = stat()
                 guard fstat(d, &info) == 0,
-                      (info.st_mode & 0o7777 == 0o700 || fchmod(d, 0o700) == 0),
+                      (info.st_mode & 0o7777 == 0o700 || (create && fchmod(d, 0o700) == 0)),
                       fstat(d, &info) == 0, info.st_mode & 0o7777 == 0o700,
                       info.st_uid == geteuid() else { throw Self.unavailable }
             } catch {
@@ -61,14 +73,14 @@ public final class AppUpdateCacheDirectory: Sendable {
             let filename = withUnsafeBytes(of: entry.pointee.d_name) {
                 String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
             }
-            guard filename.hasSuffix(".pkg") || filename.hasSuffix(".pkg.part")
+            guard filename.hasSuffix(".pkg") || filename.hasSuffix(".part")
                     || filename.hasSuffix(".pkg.part.meta.json") else { continue }
             var info = stat()
             guard fstatat(directory, filename, &info, AT_SYMLINK_NOFOLLOW) == 0,
                   info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
                   info.st_nlink == 1, info.st_mode & 0o7777 != 0o600 else { continue }
             // openFile rechecks the opened inode both before and after fchmod.
-            try openFile(url.appendingPathComponent(filename)).close()
+            try openFile(url.appendingPathComponent(filename), migrating: true).close()
         }
     }
 
@@ -102,7 +114,8 @@ public final class AppUpdateCacheDirectory: Sendable {
         return name
     }
 
-    func openFile(_ file: URL, flags: Int32 = O_RDONLY, offset: Int64? = nil) throws -> FileHandle {
+    private func openFile(_ file: URL, flags: Int32 = O_RDONLY, offset: Int64? = nil,
+                          migrating: Bool = false) throws -> FileHandle {
         guard [O_RDONLY, O_WRONLY, O_WRONLY | O_CREAT | O_EXCL].contains(flags) else { throw Self.unavailable }
         let fd = openat(directory, try name(file), flags | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, mode_t(0o600))
         guard fd >= 0 else { throw Self.unavailable }
@@ -111,7 +124,7 @@ public final class AppUpdateCacheDirectory: Sendable {
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_uid == geteuid(), info.st_nlink == 1,
               offset == nil || info.st_size == offset,
-              (info.st_mode & 0o7777 == 0o600 || fchmod(fd, 0o600) == 0),
+              (info.st_mode & 0o7777 == 0o600 || (migrating && fchmod(fd, 0o600) == 0)),
               fstat(fd, &info) == 0, info.st_mode & 0o7777 == 0o600,
               info.st_uid == geteuid(), info.st_nlink == 1, info.st_mode & S_IFMT == S_IFREG,
               offset == nil || info.st_size == offset else { throw Self.unavailable }

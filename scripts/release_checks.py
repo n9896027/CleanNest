@@ -1,6 +1,9 @@
 """Offline release checks. All failures are explicit, including under python -O."""
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 import re
 import sys
@@ -22,9 +25,12 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def checksums(path, required, verify_all=False):
+def checksums(path, required, *, freeze=None, expected=None):
     require(not path.is_symlink() and path.is_file(), "Missing SHA256SUMS")
-    rows = path.read_bytes().removesuffix(b"\n").split(b"\n")
+    raw = path.read_bytes()
+    pin = hashlib.sha256(raw).hexdigest()
+    require(expected is None or pin == expected, "SHA256SUMS changed after validation")
+    rows = raw.removesuffix(b"\n").split(b"\n")
     table = {}
     seen = set()
     for number, row in enumerate(rows, 1):
@@ -34,13 +40,45 @@ def checksums(path, required, verify_all=False):
         require(name.lower() not in seen, f"Duplicate SHA256SUMS entry: {name}")
         seen.add(name.lower())
         table[name] = digest
-    for name in set(required).union(table if verify_all else []):
+    for name in required:
         require(name in table, f"Missing SHA256SUMS entry: {name}")
+    for name in table:
         artifact = path.parent / name
         require(sha256(artifact) == table[name], f"SHA256SUMS mismatch: {name}")
         if name == "CleanNestAgentRules.zip":
             require(artifact.stat().st_size <= 2097152, "Oversize rules archive")
-    return table
+    if freeze is not None:
+        # Copy only after all rows pass. Keep scratch files and the mutable
+        # manifest outside the artifact namespace. Never reread the source table.
+        freeze.mkdir(mode=0o700)
+        for name in table:
+            shutil.copyfile(path.parent / name, freeze / name, follow_symlinks=False)
+        sums = freeze / "SHA256SUMS"
+        with sums.open("xb") as output:
+            output.write(raw)
+        checksums(sums, required, expected=pin)
+    return table, pin
+
+
+def snapshot(source, commit, root):
+    listing = subprocess.check_output(["git", "-C", source, "ls-tree", "-rz", "--name-only", commit])
+    expected = {os.fsdecode(name) for name in listing.split(b"\0") if name}
+    links = {"build": root.parent / "products", ".build": root.parent / "swift"}
+    for name, target in links.items():
+        require((root / name).is_symlink() and os.readlink(root / name) == str(target)
+                and target.is_dir() and not target.is_symlink(), f"Invalid output link: {name}")
+
+    def files(directory):
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    yield from files(path)
+                else:
+                    yield str(path.relative_to(root))
+
+    actual = set(files(root)) - set(links)
+    require(actual == expected, f"Snapshot file list mismatch: {sorted(actual ^ expected)}")
 
 
 def leaf(output):
@@ -81,9 +119,9 @@ def livecheck(data):
 def provenance(directory, commit, version, build, mode, *names):
     data = json.loads((directory / "PROVENANCE.json").read_bytes())
     sums = directory / "SHA256SUMS"
-    table = checksums(sums, names, verify_all=True)
+    table, pin = checksums(sums, names)
     require(set(table) == set(names), "Unexpected candidate artifacts")
-    table["SHA256SUMS"] = sha256(sums)
+    table["SHA256SUMS"] = pin
     require(data["schemaVersion"] == 3 and data["product"] == "CleanNest"
             and data["version"] == version and type(data["build"]) is int and data["build"] == int(build)
             and data["source"]["commit"] == commit and re.fullmatch("[0-9a-f]{40}", commit)
@@ -104,8 +142,13 @@ if __name__ == "__main__":
     elif action == "livecheck":
         livecheck(json.loads(Path(args[0]).read_bytes()))
     elif action == "sums":
-        table = checksums(Path(args[0]), args[1:])
+        table, _ = checksums(Path(args[0]), args[1:])
         print(" ".join(table[name] for name in args[1:]))
+    elif action == "freeze":
+        table, pin = checksums(Path(args[0]), args[2:], freeze=Path(args[1]))
+        print(pin, *(table[name] for name in args[2:]))
+    elif action == "snapshot":
+        snapshot(args[0], args[1], Path(args[2]))
     elif action == "provenance":
         provenance(Path(args[0]), *args[1:])
     else:

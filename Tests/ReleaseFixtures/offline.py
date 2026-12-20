@@ -32,6 +32,9 @@ case "$tool" in
   lipo) echo 'x86_64 arm64' ;;
   pkgutil)
     if [[ "$1" == --check-signature ]]; then
+      if [[ "${MUTATE-}" == sums ]]; then
+        sed -i '' '$d' "${2%/*}/SHA256SUMS"
+      fi
       printf '%s\n' "$LEAF"
       printf '%s\n' "$DIAGNOSTIC" >&2
       exit "${PKG_EXIT:-0}"
@@ -45,6 +48,9 @@ case "$tool" in
       case "${MUTATE-}" in
         index) echo staged > "$REPO/changed"; git -C "$REPO" add changed ;;
         snapshot) echo changed >> build.sh ;;
+        snapshot-new) mkdir -p Sources/Fixture; echo injected > Sources/Fixture/New.swift ;;
+        snapshot-ignored) touch ignored-input ;;
+        snapshot-link) rm .build; ln -s "$OUT" .build ;;
         dirty) echo dirty >> "$REPO/build.sh" ;;
         untracked) touch "$REPO/changed" ;;
         head) git -C "$REPO" commit --allow-empty -qm changed ;;
@@ -73,6 +79,11 @@ case "$tool" in
     if [[ $step == "${FAIL_AT-}" || $step == "${FAIL_AGAIN-}" ]]; then
       if [[ "$op" == put ]]; then cp "$9" "$obj"; fi
       if [[ "${CONFLICT-}" == 1 ]]; then echo foreign > "$obj"; fi
+      if [[ "${LOG_FAILURE-}" == 1 ]]; then
+        for log in "$OUT"/mirror-recovery-*/status.log; do
+          if [[ -f "$log" ]]; then mv "$log" "$log.saved"; mkdir "$log"; fi
+        done
+      fi
       exit "${FAIL_CODE-2}"
     fi
     case "$op" in
@@ -157,7 +168,7 @@ class Fixture:
 
     def assets(self):
         rows = []
-        for name in (PKG, ZIP, RULE, "extra.spdx.json"):
+        for name in (PKG, ZIP, RULE, "extra-1.2.3.spdx.json"):
             data = name.encode()
             (self.out / name).write_bytes(data)
             rows.append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
@@ -197,6 +208,27 @@ class Fixture:
             self.run(SYNC, *self.args, ok=valid)
             self.run(PUBLISH, *self.args, "--dry-run", ok=valid)
         self.sums.write_text("".join(rows))
+        extra = self.out / "extra-1.2.3.spdx.json"
+        for mode in ("mismatch", "missing", "symlink", "directory"):
+            extra.unlink()
+            if mode == "mismatch":
+                extra.write_text("wrong content")
+            elif mode == "symlink":
+                extra.symlink_to(self.out / PKG)
+            elif mode == "directory":
+                extra.mkdir()
+            for command in (SYNC, PUBLISH):
+                out = self.run(command, *self.args, ok=False)
+                reason = "SHA256SUMS mismatch" if mode == "mismatch" else "Missing or invalid artifact"
+                check(reason in out and extra.name in out, out)
+            if extra.is_symlink() or extra.is_file():
+                extra.unlink()
+            elif extra.is_dir():
+                extra.rmdir()
+            extra.write_text(extra.name)
+        out = self.run(PUBLISH, *self.args, MUTATE="sums", ok=False)
+        check("SHA256SUMS changed after validation" in out, out)
+        print("extra artifact verified, mismatch/missing/symlink/directory and table swap rejected")
         original = self.latest.read_bytes()
         for key, value in [("draft", True), ("tag_name", "v1"), ("html_url", "https://example.invalid"),
                            ("size", True), ("digest", "sha256:" + "0"*64), ("browser_download_url", "file:///a"),
@@ -264,9 +296,16 @@ class Fixture:
         for artifact in provenance["artifacts"]:
             check(artifact["sha256"] == hashlib.sha256((self.out / artifact["name"]).read_bytes()).hexdigest(), artifact)
         self.run(VERIFY, LEAF=SAMPLES[2][1], ok=False)
-        for mutation in ("index", "untracked", "dirty", "head", "snapshot", "archive", "status"):
+        for mutation in ("index", "untracked", "dirty", "head", "snapshot", "snapshot-new", "snapshot-ignored",
+                         "snapshot-link", "archive", "status"):
             out = self.run(VERIFY, MUTATE=mutation, ok=False)
             check("release_candidate=" not in out, out)
+            if mutation in ("snapshot-new", "snapshot-ignored"):
+                name = "Sources/Fixture/New.swift" if mutation == "snapshot-new" else "ignored-input"
+                check("Snapshot file list mismatch" in out and name in out, out)
+                print("snapshot rejected", name)
+            if mutation == "snapshot-link":
+                check("Invalid output link: .build" in out, out)
             (self.state / "status-fail").unlink(missing_ok=True)
             self.run("git", "restore", "--staged", "--worktree", ".")
             (self.repo / "changed").unlink(missing_ok=True)
@@ -293,6 +332,8 @@ class Fixture:
         reset()
         publish(False, WRANGLER_VERSION="4.0.0")
         publish()
+        check((self.bucket / "download/v1.2.3/SHA256SUMS").read_bytes() == self.sums.read_bytes(),
+              "published checksum table differs from validated table")
         events = self.events.read_text().splitlines()
         check(events.count("put") == 6 and events.count("get") == 14 and events.count("cmp") == 10, events)
         self.events.write_text("")
@@ -309,6 +350,16 @@ class Fixture:
             check(all(path.read_text() == "previous" for path in self.pointers), (step, log))
             check("restored" in log or "untouched" in log, log)
         last_put = len(events) - events[::-1].index("put")
+        for existing in (True, False):
+            reset(existing)
+            step = last_put if existing else last_put - 4
+            out = self.run(PUBLISH, *self.args, ok=False, FAIL_AT=str(step), LOG_FAILURE="1")
+            check("publish failed: CalledProcessError" in out and "status.log failed" in out, out)
+            for path in self.pointers:
+                key = "releases/" + str(path.relative_to(self.bucket))
+                check(f"recovery {key} restored" in out, out)
+                check(path.read_text() == "previous" if existing else not path.exists(), out)
+            print("status.log failure confirmed both", "restores" if existing else "deletions")
         reset()
         log = publish(False, FAIL_AT=str(last_put), CONFLICT="1")
         check("conflict-preserved" in log and self.pointers[1].read_text().strip() == "foreign", log)

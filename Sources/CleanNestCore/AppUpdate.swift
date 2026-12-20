@@ -598,7 +598,7 @@ public enum AppUpdatePackageVerifier {
         guard package.byteCount > 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
         }
-        if url.deletingLastPathComponent().lastPathComponent == "Updates" {
+        if AppUpdateCacheLocation.contains(url) {
             _ = try AppUpdateCacheDirectory(url.deletingLastPathComponent()).verify(url, package: package)
             return
         }
@@ -1088,6 +1088,15 @@ public enum AppUpdateCacheLocationError: Error, Equatable, Sendable {
 }
 
 public enum AppUpdateCacheLocation {
+    static var updatesURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("CleanNest/Updates", isDirectory: true).standardizedFileURL
+    }
+
+    static func contains(_ file: URL) -> Bool {
+        file.isFileURL && file.standardizedFileURL.deletingLastPathComponent() == updatesURL
+    }
+
     public static func hasExpectedDirectories(_ updates: URL) -> Bool {
         (try? AppUpdateCacheDirectory(updates)) != nil
     }

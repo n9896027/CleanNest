@@ -65,7 +65,9 @@ if [[ -n "$MIRROR_BASE_URL" && "$MIRROR_BASE_URL" != "https://dl.cleannest.si" ]
     exit 1
 fi
 
-SHASUMS_DIR="$(cd "$(dirname "$SHASUMS_PATH")" && pwd)"
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf -- "$WORK_DIR"' EXIT
+SHASUMS_DIR="$WORK_DIR/artifacts"
 VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 BUILD_NUMBER="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "Invalid version/build in Info.plist" >&2; exit 1; }
@@ -77,8 +79,8 @@ PKG_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.pkg"
 ZIP_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.zip"
 PKG_PATH="${SHASUMS_DIR}/${PKG_NAME}"
 
-hashes="$(python3 -I scripts/release_checks.py sums "$SHASUMS_PATH" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip)"
-read -r PKG_SHA ZIP_SHA RULES_SHA <<< "$hashes"
+hashes="$(python3 -I scripts/release_checks.py freeze "$SHASUMS_PATH" "$SHASUMS_DIR" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip)"
+read -r SUMS_SHA PKG_SHA ZIP_SHA RULES_SHA <<< "$hashes"
 
 GITHUB_DOWNLOAD_BASE="https://github.com/n9896027/CleanNest/releases/download/v${VERSION}"
 PRIMARY_DOWNLOAD_BASE="${MIRROR_BASE_URL:+${MIRROR_BASE_URL}/releases/download/v${VERSION}}"

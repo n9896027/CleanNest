@@ -17,9 +17,7 @@ extension AppStore {
             ruleCatalogStore.load()
         }.value
         if ruleCatalogStore.isCurrent(operation) {
-            agentRuleCatalog = loadedRuleState.0
-            agentRuleCatalogSource = loadedRuleState.1
-            agentRuleCatalogDiagnostic = loadedRuleState.2
+            agentWorkspaceState.applyLoadedRules(loadedRuleState)
         }
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,

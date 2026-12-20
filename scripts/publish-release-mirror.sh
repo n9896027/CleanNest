@@ -43,7 +43,6 @@ ZIP_NAME="CleanNest-${VERSION}-${BUILD_NUMBER}.zip"
 PKG_PATH="${INSTALLER_DIR}/${PKG_NAME}"
 ZIP_PATH="${INSTALLER_DIR}/${ZIP_NAME}"
 SHASUMS_PATH="${INSTALLER_DIR}/SHA256SUMS"
-RULES_PATH="${INSTALLER_DIR}/CleanNestAgentRules.zip"
 MANIFEST_PATH="${MANIFEST_PATH:-${INSTALLER_DIR}/latest.json}"
 
 fail() { echo "Mirror publish aborted: $*" >&2; exit 1; }
@@ -52,27 +51,21 @@ fail() { echo "Mirror publish aborted: $*" >&2; exit 1; }
 [[ -f "$ZIP_PATH" ]] || fail "Missing zip archive: $ZIP_PATH"
 [[ -f "$SHASUMS_PATH" ]] || fail "Missing SHA256SUMS: $SHASUMS_PATH"
 
-python3 -I scripts/release_checks.py sums "$SHASUMS_PATH" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip >/dev/null
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf -- "$WORK_DIR"' EXIT
+ARTIFACTS="$WORK_DIR/artifacts"
+hashes="$(python3 -I scripts/release_checks.py freeze "$SHASUMS_PATH" "$ARTIFACTS" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip)"
+read -r SUMS_SHA PKG_SHA ZIP_SHA RULES_SHA <<< "$hashes"
+PKG_PATH="$ARTIFACTS/$PKG_NAME"
 if [[ ! -f "$MANIFEST_PATH" ]]; then
     "$PROJECT_DIR/scripts/sync-release-metadata.sh" \
-        --shasums "$SHASUMS_PATH" \
+        --candidate-dir "$ARTIFACTS" \
         --use-mirror \
         --manifest-out "$MANIFEST_PATH"
 fi
-
-WORK_DIR="$(mktemp -d)"
-trap 'rm -rf -- "$WORK_DIR"' EXIT
-cp "$PKG_PATH" "$ZIP_PATH" "$SHASUMS_PATH" "$WORK_DIR/"
 cp "$MANIFEST_PATH" "$WORK_DIR/latest.json"
-cp "$RULES_PATH" "$WORK_DIR/CleanNestAgentRules.zip"
-PKG_PATH="$WORK_DIR/$PKG_NAME"
-ZIP_PATH="$WORK_DIR/$ZIP_NAME"
-SHASUMS_PATH="$WORK_DIR/SHA256SUMS"
-RULES_PATH="$WORK_DIR/CleanNestAgentRules.zip"
 MANIFEST_PATH="$WORK_DIR/latest.json"
 
-hashes="$(python3 -I scripts/release_checks.py sums "$SHASUMS_PATH" "$PKG_NAME" "$ZIP_NAME" CleanNestAgentRules.zip)"
-read -r PKG_SHA ZIP_SHA RULES_SHA <<< "$hashes"
 LC_ALL=C pkgutil --check-signature "$PKG_PATH" | python3 -I scripts/release_checks.py leaf \
     || fail "Unexpected Installer signer"
 xcrun stapler validate "$PKG_PATH" || fail "Missing or invalid notarization staple"
@@ -120,6 +113,6 @@ PY
 
 python3 -I scripts/release_checks.py livecheck "$MANIFEST_PATH"
 python3 -I scripts/release_mirror.py "$BUCKET" "$VERSION" "$PKG_NAME" "$ZIP_NAME" \
-    "$WORK_DIR" "$INSTALLER_DIR" "$DRY_RUN"
+    "$WORK_DIR" "$INSTALLER_DIR" "$DRY_RUN" "$SUMS_SHA"
 
 echo "Mirror publish complete (dry_run=${DRY_RUN}) for CleanNest v${VERSION} (${BUILD_NUMBER})."

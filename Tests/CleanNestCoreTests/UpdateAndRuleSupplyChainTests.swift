@@ -837,6 +837,28 @@ final class UpdateAndRuleSupplyChainTests: XCTestCase {
         }
     }
 
+    func testReadOnlyVerificationDoesNotMigrateUnrelatedUpdatesDirectories() throws {
+        let fm = FileManager.default
+        let data = Data("fixture".utf8)
+        for parent in ["OtherApp", "CleanNest"] {
+            let dir = tempRoot.appendingPathComponent(parent + "/Updates", isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appendingPathComponent("第十二项-1.2.3.pkg")
+            try data.write(to: file)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+            XCTAssertFalse(AppUpdateCacheLocation.hasExpectedDirectories(dir))
+            let identity = try AppUpdateCachedFileIdentity.capture(at: file)
+            try AppUpdatePackageVerifier.verify(fileAt: file, package: makeUpdatePackage(payload: data))
+            XCTAssertEqual(try AppUpdateCachedFileIdentity.capture(at: file), identity)
+            XCTAssertEqual(try fm.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int, 0o755)
+            XCTAssertEqual(try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o644)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+            XCTAssertThrowsError(try AppUpdateCacheDirectory(dir).identity(file))
+            XCTAssertEqual(try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o644)
+        }
+    }
+
     func testCacheMigrationPromotionAndParentReplacement() throws {
         let fm = FileManager.default
         let parent = tempRoot.appendingPathComponent("CleanNest", isDirectory: true)

@@ -48,6 +48,7 @@ check_source() {
     tree="$(git -C "$source_dir" status --porcelain --untracked-files=all)" || return 1
     [[ -z "$tree" ]] || return 1
     if [[ "$source_dir" != "$project_dir" ]]; then
+      python3 -I "$source_dir/scripts/release_checks.py" snapshot "$source_dir" "$source_commit" "$project_dir" || return 1
       git --no-optional-locks -C "$source_dir" --work-tree="$project_dir" diff --quiet "$source_commit" -- || return 1
     fi
   fi
