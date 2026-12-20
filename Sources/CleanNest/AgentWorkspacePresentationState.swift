@@ -38,6 +38,10 @@ final class AgentWorkspacePresentationState: ObservableObject {
     @Published var nativeDeveloperStorageMessageIsWarning = false
     @Published var nativeGitRepository: URL?
 
+    func applyLoadedRules(_ result: (AgentRuleCatalog, AgentRuleCatalogSource, String)) {
+        (ruleCatalog, ruleCatalogSource, ruleCatalogDiagnostic) = result
+    }
+
     func releaseHeavyDetails() {
         snapshot = nil
         selectedCandidateIDs.removeAll(keepingCapacity: false)

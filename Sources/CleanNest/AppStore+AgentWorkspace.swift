@@ -32,7 +32,8 @@ extension AppStore {
             requestID: scanID.uuidString,
             homeDirectory: home,
             previousObservation: previous,
-            ruleCatalog: agentRuleCatalog,
+            // The workspace snapshot also authorizes cleanup and recovery actions.
+            ruleCatalog: .builtIn,
             providers: nil,
             detailProvider: nil
         )
@@ -192,7 +193,8 @@ extension AppStore {
             requestID: scanID.uuidString,
             homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
             previousObservation: previous,
-            ruleCatalog: agentRuleCatalog,
+            // The workspace snapshot also authorizes cleanup and recovery actions.
+            ruleCatalog: .builtIn,
             providers: [provider],
             detailProvider: provider
         )
@@ -298,9 +300,11 @@ extension AppStore {
         guard !demoMode, !agentWorkspaceState.ruleCatalogUpdateIsRunning else { return }
         agentWorkspaceState.ruleCatalogUpdateIsRunning = true
         defer { agentWorkspaceState.ruleCatalogUpdateIsRunning = false }
+        let operation = agentRuleCatalogStore.beginOperation()
         do {
             let client = AgentRuleCatalogUpdateClient(store: agentRuleCatalogStore)
-            if let catalog = try await client.checkForUpdate(current: agentRuleCatalog) {
+            if let catalog = try await client.checkForUpdate(current: agentRuleCatalog, operation: operation) {
+                guard agentRuleCatalogStore.isCurrent(operation, committed: true) else { return }
                 agentRuleCatalog = catalog
                 agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
                 agentRuleCatalogDiagnostic = CNL10n.format("已验证并安装在线规则 %@；识别目录和图标已刷新。", String(describing: catalog.revision))
@@ -309,9 +313,11 @@ extension AppStore {
                 selectedAgentWorkspaceCandidateIDs.removeAll()
                 await refreshAgentWorkspace()
             } else {
+                guard agentRuleCatalogStore.isCurrent(operation) else { return }
                 agentRuleCatalogDiagnostic = "当前已是最新签名识别规则。"
             }
         } catch {
+            guard agentRuleCatalogStore.isCurrent(operation) else { return }
             // A failed download or signature check never changes the last good
             // catalog, uninstall scope or locally cached application icons.
             agentRuleCatalogDiagnostic = CNL10n.format("在线规则未更新：%@。继续保留最近通过的规则。", String(describing: error.localizedDescription))
@@ -319,11 +325,14 @@ extension AppStore {
     }
 
     func importAgentRuleCatalog(from url: URL) async {
+        let operation = agentRuleCatalogStore.beginOperation()
         do {
             let catalogStore = agentRuleCatalogStore
             let catalog = try await Task.detached(priority: .userInitiated) {
-                try catalogStore.install(from: url)
+                let expected = try catalogStore.inspect(source: url)
+                return try catalogStore.install(from: url, expected: expected, operation: operation)
             }.value
+            guard catalogStore.isCurrent(operation, committed: true) else { return }
             agentRuleCatalog = catalog
             agentRuleCatalogSource = .signedBundle(agentRuleCatalogStore.installedBundleURL)
             agentRuleCatalogDiagnostic = CNL10n.format("规则 %@ 的代码签名、签名者和内容边界均已通过校验。", String(describing: catalog.revision))
@@ -332,6 +341,7 @@ extension AppStore {
             selectedAgentWorkspaceCandidateIDs.removeAll()
             await refreshAgentWorkspace()
         } catch {
+            guard agentRuleCatalogStore.isCurrent(operation) else { return }
             agentRuleCatalogDiagnostic = CNL10n.format("规则没有导入：%@", String(describing: error.localizedDescription))
         }
     }

@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public struct SemanticVersion: Comparable, CustomStringConvertible, Sendable {
@@ -337,6 +338,7 @@ public enum GitHubReleaseParser {
         guard hasSecureURLShape(url) else { return false }
         let host = url.host?.lowercased()
         if host == officialMirrorDownloadHost {
+            guard initialHost == nil || initialHost == host else { return false }
             return isTrustedPackageURL(
                 url,
                 package: package,
@@ -346,6 +348,7 @@ public enum GitHubReleaseParser {
             )
         }
         if host == "github.com" {
+            guard initialHost == nil || initialHost == host else { return false }
             return isTrustedPackageURL(
                 url,
                 package: package,
@@ -595,8 +598,21 @@ public enum AppUpdatePackageVerifier {
         guard package.byteCount > 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
         }
+        if AppUpdateCacheLocation.contains(url) {
+            _ = try AppUpdateCacheDirectory(url.deletingLastPathComponent()).verify(url, package: package)
+            return
+        }
+        let descriptor = url.path.withCString { Darwin.open($0, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) }
+        guard descriptor >= 0 else { throw AppUpdatePackageVerificationError.invalidFile }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        try verify(handle, package: package)
+    }
+
+    static func verify(_ handle: FileHandle, package: AppUpdatePackage) throws {
         var info = stat()
-        guard url.path.withCString({ Darwin.lstat($0, &info) }) == 0,
+        guard package.byteCount > 0, fstat(handle.fileDescriptor, &info) == 0,
+              info.st_uid == geteuid(), info.st_nlink == 1,
               (info.st_mode & S_IFMT) == S_IFREG,
               info.st_size >= 0 else {
             throw AppUpdatePackageVerificationError.invalidFile
@@ -608,7 +624,18 @@ public enum AppUpdatePackageVerifier {
                 actual: fileSize > UInt64(Int64.max) ? Int64.max : Int64(fileSize)
             )
         }
-        let actualDigest = try FileContentHasher.sha256(of: url)
+        var hasher = SHA256()
+        var remaining = package.byteCount
+        while remaining > 0 {
+            let block = try handle.read(upToCount: Int(min(remaining, 1_048_576))) ?? Data()
+            guard !block.isEmpty else { throw AppUpdatePackageVerificationError.invalidFile }
+            hasher.update(data: block)
+            remaining -= Int64(block.count)
+        }
+        guard (try handle.read(upToCount: 1) ?? Data()).isEmpty else {
+            throw AppUpdatePackageVerificationError.invalidFile
+        }
+        let actualDigest = hasher.finalize().map { String(format: "%02x", Int($0)) }.joined()
         guard actualDigest == package.sha256 else {
             throw AppUpdatePackageVerificationError.digestMismatch
         }
@@ -972,5 +999,189 @@ public enum AppUpdateDownloadRangePlanner {
             return status == 408 || status == 429 || (500...599).contains(status)
         }
         return false
+    }
+}
+
+/// One instance per request, including the streaming download delegate.
+public final class UpdateRedirectBudget: @unchecked Sendable {
+    public static let maxRedirects = 4
+    private let lock = NSLock()
+    private var visitedURLs: Set<URL>
+
+    public init(initialURL: URL) { visitedURLs = [initialURL] }
+
+    public func accept(_ url: URL) -> Bool {
+        lock.withLock {
+            visitedURLs.count <= Self.maxRedirects && visitedURLs.insert(url).inserted
+        }
+    }
+}
+
+public final class UpdateRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let trustedHosts: Set<String>
+    private let exactURL: URL?
+
+    private let budget: UpdateRedirectBudget
+
+    public init(trustedHosts: Set<String>, initialURL: URL, exactURL: URL? = nil) {
+        budget = UpdateRedirectBudget(initialURL: initialURL)
+        self.trustedHosts = Set(trustedHosts.map { $0.lowercased() })
+        self.exactURL = exactURL
+    }
+
+    public func isAllowedRedirectURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.port == nil,
+              url.user == nil,
+              url.password == nil,
+              let host = url.host?.lowercased(),
+              trustedHosts.contains(host),
+              exactURL.map({ $0 == url }) ?? true else {
+            return false
+        }
+        return true
+    }
+
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let url = request.url, isAllowedRedirectURL(url), budget.accept(url) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
+public extension URLSession {
+    func boundedUpdateBody(
+        for request: URLRequest,
+        maximumBytes: Int,
+        overflowError: Error
+    ) async throws -> (Data, HTTPURLResponse) {
+        let (bytes, response) = try await self.bytes(for: request)
+        guard let response = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        guard response.statusCode == 200 else { return (Data(), response) }
+        guard response.expectedContentLength <= Int64(maximumBytes) else { throw overflowError }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(response.expectedContentLength), maximumBytes))
+        } else {
+            data.reserveCapacity(min(maximumBytes, 65_536))
+        }
+        for try await byte in bytes {
+            guard data.count < maximumBytes else { throw overflowError }
+            data.append(byte)
+        }
+        return (data, response)
+    }
+}
+
+public enum AppUpdateCacheLocationError: Error, Equatable, Sendable {
+    case unavailable
+}
+
+public enum AppUpdateCacheLocation {
+    static var updatesURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("CleanNest/Updates", isDirectory: true).standardizedFileURL
+    }
+
+    static func contains(_ file: URL) -> Bool {
+        file.isFileURL && file.standardizedFileURL.deletingLastPathComponent() == updatesURL
+    }
+
+    public static func hasExpectedDirectories(_ updates: URL) -> Bool {
+        (try? AppUpdateCacheDirectory(updates)) != nil
+    }
+
+    public static func openPartialFile(
+        at partURL: URL,
+        flags: Int32,
+        expectedOffset: Int64
+    ) throws -> FileHandle {
+        try AppUpdateCacheDirectory(partURL.deletingLastPathComponent())
+            .openPartialFile(at: partURL, flags: flags, expectedOffset: expectedOffset)
+    }
+}
+
+public enum AppUpdateInstallerValidationError: Error, Equatable, Sendable {
+    case signatureValidationFailed
+    case gatekeeperValidationFailed
+    case validationUnavailable(String)
+}
+
+public enum AppUpdateInstallerSignaturePolicy {
+    public static let expectedTeamIdentifier = "NC33STD88A"
+
+    public static func hasExpectedLeafSigner(
+        in pkgutilOutput: String,
+        expectedTeamIdentifier: String = expectedTeamIdentifier
+    ) -> Bool {
+        let lines = pkgutilOutput.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t")) }
+            .filter { !$0.isEmpty }
+        guard lines.filter({ $0 == "Certificate Chain:" }).count == 1,
+              let chain = lines.firstIndex(of: "Certificate Chain:"), chain + 1 < lines.count,
+              lines.filter({ $0.hasPrefix("1.") }).count == 1 else { return false }
+        let leaf = lines[chain + 1]
+        let prefix = "1. Developer ID Installer: "
+        let suffix = " (\(expectedTeamIdentifier))"
+        guard leaf.hasPrefix(prefix), leaf.hasSuffix(suffix),
+              leaf.count > prefix.count + suffix.count else { return false }
+        let name = String(leaf.dropFirst(prefix.count).dropLast(suffix.count))
+        return name == name.trimmingCharacters(in: .whitespaces)
+            && name.range(of: #"^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'’&_-]*\z"#, options: .regularExpression) != nil
+    }
+
+    public static func validate(
+        packageAt url: URL,
+        expectedTeamIdentifier: String = expectedTeamIdentifier,
+        runChecked: @Sendable (URL, [String], [String: String], TimeInterval) async throws -> CommandResult
+    ) async throws -> AppUpdateInstallerTrustEvidence {
+        do {
+            let result = try await runChecked(
+                URL(fileURLWithPath: "/usr/sbin/pkgutil"),
+                ["--check-signature", url.path],
+                ["LC_ALL": "C"],
+                60
+            )
+            guard result.exitCode == 0, hasExpectedLeafSigner(in: result.standardOutput, expectedTeamIdentifier: expectedTeamIdentifier) else {
+                throw AppUpdateInstallerValidationError.signatureValidationFailed
+            }
+        } catch let error as AppUpdateInstallerValidationError {
+            throw error
+        } catch CommandRunnerError.nonZeroExit {
+            throw AppUpdateInstallerValidationError.signatureValidationFailed
+        } catch {
+            throw AppUpdateInstallerValidationError.validationUnavailable(error.localizedDescription)
+        }
+
+        do {
+            let assessment = try await runChecked(
+                URL(fileURLWithPath: "/usr/sbin/spctl"),
+                ["--assess", "--type", "install", url.path],
+                [:],
+                60
+            )
+            guard assessment.exitCode == 0 else { throw CommandRunnerError.nonZeroExit(assessment) }
+        } catch CommandRunnerError.nonZeroExit(let result) {
+            let detail = (result.standardOutput + "\n" + result.standardError).lowercased()
+            if detail.contains("assessment unavailable") || detail.contains("-67030") {
+                throw AppUpdateInstallerValidationError.validationUnavailable(
+                    result.standardError.isEmpty ? "Gatekeeper 评估服务不可用" : result.standardError
+                )
+            }
+            throw AppUpdateInstallerValidationError.gatekeeperValidationFailed
+        } catch {
+            throw AppUpdateInstallerValidationError.validationUnavailable(error.localizedDescription)
+        }
+        return AppUpdateInstallerTrustEvidence(teamIdentifier: expectedTeamIdentifier)
     }
 }

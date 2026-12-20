@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 import CleanNestCore
@@ -30,7 +31,9 @@ enum AgentRuleCatalogStoreError: LocalizedError {
     case signerMismatch
     case missingCatalog
     case catalogTooLarge
+    case staleCatalog
     case installFailed(String)
+    case recoveryFailed(original: Error, recovery: Error)
 
     var errorDescription: String? {
         switch self {
@@ -40,6 +43,9 @@ enum AgentRuleCatalogStoreError: LocalizedError {
         case .signerMismatch: return "规则包与当前 CleanNest 不是同一签名者，已拒绝导入。"
         case .missingCatalog: return "规则包缺少 Contents/Resources/AgentRules.json。"
         case .catalogTooLarge: return "规则文件超过 1 MB 安全上限。"
+        case .staleCatalog: return AgentRuleCatalogUpdateClient.UpdateError.olderThanCurrent.localizedDescription
+        case .recoveryFailed(let original, let recovery):
+            return [original, recovery].map(\.localizedDescription).joined(separator: "\n")
         case .installFailed(let detail): return CNL10n.format("规则包安装失败：%@", String(describing: detail))
         }
     }
@@ -49,19 +55,225 @@ enum AgentRuleCatalogStoreError: LocalizedError {
 /// currently running CleanNest bundle. Catalog data can extend read-only
 /// detection; mutation authority is not represented in this format.
 struct AgentRuleCatalogStore: Sendable {
+    private static let installLock = NSLock()
     private var fileManager: FileManager { .default }
 
-    var installedBundleURL: URL {
-        CleanNestDataPaths.applicationSupportDirectory()
-            .appendingPathComponent("AgentRules.bundle", isDirectory: true)
+    private let directory: URL
+    private let signatureCheck: (@Sendable (URL) throws -> Void)?
+    // Accessed exclusively under installLock. A reset invalidates queued installs
+    // as well as results waiting to be delivered on the main actor.
+    private static var generations: [URL: UUID] = [:]
+    struct Operation: Sendable {
+        let start: UUID?
+        let id = UUID()
+    }
+
+    init(directory: URL = CleanNestDataPaths.applicationSupportDirectory(),
+         signatureCheck: (@Sendable (URL) throws -> Void)? = nil) {
+        self.directory = directory.standardizedFileURL
+        self.signatureCheck = signatureCheck
+    }
+
+    func beginOperation() -> Operation {
+        Self.installLock.withLock { Operation(start: Self.generations[directory]) }
+    }
+
+    func isCurrent(_ operation: Operation, committed: Bool = false) -> Bool {
+        Self.installLock.withLock {
+            Self.generations[directory] == (committed ? operation.id : operation.start)
+        }
+    }
+
+    var installedBundleURL: URL { directory.appendingPathComponent("AgentRules.bundle", isDirectory: true) }
+    private var floorURL: URL { directory.appendingPathComponent("AgentRules.floor.json") }
+
+    private struct Floor: Codable, Equatable {
+        let issuedAt: Date
+        let revision: String
+        let digest: Data
+
+        init(_ catalog: AgentRuleCatalog) throws {
+            issuedAt = catalog.issuedAt
+            revision = catalog.revision
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            digest = Data(SHA256.hash(data: try encoder.encode(catalog)))
+        }
+
+        func accepts(_ candidate: Floor) -> Bool {
+            candidate.issuedAt > issuedAt || self == candidate
+        }
+    }
+
+    private func exists(_ url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == 0 { return true }
+        if errno == ENOENT { return false }
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+
+    private typealias Policy = AgentRuleCatalogRollbackPolicy
+    private var stateURL: URL { directory.appendingPathComponent("AgentRules.state.json") }
+    private var previousURL: URL { directory.appendingPathComponent(".AgentRules.previous.json") }
+    private var backupURL: URL { directory.appendingPathComponent(".AgentRules.previous.bundle", isDirectory: true) }
+
+    // Pin the entire canonical floor (including the revision), so even a full
+    // 4096-byte floor fits without duplicating it inside the transaction.
+    private enum State: Codable {
+        case committed(identity: Data)
+        case installing(next: Data)
+        case replacing(identity: Data, backup: String, next: Data)
+    }
+
+    enum Mutation { case writeFloor, commit, quarantine, resetState }
+    var beforeMutation: (@Sendable (Mutation) throws -> Void)?
+
+    private func readRecord<T: Decodable>(_ type: T.Type, at url: URL) throws -> T {
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1,
+              info.st_size > 0, info.st_size <= Policy.maximumRecordBytes,
+              let data = try file.read(upToCount: Policy.maximumRecordBytes + 1),
+              data.count == info.st_size else { throw AgentRuleCatalogStoreError.invalidBundle }
+        return try JSONDecoder().decode(type, from: data)
+    }
+
+    private func writeRecord(_ data: Data, to url: URL) throws {
+        guard data.count <= Policy.maximumRecordBytes else { throw AgentRuleCatalogError.oversizedCatalog }
+        let temp = directory.appendingPathComponent(".AgentRules-\(UUID()).tmp")
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { unlink(temp.path) }
+        try file.write(contentsOf: data)
+        try file.synchronize()
+        try file.close()
+        guard rename(temp.path, url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        if try exists(url) { try fileManager.removeItem(at: url) }
+    }
+
+    private func matchingCatalog(at url: URL, floor: Floor) throws -> AgentRuleCatalog {
+        let catalog = try verifiedCatalog(at: url)
+        guard Policy.allowsLoad(candidate: catalog), try Floor(catalog) == floor else {
+            throw AgentRuleCatalogStoreError.staleCatalog
+        }
+        return catalog
+    }
+
+    private func quarantineTarget() throws -> URL? {
+        guard try exists(installedBundleURL) else { return nil }
+        try beforeMutation?(.quarantine)
+        let rejected = temporaryBundle()
+        try fileManager.moveItem(at: installedBundleURL, to: rejected)
+        return rejected
+    }
+
+    private func checkPendingFloor(_ next: Data) throws {
+        let current = try readRecord(Floor.self, at: floorURL)
+        guard Data(SHA256.hash(data: try Policy.encodeRecord(current))) == next else {
+            throw AgentRuleCatalogStoreError.staleCatalog
+        }
+    }
+
+    // Retain both backups until the final verification and atomic state switch.
+    // A retry can resume even after the new floor reached disk or a copy failed.
+    private func recover(_ state: State) throws -> AgentRuleCatalog? {
+        switch state {
+        case .committed:
+            throw AgentRuleCatalogStoreError.invalidBundle
+        case .installing(let next):
+            if try exists(floorURL) {
+                try checkPendingFloor(next)
+                try fileManager.removeItem(at: floorURL)
+            }
+            if let rejected = try quarantineTarget() { try fileManager.removeItem(at: rejected) }
+            try fileManager.removeItem(at: stateURL)
+            return nil
+        case .replacing(let identity, let backup, let next):
+            guard backup == backupURL.lastPathComponent else { throw AgentRuleCatalogStoreError.invalidBundle }
+            let previous = try readRecord(Floor.self, at: previousURL)
+            let bytes = try Policy.encodeRecord(previous)
+            guard Data(SHA256.hash(data: bytes)) == identity else { throw AgentRuleCatalogStoreError.staleCatalog }
+            if try readRecord(Floor.self, at: floorURL) != previous {
+                // Only undo the proposed floor from this very transaction.
+                try checkPendingFloor(next)
+                try writeRecord(bytes, to: floorURL)
+            }
+            var rejected: URL?
+            if try exists(backupURL) {
+                _ = try matchingCatalog(at: backupURL, floor: previous)
+                rejected = try quarantineTarget()
+                try fileManager.copyItem(at: backupURL, to: installedBundleURL)
+            }
+            // No backup yet means interruption before the old bundle moved.
+            let restored = try matchingCatalog(at: installedBundleURL, floor: previous)
+            guard try readRecord(Floor.self, at: floorURL) == previous else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
+            try writeRecord(Policy.encodeRecord(State.committed(identity: identity)), to: stateURL)
+            discardBackups()
+            if let rejected { try? fileManager.removeItem(at: rejected) }
+            return restored
+        }
+    }
+
+    private func discardBackups() {
+        // Once committed, obsolete backups cannot affect loading. A later
+        // replacement must successfully clear them before it can start.
+        try? removeIfPresent(backupURL)
+        try? removeIfPresent(previousURL)
+    }
+
+    private func currentCatalog() throws -> AgentRuleCatalog? {
+        if try exists(stateURL) {
+            let state = try readRecord(State.self, at: stateURL)
+            guard case .committed(let identity) = state else {
+                return try recover(state)
+            }
+            let floor = try readRecord(Floor.self, at: floorURL)
+            guard Data(SHA256.hash(data: try Policy.encodeRecord(floor))) == identity else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
+            return try matchingCatalog(at: installedBundleURL, floor: floor)
+        }
+
+        // Older versions left either a verified bundle alone or a bundle and
+        // its exact floor. Never advance an existing floor during migration.
+        guard try !exists(previousURL), try !exists(backupURL) else { throw AgentRuleCatalogStoreError.invalidBundle }
+        let hasFloor = try exists(floorURL)
+        guard try exists(installedBundleURL) else {
+            if hasFloor { throw AgentRuleCatalogStoreError.missingCatalog }
+            return nil
+        }
+        let catalog = try verifiedCatalog(at: installedBundleURL)
+        let floor = try Floor(catalog)
+        guard Policy.allowsLoad(candidate: catalog),
+              try !hasFloor || readRecord(Floor.self, at: floorURL) == floor else {
+            throw AgentRuleCatalogStoreError.staleCatalog
+        }
+        let bytes = try Policy.encodeRecord(floor)
+        let committed = try Policy.encodeRecord(State.committed(identity: Data(SHA256.hash(data: bytes))))
+        try writeRecord(bytes, to: floorURL)
+        try writeRecord(committed, to: stateURL)
+        return catalog
     }
 
     func load() -> (AgentRuleCatalog, AgentRuleCatalogSource, String) {
-        guard fileManager.fileExists(atPath: installedBundleURL.path) else {
-            return (.builtIn, .builtIn, "正在使用随 App 发布并经过测试的内置规则。")
-        }
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
         do {
-            let catalog = try verifiedCatalog(at: installedBundleURL)
+            guard let catalog = try currentCatalog() else {
+                return (.builtIn, .builtIn, "正在使用随 App 发布并经过测试的内置规则。")
+            }
             return (catalog, .signedBundle(installedBundleURL), "外部规则签名与内容校验均已通过。")
         } catch {
             return (.builtIn, .rejectedBundle(installedBundleURL), CNL10n.format("外部规则未通过校验，已失败关闭并回退内置规则：%@", String(describing: error.localizedDescription)))
@@ -76,63 +288,103 @@ struct AgentRuleCatalogStore: Sendable {
         return try verifiedCatalog(at: source)
     }
 
-    func install(from source: URL) throws -> AgentRuleCatalog {
-        let source = source.standardizedFileURL
-        guard source.pathExtension.lowercased() == "bundle"
-                || source.pathExtension.lowercased() == "cleannestrules" else {
+    func install(from source: URL, expected: AgentRuleCatalog, operation: Operation) throws -> AgentRuleCatalog {
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
+        guard Self.generations[directory] == operation.start,
+              ["bundle", "cleannestrules"].contains(source.pathExtension.lowercased()) else {
             throw AgentRuleCatalogStoreError.invalidBundle
         }
-        let values = try source.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isDirectory == true else { throw AgentRuleCatalogStoreError.invalidBundle }
-        guard values.isSymbolicLink != true else { throw AgentRuleCatalogStoreError.symbolicLink }
-        let catalog = try verifiedCatalog(at: source)
+        let source = source.standardizedFileURL
+        guard try inspect(source: source) == expected else { throw AgentRuleCatalogStoreError.staleCatalog }
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+        let staging = temporaryBundle()
+        defer { try? fileManager.removeItem(at: staging) }
+        try fileManager.copyItem(at: source, to: staging)
+        let staged = try verifiedCatalog(at: staging)
+        let next = try Floor(staged)
+        let bytes = try Policy.encodeRecord(next)
+        let nextPin = Data(SHA256.hash(data: bytes))
+        let committed = try Policy.encodeRecord(State.committed(identity: nextPin))
+        let installed = try currentCatalog()
+        let floor = try Floor(installed ?? .builtIn)
+        guard Policy.allowsInstall(candidate: expected, staged: staged, installed: installed),
+              floor.accepts(next) else { throw AgentRuleCatalogStoreError.staleCatalog }
 
-        let parent = installedBundleURL.deletingLastPathComponent()
-        try fileManager.createDirectory(
-            at: parent,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: NSNumber(value: 0o700)]
-        )
-        let staging = parent.appendingPathComponent(".AgentRules-\(UUID().uuidString).bundle", isDirectory: true)
-        do {
-            try fileManager.copyItem(at: source, to: staging)
-            _ = try verifiedCatalog(at: staging)
-            if fileManager.fileExists(atPath: installedBundleURL.path) {
-                _ = try fileManager.replaceItemAt(
-                    installedBundleURL,
-                    withItemAt: staging,
-                    backupItemName: nil,
-                    options: []
-                )
-            } else {
-                try fileManager.moveItem(at: staging, to: installedBundleURL)
-            }
-            _ = try verifiedCatalog(at: installedBundleURL)
-            return catalog
-        } catch {
-            try? fileManager.removeItem(at: staging)
-            if let known = error as? AgentRuleCatalogStoreError { throw known }
-            throw AgentRuleCatalogStoreError.installFailed(error.localizedDescription)
+        let pending: State
+        if installed != nil {
+            try removeIfPresent(backupURL)
+            let previous = try Policy.encodeRecord(floor)
+            pending = .replacing(identity: Data(SHA256.hash(data: previous)),
+                                 backup: backupURL.lastPathComponent, next: nextPin)
+            try writeRecord(previous, to: previousURL)
+        } else {
+            pending = .installing(next: nextPin)
         }
+        try writeRecord(Policy.encodeRecord(pending), to: stateURL)
+        do {
+            if installed != nil { try fileManager.moveItem(at: installedBundleURL, to: backupURL) }
+            try fileManager.moveItem(at: staging, to: installedBundleURL)
+            let final = try verifiedCatalog(at: installedBundleURL)
+            let identity = try Floor(final)
+            guard final == staged, final == expected, identity == next, floor.accepts(identity),
+                  Policy.allowsInstall(candidate: expected, staged: final, installed: installed) else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
+            try beforeMutation?(.writeFloor)
+            try writeRecord(bytes, to: floorURL)
+            try beforeMutation?(.commit)
+            try writeRecord(committed, to: stateURL)
+            Self.generations[directory] = operation.id
+            discardBackups()
+            return final
+        } catch let original {
+            do { _ = try recover(pending) }
+            catch { throw AgentRuleCatalogStoreError.recoveryFailed(original: original, recovery: error) }
+            throw original
+        }
+    }
+
+    private func temporaryBundle() -> URL {
+        directory.appendingPathComponent(".AgentRules-\(UUID()).bundle", isDirectory: true)
     }
 
     func reset() throws {
-        guard fileManager.fileExists(atPath: installedBundleURL.path) else { return }
-        let parent = installedBundleURL.deletingLastPathComponent().standardizedFileURL
-        let expectedParent = CleanNestDataPaths.applicationSupportDirectory().standardizedFileURL
-        guard parent.path == expectedParent.path,
-              installedBundleURL.lastPathComponent == "AgentRules.bundle" else {
-            throw AgentRuleCatalogStoreError.installFailed("规则包路径不在 CleanNest 数据目录。")
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
+        // Remove the state last. Until then a partial reset cannot be
+        // mistaken for an unrecorded legacy installation.
+        var moved: [(URL, URL)] = []
+        do {
+            for url in [installedBundleURL, floorURL, backupURL, previousURL, stateURL] where try exists(url) {
+                if url == stateURL { try beforeMutation?(.resetState) }
+                let saved = directory.appendingPathComponent(".AgentRules-reset-\(UUID())")
+                try fileManager.moveItem(at: url, to: saved)
+                moved.append((url, saved))
+            }
+        } catch let original {
+            var failure: Error = original
+            for (url, saved) in moved.reversed() {
+                do { try fileManager.moveItem(at: saved, to: url) }
+                catch { failure = AgentRuleCatalogStoreError.recoveryFailed(original: failure, recovery: error) }
+            }
+            throw failure
         }
-        try fileManager.removeItem(at: installedBundleURL)
+        Self.generations[directory] = UUID()
+        for (_, saved) in moved { try? fileManager.removeItem(at: saved) }
     }
 
     private func verifiedCatalog(at bundleURL: URL) throws -> AgentRuleCatalog {
-        try verifySignature(bundleURL)
+        let bundle = try bundleURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard bundle.isDirectory == true, bundle.isSymbolicLink == false else {
+            throw AgentRuleCatalogStoreError.invalidBundle
+        }
+        if let signatureCheck { try signatureCheck(bundleURL) } else { try verifySignature(bundleURL) }
         let catalogURL = bundleURL
             .appendingPathComponent("Contents/Resources", isDirectory: true)
             .appendingPathComponent("AgentRules.json", isDirectory: false)
-        guard fileManager.fileExists(atPath: catalogURL.path) else {
+        guard try exists(catalogURL) else {
             throw AgentRuleCatalogStoreError.missingCatalog
         }
         let values = try catalogURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -153,7 +405,13 @@ struct AgentRuleCatalogStore: Sendable {
     private func verifySignature(_ candidateURL: URL) throws {
         let hostURL = Bundle.main.bundleURL.standardizedFileURL
         let hostCertificates = try certificates(at: hostURL)
-        let candidateCertificates = try certificates(at: candidateURL)
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(
+            #"identifier "com.zone.cleannest.agentrules""# as CFString, [], &requirement
+        ) == errSecSuccess, let requirement else {
+            throw AgentRuleCatalogStoreError.invalidBundle
+        }
+        let candidateCertificates = try certificates(at: candidateURL, requirement: requirement)
         guard let hostLeaf = hostCertificates.first,
               let candidateLeaf = candidateCertificates.first,
               SecCertificateCopyData(hostLeaf) as Data == SecCertificateCopyData(candidateLeaf) as Data else {
@@ -161,7 +419,7 @@ struct AgentRuleCatalogStore: Sendable {
         }
     }
 
-    private func certificates(at url: URL) throws -> [SecCertificate] {
+    private func certificates(at url: URL, requirement: SecRequirement? = nil) throws -> [SecCertificate] {
         var code: SecStaticCode?
         let creation = SecStaticCodeCreateWithPath(url as CFURL, [], &code)
         guard creation == errSecSuccess, let code else {
@@ -170,7 +428,7 @@ struct AgentRuleCatalogStore: Sendable {
         let validation = SecStaticCodeCheckValidity(
             code,
             SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures),
-            nil
+            requirement
         )
         guard validation == errSecSuccess else {
             throw AgentRuleCatalogStoreError.unsignedBundle(CNL10n.format("系统校验状态 %@。", String(describing: validation)))

@@ -204,7 +204,12 @@ public struct AgentRuleCatalog: Codable, Equatable, Sendable {
         revision = try values.decode(String.self, forKey: .revision)
         issuedAt = try values.decode(Date.self, forKey: .issuedAt)
         let decodedProviders = try values.decode([AgentProviderRule].self, forKey: .providers)
-        let decodedSet = Set(decodedProviders.map(\.provider))
+        var decodedSet = Set<AgentWorkspaceProvider>()
+        for rule in decodedProviders {
+            guard decodedSet.insert(rule.provider).inserted else {
+                throw AgentRuleCatalogError.duplicateProvider(rule.provider.rawValue)
+            }
+        }
         if Self.legacyBaselineProviders.isSubset(of: decodedSet),
            decodedSet != Set(AgentWorkspaceProvider.allCases) {
             let byProvider = Dictionary(uniqueKeysWithValues: decodedProviders.map { ($0.provider, $0) })
@@ -826,4 +831,95 @@ private func agentDesktopData(
         )
     }
     return rules
+}
+
+public enum AgentRuleCatalogArchiveStagingError: Error, Equatable, Sendable {
+    case invalidArchive
+}
+
+public enum AgentRuleCatalogArchiveStager {
+    public static let bundleName = "CleanNestAgentRules.bundle"
+    public static let expectedRelativeFiles = [
+        "Contents/Info.plist",
+        "Contents/_CodeSignature/CodeResources",
+        "Contents/Resources/AgentRules.json"
+    ]
+    public static let maximumArchiveBytes = 2_097_152
+    public static let maximumProjectedFileBytes = 1_048_576
+
+    /// Materializes only the fixed signed bundle files as regular files at locally chosen paths.
+    /// The decompressor never chooses an output path or restores ZIP metadata.
+    public static func stageBundle(
+        from archive: Data,
+        in workspace: URL,
+        commandRunner: CommandRunner = CommandRunner()
+    ) async throws -> URL {
+        try await stageBundle(from: archive, in: workspace, commandRunner: commandRunner,
+                              executable: URL(fileURLWithPath: "/usr/bin/unzip"), timeout: 10)
+    }
+
+    static func stageBundle(from archive: Data, in workspace: URL, commandRunner: CommandRunner = CommandRunner(),
+                            executable: URL, timeout: TimeInterval) async throws -> URL {
+        let invalid = AgentRuleCatalogArchiveStagingError.invalidArchive
+        guard !archive.isEmpty, archive.count <= maximumArchiveBytes else { throw invalid }
+        let archiveURL = workspace.appendingPathComponent("rules.zip")
+        try archive.write(to: archiveURL, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
+        let bundle = workspace.appendingPathComponent(bundleName, isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
+        do {
+            for relativePath in expectedRelativeFiles {
+                let output = bundle.appendingPathComponent(relativePath)
+                try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try await commandRunner.project(executable: executable,
+                    arguments: ["-p", archiveURL.path, "\(bundleName)/\(relativePath)"],
+                    to: output, maximumBytes: maximumProjectedFileBytes, timeout: timeout)
+                let values = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink == false,
+                      1...maximumProjectedFileBytes ~= (values.fileSize ?? 0) else { throw invalid }
+            }
+            return bundle
+        } catch {
+            try? FileManager.default.removeItem(at: bundle)
+            try Task.checkCancellation()
+            throw invalid
+        }
+    }
+}
+
+public enum AgentRuleCatalogRollbackPolicy {
+    public static let maximumRecordBytes = 4096
+
+    public static func encodeRecord<T: Encodable>(_ record: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(record)
+        guard data.count <= maximumRecordBytes else { throw AgentRuleCatalogError.oversizedCatalog }
+        return data
+    }
+
+    public static func allowsLoad(
+        candidate: AgentRuleCatalog,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> Bool {
+        candidate == builtIn || candidate.issuedAt > builtIn.issuedAt
+    }
+
+    public static func effectiveFloor(
+        installed: AgentRuleCatalog?,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> AgentRuleCatalog {
+        installed.flatMap { allowsLoad(candidate: $0, builtIn: builtIn) ? $0 : nil } ?? builtIn
+    }
+
+    public static func allowsInstall(
+        candidate: AgentRuleCatalog,
+        staged: AgentRuleCatalog,
+        installed: AgentRuleCatalog?,
+        builtIn: AgentRuleCatalog = .builtIn
+    ) -> Bool {
+        let floor = effectiveFloor(installed: installed, builtIn: builtIn)
+        return staged == candidate && allowsLoad(candidate: staged, builtIn: floor)
+    }
 }

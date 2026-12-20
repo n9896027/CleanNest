@@ -100,7 +100,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CleanNestCoreTests",
-            dependencies: ["CleanNestCore", "CleanNestMutation", "CleanNestThermalContract"]
+            dependencies: ["CleanNest", "CleanNestCore", "CleanNestMutation", "CleanNestThermalContract"]
         )
     ]
 )

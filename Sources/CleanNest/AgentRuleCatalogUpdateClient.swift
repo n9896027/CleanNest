@@ -54,18 +54,18 @@ struct AgentRuleCatalogUpdateClient: Sendable {
 
     let store: AgentRuleCatalogStore
 
-    func checkForUpdate(current: AgentRuleCatalog) async throws -> AgentRuleCatalog? {
+    func checkForUpdate(current: AgentRuleCatalog, operation: AgentRuleCatalogStore.Operation) async throws -> AgentRuleCatalog? {
         var lastError: Error = UpdateError.notPublished
         var allNotPublished = true
 
         for endpoint in Self.candidateEndpoints {
             try Task.checkCancellation()
             let allowsDirectRetry = !endpoint.trustedFinalHosts.contains("github.com")
-            let temporaryURL: URL
-            let response: URLResponse
+            let archive: Data
+            let response: HTTPURLResponse
             do {
                 do {
-                    (temporaryURL, response) = try await Self.downloadCandidate(
+                    (archive, response) = try await Self.downloadCandidate(
                         endpoint: endpoint,
                         bypassSystemProxy: false
                     )
@@ -73,7 +73,7 @@ struct AgentRuleCatalogUpdateClient: Sendable {
                     throw CancellationError()
                 } catch let urlError as URLError where allowsDirectRetry {
                     _ = urlError
-                    (temporaryURL, response) = try await Self.downloadCandidate(
+                    (archive, response) = try await Self.downloadCandidate(
                         endpoint: endpoint,
                         bypassSystemProxy: true
                     )
@@ -83,11 +83,6 @@ struct AgentRuleCatalogUpdateClient: Sendable {
             } catch {
                 allNotPublished = false
                 lastError = error
-                continue
-            }
-            guard let response = response as? HTTPURLResponse else {
-                allNotPublished = false
-                lastError = UpdateError.invalidResponse
                 continue
             }
             if response.statusCode == 404 {
@@ -109,42 +104,25 @@ struct AgentRuleCatalogUpdateClient: Sendable {
                 lastError = UpdateError.untrustedRedirect
                 continue
             }
-            let attributes = try FileManager.default.attributesOfItem(atPath: temporaryURL.path)
-            guard let size = (attributes[.size] as? NSNumber)?.int64Value, size <= 2_097_152 else {
-                throw UpdateError.tooLarge
-            }
+            guard !archive.isEmpty else { throw UpdateError.invalidArchive }
 
             let workspace = FileManager.default.temporaryDirectory
                 .appendingPathComponent("CleanNestAgentRules-\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: workspace) }
-            try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
-            _ = try await CommandRunner().runChecked(
-                executable: URL(fileURLWithPath: "/usr/bin/ditto"),
-                arguments: ["-x", "-k", temporaryURL.path, workspace.path],
-                timeout: 30
-            )
-            let entries = try FileManager.default.contentsOfDirectory(
+            try FileManager.default.createDirectory(
                 at: workspace,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]
+                withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
             )
-            guard entries.count == 1,
-                  let bundle = entries.first,
-                  bundle.lastPathComponent == "CleanNestAgentRules.bundle" else {
-                throw UpdateError.invalidArchive
-            }
-            let bundleValues = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard bundleValues.isDirectory == true, bundleValues.isSymbolicLink != true else {
-                throw UpdateError.invalidArchive
-            }
+            defer { try? FileManager.default.removeItem(at: workspace) }
+            let bundle = try await Self.stageBundle(from: archive, in: workspace)
             let catalogStore = store
             let candidate = try await Task.detached(priority: .userInitiated) {
                 try catalogStore.inspect(source: bundle)
             }.value
-            guard candidate.issuedAt >= current.issuedAt else { throw UpdateError.olderThanCurrent }
+            guard AgentRuleCatalogRollbackPolicy.allowsLoad(candidate: candidate, builtIn: current) else { throw UpdateError.olderThanCurrent }
             guard candidate.revision != current.revision || candidate != current else { return nil }
             return try await Task.detached(priority: .userInitiated) {
-                try catalogStore.install(from: bundle)
+                try catalogStore.install(from: bundle, expected: candidate, operation: operation)
             }.value
         }
 
@@ -154,10 +132,18 @@ struct AgentRuleCatalogUpdateClient: Sendable {
         throw lastError
     }
 
+    static func stageBundle(from archive: Data, in workspace: URL) async throws -> URL {
+        do {
+            return try await AgentRuleCatalogArchiveStager.stageBundle(from: archive, in: workspace)
+        } catch AgentRuleCatalogArchiveStagingError.invalidArchive {
+            throw UpdateError.invalidArchive
+        }
+    }
+
     private static func downloadCandidate(
         endpoint: Endpoint,
         bypassSystemProxy: Bool
-    ) async throws -> (URL, URLResponse) {
+    ) async throws -> (Data, HTTPURLResponse) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = endpoint.requestTimeout
         configuration.timeoutIntervalForResource = endpoint.resourceTimeout
@@ -166,8 +152,8 @@ struct AgentRuleCatalogUpdateClient: Sendable {
         if bypassSystemProxy {
             configuration.connectionProxyDictionary = [:]
         }
-        let redirectDelegate = AgentRuleRedirectDelegate(
-            trustedHosts: endpoint.trustedFinalHosts
+        let redirectDelegate = UpdateRedirectDelegate(
+            trustedHosts: endpoint.trustedFinalHosts, initialURL: endpoint.url
         )
         let session = URLSession(
             configuration: configuration,
@@ -178,34 +164,10 @@ struct AgentRuleCatalogUpdateClient: Sendable {
 
         var request = URLRequest(url: endpoint.url)
         request.setValue("CleanNest/\(AppMetadata.shortVersion ?? "development")", forHTTPHeaderField: "User-Agent")
-        return try await session.download(for: request)
-    }
-}
-
-private final class AgentRuleRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let trustedHosts: Set<String>
-
-    init(trustedHosts: Set<String>) {
-        self.trustedHosts = trustedHosts
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        guard let url = request.url,
-              url.scheme?.lowercased() == "https",
-              url.port == nil,
-              url.user == nil,
-              url.password == nil,
-              let host = url.host?.lowercased(),
-              trustedHosts.contains(host) else {
-            completionHandler(nil)
-            return
-        }
-        completionHandler(request)
+        return try await session.boundedUpdateBody(
+            for: request,
+            maximumBytes: AgentRuleCatalogArchiveStager.maximumArchiveBytes,
+            overflowError: UpdateError.tooLarge
+        )
     }
 }

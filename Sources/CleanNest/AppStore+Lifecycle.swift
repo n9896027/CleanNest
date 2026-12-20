@@ -12,12 +12,13 @@ extension AppStore {
     func bootstrap() async {
         if demoMode { return }
         let ruleCatalogStore = agentRuleCatalogStore
+        let operation = ruleCatalogStore.beginOperation()
         let loadedRuleState = await Task.detached(priority: .utility) {
             ruleCatalogStore.load()
         }.value
-        agentRuleCatalog = loadedRuleState.0
-        agentRuleCatalogSource = loadedRuleState.1
-        agentRuleCatalogDiagnostic = loadedRuleState.2
+        if ruleCatalogStore.isCurrent(operation) {
+            agentWorkspaceState.applyLoadedRules(loadedRuleState)
+        }
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
             localModelMenuBarEnabled: localModelMenuBarEnabled
