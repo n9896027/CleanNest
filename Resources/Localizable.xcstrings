@@ -82974,6 +82974,1062 @@
           }
         }
       }
+    },
+    "自动巡航完成：已将 4 处超期冷构建缓存（6.84 GB）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 2 个。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot pass completed: moved 4 stale cold build caches (6.84 GB) safely to Trash with a restorable ledger entry and gently reaped 2 orphan processes."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動巡航完成：已將 4 處超期冷建置快取（6.84 GB）安全移入垃圾桶並記入可恢復帳本，溫和回收孤兒程序 2 個。"
+          }
+        }
+      }
+    },
+    "自动巡航正常：磁盘可用率 21.8% 高于策略阈值 18%（仅提醒，未改动文件）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot check nominal: 21.8% free disk space is above the 18% policy threshold (alert only, no files changed)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動巡航正常：磁碟可用率 21.8% 高於策略閾值 18%（僅提醒，未改動檔案）。"
+          }
+        }
+      }
+    },
+    "输入离线 CN1 凭证即可开启桌面遥测胶囊，随时掌握整机功耗、带宽与热护航状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste an offline CN1 credential to enable the Desktop Telemetry Capsule for live power, bandwidth, and thermal escort metrics."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入離線 CN1 憑證即可開啟桌面遙測膠囊，隨時掌握整機功耗、頻寬與熱護航狀態。"
+          }
+        }
+      }
+    },
+    "自动巡航完成：当前磁盘可用 %.1f%%，发现 3 处超期冷构建缓存（约 4.6 GB）与 2 个孤儿无头进程（仅提醒，未改动文件）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot check completed: %.1f%% disk free; found 3 stale cold build caches (~4.6 GB) and 2 orphan headless processes (alert only, no files changed)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動巡航完成：目前磁碟可用 %.1f%%，發現 3 處超期冷建置快取（約 4.6 GB）與 2 個孤兒無頭程序（僅提醒，未改動檔案）。"
+          }
+        }
+      }
+    },
+    "自动巡航完成：已将 3 处超期冷构建缓存（4.6 GB）安全移入废纸篓并记入可恢复账本，温和收割 2 个孤儿进程（演示态）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot pass completed: moved 3 stale cold build caches (4.6 GB) safely to Trash with a restorable ledger entry and gently reaped 2 orphan processes (demo)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動巡航完成：已將 3 處超期冷建置快取（4.6 GB）安全移入垃圾桶並記入可恢復帳本，溫和回收 2 個孤兒程序（展示態）。"
+          }
+        }
+      }
+    },
+    "巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot only sends graceful termination to orphaned headless MCP and browser processes, never force-killing or touching active editors."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "巡航僅向已失去宿主工作階段的無頭 MCP 與瀏覽器程序執行溫和結束，絕不強制結束或觸碰使用中的編輯器。"
+          }
+        }
+      }
+    },
+    "每 60 分钟轻量评估一次磁盘水位与孤儿进程，巡航后即刻回收缓存，菜单栏常驻 < 50 MB。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightweight hourly check of disk headroom and orphan processes; reclaims temporary cache immediately to stay < 50 MB in the menu bar."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 60 分鐘輕量評估一次磁碟水位與孤兒程序，巡航後即刻回收快取，選單列常駐 < 50 MB。"
+          }
+        }
+      }
+    },
+    "立即执行巡航检查": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Patrol Check Now"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即執行巡航檢查"
+          }
+        }
+      }
+    },
+    "仅提醒（零改动）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert Only (No Changes)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅提醒（零改動）"
+          }
+        }
+      }
+    },
+    "自动移入废纸篓（可恢复）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Trash Cold Caches (Reversible)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動移入垃圾桶（可恢復）"
+          }
+        }
+      }
+    },
+    "尚未记录巡航摘要。点击上方「立即执行巡航检查」即可生成首条本地审计记录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No patrol summaries recorded yet. Click Run Patrol Check Now above to generate the first local audit entry."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未記錄巡航摘要。點擊上方「立即執行巡航檢查」即可產生首筆本機稽核記錄。"
+          }
+        }
+      }
+    },
+    "仅提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅提醒"
+          }
+        }
+      }
+    },
+    "废纸篓守护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash Guard"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶守護"
+          }
+        }
+      }
+    },
+    "自动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto "
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動"
+          }
+        }
+      }
+    },
+    "自动巡航": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動巡航"
+          }
+        }
+      }
+    },
+    "隐私已脱敏 · 2× 高清": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy Redacted · 2× Retina"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱私已去識別化 · 2× 高清"
+          }
+        }
+      }
+    },
+    "团队席位版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team Pack"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "團隊席位版"
+          }
+        }
+      }
+    },
+    "实机预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Preview"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實機預覽"
+          }
+        }
+      }
+    },
+    "理论峰值 %.0f GB/s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.0f GB/s Peak"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "理論峰值 %.0f GB/s"
+          }
+        }
+      }
+    },
+    "统一内存通道": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Memory Bus"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體通道"
+          }
+        }
+      }
+    },
+    "动态显存池": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dynamic VRAM Pool"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動態顯存池"
+          }
+        }
+      }
+    },
+    "显存安全": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VRAM Safe"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯存安全"
+          }
+        }
+      }
+    },
+    "显存偏高": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VRAM Elevated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯存偏高"
+          }
+        }
+      }
+    },
+    "显存超限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VRAM Over-Cap"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯存超限"
+          }
+        }
+      }
+    },
+    "CleanNest Pro · AI 算力战绩名片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest Pro · AI Rig Card"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest Pro · AI 算力戰績名片"
+          }
+        }
+      }
+    },
+    "%@ · %d GB 统一内存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %d GB Unified Memory"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %d GB 統一記憶體"
+          }
+        }
+      }
+    },
+    "当前最高流畅：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Fit: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前最高流暢：%@"
+          }
+        }
+      }
+    },
+    "Turbo 后可达 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@ with Turbo"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turbo 後可達 %@"
+          }
+        }
+      }
+    },
+    "实时整机功耗": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live System Power"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時整機功耗"
+          }
+        }
+      }
+    },
+    "峰值 %.0f GB/s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.0f GB/s Peak"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "峰值 %.0f GB/s"
+          }
+        }
+      }
+    },
+    "模型金库去重": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault CoW Shared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型金庫去重"
+          }
+        }
+      }
+    },
+    "CleanNest v%@ · 100%% 本地离线 · 零遥测 · 隐私已脱敏 · 2× 高清": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest v%@ · 100%% Local Offline · Zero Telemetry · Privacy Redacted · 2× Retina"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CleanNest v%@ · 100%% 本機離線 · 零遙測 · 隱私已去識別化 · 2× 高清"
+          }
+        }
+      }
+    },
+    "统一内存分配与安全算力余量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Memory & Safe Headroom"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體分配與安全算力餘量"
+          }
+        }
+      }
+    },
+    "余量 %.1f / %d GB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f / %d GB Free"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餘量 %.1f / %d GB"
+          }
+        }
+      }
+    },
+    "已占与内核保留 %.1f GB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active & Kernel Reserve %.1f GB"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已佔與核心保留 %.1f GB"
+          }
+        }
+      }
+    },
+    "可用算力占比 %.0f%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe Headroom %.0f%%"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用算力佔比 %.0f%%"
+          }
+        }
+      }
+    },
+    "DRAM 带宽利用率": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRAM Bandwidth Utilization"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRAM 頻寬利用率"
+          }
+        }
+      }
+    },
+    "实时内存控制器读/写总吞吐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live memory controller read/write throughput"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時記憶體控制器讀/寫總吞吐"
+          }
+        }
+      }
+    },
+    "只读芯片理论峰值基线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only silicon peak bandwidth baseline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀晶片理論峰值基線"
+          }
+        }
+      }
+    },
+    "动态只读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動態唯讀"
+          }
+        }
+      }
+    },
+    "粘贴 CN1. 离线凭证": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste CN1. Offline Credential"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上 CN1. 離線憑證"
+          }
+        }
+      }
+    },
+    "一次性买断离线 CN1. 凭证，100% 本地验签、开源核心零遥测；确认本机真实收益后即可原地解锁自动化执行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time offline CN1. license verified 100% locally with zero telemetry; inspect real gains on your Mac before unlocking automated actions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次性買斷離線 CN1. 憑證，100% 本機驗簽、開源核心零遙測；確認本機真實收益後即可原地解鎖自動化執行。"
+          }
+        }
+      }
+    },
+    "可腾退内存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaimable Memory"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可騰退記憶體"
+          }
+        }
+      }
+    },
+    "可零损去重空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lossless Dedup Savings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可零損去重空間"
+          }
+        }
+      }
+    },
+    "待扫描": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending Scan"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待掃描"
+          }
+        }
+      }
+    },
+    "实时内存带宽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Memory Bandwidth"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時記憶體頻寬"
+          }
+        }
+      }
+    },
+    "离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline CN1. credential verified. All Pro Cockpit execution actions are now unlocked."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線 CN1. 憑證驗簽通過，Pro 駕駛艙全部執行能力已原地解鎖。"
+          }
+        }
+      }
+    },
+    "当前 %@（%@）· 腾退 +%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now %@ (%@) · Reclaim +%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前 %@（%@）· 騰退 +%@"
+          }
+        }
+      }
+    },
+    "预计可用 %@（可装载 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projected %@ (Fits %@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計可用 %@（可裝載 %@）"
+          }
+        }
+      }
+    },
+    "孤儿无头 Agent / MCP · 已选 %d / 共 %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphan Headless Agents / MCP · %d of %d Selected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤兒無頭 Agent / MCP · 已選 %d / 共 %d"
+          }
+        }
+      }
+    },
+    "闲置高内存后台应用 · 已选 %d / 共 %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle High-Memory Background Apps · %d of %d Selected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置高記憶體背景 App · 已選 %d / 共 %d"
+          }
+        }
+      }
+    },
+    "Apple Silicon DRAM 带宽与桌面遥测胶囊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Silicon DRAM Bandwidth & Desktop Telemetry Capsule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Silicon DRAM 頻寬與桌面遙測膠囊"
+          }
+        }
+      }
+    },
+    "桌面遥测胶囊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop Telemetry Capsule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面遙測膠囊"
+          }
+        }
+      }
+    },
+    "关闭桌面遥测胶囊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Desktop Telemetry Capsule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉桌面遙測膠囊"
+          }
+        }
+      }
+    },
+    "遥测胶囊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetry Capsule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遙測膠囊"
+          }
+        }
+      }
+    },
+    "标记不纳入 Time Machine 备份（免管理员权限），避免百 GB 模型权重重复挤爆外置备份盘。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark excluded from Time Machine backups (no admin privileges required) so multi-hundred-GB model weights never flood backup drives."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標記不納入 Time Machine 備份（免管理員權限），避免百 GB 模型權重重複擠爆外接備份磁碟。"
+          }
+        }
+      }
+    },
+    "已扫描模型目录色标图例": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned Model Vault Directory Legend"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已掃描模型目錄色標圖例"
+          }
+        }
+      }
+    },
+    "独立物理占用 · CoW 共享": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclusive Physical · CoW Shared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立實體佔用 · CoW 共享"
+          }
+        }
+      }
+    },
+    "点击圆心返回上级": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click center to go up"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊圓心返回上層"
+          }
+        }
+      }
+    },
+    "点击扇区或图例切换检视目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click any slice or legend row to inspect"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊扇區或圖例切換檢視目錄"
+          }
+        }
+      }
+    },
+    "同一 APFS 卷内跨工具重复保存的大权重文件，经全量流式 SHA-256 校验后以写时复制无损共享物理数据块，逻辑路径零改动、推理无感知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate large model weights on the same APFS volume are verified by full streaming SHA-256 and deduplicated losslessly via copy-on-write, keeping all logical paths untouched."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一 APFS 卷冊內跨工具重複儲存的大權重檔案，經全量串流 SHA-256 校驗後以寫時複製無損共享實體資料區塊，邏輯路徑零改動、推論無感知。"
+          }
+        }
+      }
+    },
+    "单文件 %@ · 共 %d 份相同指纹 · 预计零损释放 %@ 物理块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ per file · %d identical copies · Est. lossless reclaim %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單檔 %@ · 共 %d 份相同指紋 · 預計零損釋放 %@ 實體區塊"
+          }
+        }
+      }
+    },
+    "执行无损克隆去重": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Lossless Clone Dedup"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行無損複製去重"
+          }
+        }
+      }
+    },
+    "解锁并执行去重": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock & Run Dedup"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解鎖並執行去重"
+          }
+        }
+      }
+    },
+    "基准副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canonical Copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基準副本"
+          }
+        }
+      }
+    },
+    "重复副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate Copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重複副本"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
