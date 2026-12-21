@@ -493,13 +493,16 @@ extension AppStore {
         var movedToTrashBytes: Int64 = 0
         var warnings: [String] = []
 
-        // 1. Recommended system & developer caches -> Trash + Ledger
+        // 1. Recommended system & developer caches -> Trash + Ledger (preserving user's manual selection)
         let recommended = cleanupCandidates.filter(\.isRecommended)
         if !recommended.isEmpty {
             spaceAdvisorExecutionStageText = CNL10n.string("正在将系统与开发推荐缓存移入废纸篓…")
             let recommendedBeforeBytes = recommended.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
+            let preservedManualSelection = selectedCleanupIDs
             selectedCleanupIDs = Set(recommended.map(\.id))
             await trashSelectedCleanup()
+            let remainingValidIDs = Set(cleanupCandidates.map(\.id))
+            selectedCleanupIDs = preservedManualSelection.intersection(remainingValidIDs)
             let recommendedAfterBytes = cleanupCandidates
                 .filter(\.isRecommended)
                 .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
