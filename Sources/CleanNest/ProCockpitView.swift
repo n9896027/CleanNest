@@ -161,6 +161,7 @@ struct ProCockpitView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var credentialDraft = ""
+    @State private var showingLicenseDrawer = false
     @FocusState private var activationFieldFocused: Bool
 
     private var isUnlocked: Bool {
@@ -171,26 +172,64 @@ struct ProCockpitView: View {
         colorScheme == .dark ? Color.white.opacity(0.64) : Color(red: 0.36, green: 0.37, blue: 0.40)
     }
 
+    private var liveOpportunitySubtitle: String {
+        if store.proTurboJournal != nil {
+            return CNL10n.string("当前有进行中的加速会话，可随时重新打开已退出应用或交还系统温控。")
+        }
+        if store.thermalEscortActive {
+            return CNL10n.string("温控托管运行中；恢复系统默认温控无需依赖许可。")
+        }
+        if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
+            return CNL10n.format(
+                "本机实况：完整计划预计可腾退 %@（已选 %@）；先预演对比再确认执行。",
+                CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes),
+                CleanNestFormatting.memoryBytes(store.selectedProTurboEstimatedReclaimBytes)
+            )
+        }
+        if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
+            return CNL10n.format(
+                "本机实况：检测到同卷重复权重预计可共享 %@。",
+                CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes)
+            )
+        }
+        if store.effectiveOrphanMCPCount > 0 {
+            return CNL10n.format("本机实况：当前仅检测到 %d 个后台残留进程可复核。", store.effectiveOrphanMCPCount)
+        }
+        return CNL10n.string("查看可用功能：模型装载预算、性能与温控、模型空间、自动管理与团队策略。")
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     PageHeader(
-                        title: "Pro 驾驶舱",
-                        subtitle: "面向本地 AI 与高负载 Mac 工作站的算力腾退、无损去重、无人巡航与脱敏战绩中枢。",
+                        title: "Pro 工作台",
+                        subtitle: liveOpportunitySubtitle,
                         eyebrow: "CleanNest Pro · 100% 离线本地引擎"
                     ) {
                         HStack(spacing: 8) {
                             if store.proIsExecutingAction || store.proModelVaultIsScanning {
                                 ProgressView().controlSize(.small)
                             }
+                            if store.thermalEscortActive {
+                                Button {
+                                    _ = store.handBackThermalControl()
+                                } label: {
+                                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
                             Button {
-                                store.openSettings(.thermal)
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    showingLicenseDrawer.toggle()
+                                }
                             } label: {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "slider.horizontal.3")
+                                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
                                         .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string("温控与许可"))
+                                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
                                         .font(.system(size: 12, weight: .medium))
                                 }
                             }
@@ -213,8 +252,10 @@ struct ProCockpitView: View {
                         }
                     }
 
-                    licenseAndLedgerBanner
-                        .id("pro-license-banner")
+                    if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {
+                        licenseAndLedgerBanner
+                            .id("pro-license-banner")
+                    }
 
                     if let message = store.proActionMessage, !message.isEmpty {
                         proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
@@ -247,6 +288,7 @@ struct ProCockpitView: View {
                 scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }
             .onChange(of: store.proActivationFocusRequestID) { _, _ in
+                showingLicenseDrawer = true
                 withAnimation(.easeInOut(duration: 0.25)) {
                     proxy.scrollTo("pro-license-banner", anchor: .top)
                 }
@@ -720,6 +762,7 @@ private struct ProTurboAndTelemetryView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showAllOrphanCandidates = false
     @State private var showAllBackgroundApps = false
+    @State private var showingAdvancedThermalCurve = false
 
     private var plan: LLMTurboPlan? { store.proTurboPlan }
 
@@ -743,7 +786,13 @@ private struct ProTurboAndTelemetryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            ProModelLoadBudgetCard()
+
             turboUpgradeCard
+
+            integratedThermalControlCard
+                .id("thermal-control")
+
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     bandwidthAndHUDCard
@@ -754,6 +803,72 @@ private struct ProTurboAndTelemetryView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     bandwidthAndHUDCard
                     wiredVRAMGuardCard
+                }
+            }
+
+            ProMultiAssistantConcurrencyCard()
+            ProSustainedLoadComparisonCard()
+        }
+        .onAppear {
+            store.probeThermalHardwareIfNeeded()
+        }
+    }
+
+    /// Unified Thermal & Power surface consolidated directly into Pro Workbench › Performance & Cooling.
+    /// Fanless Macs display read-only power/temperature guidance without pushing fan speed controls.
+    private var integratedThermalControlCard: some View {
+        let sample = store.nativeMonitorSample
+        let tempText = sample?.temperatureCelsius.map { String(format: "%.1f°C", $0) } ?? "—"
+        let wattsText = sample?.powerFlow.systemLoadWatts.map { String(format: "%.1f W", $0) } ?? "—"
+        let isFanless = store.thermalFanless
+
+        return SurfaceCard(
+            title: "热功耗实时状态与温控",
+            symbol: "fan",
+            prominence: .standard,
+            tint: store.thermalEscortActive ? CNTheme.warning : CNTheme.cyan
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("温度 / 整机功耗")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: "\(tempText) · \(wattsText)")
+                            .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    }
+                    Divider().frame(height: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SMC 调速资格")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(CNL10n.string(isFanless ? "无风扇只读机型" : store.thermalHelperStatusKey))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(isFanless ? .secondary : CNTheme.accent)
+                    }
+                    Spacer()
+                    Button("一键交还系统控制") {
+                        _ = store.handBackThermalControl()
+                    }
+                    .cnGlassButton()
+                    .controlSize(.small)
+                }
+
+                if isFanless {
+                    InlineBanner(
+                        title: "当前为无风扇 Mac（仅只读功耗与降负载建议）",
+                        detail: "无风扇设备不推送风扇调速；若持续推理温度偏高，建议通过上方「模型装载预算」降低并发或缩短上下文。",
+                        kind: .info
+                    )
+                } else {
+                    CNDetailSection(
+                        title: "高级风扇曲线与温控 Helper 设置",
+                        summary: store.thermalEscortActive ? "温控托管中 · 可编辑曲线或交还系统" : "按需展开自定义温控曲线、租期与 Helper 管理",
+                        symbol: "slider.horizontal.3",
+                        isExpanded: $showingAdvancedThermalCurve
+                    ) {
+                        ThermalSettingsSection(store: store)
+                    }
                 }
             }
         }
@@ -786,9 +901,10 @@ private struct ProTurboAndTelemetryView: View {
                             Spacer()
                             HStack(spacing: 8) {
                                 Text(CNL10n.format(
-                                    "当前 %@（%@）· 腾退 +%@",
+                                    "当前 %@（%@）· 全部候选 %@ · 本次选择 +%@",
                                     CleanNestFormatting.memoryBytes(currentHeadroom),
                                     currentTierName,
+                                    CleanNestFormatting.memoryBytes(plan?.estimatedTotalReclaimableBytes ?? 0),
                                     CleanNestFormatting.memoryBytes(selectedBytes)
                                 ))
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))

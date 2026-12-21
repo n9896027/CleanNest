@@ -130,8 +130,64 @@ struct ProAutopilotGuardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            autopilotStatusLeadCard
             autopilotPolicyCard
             recentRunsCard
+        }
+    }
+
+    private var autopilotStatusLeadCard: some View {
+        let lastRun = store.proValueLedger.recentAutopilotRuns.first
+        let nextActionText: String = {
+            if !store.proAutopilotEnabled {
+                return CNL10n.string("自动管理当前未启用；仅在手动点击预演时模拟检查，不会改动文件或退出进程。")
+            }
+            if store.proAutopilotMode == .dryRunAlert {
+                return CNL10n.string("按生效规则：下次检查仅提醒并生成预演摘要，不自动移动文件或退出进程。")
+            }
+            let orphanPart = store.proAutopilotOrphanReapEnabled && store.proAutopilotOrphanExitConfirmed
+                ? CNL10n.string("并按独立授权温和退出孤儿进程")
+                : CNL10n.string("且不自动退出后台进程")
+            return CNL10n.format(
+                "按生效规则：磁盘可用低于 %d%% 时移入废纸篓清理过期缓存，%@。",
+                store.proAutopilotDiskThresholdPercent,
+                orphanPart
+            )
+        }()
+
+        return SurfaceCard(
+            title: "上次结果与下次动作",
+            symbol: "shield.checkered",
+            prominence: .prominent,
+            tint: store.proAutopilotEnabled ? CNTheme.success : CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(lastRun.map { CNL10n.format("上次检查：%@ · %@", CleanNestFormatting.relativePastTime(from: $0.ranAt), localizedRunSummary($0.summary)) }
+                             ?? CNL10n.string("尚未运行过自动检查"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(nextActionText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        if store.proAutopilotEnabled {
+                            Button("立即停用", role: .destructive) {
+                                store.setProAutopilotEnabled(false)
+                            }
+                            .controlSize(.small)
+                        }
+                        Button("查看记录与恢复") {
+                            store.selection = .activity
+                        }
+                        .cnGlassButton()
+                        .controlSize(.small)
+                    }
+                }
+            }
         }
     }
 
@@ -505,8 +561,6 @@ struct ProRigCardAndPolicyView: View {
     var body: some View {
         let output = weeklyOutput
         VStack(alignment: .leading, spacing: 14) {
-            rigCardSection(rigCard: output.rigCard)
-
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     weeklyReportCard(output: output)
@@ -520,6 +574,14 @@ struct ProRigCardAndPolicyView: View {
                 }
             }
             .id("pro-weekly-report-and-policy")
+
+            CNDetailSection(
+                title: "导出图片 · 16:9 离线脱敏摘要卡",
+                summary: "按需展开并导出高清 PNG，不占据报告首屏",
+                symbol: "photo"
+            ) {
+                rigCardSection(rigCard: output.rigCard)
+            }
         }
     }
 
