@@ -429,16 +429,14 @@ struct ProCockpitView: View {
             store.proTurboPlan?.estimatedTotalReclaimableBytes ?? 0
         )
         let dedupBytes = store.proModelVaultReport?.totalEstimatedCoWReclaimableBytes ?? 0
-        let bwText: String = {
-            if let bw = store.proBandwidthSnapshot {
-                return String(format: "%.1f GB/s", bw.totalGBps)
-            }
-            if let chip = SiliconBandwidthCalculator.currentChipBrand(),
-               let peak = SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: chip) {
-                return String(format: "%.0f GB/s", peak)
-            }
-            return "—"
-        }()
+        let theoreticalPeak: Double? = SiliconBandwidthCalculator.currentChipBrand().flatMap {
+            SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: $0)
+        }
+        let bwReading = HardwareMetricFallbackResolver.resolveBandwidthHeadline(
+            liveBandwidthGBps: store.proBandwidthSnapshot?.totalGBps,
+            theoreticalPeakBandwidthGBps: theoreticalPeak,
+            sampledAt: store.proBandwidthSnapshot?.capturedAt
+        )
 
         return HStack(spacing: 8) {
             ledgerStatChip(
@@ -452,8 +450,8 @@ struct ProCockpitView: View {
                 tint: CNTheme.success
             )
             ledgerStatChip(
-                labelKey: "实时内存带宽",
-                value: bwText,
+                labelKey: bwReading.labelKey,
+                value: bwReading.formattedValue,
                 tint: CNTheme.violet
             )
         }

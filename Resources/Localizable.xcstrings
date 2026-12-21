@@ -83727,6 +83727,38 @@
         }
       }
     },
+    "实时读数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Reading"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時讀數"
+          }
+        }
+      }
+    },
+    "理论峰值带宽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theoretical Peak Bandwidth"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "理論峰值頻寬"
+          }
+        }
+      }
+    },
     "离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。": {
       "localizations": {
         "en": {
