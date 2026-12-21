@@ -543,7 +543,15 @@ extension AppStore {
             "desktopWidgetShowGuardCard",
             "desktopWidgetAutoDimWhenCovered",
             "desktopWidgetLockPosition",
-            "appearancePreference"
+            "appearancePreference",
+            "proAutopilotEnabled",
+            "proAutopilotMode",
+            "proAutopilotDiskThresholdPercent",
+            "proAutopilotRetentionDays",
+            "proAutopilotOrphanReapEnabled",
+            "proAutopilotOrphanExitConfirmed",
+            "proAutopilotThermalPreset",
+            "proAutopilotADEDriftTolerance"
         ]
         for key in keys { settings.removeObject(forKey: key) }
         for kind in DesktopWidgetCardKind.allCases {
@@ -552,6 +560,22 @@ extension AppStore {
 
         appearancePreference = .light
         desktopWidgetsEnabled = false
+        proAutopilotBackgroundTask?.cancel()
+        proAutopilotBackgroundTask = nil
+        proAutopilotEnabled = false
+        proAutopilotMode = .dryRunAlert
+        proAutopilotDiskThresholdPercent = 15
+        proAutopilotRetentionDays = 14
+        proAutopilotOrphanReapEnabled = false
+        proAutopilotOrphanExitConfirmed = false
+        proAutopilotThermalPreset = .strong
+        proAutopilotADEDriftTolerance = 5
+        proAutopilotDraftController = AutomationPolicyDraftController(
+            effective: AutomationPolicySnapshot(),
+            isProUnlocked: proLicenseOverview.isProUnlocked,
+            licenseTier: proLicenseOverview.tier
+        )
+        syncProAutopilotBackgroundLoop()
         desktopWidgetShowMemoryCard = true
         desktopWidgetShowStorageCard = true
         desktopWidgetShowGuardCard = true

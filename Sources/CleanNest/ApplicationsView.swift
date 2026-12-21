@@ -132,7 +132,9 @@ struct ApplicationsView: View {
             }
         }
         .alert(CNL10n.format("卸载 %@？", store.selectedApplication?.name ?? CNL10n.string("这个 App")), isPresented: $confirmingUninstall) {
-            Button("返回检查", role: .cancel) { }
+            Button("返回检查", role: .cancel) {
+                store.cancelUninstallConfirmationPlan()
+            }
             Button(CNL10n.string(requiresAdministratorAuthentication ? "认证并移到废纸篓" : "移到废纸篓"), role: .destructive) {
                 Task { await store.uninstallSelectedApplication(includeLeftovers: includeLeftovers) }
             }
@@ -826,7 +828,9 @@ struct ApplicationsView: View {
                             || removalRequirement == nil
                             || store.selectedApplicationDependencyGraph?.applicationID != application.id
                     ) {
-                        confirmingUninstall = true
+                        if store.prepareUninstallConfirmationPlan(includeLeftovers: includeLeftovers) != nil {
+                            confirmingUninstall = true
+                        }
                     }
                 }
                 .padding(.horizontal, 18)

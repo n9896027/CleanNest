@@ -44,6 +44,11 @@ extension AppStore {
             activeLifecyclePage = page
         }
 
+        if suppressNextAutomaticScanForHistory {
+            suppressNextAutomaticScanForHistory = false
+            return
+        }
+
         let workloads = AppLifecyclePolicy.foregroundWorkloads(for: page.lifecycleSurface)
         switch page.lifecycleSurface {
         case .overview:
@@ -315,6 +320,9 @@ extension AppStore {
         case .portRadar:
             schedulePortRadarRelease()
         case .proCockpit:
+            if !proLicenseOverview.isProUnlocked {
+                discardProAutopilotDraft()
+            }
             stopProBandwidthSampling()
             scheduleProCockpitRelease()
         default:

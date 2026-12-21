@@ -163,20 +163,18 @@ private struct ProFloatingCapsuleHUDView: View {
         return "— W"
     }
 
-    private var bandwidthOrPeakFreqText: String {
-        if let bw = store.proBandwidthSnapshot {
-            return String(format: "%.0f GB/s", bw.totalGBps)
-        }
-        if let freqs = sample?.clusterFrequencies {
-            let maxHz = freqs.clusters.compactMap(\.currentHertz).max()
-            if let maxHz, maxHz > 0 {
-                return String(format: "%.2f GHz", maxHz / 1_000_000_000.0)
-            }
-        }
-        if let temp = sample?.temperatureCelsius, temp.isFinite {
-            return String(format: "%.0f°C", temp)
-        }
-        return "—"
+    private var secondaryMetricReading: HardwareDisplayReading {
+        let peakFrequencyGHz: Double? = {
+            guard let maxHz = sample?.clusterFrequencies?.clusters.compactMap(\.currentHertz).max(),
+                  maxHz > 0 else { return nil }
+            return maxHz / 1_000_000_000.0
+        }()
+        return HardwareMetricFallbackResolver.resolveCapsuleSecondaryMetric(
+            liveBandwidthGBps: store.proBandwidthSnapshot?.totalGBps,
+            peakClusterFrequencyGHz: peakFrequencyGHz,
+            temperatureCelsius: sample?.temperatureCelsius,
+            sampledAt: store.proBandwidthSnapshot?.capturedAt ?? sample?.sampledAt
+        )
     }
 
     private var activeModelCount: Int {
@@ -209,8 +207,8 @@ private struct ProFloatingCapsuleHUDView: View {
                     metricChip(labelKey: "功耗", value: wattsText, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
                     dividerBar
                     metricChip(
-                        labelKey: store.proBandwidthSnapshot != nil ? "带宽" : "峰值频",
-                        value: bandwidthOrPeakFreqText,
+                        labelKey: secondaryMetricReading.labelKey,
+                        value: secondaryMetricReading.formattedValue,
                         tint: isDark ? CNTheme.haloCyan : CNTheme.cyan
                     )
                     dividerBar
@@ -275,9 +273,24 @@ private struct ProFloatingCapsuleHUDView: View {
             ThermalHostProbe { visible, occlusion in
                 if windowVisible != visible { windowVisible = visible }
                 if occlusionVisible != occlusion { occlusionVisible = occlusion }
+                let resolvedState: SurfaceVisibilityState
+                if !visible {
+                    resolvedState = .hidden
+                } else if !occlusion {
+                    resolvedState = .occluded
+                } else {
+                    resolvedState = .visibleUnoccluded
+                }
+                store.updateTelemetrySurfaceVisibility(resolvedState, for: .proFloatingCapsule)
             }
         }
-        .onAppear { liveSample = store.nativeMonitorSample }
+        .onAppear {
+            liveSample = store.nativeMonitorSample
+            store.updateTelemetrySurfaceVisibility(.visibleUnoccluded, for: .proFloatingCapsule)
+        }
+        .onDisappear {
+            store.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
+        }
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 

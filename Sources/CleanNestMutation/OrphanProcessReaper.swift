@@ -560,26 +560,41 @@ public struct OrphanProcessReaper: Sendable {
         completedAt: Date
     ) -> ActivityEntry {
         let terminated = results.filter { $0.outcome == .terminated }
+        let stillRunning = results.filter { $0.outcome == .stillRunning }
         let reclaimedBytes = terminated.reduce(Int64(0)) { $0 + max(0, $1.node.physicalFootprintBytes) }
-        let skippedCount = results.count - terminated.count
+        let notTerminatedCount = results.count - terminated.count
 
-        let outcome: ActivityEntry.Outcome
-        if results.isEmpty || terminated.isEmpty {
-            outcome = .failed
-        } else if skippedCount == 0 {
-            outcome = .success
-        } else {
-            outcome = .partial
-        }
+        let receipt = ExecutionBatchReceipt(
+            items: results.map { item in
+                let state: ExecutionItemState
+                switch item.outcome {
+                case .terminated: state = .succeeded
+                case .stillRunning: state = .indeterminate
+                case .identityChanged, .notOrphanedAnymore, .refused: state = .skipped
+                }
+                return ExecutionItemReceipt(
+                    targetID: item.node.id,
+                    displayName: item.node.displayName,
+                    consequence: .sessionInterruption,
+                    state: state,
+                    reason: item.detail
+                )
+            }
+        )
+        let outcome: ActivityEntry.Outcome = receipt.activityOutcome
 
         var parts: [String] = []
         if !terminated.isEmpty {
             let names = terminated.prefix(3).map { "\($0.node.displayName) (PID \($0.node.pid))" }.joined(separator: "、")
             let suffix = terminated.count > 3 ? " 等 \(terminated.count) 个" : ""
-            parts.append("已回收 \(names)\(suffix)，释放约 \(CleanNestFormatting.memoryBytes(reclaimedBytes)) 物理内存")
+            parts.append("共计划 \(results.count) 个，已回收 \(names)\(suffix)，释放约 \(CleanNestFormatting.memoryBytes(reclaimedBytes)) 物理内存")
         }
-        if skippedCount > 0 {
-            parts.append("\(skippedCount) 个未终止（身份变更、非孤儿、仍运行或受安全策略拒绝）")
+        if !stillRunning.isEmpty {
+            parts.append("另有 \(stillRunning.count) 个在温和退出后仍运行待核对（共计划 \(results.count) 个）")
+        }
+        let skippedOnlyCount = notTerminatedCount - stillRunning.count
+        if skippedOnlyCount > 0 {
+            parts.append("\(skippedOnlyCount) 个未终止（身份变更、非孤儿或受安全策略拒绝）")
         }
         if parts.isEmpty {
             parts.append("未选择可回收的孤儿进程")
@@ -595,7 +610,7 @@ public struct OrphanProcessReaper: Sendable {
             title: "回收孤儿 MCP / Agent 进程",
             detail: detail,
             outcome: outcome,
-            affectedItems: terminated.count,
+            affectedItems: results.count,
             bytes: reclaimedBytes,
             category: .other
         )

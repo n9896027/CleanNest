@@ -50,18 +50,9 @@ public struct CleanNestCLIResult: Equatable, Sendable {
 
 public enum CleanNestCLIParser {
     /// Single source of truth for top-level `cleannest` CLI subcommand verbs.
-    public static let supportedVerbs: Set<String> = [
-        "status",
-        "ports",
-        "orphans",
-        "doctor",
-        "containers",
-        "advisor",
-        "scan",
-        "ade",
-        "version",
-        "help"
-    ]
+    public static var supportedVerbs: Set<String> {
+        ReadOnlyIntegrationCatalog.cliCommandVerbs
+    }
 
     public static func parse(_ arguments: [String]) throws -> CleanNestCLICommand {
         guard let first = arguments.first else {

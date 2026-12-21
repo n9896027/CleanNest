@@ -429,16 +429,14 @@ struct ProCockpitView: View {
             store.proTurboPlan?.estimatedTotalReclaimableBytes ?? 0
         )
         let dedupBytes = store.proModelVaultReport?.totalEstimatedCoWReclaimableBytes ?? 0
-        let bwText: String = {
-            if let bw = store.proBandwidthSnapshot {
-                return String(format: "%.1f GB/s", bw.totalGBps)
-            }
-            if let chip = SiliconBandwidthCalculator.currentChipBrand(),
-               let peak = SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: chip) {
-                return String(format: "%.0f GB/s", peak)
-            }
-            return "—"
-        }()
+        let theoreticalPeak: Double? = SiliconBandwidthCalculator.currentChipBrand().flatMap {
+            SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: $0)
+        }
+        let bwReading = HardwareMetricFallbackResolver.resolveBandwidthHeadline(
+            liveBandwidthGBps: store.proBandwidthSnapshot?.totalGBps,
+            theoreticalPeakBandwidthGBps: theoreticalPeak,
+            sampledAt: store.proBandwidthSnapshot?.capturedAt
+        )
 
         return HStack(spacing: 8) {
             ledgerStatChip(
@@ -452,8 +450,8 @@ struct ProCockpitView: View {
                 tint: CNTheme.success
             )
             ledgerStatChip(
-                labelKey: "实时内存带宽",
-                value: bwText,
+                labelKey: bwReading.labelKey,
+                value: bwReading.formattedValue,
                 tint: CNTheme.violet
             )
         }
@@ -720,6 +718,8 @@ struct ProCockpitView: View {
 private struct ProTurboAndTelemetryView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showAllOrphanCandidates = false
+    @State private var showAllBackgroundApps = false
 
     private var plan: LLMTurboPlan? { store.proTurboPlan }
 
@@ -888,6 +888,26 @@ private struct ProTurboAndTelemetryView: View {
                 Task { await store.executeLLMTurbo() }
             }
 
+            Button(CNL10n.string("选中建议项")) {
+                store.selectSuggestedProTurboTargets()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(
+                store.proIsExecutingAction
+                    || (store.proSuggestedOrphanIDs.isEmpty && store.proSuggestedBackgroundAppIDs.isEmpty)
+            )
+
+            Button(CNL10n.string("清空选择")) {
+                store.clearProTurboSelection()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(
+                store.proIsExecutingAction
+                    || (store.proSelectedOrphanIDs.isEmpty && store.proSelectedBackgroundAppIDs.isEmpty)
+            )
+
             if let journal = store.proTurboJournal, !journal.terminatedApps.isEmpty {
                 Button {
                     Task { await store.restoreLastTurboSession() }
@@ -995,15 +1015,12 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
+                let visibleOrphans = showAllOrphanCandidates ? orphans : Array(orphans.prefix(6))
                 VStack(spacing: 5) {
-                    ForEach(orphans.prefix(6)) { node in
+                    ForEach(visibleOrphans) { node in
                         let checked = store.proSelectedOrphanIDs.contains(node.id)
                         Button {
-                            if checked {
-                                store.proSelectedOrphanIDs.remove(node.id)
-                            } else {
-                                store.proSelectedOrphanIDs.insert(node.id)
-                            }
+                            store.toggleProTurboOrphan(id: node.id)
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
@@ -1030,6 +1047,17 @@ private struct ProTurboAndTelemetryView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if orphans.count > 6 {
+                        Button(
+                            showAllOrphanCandidates
+                                ? CNL10n.string("收起部分候选")
+                                : CNL10n.format("展开全部 %d 项", orphans.count)
+                        ) {
+                            showAllOrphanCandidates.toggle()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5))
+                    }
                 }
             }
         }
@@ -1055,15 +1083,12 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
+                let visibleApps = showAllBackgroundApps ? apps : Array(apps.prefix(6))
                 VStack(spacing: 5) {
-                    ForEach(apps.prefix(6)) { app in
+                    ForEach(visibleApps) { app in
                         let checked = store.proSelectedBackgroundAppIDs.contains(app.id)
                         Button {
-                            if checked {
-                                store.proSelectedBackgroundAppIDs.remove(app.id)
-                            } else {
-                                store.proSelectedBackgroundAppIDs.insert(app.id)
-                            }
+                            store.toggleProTurboBackgroundApp(id: app.id)
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
@@ -1090,6 +1115,17 @@ private struct ProTurboAndTelemetryView: View {
                             .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                    }
+                    if apps.count > 6 {
+                        Button(
+                            showAllBackgroundApps
+                                ? CNL10n.string("收起部分候选")
+                                : CNL10n.format("展开全部 %d 项", apps.count)
+                        ) {
+                            showAllBackgroundApps.toggle()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5))
                     }
                 }
             }

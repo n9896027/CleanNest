@@ -503,7 +503,7 @@ final class AppStore: ObservableObject {
     let loginItemService = SMAppService.loginItem(
         identifier: "com.zone.cleannest.loginitem"
     )
-    let settings = UserDefaults.standard
+    let settings: UserDefaults
     var leftoverRequestID = UUID()
     var applicationUninstallRetryNodes: [ApplicationDependencyNode] = []
     var localAIProbeID = UUID()
@@ -563,6 +563,11 @@ final class AppStore: ObservableObject {
     @Published var proTurboJournal: TurboSessionJournal?
     @Published var proSelectedOrphanIDs = Set<String>()
     @Published var proSelectedBackgroundAppIDs = Set<String>()
+    @Published var proSuggestedOrphanIDs = Set<String>()
+    @Published var proSuggestedBackgroundAppIDs = Set<String>()
+    var proTurboOrphanDraft = SelectionDraftController<String>()
+    var proTurboAppDraft = SelectionDraftController<String>()
+    @Published var proAutopilotDraftController = AutomationPolicyDraftController()
     @Published var proTurboLinkThermalEscort = false
     @Published var proModelVaultReport: AIModelVaultScanReport?
     @Published var proModelVaultIsScanning = false
@@ -571,8 +576,20 @@ final class AppStore: ObservableObject {
     @Published var proAutopilotDiskThresholdPercent: Int = 15
     @Published var proAutopilotRetentionDays: Int = 14
     @Published var proAutopilotOrphanReapEnabled = true
+    @Published var proAutopilotOrphanExitConfirmed = false
     @Published var proAutopilotThermalPreset: ProThermalPreset = .strong
     @Published var proAutopilotADEDriftTolerance: Int = 5
+    @Published var proLastTurboReplayBoundary: SessionReplayBoundary?
+    @Published var spaceSelectionCoordinator = SpaceSelectionCoordinator()
+    @Published var lastConfirmedExecutionPlan: ConfirmedExecutionPlan?
+    @Published var pendingCleanupConfirmationPlan: ConfirmedExecutionPlan?
+    @Published var pendingOrphanReapConfirmationPlan: ConfirmedExecutionPlan?
+    @Published var pendingUninstallConfirmationPlan: ConfirmedExecutionPlan?
+    @Published var lastExecutionBatchReceipt: ExecutionBatchReceipt?
+    @Published var lastSpaceMetricsSummary: UnifiedSpaceMetricsSummary?
+    @Published var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()
+    var lastCleanupLedgerPersisted = true
+    var suppressNextAutomaticScanForHistory = false
     @Published var proAppliedTeamPolicy: ProTeamPolicyPack?
     @Published var proLastAutopilotResult: ProAutopilotPassResult?
     @Published var proFloatingHUDEnabled = false
@@ -636,8 +653,9 @@ final class AppStore: ObservableObject {
     var hasLoadedDiskManualDecisions = false
     var hasLoadedAgentWorkspaceRecoveryRecords = false
 
-    init() {
-        let isDemo = ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1"
+    init(settings: UserDefaults = .standard, demoModeOverride: Bool? = nil) {
+        self.settings = settings
+        let isDemo = demoModeOverride ?? (ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1")
         demoMode = isDemo
         thermalCoordinator = ThermalControlCoordinator(demoMode: isDemo)
         agentRuleCatalog = .builtIn
@@ -728,6 +746,10 @@ final class AppStore: ObservableObject {
             }
             if settings.object(forKey: "proAutopilotOrphanReapEnabled") != nil {
                 proAutopilotOrphanReapEnabled = settings.bool(forKey: "proAutopilotOrphanReapEnabled")
+            }
+            if settings.object(forKey: "proAutopilotOrphanExitConfirmed") != nil {
+                proAutopilotOrphanExitConfirmed = proAutopilotOrphanReapEnabled
+                    && settings.bool(forKey: "proAutopilotOrphanExitConfirmed")
             }
             if let rawPreset = settings.string(forKey: "proAutopilotThermalPreset"),
                let parsedPreset = ProThermalPreset(rawValue: rawPreset) {

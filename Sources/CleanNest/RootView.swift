@@ -6,7 +6,10 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingFeatureSearch = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1")
-    @State private var navigation = PageNavigationHistory(initial: SidebarItem.overview.rawValue)
+    @State private var routeHistory = RouteNavigationHistory(
+        initial: NavigationRouteResolver.resolve(legacySurface: .overview)
+    )
+    @State private var isApplyingHistoryRoute = false
 
     private var activeSelection: SidebarItem {
         store.selection ?? .overview
@@ -64,12 +67,25 @@ struct RootView: View {
         .onAppear {
             let initial = activeSelection
             store.recordWorkspaceSubItem(initial)
-            navigation.visit(initial.rawValue)
+            routeHistory.visit(currentRoute(for: initial))
         }
         .onChange(of: store.selection) { _, value in
             let next = value ?? .overview
             store.recordWorkspaceSubItem(next)
-            navigation.visit(next.rawValue)
+            guard !isApplyingHistoryRoute else { return }
+            routeHistory.visit(currentRoute(for: next))
+        }
+        .onChange(of: store.selectedSettingsSection) { _, _ in
+            guard !isApplyingHistoryRoute, activeSelection == .settings else { return }
+            routeHistory.visit(currentRoute(for: .settings))
+        }
+        .onChange(of: store.selectedProSection) { _, _ in
+            guard !isApplyingHistoryRoute, activeSelection == .proCockpit else { return }
+            routeHistory.visit(currentRoute(for: .proCockpit))
+        }
+        .onChange(of: store.agentWorkspaceState.selectedProvider) { _, _ in
+            guard !isApplyingHistoryRoute, activeSelection == .agentWorkspace else { return }
+            routeHistory.visit(currentRoute(for: .agentWorkspace))
         }
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
@@ -108,23 +124,133 @@ struct RootView: View {
             }
             .keyboardShortcut("k", modifiers: .command)
             Button("返回") {
-                if let page = navigation.back(), let item = SidebarItem(rawValue: page) {
-                    store.selection = item
+                if let route = routeHistory.back() {
+                    applyHistoryRoute(route)
                 }
             }
-            .disabled(!navigation.canGoBack)
+            .disabled(!routeHistory.canGoBack)
             .keyboardShortcut("[", modifiers: .command)
             Button("前进") {
-                if let page = navigation.forward(), let item = SidebarItem(rawValue: page) {
-                    store.selection = item
+                if let route = routeHistory.forward() {
+                    applyHistoryRoute(route)
                 }
             }
-            .disabled(!navigation.canGoForward)
+            .disabled(!routeHistory.canGoForward)
             .keyboardShortcut("]", modifiers: .command)
         }
         .frame(width: 0, height: 0)
         .opacity(0.001)
         .accessibilityHidden(true)
+    }
+
+    private func currentRoute(for item: SidebarItem) -> NavigationRoute {
+        switch item {
+        case .settings:
+            return NavigationRouteResolver.resolve(legacySettingsSection: store.selectedSettingsSection, origin: .sidebar)
+        case .proCockpit:
+            return NavigationRoute(
+                destination: .proWorkbench,
+                segment: .pro(store.selectedProSection.workbenchSegment),
+                origin: .sidebar
+            )
+        case .agentWorkspace:
+            let focus = store.agentWorkspaceState.selectedProvider.map { NavigationFocusTarget.agentProvider($0) }
+            return NavigationRoute(destination: .aiAssistants, focus: focus, origin: .sidebar)
+        case .portRadar:
+            let query = store.requestedPortRadarSearchQuery ?? ""
+            var filters: [String: String] = ["filter": store.localPortRadarFilter.rawValue]
+            if !query.isEmpty { filters["query"] = query }
+            return NavigationRoute(
+                destination: .processesAndPorts,
+                segment: .processesAndPorts(.ports),
+                focus: query.isEmpty ? nil : .portQuery(query),
+                filterContext: filters,
+                origin: .sidebar
+            )
+        case .models:
+            let query = store.requestedLocalModelSearchQuery ?? ""
+            return NavigationRoute(
+                destination: .localModels,
+                focus: query.isEmpty ? nil : .localModel(id: nil, query: query),
+                filterContext: query.isEmpty ? [:] : ["query": query],
+                origin: .sidebar
+            )
+        case .analyze:
+            let query = store.requestedSystemDataQuery ?? ""
+            let isSystemData = store.requestedShowSystemDataSheet
+            return NavigationRoute(
+                destination: .diskBrowser,
+                segment: isSystemData ? .disk(.systemData) : .disk(.folders),
+                focus: query.isEmpty ? nil : .systemData(locationID: nil, query: query),
+                filterContext: query.isEmpty ? [:] : ["query": query],
+                origin: .sidebar
+            )
+        case .cleanup:
+            let focus = store.snapshotFocusedCleanupKind.map { NavigationFocusTarget.cleanupKind($0.rawValue) }
+            return NavigationRoute(
+                destination: .cleanupSpace,
+                segment: .cleanup(.allItems),
+                focus: focus,
+                filterContext: ["coldCachesOnly": store.cleanupFilterColdCachesOnly ? "true" : "false"],
+                origin: .sidebar
+            )
+        default:
+            return item.targetRoute
+        }
+    }
+
+    static func resolvedSidebarItem(for route: NavigationRoute) -> SidebarItem {
+        if route.legacySettingsSectionHint == .thermal {
+            return .settings
+        }
+        return SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
+    }
+
+    static func shouldSuppressAutomaticScan(
+        for route: NavigationRoute,
+        currentSelection: SidebarItem
+    ) -> Bool {
+        guard route.origin == .history, !route.triggersAutomaticScan else { return false }
+        return resolvedSidebarItem(for: route) != currentSelection
+    }
+
+    private func applyHistoryRoute(_ route: NavigationRoute) {
+        isApplyingHistoryRoute = true
+        defer {
+            DispatchQueue.main.async {
+                isApplyingHistoryRoute = false
+            }
+        }
+        if Self.shouldSuppressAutomaticScan(for: route, currentSelection: activeSelection) {
+            store.suppressNextAutomaticScanForHistory = true
+        }
+        if let legacySettings = route.legacySettingsSectionHint {
+            store.selectedSettingsSection = legacySettings
+        } else if case .settings(let targetSection) = route.segment {
+            store.selectedSettingsSection = targetSection.legacySettingsSection
+        }
+        if case .pro(let proSegment) = route.segment {
+            store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
+        }
+        switch route.focus {
+        case .agentProvider(let provider):
+            store.agentWorkspaceState.selectedProvider = provider
+        case .portQuery(let query):
+            store.requestedPortRadarSearchQuery = query
+        case .localModel(_, let query):
+            store.requestedLocalModelSearchQuery = query
+        case .systemData(_, let query):
+            store.requestedSystemDataQuery = query
+            store.requestedShowSystemDataSheet = true
+        case .cleanupKind(let raw):
+            store.snapshotFocusedCleanupKind = CleanupKind(rawValue: raw)
+        default:
+            break
+        }
+        if let cold = route.filterContext["coldCachesOnly"] {
+            store.cleanupFilterColdCachesOnly = (cold == "true")
+        }
+        store.selection = Self.resolvedSidebarItem(for: route)
     }
 }
 

@@ -124,16 +124,140 @@ extension AppStore {
         selectedOrphanProcessIDs.removeAll()
     }
 
+    func makeConfirmedOrphanProcessPlan(
+        for targets: [AgentProcessNode],
+        snapshotID: String = UUID().uuidString,
+        now: Date = Date()
+    ) -> ConfirmedExecutionPlan {
+        let descriptors = targets.map { node in
+            ExecutionTargetDescriptor(
+                id: node.id,
+                displayName: node.displayName,
+                sourceDomain: "runtime-processes",
+                path: node.executablePath,
+                consequence: .sessionInterruption,
+                estimatedBytes: 0,
+                recoveryPromise: "仅向已失去宿主的孤儿进程发送退出信号，无法自动恢复运行现场"
+            )
+        }
+        return ConfirmedExecutionPlan(
+            confirmedSnapshotID: snapshotID,
+            createdAt: now,
+            expiresAt: now.addingTimeInterval(300),
+            targets: descriptors,
+            protectedExclusions: [],
+            allowsMixedConsequences: false
+        )
+    }
+
+    func executeConfirmedOrphanProcessReap(
+        targets: [AgentProcessNode],
+        plan: ConfirmedExecutionPlan,
+        requestedTargetIDs: [String],
+        confirmed: Bool,
+        allowForceKill: Bool,
+        now: Date = Date()
+    ) async -> ExecutionBatchReceipt? {
+        guard !demoMode else {
+            orphanProcessReapMessage = CNL10n.string("演示模式不会向任何进程发送终止信号。")
+            orphanProcessReapMessageIsWarning = false
+            return nil
+        }
+        guard !orphanProcessReapIsRunning else { return nil }
+
+        let authorized: [ExecutionTargetDescriptor]
+        do {
+            authorized = try plan.authorizeExecution(
+                requestedTargetIDs: requestedTargetIDs,
+                confirmed: confirmed,
+                now: now
+            )
+        } catch {
+            orphanProcessReapMessage = error.localizedDescription
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(error.localizedDescription)
+            return nil
+        }
+        guard !authorized.isEmpty else {
+            return ExecutionBatchReceipt(planID: plan.id, items: [], ledgerPersisted: true)
+        }
+        let authorizedIDs = Set(authorized.map(\.id))
+        let scopedTargets = targets.filter { authorizedIDs.contains($0.id) }
+        guard scopedTargets.count == authorizedIDs.count else {
+            let guardError = ExecutionPlanGuardError.targetOutsideConfirmedSnapshot("orphan-mismatch")
+            orphanProcessReapMessage = guardError.localizedDescription
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(guardError.localizedDescription)
+            return nil
+        }
+        lastConfirmedExecutionPlan = plan
+
+        await executeOrphanProcessReap(targets: scopedTargets, allowForceKill: allowForceKill)
+        return lastExecutionBatchReceipt
+    }
+
+    @discardableResult
+    func prepareOrphanReapConfirmationPlan(forceKill: Bool, now: Date = Date()) -> ConfirmedExecutionPlan? {
+        let targets = forceKill ? pendingForceKillOrphanNodes : selectedOrphanProcessNodes
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return nil
+        }
+        let plan = makeConfirmedOrphanProcessPlan(for: targets, now: now)
+        pendingOrphanReapConfirmationPlan = plan
+        return plan
+    }
+
+    func cancelOrphanReapConfirmationPlan() {
+        pendingOrphanReapConfirmationPlan = nil
+    }
+
     func reapSelectedOrphanProcesses(allowForceKill: Bool = false) async {
         let targets = selectedOrphanProcessNodes
-        guard !targets.isEmpty else { return }
-        await executeOrphanProcessReap(targets: targets, allowForceKill: allowForceKill)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止进程退出，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
+        _ = await executeConfirmedOrphanProcessReap(
+            targets: targets,
+            plan: frozenPlan,
+            requestedTargetIDs: targets.map(\.id),
+            confirmed: true,
+            allowForceKill: allowForceKill
+        )
     }
 
     func forceKillPendingOrphanProcesses() async {
         let targets = pendingForceKillOrphanNodes
-        guard !targets.isEmpty else { return }
-        await executeOrphanProcessReap(targets: targets, allowForceKill: true)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止强制结束，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
+        _ = await executeConfirmedOrphanProcessReap(
+            targets: targets,
+            plan: frozenPlan,
+            requestedTargetIDs: targets.map(\.id),
+            confirmed: true,
+            allowForceKill: true
+        )
     }
 
     private func executeOrphanProcessReap(
@@ -178,7 +302,25 @@ extension AppStore {
         pendingForceKillOrphanNodes = allowForceKill ? [] : stillRunningNodes
 
         let reclaimedText = CleanNestFormatting.memoryBytes(batch.reclaimedFootprintBytes)
-        if batch.terminatedCount == batch.results.count {
+        let batchReceipt = ExecutionBatchReceipt(
+            items: batch.results.map { item in
+                let state: ExecutionItemState
+                switch item.outcome {
+                case .terminated: state = .succeeded
+                case .stillRunning: state = .indeterminate
+                case .identityChanged, .notOrphanedAnymore, .refused: state = .skipped
+                }
+                return ExecutionItemReceipt(
+                    targetID: item.node.id,
+                    displayName: item.node.displayName,
+                    consequence: .sessionInterruption,
+                    state: state,
+                    reason: item.detail
+                )
+            }
+        )
+        lastExecutionBatchReceipt = batchReceipt
+        if batchReceipt.status == .completed {
             let summary = CNL10n.format(
                 "已安全回收 %d 个孤儿进程，预计释放约 %@ 物理内存。",
                 batch.terminatedCount,
@@ -195,7 +337,7 @@ extension AppStore {
             )
             orphanProcessReapMessage = summary
             orphanProcessReapMessageIsWarning = true
-            phase = .success(summary)
+            phase = .warning(summary)
         } else {
             let summary = CNL10n.format(
                 "本次结束 %d 个进程，%d 个因身份变化、已非孤儿或安全规则被跳过。",
@@ -203,8 +345,15 @@ extension AppStore {
                 batch.results.count - batch.terminatedCount
             )
             orphanProcessReapMessage = summary
-            orphanProcessReapMessageIsWarning = batch.terminatedCount == 0
-            phase = batch.terminatedCount > 0 ? .success(summary) : .failed(summary)
+            orphanProcessReapMessageIsWarning = batchReceipt.status != .completed
+            switch batchReceipt.status {
+            case .completed:
+                phase = .success(summary)
+            case .partial, .needsVerification, .notExecuted:
+                phase = .warning(summary)
+            case .failed:
+                phase = .failed(summary)
+            }
         }
 
         lastTechnicalDetail = batch.results.map { item in

@@ -283,6 +283,8 @@ public struct ProAutopilotRunSummary: Codable, Equatable, Identifiable, Sendable
     public let trashedBytes: Int64
     public let reapedOrphanCount: Int
     public let summary: String
+    /// Exact `CleanupExecutionRecord.id` when files were moved to Trash and the recovery ledger persisted.
+    public let executionRecordID: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -292,7 +294,8 @@ public struct ProAutopilotRunSummary: Codable, Equatable, Identifiable, Sendable
         trashedItemCount: Int,
         trashedBytes: Int64,
         reapedOrphanCount: Int,
-        summary: String
+        summary: String,
+        executionRecordID: String? = nil
     ) {
         self.id = id
         self.ranAt = ranAt
@@ -302,6 +305,7 @@ public struct ProAutopilotRunSummary: Codable, Equatable, Identifiable, Sendable
         self.trashedBytes = max(0, trashedBytes)
         self.reapedOrphanCount = max(0, reapedOrphanCount)
         self.summary = summary
+        self.executionRecordID = executionRecordID
     }
 }
 

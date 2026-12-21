@@ -450,12 +450,18 @@ struct CleanupView: View {
                     summary: basket,
                     disabled: basket.selectedCount == 0 || store.isWorking,
                     onClear: { store.clearCleanupSelection() },
-                    onReview: { confirmingTrash = true }
+                    onReview: {
+                        if store.prepareCleanupConfirmationPlan() != nil {
+                            confirmingTrash = true
+                        }
+                    }
                 )
             }
         }
         .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(describing: store.selectedCleanupCount)), isPresented: $confirmingTrash) {
-            Button("返回检查", role: .cancel) { }
+            Button("返回检查", role: .cancel) {
+                store.cancelCleanupConfirmationPlan()
+            }
             Button("移到废纸篓") {
                 Task { await store.trashSelectedCleanup() }
             }

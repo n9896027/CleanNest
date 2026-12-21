@@ -137,6 +137,13 @@ public struct LLMTurboActivationResult: Equatable, Sendable {
     public let estimatedReclaimedBytes: Int64
     public let journalWritten: Bool
 
+    public var replayBoundary: SessionReplayBoundary {
+        SessionReplayBoundary(
+            journalPersisted: journalWritten,
+            recordedApplicationBundleIDs: terminatedApps.map(\.bundleIdentifier)
+        )
+    }
+
     public init(
         activatedAt: Date,
         orphanBatchResult: OrphanProcessReapBatchResult?,

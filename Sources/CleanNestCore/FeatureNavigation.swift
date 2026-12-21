@@ -9,6 +9,14 @@ public struct FeatureDestination: Identifiable, Equatable, Sendable {
     public let symbol: String
     public let keywords: String
     public let settingsSection: CleanNestSettingsSection?
+
+    public var resolvedRoute: NavigationRoute {
+        NavigationRouteResolver.resolve(
+            legacyPageRawValue: page,
+            settingsSection: settingsSection,
+            origin: .commandPalette
+        ) ?? NavigationRoute(destination: .overview, origin: .commandPalette)
+    }
 }
 
 public enum FeatureDirectory {
@@ -133,6 +141,10 @@ public enum CommandPaletteTarget: Equatable, Sendable {
 
     /// Invariant: command palette targets are strictly read-only navigation.
     public var isReadOnlyNavigation: Bool { true }
+
+    public var resolvedRoute: NavigationRoute {
+        NavigationRouteResolver.resolve(commandPaletteTarget: self, origin: .commandPalette)
+    }
 }
 
 public struct CommandPaletteItem: Identifiable, Equatable, Sendable {
