@@ -273,9 +273,24 @@ private struct ProFloatingCapsuleHUDView: View {
             ThermalHostProbe { visible, occlusion in
                 if windowVisible != visible { windowVisible = visible }
                 if occlusionVisible != occlusion { occlusionVisible = occlusion }
+                let resolvedState: SurfaceVisibilityState
+                if !visible {
+                    resolvedState = .hidden
+                } else if !occlusion {
+                    resolvedState = .occluded
+                } else {
+                    resolvedState = .visibleUnoccluded
+                }
+                store.updateTelemetrySurfaceVisibility(resolvedState, for: .proFloatingCapsule)
             }
         }
-        .onAppear { liveSample = store.nativeMonitorSample }
+        .onAppear {
+            liveSample = store.nativeMonitorSample
+            store.updateTelemetrySurfaceVisibility(.visibleUnoccluded, for: .proFloatingCapsule)
+        }
+        .onDisappear {
+            store.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
+        }
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 

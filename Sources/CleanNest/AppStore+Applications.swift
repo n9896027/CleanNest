@@ -290,6 +290,56 @@ extension AppStore {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.terminate() }
     }
 
+    func buildConfirmedUninstallPlan(
+        application: InstalledApplication,
+        dependencyGraph: ApplicationDependencyGraph,
+        includeLeftovers: Bool,
+        selectedDependencyIDs: Set<String>,
+        now: Date = Date()
+    ) throws -> ConfirmedExecutionPlan {
+        var candidates: [AppUninstallOrderingGuard.UninstallCandidate] = [
+            .init(
+                id: application.id,
+                displayName: application.name,
+                path: application.url.standardizedFileURL.path,
+                role: .applicationBundle,
+                allocatedBytes: application.allocatedBytes
+            )
+        ]
+
+        let removableIDs = Set(dependencyGraph.separatelyRemovableNodes.map(\.id))
+        for node in dependencyGraph.nodes {
+            if removableIDs.contains(node.id) {
+                if includeLeftovers && selectedDependencyIDs.contains(node.id) {
+                    candidates.append(
+                        .init(
+                            id: node.id,
+                            displayName: node.name,
+                            path: node.url.standardizedFileURL.path,
+                            role: .privateRelatedFile,
+                            allocatedBytes: node.allocatedBytes
+                        )
+                    )
+                }
+            } else {
+                candidates.append(
+                    .init(
+                        id: node.id,
+                        displayName: node.name,
+                        path: node.url.standardizedFileURL.path,
+                        role: .sharedDependency,
+                        allocatedBytes: node.allocatedBytes
+                    )
+                )
+            }
+        }
+        return try AppUninstallOrderingGuard.buildOrderedPlan(
+            confirmedSnapshotID: "uninstall-\(application.id)",
+            candidates: candidates,
+            now: now
+        )
+    }
+
     func uninstallSelectedApplication(includeLeftovers: Bool) async {
         guard let application = selectedApplication else { return }
         guard !demoMode else {
@@ -299,6 +349,28 @@ extension AppStore {
         guard let dependencyGraph = selectedApplicationDependencyGraph,
               dependencyGraph.applicationID == application.id else {
             phase = .failed("依赖检查尚未完成，请稍后再试")
+            return
+        }
+
+        let uninstallPlan: ConfirmedExecutionPlan
+        do {
+            uninstallPlan = try buildConfirmedUninstallPlan(
+                application: application,
+                dependencyGraph: dependencyGraph,
+                includeLeftovers: includeLeftovers,
+                selectedDependencyIDs: selectedApplicationDependencyIDs
+            )
+            let authorized = try uninstallPlan.authorizeExecution(
+                requestedTargetIDs: uninstallPlan.targets.map(\.id),
+                confirmed: true
+            )
+            guard AppUninstallOrderingGuard.validateBundleFirstOrder(authorized) else {
+                throw ExecutionPlanGuardError.uninstallOrderingViolated
+            }
+            lastConfirmedExecutionPlan = uninstallPlan
+        } catch {
+            phase = .failed(error.localizedDescription)
+            lastTechnicalDetail = error.localizedDescription
             return
         }
 

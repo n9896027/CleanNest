@@ -83,15 +83,13 @@ public enum UnifiedHistoryAggregator {
         if run.trashedItemCount == 0 {
             return .notRecordedInLedger(reason: "本次自动检查未移动文件，未生成废纸篓恢复账本。")
         }
-        // Match by closest timestamp within 120 seconds and identical moved-item count.
-        if let match = cleanupRecords.first(where: { record in
-            let movedCount = record.items.filter { $0.status == .movedToTrash }.count
-            let delta = abs(record.startedAt.timeIntervalSince(run.ranAt))
-            return movedCount == run.trashedItemCount && delta <= 120
-        }) {
-            return .linkedToCleanupRecord(recordID: match.id)
+        guard let recordID = run.executionRecordID, !recordID.isEmpty else {
+            return .notRecordedInLedger(reason: "未关联到已持久化的清理恢复账本（写账失败或未生成精确账本编号）。")
         }
-        return .notRecordedInLedger(reason: "未在恢复账本中找到对应记录（可能写账失败或记录已过期归档）。")
+        if let exact = cleanupRecords.first(where: { $0.id == recordID }) {
+            return .linkedToCleanupRecord(recordID: exact.id)
+        }
+        return .notRecordedInLedger(reason: "未在恢复账本中找到编号为 \(recordID) 的记录（可能已被移除或归档）。")
     }
 
     public static func aggregate(

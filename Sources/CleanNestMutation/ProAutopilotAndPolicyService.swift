@@ -12,8 +12,8 @@ public struct ProAutopilotPassInput: Sendable {
     public let orphanCandidates: [AgentProcessNode]
     /// When true, forces a zero-mutation preview regardless of `mode` or disk threshold.
     public let previewOnly: Bool
-    /// Explicit confirmation for unattended orphan process exit. Defaults to `nil`,
-    /// which follows `policy.orphanAgentAutoReapEnabled` for backward compatibility.
+    /// Explicit confirmation for unattended orphan process exit. Fail-closed: defaults to `nil`
+    /// (treated as `false`), never inferred from disk threshold or single toggle alone.
     public let orphanExitExplicitlyConfirmed: Bool?
 
     public init(
@@ -149,7 +149,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
         )
         let processPolicy = BackgroundProcessAutomationPolicy(
             gentleOrphanExitAuthorized: input.policy.orphanAgentAutoReapEnabled,
-            userExplicitlyConfirmedAutoExit: input.orphanExitExplicitlyConfirmed ?? input.policy.orphanAgentAutoReapEnabled
+            userExplicitlyConfirmedAutoExit: input.orphanExitExplicitlyConfirmed ?? false
         )
         let decision = AutopilotDecisionMatrix.evaluate(
             diskFreePercent: input.diskFreePercent,
@@ -248,10 +248,19 @@ public struct ProAutopilotAndPolicyService: Sendable {
         }
 
         let summary: String
-        if !triggered && reapedOrphans == 0 {
-            summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓。"
+        if trashedCount == 0 && reapedOrphans == 0 {
+            if !triggered {
+                summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓，未退出后台进程。"
+            } else {
+                summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 已达策略阈值，但没有符合条件的可移动缓存，也未退出后台进程。"
+            }
+        } else if trashedCount > 0 {
+            let ledgerNote = ledgerPersisted
+                ? "并已记入可恢复账本"
+                : "（注意：恢复账本写入失败，无法承诺一键原地还原，请直接前往废纸篓核对）"
+            summary = "自动巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓\(ledgerNote)，温和收割孤儿进程 \(reapedOrphans) 个。"
         } else {
-            summary = "自动巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 \(reapedOrphans) 个。"
+            summary = "自动巡航完成：未移动任何缓存文件，温和收割孤儿进程 \(reapedOrphans) 个。"
         }
 
         let runSummary = ProAutopilotRunSummary(
@@ -261,7 +270,8 @@ public struct ProAutopilotAndPolicyService: Sendable {
             trashedItemCount: trashedCount,
             trashedBytes: trashedBytes,
             reapedOrphanCount: reapedOrphans,
-            summary: summary
+            summary: summary,
+            executionRecordID: (trashedCount > 0 && ledgerPersisted) ? executionRecord?.id : nil
         )
         _ = try? valueLedgerStore.recordAutopilotPass(
             summary: runSummary,

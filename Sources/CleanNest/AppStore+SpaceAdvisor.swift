@@ -488,26 +488,40 @@ extension AppStore {
         }
     }
 
-    private func executeSafeAllInOnePlan(_ plan: SpaceSavingSafeCleanupPlan) async {
+    /// Single-recovery-promise safe cleanup plan: executes ONLY reversible Trash moves
+    /// without mutating manual `selectedCleanupIDs` and without mixing irreversible CLI/simulator commands.
+    func executeSafeAllInOnePlan(_ plan: SpaceSavingSafeCleanupPlan) async {
         let freeBefore = currentDiskCapacity()?.free ?? diskFreeBytes
         var movedToTrashBytes: Int64 = 0
+        var plannedTrashBytes: Int64 = 0
+        var plannedItemIDs: [String] = []
         var warnings: [String] = []
 
-        // 1. Recommended system & developer caches -> Trash + Ledger (preserving user's manual selection)
-        let recommended = cleanupCandidates.filter(\.isRecommended)
+        // 1. Recommended system & developer caches -> Trash + Ledger via frozen ConfirmedExecutionPlan,
+        // without touching manual `selectedCleanupIDs`.
+        let recommended = cleanupCandidates.filter { $0.isRecommended && $0.isSelectableInCleanupUI }
+        spaceSelectionCoordinator.setManualSelection(selectedCleanupIDs)
+        spaceSelectionCoordinator.stageRecommendationDraft(Set(recommended.map(\.id)))
+
         if !recommended.isEmpty {
             spaceAdvisorExecutionStageText = CNL10n.string("正在将系统与开发推荐缓存移入废纸篓…")
+            let frozenPlan = makeConfirmedCleanupPlan(for: recommended)
+            plannedTrashBytes += frozenPlan.totalEstimatedReclaimBytes
+            plannedItemIDs.append(contentsOf: recommended.map(\.id))
             let recommendedBeforeBytes = recommended.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
-            let preservedManualSelection = selectedCleanupIDs
-            selectedCleanupIDs = Set(recommended.map(\.id))
-            await trashSelectedCleanup()
-            let remainingValidIDs = Set(cleanupCandidates.map(\.id))
-            selectedCleanupIDs = preservedManualSelection.intersection(remainingValidIDs)
+            _ = await executeConfirmedCleanup(
+                candidates: recommended,
+                plan: frozenPlan,
+                requestedTargetIDs: recommended.map(\.id),
+                confirmed: true,
+                preserveManualSelection: true
+            )
             let recommendedAfterBytes = cleanupCandidates
                 .filter(\.isRecommended)
                 .reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             movedToTrashBytes += max(0, recommendedBeforeBytes - recommendedAfterBytes)
         }
+        spaceSelectionCoordinator.cancelRecommendationDraft()
 
         // 2. Hidden Space Traps: Stale macOS Code-Sign Clones & Project Build Caches -> Trash
         if let trapSnap = hiddenSpaceTrapSnapshot {
@@ -521,14 +535,21 @@ extension AppStore {
                     if cloneOut.movedItemCount > 0 {
                         didMutateTraps = true
                         movedToTrashBytes += cloneOut.estimatedMovedBytes
+                        plannedTrashBytes += cloneOut.estimatedMovedBytes
+                        let trapResult = CleanupActivityResult(
+                            candidateBytes: cloneOut.estimatedMovedBytes,
+                            trashedBytes: cloneOut.estimatedMovedBytes,
+                            apfsFreeBytesDelta: cloneOut.measuredFreedBytes
+                        )
                         recordActivityEntry(
                             ActivityEntry(
                                 title: CNL10n.string("清理系统临时签名克隆副本（移入废纸篓）"),
                                 detail: cloneOut.summary,
                                 outcome: .success,
                                 affectedItems: cloneOut.movedItemCount,
-                                bytes: max(cloneOut.measuredFreedBytes, cloneOut.estimatedMovedBytes),
-                                category: .cleanup
+                                bytes: cloneOut.estimatedMovedBytes,
+                                category: .cleanup,
+                                cleanupResult: trapResult
                             )
                         )
                     }
@@ -544,14 +565,21 @@ extension AppStore {
                     if cacheOut.movedItemCount > 0 {
                         didMutateTraps = true
                         movedToTrashBytes += cacheOut.estimatedMovedBytes
+                        plannedTrashBytes += cacheOut.estimatedMovedBytes
+                        let cacheResult = CleanupActivityResult(
+                            candidateBytes: cacheOut.estimatedMovedBytes,
+                            trashedBytes: cacheOut.estimatedMovedBytes,
+                            apfsFreeBytesDelta: cacheOut.measuredFreedBytes
+                        )
                         recordActivityEntry(
                             ActivityEntry(
                                 title: CNL10n.string("清理项目构建缓存（移入废纸篓）"),
                                 detail: cacheOut.summary,
                                 outcome: .success,
                                 affectedItems: cacheOut.movedItemCount,
-                                bytes: max(cacheOut.measuredFreedBytes, cacheOut.estimatedMovedBytes),
-                                category: .cleanup
+                                bytes: cacheOut.estimatedMovedBytes,
+                                category: .cleanup,
+                                cleanupResult: cacheResult
                             )
                         )
                     }
@@ -571,15 +599,22 @@ extension AppStore {
             do {
                 let agentOut = try await AgentSafeCacheMutator().trashSafeAgentCaches(snapshot: agentSnap)
                 movedToTrashBytes += agentOut.estimatedMovedBytes
+                plannedTrashBytes += agentOut.estimatedMovedBytes
                 if agentOut.movedItemCount > 0 {
+                    let agentResult = CleanupActivityResult(
+                        candidateBytes: agentOut.estimatedMovedBytes,
+                        trashedBytes: agentOut.estimatedMovedBytes,
+                        apfsFreeBytesDelta: agentOut.measuredFreedBytes
+                    )
                     recordActivityEntry(
                         ActivityEntry(
                             title: CNL10n.string("无损清理 AI 助手缓存"),
                             detail: agentOut.summary,
                             outcome: .success,
                             affectedItems: agentOut.movedItemCount,
-                            bytes: max(agentOut.measuredFreedBytes, agentOut.estimatedMovedBytes),
-                            category: .cleanup
+                            bytes: agentOut.estimatedMovedBytes,
+                            category: .cleanup,
+                            cleanupResult: agentResult
                         )
                     )
                     await refreshAgentWorkspace()
@@ -589,42 +624,58 @@ extension AppStore {
             }
         }
 
-        // 4. Safe Container BuildKit / <none> layers & idle Simulator caches
+        // 4. Reversible-only CoreSimulator caches -> Trash (strictly single recovery promise).
+        // Irreversible Docker prune / Simulator deletion / Native CLI commands are NEVER mixed here;
+        // they require separate explicit confirmation via `executeConfirmedIrreversibleDeveloperTools`.
+        var deferredIrreversibleToolCount = 0
         if let cSnap = containerSimulatorSnapshot {
-            let mutator = ContainerSimulatorMutator()
-            var didMutateContainerOrSim = false
-            let safeActions: [ContainerSimulatorActionKind] = [
+            let irreversibleCandidates: [ContainerSimulatorActionKind] = [
                 .pruneDockerBuildCache,
                 .pruneDockerDanglingImages,
-                .deleteUnavailableSimulators,
-                .trashCoreSimulatorCaches
+                .deleteUnavailableSimulators
             ]
-            for act in safeActions where cSnap.isActionEligible(act) {
-                spaceAdvisorExecutionStageText = CNL10n.format("正在执行：%@…", CNL10n.string(act.title))
-                do {
-                    let out = try await mutator.execute(act)
-                    didMutateContainerOrSim = true
-                    if act == .trashCoreSimulatorCaches {
-                        movedToTrashBytes += cSnap.simulator.coreSimulatorCacheBytes
-                    }
-                    recordActivityEntry(
-                        ActivityEntry(
-                            title: CNL10n.string(act.title),
-                            detail: out.summary,
-                            outcome: .success,
-                            affectedItems: max(1, out.trashedItemCount),
-                            bytes: max(out.measuredFreedBytes, cSnap.estimatedBytes(for: act)),
-                            category: .cleanup
+            deferredIrreversibleToolCount += irreversibleCandidates.filter { cSnap.isActionEligible($0) }.count
+
+            if cSnap.isActionEligible(.trashCoreSimulatorCaches) {
+                let trashAction = DeveloperToolPlannedAction(
+                    id: ContainerSimulatorActionKind.trashCoreSimulatorCaches.rawValue,
+                    toolName: "Xcode CoreSimulator",
+                    actionKind: .moveRebuildableCacheToTrash,
+                    estimatedBytes: cSnap.simulator.coreSimulatorCacheBytes
+                )
+                if (try? DeveloperToolConfirmationPolicy.validateSingleRecoveryPromise([trashAction])) != nil {
+                    spaceAdvisorExecutionStageText = CNL10n.format("正在执行：%@…", CNL10n.string(ContainerSimulatorActionKind.trashCoreSimulatorCaches.title))
+                    do {
+                        let out = try await ContainerSimulatorMutator().execute(.trashCoreSimulatorCaches)
+                        let estimatedBytes = cSnap.simulator.coreSimulatorCacheBytes
+                        movedToTrashBytes += estimatedBytes
+                        plannedTrashBytes += estimatedBytes
+                        let simResult = CleanupActivityResult(
+                            candidateBytes: estimatedBytes,
+                            trashedBytes: estimatedBytes,
+                            apfsFreeBytesDelta: out.measuredFreedBytes
                         )
-                    )
-                } catch {
-                    warnings.append(error.localizedDescription)
+                        recordActivityEntry(
+                            ActivityEntry(
+                                title: CNL10n.string(ContainerSimulatorActionKind.trashCoreSimulatorCaches.title),
+                                detail: out.summary,
+                                outcome: .success,
+                                affectedItems: max(1, out.trashedItemCount),
+                                bytes: estimatedBytes,
+                                category: .cleanup,
+                                cleanupResult: simResult
+                            )
+                        )
+                        await refreshContainerSimulatorGovernance()
+                    } catch {
+                        warnings.append(error.localizedDescription)
+                    }
                 }
             }
-            if didMutateContainerOrSim {
-                await refreshContainerSimulatorGovernance()
-            }
         }
+        deferredIrreversibleToolCount += plan.readyNativeTools.filter {
+            $0 != .gitWorktree || nativeGitRepository != nil
+        }.count
 
         // 5. Orphan Local LLM Blobs -> Trash
         if !localModelStorageLedger.orphanBlobs.isEmpty {
@@ -641,28 +692,36 @@ extension AppStore {
                 let afterBlobIDs = Set(localModelStorageLedger.orphanBlobs.map(\.id))
                 if beforeBlobIDs.contains(blob.id) && !afterBlobIDs.contains(blob.id) {
                     movedToTrashBytes += max(0, blob.allocatedBytes)
+                    plannedTrashBytes += max(0, blob.allocatedBytes)
                 }
             }
-        }
-
-        // 6. Ready Native CLI Tools (Homebrew / uv / pnpm / Hugging Face)
-        for tool in plan.readyNativeTools {
-            if tool == .gitWorktree && nativeGitRepository == nil { continue }
-            spaceAdvisorExecutionStageText = CNL10n.format("正在通过 %@ 官方命令回收旧安装包…", tool.displayName)
-            await runNativeDeveloperStorageCleanup(tool)
         }
 
         await refreshHiddenSpaceTraps()
         refreshDiskCapacity()
         let freeAfter = currentDiskCapacity()?.free ?? diskFreeBytes
-        let immediateDelta = max(0, freeAfter - freeBefore)
+        let measuredDelta = freeAfter - freeBefore
+
+        lastSpaceMetricsSummary = UnifiedSpaceMetricsSummary(
+            volumeIdentifier: "root-volume",
+            batchID: UUID().uuidString,
+            pendingInspectionBytes: spaceAdvisorReport?.safeImmediateBytes,
+            plannedProcessingBytes: plannedTrashBytes,
+            movedToTrashBytes: movedToTrashBytes,
+            measuredAvailableSpaceDeltaBytes: measuredDelta,
+            pendingItemIDs: cleanupCandidates.map(\.id),
+            plannedItemIDs: plannedItemIDs
+        )
 
         var parts: [String] = []
         if movedToTrashBytes > 0 {
             parts.append(CNL10n.format("已将约 %@ 废料与缓存移入废纸篓（在清倒废纸篓后磁盘空间将彻底释放）", CleanNestFormatting.bytes(movedToTrashBytes)))
         }
-        if immediateDelta > 0 {
-            parts.append(CNL10n.format("当前可用空间已直接腾出 %@", CleanNestFormatting.bytes(immediateDelta)))
+        if measuredDelta > 0 {
+            parts.append(CNL10n.format("当前可用空间已直接腾出 %@", CleanNestFormatting.bytes(measuredDelta)))
+        }
+        if deferredIrreversibleToolCount > 0 {
+            parts.append(CNL10n.format("另有 %d 项不可逆外部命令或模拟器镜像未混入本次废纸篓批次，请在开发工具页单独确认执行", deferredIrreversibleToolCount))
         }
         if parts.isEmpty && warnings.isEmpty {
             parts.append(CNL10n.string("安全清理已完成"))
@@ -675,6 +734,83 @@ extension AppStore {
             spaceAdvisorFeedbackMessage = (parts + warnings).joined(separator: "；")
             spaceAdvisorFeedbackIsWarning = true
         }
+    }
+
+    /// Separate explicitly confirmed execution path for irreversible developer-tool CLI / simulator commands.
+    func executeConfirmedIrreversibleDeveloperTools(
+        containerActions: [ContainerSimulatorActionKind] = [],
+        nativeTools: [NativeDeveloperStorageTool] = [],
+        confirmed: Bool
+    ) async -> Bool {
+        guard !demoMode, confirmed else { return false }
+        var plannedActions: [DeveloperToolPlannedAction] = []
+        for action in containerActions {
+            let kind: DeveloperToolSurfaceActionKind
+            switch action {
+            case .pruneDockerBuildCache, .pruneDockerDanglingImages:
+                kind = .pruneDockerBuildCache
+            case .deleteUnavailableSimulators:
+                kind = .removeSimulatorRuntimeImage
+            case .trashCoreSimulatorCaches:
+                kind = .moveRebuildableCacheToTrash
+            }
+            plannedActions.append(
+                DeveloperToolPlannedAction(
+                    id: action.rawValue,
+                    toolName: action.title,
+                    actionKind: kind,
+                    estimatedBytes: containerSimulatorSnapshot?.estimatedBytes(for: action) ?? 0
+                )
+            )
+        }
+        for tool in nativeTools {
+            plannedActions.append(
+                DeveloperToolPlannedAction(
+                    id: "native-\(tool.rawValue)",
+                    toolName: tool.displayName,
+                    actionKind: .pruneNativePackageManagerCache,
+                    estimatedBytes: 0
+                )
+            )
+        }
+        do {
+            try DeveloperToolConfirmationPolicy.validateSingleRecoveryPromise(plannedActions)
+        } catch {
+            spaceAdvisorFeedbackMessage = error.localizedDescription
+            spaceAdvisorFeedbackIsWarning = true
+            return false
+        }
+
+        if let cSnap = containerSimulatorSnapshot, !containerActions.isEmpty {
+            let mutator = ContainerSimulatorMutator()
+            for act in containerActions where cSnap.isActionEligible(act) {
+                if let out = try? await mutator.execute(act) {
+                    let result = CleanupActivityResult(
+                        candidateBytes: cSnap.estimatedBytes(for: act),
+                        trashedBytes: 0,
+                        apfsFreeBytesDelta: out.measuredFreedBytes
+                    )
+                    recordActivityEntry(
+                        ActivityEntry(
+                            title: CNL10n.string(act.title),
+                            detail: out.summary,
+                            outcome: .success,
+                            affectedItems: max(1, out.trashedItemCount),
+                            bytes: out.measuredFreedBytes,
+                            category: .cleanup,
+                            cleanupResult: result
+                        )
+                    )
+                }
+            }
+            await refreshContainerSimulatorGovernance()
+        }
+
+        for tool in nativeTools {
+            if tool == .gitWorktree && nativeGitRepository == nil { continue }
+            await runNativeDeveloperStorageCleanup(tool)
+        }
+        return true
     }
 
     func navigateToSpaceSavingDestination(_ destination: SpaceSavingDestination) {

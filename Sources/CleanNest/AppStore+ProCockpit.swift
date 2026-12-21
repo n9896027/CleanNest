@@ -17,6 +17,28 @@ extension AppStore {
         proValueLedger = proValueLedgerStore.load()
         proTurboJournal = proTurboCoordinator.currentRestoreJournal()
         proAppliedTeamPolicy = proAutopilotService.loadAppliedTeamPolicyPack()
+        let persistedSnapshot = AutomationPolicySnapshot(
+            diskPolicy: DiskCleanupAutomationPolicy(
+                enabled: overview.isProUnlocked && proAutopilotEnabled,
+                mode: proAutopilotMode,
+                diskFreeThresholdPercent: proAutopilotDiskThresholdPercent,
+                coldBuildCacheRetentionDays: proAutopilotRetentionDays
+            ),
+            processPolicy: BackgroundProcessAutomationPolicy(
+                gentleOrphanExitAuthorized: proAutopilotOrphanReapEnabled,
+                userExplicitlyConfirmedAutoExit: overview.isProUnlocked
+                    && proAutopilotOrphanReapEnabled
+                    && proAutopilotOrphanExitConfirmed
+            ),
+            defaultThermalPreset: proAutopilotThermalPreset,
+            adeRuleDriftTolerance: proAutopilotADEDriftTolerance
+        )
+        proAutopilotDraftController = AutomationPolicyDraftController(
+            effective: persistedSnapshot,
+            isProUnlocked: overview.isProUnlocked,
+            licenseTier: overview.tier
+        )
+        syncDraftBoundAutopilotFieldsFromController()
         syncProAutopilotBackgroundLoop()
     }
 
@@ -41,20 +63,31 @@ extension AppStore {
         } else {
             proLicenseOverview = proLicenseGate.currentOverview()
         }
+        proAutopilotDraftController.handleLicenseTransition(
+            isProUnlocked: proLicenseOverview.isProUnlocked,
+            tier: proLicenseOverview.tier
+        )
         if !proLicenseOverview.isProUnlocked {
+            proAutopilotOrphanExitConfirmed = false
             if proAutopilotEnabled {
                 proAutopilotEnabled = false
                 if !demoMode {
                     settings.set(false, forKey: "proAutopilotEnabled")
                 }
             }
+            if !demoMode {
+                settings.set(false, forKey: "proAutopilotOrphanExitConfirmed")
+            }
             if proFloatingHUDEnabled {
                 proFloatingHUDEnabled = false
+                telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
                 if !demoMode {
                     settings.set(false, forKey: "proFloatingHUDEnabled")
                 }
             }
+            stopProBandwidthSampling()
         }
+        syncDraftBoundAutopilotFieldsFromController()
         syncProAutopilotBackgroundLoop()
     }
 
@@ -173,12 +206,28 @@ extension AppStore {
             return
         }
         proFloatingHUDEnabled = enabled
+        telemetryVisibilityCoordinator.setVisibility(
+            enabled ? .visibleUnoccluded : .closedReleased,
+            for: .proFloatingCapsule
+        )
         if !demoMode {
             settings.set(enabled, forKey: "proFloatingHUDEnabled")
         }
         if enabled {
             startProBandwidthSamplingIfNeeded()
-        } else if selection != .proCockpit || !isMainWindowVisible {
+        } else if !telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
+            stopProBandwidthSampling()
+        }
+    }
+
+    func updateTelemetrySurfaceVisibility(
+        _ state: SurfaceVisibilityState,
+        for surface: TelemetryConsumerSurface
+    ) {
+        telemetryVisibilityCoordinator.setVisibility(state, for: surface)
+        if telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
+            startProBandwidthSamplingIfNeeded()
+        } else {
             stopProBandwidthSampling()
         }
     }
@@ -204,7 +253,14 @@ extension AppStore {
 
     func startProBandwidthSamplingIfNeeded() {
         guard !demoMode else { return }
-        let needsSampling = (isMainWindowVisible && selection == .proCockpit) || proFloatingHUDEnabled
+        telemetryVisibilityCoordinator.setVisibility(
+            (isMainWindowVisible && selection == .proCockpit) ? .visibleUnoccluded : .hidden,
+            for: .mainWindowProWorkbench
+        )
+        if !proFloatingHUDEnabled {
+            telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
+        }
+        let needsSampling = telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
         guard needsSampling else {
             stopProBandwidthSampling()
             return
@@ -218,7 +274,7 @@ extension AppStore {
             // First call captures baseline counter; subsequent ticks return valid delta GB/s.
             while !Task.isCancelled {
                 guard let self else { return }
-                let stillNeeded = (self.isMainWindowVisible && self.selection == .proCockpit) || self.proFloatingHUDEnabled
+                let stillNeeded = self.telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
                 guard stillNeeded else { break }
                 let descriptors = self.activeLocalModelDescriptors
                 let snapshot = await Task.detached(priority: .utility) {
@@ -271,6 +327,10 @@ extension AppStore {
         proTurboPlan = plan
         proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
 
+        reconcileProTurboSelectionDrafts(for: plan)
+    }
+
+    func reconcileProTurboSelectionDrafts(for plan: LLMTurboPlan) {
         let validOrphanIDs = Set(plan.eligibleOrphanProcesses.map(\.id))
         let validAppIDs = Set(plan.eligibleBackgroundApps.map(\.id))
         let heavyAppIDs = plan.eligibleBackgroundApps
@@ -283,18 +343,22 @@ extension AppStore {
 
         proSuggestedOrphanIDs = proTurboOrphanDraft.suggestedIDs
         proSuggestedBackgroundAppIDs = proTurboAppDraft.suggestedIDs
+        proSelectedOrphanIDs = proTurboOrphanDraft.selectedIDs
+        proSelectedBackgroundAppIDs = proTurboAppDraft.selectedIDs
+    }
 
-        // Preserve explicit user selection and explicit clears across refreshes; never auto-reselect an emptied set.
-        if !proTurboOrphanDraft.userExplicitlyCleared {
-            proSelectedOrphanIDs = proSelectedOrphanIDs.intersection(validOrphanIDs)
-        } else {
-            proSelectedOrphanIDs.removeAll()
-        }
-        if !proTurboAppDraft.userExplicitlyCleared {
-            proSelectedBackgroundAppIDs = proSelectedBackgroundAppIDs.intersection(validAppIDs)
-        } else {
-            proSelectedBackgroundAppIDs.removeAll()
-        }
+    func toggleProTurboOrphan(id: String) {
+        let validIDs = Set((proTurboPlan?.eligibleOrphanProcesses ?? []).map(\.id))
+        let isCurrentlySelected = proTurboOrphanDraft.selectedIDs.contains(id)
+        proTurboOrphanDraft.setSelected(id, isSelected: !isCurrentlySelected, validIDs: validIDs)
+        proSelectedOrphanIDs = proTurboOrphanDraft.selectedIDs
+    }
+
+    func toggleProTurboBackgroundApp(id: String) {
+        let validIDs = Set((proTurboPlan?.eligibleBackgroundApps ?? []).map(\.id))
+        let isCurrentlySelected = proTurboAppDraft.selectedIDs.contains(id)
+        proTurboAppDraft.setSelected(id, isSelected: !isCurrentlySelected, validIDs: validIDs)
+        proSelectedBackgroundAppIDs = proTurboAppDraft.selectedIDs
     }
 
     func selectSuggestedProTurboTargets() {
@@ -307,8 +371,8 @@ extension AppStore {
     func clearProTurboSelection() {
         proTurboOrphanDraft.clearSelection()
         proTurboAppDraft.clearSelection()
-        proSelectedOrphanIDs.removeAll()
-        proSelectedBackgroundAppIDs.removeAll()
+        proSelectedOrphanIDs = proTurboOrphanDraft.selectedIDs
+        proSelectedBackgroundAppIDs = proTurboAppDraft.selectedIDs
     }
 
     var selectedProTurboOrphans: [AgentProcessNode] {
@@ -402,16 +466,30 @@ extension AppStore {
                 thermalCurveChoice = .strong
                 setThermalAutopilotEnabled(true)
             }
-            proTurboJournal = proTurboCoordinator.currentRestoreJournal()
+            let replayBoundary = result.replayBoundary
+            proLastTurboReplayBoundary = replayBoundary
+            proTurboJournal = replayBoundary.canPromiseOneClickRestore
+                ? proTurboCoordinator.currentRestoreJournal()
+                : nil
             proValueLedger = proValueLedgerStore.load()
             let reaped = result.orphanBatchResult?.terminatedCount ?? 0
-            proActionMessage = CNL10n.format(
-                "LLM Turbo 已完成：腾退约 %@，温和回收 %d 个孤儿进程、优雅退出 %d 个后台应用。",
-                CleanNestFormatting.memoryBytes(result.estimatedReclaimedBytes),
-                reaped,
-                result.terminatedApps.count
-            )
-            proActionMessageIsWarning = !result.failedToTerminateBundleIDs.isEmpty
+            if !result.terminatedApps.isEmpty && !replayBoundary.canPromiseOneClickRestore {
+                proActionMessage = CNL10n.format(
+                    "LLM Turbo 已完成：腾退约 %@，温和回收 %d 个孤儿进程、优雅退出 %d 个后台应用；但会话恢复账本写入失败，无法承诺一键重开应用。",
+                    CleanNestFormatting.memoryBytes(result.estimatedReclaimedBytes),
+                    reaped,
+                    result.terminatedApps.count
+                )
+                proActionMessageIsWarning = true
+            } else {
+                proActionMessage = CNL10n.format(
+                    "LLM Turbo 已完成：腾退约 %@，温和回收 %d 个孤儿进程、优雅退出 %d 个后台应用（仅支持重新打开合格应用，不承诺复原文稿或进程现场）。",
+                    CleanNestFormatting.memoryBytes(result.estimatedReclaimedBytes),
+                    reaped,
+                    result.terminatedApps.count
+                )
+                proActionMessageIsWarning = !result.failedToTerminateBundleIDs.isEmpty
+            }
             await refreshProTurboPlan()
         } catch {
             proActionMessage = error.localizedDescription
@@ -661,13 +739,14 @@ extension AppStore {
     // MARK: - Section 3: Unattended Autopilot & Circuit Breaker
 
     var currentLocalTeamPolicyPack: ProTeamPolicyPack {
-        ProTeamPolicyPack(
+        let effective = proAutopilotDraftController.effective
+        return ProTeamPolicyPack(
             policyName: proAppliedTeamPolicy?.policyName ?? "CleanNest Local Workstation",
-            diskFreeThresholdPercent: proAutopilotDiskThresholdPercent,
-            coldBuildCacheRetentionDays: proAutopilotRetentionDays,
-            orphanAgentAutoReapEnabled: proAutopilotOrphanReapEnabled,
-            defaultThermalPreset: proAutopilotThermalPreset,
-            adeRuleDriftTolerance: proAutopilotADEDriftTolerance
+            diskFreeThresholdPercent: effective.diskPolicy.diskFreeThresholdPercent,
+            coldBuildCacheRetentionDays: effective.diskPolicy.coldBuildCacheRetentionDays,
+            orphanAgentAutoReapEnabled: effective.processPolicy.gentleOrphanExitAuthorized,
+            defaultThermalPreset: effective.defaultThermalPreset,
+            adeRuleDriftTolerance: effective.adeRuleDriftTolerance
         )
     }
 
@@ -683,26 +762,46 @@ extension AppStore {
         return baseline.evaluateCompliance(against: currentLocalTeamPolicyPack)
     }
 
+    private func syncDraftBoundAutopilotFieldsFromController() {
+        let activeView = proAutopilotDraftController.draft
+        proAutopilotEnabled = activeView.diskPolicy.enabled
+        proAutopilotMode = activeView.diskPolicy.mode
+        proAutopilotDiskThresholdPercent = activeView.diskPolicy.diskFreeThresholdPercent
+        proAutopilotRetentionDays = activeView.diskPolicy.coldBuildCacheRetentionDays
+        proAutopilotOrphanReapEnabled = activeView.processPolicy.gentleOrphanExitAuthorized
+        proAutopilotOrphanExitConfirmed = activeView.processPolicy.userExplicitlyConfirmedAutoExit
+        proAutopilotThermalPreset = activeView.defaultThermalPreset
+        proAutopilotADEDriftTolerance = activeView.adeRuleDriftTolerance
+    }
+
+    private func persistEffectiveAutopilotPolicy(_ effective: AutomationPolicySnapshot) {
+        guard !demoMode else { return }
+        settings.set(effective.diskPolicy.enabled, forKey: "proAutopilotEnabled")
+        settings.set(effective.diskPolicy.mode.rawValue, forKey: "proAutopilotMode")
+        settings.set(effective.diskPolicy.diskFreeThresholdPercent, forKey: "proAutopilotDiskThresholdPercent")
+        settings.set(effective.diskPolicy.coldBuildCacheRetentionDays, forKey: "proAutopilotRetentionDays")
+        settings.set(effective.processPolicy.gentleOrphanExitAuthorized, forKey: "proAutopilotOrphanReapEnabled")
+        settings.set(effective.processPolicy.userExplicitlyConfirmedAutoExit, forKey: "proAutopilotOrphanExitConfirmed")
+        settings.set(effective.defaultThermalPreset.rawValue, forKey: "proAutopilotThermalPreset")
+        settings.set(effective.adeRuleDriftTolerance, forKey: "proAutopilotADEDriftTolerance")
+    }
+
     func setProAutopilotEnabled(_ enabled: Bool) {
         if enabled && !proLicenseOverview.isProUnlocked {
+            proAutopilotDraftController.updateDraft { $0.diskPolicy.enabled = true }
+            proAutopilotEnabled = true
             promptProActivation(
                 benefitHint: CNL10n.string("输入离线 CN1 凭证即可开启无人值守巡航与孤儿进程熔断守护。")
             )
             return
         }
+        proAutopilotDraftController.updateDraft { $0.diskPolicy.enabled = enabled }
         proAutopilotEnabled = enabled
-        if !demoMode {
-            settings.set(enabled, forKey: "proAutopilotEnabled")
-        }
-        syncProAutopilotBackgroundLoop()
     }
 
     func setProAutopilotMode(_ mode: ProAutopilotMode) {
         proAutopilotMode = mode
         proAutopilotDraftController.updateDraft { $0.diskPolicy.mode = mode }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(mode.rawValue, forKey: "proAutopilotMode")
-        }
     }
 
     func setProAutopilotDiskThresholdPercent(_ percent: Int) {
@@ -712,9 +811,6 @@ extension AppStore {
         )
         proAutopilotDiskThresholdPercent = clamped
         proAutopilotDraftController.updateDraft { $0.diskPolicy.diskFreeThresholdPercent = clamped }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(clamped, forKey: "proAutopilotDiskThresholdPercent")
-        }
     }
 
     func setProAutopilotRetentionDays(_ days: Int) {
@@ -724,25 +820,32 @@ extension AppStore {
         )
         proAutopilotRetentionDays = clamped
         proAutopilotDraftController.updateDraft { $0.diskPolicy.coldBuildCacheRetentionDays = clamped }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(clamped, forKey: "proAutopilotRetentionDays")
-        }
     }
 
     func setProAutopilotOrphanReapEnabled(_ enabled: Bool) {
         proAutopilotOrphanReapEnabled = enabled
-        proAutopilotDraftController.updateDraft { $0.processPolicy.gentleOrphanExitAuthorized = enabled }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(enabled, forKey: "proAutopilotOrphanReapEnabled")
+        if !enabled {
+            proAutopilotOrphanExitConfirmed = false
+        }
+        proAutopilotDraftController.updateDraft {
+            $0.processPolicy.gentleOrphanExitAuthorized = enabled
+            if !enabled {
+                $0.processPolicy.userExplicitlyConfirmedAutoExit = false
+            }
+        }
+    }
+
+    func setProAutopilotOrphanExitConfirmed(_ confirmed: Bool) {
+        let effectiveConfirmed = confirmed && proAutopilotOrphanReapEnabled
+        proAutopilotOrphanExitConfirmed = effectiveConfirmed
+        proAutopilotDraftController.updateDraft {
+            $0.processPolicy.userExplicitlyConfirmedAutoExit = effectiveConfirmed
         }
     }
 
     func setProAutopilotThermalPreset(_ preset: ProThermalPreset) {
         proAutopilotThermalPreset = preset
         proAutopilotDraftController.updateDraft { $0.defaultThermalPreset = preset }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(preset.rawValue, forKey: "proAutopilotThermalPreset")
-        }
     }
 
     func setProAutopilotADEDriftTolerance(_ value: Int) {
@@ -752,20 +855,43 @@ extension AppStore {
         )
         proAutopilotADEDriftTolerance = clamped
         proAutopilotDraftController.updateDraft { $0.adeRuleDriftTolerance = clamped }
-        if !demoMode && proLicenseOverview.isProUnlocked {
-            settings.set(clamped, forKey: "proAutopilotADEDriftTolerance")
+    }
+
+    @discardableResult
+    func confirmApplyProAutopilotDraft() -> Bool {
+        do {
+            let applied = try proAutopilotDraftController.confirmApplyDraft()
+            persistEffectiveAutopilotPolicy(applied)
+            syncDraftBoundAutopilotFieldsFromController()
+            syncProAutopilotBackgroundLoop()
+            proActionMessage = CNL10n.string("已保存并应用自动管理策略。")
+            proActionMessageIsWarning = false
+            return true
+        } catch {
+            proActionMessage = error.localizedDescription
+            proActionMessageIsWarning = true
+            return false
         }
     }
 
+    func discardProAutopilotDraft() {
+        proAutopilotDraftController.discardDraft()
+        syncDraftBoundAutopilotFieldsFromController()
+        proActionMessage = CNL10n.string("已放弃草稿更改，保留当前已生效策略。")
+        proActionMessageIsWarning = false
+    }
+
     /// Low-frequency hourly background autopilot hook:
-    /// - Only runs when Pro license is active AND user explicitly enabled Autopilot.
+    /// - Only runs when Pro license is active AND user explicitly enabled Autopilot in the effective policy.
     /// - Always waits a full interval before first background pass so `--menubar-only`
     ///   cold launch never allocates heavy scan buffers.
     /// - Releases temporary scan state and calls `relieveAllocatorPressure()` immediately after each pass.
     func syncProAutopilotBackgroundLoop() {
         proAutopilotBackgroundTask?.cancel()
         proAutopilotBackgroundTask = nil
-        guard !demoMode, proLicenseOverview.isProUnlocked, proAutopilotEnabled else {
+        guard !demoMode,
+              proLicenseOverview.isProUnlocked,
+              proAutopilotDraftController.effective.diskPolicy.enabled else {
             return
         }
 
@@ -777,10 +903,11 @@ extension AppStore {
                     return
                 }
                 guard let self, !Task.isCancelled else { return }
-                guard self.proLicenseOverview.isProUnlocked, self.proAutopilotEnabled else {
+                guard self.proLicenseOverview.isProUnlocked,
+                      self.proAutopilotDraftController.effective.diskPolicy.enabled else {
                     break
                 }
-                await self.runProAutopilotPassInternal(isBackground: true)
+                await self.runProAutopilotPassInternal(isBackground: true, previewOnly: false)
                 _ = await self.relieveAllocatorPressure()
             }
             if let self {
@@ -789,42 +916,49 @@ extension AppStore {
         }
     }
 
+    /// Strictly read-only preview check: NEVER moves files or terminates processes.
     func runProAutopilotCheckNow() async {
         guard proLicenseOverview.isProUnlocked else {
             promptProActivation(
-                benefitHint: CNL10n.string("输入离线 CN1 凭证即可立即执行无人巡航检查，并可按水位自动将超期冷构建缓存安全移入废纸篓。")
+                benefitHint: CNL10n.string("输入离线 CN1 凭证即可立即执行无人巡航预演检查，核对动作后再确认执行。")
             )
             return
         }
 
         if demoMode {
             let now = Date()
+            let effective = proAutopilotDraftController.effective
             let freePercent = diskTotalBytes > 0 ? (Double(diskFreeBytes) / Double(diskTotalBytes)) * 100.0 : 18.4
-            let summaryText = proAutopilotMode == .dryRunAlert
-                ? CNL10n.format("自动巡航完成：当前磁盘可用 %.1f%%，发现 3 处超期冷构建缓存（约 4.6 GB）与 2 个孤儿无头进程（仅提醒，未改动文件）。", freePercent)
-                : CNL10n.format("自动巡航完成：已将 3 处超期冷构建缓存（4.6 GB）安全移入废纸篓并记入可恢复账本，温和收割 2 个孤儿进程（演示态）。")
+            let triggered = freePercent <= Double(effective.diskPolicy.diskFreeThresholdPercent)
+            let plannedActionCount = (triggered ? 3 : 0) + (effective.processPolicy.isExecutionAuthorized ? 2 : 0)
+            proAutopilotDraftController.recordPreviewActions(count: plannedActionCount)
+            let summaryText = CNL10n.format(
+                "预演检查完成（零改动）：当前磁盘可用 %.1f%%，发现 3 处超期冷构建缓存（约 4.6 GB）与 2 个孤儿无头进程候选；未移动文件、未退出进程。",
+                freePercent
+            )
             let result = ProAutopilotPassResult(
                 ranAt: now,
-                mode: proAutopilotMode,
-                triggeredByDiskThreshold: freePercent <= Double(proAutopilotDiskThresholdPercent),
+                mode: .dryRunAlert,
+                triggeredByDiskThreshold: triggered,
                 evaluatedColdCacheCount: 3,
-                trashedColdCacheCount: proAutopilotMode == .trashColdBuildCaches ? 3 : 0,
-                trashedBytes: proAutopilotMode == .trashColdBuildCaches ? 4_600_000_000 : 0,
-                reapedOrphanCount: proAutopilotOrphanReapEnabled && proAutopilotMode == .trashColdBuildCaches ? 2 : 0,
+                trashedColdCacheCount: 0,
+                trashedBytes: 0,
+                reapedOrphanCount: 0,
                 executionRecord: nil,
-                ledgerRecordPersisted: proAutopilotMode == .trashColdBuildCaches,
+                ledgerRecordPersisted: false,
                 summary: summaryText
             )
             proLastAutopilotResult = result
             proValueLedger.recentAutopilotRuns.insert(
                 ProAutopilotRunSummary(
                     ranAt: now,
-                    mode: proAutopilotMode.rawValue,
+                    mode: ProAutopilotMode.dryRunAlert.rawValue,
                     diskFreePercent: freePercent,
-                    trashedItemCount: result.trashedColdCacheCount,
-                    trashedBytes: result.trashedBytes,
-                    reapedOrphanCount: result.reapedOrphanCount,
-                    summary: summaryText
+                    trashedItemCount: 0,
+                    trashedBytes: 0,
+                    reapedOrphanCount: 0,
+                    summary: summaryText,
+                    executionRecordID: nil
                 ),
                 at: 0
             )
@@ -833,10 +967,64 @@ extension AppStore {
             return
         }
 
-        await runProAutopilotPassInternal(isBackground: false)
+        await runProAutopilotPassInternal(isBackground: false, previewOnly: true)
     }
 
-    private func runProAutopilotPassInternal(isBackground: Bool) async {
+    /// Explicitly confirmed manual execution of the current previewed effective autopilot policy.
+    func executeConfirmedProAutopilotPass() async {
+        guard proLicenseOverview.isProUnlocked else {
+            promptProActivation(
+                benefitHint: CNL10n.string("输入离线 CN1 凭证后才可执行自动管理操作。")
+            )
+            return
+        }
+        guard proAutopilotDraftController.pendingPreviewActionCount > 0 else {
+            proActionMessage = CNL10n.string("请先运行只读预演检查，再确认执行。")
+            proActionMessageIsWarning = true
+            return
+        }
+        if demoMode {
+            let now = Date()
+            let effective = proAutopilotDraftController.effective
+            let freePercent = diskTotalBytes > 0 ? (Double(diskFreeBytes) / Double(diskTotalBytes)) * 100.0 : 18.4
+            let decision = AutopilotDecisionMatrix.evaluate(
+                diskFreePercent: freePercent,
+                diskPolicy: effective.diskPolicy,
+                processPolicy: effective.processPolicy,
+                eligibleColdCacheCount: 3,
+                eligibleOrphanCount: 2,
+                previewOnly: false
+            )
+            let trashedCount = decision.plannedColdCacheCount
+            let trashedBytes: Int64 = trashedCount > 0 ? 4_600_000_000 : 0
+            let reapedCount = decision.plannedOrphanExitCount
+            proAutopilotDraftController.recordPreviewActions(count: 0)
+            let summaryText = CNL10n.format(
+                "已按确认策略执行（演示态）：移入废纸篓 %d 处冷缓存，温和退出 %d 个孤儿进程。",
+                trashedCount,
+                reapedCount
+            )
+            proLastAutopilotResult = ProAutopilotPassResult(
+                ranAt: now,
+                mode: effective.diskPolicy.mode,
+                triggeredByDiskThreshold: decision.diskPolicyTriggered,
+                evaluatedColdCacheCount: 3,
+                trashedColdCacheCount: trashedCount,
+                trashedBytes: trashedBytes,
+                reapedOrphanCount: reapedCount,
+                executionRecord: nil,
+                ledgerRecordPersisted: false,
+                summary: summaryText
+            )
+            proActionMessage = summaryText
+            proActionMessageIsWarning = false
+            return
+        }
+
+        await runProAutopilotPassInternal(isBackground: false, previewOnly: false)
+    }
+
+    private func runProAutopilotPassInternal(isBackground: Bool, previewOnly: Bool) async {
         if !isBackground {
             proIsExecutingAction = true
         }
@@ -851,8 +1039,10 @@ extension AppStore {
         let freeBytes = capacity?.free ?? diskFreeBytes
         let freePercent = totalBytes > 0 ? (Double(freeBytes) / Double(totalBytes)) * 100.0 : 100.0
 
+        let effective = proAutopilotDraftController.effective
         let policy = currentLocalTeamPolicyPack
-        let mode = proAutopilotMode
+        let mode = effective.diskPolicy.mode
+        let orphanExitConfirmed = effective.processPolicy.isExecutionAuthorized
         let existingColdCandidates = cleanupCandidates.filter {
             $0.kind.isWorkspaceProjectArtifact || $0.kind == .developer || $0.kind == .packageManager
         }
@@ -884,16 +1074,33 @@ extension AppStore {
                     diskFreeBytesBefore: freeBytes,
                     policy: policy,
                     coldBuildCacheCandidates: coldCandidates,
-                    orphanCandidates: orphans
+                    orphanCandidates: orphans,
+                    previewOnly: previewOnly,
+                    orphanExitExplicitlyConfirmed: orphanExitConfirmed
                 )
                 return try await service.runAutopilotPass(input)
             }.value
 
             proValueLedger = proValueLedgerStore.load()
+            if previewOnly {
+                let previewDecision = AutopilotDecisionMatrix.evaluate(
+                    diskFreePercent: freePercent,
+                    diskPolicy: effective.diskPolicy,
+                    processPolicy: effective.processPolicy,
+                    eligibleColdCacheCount: result.evaluatedColdCacheCount,
+                    eligibleOrphanCount: 0,
+                    previewOnly: false
+                )
+                proAutopilotDraftController.recordPreviewActions(
+                    count: previewDecision.plannedColdCacheCount + previewDecision.plannedOrphanExitCount
+                )
+            } else {
+                proAutopilotDraftController.recordPreviewActions(count: 0)
+            }
             if !isBackground {
                 proLastAutopilotResult = result
                 proActionMessage = result.summary
-                proActionMessageIsWarning = false
+                proActionMessageIsWarning = (result.trashedColdCacheCount > 0 && !result.ledgerRecordPersisted)
                 if result.ledgerRecordPersisted {
                     loadCleanupExecutionLedger()
                 }
@@ -998,10 +1205,64 @@ extension AppStore {
         }
     }
 
+    @discardableResult
+    func stageTeamPolicyPackForReview(_ pack: ProTeamPolicyPack) -> Bool {
+        do {
+            let staged = try proAutopilotDraftController.stageTeamPolicyImport(pack)
+            proActionMessage = CNL10n.format(
+                "已校验团队策略包「%@」（%d 项配置差异），请核对后确认应用或取消。",
+                staged.pack.policyName,
+                staged.changes.count
+            )
+            proActionMessageIsWarning = false
+            return true
+        } catch {
+            proActionMessage = error.localizedDescription
+            proActionMessageIsWarning = true
+            return false
+        }
+    }
+
+    @discardableResult
+    func confirmStagedTeamPolicyImport() -> Bool {
+        guard let stagedPack = proAutopilotDraftController.stagedTeamImport?.pack else {
+            proActionMessage = AutomationDraftError.noStagedTeamImport.localizedDescription
+            proActionMessageIsWarning = true
+            return false
+        }
+        do {
+            let applied = try proAutopilotDraftController.confirmStagedTeamImport()
+            if !demoMode {
+                try proAutopilotService.exportTeamPolicyPack(
+                    stagedPack,
+                    to: CleanNestDataPaths.proTeamPolicyConfig()
+                )
+            }
+            proAppliedTeamPolicy = stagedPack
+            persistEffectiveAutopilotPolicy(applied)
+            syncDraftBoundAutopilotFieldsFromController()
+            syncProAutopilotBackgroundLoop()
+            proActionMessage = CNL10n.format("已确认并应用团队策略包「%@」，本机配置已全部对齐。", stagedPack.policyName)
+            proActionMessageIsWarning = false
+            return true
+        } catch {
+            proActionMessage = error.localizedDescription
+            proActionMessageIsWarning = true
+            return false
+        }
+    }
+
+    func cancelStagedTeamPolicyImport() {
+        proAutopilotDraftController.cancelTeamPolicyImport()
+        syncDraftBoundAutopilotFieldsFromController()
+        proActionMessage = CNL10n.string("已取消导入团队策略包，本机生效配置未改动。")
+        proActionMessageIsWarning = false
+    }
+
     func importAndApplyTeamPolicyPack() {
         guard proLicenseOverview.isProUnlocked else {
             promptProActivation(
-                benefitHint: CNL10n.string("输入离线 CN1 团队席位版凭证即可一键导入并批量应用团队策略包。")
+                benefitHint: CNL10n.string("输入离线 CN1 团队席位版凭证即可导入并核对团队策略包。")
             )
             return
         }
@@ -1019,21 +1280,9 @@ extension AppStore {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         do {
-            let applied: ProTeamPolicyPack
-            if demoMode {
-                let data = try Data(contentsOf: url)
-                applied = try ProTeamPolicyPack.decodeAndValidate(from: data)
-            } else {
-                applied = try proAutopilotService.applyTeamPolicyPack(fromFileURL: url)
-            }
-            proAppliedTeamPolicy = applied
-            setProAutopilotDiskThresholdPercent(applied.diskFreeThresholdPercent)
-            setProAutopilotRetentionDays(applied.coldBuildCacheRetentionDays)
-            setProAutopilotOrphanReapEnabled(applied.orphanAgentAutoReapEnabled)
-            setProAutopilotThermalPreset(applied.defaultThermalPreset)
-            setProAutopilotADEDriftTolerance(applied.adeRuleDriftTolerance)
-            proActionMessage = CNL10n.format("已导入并应用团队策略包「%@」，本机配置已全部对齐。", applied.policyName)
-            proActionMessageIsWarning = false
+            let data = try Data(contentsOf: url)
+            let parsed = try ProTeamPolicyPack.decodeAndValidate(from: data)
+            _ = stageTeamPolicyPackForReview(parsed)
         } catch {
             proActionMessage = error.localizedDescription
             proActionMessageIsWarning = true

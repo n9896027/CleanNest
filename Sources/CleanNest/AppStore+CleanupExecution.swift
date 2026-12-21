@@ -46,23 +46,26 @@ extension AppStore {
             freeBytesAfter: freeBytesAfter
         )
         cleanupExecutionLedger.update(completed)
-        persistCleanupExecutionLedger()
+        lastCleanupLedgerPersisted = persistCleanupExecutionLedger()
         cleanupLedgerRefreshToken = UUID()
         return completed
     }
 
-    func persistCleanupExecutionLedger() {
-        guard !demoMode else { return }
+    @discardableResult
+    func persistCleanupExecutionLedger() -> Bool {
+        guard !demoMode else { return true }
         do {
             try CleanupExecutionLedgerPersistence.save(
                 cleanupExecutionLedger,
                 to: CleanNestDataPaths.cleanupExecutionLedger()
             )
+            return true
         } catch {
             cleanupExecutionLedgerDiagnostic = CNL10n.format(
                 "执行账本未能持久化；请保留技术详情，不要仅依赖恢复入口：%@",
                 error.localizedDescription
             )
+            return false
         }
     }
 

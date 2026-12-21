@@ -209,18 +209,97 @@ extension AppStore {
         }
     }
 
+    func makeConfirmedCleanupPlan(
+        for candidates: [CleanupCandidate],
+        snapshotID: String = UUID().uuidString,
+        now: Date = Date()
+    ) -> ConfirmedExecutionPlan {
+        let targets = candidates.map { candidate in
+            ExecutionTargetDescriptor(
+                id: candidate.id,
+                displayName: candidate.name,
+                sourceDomain: "cleanup",
+                path: candidate.url.standardizedFileURL.path,
+                consequence: .moveToTrash,
+                estimatedBytes: candidate.allocatedBytes,
+                recoveryPromise: "移入废纸篓，清空前可原位放回"
+            )
+        }
+        return ConfirmedExecutionPlan(
+            confirmedSnapshotID: snapshotID,
+            createdAt: now,
+            expiresAt: now.addingTimeInterval(900),
+            targets: targets,
+            protectedExclusions: [],
+            allowsMixedConsequences: false
+        )
+    }
+
     func trashSelectedCleanup() async {
         guard !demoMode else {
             phase = .success("演示模式不会更改任何文件")
             return
         }
         guard !cleanupScanIsActive, !isWorking else { return }
+        spaceSelectionCoordinator.setManualSelection(selectedCleanupIDs)
         let currentIDs = Set(cleanupCandidates.map(\.id))
         let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
         let requestedSelection = cleanupCandidates.filter {
             effectiveIDs.contains($0.id) && $0.isSelectableInCleanupUI
         }
         guard !requestedSelection.isEmpty else { return }
+
+        let plan = makeConfirmedCleanupPlan(for: requestedSelection)
+        _ = await executeConfirmedCleanup(
+            candidates: requestedSelection,
+            plan: plan,
+            requestedTargetIDs: requestedSelection.map(\.id),
+            confirmed: true,
+            preserveManualSelection: false
+        )
+    }
+
+    @discardableResult
+    func executeConfirmedCleanup(
+        candidates: [CleanupCandidate],
+        plan: ConfirmedExecutionPlan,
+        requestedTargetIDs: [String],
+        confirmed: Bool,
+        preserveManualSelection: Bool,
+        now: Date = Date()
+    ) async -> ExecutionBatchReceipt? {
+        guard !demoMode else {
+            phase = .success("演示模式不会更改任何文件")
+            return nil
+        }
+
+        let authorizedTargets: [ExecutionTargetDescriptor]
+        do {
+            authorizedTargets = try plan.authorizeExecution(
+                requestedTargetIDs: requestedTargetIDs,
+                confirmed: confirmed,
+                now: now
+            )
+        } catch {
+            phase = .failed(error.localizedDescription)
+            lastTechnicalDetail = error.localizedDescription
+            return nil
+        }
+        guard !authorizedTargets.isEmpty else {
+            return ExecutionBatchReceipt(planID: plan.id, items: [], ledgerPersisted: true)
+        }
+
+        let authorizedIDs = Set(authorizedTargets.map(\.id))
+        let requestedSelection = candidates.filter {
+            authorizedIDs.contains($0.id) && $0.isSelectableInCleanupUI
+        }
+        guard requestedSelection.count == authorizedIDs.count else {
+            let guardError = ExecutionPlanGuardError.targetOutsideConfirmedSnapshot("selection-mismatch")
+            phase = .failed(guardError.localizedDescription)
+            lastTechnicalDetail = guardError.localizedDescription
+            return nil
+        }
+        lastConfirmedExecutionPlan = plan
 
         cleanupPreflightSkippedMessage = nil
         phase = .executing("正在复核所选项目活跃度…")
@@ -229,7 +308,10 @@ extension AppStore {
         )
         if !partition.skippedProjectArtifacts.isEmpty {
             let skippedIDs = Set(partition.skippedProjectArtifacts.map(\.candidate.id))
-            selectedCleanupIDs.subtract(skippedIDs)
+            if !preserveManualSelection {
+                selectedCleanupIDs.subtract(skippedIDs)
+                spaceSelectionCoordinator.setManualSelection(selectedCleanupIDs)
+            }
             let skippedNames = partition.skippedProjectArtifacts
                 .map(\.candidate.name)
                 .joined(separator: "、")
@@ -245,7 +327,7 @@ extension AppStore {
         let selected = partition.eligibleCandidates
         guard !selected.isEmpty else {
             phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
-            return
+            return nil
         }
         let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
         let execution = beginCleanupExecution(
@@ -284,7 +366,13 @@ extension AppStore {
             outcomes: outcomes
         )
         cleanupScanInsights = cleanupScanInsights.updatingCandidateCounts(from: cleanupCandidates)
-        selectedCleanupIDs.subtract(selected.map(\.id))
+        if preserveManualSelection {
+            let remainingValidIDs = Set(cleanupCandidates.map(\.id))
+            selectedCleanupIDs = selectedCleanupIDs.intersection(remainingValidIDs)
+        } else {
+            selectedCleanupIDs.subtract(selected.map(\.id))
+        }
+        spaceSelectionCoordinator.setManualSelection(selectedCleanupIDs)
         invalidateCleanupAI()
         let cleanupResult = CleanupActivityResult(
             candidateBytes: completed.candidateBytes,
@@ -298,22 +386,37 @@ extension AppStore {
             scheduleWidgetSnapshotSync()
         }
 
-        let cleanupBatchReceipt = ExecutionBatchReceipt(from: completed)
+        let ledgerPersisted = lastCleanupLedgerPersisted
+        let cleanupBatchReceipt = ExecutionBatchReceipt(
+            from: completed,
+            ledgerPersisted: ledgerPersisted
+        )
+        lastExecutionBatchReceipt = cleanupBatchReceipt
+
         if cleanupBatchReceipt.status == .completed {
-            phase = .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
-            addActivity(
-                title: "清理空间",
-                detail: CNL10n.format(
+            phase = ledgerPersisted
+                ? .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
+                : .warning(CNL10n.format("已把 %@ 项移到废纸篓，但恢复账本未能保存", String(describing: succeededPaths.count)))
+            let detailText = ledgerPersisted
+                ? CNL10n.format(
                     "已将 %d 项（%@）移入废纸篓；可在清空前于清理页恢复。",
                     succeededPaths.count,
                     CleanNestFormatting.bytes(trashedBytes)
-                ),
-                outcome: cleanupBatchReceipt.activityOutcome,
-                affectedItems: succeededPaths.count,
+                )
+                : CNL10n.format(
+                    "已将 %d 项（%@）移入废纸篓；但恢复账本未能保存，无法承诺一键恢复，请直接前往废纸篓核对。",
+                    succeededPaths.count,
+                    CleanNestFormatting.bytes(trashedBytes)
+                )
+            addActivity(
+                title: "清理空间",
+                detail: detailText,
+                outcome: ledgerPersisted ? cleanupBatchReceipt.activityOutcome : .partial,
+                affectedItems: cleanupBatchReceipt.totalPlannedCount,
                 bytes: trashedBytes,
                 category: .cleanup,
                 cleanupResult: cleanupResult,
-                executionID: execution.id
+                executionID: ledgerPersisted ? execution.id : nil
             )
         } else {
             let statusMessage = CNL10n.format(
@@ -325,22 +428,33 @@ extension AppStore {
             lastTechnicalDetail = failedItems.map {
                 CNL10n.format("%@: %@", $0.sourceURL.path, $0.errorDescription ?? "未知错误")
             }.joined(separator: "\n")
-            addActivity(
-                title: "清理空间",
-                detail: CNL10n.format(
-                    "已将 %d 项（%@）移入废纸篓，另有 %d 项未通过复核或结果不确定。",
+            let partialDetail = ledgerPersisted
+                ? CNL10n.format(
+                    "共计划 %d 项，已将 %d 项（%@）移入废纸篓，另有 %d 项未通过复核或结果不确定。",
+                    cleanupBatchReceipt.totalPlannedCount,
                     succeededPaths.count,
                     CleanNestFormatting.bytes(trashedBytes),
                     failedItems.count
-                ),
+                )
+                : CNL10n.format(
+                    "共计划 %d 项，已将 %d 项（%@）移入废纸篓，另有 %d 项未成功；且恢复账本未能保存，请直接前往废纸篓核对。",
+                    cleanupBatchReceipt.totalPlannedCount,
+                    succeededPaths.count,
+                    CleanNestFormatting.bytes(trashedBytes),
+                    failedItems.count
+                )
+            addActivity(
+                title: "清理空间",
+                detail: partialDetail,
                 outcome: cleanupBatchReceipt.activityOutcome,
-                affectedItems: succeededPaths.count,
+                affectedItems: cleanupBatchReceipt.totalPlannedCount,
                 bytes: trashedBytes,
                 category: .cleanup,
                 cleanupResult: cleanupResult,
-                executionID: execution.id
+                executionID: ledgerPersisted ? execution.id : nil
             )
         }
+        return cleanupBatchReceipt
     }
 
     func retryCleanupReview(_ item: CleanupReviewItem) async {

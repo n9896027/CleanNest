@@ -44,6 +44,11 @@ extension AppStore {
             activeLifecyclePage = page
         }
 
+        if suppressNextAutomaticScanForHistory {
+            suppressNextAutomaticScanForHistory = false
+            return
+        }
+
         let workloads = AppLifecyclePolicy.foregroundWorkloads(for: page.lifecycleSurface)
         switch page.lifecycleSurface {
         case .overview:

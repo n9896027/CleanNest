@@ -517,7 +517,7 @@ public struct ExecutionBatchReceipt: Identifiable, Codable, Equatable, Sendable 
     }
 
     /// Read-only backward-compatible projection from legacy `CleanupExecutionRecord`.
-    public init(from legacyRecord: CleanupExecutionRecord) {
+    public init(from legacyRecord: CleanupExecutionRecord, ledgerPersisted: Bool = true) {
         let mappedItems = legacyRecord.items.map { item -> ExecutionItemReceipt in
             let state: ExecutionItemState
             switch item.status {
@@ -544,7 +544,7 @@ public struct ExecutionBatchReceipt: Identifiable, Codable, Equatable, Sendable 
             planID: nil,
             recordedAt: legacyRecord.completedAt ?? legacyRecord.startedAt,
             items: mappedItems,
-            ledgerPersisted: true
+            ledgerPersisted: ledgerPersisted
         )
     }
 }

@@ -576,8 +576,17 @@ final class AppStore: ObservableObject {
     @Published var proAutopilotDiskThresholdPercent: Int = 15
     @Published var proAutopilotRetentionDays: Int = 14
     @Published var proAutopilotOrphanReapEnabled = true
+    @Published var proAutopilotOrphanExitConfirmed = false
     @Published var proAutopilotThermalPreset: ProThermalPreset = .strong
     @Published var proAutopilotADEDriftTolerance: Int = 5
+    @Published var proLastTurboReplayBoundary: SessionReplayBoundary?
+    @Published var spaceSelectionCoordinator = SpaceSelectionCoordinator()
+    @Published var lastConfirmedExecutionPlan: ConfirmedExecutionPlan?
+    @Published var lastExecutionBatchReceipt: ExecutionBatchReceipt?
+    @Published var lastSpaceMetricsSummary: UnifiedSpaceMetricsSummary?
+    @Published var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()
+    var lastCleanupLedgerPersisted = true
+    var suppressNextAutomaticScanForHistory = false
     @Published var proAppliedTeamPolicy: ProTeamPolicyPack?
     @Published var proLastAutopilotResult: ProAutopilotPassResult?
     @Published var proFloatingHUDEnabled = false
@@ -733,6 +742,10 @@ final class AppStore: ObservableObject {
             }
             if settings.object(forKey: "proAutopilotOrphanReapEnabled") != nil {
                 proAutopilotOrphanReapEnabled = settings.bool(forKey: "proAutopilotOrphanReapEnabled")
+            }
+            if settings.object(forKey: "proAutopilotOrphanExitConfirmed") != nil {
+                proAutopilotOrphanExitConfirmed = proAutopilotOrphanReapEnabled
+                    && settings.bool(forKey: "proAutopilotOrphanExitConfirmed")
             }
             if let rawPreset = settings.string(forKey: "proAutopilotThermalPreset"),
                let parsedPreset = ProThermalPreset(rawValue: rawPreset) {

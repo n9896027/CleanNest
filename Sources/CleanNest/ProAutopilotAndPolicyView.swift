@@ -197,26 +197,70 @@ struct ProAutopilotGuardView: View {
 
                 Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
-                // Orphan Agent Circuit Breaker Toggle
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"))
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 10)
-                    Toggle(
-                        CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"),
-                        isOn: Binding(
-                            get: { store.proAutopilotOrphanReapEnabled },
-                            set: { store.setProAutopilotOrphanReapEnabled($0) }
+                // Orphan Agent Circuit Breaker Toggle + Independent Confirmation
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 10)
+                        Toggle(
+                            CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"),
+                            isOn: Binding(
+                                get: { store.proAutopilotOrphanReapEnabled },
+                                set: { store.setProAutopilotOrphanReapEnabled($0) }
+                            )
                         )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(CNHaloToggleStyle())
+                        .labelsHidden()
+                        .toggleStyle(CNHaloToggleStyle())
+                    }
+
+                    if store.proAutopilotOrphanReapEnabled {
+                        HStack(alignment: .center, spacing: 10) {
+                            Text(CNL10n.string("独立确认：允许后台自动向孤儿进程发送温和退出信号（与磁盘水位无关）"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Toggle(
+                                CNL10n.string("独立确认自动退出孤儿进程"),
+                                isOn: Binding(
+                                    get: { store.proAutopilotOrphanExitConfirmed },
+                                    set: { store.setProAutopilotOrphanExitConfirmed($0) }
+                                )
+                            )
+                            .labelsHidden()
+                            .toggleStyle(CNHaloToggleStyle(width: 38, height: 21))
+                        }
+                    }
+                }
+
+                if store.proAutopilotDraftController.hasUnappliedDraftChanges {
+                    HStack(spacing: 8) {
+                        Text(CNL10n.string("当前有未生效的草稿更改（预览态不会自动改写已生效策略）"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(CNTheme.warning)
+                        Spacer(minLength: 6)
+                        Button(CNL10n.string("放弃草稿")) {
+                            store.discardProAutopilotDraft()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button(CNL10n.string("保存并应用")) {
+                            _ = store.confirmApplyProAutopilotDraft()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!store.proLicenseOverview.isProUnlocked)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 // Action Row + Reversible Trash Guarantee Callout
@@ -234,6 +278,20 @@ struct ProAutopilotGuardView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    if store.proLicenseOverview.isProUnlocked,
+                       store.proAutopilotDraftController.pendingPreviewActionCount > 0 {
+                        Button(
+                            CNL10n.format(
+                                "确认执行（%d 项）",
+                                store.proAutopilotDraftController.pendingPreviewActionCount
+                            )
+                        ) {
+                            Task { await store.executeConfirmedProAutopilotPass() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(store.proIsExecutingAction)
+                    }
                     runCheckButton
                 }
                 .padding(.horizontal, 12)
@@ -279,7 +337,7 @@ struct ProAutopilotGuardView: View {
 
     private var runCheckButton: some View {
         CNProPrimaryActionButton(
-            title: store.proLicenseOverview.isProUnlocked ? "立即执行巡航检查" : "解锁并运行巡航检查",
+            title: store.proLicenseOverview.isProUnlocked ? "只读预演检查" : "解锁并运行巡航检查",
             symbol: "play.fill",
             disabled: store.proIsExecutingAction
         ) {
@@ -706,6 +764,37 @@ struct ProRigCardAndPolicyView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let staged = store.proAutopilotDraftController.stagedTeamImport {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(CNL10n.format("待确认团队策略包：%@（%d 项差异）", staged.pack.policyName, staged.changes.count))
+                            .font(.system(size: 12, weight: .semibold))
+                        ForEach(staged.changes) { change in
+                            HStack(spacing: 6) {
+                                Text(verbatim: change.fieldName)
+                                    .font(.system(size: 11.5))
+                                Spacer()
+                                Text(verbatim: "\(change.currentValue) -> \(change.proposedValue)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(CNTheme.warning)
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            Button(CNL10n.string("取消导入")) {
+                                store.cancelStagedTeamPolicyImport()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            Button(CNL10n.string("确认应用团队策略")) {
+                                _ = store.confirmStagedTeamPolicyImport()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(10)
+                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 HStack(spacing: 8) {
