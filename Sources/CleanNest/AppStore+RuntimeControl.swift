@@ -11,7 +11,46 @@ extension AppStore {
     // MARK: - Primary Workspace Navigation
 
     func recordWorkspaceSubItem(_ item: SidebarItem) {
-        lastSubItemByWorkspace[item.workspace] = item
+        let canonical = item.canonicalTabItem
+        lastSubItemByWorkspace[canonical.workspace] = canonical
+        syncMergedMode(for: item)
+    }
+
+    func syncMergedMode(for item: SidebarItem) {
+        switch item {
+        case .spaceAdvisor:
+            if cleanupSpaceMode != .recommended {
+                cleanupSpaceMode = .recommended
+            }
+        case .evolution:
+            if cleanupSpaceMode != .preferences {
+                cleanupSpaceMode = .preferences
+            }
+        case .cleanup:
+            if cleanupSpaceMode != .allItems {
+                cleanupSpaceMode = .allItems
+            }
+        case .portRadar:
+            if processesAndPortsMode != .ports {
+                processesAndPortsMode = .ports
+            }
+        case .runtimeProcesses:
+            if processesAndPortsMode != .backgroundProcesses {
+                processesAndPortsMode = .backgroundProcesses
+            }
+        case .maintenance:
+            if healthAndRepairMode != .repair {
+                healthAndRepairMode = .repair
+            }
+        case .devDoctor:
+            if healthAndRepairMode != .healthCheck {
+                healthAndRepairMode = .healthCheck
+            }
+        case .desktopWidgets:
+            selectedSettingsSection = .menuBar
+        default:
+            break
+        }
     }
 
     func selectWorkspace(_ workspace: PrimaryWorkspace) {
@@ -27,16 +66,88 @@ extension AppStore {
         }
     }
 
+    func selectKeyboardShortcut(_ shortcut: NavigationKeyboardShortcut) {
+        var rememberedByTarget: [CleanNestTargetWorkspace: CleanNestRouteDestination] = [:]
+        for (workspace, item) in lastSubItemByWorkspace {
+            rememberedByTarget[workspace.targetWorkspace] = item.targetRoute.destination
+        }
+        let resolved = NavigationRouteResolver.resolve(
+            shortcut: shortcut,
+            rememberedDestinationByWorkspace: rememberedByTarget
+        )
+        let targetItem = SidebarItem(surface: NavigationRouteResolver.legacySurface(for: resolved))
+        if selection != targetItem {
+            selection = targetItem
+        }
+    }
+
+    func openCleanupSpace(mode: CleanupSpaceSegment) {
+        cleanupSpaceMode = mode
+        switch mode {
+        case .recommended:
+            selection = .spaceAdvisor
+        case .allItems:
+            selection = .cleanup
+        case .preferences:
+            selection = .evolution
+        }
+    }
+
+    func openProcessesAndPorts(mode: ProcessesAndPortsSegment) {
+        processesAndPortsMode = mode
+        selection = (mode == .ports) ? .portRadar : .runtimeProcesses
+    }
+
+    func openHealthAndRepair(mode: HealthAndRepairSegment) {
+        healthAndRepairMode = mode
+        selection = (mode == .repair) ? .maintenance : .devDoctor
+    }
+
+    func openDeveloperTools(mode: DeveloperToolsSegment = .containers) {
+        developerToolsMode = mode
+        selection = .containersAndSimulators
+    }
+
+    /// Unified history and recovery feed aggregating cleanup ledger, assistant recovery points,
+    /// system maintenance PID records, Pro autopilot runs, and activity summaries.
+    var unifiedHistoryRecords: [UnifiedHistoryRecord] {
+        let assistantPoints: [(id: String, title: String, createdAt: Date, bytes: Int64)] =
+            agentWorkspaceRecoveryRecords
+                .filter { $0.restoredAt == nil }
+                .map { record in
+                    let providerName = record.items.first?.candidate.provider.displayName ?? CNL10n.string("AI 助手")
+                    return (
+                        id: record.id.uuidString,
+                        title: CNL10n.format("%@ 恢复点", providerName),
+                        createdAt: record.createdAt,
+                        bytes: record.archiveAllocatedBytes > 0 ? record.archiveAllocatedBytes : record.originalAllocatedBytes
+                    )
+                }
+        return UnifiedHistoryAggregator.aggregate(
+            activities: activities,
+            cleanupRecords: cleanupExecutionLedger.records,
+            maintenanceRecords: maintenanceHistory,
+            autopilotRuns: proValueLedger.recentAutopilotRuns,
+            assistantRecoveryPoints: assistantPoints
+        )
+    }
+
     func openPortRadar(searchQuery: String? = nil) {
         if let searchQuery, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             localPortRadarFilter = .all
             requestedPortRadarSearchQuery = searchQuery
         }
+        processesAndPortsMode = .ports
         showMainWindow(selection: .portRadar)
     }
 
     func openSystemStatusTrends() {
         requestedSystemStatusSection = "趋势与告警"
+        selection = .status
+    }
+
+    func openSystemStatusDeviceInfo() {
+        requestedSystemStatusSection = "设备信息"
         selection = .status
     }
 

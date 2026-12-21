@@ -17,6 +17,7 @@ struct ApplicationsView: View {
     @State private var searchText = ""
     @State private var sortOrder: ApplicationSortOrder = .name
     @State private var includeLeftovers = true
+    @State private var showingUninstallChecklistPreview = false
     @State private var confirmingUninstall = false
     @State private var confirmingOrphanedTrash = false
     @State private var showingCompactDetail = false
@@ -808,28 +809,83 @@ struct ApplicationsView: View {
                 .padding(.bottom, 88)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(CNL10n.format("预计处理 %d 项", 1 + (includeLeftovers ? selectedRelatedCount : 0)))
-                            .font(.system(size: 13, weight: .semibold))
-                            .monospacedDigit()
-                        Text(CNL10n.string(needsAdminAuth ? "先由 macOS 完成管理员认证，再移到废纸篓" : "全部移到废纸篓"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
+                let privateCount = includeLeftovers ? selectedRelatedCount : 0
+                let protectedCount = store.selectedApplicationDependencyGraph?
+                    .nodes.filter { $0.ownership != .applicationOwned }.count ?? 0
+                let selectedPrivateNodes = store.selectedApplicationDependencyGraph?
+                    .separatelyRemovableNodes
+                    .filter { includeLeftovers && store.selectedApplicationDependencyIDs.contains($0.id) } ?? []
+
+                VStack(alignment: .leading, spacing: 10) {
+                    if showingUninstallChecklistPreview {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("本次移入废纸篓清单预览")
+                                    .font(.caption.weight(.semibold))
+                                Spacer()
+                                Button("收起") {
+                                    showingUninstallChecklistPreview = false
+                                }
+                                .buttonStyle(.plain)
+                                .font(.caption)
+                                .foregroundStyle(CNTheme.accent)
+                            }
+                            Text(CNL10n.format("• 应用本体：%@", application.name))
+                                .font(.caption)
+                            ForEach(selectedPrivateNodes.prefix(6)) { node in
+                                Text(CNL10n.format("• 私有项：%@（%@）", node.name, CleanNestFormatting.bytes(node.allocatedBytes)))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            if selectedPrivateNodes.count > 6 {
+                                Text(CNL10n.format("…以及其他 %d 项私有文件", selectedPrivateNodes.count - 6))
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            if protectedCount > 0 {
+                                Text(CNL10n.format("另有 %d 项共享/系统受保护项保持原位，绝不勾选或移除。", protectedCount))
+                                    .font(.caption2)
+                                    .foregroundStyle(CNTheme.success)
+                            }
+                        }
+                        .padding(10)
+                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    Spacer()
-                    CNCeramicActionButton(
-                        title: CNL10n.format(
-                            needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
-                            application.name
-                        ),
-                        disabled: isRunning
-                            || store.isWorking
-                            || removalRequirement == nil
-                            || store.selectedApplicationDependencyGraph?.applicationID != application.id
-                    ) {
-                        if store.prepareUninstallConfirmationPlan(includeLeftovers: includeLeftovers) != nil {
-                            confirmingUninstall = true
+
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CNL10n.format(
+                                "1 个应用本体 · 已选 %d 项私有项 · 受保护 %d 项",
+                                privateCount,
+                                protectedCount
+                            ))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .monospacedDigit()
+                            Text(CNL10n.string(needsAdminAuth ? "先由 macOS 完成管理员认证，再移到废纸篓" : "全部移到废纸篓；受保护与共享项自动保留"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(showingUninstallChecklistPreview ? "隐藏清单" : "展开清单") {
+                            showingUninstallChecklistPreview.toggle()
+                        }
+                        .cnGlassButton()
+                        .controlSize(.small)
+
+                        CNCeramicActionButton(
+                            title: CNL10n.format(
+                                needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
+                                application.name
+                            ),
+                            disabled: isRunning
+                                || store.isWorking
+                                || removalRequirement == nil
+                                || store.selectedApplicationDependencyGraph?.applicationID != application.id
+                        ) {
+                            if store.prepareUninstallConfirmationPlan(includeLeftovers: includeLeftovers) != nil {
+                                confirmingUninstall = true
+                            }
                         }
                     }
                 }

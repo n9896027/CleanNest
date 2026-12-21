@@ -201,7 +201,7 @@ extension AppStore {
         }
         spaceAdvisorIsRunning = false
         spaceAdvisorStageText = ""
-        lastTechnicalDetail = CNL10n.string("已取消一键省空间扫描；已完成分项的建议仍保留。")
+        lastTechnicalDetail = CNL10n.string("已取消清理建议扫描；已完成分项的建议仍保留。")
         recomputeSpaceSavingAdvisorReport()
     }
 

@@ -24,13 +24,13 @@ struct LocalModelsView: View {
                     subtitle: "管理下载到这台电脑离线运行的开源大模型（如 Ollama / LM Studio）。平时用的云端 Claude / ChatGPT 网页不在这里，删掉本地模型不影响云端 AI。"
                 ) {
                     HStack(spacing: 9) {
-                        Toggle("菜单栏状态", isOn: Binding(
-                            get: { store.localModelMenuBarEnabled },
-                            set: { store.setLocalModelMenuBarEnabled($0) }
-                        ))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .accessibilityLabel(CNL10n.string("菜单栏状态"))
+                        Button {
+                            store.openSettings(.menuBar)
+                        } label: {
+                            Label("菜单栏设置…", systemImage: "menubar.rectangle")
+                        }
+                        .cnGlassButton()
+                        .help("独立状态栏图标开关位于「设置 › 菜单栏与桌面」；关闭图标不会停止正在运行的模型服务。")
 
                         CNCeramicActionButton(
                             title: "重新发现",

@@ -738,6 +738,8 @@ public enum NavigationRouteResolver {
         origin: NavigationOrigin = .commandPalette
     ) -> NavigationRoute {
         switch target {
+        case .exactRoute(let route):
+            return route
         case .featurePage(let page, let settingsSection):
             if let resolved = resolve(legacyPageRawValue: page, settingsSection: settingsSection, origin: origin) {
                 return resolved
@@ -797,8 +799,16 @@ public enum NavigationRouteResolver {
         var route: NavigationRoute
 
         if surface == .settings {
-            if let parsedSettingsSection {
-                route = resolve(legacySettingsSection: parsedSettingsSection, origin: .snapshotCapture)
+            if let section = parsedSettingsSection {
+                route = resolve(legacySettingsSection: section, origin: .snapshotCapture)
+                if section == .thermal {
+                    surface = .proCockpit
+                    parsedSettingsSection = nil
+                    resolvedProSegment = .performanceAndCooling
+                    if resolvedScrollTarget == nil {
+                        resolvedScrollTarget = "thermal-control"
+                    }
+                }
             } else {
                 parsedSettingsSection = .general
                 route = resolve(legacySurface: .settings, settingsSection: .general, origin: .snapshotCapture)
@@ -832,6 +842,7 @@ public enum NavigationRouteResolver {
             if subtab?.lowercased() == "nativetools" {
                 resolvedAgentProvider = nil
                 showAgentNativeTools = true
+                surface = .containersAndSimulators
                 route = NavigationRoute(
                     destination: .developerTools,
                     segment: .developerTools(.toolCaches),
@@ -1008,6 +1019,12 @@ public struct RouteNavigationHistory: Equatable, Sendable {
             entries.removeFirst(entries.count - capacity)
         }
         index = entries.count - 1
+    }
+
+    /// Updates the current stack frame in place when the user changes in-page sub-modes,
+    /// search terms, or filters so back/forward traversal restores the latest state.
+    public mutating func updateCurrent(_ route: NavigationRoute) {
+        entries[index] = route
     }
 
     public mutating func back() -> NavigationRoute? {

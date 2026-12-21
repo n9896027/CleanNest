@@ -93,6 +93,6 @@ public enum CleanNestFormatting {
 /// 单一版本来源：App、扫描服务、登录项、命令行工具、小组件扩展、温控助手与 MCP 的用户可见版本号。
 /// 发版时同步更新此处与五份 Resources/*Info.plist。
 public enum CleanNestVersion {
-    public static let current = "0.17.0"
-    public static let build = "80"
+    public static let current = "0.18.0"
+    public static let build = "81"
 }

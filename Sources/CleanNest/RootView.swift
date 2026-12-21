@@ -87,6 +87,9 @@ struct RootView: View {
             guard !isApplyingHistoryRoute, activeSelection == .agentWorkspace else { return }
             routeHistory.visit(currentRoute(for: .agentWorkspace))
         }
+        .onChange(of: historySyncSignature) { _, _ in
+            syncCurrentHistoryFrame()
+        }
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
@@ -108,15 +111,38 @@ struct RootView: View {
 
     private var workspaceKeyboardShortcuts: some View {
         ZStack {
-            ForEach(Array(PrimaryWorkspace.primaryWorkspaces.enumerated()), id: \.element.id) { index, workspace in
-                let digit = Character(String(index + 1))
-                Button(workspace.displayName) {
-                    store.selectWorkspace(workspace)
-                }
-                .keyboardShortcut(KeyEquivalent(digit), modifiers: .command)
+            Button(CNL10n.string("总览")) {
+                store.selectKeyboardShortcut(.command1)
             }
+            .keyboardShortcut("1", modifiers: .command)
+
+            Button(CNL10n.string("运行")) {
+                store.selectKeyboardShortcut(.command2)
+            }
+            .keyboardShortcut("2", modifiers: .command)
+
+            Button(CNL10n.string("空间")) {
+                store.selectKeyboardShortcut(.command3)
+            }
+            .keyboardShortcut("3", modifiers: .command)
+
+            Button(CNL10n.string("系统")) {
+                store.selectKeyboardShortcut(.command4)
+            }
+            .keyboardShortcut("4", modifiers: .command)
+
+            Button(CNL10n.string("记录与恢复")) {
+                store.selectKeyboardShortcut(.command5)
+            }
+            .keyboardShortcut("5", modifiers: .command)
+
+            Button(CNL10n.string("Pro 工作台")) {
+                store.selectKeyboardShortcut(.command6)
+            }
+            .keyboardShortcut("6", modifiers: .command)
+
             Button(PrimaryWorkspace.settings.displayName) {
-                store.selectWorkspace(.settings)
+                store.selectKeyboardShortcut(.commandComma)
             }
             .keyboardShortcut(",", modifiers: .command)
             Button("查找功能") {
@@ -143,6 +169,24 @@ struct RootView: View {
         .accessibilityHidden(true)
     }
 
+    private var historySyncSignature: String {
+        [
+            store.developerToolsMode.rawValue,
+            store.diskShowsSystemData ? "1" : "0",
+            store.cleanupSpaceMode.rawValue,
+            store.cleanupFilterColdCachesOnly ? "1" : "0",
+            store.processesAndPortsMode.rawValue,
+            store.localPortRadarFilter.rawValue,
+            store.portRadarSearchQuery,
+            store.selectedPortRadarEntryID ?? ""
+        ].joined(separator: "|")
+    }
+
+    private func syncCurrentHistoryFrame() {
+        guard !isApplyingHistoryRoute else { return }
+        routeHistory.updateCurrent(currentRoute(for: activeSelection))
+    }
+
     private func currentRoute(for item: SidebarItem) -> NavigationRoute {
         switch item {
         case .settings:
@@ -156,13 +200,22 @@ struct RootView: View {
         case .agentWorkspace:
             let focus = store.agentWorkspaceState.selectedProvider.map { NavigationFocusTarget.agentProvider($0) }
             return NavigationRoute(destination: .aiAssistants, focus: focus, origin: .sidebar)
-        case .portRadar:
-            let query = store.requestedPortRadarSearchQuery ?? ""
+        case .containersAndSimulators:
+            return NavigationRoute(
+                destination: .developerTools,
+                segment: .developerTools(store.developerToolsMode),
+                origin: .sidebar
+            )
+        case .runtimeProcesses, .portRadar:
+            let query = store.portRadarSearchQuery
             var filters: [String: String] = ["filter": store.localPortRadarFilter.rawValue]
             if !query.isEmpty { filters["query"] = query }
+            if let selectedPortID = store.selectedPortRadarEntryID {
+                filters["selectedPortID"] = selectedPortID
+            }
             return NavigationRoute(
                 destination: .processesAndPorts,
-                segment: .processesAndPorts(.ports),
+                segment: .processesAndPorts(store.processesAndPortsMode),
                 focus: query.isEmpty ? nil : .portQuery(query),
                 filterContext: filters,
                 origin: .sidebar
@@ -177,7 +230,7 @@ struct RootView: View {
             )
         case .analyze:
             let query = store.requestedSystemDataQuery ?? ""
-            let isSystemData = store.requestedShowSystemDataSheet
+            let isSystemData = store.diskShowsSystemData || store.requestedShowSystemDataSheet
             return NavigationRoute(
                 destination: .diskBrowser,
                 segment: isSystemData ? .disk(.systemData) : .disk(.folders),
@@ -185,11 +238,11 @@ struct RootView: View {
                 filterContext: query.isEmpty ? [:] : ["query": query],
                 origin: .sidebar
             )
-        case .cleanup:
+        case .cleanup, .spaceAdvisor, .evolution:
             let focus = store.snapshotFocusedCleanupKind.map { NavigationFocusTarget.cleanupKind($0.rawValue) }
             return NavigationRoute(
                 destination: .cleanupSpace,
-                segment: .cleanup(.allItems),
+                segment: .cleanup(store.cleanupSpaceMode),
                 focus: focus,
                 filterContext: ["coldCachesOnly": store.cleanupFilterColdCachesOnly ? "true" : "false"],
                 origin: .sidebar
@@ -200,10 +253,7 @@ struct RootView: View {
     }
 
     static func resolvedSidebarItem(for route: NavigationRoute) -> SidebarItem {
-        if route.legacySettingsSectionHint == .thermal {
-            return .settings
-        }
-        return SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
+        SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
     }
 
     static func shouldSuppressAutomaticScan(
@@ -224,31 +274,53 @@ struct RootView: View {
         if Self.shouldSuppressAutomaticScan(for: route, currentSelection: activeSelection) {
             store.suppressNextAutomaticScanForHistory = true
         }
-        if let legacySettings = route.legacySettingsSectionHint {
+        if let legacySettings = route.legacySettingsSectionHint, legacySettings != .thermal {
             store.selectedSettingsSection = legacySettings
         } else if case .settings(let targetSection) = route.segment {
             store.selectedSettingsSection = targetSection.legacySettingsSection
         }
-        if case .pro(let proSegment) = route.segment {
+        switch route.segment {
+        case .pro(let proSegment):
             store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
+        case .developerTools(let devSegment):
+            store.developerToolsMode = devSegment
+        case .disk(let diskSegment):
+            store.diskShowsSystemData = (diskSegment == .systemData)
+        case .cleanup(let cleanupSegment):
+            store.cleanupSpaceMode = cleanupSegment
+        case .processesAndPorts(let runtimeSegment):
+            store.processesAndPortsMode = runtimeSegment
+        default:
+            break
         }
         switch route.focus {
         case .agentProvider(let provider):
             store.agentWorkspaceState.selectedProvider = provider
         case .portQuery(let query):
-            store.requestedPortRadarSearchQuery = query
+            store.portRadarSearchQuery = query
         case .localModel(_, let query):
             store.requestedLocalModelSearchQuery = query
         case .systemData(_, let query):
             store.requestedSystemDataQuery = query
-            store.requestedShowSystemDataSheet = true
+            store.diskShowsSystemData = true
         case .cleanupKind(let raw):
             store.snapshotFocusedCleanupKind = CleanupKind(rawValue: raw)
+        case .scrollAnchor(let anchor):
+            store.requestedSnapshotScrollTarget = anchor
         default:
-            break
+            if route.destination == .processesAndPorts {
+                store.portRadarSearchQuery = route.filterContext["query"] ?? ""
+            }
         }
         if let cold = route.filterContext["coldCachesOnly"] {
             store.cleanupFilterColdCachesOnly = (cold == "true")
+        }
+        if let portFilterRaw = route.filterContext["filter"],
+           let parsedPortFilter = LocalPortRadarFilter(rawValue: portFilterRaw) {
+            store.localPortRadarFilter = parsedPortFilter
+        }
+        if route.destination == .processesAndPorts {
+            store.selectedPortRadarEntryID = route.filterContext["selectedPortID"]
         }
         store.selection = Self.resolvedSidebarItem(for: route)
     }
@@ -343,15 +415,18 @@ private struct SidebarView: View {
                 return ("\(orphans)", CNTheme.warning)
             }
             return nil
-        case .health:
+        case .system:
             if store.systemAlertEvents.contains(where: \.isActive) {
                 return ("!", CNTheme.warning)
             }
             return nil
         case .pro:
+            if store.proTurboJournal != nil || store.thermalEscortActive {
+                return (CNL10n.string("运行中"), CNTheme.success)
+            }
             switch store.proLicenseOverview.tier {
             case .unlicensed:
-                return ("PRO", CNTheme.accent)
+                return nil
             case .foundingPro:
                 return ("PRO", CNTheme.success)
             case .teamPack:
@@ -360,6 +435,25 @@ private struct SidebarView: View {
         default:
             return nil
         }
+    }
+
+    private var proSidebarOpportunityHint: String {
+        if store.proTurboJournal != nil {
+            return CNL10n.string("会话进行中 · 可恢复应用")
+        }
+        if store.thermalEscortActive {
+            return CNL10n.string("温控托管中 · 可一键交还")
+        }
+        if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
+            return CNL10n.format("完整计划约 %@", CleanNestFormatting.bytes(plan.estimatedTotalReclaimableBytes))
+        }
+        if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
+            return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))
+        }
+        if store.effectiveOrphanMCPCount > 0 {
+            return CNL10n.format("仅残留进程 %d 个", store.effectiveOrphanMCPCount)
+        }
+        return CNL10n.string("查看可用功能")
     }
 
     private func workspaceRow(_ workspace: PrimaryWorkspace) -> some View {
@@ -377,10 +471,19 @@ private struct SidebarView: View {
                     .foregroundStyle(isSelected ? CNTheme.accent : Color.secondary)
                     .frame(width: 20, alignment: .center)
 
-                Text(workspace.displayName)
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(workspace.displayName)
+                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                    if workspace == .pro {
+                        let hintColor: Color = isSelected ? CNTheme.accent : Color.secondary
+                        Text(proSidebarOpportunityHint)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(hintColor)
+                            .lineLimit(1)
+                    }
+                }
 
                 Spacer(minLength: 4)
 
@@ -394,7 +497,7 @@ private struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 11)
-            .frame(height: 36)
+            .frame(height: workspace == .pro ? 44 : 36)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)

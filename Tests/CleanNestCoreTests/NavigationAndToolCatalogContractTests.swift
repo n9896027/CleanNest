@@ -157,7 +157,7 @@ final class NavigationAndToolCatalogContractTests: XCTestCase {
             page: "agents",
             subtab: "nativetools"
         )
-        XCTAssertEqual(nativeTools.legacySurface, .agentWorkspace)
+        XCTAssertEqual(nativeTools.legacySurface, .containersAndSimulators)
         XCTAssertTrue(nativeTools.showAgentNativeTools)
         XCTAssertEqual(nativeTools.route.destination, .developerTools)
         XCTAssertEqual(nativeTools.route.segment, .developerTools(.toolCaches))

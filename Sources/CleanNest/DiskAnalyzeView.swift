@@ -5,7 +5,6 @@ import CleanNestCore
 struct DiskAnalyzeView: View {
     @EnvironmentObject private var store: AppStore
     @State private var ledgerPerspective: DiskLedgerPerspective
-    @State private var showsSystemData = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SYSTEM_DATA"] == "1"
     @State private var taskSection: DiskTaskSection = .overview
     @State private var treemapExpanded = true
     @State private var treemapColorMode: TreemapColorMode = .category
@@ -82,8 +81,33 @@ struct DiskAnalyzeView: View {
                     }
                 }
 
-                systemDataAction
+                HStack(spacing: 12) {
+                    CNSegmentedFilterBar(
+                        items: [
+                            CNSegmentedFilterItem(id: false, title: CNL10n.string("目录与空间归因")),
+                            CNSegmentedFilterItem(id: true, title: CNL10n.string("系统数据"))
+                        ],
+                        selection: $store.diskShowsSystemData
+                    )
+                    Spacer(minLength: 8)
+                    if store.diskShowsSystemData {
+                        Text(CNL10n.string("并排查看 Docker、模型与系统缓存用途；切回保留原目录与色阶"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
 
+                if store.diskShowsSystemData {
+                    SystemDataView(
+                        state: store.systemDataState,
+                        embeddedInDiskBrowser: true,
+                        onAnalyzeDirectory: { url in
+                            store.diskShowsSystemData = false
+                            Task { await store.analyze(url) }
+                        }
+                    )
+                } else {
                 pathBar
 
                 if store.diskScanProgress != nil || store.diskEvidenceProgress != nil {
@@ -229,7 +253,7 @@ struct DiskAnalyzeView: View {
                             evidenceReport: store.diskEvidenceReport,
                             perspective: $ledgerPerspective,
                             focusSearchRequestCount: focusSearchRequestCount,
-                            keyboardNavigationEnabled: !showsSystemData && taskSection == .overview,
+                            keyboardNavigationEnabled: !store.diskShowsSystemData && taskSection == .overview,
                             onScrollToRow: { rowScrollID in
                                 withAnimation(.easeInOut(duration: 0.14)) {
                                     scrollProxy.scrollTo(rowScrollID, anchor: .center)
@@ -278,6 +302,7 @@ struct DiskAnalyzeView: View {
                         )
                     }
                 }
+                }
 
                 CNDetailSection(
                     title: "扫描方式与索引",
@@ -294,9 +319,6 @@ struct DiskAnalyzeView: View {
             .padding(CNTheme.pagePadding)
             }
         }
-        .sheet(isPresented: $showsSystemData) {
-            SystemDataView(state: store.systemDataState).environmentObject(store)
-        }
         .background { diskKeyboardShortcuts }
         .onAppear {
             consumeRequestedSystemDataSheetIfNeeded()
@@ -309,7 +331,7 @@ struct DiskAnalyzeView: View {
         .quickLookSpaceHandler(
             url: focusedPreviewEntry?.url,
             title: focusedPreviewEntry?.name,
-            isEnabled: !showsSystemData
+            isEnabled: !store.diskShowsSystemData
         )
         .onDisappear {
             QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
@@ -318,7 +340,7 @@ struct DiskAnalyzeView: View {
 
     private func consumeRequestedSystemDataSheetIfNeeded() {
         guard store.requestedShowSystemDataSheet else { return }
-        showsSystemData = true
+        store.diskShowsSystemData = true
         DispatchQueue.main.async {
             if store.requestedShowSystemDataSheet {
                 store.requestedShowSystemDataSheet = false
@@ -389,7 +411,7 @@ struct DiskAnalyzeView: View {
 
     private var systemDataAction: some View {
         Button {
-            showsSystemData = true
+            store.diskShowsSystemData = true
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: "internaldrive.fill")
@@ -2692,8 +2714,22 @@ private struct DiskLedgerListRow: View {
                 }
                 .frame(width: 112, alignment: .trailing)
 
-                actionButton
-                    .frame(width: 52, alignment: .trailing)
+                HStack(spacing: 4) {
+                    actionButton
+                    Menu {
+                        rowActionMenuContent
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(CNL10n.string("更多操作"))
+                    .help("更多操作（与右键菜单同源）")
+                }
+                .frame(width: 78, alignment: .trailing)
             }
             .padding(.vertical, 11)
 
@@ -2731,18 +2767,26 @@ private struct DiskLedgerListRow: View {
             onFocusPreview(entry)
         }
         .contextMenu {
-            if let first = row.members.first {
-                if !first.isDirectory {
-                    Button("快速查看") { onQuickLook(first) }
-                }
-                Button("在 Finder 中显示") { store.revealInFinder(first.url) }
-            }
-            if perspective != .directory {
-                Button(isExpanded ? "收起构成" : "展开构成", action: onToggleExpanded)
-            }
+            rowActionMenuContent
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(CNL10n.format("%@，占用 %@，%@，%@", titleText, CleanNestFormatting.bytes(row.bytes), evidenceText, coverageText))
+    }
+
+    @ViewBuilder
+    private var rowActionMenuContent: some View {
+        let isAggregated = row.members.count > 1 && perspective != .directory
+        if perspective != .directory {
+            Button(isExpanded ? "收起构成" : "展开构成", action: onToggleExpanded)
+        }
+        if let first = row.members.first {
+            if !first.isDirectory {
+                Button(isAggregated ? "快速查看第一项" : "快速查看") { onQuickLook(first) }
+            }
+            Button(isAggregated ? "在 Finder 中查看第一项（不批量操作整组）" : "在 Finder 中显示") {
+                store.revealInFinder(first.url)
+            }
+        }
     }
 
     @ViewBuilder

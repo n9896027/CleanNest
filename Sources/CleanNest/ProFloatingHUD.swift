@@ -227,12 +227,15 @@ private struct ProFloatingCapsuleHUDView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(CNL10n.format("温控状态：%@", CNL10n.string(escortLabelKey)))
                 }
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(CNL10n.string("点击返回 Pro 驾驶舱"))
+            .help(CNL10n.string("点击返回 Pro 工作台"))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -343,13 +346,13 @@ struct ProMenuBarTacticalStrip: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(CNTheme.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(CNL10n.string("解锁 Pro 驾驶舱"))
+                    Text(CNL10n.string("Pro 工作台 · 先预演再执行"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(
                         reclaimable > 0
-                            ? CNL10n.format("当前预计可腾退 %@ · 模型无损去重 · 无人巡航", CleanNestFormatting.memoryBytes(reclaimable))
-                            : CNL10n.string("算力腾退 · 模型无损去重 · 无人巡航")
+                            ? CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(reclaimable))
+                            : CNL10n.string("查看可用功能 · 性能与温控 · 模型空间")
                     )
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
@@ -424,7 +427,7 @@ struct ProMenuBarTacticalStrip: View {
                 store.openProCockpit()
             } label: {
                 HStack(spacing: 3) {
-                    Text(CNL10n.string("Pro 驾驶舱"))
+                    Text(CNL10n.string("Pro 工作台"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(CNTheme.accent)
                     Image(systemName: "arrow.up.forward")

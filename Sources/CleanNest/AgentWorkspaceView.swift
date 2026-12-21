@@ -8,13 +8,7 @@ struct AgentWorkspaceView: View {
     @ObservedObject var presentation: AgentWorkspacePresentationState
     @State private var showingRecoveryConfirmation = false
     @State private var showingArchiveSuggestions = false
-    @State private var nativeCleanupRequest: NativeDeveloperStorageEntry?
-    @State private var simRuntimeGuidanceEntry: NativeDeveloperStorageEntry?
     @State private var showingCandidateSelection = false
-
-    private var showingNativeTools: Bool {
-        presentation.showingNativeTools
-    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -23,7 +17,7 @@ struct AgentWorkspaceView: View {
                 PageHeader(
                     title: pageTitle,
                     subtitle: pageSubtitle,
-                    eyebrow: showingNativeTools ? "原生 dry-run · 只在本机" : "占用 · 变化 · 活跃保护"
+                    eyebrow: "运行 · AI 助手"
                 ) {
                     headerActions
                 }
@@ -39,20 +33,15 @@ struct AgentWorkspaceView: View {
                     }
                 }
 
-                if showingNativeTools {
-                    nativeToolCenter
-                } else if let snapshot = store.agentWorkspaceSnapshot {
-                    if let provider = store.selectedAgentWorkspaceProvider,
-                       let agent = snapshot.agents.first(where: { $0.provider == provider }) {
-                        agentDetail(agent, snapshot: snapshot)
-                    } else if snapshot.detectedAgents.isEmpty, store.agentDesktopInventoryIsEmpty {
+                if let snapshot = store.agentWorkspaceSnapshot {
+                    if snapshot.detectedAgents.isEmpty, store.agentDesktopInventoryIsEmpty {
                         EmptyPanel(
                             symbol: "folder.badge.questionmark",
-                            title: "没有发现已验证的 Agent 数据根",
-                            detail: "CleanNest 没有猜测目录，也没有遍历你的项目文件。可以刷新聚合账本，或进入工具账本查看官方 dry-run。"
+                            title: "没有发现已验证的 AI 助手数据目录",
+                            detail: "CleanNest 不会猜测目录，也不会遍历你的项目文件。可以刷新统计，或前往「空间 › 开发工具」查看原生工具缓存。"
                         )
                     } else {
-                        agentOverview(snapshot)
+                        agentMasterDetailWorkspace(snapshot)
                         workspaceAlerts(snapshot.alerts)
                         if !store.agentDesktopInventoryIsEmpty {
                             desktopAgentInventory
@@ -60,7 +49,7 @@ struct AgentWorkspaceView: View {
                         ADEEfficiencySection()
                             .id("ade-efficiency-section")
                         CNDetailSection(
-                            title: "识别规则与本机运行关系",
+                            title: "识别规则与依赖检查器",
                             summary: CNL10n.format(
                                 "规则 %@ · %d 个运行中 · 可检查更新或导入签名规则",
                                 store.agentRuleCatalog.revision,
@@ -132,28 +121,16 @@ struct AgentWorkspaceView: View {
                 )
             }
         }
-        .sheet(item: $nativeCleanupRequest) { entry in
-            NativeDeveloperStorageConfirmation(entry: entry) {
-                Task { await store.runNativeDeveloperStorageCleanup(entry.tool) }
-            }
-        }
-        .sheet(item: $simRuntimeGuidanceEntry) { entry in
-            XcodeSimRuntimeHandoffSheet(entry: entry)
-        }
     }
 
     private var pageTitle: String {
-        if showingNativeTools { return "AI 配环境工具清理" }
         if let provider = store.selectedAgentWorkspaceProvider {
             return CNL10n.format("%@ 占用详情", String(describing: provider.displayName))
         }
-        return "AI 助手工作区"
+        return "AI 助手"
     }
 
     private var pageSubtitle: String {
-        if showingNativeTools {
-            return "以前 AI 写代码配环境时自动装的下载器（如 Homebrew / uv / pnpm），在这里一键清掉升级剩下的旧安装包备份。"
-        }
         if store.selectedAgentWorkspaceProvider != nil {
             return "分门别类看清缓存、旧备份与聊天数据；正在用的对话和登录账号已自动锁定保护。"
         }
@@ -162,9 +139,8 @@ struct AgentWorkspaceView: View {
 
     private var headerActions: some View {
         HStack(spacing: 9) {
-            if showingNativeTools || store.selectedAgentWorkspaceProvider != nil {
+            if store.selectedAgentWorkspaceProvider != nil {
                 Button {
-                    presentation.showingNativeTools = false
                     store.closeAgentWorkspaceDetail()
                 } label: {
                     Label("返回概览", systemImage: "chevron.left")
@@ -173,9 +149,9 @@ struct AgentWorkspaceView: View {
                 .keyboardShortcut(.cancelAction)
             } else {
                 Button {
-                    presentation.showingNativeTools = true
+                    store.openDeveloperTools(mode: .toolCaches)
                 } label: {
-                    Label("配环境工具清理", systemImage: "wrench.and.screwdriver")
+                    Label("开发工具缓存", systemImage: "wrench.and.screwdriver")
                 }
                 .cnGlassButton()
             }
@@ -194,8 +170,6 @@ struct AgentWorkspaceView: View {
                 Task {
                     if let provider = store.selectedAgentWorkspaceProvider {
                         await store.refreshAgentWorkspace(provider: provider)
-                    } else if showingNativeTools {
-                        await store.refreshNativeDeveloperStorage()
                     } else {
                         await store.refreshAgentWorkspace()
                     }
@@ -203,6 +177,153 @@ struct AgentWorkspaceView: View {
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .accessibilityHint("重新读取 Agent 文件元数据；刷新本身不会修改文件")
+        }
+    }
+
+    /// Side-by-side master-detail layout: selecting an assistant immediately displays
+    /// selectable cleanup scope, inline active-lock reasons, and recoverable bytes,
+    /// while clearing any unexecuted checkboxes when switching assistants.
+    @ViewBuilder
+    private func agentMasterDetailWorkspace(_ snapshot: AgentWorkspaceSnapshot) -> some View {
+        let activeProvider = store.selectedAgentWorkspaceProvider ?? snapshot.detectedAgents.first?.provider
+        let selectedAgent = activeProvider.flatMap { provider in
+            snapshot.agents.first(where: { $0.provider == provider })
+        }
+
+        VStack(alignment: .leading, spacing: 16) {
+            agentOverviewSummaryHeader(snapshot)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    assistantMasterList(snapshot, activeProvider: activeProvider)
+                        .frame(width: 248)
+                    if let selectedAgent {
+                        VStack(alignment: .leading, spacing: 14) {
+                            inlineScopeSummaryBar(selectedAgent)
+                            agentDetail(selectedAgent, snapshot: snapshot)
+                        }
+                        .frame(minWidth: 460, maxWidth: .infinity)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    assistantMasterList(snapshot, activeProvider: activeProvider)
+                    if let selectedAgent {
+                        inlineScopeSummaryBar(selectedAgent)
+                        agentDetail(selectedAgent, snapshot: snapshot)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            showingCandidateSelection = true
+            if store.selectedAgentWorkspaceProvider == nil,
+               let first = snapshot.detectedAgents.first?.provider {
+                store.selectedAgentWorkspaceProvider = first
+            }
+        }
+        .onChange(of: store.selectedAgentWorkspaceProvider) { oldProvider, newProvider in
+            if oldProvider != nil, oldProvider != newProvider {
+                // Switching assistant clears unexecuted selections to prevent cross-assistant mistakes.
+                store.selectedAgentWorkspaceCandidateIDs.removeAll()
+                showingCandidateSelection = true
+            }
+        }
+    }
+
+    private func agentOverviewSummaryHeader(_ snapshot: AgentWorkspaceSnapshot) -> some View {
+        SurfaceCard(prominence: .quiet, tint: ledgerTint(snapshot)) {
+            HStack(spacing: 16) {
+                overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "真实占用空间")
+                overviewDivider
+                overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
+                overviewDivider
+                overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "聊天与运行中自动锁定")
+                overviewDivider
+                overviewMetric("异常", CNL10n.format("%@ 条", String(describing: snapshot.alerts.filter { $0.level >= .warning }.count)), "先看高优先级")
+            }
+        }
+    }
+
+    private func assistantMasterList(
+        _ snapshot: AgentWorkspaceSnapshot,
+        activeProvider: AgentWorkspaceProvider?
+    ) -> some View {
+        SurfaceCard(title: "已检测到 AI 助手", symbol: "folder.badge.gearshape", prominence: .quiet) {
+            VStack(spacing: 6) {
+                ForEach(snapshot.detectedAgents) { agent in
+                    let isSelected = activeProvider == agent.provider
+                    let lockedCount = agent.artifacts.filter { $0.activeFileCount > 0 }.count
+                    Button {
+                        if store.selectedAgentWorkspaceProvider != agent.provider {
+                            store.selectedAgentWorkspaceCandidateIDs.removeAll()
+                        }
+                        Task { await store.openAgentWorkspaceDetail(agent.provider) }
+                    } label: {
+                        HStack(spacing: 10) {
+                            AgentProviderIcon(
+                                provider: agent.provider,
+                                rule: store.agentRuleCatalog.rule(for: agent.provider),
+                                size: 28,
+                                fallbackTint: providerTint(agent.provider)
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(agent.provider.displayName)
+                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(.primary)
+                                Text(CleanNestFormatting.bytes(agent.allocatedBytes))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            if lockedCount > 0 {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(CNTheme.warning)
+                                    .help(CNL10n.format("%d 处活跃文件已锁定", lockedCount))
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(
+                            isSelected ? CNTheme.accent.opacity(0.11) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
+                }
+            }
+        }
+    }
+
+    private func inlineScopeSummaryBar(_ agent: AgentWorkspaceAgentSnapshot) -> some View {
+        let lockedArtifacts = agent.artifacts.filter { $0.activeFileCount > 0 }
+        let selectableBytes = agent.previewBytes
+        return SurfaceCard(prominence: .quiet, tint: providerTint(agent.provider)) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(CNL10n.format("%@ · 可选清理范围", agent.provider.displayName))
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(CNL10n.format("可恢复处理量 %@", CleanNestFormatting.bytes(selectableBytes)))
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(CNTheme.accent)
+                }
+                if !lockedArtifacts.isEmpty {
+                    Label(
+                        CNL10n.format("行内活跃锁：%d 项目录正在被运行中会话占用，已自动排除不可勾选。", lockedArtifacts.count),
+                        systemImage: "lock.shield"
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(CNTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("所有可选缓存均支持先建恢复点再处理；切换其他助手会自动清空未执行勾选。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -852,199 +973,6 @@ struct AgentWorkspaceView: View {
             guard let provider = store.selectedAgentWorkspaceProvider else { return true }
             return record.items.contains { $0.candidate.provider == provider }
         }
-    }
-
-    private var nativeToolCenter: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            SurfaceCard(
-                title: "开发工具原生接口",
-                symbol: "terminal.fill",
-                tint: CNTheme.cyan
-            ) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("让工具自己解释可回收对象")
-                            .font(.subheadline.weight(.semibold))
-                        Text("优先使用官方 dry-run/账本；没有预演能力的广域删除保持禁用。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        selectGitRepository()
-                    } label: {
-                        Label("选择 Git 仓库或目录", systemImage: "folder.badge.gearshape")
-                    }
-                    .controlSize(.small)
-                    Button {
-                        Task { await store.refreshNativeDeveloperStorage() }
-                    } label: {
-                        if store.nativeDeveloperStorageIsRefreshing {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Label("刷新", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .controlSize(.small)
-                    .disabled(store.nativeDeveloperStorageIsRefreshing)
-                }
-
-                if let snapshot = store.nativeDeveloperStorageSnapshot {
-                    VStack(spacing: 0) {
-                        ForEach(Array(snapshot.entries.enumerated()), id: \.element.id) { index, entry in
-                            NativeDeveloperStorageRow(entry: entry) {
-                                if entry.tool == .gitWorktree, entry.state == .needsSelection {
-                                    selectGitRepository()
-                                } else if entry.tool == .xcodeSimRuntime {
-                                    simRuntimeGuidanceEntry = entry
-                                } else if entry.supportsNativeCleanup, entry.state == .ready {
-                                    nativeCleanupRequest = entry
-                                }
-                            }
-                            if index < snapshot.entries.count - 1 { Divider().padding(.leading, 43) }
-                        }
-                    }
-                } else {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("正在读取 Git、uv、pnpm、Xcode 模拟器、Hugging Face 与 Docker 等原生账本…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 8)
-                }
-
-                if let message = store.nativeDeveloperStorageMessage {
-                    InlineBanner(
-                        title: store.nativeDeveloperStorageMessageIsWarning ? "原生工具操作未完成" : "原生工具账本已更新",
-                        detail: message,
-                        kind: store.nativeDeveloperStorageMessageIsWarning ? .warning : .success
-                    )
-                }
-
-                Label(
-                    "仅对具备安全预演或未引用裁剪语义的原生接口（Git worktree、uv、pnpm、不可用模拟器、hf）开放确认后执行；Xcode 模拟器运行时、Docker system prune、npm clean 与 pip purge 保持只读。",
-                    systemImage: "shield.lefthalf.filled"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            projectArtifactWorkspaceCard
-        }
-    }
-
-    private var projectArtifactWorkspaceCard: some View {
-        let artifacts = store.projectArtifactCandidates
-        let artifactBytes = artifacts.reduce(Int64(0)) { $0 + $1.allocatedBytes }
-        return SurfaceCard(
-            title: "项目与 Worktree 构建产物",
-            symbol: "folder.badge.gearshape",
-            tint: CNTheme.accent
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("按项目清单锚定定位陈旧构建目录")
-                            .font(.subheadline.weight(.semibold))
-                        Text("仅在独立扫描服务中读取你手动添加的工作区，按最新源码时间过滤并标记 Git 脏工作区；不触碰源码或 .git。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    Button {
-                        store.chooseOptedInWorkspaceRoots()
-                    } label: {
-                        Label("添加工作区目录…", systemImage: "folder.badge.plus")
-                    }
-                    .controlSize(.small)
-                    .disabled(store.demoMode || store.isWorking)
-                    Button {
-                        store.selection = .cleanup
-                        Task { await store.scanCleanup() }
-                    } label: {
-                        Label("在清理空间中扫描", systemImage: "sparkle.magnifyingglass")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(store.optedInWorkspaceRoots.isEmpty || store.isWorking || store.demoMode)
-                }
-
-                HStack(spacing: 8) {
-                    StatusPill(
-                        text: CNL10n.format("%d 个已授权目录", store.optedInWorkspaceRoots.count),
-                        symbol: "folder",
-                        style: store.optedInWorkspaceRoots.isEmpty ? .neutral : .success
-                    )
-                    StatusPill(
-                        text: CNL10n.format("不活跃 ≥ %d 天", store.projectArtifactMinimumInactiveDays),
-                        symbol: "clock",
-                        style: .neutral
-                    )
-                    if !artifacts.isEmpty {
-                        StatusPill(
-                            text: CNL10n.format("已发现 %d 项 · %@", artifacts.count, CleanNestFormatting.bytes(artifactBytes)),
-                            symbol: "shippingbox",
-                            style: .warning
-                        )
-                    }
-                }
-
-                if let feedback = store.workspaceRootFeedbackMessage {
-                    InlineBanner(
-                        title: store.workspaceRootFeedbackIsWarning ? "工作区目录未添加" : "工作区目录已更新",
-                        detail: feedback,
-                        kind: store.workspaceRootFeedbackIsWarning ? .warning : .info
-                    )
-                }
-
-                if store.optedInWorkspaceRoots.isEmpty {
-                    Text("尚未添加工作区目录；CleanNest 不会未经选择自动遍历主目录中的代码仓库。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(store.optedInWorkspaceRoots, id: \.path) { root in
-                            HStack(spacing: 8) {
-                                Image(systemName: "folder")
-                                    .font(.caption)
-                                    .foregroundStyle(CNTheme.accent)
-                                Text(CleanNestDisplayPath.abbreviatingCurrentHome(root.path))
-                                    .font(.caption.monospaced())
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer(minLength: 8)
-                                Button {
-                                    store.removeOptedInWorkspaceRoot(root)
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(CNL10n.format("移除工作区 %@", root.lastPathComponent))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func selectGitRepository() {
-        let panel = NSOpenPanel()
-        panel.title = "选择要检查 worktree 的 Git 仓库"
-        panel.prompt = "选择仓库"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await store.setNativeGitRepository(url) }
     }
 
     @ViewBuilder

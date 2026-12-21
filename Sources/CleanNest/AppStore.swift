@@ -17,6 +17,12 @@ final class AppStore: ObservableObject {
     static let startupDiskRoot = URL(fileURLWithPath: "/", isDirectory: true).standardizedFileURL
 
     @Published var selection: SidebarItem? = .overview
+    @Published var cleanupSpaceMode: CleanupSpaceSegment = .allItems
+    @Published var processesAndPortsMode: ProcessesAndPortsSegment = .backgroundProcesses
+    @Published var healthAndRepairMode: HealthAndRepairSegment = .healthCheck
+    @Published var developerToolsMode: DeveloperToolsSegment = .containers
+    @Published var selectedPortRadarEntryID: String?
+    @Published var dismissedOverviewUrgentEventID: String?
     @Published var phase: OperationPhase = .idle
 
     var builtInEngineDisplayName: String { "CleanNest Native" }
@@ -38,6 +44,11 @@ final class AppStore: ObservableObject {
     @Published var topCPUApplicationGroups: [MemoryApplicationGroup] = []
     @Published var topMemoryApplicationGroups: [MemoryApplicationGroup] = []
     @Published var requestedSystemStatusSection: String?
+    @Published var requestedIncidentEventID: UUID?
+    @Published var localAIDraftEndpoint: String?
+    @Published var localAIDraftServiceModelID: String?
+    @Published var localAIDraftModelPath: String?
+    @Published var localAIDraftExecutablePath: String?
     @Published var requestedProcessSortMode: ProcessSortMode?
     @Published var requestedHighlightedProcessGroupID: String?
     @Published var terminatingMemoryProcessID: String?
@@ -246,6 +257,7 @@ final class AppStore: ObservableObject {
     @Published var requestedActivityDetailID: UUID?
     @Published var requestedLocalModelSearchQuery: String?
     @Published var requestedShowSystemDataSheet = false
+    @Published var diskShowsSystemData = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SYSTEM_DATA"] == "1")
     @Published var requestedSystemDataQuery: String?
     @Published var selectedSettingsSection: CleanNestSettingsSection = .general
     @Published var cliSymlinkState: CLISymlinkState = .notLinked(
@@ -410,6 +422,7 @@ final class AppStore: ObservableObject {
     @Published var localPortRadarIsScanning = false
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
     @Published var requestedPortRadarSearchQuery: String?
+    @Published var portRadarSearchQuery = ""
 
     @Published var unifiedMemorySandbox: UnifiedMemorySandboxSnapshot?
     @Published var unifiedMemorySandboxIsRefreshing = false
@@ -571,6 +584,12 @@ final class AppStore: ObservableObject {
     @Published var proTurboLinkThermalEscort = false
     @Published var proModelVaultReport: AIModelVaultScanReport?
     @Published var proModelVaultIsScanning = false
+    @Published var proSameVolumeSpacePlan: SameVolumeSpacePlan?
+    @Published var proModelCoWLedgerEntries: [ModelCoWDedupLedgerEntry] = []
+    @Published var proCompletedDedupGroupIDs: [String] = []
+    @Published var proLastModelDedupVolumeFreeDeltaBytes: Int64?
+    @Published var proLastTurboMeasuredBeforeAvailableBytes: Int64?
+    @Published var proLastTurboMeasuredAfterAvailableBytes: Int64?
     @Published var proAutopilotEnabled = false
     @Published var proAutopilotMode: ProAutopilotMode = .dryRunAlert
     @Published var proAutopilotDiskThresholdPercent: Int = 15

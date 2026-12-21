@@ -14,6 +14,15 @@ struct ActivityView: View {
     @State private var outcomeScope = ActivityOutcomeScope.all
     @State private var timeWindow = ActivityTimeWindow.all
     @State private var selectedEntry: ActivityEntry?
+    @State private var ledgerScope: HistoryLedgerScope = .unified
+
+    private enum HistoryLedgerScope: String, CaseIterable, Identifiable {
+        case unified = "统一账本"
+        case restorableOnly = "可恢复项"
+        case activities = "活动摘要"
+
+        var id: String { rawValue }
+    }
 
     private enum ActivityCategoryScope: String, CaseIterable, Identifiable {
         case all
@@ -78,8 +87,8 @@ struct ActivityView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
-                    title: "活动记录",
-                    subtitle: "查找做过的操作，查看结果与恢复方式。"
+                    title: "记录与恢复",
+                    subtitle: "串联清理账本、助手恢复点、维护凭据与自动管理回执；仅对仍有可恢复对象的记录显示放回操作。"
                 ) {
                     HStack(spacing: 8) {
                         Button {
@@ -88,7 +97,7 @@ struct ActivityView: View {
                             Label("导出", systemImage: "square.and.arrow.up")
                         }
                         .disabled(store.activities.isEmpty)
-                        Button("清空…", role: .destructive) {
+                        Button("清空活动摘要…", role: .destructive) {
                             confirmingClear = true
                         }
                         .disabled(store.activities.isEmpty)
@@ -100,6 +109,27 @@ struct ActivityView: View {
                     }
                 }
 
+                CNSegmentedFilterBar(
+                    items: [
+                        CNSegmentedFilterItem(
+                            id: HistoryLedgerScope.unified,
+                            title: CNL10n.string("统一记录"),
+                            badgeCount: store.unifiedHistoryRecords.isEmpty ? nil : store.unifiedHistoryRecords.count
+                        ),
+                        CNSegmentedFilterItem(
+                            id: HistoryLedgerScope.restorableOnly,
+                            title: CNL10n.string("可恢复项"),
+                            badgeCount: restorableUnifiedRecords.isEmpty ? nil : restorableUnifiedRecords.count
+                        ),
+                        CNSegmentedFilterItem(
+                            id: HistoryLedgerScope.activities,
+                            title: CNL10n.string("活动摘要"),
+                            badgeCount: store.activities.isEmpty ? nil : store.activities.count
+                        )
+                    ],
+                    selection: $ledgerScope
+                )
+
                 if let exportMessage {
                     InlineBanner(
                         title: exportFailed ? "活动记录未能导出" : "活动记录已导出",
@@ -108,7 +138,9 @@ struct ActivityView: View {
                     )
                 }
 
-                if store.activities.isEmpty {
+                if ledgerScope != .activities {
+                    unifiedHistorySection
+                } else if store.activities.isEmpty {
                     EmptyPanel(
                         symbol: "clock.arrow.circlepath",
                         title: store.activityLifetimeTotals.productiveOperations > 0
@@ -214,6 +246,211 @@ struct ActivityView: View {
         }
     }
 
+    private var restorableUnifiedRecords: [UnifiedHistoryRecord] {
+        store.unifiedHistoryRecords.filter { $0.recoveryCapability.supportsDirectRestoreAction }
+    }
+
+    private var displayedUnifiedRecords: [UnifiedHistoryRecord] {
+        let base = (ledgerScope == .restorableOnly)
+            ? restorableUnifiedRecords
+            : store.unifiedHistoryRecords
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return base }
+        return base.filter { record in
+            record.title.localizedCaseInsensitiveContains(trimmed)
+                || record.summary.localizedCaseInsensitiveContains(trimmed)
+                || record.operationID.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    @ViewBuilder
+    private var unifiedHistorySection: some View {
+        let records = displayedUnifiedRecords
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField("搜索操作编号、记录标题或说明…", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除搜索")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .cnLiquidGlassCapsule()
+
+            if records.isEmpty {
+                EmptyPanel(
+                    symbol: ledgerScope == .restorableOnly ? "arrow.uturn.backward.circle" : "clock.arrow.circlepath",
+                    title: ledgerScope == .restorableOnly ? "当前没有可放回原位的项目" : "还没有统一操作记录",
+                    detail: ledgerScope == .restorableOnly
+                        ? "只有仍在废纸篓或拥有有效恢复点的记录才会提供放回入口。"
+                        : "完成一次清理、卸载、维护或自动管理后，操作编号与恢复凭据会统一汇总在这里。"
+                )
+            } else {
+                SurfaceCard {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
+                            unifiedHistoryRow(record)
+                            if index < records.count - 1 {
+                                Divider().padding(.leading, 44)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func unifiedHistoryRow(_ record: UnifiedHistoryRecord) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: unifiedSourceSymbol(record.source))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(unifiedStatusColor(record.batchStatus))
+                .frame(width: 28, height: 28)
+                .background(unifiedStatusColor(record.batchStatus).opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(CNL10n.string(record.title))
+                        .font(.system(size: 13, weight: .semibold))
+                    StatusPill(
+                        text: unifiedStatusLabel(record.batchStatus),
+                        symbol: unifiedStatusSymbol(record.batchStatus),
+                        style: unifiedStatusPillStyle(record.batchStatus)
+                    )
+                    Text(CleanNestFormatting.relativePastTime(from: record.timestamp))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+
+                Text(record.summary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 10) {
+                    if record.movedOrEstimatedBytes > 0 {
+                        Text(CNL10n.format("处理量 %@", CleanNestFormatting.bytes(record.movedOrEstimatedBytes)))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    if let delta = record.measuredFreeDeltaBytes {
+                        Text(CNL10n.format("可用空间变化 %@%@", delta >= 0 ? "+" : "", CleanNestFormatting.bytes(delta)))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(delta >= 0 ? CNTheme.success : .secondary)
+                    }
+                    Text(verbatim: "#\(String(record.operationID.prefix(8)))")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+
+                switch record.recoveryCapability {
+                case .inspectionEvidenceOnly(let reason), .notRecordedInLedger(let reason):
+                    Text(reason)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                default:
+                    EmptyView()
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            unifiedRecoveryActionButton(record)
+        }
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private func unifiedRecoveryActionButton(_ record: UnifiedHistoryRecord) -> some View {
+        switch record.recoveryCapability {
+        case .restoreFromTrash(let executionRecordID, let count) where count > 0:
+            Button(CNL10n.format("查看放回（%d）", count)) {
+                store.openCleanupExecutionLedger(recordID: executionRecordID)
+            }
+            .cnGlassButton()
+            .controlSize(.small)
+        case .restoreAssistantRecoveryPoint:
+            Button("查看恢复点") {
+                store.selection = .agentWorkspace
+            }
+            .cnGlassButton()
+            .controlSize(.small)
+        case .reopenSessionApplications:
+            Button("重开会话应用") {
+                store.openProCockpit(section: .turboAndTelemetry)
+            }
+            .cnGlassButton()
+            .controlSize(.small)
+        case .inspectionEvidenceOnly, .notRecordedInLedger, .restoreFromTrash:
+            if record.source == .systemMaintenance {
+                Button("查看凭据") {
+                    store.openHealthAndRepair(mode: .repair)
+                }
+                .controlSize(.small)
+            }
+        }
+    }
+
+    private func unifiedSourceSymbol(_ source: UnifiedHistorySource) -> String {
+        switch source {
+        case .cleanupLedger: return "trash.circle"
+        case .systemMaintenance: return "wrench.and.screwdriver"
+        case .activitySummary: return "clock.arrow.circlepath"
+        case .proAutopilot: return "shield.checkered"
+        case .assistantRecoveryPoint: return "arrow.uturn.backward.circle"
+        }
+    }
+
+    private func unifiedStatusColor(_ status: ExecutionBatchStatus) -> Color {
+        switch status {
+        case .completed: return CNTheme.success
+        case .partial, .needsVerification: return CNTheme.warning
+        case .failed: return CNTheme.danger
+        case .notExecuted: return .secondary
+        }
+    }
+
+    private func unifiedStatusLabel(_ status: ExecutionBatchStatus) -> String {
+        switch status {
+        case .completed: return "完成"
+        case .partial: return "部分完成"
+        case .notExecuted: return "未执行"
+        case .failed: return "失败"
+        case .needsVerification: return "待核对"
+        }
+    }
+
+    private func unifiedStatusSymbol(_ status: ExecutionBatchStatus) -> String {
+        switch status {
+        case .completed: return "checkmark.circle"
+        case .partial: return "exclamationmark.circle"
+        case .notExecuted: return "minus.circle"
+        case .failed: return "xmark.circle"
+        case .needsVerification: return "questionmark.circle"
+        }
+    }
+
+    private func unifiedStatusPillStyle(_ status: ExecutionBatchStatus) -> StatusPill.Style {
+        switch status {
+        case .completed: return .success
+        case .partial, .needsVerification: return .warning
+        case .failed: return .danger
+        case .notExecuted: return .neutral
+        }
+    }
+
     private func filterBar(filteredCount: Int) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.cyan) {
             VStack(alignment: .leading, spacing: 10) {
@@ -251,9 +488,23 @@ struct ActivityView: View {
                     }
                 }
 
-                Text(CNL10n.format("显示 %d / %d 条；筛选只改变当前显示。", filteredCount, store.activities.count))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                HStack {
+                    Text(CNL10n.format("显示 %d / %d 条 · 条件：%@", filteredCount, store.activities.count, CNL10n.string(activeFilterDescription)))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    if !searchText.isEmpty || categoryScope != .all || outcomeScope != .all || timeWindow != .all {
+                        Button("重置筛选") {
+                            searchText = ""
+                            categoryScope = .all
+                            outcomeScope = .all
+                            timeWindow = .all
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CNTheme.accent)
+                    }
+                }
             }
         }
     }

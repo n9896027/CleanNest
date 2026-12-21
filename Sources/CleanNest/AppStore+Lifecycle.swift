@@ -71,7 +71,11 @@ extension AppStore {
             if workloads.contains(.macDevDoctor) {
                 await refreshMacDevDoctor()
             }
+            if healthAndRepairMode == .repair {
+                await preflightAllMaintenanceIfNeeded()
+            }
         case .desktopWidgets:
+            selectedSettingsSection = .menuBar
             loadWidgetSnapshotIfNeeded()
             await loadIncidentSnapshotsIfNeeded()
             if unifiedMemorySandbox == nil || runtimeGuardSummary.portSampledAt == nil {
@@ -80,7 +84,8 @@ extension AppStore {
         case .maintenance:
             await preflightAllMaintenanceIfNeeded()
         case .activity:
-            break
+            refreshCleanupExecutionLedgerPresence()
+            ensureAgentWorkspaceRecoveryRecordsLoaded()
         case .cleanup, .spaceAdvisor:
             ensureEvolutionMemoryLoaded()
             refreshCleanupExecutionLedgerPresence()
@@ -90,6 +95,9 @@ extension AppStore {
         case .containersAndSimulators:
             if workloads.contains(.containerSimulatorAudit) {
                 await refreshContainerSimulatorGovernance()
+            }
+            if developerToolsMode == .toolCaches, nativeDeveloperStorageSnapshot == nil {
+                await refreshNativeDeveloperStorage()
             }
         case .applications:
             if workloads.contains(.fullDiskAccessProbe) {
@@ -105,6 +113,11 @@ extension AppStore {
             systemStatusReleaseTask = nil
             await loadIncidentSnapshotsIfNeeded()
             guard !Task.isCancelled else { return }
+            if storeNeedsHardwareLongevityRefresh {
+                Task { [weak self] in
+                    await self?.refreshHardwareLongevity()
+                }
+            }
             if workloads.contains(.metricHistory) {
                 await refreshMetricHistory()
             }
@@ -189,15 +202,26 @@ extension AppStore {
     }
 
     func openSettings(_ section: CleanNestSettingsSection) {
+        if section == .thermal {
+            refreshThermalSettings()
+            selectedProSection = .turboAndTelemetry
+            requestedSnapshotScrollTarget = "thermal-control"
+            selection = .proCockpit
+            return
+        }
         selectedSettingsSection = section
         selection = .settings
+    }
+
+    private var storeNeedsHardwareLongevityRefresh: Bool {
+        !demoMode && hardwareLongevity == nil && !hardwareLongevityIsRefreshing
     }
 
     func openAgentNativeTools() {
         pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceState.selectedProvider = nil
-        agentWorkspaceState.showingNativeTools = true
-        selection = .agentWorkspace
+        agentWorkspaceState.showingNativeTools = false
+        openDeveloperTools(mode: .toolCaches)
     }
 
     func openActivityDetail(_ id: UUID) {

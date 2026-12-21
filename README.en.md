@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.17.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.17.0) · [Changelog](CHANGELOG.md) · [0.17.0 Verification](docs/VERIFICATION-0.17.0.md) · [Documentation](#documentation) · [Security](SECURITY.md)
+[Website cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.18.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.0) · [Changelog](CHANGELOG.md) · [0.18.0 Verification](docs/VERIFICATION-0.18.0.md) · [Documentation](#documentation) · [Security](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Long **Claude Code, Codex, and Cursor** sessions leave orphan MCP helper process
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.17.0-80.pkg` directly from [GitHub Releases (`v0.17.0`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
+- **Apple-Notarized Installer**: Download the Universal 2 signed and notarized `CleanNest-0.18.0-81.pkg` directly from [GitHub Releases (`v0.18.0`)](https://github.com/n9896027/CleanNest/releases) or [cleannest.si](https://cleannest.si/) (edge mirror via `dl.cleannest.si`). No Xcode or Terminal required.
 - **Built-in 17-Tool Read-Only `CleanNestMCP`**: Ships with a strictly read-only stdio MCP server and a 9-command read-only `cleannest` CLI so AI coding agents can audit disk usage, orphan MCP processes, port-to-worktree mappings, unified memory headroom, and ADE prompt-context tax / local CI waste without any delete or kill privileges.
 
 ### Companion: Doctor for Orca
@@ -61,13 +61,13 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | --- | --- | --- | --- | --- |
 | 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
-## What's New in v0.17.0 (Build 80)
+## What's New in v0.18.0 (Build 81)
 
-**`v0.17.0` (Build 80)** introduces the flagship primary **Pro Cockpit (`⌘6`)** and a compact menu-bar Pro tactical strip, delivering live preview-before-unlock local telemetry, inline offline `CN1` activation, and four local AI workstation modules. Locally, all **866 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **5,041-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.17.0 verification record](docs/VERIFICATION-0.17.0.md)):
+**`v0.18.0` (Build 81)** consolidates 18 legacy screens into a clean **6-workspace / 13-destination** navigation architecture (Home, elevated **Pro Workbench (`⌘6`)** directly below Home, Storage, Runtime, System, and **6-section Settings (`⌘,`)**), merges three high-frequency task pairs, and adds four deterministic Pro analytical/planning engines. Locally, all **917 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **5,454-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.18.0 verification record](docs/VERIFICATION-0.18.0.md)):
 
-- **LLM Turbo, Apple Silicon DRAM Bandwidth & Floating Capsule HUD**: Projects `3B–120B` model fit tier upgrades, gracefully reclaims memory from selected orphan headless agents and idle GUI apps with a crash-safe `0600` journal and **unconditional license-free session restore** (verifying non-symlink `lstat` + exact `CFBundleIdentifier` before relaunch); adds zero-privilege `IOReport` DRAM bandwidth readings, a read-only `iogpu.wired_limit_mb` brick guardrail, and an always-on-top dual-material floating capsule HUD destroyed at `0 FPS` when off.
-- **Interactive APFS Radial Space Lens & Lossless Model Clone Dedup**: SwiftUI `Canvas` multi-ring radial lens with sector drill-down, breadcrumb navigation, honest logical vs exclusive vs APFS shared-block accounting, and user-mode Time Machine exclusion; cross-tool duplicate weights undergo streaming SHA-256 verification and pre-rename dual `lstat` TOCTOU checks before atomic `clonefile(2)` deduplication.
-- **Unattended Autopilot, 16:9 Redacted AI Rig Card & Team Policy Packs**: Low-frequency hourly watermark guard (`5%–40%`) recycles allowlisted expired cold build caches strictly via macOS Trash; exports `2×` Retina 16:9 privacy-redacted AI Rig Cards (PNG / clipboard), 7-day Markdown/JSON health reports, and Team Policy Pack compliance audits (`Team Pack`-gated one-click apply). Silent `--menubar-only` physical footprint ended at **30.7 MiB (31,425 KB)** (peak **34.8 MiB / 35,649 KB**), well under `50 MiB`.
+- **6 Workspaces, 13 Destinations & Merged Task Surfaces**: Home Overview pins only the single most urgent actionable alert with timestamp deduplication, while History & Recovery unifies cleanup, maintenance, activity, and automation receipts; Storage merges Cleanup Space (Recommended / All Items / Preferences with draft preservation) and Developer Tools (Containers, Simulators & native caches); Runtime merges Processes & Ports with a shared inspector and flattens AI Assistants; System moves hardware lifetime details into System Status and merges Diagnostics & Repair; Settings consolidates from 8 to 6 sections with exact read-only `⌘K` routing.
+- **Elevated Pro Workbench & Thermal Integration**: Resident right beneath Home with a single live opportunity line (honestly showing available capabilities when no sample is present), on-demand top-right `CN1` license popover, and unconditional license-free session restore and thermal hand-back; Performance & Thermal unifies memory reclaim plans, live thermal wattage, SMC fan eligibility, and one-click hand-back (fanless Macs show read-only power and load advice only).
+- **Four Deterministic New Capabilities & `< 50 MiB` Idle Gate**: Introduces **Model Load Budget** (four-strategy memory interval comparison with honest missing-parameter fallback), **Multi-Assistant Concurrency Audit** (counts shared local model servers once, labels unknown attribution honestly), **Sustained Load Comparison** (marks missing sensors/mismatched workloads/gaps non-comparable without fabricating token throughput), and **Same-Volume Model Space Plan** (Fail-Closed on non-APFS, cross-volume, or active files with license-free permanent receipts). Silent `--menubar-only` physical footprint ended at **33.5 MiB (34,273 KB)** (peak **41.1 MiB / 42,129 KB**), well under `50 MiB`.
 
 ## Core Capabilities in Action
 
@@ -133,7 +133,7 @@ CleanNest includes two native macOS material themes built for clear visual hiera
 ## Download & Quick Start
 
 > [!IMPORTANT]
-> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.17.0`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
+> Official Universal 2 (`arm64 + x86_64`) installers are signed with Developer ID Application / Installer, notarized by Apple, and stapled. Install via Homebrew (`brew install --cask n9896027/tap/cleannest`) or download from [GitHub Releases (`v0.18.0`)](https://github.com/n9896027/CleanNest/releases) and [cleannest.si](https://cleannest.si/). CI ad-hoc artifacts are strictly for automated verification.
 
 **Option 1: Official Homebrew Tap (Recommended for developers; links the 9-command `cleannest` CLI automatically)**
 
@@ -143,13 +143,13 @@ brew install --cask n9896027/tap/cleannest
 
 **Option 2: Direct Apple-Notarized Installer**
 
-1. Open [GitHub Releases (`v0.17.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.17.0) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.17.0-80.pkg`** (`CleanNest-0.17.0-80.zip` is also provided).
+1. Open [GitHub Releases (`v0.18.0`)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.0) or [cleannest.si](https://cleannest.si/) (global edge mirror via `dl.cleannest.si`) and download **`CleanNest-0.18.0-81.pkg`** (`CleanNest-0.18.0-81.zip` is also provided).
 2. Verify its checksum against `SHA256SUMS`, open the PKG, and confirm installation to `/Applications/CleanNest.app`.
 3. Installation, daily use, and in-app update verification rely solely on built-in macOS `pkgutil` and `spctl`. **No Xcode, Command Line Tools, Homebrew, or Terminal is required.**
 
 **Read-Only CLI & 17-Tool MCP**
 
-Run the 9-command read-only `cleannest` CLI after Homebrew installation (or create `~/.local/bin/cleannest` from **Settings → Advanced**). The same panel previews and registers the 17-tool read-only stdio `CleanNestMCP` for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (see [docs/MCP.md](docs/MCP.md)):
+Run the 9-command read-only `cleannest` CLI after Homebrew installation (or create `~/.local/bin/cleannest` from **Settings → CLI & MCP**). The same panel previews and registers the 17-tool read-only stdio `CleanNestMCP` for Claude Desktop, Cursor, Claude Code, Codex, Windsurf, Gemini CLI, and Zed (see [docs/MCP.md](docs/MCP.md)):
 
 ```bash
 cleannest status
@@ -176,7 +176,7 @@ open build/CleanNest.app
 
 ## Safety, Privacy & Optional Loopback AI Boundaries
 
-- **Zero Cloud Telemetry, Zero Accounts**: No sign-ups, analytics SDKs, or background telemetry uploads. The only default outbound request is a 24-hour release check (toggleable in **Settings → About**).
+- **Zero Cloud Telemetry, Zero Accounts**: No sign-ups, analytics SDKs, or background telemetry uploads. The only default outbound request is a 24-hour release check (toggleable in **Settings → General & Updates**).
 - **Hard-Coded Protected Roots & Trash-First Execution**: `/System`, `/Library`, the user home root, `/Volumes`, and symbolic links can never become cleanup targets. Files move to the macOS Trash; CleanNest never runs irreversible `rm -rf` cleanup.
 - **Dual Identity Verification (Anti-PID Reuse & Signature Anchoring)**: Process termination rechecks exact `(PID, proc_bsdinfo.pbi_start_tvsec)` right before signaling; desktop client uninstalls verify exact Bundle ID, Signing ID, allowlisted Team ID, `anchor apple generic`, device ID, and inode.
 - **Sandboxed XPC Scanner**: Filesystem traversal runs inside an embedded, independently signed `CleanNestScanner.xpc` with zero network, deletion, or process-control privileges; crashes or cancellations never overwrite the last complete snapshot.
@@ -190,6 +190,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 
 | Document | Scope |
 | --- | --- |
+| [0.18.0 Verification Record](docs/VERIFICATION-0.18.0.md) | 6-workspace / 13-destination navigation, 6-section Settings, elevated Pro Workbench with integrated thermal control & 4 deterministic engines (Model Load Budget, Multi-Assistant Concurrency Audit, Sustained Load Comparison, Same-Volume Model Space Plan), 917 tests, 5,454 trilingual keys; `--menubar-only` steady footprint 33.5 MiB (34,273 KB), under 50 MiB |
 | [0.17.0 Verification Record](docs/VERIFICATION-0.17.0.md) | Primary `Pro Cockpit` (`⌘6`), LLM Turbo & unconditional restore, Apple Silicon DRAM bandwidth & Wired VRAM guardrail, floating capsule HUD, APFS radial lens & lossless `clonefile(2)` dedup, unattended autopilot, 16:9 redacted AI Rig Card & Team Policy Packs, 866 tests, 5,041 trilingual keys; `--menubar-only` steady footprint 30.7 MiB (31,425 KB), under 50 MiB |
 | [0.15.3 Verification Record](docs/VERIFICATION-0.15.3.md) | Read-only thermal power, cluster frequency, and four-temperature / fan history; zero `CleanNestMutation` linkage; 748 tests. Menu-bar-only physical footprint ended at 31.0 MB (31,729 KB), under 50 MB |
 | [0.15.2 Verification Record](docs/VERIFICATION-0.15.2.md) | Pre-AppKit GUI CLI `exit(64)` fail-fast guard, active local AI runtime model exclusion across GUI/CLI/MCP, zero `CleanNestMutation` linkage in CLI/MCP, and 719-test evidence |
@@ -211,7 +212,7 @@ Detailed engineering and verification documents (primarily written in Simplified
 | [Metric History](docs/METRICS.md) | 60-second sampling, SQLite WAL retention, and incident flight-recorder bounds |
 | [Threat Model](docs/THREAT_MODEL.md) | Protected assets, attack surfaces, fail-closed controls, and explicit non-goals |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Permission recovery, Xcode toolchain selection, model discovery, and sensor notes |
-| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`5,041` keys in v0.17.0) |
+| [Localization Status](docs/LOCALIZATION-STATUS.md) | Trilingual (`en`, `zh-Hans`, `zh-Hant`) String Catalog and strict source audit (`5,454` keys in v0.18.0) |
 | [Changelog](CHANGELOG.md) | Complete version-by-version release history |
 | [Contributing](CONTRIBUTING.md) | Development workflow, CI gates, pull requests, and security rules |
 
@@ -224,4 +225,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-The current release is **`v0.17.0` (Build 80)** under a dual-licensing model: source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components), while an optional offline `CN1` commercial license (local Ed25519 verification, zero network calls) unlocks Pro Cockpit automation actions and on-demand fan-curve/autopilot writes on fanned Macs. English, Simplified Chinese, and Traditional Chinese String Catalogs (**5,041 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **866** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, local builds, and bundled binary probes do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, live privileged helper SMC writes on physical fanned Macs, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. The menu-bar-only physical footprint ended at 30.7 MiB (31,425 KB) with a peak of 34.8 MiB (35,649 KB), well under 50 MiB. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.17.0 verification record](docs/VERIFICATION-0.17.0.md).
+The current release is **`v0.18.0` (Build 81)** under a dual-licensing model: source code in this repository is licensed under the [GPL-3.0 License](LICENSE) (see [CLA.md](CLA.md) for contributor licensing terms and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for optional local models and third-party components), while an optional offline `CN1` commercial license (local Ed25519 verification, zero network calls) unlocks Pro Workbench automation actions and on-demand fan-curve/autopilot writes on fanned Macs. English, Simplified Chinese, and Traditional Chinese String Catalogs (**5,454 keys**, `0` missing / `0` review), `CleanNestSelfTest`, and **917** local automated XCTests (`0` failures, `2` conditionally skipped) pass; Japanese, Spanish, and Korean READMEs describe project scope accurately without claiming full in-app UI localization in those languages. Static checks, automated unit tests, local builds, and bundled binary probes do not substitute for an exhaustive manual GUI button-click state matrix, live keyboard/VoiceOver walkthrough, live privileged helper SMC writes on physical fanned Macs, 48-hour wall-clock soak, physical Intel hardware, battery-less/fan-less Macs, clean macOS 14 installation, or live third-party client uninstallation. The menu-bar-only physical footprint ended at 33.5 MiB (34,273 KB) with a peak of 41.1 MiB (42,129 KB), well under 50 MiB. Each boundary is documented explicitly in [CHANGELOG.md](CHANGELOG.md) and the [0.18.0 verification record](docs/VERIFICATION-0.18.0.md).

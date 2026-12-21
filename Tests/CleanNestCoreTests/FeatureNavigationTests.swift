@@ -3,27 +3,8 @@ import CleanNestCore
 
 final class FeatureNavigationTests: XCTestCase {
     func testEveryExistingPageRemainsDiscoverable() {
-        let pages = Set(FeatureDirectory.destinations.map(\.page))
-        XCTAssertEqual(pages, Set([
-            "总览",
-            "孤儿与进程树",
-            "端口与 Worktree",
-            "清理空间",
-            "省空间推荐",
-            "容器与模拟器",
-            "应用卸载",
-            "磁盘浏览",
-            "新机与开发体检",
-            "系统状态",
-            "系统维护",
-            "Agent 工作区",
-            "本地模型",
-            "清理习惯",
-            "活动记录",
-            "桌面小组件",
-            "Pro 驾驶舱",
-            "设置"
-        ]))
+        let destinations = Set(FeatureDirectory.destinations.map { $0.resolvedRoute.destination })
+        XCTAssertEqual(destinations, Set(CleanNestRouteDestination.allCases))
         XCTAssertEqual(
             FeatureDirectory.destinations.first(where: { $0.id == "space-advisor" })?.page,
             "省空间推荐"
@@ -40,12 +21,12 @@ final class FeatureNavigationTests: XCTestCase {
             ("Codex", "agents"),
             ("OMLX", "models"),
             ("温度", "status"),
-            ("权限", "permissions"),
-            ("更新", "about"),
+            ("权限", "settings-privacy"),
+            ("更新", "settings-general"),
             ("孤儿", "runtime-processes"),
             ("worktree", "port-radar"),
             ("rosetta", "dev-doctor"),
-            ("小组件", "desktop-widgets"),
+            ("小组件", "settings-menubar-desktop"),
             ("OrbStack", "containers"),
             ("模拟器", "containers"),
             ("上下文税", "agents"),
@@ -57,23 +38,33 @@ final class FeatureNavigationTests: XCTestCase {
             ("冷缓存", "space-advisor"),
             ("冷缓存", "cleanup"),
             ("热缓存", "space-advisor"),
-            ("Pro", "pro-cockpit"),
-            ("LLM Turbo", "pro-cockpit"),
-            ("模型去重", "pro-cockpit"),
-            ("Autopilot", "pro-cockpit"),
-            ("战绩卡", "pro-cockpit")
+            ("Pro", "pro-performance"),
+            ("LLM Turbo", "pro-performance"),
+            ("模型去重", "pro-model-storage"),
+            ("Autopilot", "pro-automation"),
+            ("战绩卡", "pro-reports-team")
         ] {
             XCTAssertTrue(FeatureDirectory.search(query).contains { $0.id == expected }, query)
         }
         XCTAssertEqual(FeatureDirectory.search(" \n"), FeatureDirectory.destinations)
         XCTAssertTrue(FeatureDirectory.search("xyz-no-feature").isEmpty)
-        XCTAssertTrue(FeatureDirectory.search("模型 地址").contains { $0.id == "ai" })
+        XCTAssertTrue(FeatureDirectory.search("模型 地址").contains { $0.id == "settings-ai" })
     }
 
     func testSettingsResultsNavigateToKnownSectionsOnly() {
         let settings = FeatureDirectory.destinations.filter { $0.settingsSection != nil }
         XCTAssertTrue(settings.allSatisfy { $0.page == "设置" })
-        XCTAssertEqual(Set(settings.compactMap(\.settingsSection)), Set(CleanNestSettingsSection.allCases.filter { $0 != .general }))
+        XCTAssertEqual(
+            Set(settings.compactMap(\.settingsSection)),
+            Set([
+                CleanNestSettingsSection.general,
+                .menuBar,
+                .scanAndPrivacy,
+                .localAI,
+                .historyAndStorage,
+                .advanced
+            ])
+        )
     }
 
     func testDirectFeatureNamesRankAboveIncidentalDescriptionMatches() {

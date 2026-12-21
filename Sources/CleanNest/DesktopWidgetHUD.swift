@@ -1325,14 +1325,14 @@ struct DesktopWidgetHUDCardSurface: View {
                     onOpenSpaceAdvisor()
                 } label: {
                     hudCapsuleBadge(
-                        text: snapshot.reclaimableCandidateBytes > 0
-                            ? CNL10n.string("一键省空间")
-                            : CNL10n.string("省空间诊断"),
+                        text: CNL10n.string("查看清理建议"),
                         tint: readableSuccessTint
                     )
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .help(CNL10n.string("打开清理空间复核建议，点击不会直接删除文件"))
+                .accessibilityLabel(CNL10n.string("查看清理建议"))
             }
 
             if totalBytes > 0 {

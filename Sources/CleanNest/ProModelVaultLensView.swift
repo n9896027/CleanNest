@@ -86,9 +86,10 @@ struct ProModelVaultLensView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            lensAndInspectorCard
             duplicateGroupsCard
                 .id("pro-model-vault-duplicates")
+            ProSameVolumeSpacePlanCard()
+            lensAndInspectorCard
             if let partials = report?.stalePartialArtifacts, !partials.isEmpty {
                 stalePartialsCard(partials)
             }
