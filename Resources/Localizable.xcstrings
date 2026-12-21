@@ -45034,6 +45034,22 @@
         }
       }
     },
+    "无法确认旧版规则包的安装记录。请重新确认并安装规则包。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The legacy rule installation could not be verified. Please confirm and reinstall the rule bundle."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認舊版規則包的安裝記錄。請重新確認並安裝規則包。"
+          }
+        }
+      }
+    },
     "无法解析 hf 离线预演输出；未开放移除。": {
       "localizations": {
         "en": {
@@ -68467,6 +68483,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "規則包與當前 CleanNest 不是同一簽名者，已拒絕導入。"
+          }
+        }
+      }
+    },
+    "规则包已提交并可见，但父目录同步失败。请重新启动应用以加载规则。错误：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rule bundle is committed and visible, but syncing the parent directory failed. Restart the app to load the rules. Error: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則包已提交並可見，但父目錄同步失敗。請重新啟動應用程式以載入規則。錯誤：%@"
           }
         }
       }
