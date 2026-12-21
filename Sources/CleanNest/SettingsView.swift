@@ -51,10 +51,22 @@ struct SettingsView: View {
             }
             await store.activateSettingsSection(store.selectedSettingsSection)
         }
-        .onChange(of: localAIEndpointDraft) { store.clearLocalAIConfigurationError() }
-        .onChange(of: localAIServiceModelIDDraft) { store.clearLocalAIConfigurationError() }
-        .onChange(of: localAIModelPathDraft) { store.clearLocalAIConfigurationError() }
-        .onChange(of: localAIExecutablePathDraft) { store.clearLocalAIConfigurationError() }
+        .onChange(of: localAIEndpointDraft) { _, newValue in
+            store.localAIDraftEndpoint = newValue
+            store.clearLocalAIConfigurationError()
+        }
+        .onChange(of: localAIServiceModelIDDraft) { _, newValue in
+            store.localAIDraftServiceModelID = newValue
+            store.clearLocalAIConfigurationError()
+        }
+        .onChange(of: localAIModelPathDraft) { _, newValue in
+            store.localAIDraftModelPath = newValue
+            store.clearLocalAIConfigurationError()
+        }
+        .onChange(of: localAIExecutablePathDraft) { _, newValue in
+            store.localAIDraftExecutablePath = newValue
+            store.clearLocalAIConfigurationError()
+        }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             guard store.selectedSettingsSection == .menuBar else { return }
             nativeMonitorSample = sample
@@ -107,24 +119,53 @@ struct SettingsView: View {
         }
     }
 
+    private var activeTargetSection: CleanNestTargetSettingsSection {
+        switch store.selectedSettingsSection {
+        case .general, .about, .thermal:
+            return .generalAndUpdates
+        case .menuBar:
+            return .menuBarAndDesktop
+        case .scanAndPrivacy:
+            return .scanAndPrivacy
+        case .localAI:
+            return .aiAnalysis
+        case .historyAndStorage:
+            return .historyData
+        case .advanced:
+            return .cliAndMCP
+        }
+    }
+
+    private func targetSectionSymbol(_ section: CleanNestTargetSettingsSection) -> String {
+        switch section {
+        case .generalAndUpdates: return "gearshape"
+        case .menuBarAndDesktop: return "menubar.rectangle"
+        case .scanAndPrivacy: return "lock.shield"
+        case .aiAnalysis: return "brain.head.profile"
+        case .historyData: return "clock"
+        case .cliAndMCP: return "terminal"
+        }
+    }
+
     private var sectionNavigation: some View {
         ScrollView {
             VStack(spacing: 3.5) {
-                ForEach(CleanNestSettingsSection.allCases) { section in
-                    let isSelected = store.selectedSettingsSection == section
+                ForEach(CleanNestTargetSettingsSection.allCases) { section in
+                    let isSelected = activeTargetSection == section
                     Button {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
-                            store.selectedSettingsSection = section
+                            store.selectedSettingsSection = section.legacySettingsSection
                         }
                     } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: section.symbol)
+                            Image(systemName: targetSectionSymbol(section))
                                 .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                                 .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
                                 .frame(width: 20)
-                            Text(CNL10n.string(section.title))
+                            Text(CNL10n.string(section.displayTitleKey))
                                 .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                                 .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 10)
@@ -152,38 +193,119 @@ struct SettingsView: View {
     @ViewBuilder
     private var selectedSectionContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            switch store.selectedSettingsSection {
-            case .general:
+            switch activeTargetSection {
+            case .generalAndUpdates:
                 appearanceCard
                 engineCard
                 CNDetailSection(title: "连接状态", summary: "引擎、AI 与文件访问", symbol: "checkmark.shield") {
                     readinessDeck
                 }
-            case .menuBar:
+                licenseAndThermalQuickAccessCard
+                aboutCard
+            case .menuBarAndDesktop:
                 menuBarCard
+                localModelMenuBarIconCard
+                DesktopWidgetsSettingsView(embeddedInSettings: true)
             case .scanAndPrivacy:
                 permissionCard
                 scanningCard
-            case .localAI:
+            case .aiAnalysis:
                 localAICard
-            case .historyAndStorage:
+            case .historyData:
                 metricsCard
                 incidentFlightRecorderCard
                 activityStorageCard
-            case .advanced:
+            case .cliAndMCP:
                 cliCard
                 mcpCard
-            case .thermal:
-                Text(CNL10n.string("读数始终可用。写入转速需要有效的离线许可、有风扇的 Mac，以及已启用的温控助手。交还系统温控和卸载助手始终可用。"))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ThermalSettingsSection(store: store)
-            case .about:
-                aboutCard
             }
         }
-        .id(store.selectedSettingsSection)
+        .id(activeTargetSection)
+    }
+
+    /// Always-accessible shortcuts for license management, thermal hand-back, and helper removal
+    /// without requiring Pro activation or loading heavy Pro telemetry on General settings open.
+    private var licenseAndThermalQuickAccessCard: some View {
+        SurfaceCard(
+            title: "许可、温控交还与助手管理",
+            symbol: "fan",
+            prominence: .quiet,
+            tint: CNTheme.accent
+        ) {
+            VStack(spacing: 0) {
+                settingsRow(
+                    symbol: "key.horizontal",
+                    title: "管理离线许可与温控方案",
+                    detail: "风扇曲线编辑、热护航与离线 CN1 许可已整合至「Pro 工作台 › 性能与温控」。"
+                ) {
+                    Button("前往性能与温控") {
+                        store.openProCockpit(section: .turboAndTelemetry)
+                    }
+                    .controlSize(.small)
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "arrow.uturn.backward.circle",
+                    title: "立即交还系统温控",
+                    detail: "无论是否激活许可，随时一键恢复 macOS 默认温控策略。"
+                ) {
+                    Button("交还系统温控") {
+                        _ = store.handBackThermalControl()
+                    }
+                    .controlSize(.small)
+                }
+                Divider().padding(.leading, 43)
+                settingsRow(
+                    symbol: "trash",
+                    title: "移除温控 Helper",
+                    detail: "不需要独立风扇调速时可随时卸载本机温控 Helper，不影响只读温度监测。"
+                ) {
+                    Button("移除 Helper", role: .destructive) {
+                        store.removeThermalHelper()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private var localModelMenuBarIconCard: some View {
+        SurfaceCard(
+            title: "本地模型独立状态栏图标",
+            symbol: "rectangle.stack.badge.play",
+            prominence: .quiet,
+            tint: CNTheme.cyan
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("在菜单栏显示独立本地模型图标")
+                            .font(.subheadline.weight(.medium))
+                        Text("关闭独立图标仅隐藏菜单栏入口，不会停止任何正在运行的本地模型服务；主监测面板仍保留只读模型状态。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 10)
+                    Toggle(
+                        "在菜单栏显示独立本地模型图标",
+                        isOn: Binding(
+                            get: { store.localModelMenuBarEnabled },
+                            set: { store.setLocalModelMenuBarEnabled($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+                HStack {
+                    Spacer()
+                    Button("打开本地模型") {
+                        store.selection = .models
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
     }
 
     private var readinessDeck: some View {
@@ -1284,7 +1406,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 10)
-                    Button("打开运行中心") { store.selection = .models }
+                    Button("打开本地模型") { store.selection = .models }
                         .buttonStyle(.borderedProminent)
                     Button("诊断详情") { store.showLocalAIDiagnostic() }
                     Button("仅保存并检测") {
@@ -1503,10 +1625,14 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 settingsRow(
                     symbol: "list.bullet.rectangle",
-                    title: "活动明细",
-                    detail: CNL10n.format("保留最近 %@ 条，可搜索、筛选、导出或单独清空。", String(describing: store.activities.count))
+                    title: "记录与恢复",
+                    detail: CNL10n.format("当前保留 %@ 条活动摘要；清理账本与助手恢复点独立保管，不会随摘要清空。", String(describing: store.activities.count))
                 ) {
-                    Button("管理明细") { store.selection = .activity }
+                    HStack(spacing: 8) {
+                        Button("前往记录与恢复") { store.selection = .activity }
+                        Button("前往清理偏好") { store.openCleanupSpace(mode: .preferences) }
+                    }
+                    .controlSize(.small)
                 }
                 Divider().padding(.leading, 43)
                 settingsRow(
@@ -2168,11 +2294,17 @@ struct SettingsView: View {
         localAIExecutablePathDraft = url.path
     }
 
-    private func syncLocalAIDrafts() {
-        localAIEndpointDraft = store.localAIEndpoint
-        localAIServiceModelIDDraft = store.localAIServiceModelID
-        localAIModelPathDraft = store.localAIModelPath
-        localAIExecutablePathDraft = store.localAIExecutablePath
+    private func syncLocalAIDrafts(forceFromSaved: Bool = false) {
+        if forceFromSaved {
+            store.localAIDraftEndpoint = nil
+            store.localAIDraftServiceModelID = nil
+            store.localAIDraftModelPath = nil
+            store.localAIDraftExecutablePath = nil
+        }
+        localAIEndpointDraft = store.localAIDraftEndpoint ?? store.localAIEndpoint
+        localAIServiceModelIDDraft = store.localAIDraftServiceModelID ?? store.localAIServiceModelID
+        localAIModelPathDraft = store.localAIDraftModelPath ?? store.localAIModelPath
+        localAIExecutablePathDraft = store.localAIDraftExecutablePath ?? store.localAIExecutablePath
     }
 
     private func applyLocalAIDrafts() async -> Bool {
@@ -2182,7 +2314,7 @@ struct SettingsView: View {
             modelPath: localAIModelPathDraft,
             executablePath: localAIExecutablePathDraft
         )
-        if applied { syncLocalAIDrafts() }
+        if applied { syncLocalAIDrafts(forceFromSaved: true) }
         return applied
     }
 }

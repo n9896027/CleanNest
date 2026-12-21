@@ -738,6 +738,8 @@ public enum NavigationRouteResolver {
         origin: NavigationOrigin = .commandPalette
     ) -> NavigationRoute {
         switch target {
+        case .exactRoute(let route):
+            return route
         case .featurePage(let page, let settingsSection):
             if let resolved = resolve(legacyPageRawValue: page, settingsSection: settingsSection, origin: origin) {
                 return resolved

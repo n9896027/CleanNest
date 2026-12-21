@@ -26,6 +26,7 @@ struct SystemStatusView: View {
     @State private var showsAllAlertEvents = false
     @State private var confirmingClearAlerts = false
     @State private var inspectedIncident: IncidentSnapshot? = nil
+    @State private var missingIncidentNotice: String? = nil
 
     init() {
         let envSubtab = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased()
@@ -107,6 +108,16 @@ struct SystemStatusView: View {
                     nativeRealtimeCard
                     systemDiskQuickAdvisorBanner
                 } else if selectedSection == "趋势与告警" {
+                    if let missingNotice = missingIncidentNotice {
+                        InlineBanner(
+                            title: "该告警时刻的异常快照已不存在",
+                            detail: missingNotice,
+                            kind: .info,
+                            actionTitle: "知道了"
+                        ) {
+                            missingIncidentNotice = nil
+                        }
+                    }
                     metricHistoryCard
                     systemAlertTimelineCard
                 } else if selectedSection == "内存进程",
@@ -176,6 +187,7 @@ struct SystemStatusView: View {
         .onAppear {
             realtimeSample = store.nativeMonitorSample
             applyRequestedProcessNavigationIfNeeded()
+            applyRequestedIncidentEventIfNeeded()
             syncPinnedProcessOrder(forceRefresh: true)
             store.setSystemStatusProcessTabVisible(selectedSection == "内存进程")
         }
@@ -206,6 +218,9 @@ struct SystemStatusView: View {
         }
         .onChange(of: store.requestedHighlightedProcessGroupID) { _, _ in
             applyRequestedProcessNavigationIfNeeded()
+        }
+        .onChange(of: store.requestedIncidentEventID) { _, _ in
+            applyRequestedIncidentEventIfNeeded()
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             switch selectedSection {
@@ -656,6 +671,31 @@ struct SystemStatusView: View {
         }
         .sheet(item: $inspectedIncident) { snapshot in
             IncidentFlightRecorderDetailSheet(snapshot: snapshot)
+        }
+    }
+
+    private func applyRequestedIncidentEventIfNeeded() {
+        guard let requestedID = store.requestedIncidentEventID else { return }
+        store.requestedIncidentEventID = nil
+        selectedSection = "趋势与告警"
+
+        guard let alert = store.systemAlertEvents.first(where: { $0.id == requestedID }) else {
+            missingIncidentNotice = CNL10n.string("原告警事件已过期或被清空；CleanNest 不会用当前实时进程冒充历史异常快照。")
+            return
+        }
+        // Match the closest captured incident snapshot within ±10 minutes of the alert timestamp.
+        let matched = store.incidentSnapshots.min { lhs, rhs in
+            abs(lhs.capturedAt.timeIntervalSince(alert.lastObservedAt))
+                < abs(rhs.capturedAt.timeIntervalSince(alert.lastObservedAt))
+        }
+        if let matched, abs(matched.capturedAt.timeIntervalSince(alert.lastObservedAt)) <= 600 {
+            missingIncidentNotice = nil
+            inspectedIncident = matched
+        } else {
+            missingIncidentNotice = CNL10n.format(
+                "事件发生于 %@，但当时未捕获快照或快照已按保留策略清理；不会使用当前实时进程充当历史现场。",
+                alert.lastObservedAt.formatted(date: .abbreviated, time: .standard)
+            )
         }
     }
 

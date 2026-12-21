@@ -254,42 +254,54 @@ private struct WorkspaceSubTabBar: View {
 
 struct DesktopWidgetsSettingsView: View {
     @EnvironmentObject private var store: AppStore
+    var embeddedInSettings: Bool = false
 
     private var previewSnapshot: CleanNestWidgetSnapshot {
         store.currentWidgetPreviewSnapshot()
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                PageHeader(
-                    title: "桌面小组件",
-                    subtitle: "零权限桌面轻卡片配置与 WidgetKit 脱敏快照源。",
-                    eyebrow: "账本与习惯 · 双轨小组件"
-                ) {
-                    HStack(spacing: 8) {
-                        if store.widgetSnapshotIsRefreshing {
-                            ProgressView().controlSize(.small)
-                        }
-                        CNCeramicActionButton(
-                            title: "立即刷新快照",
-                            symbol: "arrow.clockwise",
-                            disabled: store.isWorking || store.widgetSnapshotIsRefreshing
-                        ) {
-                            Task { await store.refreshWidgetSnapshotNow() }
-                        }
-                    }
-                }
-
+        if embeddedInSettings {
+            VStack(alignment: .leading, spacing: 16) {
                 hudConfigurationCard
                 liveCardPreviews
                 snapshotAndWidgetKitCard
             }
-            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
-        }
-        .onAppear {
-            store.loadWidgetSnapshotIfNeeded()
+            .onAppear {
+                store.loadWidgetSnapshotIfNeeded()
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    PageHeader(
+                        title: "桌面卡片与系统小组件",
+                        subtitle: "零权限桌面卡片配置与 WidgetKit 脱敏快照源。",
+                        eyebrow: "设置 · 菜单栏与桌面"
+                    ) {
+                        HStack(spacing: 8) {
+                            if store.widgetSnapshotIsRefreshing {
+                                ProgressView().controlSize(.small)
+                            }
+                            CNCeramicActionButton(
+                                title: "立即刷新快照",
+                                symbol: "arrow.clockwise",
+                                disabled: store.isWorking || store.widgetSnapshotIsRefreshing
+                            ) {
+                                Task { await store.refreshWidgetSnapshotNow() }
+                            }
+                        }
+                    }
+
+                    hudConfigurationCard
+                    liveCardPreviews
+                    snapshotAndWidgetKitCard
+                }
+                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                .padding(CNTheme.pagePadding)
+            }
+            .onAppear {
+                store.loadWidgetSnapshotIfNeeded()
+            }
         }
     }
 
@@ -312,7 +324,7 @@ struct DesktopWidgetsSettingsView: View {
                     }
                     Spacer(minLength: 12)
                     StatusPill(
-                        text: store.desktopWidgetsEnabled ? "配置已启用" : "未启用",
+                        text: store.desktopWidgetsEnabled ? "已开启" : "已暂停，保留卡片选择",
                         symbol: store.desktopWidgetsEnabled ? "checkmark.circle" : "pause.circle",
                         style: store.desktopWidgetsEnabled ? .success : .neutral
                     )

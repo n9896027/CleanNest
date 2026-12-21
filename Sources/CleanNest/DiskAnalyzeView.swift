@@ -82,8 +82,33 @@ struct DiskAnalyzeView: View {
                     }
                 }
 
-                systemDataAction
+                HStack(spacing: 12) {
+                    CNSegmentedFilterBar(
+                        items: [
+                            CNSegmentedFilterItem(id: false, title: CNL10n.string("目录与空间归因")),
+                            CNSegmentedFilterItem(id: true, title: CNL10n.string("系统数据"))
+                        ],
+                        selection: $showsSystemData
+                    )
+                    Spacer(minLength: 8)
+                    if showsSystemData {
+                        Text(CNL10n.string("并排查看 Docker、模型与系统缓存用途；切回保留原目录与色阶"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
 
+                if showsSystemData {
+                    SystemDataView(
+                        state: store.systemDataState,
+                        embeddedInDiskBrowser: true,
+                        onAnalyzeDirectory: { url in
+                            showsSystemData = false
+                            Task { await store.analyze(url) }
+                        }
+                    )
+                } else {
                 pathBar
 
                 if store.diskScanProgress != nil || store.diskEvidenceProgress != nil {
@@ -278,6 +303,7 @@ struct DiskAnalyzeView: View {
                         )
                     }
                 }
+                }
 
                 CNDetailSection(
                     title: "扫描方式与索引",
@@ -293,9 +319,6 @@ struct DiskAnalyzeView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
             }
-        }
-        .sheet(isPresented: $showsSystemData) {
-            SystemDataView(state: store.systemDataState).environmentObject(store)
         }
         .background { diskKeyboardShortcuts }
         .onAppear {

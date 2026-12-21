@@ -88,6 +88,8 @@ struct SystemDataView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var state: SystemDataPresentationState
+    var embeddedInDiskBrowser: Bool = false
+    var onAnalyzeDirectory: ((URL) -> Void)? = nil
     @State private var query = ""
     @State private var filter = SystemDataFilter.all
     @State private var selectedID: String?
@@ -96,17 +98,26 @@ struct SystemDataView: View {
         state.report?.visibleItems(query: query, filter: filter, previous: state.previousReport) ?? []
     }
 
+    private var selectedItem: SystemDataItem? {
+        if let selectedID, let matched = items.first(where: { $0.id == selectedID }) {
+            return matched
+        }
+        return items.first
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("系统数据").font(.title2.bold())
-                    Text("找到大项，看懂用途，再决定怎么处理。").foregroundStyle(.secondary)
+            if !embeddedInDiskBrowser {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("系统数据").font(.title2.bold())
+                        Text("找到大项，看懂用途，再决定怎么处理。").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("关闭") { state.cancel(); dismiss() }
+                        .cnGlassButton()
+                        .keyboardShortcut(.cancelAction)
                 }
-                Spacer()
-                Button("关闭") { state.cancel(); dismiss() }
-                    .cnGlassButton()
-                    .keyboardShortcut(.cancelAction)
             }
 
             if let report = state.report {
@@ -163,18 +174,19 @@ struct SystemDataView: View {
                 Text(message).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(items) { item in
-                        inventoryRow(item)
-                        Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    systemDataItemsList
+                        .frame(minWidth: 380, maxWidth: .infinity)
+                    if let inspected = selectedItem {
+                        systemDataInspector(inspected)
+                            .frame(width: 310)
                     }
-                    if items.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "internaldrive").font(.largeTitle).foregroundStyle(.secondary)
-                            Text(state.report == nil ? "点“开始扫描”生成占用清单" : "没有符合条件的项目")
-                            if state.report != nil { Text("可以清空搜索或切回“全部”；默认路径未找到不代表该软件没有安装。").font(.caption).foregroundStyle(.secondary) }
-                        }.frame(maxWidth: .infinity).padding(40)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    systemDataItemsList
+                    if let inspected = selectedItem {
+                        systemDataInspector(inspected)
                     }
                 }
             }
@@ -184,9 +196,15 @@ struct SystemDataView: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(24)
-        .background(CNTheme.stage)
-        .frame(minWidth: 700, idealWidth: 880, maxWidth: 1100, minHeight: 560, idealHeight: 740)
+        .padding(embeddedInDiskBrowser ? 0 : 24)
+        .background(embeddedInDiskBrowser ? Color.clear : CNTheme.stage)
+        .frame(
+            minWidth: embeddedInDiskBrowser ? nil : 700,
+            idealWidth: embeddedInDiskBrowser ? nil : 880,
+            maxWidth: embeddedInDiskBrowser ? .infinity : 1100,
+            minHeight: embeddedInDiskBrowser ? nil : 560,
+            idealHeight: embeddedInDiskBrowser ? nil : 740
+        )
         .onDisappear { state.cancel() }
         .onAppear {
             consumeRequestedSystemDataQueryIfNeeded()
@@ -267,103 +285,172 @@ struct SystemDataView: View {
             .font(.caption).foregroundStyle(.secondary)
     }
 
-    private func inventoryRow(_ item: SystemDataItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { selectedID = selectedID == item.id ? nil : item.id } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: selectedID == item.id ? "chevron.down" : "chevron.right")
-                        .frame(width: 14).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(item.location.name).font(.headline)
-                        Text(item.location.owner + " · " + item.location.disposition.label)
-                            .font(.caption).foregroundStyle(.secondary)
+    private var systemDataItemsList: some View {
+        SurfaceCard(prominence: .quiet) {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                    inventoryRow(item)
+                    if idx < items.count - 1 {
+                        Divider()
                     }
-                    Spacer(minLength: 12)
-                    VStack(alignment: .trailing, spacing: 5) {
-                        Text(item.allocatedBytes.map(CleanNestFormatting.bytes) ?? "未测量")
-                            .font(.headline).monospacedDigit().fixedSize()
-                        if let delta = item.change(from: previous(item)), delta != 0 {
-                            Text(CNL10n.format("较上次 %@%@", delta > 0 ? "+" : "−", CleanNestFormatting.bytes(abs(delta))))
-                                .font(.caption).foregroundStyle(delta > 0 ? CNTheme.warning : CNTheme.success)
-                        } else {
-                            Text(item.status.label).font(.caption)
-                                .foregroundStyle(item.status == .measured ? .secondary : CNTheme.warning)
-                        }
-                    }
-                }.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(CNL10n.format("%@，%@，查看用途和处理影响", CNL10n.string(item.location.name), CNL10n.string(item.status.label)))
-            .accessibilityValue(item.allocatedBytes.map(CleanNestFormatting.bytes) ?? "未测量")
-
-            if selectedID == item.id {
-                if item.status == .protectedLocation {
-                    Text("此位置尚未检查，也尚未确认是否存在；请先完成现有访问检测。").font(.caption).foregroundStyle(CNTheme.warning)
                 }
-                Text(item.location.purpose).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if items.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "internaldrive").font(.largeTitle).foregroundStyle(.secondary)
+                        Text(state.report == nil ? "点“开始扫描”生成占用清单" : "没有符合条件的项目")
+                        if state.report != nil { Text("可以清空搜索或切回“全部”；默认路径未找到不代表该软件没有安装。").font(.caption).foregroundStyle(.secondary) }
+                    }.frame(maxWidth: .infinity).padding(40)
+                }
+            }
+        }
+    }
+
+    private func systemDataInspector(_ item: SystemDataItem) -> some View {
+        SurfaceCard(
+            title: item.location.name,
+            symbol: "sidebar.right",
+            prominence: .prominent,
+            tint: item.status == .protectedLocation ? CNTheme.warning : CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(item.allocatedBytes.map(CleanNestFormatting.bytes) ?? CNL10n.string("未测量"))
+                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                    Spacer()
+                    StatusPill(
+                        text: item.status.label,
+                        symbol: item.status == .protectedLocation ? "lock.shield" : "checkmark.circle",
+                        style: item.status == .protectedLocation ? .warning : .neutral
+                    )
+                }
+                if item.status == .protectedLocation {
+                    Text("此位置受隐私权限保护，尚未确认是否存在；开启完全磁盘访问后可补齐对账。")
+                        .font(.caption)
+                        .foregroundStyle(CNTheme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(item.location.purpose)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
                 Label(item.location.impact, systemImage: "info.circle")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(CleanNestDisplayPath.abbreviatingCurrentHome(item.url.path))
-                    .font(.caption.monospaced()).textSelection(.enabled)
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption2.monospaced())
+                    .textSelection(.enabled)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let evidence = item.traversal {
                     Text(CNL10n.format("已读 %d 个文件 · 不可读 %d · 链接跳过 %d%@", evidence.regularFileCount, evidence.unreadableEntryCount, evidence.symbolicLinkCount, evidence.reachedEntryLimit ? CNL10n.string(" · 已达条目上限，大小仅为下限") : ""))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 if let date = item.latestModificationDate {
                     Text(CNL10n.format("最近文件写入：%@（不是最后使用时间）", date.formatted(date: .abbreviated, time: .shortened)))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
+                Divider()
                 rowActions(item)
             }
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 6)
+    }
+
+    private func inventoryRow(_ item: SystemDataItem) -> some View {
+        let isSelected = selectedItem?.id == item.id
+        return Button {
+            selectedID = item.id
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.location.name)
+                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(.primary)
+                    Text(item.location.owner + " · " + item.location.disposition.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(item.allocatedBytes.map(CleanNestFormatting.bytes) ?? "未测量")
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .fixedSize()
+                    if let delta = item.change(from: previous(item)), delta != 0 {
+                        Text(CNL10n.format("较上次 %@%@", delta > 0 ? "+" : "−", CleanNestFormatting.bytes(abs(delta))))
+                            .font(.caption2).foregroundStyle(delta > 0 ? CNTheme.warning : CNTheme.success)
+                    } else {
+                        Text(item.status.label).font(.caption2)
+                            .foregroundStyle(item.status == .measured ? .secondary : CNTheme.warning)
+                    }
+                }
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 8)
+            .background(
+                isSelected ? CNTheme.accent.opacity(0.09) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(CNL10n.format("%@，%@，查看用途和处理影响", CNL10n.string(item.location.name), CNL10n.string(item.status.label)))
+        .accessibilityValue(item.allocatedBytes.map(CleanNestFormatting.bytes) ?? "未测量")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder private func rowActions(_ item: SystemDataItem) -> some View {
         HStack {
             if item.status == .protectedLocation {
-                Button("查看访问权限") { state.cancel(); dismiss(); store.openSettings(.scanAndPrivacy) }
+                Button("查看访问权限") {
+                    state.cancel()
+                    if !embeddedInDiskBrowser { dismiss() }
+                    store.openSettings(.scanAndPrivacy)
+                }
             } else if item.status == .measured || item.status == .partial {
                 Button("在 Finder 查看") {
                     if !store.demoMode { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
                 }.disabled(store.demoMode)
                 Button("查看里面的大项") {
-                    state.cancel(); dismiss()
-                    Task { await store.analyze(item.url) }
+                    state.cancel()
+                    if let onAnalyzeDirectory {
+                        onAnalyzeDirectory(item.url)
+                    } else {
+                        if !embeddedInDiskBrowser { dismiss() }
+                        Task { await store.analyze(item.url) }
+                    }
                 }.disabled(state.isScanning || store.demoMode)
             }
             if item.location.disposition == .rebuildable {
-                Button("去清理空间复核") { state.cancel(); dismiss(); store.selection = .cleanup }
-                    .disabled(state.isScanning)
+                Button("去清理空间复核") {
+                    state.cancel()
+                    if !embeddedInDiskBrowser { dismiss() }
+                    store.selection = .cleanup
+                }
+                .disabled(state.isScanning)
             } else if item.id == "aerial-wallpapers" {
                 Button("打开系统壁纸设置") {
                     if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
                         NSWorkspace.shared.open(url)
                     }
                 }.disabled(store.demoMode)
-            } else if item.id == "icloud-clouddocs" {
-                Button("打开系统储存空间管理") {
-                    if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }.disabled(store.demoMode)
-            } else if ["ios-backups", "messages-attachments"].contains(item.id) {
+            } else if item.id == "icloud-clouddocs" || ["ios-backups", "messages-attachments"].contains(item.id) {
                 Button("打开系统储存空间管理") {
                     if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
                         NSWorkspace.shared.open(url)
                     }
                 }.disabled(store.demoMode)
             } else if ["ollama", "huggingface", "lmstudio", "claude-vm"].contains(item.id) {
-                Button(item.id == "claude-vm" ? "去 Agent 工作区" : "去本地模型管理") {
-                    state.cancel(); dismiss()
+                Button(item.id == "claude-vm" ? "去 AI 助手" : "去本地模型") {
+                    state.cancel()
+                    if !embeddedInDiskBrowser { dismiss() }
                     store.selection = item.id == "claude-vm" ? .agentWorkspace : .models
                 }.disabled(state.isScanning)
             } else if ["uv", "pnpm-mac", "pnpm-local", "simulators", "docker"].contains(item.id) {
-                Button("去原生工具预演") {
-                    state.cancel(); dismiss()
-                    store.openAgentNativeTools()
+                Button("去开发工具预演") {
+                    state.cancel()
+                    if !embeddedInDiskBrowser { dismiss() }
+                    store.openDeveloperTools(mode: item.id == "docker" || item.id == "simulators" ? .containers : .toolCaches)
                 }.disabled(state.isScanning)
             }
         }.controlSize(.small)

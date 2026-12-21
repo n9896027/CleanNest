@@ -181,6 +181,8 @@ struct OverviewView: View {
                 Spacer(minLength: 10)
                 Button(event.actionTitle) {
                     if event.id.hasPrefix("system-alert-") {
+                        let rawUUID = String(event.id.dropFirst("system-alert-".count))
+                        store.requestedIncidentEventID = UUID(uuidString: rawUUID)
                         store.openSystemStatusTrends()
                     } else {
                         perform(event.action)

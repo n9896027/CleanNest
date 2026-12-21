@@ -42,17 +42,14 @@ struct AgentWorkspaceView: View {
                 if showingNativeTools {
                     nativeToolCenter
                 } else if let snapshot = store.agentWorkspaceSnapshot {
-                    if let provider = store.selectedAgentWorkspaceProvider,
-                       let agent = snapshot.agents.first(where: { $0.provider == provider }) {
-                        agentDetail(agent, snapshot: snapshot)
-                    } else if snapshot.detectedAgents.isEmpty, store.agentDesktopInventoryIsEmpty {
+                    if snapshot.detectedAgents.isEmpty, store.agentDesktopInventoryIsEmpty {
                         EmptyPanel(
                             symbol: "folder.badge.questionmark",
-                            title: "没有发现已验证的 Agent 数据根",
-                            detail: "CleanNest 没有猜测目录，也没有遍历你的项目文件。可以刷新聚合账本，或进入工具账本查看官方 dry-run。"
+                            title: "没有发现已验证的 AI 助手数据目录",
+                            detail: "CleanNest 不会猜测目录，也不会遍历你的项目文件。可以刷新统计，或前往「空间 › 开发工具」查看原生工具缓存。"
                         )
                     } else {
-                        agentOverview(snapshot)
+                        agentMasterDetailWorkspace(snapshot)
                         workspaceAlerts(snapshot.alerts)
                         if !store.agentDesktopInventoryIsEmpty {
                             desktopAgentInventory
@@ -60,7 +57,7 @@ struct AgentWorkspaceView: View {
                         ADEEfficiencySection()
                             .id("ade-efficiency-section")
                         CNDetailSection(
-                            title: "识别规则与本机运行关系",
+                            title: "识别规则与依赖检查器",
                             summary: CNL10n.format(
                                 "规则 %@ · %d 个运行中 · 可检查更新或导入签名规则",
                                 store.agentRuleCatalog.revision,
@@ -173,9 +170,9 @@ struct AgentWorkspaceView: View {
                 .keyboardShortcut(.cancelAction)
             } else {
                 Button {
-                    presentation.showingNativeTools = true
+                    store.openDeveloperTools(mode: .toolCaches)
                 } label: {
-                    Label("配环境工具清理", systemImage: "wrench.and.screwdriver")
+                    Label("开发工具缓存", systemImage: "wrench.and.screwdriver")
                 }
                 .cnGlassButton()
             }
@@ -203,6 +200,153 @@ struct AgentWorkspaceView: View {
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .accessibilityHint("重新读取 Agent 文件元数据；刷新本身不会修改文件")
+        }
+    }
+
+    /// Side-by-side master-detail layout: selecting an assistant immediately displays
+    /// selectable cleanup scope, inline active-lock reasons, and recoverable bytes,
+    /// while clearing any unexecuted checkboxes when switching assistants.
+    @ViewBuilder
+    private func agentMasterDetailWorkspace(_ snapshot: AgentWorkspaceSnapshot) -> some View {
+        let activeProvider = store.selectedAgentWorkspaceProvider ?? snapshot.detectedAgents.first?.provider
+        let selectedAgent = activeProvider.flatMap { provider in
+            snapshot.agents.first(where: { $0.provider == provider })
+        }
+
+        VStack(alignment: .leading, spacing: 16) {
+            agentOverviewSummaryHeader(snapshot)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    assistantMasterList(snapshot, activeProvider: activeProvider)
+                        .frame(width: 248)
+                    if let selectedAgent {
+                        VStack(alignment: .leading, spacing: 14) {
+                            inlineScopeSummaryBar(selectedAgent)
+                            agentDetail(selectedAgent, snapshot: snapshot)
+                        }
+                        .frame(minWidth: 460, maxWidth: .infinity)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    assistantMasterList(snapshot, activeProvider: activeProvider)
+                    if let selectedAgent {
+                        inlineScopeSummaryBar(selectedAgent)
+                        agentDetail(selectedAgent, snapshot: snapshot)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            showingCandidateSelection = true
+            if store.selectedAgentWorkspaceProvider == nil,
+               let first = snapshot.detectedAgents.first?.provider {
+                store.selectedAgentWorkspaceProvider = first
+            }
+        }
+        .onChange(of: store.selectedAgentWorkspaceProvider) { oldProvider, newProvider in
+            if oldProvider != nil, oldProvider != newProvider {
+                // Switching assistant clears unexecuted selections to prevent cross-assistant mistakes.
+                store.selectedAgentWorkspaceCandidateIDs.removeAll()
+                showingCandidateSelection = true
+            }
+        }
+    }
+
+    private func agentOverviewSummaryHeader(_ snapshot: AgentWorkspaceSnapshot) -> some View {
+        SurfaceCard(prominence: .quiet, tint: ledgerTint(snapshot)) {
+            HStack(spacing: 16) {
+                overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "真实占用空间")
+                overviewDivider
+                overviewMetric("相比上次", aggregateChangeText(snapshot), aggregateChangeDetail(snapshot))
+                overviewDivider
+                overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "聊天与运行中自动锁定")
+                overviewDivider
+                overviewMetric("异常", CNL10n.format("%@ 条", String(describing: snapshot.alerts.filter { $0.level >= .warning }.count)), "先看高优先级")
+            }
+        }
+    }
+
+    private func assistantMasterList(
+        _ snapshot: AgentWorkspaceSnapshot,
+        activeProvider: AgentWorkspaceProvider?
+    ) -> some View {
+        SurfaceCard(title: "已检测到 AI 助手", symbol: "folder.badge.gearshape", prominence: .quiet) {
+            VStack(spacing: 6) {
+                ForEach(snapshot.detectedAgents) { agent in
+                    let isSelected = activeProvider == agent.provider
+                    let lockedCount = agent.artifacts.filter { $0.activeFileCount > 0 }.count
+                    Button {
+                        if store.selectedAgentWorkspaceProvider != agent.provider {
+                            store.selectedAgentWorkspaceCandidateIDs.removeAll()
+                        }
+                        Task { await store.openAgentWorkspaceDetail(agent.provider) }
+                    } label: {
+                        HStack(spacing: 10) {
+                            AgentProviderIcon(
+                                provider: agent.provider,
+                                rule: store.agentRuleCatalog.rule(for: agent.provider),
+                                size: 28,
+                                fallbackTint: providerTint(agent.provider)
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(agent.provider.displayName)
+                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(.primary)
+                                Text(CleanNestFormatting.bytes(agent.allocatedBytes))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            if lockedCount > 0 {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(CNTheme.warning)
+                                    .help(CNL10n.format("%d 处活跃文件已锁定", lockedCount))
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(
+                            isSelected ? CNTheme.accent.opacity(0.11) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
+                }
+            }
+        }
+    }
+
+    private func inlineScopeSummaryBar(_ agent: AgentWorkspaceAgentSnapshot) -> some View {
+        let lockedArtifacts = agent.artifacts.filter { $0.activeFileCount > 0 }
+        let selectableBytes = agent.previewBytes
+        return SurfaceCard(prominence: .quiet, tint: providerTint(agent.provider)) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(CNL10n.format("%@ · 可选清理范围", agent.provider.displayName))
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(CNL10n.format("可恢复处理量 %@", CleanNestFormatting.bytes(selectableBytes)))
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(CNTheme.accent)
+                }
+                if !lockedArtifacts.isEmpty {
+                    Label(
+                        CNL10n.format("行内活跃锁：%d 项目录正在被运行中会话占用，已自动排除不可勾选。", lockedArtifacts.count),
+                        systemImage: "lock.shield"
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(CNTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("所有可选缓存均支持先建恢复点再处理；切换其他助手会自动清空未执行勾选。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 

@@ -44,6 +44,11 @@ final class AppStore: ObservableObject {
     @Published var topCPUApplicationGroups: [MemoryApplicationGroup] = []
     @Published var topMemoryApplicationGroups: [MemoryApplicationGroup] = []
     @Published var requestedSystemStatusSection: String?
+    @Published var requestedIncidentEventID: UUID?
+    @Published var localAIDraftEndpoint: String?
+    @Published var localAIDraftServiceModelID: String?
+    @Published var localAIDraftModelPath: String?
+    @Published var localAIDraftExecutablePath: String?
     @Published var requestedProcessSortMode: ProcessSortMode?
     @Published var requestedHighlightedProcessGroupID: String?
     @Published var terminatingMemoryProcessID: String?
