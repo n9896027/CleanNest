@@ -1734,7 +1734,11 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    StatusPill(text: "14 项只读工具", symbol: "lock.shield", style: .success)
+                    StatusPill(
+                        text: CNL10n.format("%d 项只读工具", ReadOnlyIntegrationCatalog.mcpToolCount),
+                        symbol: "lock.shield",
+                        style: .success
+                    )
                 }
 
                 if let msg = store.cliMCPIntegrationMessage {

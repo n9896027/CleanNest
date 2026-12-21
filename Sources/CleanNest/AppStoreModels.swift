@@ -112,6 +112,24 @@ enum ProCockpitSection: String, CaseIterable, Identifiable {
         case .rigCardAndPolicy: return "rectangle.inset.filled.and.person.filled"
         }
     }
+
+    var workbenchSegment: ProWorkbenchSegment {
+        switch self {
+        case .turboAndTelemetry: return .performanceAndCooling
+        case .modelVaultLens: return .modelStorage
+        case .autopilotGuard: return .automation
+        case .rigCardAndPolicy: return .reportsAndTeam
+        }
+    }
+
+    init(workbenchSegment: ProWorkbenchSegment) {
+        switch workbenchSegment {
+        case .performanceAndCooling: self = .turboAndTelemetry
+        case .modelStorage: self = .modelVaultLens
+        case .automation: self = .autopilotGuard
+        case .reportsAndTeam: self = .rigCardAndPolicy
+        }
+    }
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
@@ -211,6 +229,33 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .desktopWidgets: return .desktopWidgets
         case .proCockpit: return .proCockpit
         case .settings: return .settings
+        }
+    }
+
+    var targetRoute: NavigationRoute {
+        NavigationRouteResolver.resolve(legacySurface: lifecycleSurface)
+    }
+
+    init(surface: CleanNestSurface) {
+        switch surface {
+        case .overview: self = .overview
+        case .runtimeProcesses: self = .runtimeProcesses
+        case .portRadar: self = .portRadar
+        case .cleanup: self = .cleanup
+        case .spaceAdvisor: self = .spaceAdvisor
+        case .containersAndSimulators: self = .containersAndSimulators
+        case .applications: self = .applications
+        case .disk: self = .analyze
+        case .devDoctor: self = .devDoctor
+        case .systemStatus: self = .status
+        case .maintenance: self = .maintenance
+        case .agentWorkspace: self = .agentWorkspace
+        case .localModels: self = .models
+        case .learning: self = .evolution
+        case .activity: self = .activity
+        case .desktopWidgets: self = .desktopWidgets
+        case .proCockpit: self = .proCockpit
+        case .settings: self = .settings
         }
     }
 }

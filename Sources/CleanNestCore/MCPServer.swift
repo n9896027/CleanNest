@@ -1161,99 +1161,88 @@ public actor ReadOnlyMCPServer {
         return iso8601Formatter.string(from: date)
     }
 
-    private static let instructions = "CleanNest exposes 17 local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
-
-    private static let toolNames: Set<String> = Set([
-        "cleannest.server_status",
-        "cleannest.latest_snapshot",
-        "cleannest.metric_history",
-        "cleannest.top_processes",
-        "cleannest.disk_evidence",
-        "cleannest.cleanup_preview",
-        "cleannest.activity_log",
-        "cleannest.local_models",
-        "cleannest.system_data_summary",
-        "cleannest.agent_process_tree",
-        "cleannest.listening_ports",
-        "cleannest.memory_sandbox",
-        "cleannest.dev_doctor",
-        "cleannest.container_simulator_audit",
-        "cleannest.space_advisor_report",
-        "cleannest.ade_context_tax",
-        "cleannest.ci_workflow_audit"
-    ])
-
-    private static let tools: [JSONValue] = [
-        tool(
+    public static let toolDescriptors: [ReadOnlyMCPToolDescriptor] = [
+        .init(
             name: "cleannest.server_status",
             title: "CleanNest data status",
             description: "Reports which local CleanNest read-only data stores currently exist.",
+            category: .serviceAndMonitoring,
             properties: [:]
         ),
-        tool(
+        .init(
             name: "cleannest.latest_snapshot",
             title: "Latest Mac health snapshot",
             description: "Returns the latest locally persisted CPU, memory, disk, battery, temperature, and process-count sample.",
+            category: .serviceAndMonitoring,
             properties: [:]
         ),
-        tool(
+        .init(
             name: "cleannest.metric_history",
             title: "Mac metric history",
             description: "Returns bounded local metric history for one hour, day, week, or month.",
+            category: .serviceAndMonitoring,
             properties: [
                 "range": .object(["type": .string("string"), "enum": .array([.string("hour"), .string("day"), .string("week"), .string("month")])]),
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(2_000)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.top_processes",
             title: "Top memory processes",
             description: "Samples up to 20 local processes by physical memory footprint without exposing command-line arguments or executable paths.",
+            category: .serviceAndMonitoring,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(20)])]
         ),
-        tool(
+        .init(
             name: "cleannest.disk_evidence",
             title: "Last disk evidence report",
             description: "Returns the latest redacted, metadata-only disk evidence generated explicitly in the CleanNest app.",
+            category: .storageAndLedger,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
         ),
-        tool(
+        .init(
             name: "cleannest.cleanup_preview",
             title: "Last cleanup preview",
             description: "Returns the last tokenized cleanup candidate preview. It never performs cleanup or changes selection.",
+            category: .storageAndLedger,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(64)])]
         ),
-        tool(
+        .init(
             name: "cleannest.activity_log",
             title: "CleanNest activity log",
             description: "Returns bounded local audit records with the home-directory path redacted.",
+            category: .storageAndLedger,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])]
         ),
-        tool(
+        .init(
             name: "cleannest.local_models",
             title: "Local model storage ledger",
             description: "Returns a bounded, home-redacted disk ledger across Ollama, Hugging Face, LM Studio, and MLX models. A persisted snapshot keeps stored sizes and refreshes only running-runtime locks from a bounded live scan; otherwise the tool performs that bounded scan. Absolute paths are redacted to ~.",
+            category: .modelsAndDeveloper,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(32)])]
         ),
-        tool(
+        .init(
             name: "cleannest.system_data_summary",
             title: "System data developer storage summary",
             description: "Returns bounded allocated sizes across curated developer caches, package stores, simulators, and model roots without triggering TCC prompts.",
+            category: .storageAndLedger,
             properties: ["limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(40)])]
         ),
-        tool(
+        .init(
             name: "cleannest.agent_process_tree",
             title: "Agent and MCP process topology",
             description: "Returns redacted read-only Agent host, MCP server, worker, and headless browser process topology with active-attached, managed-service, and orphaned-candidate states. Never terminates processes.",
+            category: .modelsAndDeveloper,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)]),
                 "orphans_only": .object(["type": .string("boolean")])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.listening_ports",
             title: "Local listening TCP ports and Git worktrees",
             description: "Returns redacted read-only current-user listening TCP ports, LAN-exposure status, port conflict groups, and reverse-attributed Git repositories or worktrees.",
+            category: .modelsAndDeveloper,
             properties: [
                 "port": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(65_535)]),
                 "worktrees_only": .object(["type": .string("boolean")]),
@@ -1261,53 +1250,74 @@ public actor ReadOnlyMCPServer {
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.memory_sandbox",
             title: "Unified memory 5-bucket sandbox and model fit",
             description: "Returns mutually exclusive 5-bucket Apple Silicon unified memory attribution and Q4 local model fit headroom, plus read-only power flow, CPU cluster frequencies, thermal throttle attribution, and the current 10-minute temperature series. Missing sensors are null.",
+            category: .serviceAndMonitoring,
             properties: [:]
         ),
-        tool(
+        .init(
             name: "cleannest.dev_doctor",
             title: "Mac dev environment and hardware longevity doctor",
             description: "Returns redacted read-only battery and NVMe S.M.A.R.T. longevity, Mach-O Rosetta 2 architecture audit, LaunchAgents status and launch_agent_deep_audit, Xcode CLT, PATH order shadows, and broken symlinks.",
+            category: .modelsAndDeveloper,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(100)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.container_simulator_audit",
             title: "Container virtual disks and Xcode Simulator audit",
             description: "Returns redacted read-only container virtual disk footprints (APFS physical blocks vs sparse logical size across Docker Desktop, OrbStack, Colima, and Lima), Docker daemon storage breakdown with volume read-only protection, and Xcode CoreSimulator device/runtime/cache metrics.",
+            category: .storageAndLedger,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(25)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.space_advisor_report",
             title: "7-dimension plain-language space-saving advisor",
             description: "Returns a strictly read-only, home-redacted 7-dimension Space-Saving Advisor report across system/dev caches, hidden space traps (code_sign_clone, .turbo/.next, uninstalled App Support leftovers), container virtual disks, Xcode simulators, AI agent caches, and local LLM weights without modifying any files.",
+            category: .storageAndLedger,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.ade_context_tax",
             title: "ADE prompt-context tax radar",
             description: "Returns redacted read-only byte counts and approximate token estimates for always-loaded agent instruction files (Claude Code, Codex, Gemini, Pi, Orca bot SOUL/MEMORY), oversized skill frontmatter, and hard-copy skill drift. Never returns file contents.",
+            category: .modelsAndDeveloper,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
             ]
         ),
-        tool(
+        .init(
             name: "cleannest.ci_workflow_audit",
             title: "Local CI workflow waste audit",
             description: "Returns a redacted read-only audit of GitHub Actions workflows in user-authorized local Git repositories, flagging pull_request/push workflows without path filtering or without concurrency cancellation, with macOS runner cost class. Never reads secrets, never contacts GitHub.",
+            category: .modelsAndDeveloper,
             properties: [
                 "limit": .object(["type": .string("integer"), "minimum": .number(1), "maximum": .number(50)])
             ]
         )
     ]
+
+    public static var instructions: String {
+        "CleanNest exposes \(toolDescriptors.count) local read-only tools for Mac health, unified memory sandbox, 7-dimension space-saving advisor, Agent/MCP process topology, listening ports & Git worktrees, dev environment & hardware longevity doctor, container virtual disks & Xcode simulators, disk evidence, system-data summaries, local model storage ledgers, cleanup previews, audit history, ADE prompt-context tax, and local CI workflow waste audit. No tool can delete files, stop processes, change settings, or access file contents."
+    }
+
+    public static let toolNames: Set<String> = Set(toolDescriptors.map(\.name))
+
+    private static let tools: [JSONValue] = toolDescriptors.map { descriptor in
+        tool(
+            name: descriptor.name,
+            title: descriptor.title,
+            description: descriptor.description,
+            properties: descriptor.properties
+        )
+    }
 
     private static func tool(
         name: String,

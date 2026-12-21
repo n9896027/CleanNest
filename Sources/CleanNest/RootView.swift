@@ -6,7 +6,9 @@ struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingFeatureSearch = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1")
-    @State private var navigation = PageNavigationHistory(initial: SidebarItem.overview.rawValue)
+    @State private var routeHistory = RouteNavigationHistory(
+        initial: NavigationRouteResolver.resolve(legacySurface: .overview)
+    )
 
     private var activeSelection: SidebarItem {
         store.selection ?? .overview
@@ -64,12 +66,12 @@ struct RootView: View {
         .onAppear {
             let initial = activeSelection
             store.recordWorkspaceSubItem(initial)
-            navigation.visit(initial.rawValue)
+            routeHistory.visit(currentRoute(for: initial))
         }
         .onChange(of: store.selection) { _, value in
             let next = value ?? .overview
             store.recordWorkspaceSubItem(next)
-            navigation.visit(next.rawValue)
+            routeHistory.visit(currentRoute(for: next))
         }
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
@@ -108,23 +110,61 @@ struct RootView: View {
             }
             .keyboardShortcut("k", modifiers: .command)
             Button("返回") {
-                if let page = navigation.back(), let item = SidebarItem(rawValue: page) {
-                    store.selection = item
+                if let route = routeHistory.back() {
+                    applyHistoryRoute(route)
                 }
             }
-            .disabled(!navigation.canGoBack)
+            .disabled(!routeHistory.canGoBack)
             .keyboardShortcut("[", modifiers: .command)
             Button("前进") {
-                if let page = navigation.forward(), let item = SidebarItem(rawValue: page) {
-                    store.selection = item
+                if let route = routeHistory.forward() {
+                    applyHistoryRoute(route)
                 }
             }
-            .disabled(!navigation.canGoForward)
+            .disabled(!routeHistory.canGoForward)
             .keyboardShortcut("]", modifiers: .command)
         }
         .frame(width: 0, height: 0)
         .opacity(0.001)
         .accessibilityHidden(true)
+    }
+
+    private func currentRoute(for item: SidebarItem) -> NavigationRoute {
+        switch item {
+        case .settings:
+            return NavigationRouteResolver.resolve(legacySettingsSection: store.selectedSettingsSection, origin: .sidebar)
+        case .proCockpit:
+            return NavigationRoute(
+                destination: .proWorkbench,
+                segment: .pro(store.selectedProSection.workbenchSegment),
+                origin: .sidebar
+            )
+        case .agentWorkspace:
+            let focus = store.agentWorkspaceState.selectedProvider.map { NavigationFocusTarget.agentProvider($0) }
+            return NavigationRoute(destination: .aiAssistants, focus: focus, origin: .sidebar)
+        default:
+            return item.targetRoute
+        }
+    }
+
+    private func applyHistoryRoute(_ route: NavigationRoute) {
+        if let legacySettings = route.legacySettingsSectionHint {
+            store.selectedSettingsSection = legacySettings
+        } else if case .settings(let targetSection) = route.segment {
+            store.selectedSettingsSection = targetSection.legacySettingsSection
+        }
+        if case .pro(let proSegment) = route.segment {
+            store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
+        }
+        if case .agentProvider(let provider) = route.focus {
+            store.agentWorkspaceState.selectedProvider = provider
+        }
+        let targetSurface = NavigationRouteResolver.legacySurface(for: route)
+        if route.legacySettingsSectionHint == .thermal {
+            store.selection = .settings
+        } else {
+            store.selection = SidebarItem(surface: targetSurface)
+        }
     }
 }
 

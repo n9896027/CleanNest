@@ -4167,6 +4167,22 @@
         }
       }
     },
+    "%d 项只读工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Read-Only Tools"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 項唯讀工具"
+          }
+        }
+      }
+    },
     "%d 项 · %@": {
       "localizations": {
         "en": {
