@@ -258,8 +258,19 @@ public enum SharedModelStorageIndex {
         var results: [ModelStorageDuplicateGroup] = []
 
         for (digest, members) in grouped.sorted(by: { $0.key < $1.key }) where members.count >= 2 {
+            let readyAPFSVolumeCounts = Dictionary(
+                grouping: members.filter { $0.lifecycleState == .ready && $0.isAPFSVolume },
+                by: \.volumeID
+            ).mapValues(\.count)
+
             let ordered = members.sorted { lhs, rhs in
+                let lhsReady = (lhs.lifecycleState == .ready)
+                let rhsReady = (rhs.lifecycleState == .ready)
+                if lhsReady != rhsReady { return lhsReady }
                 if lhs.isAPFSVolume != rhs.isAPFSVolume { return lhs.isAPFSVolume }
+                let lhsVolCount = readyAPFSVolumeCounts[lhs.volumeID] ?? 0
+                let rhsVolCount = readyAPFSVolumeCounts[rhs.volumeID] ?? 0
+                if lhsVolCount != rhsVolCount { return lhsVolCount > rhsVolCount }
                 return lhs.id < rhs.id
             }
             guard let canonical = ordered.first else { continue }
