@@ -26,11 +26,11 @@
   - **运行（进程与端口 + 本地模型 + AI 助手）**：进程与端口合页联动展示后台进程与监听端口/分支检查器；AI 助手改为并排同屏选范围并展示活跃锁原因与可恢复大小，切换助手自动清空未执行勾选；
   - **系统（系统状态 + 体检与修复）**：系统状态吸收设备硬件寿命详情并支持总览告警一次直达带时间游标的异常快照详情（快照已清理时诚实解释缺失）；体检与修复合入电脑体检与系统修复，先只读预检再独立确认并将 PID 对比写入回执；
   - **设置 8→6 分区收敛与 `⌘K` 精确直达**：收敛为常规与更新、菜单栏与桌面（收拢桌面卡片与独立本地模型状态栏图标，停用保留卡片选择）、扫描与隐私、AI 分析（返回保留未保存输入）、历史数据、命令行与 MCP；`⌘K` 精确路由至全部 13 页面、Pro 四子页与设置六区，回车严格只导航。
-- **跨页交互一致、同源右键菜单与三语本地化**：统一全界面公开自然命名与旧词/英文别名搜索，统一「更多操作」菜单与右键上下文菜单同源动作集与禁用原因，磁盘聚合行明确不批量操作整组；English、简体中文、繁體中文 String Catalog 扩展至 **5,401** 键，严格源码审计零缺失、零待复审。版本号统一为 `0.18.0`（Build `81`）。
+- **跨页交互一致、同源右键菜单与三语本地化**：统一全界面公开自然命名与旧词/英文别名搜索，统一「更多操作」菜单与右键上下文菜单同源动作集与禁用原因，磁盘聚合行明确不批量操作整组；English、简体中文、繁體中文 String Catalog 扩展至 **5,454** 键，UI 与 Pro 核心分析引擎双目录严格源码审计零缺失、零待复审。版本号统一为 `0.18.0`（Build `81`）。
 
 ### Verification
 
-- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误**；全量 XCTest **912 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 通过；三语严格源码审计 **5,401** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `Scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.18.0` / `81`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **33.5 MiB（34,305 KB）**、峰值 **37.8 MiB（38,753 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.18.0.md`。
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误**；全量 XCTest **917 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 通过；三语严格源码审计 **5,454** 键（UI 与 Pro 分析引擎均 `source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `Scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.18.0` / `81`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **33.5 MiB（34,273 KB）**、峰值 **41.1 MiB（42,129 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.18.0.md`。
 
 ## [0.17.0] - 2026-12-20
 

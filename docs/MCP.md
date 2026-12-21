@@ -18,7 +18,7 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 }
 ```
 
-设置页（`设置 → 高级 → 只读 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Claude Code**、**Codex**、**Windsurf**、**Gemini CLI** 与 **Zed**（`context_servers`，含 JSONC 注释文件失败关闭保护）共 **7 款客户端**执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可手动复制当前 App 的实际路径和配置片段。
+设置页（`设置 → 命令行与 MCP → 只读 MCP`）支持对本机 **Claude Desktop**、**Cursor**、**Claude Code**、**Codex**、**Windsurf**、**Gemini CLI** 与 **Zed**（`context_servers`，含 JSONC 注释文件失败关闭保护）共 **7 款客户端**执行「先预览脱敏 Diff + 同目录 `0600` 原文件时间戳备份 + TOCTOU 一致性校验」的受控一键接入/移除，也可手动复制当前 App 的实际路径和配置片段。
 
 ## 可读取工具（共 17 项）
 
