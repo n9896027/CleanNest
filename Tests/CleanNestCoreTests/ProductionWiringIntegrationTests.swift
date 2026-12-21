@@ -566,4 +566,398 @@ final class ProductionWiringIntegrationTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - 8. Non-Demo Autopilot Preview Propagates Real Orphan Counts Above Disk Threshold
+
+    @MainActor
+    func testNonDemoAutopilotPreviewPropagatesEligibleOrphanCountAboveDiskThreshold() async throws {
+        let tempDir = try makeTempDirectory()
+        let gate = try makeProLicenseGate(in: tempDir, tier: .foundingPro)
+        let trashDir = tempDir.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        let service = ProAutopilotAndPolicyService(
+            licenseGate: gate,
+            valueLedgerStore: ProValueLedgerStore(fileURL: tempDir.appendingPathComponent("pro-value.json")),
+            cleanupLedgerURL: tempDir.appendingPathComponent("cleanup-ledger.json"),
+            trashDirectory: trashDir
+        )
+        let orphanA = makeSampleOrphanNode(pid: 61_001)
+        let orphanB = makeSampleOrphanNode(pid: 61_002)
+
+        let policy = ProTeamPolicyPack(
+            policyName: "Preview Orphan Policy",
+            diskFreeThresholdPercent: 15,
+            coldBuildCacheRetentionDays: 14,
+            orphanAgentAutoReapEnabled: true,
+            defaultThermalPreset: .strong,
+            adeRuleDriftTolerance: 5
+        )
+
+        // Disk free (80%) is well above threshold (15%), with 2 eligible orphans and explicit exit confirmation.
+        let previewResult = try await service.runAutopilotPass(
+            ProAutopilotPassInput(
+                mode: .trashColdBuildCaches,
+                diskFreePercent: 80.0,
+                diskFreeBytesBefore: 80_000_000_000,
+                policy: policy,
+                coldBuildCacheCandidates: [],
+                orphanCandidates: [orphanA, orphanB],
+                previewOnly: true,
+                orphanExitExplicitlyConfirmed: true
+            )
+        )
+        XCTAssertEqual(previewResult.evaluatedOrphanCount, 2)
+        XCTAssertEqual(previewResult.trashedColdCacheCount, 0)
+        XCTAssertEqual(previewResult.reapedOrphanCount, 0)
+        XCTAssertEqual(previewResult.mode, .dryRunAlert)
+
+        let defaults = makeIsolatedDefaults()
+        let store = AppStore(settings: defaults, demoModeOverride: false)
+        store.proLicenseOverview = ProLicenseOverview(
+            tier: .foundingPro,
+            seats: 1,
+            maskedLicenseID: "CN-****-1234",
+            issuedAt: Date()
+        )
+        store.proAutopilotDraftController.handleLicenseTransition(isProUnlocked: true, tier: .foundingPro)
+        store.setProAutopilotEnabled(true)
+        store.setProAutopilotMode(.trashColdBuildCaches)
+        store.setProAutopilotDiskThresholdPercent(15)
+        store.setProAutopilotOrphanReapEnabled(true)
+        store.setProAutopilotOrphanExitConfirmed(true)
+        XCTAssertTrue(store.confirmApplyProAutopilotDraft())
+
+        let decision = store.recordProAutopilotPreviewOutcome(previewResult, diskFreePercent: 80.0)
+        XCTAssertEqual(decision.plannedColdCacheCount, 0)
+        XCTAssertEqual(decision.plannedOrphanExitCount, 2)
+        XCTAssertEqual(store.proAutopilotDraftController.pendingPreviewActionCount, 2)
+
+        // Without explicit orphan exit confirmation, planned orphan exits must stay 0 even with eligible orphans.
+        store.setProAutopilotOrphanExitConfirmed(false)
+        XCTAssertTrue(store.confirmApplyProAutopilotDraft())
+        let blockedDecision = store.recordProAutopilotPreviewOutcome(previewResult, diskFreePercent: 80.0)
+        XCTAssertEqual(blockedDecision.plannedOrphanExitCount, 0)
+        XCTAssertEqual(store.proAutopilotDraftController.pendingPreviewActionCount, 0)
+
+        // Stop background timer created by confirmApplyProAutopilotDraft.
+        store.setProAutopilotEnabled(false)
+        _ = store.confirmApplyProAutopilotDraft()
+    }
+
+    // MARK: - 9. Frozen Confirmation Plans Reject Missing Plans and Post-Prepare Tampering
+
+    @MainActor
+    func testFrozenConfirmationPlansRejectMissingPlanAndPostPrepareTampering() async throws {
+        let tempDir = try makeTempDirectory()
+        let defaults = makeIsolatedDefaults()
+        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let now = Date()
+
+        // A. Cleanup entry: missing frozen plan fails closed, and tampering selection after prepare fails closed.
+        let fileA = tempDir.appendingPathComponent("cache-a.log")
+        let fileB = tempDir.appendingPathComponent("cache-b.log")
+        try Data("aaa".utf8).write(to: fileA)
+        try Data("bbb".utf8).write(to: fileB)
+        let candidateA = CleanupCandidate(
+            name: "Cache A",
+            url: fileA,
+            kind: .developer,
+            allocatedBytes: 3,
+            modifiedAt: now,
+            isRecommended: true,
+            detail: "A"
+        )
+        let candidateB = CleanupCandidate(
+            name: "Cache B",
+            url: fileB,
+            kind: .developer,
+            allocatedBytes: 3,
+            modifiedAt: now,
+            isRecommended: true,
+            detail: "B"
+        )
+        store.cleanupCandidates = [candidateA, candidateB]
+        store.selectedCleanupIDs = [candidateA.id]
+
+        // Calling execution directly without preparing a dialog plan must fail closed.
+        await store.trashSelectedCleanup()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileA.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileB.path))
+        XCTAssertNil(store.lastExecutionBatchReceipt)
+
+        // Prepare freezes only candidateA; mutating selection to include candidateB must abort fail-closed.
+        let cleanupPlan = store.prepareCleanupConfirmationPlan(now: now)
+        XCTAssertEqual(cleanupPlan?.targets.map(\.id), [candidateA.id])
+        store.selectedCleanupIDs.insert(candidateB.id)
+        await store.trashSelectedCleanup()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileA.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileB.path))
+        XCTAssertNil(store.pendingCleanupConfirmationPlan)
+
+        // B. Orphan process reap entry: missing frozen plan & post-prepare tampering fail closed.
+        let orphanA = makeSampleOrphanNode(pid: 62_001)
+        let orphanB = makeSampleOrphanNode(pid: 62_002)
+        store.agentProcessTopology = AgentProcessTopologySnapshot(
+            capturedAt: now,
+            nodes: [orphanA, orphanB],
+            hostGroups: [],
+            totalScannedProcessCount: 2,
+            launchAgentQuerySucceeded: true,
+            diagnostic: "test"
+        )
+        store.selectedOrphanProcessIDs = [orphanA.id]
+
+        await store.reapSelectedOrphanProcesses()
+        XCTAssertNil(store.lastExecutionBatchReceipt)
+        XCTAssertTrue(store.orphanProcessReapMessageIsWarning)
+
+        let orphanPlan = store.prepareOrphanReapConfirmationPlan(forceKill: false, now: now)
+        XCTAssertEqual(orphanPlan?.targets.map(\.id), [orphanA.id])
+        store.selectedOrphanProcessIDs.insert(orphanB.id)
+        await store.reapSelectedOrphanProcesses()
+        XCTAssertNil(store.lastExecutionBatchReceipt)
+        XCTAssertNil(store.pendingOrphanReapConfirmationPlan)
+
+        // C. Application uninstall entry: missing frozen plan & post-prepare dependency tampering fail closed.
+        let appURL = tempDir.appendingPathComponent("Sample.app", isDirectory: true)
+        let depAURL = tempDir.appendingPathComponent("dep-a.plist")
+        let depBURL = tempDir.appendingPathComponent("dep-b.plist")
+        try FileManager.default.createDirectory(at: appURL, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: depAURL)
+        try Data("b".utf8).write(to: depBURL)
+
+        let app = InstalledApplication(
+            name: "Sample",
+            bundleIdentifier: "com.example.sample",
+            version: "1.0",
+            url: appURL,
+            allocatedBytes: 1_024,
+            modifiedAt: now
+        )
+        let depA = ApplicationDependencyNode(
+            name: "Dep A",
+            url: depAURL,
+            kind: .relatedFile,
+            ownership: .applicationOwned,
+            action: .removeAfterApplication,
+            allocatedBytes: 1,
+            evidence: ["test"],
+            identity: try ApplicationDependencyIdentity.capture(at: depAURL)
+        )
+        let depB = ApplicationDependencyNode(
+            name: "Dep B",
+            url: depBURL,
+            kind: .relatedFile,
+            ownership: .applicationOwned,
+            action: .removeAfterApplication,
+            allocatedBytes: 1,
+            evidence: ["test"],
+            identity: try ApplicationDependencyIdentity.capture(at: depBURL)
+        )
+        let graph = ApplicationDependencyGraph(
+            applicationID: app.id,
+            capturedAt: now,
+            codeSignature: ApplicationCodeSignatureEvidence(
+                status: .valid,
+                signingIdentifier: "com.example.sample",
+                teamIdentifier: "TEAM123",
+                applicationGroups: [],
+                diagnostic: "ok"
+            ),
+            registration: ApplicationRegistrationEvidence(
+                bundleIdentifier: "com.example.sample",
+                registeredURLs: [appURL],
+                scannedPathIsRegistered: true,
+                diagnostic: "ok"
+            ),
+            nodes: [depA, depB],
+            diagnostic: "ok"
+        )
+        store.applications = [app]
+        store.selectedApplication = app
+        store.selectedApplicationDependencyGraph = graph
+        store.selectedApplicationDependencyIDs = [depA.id]
+
+        // Missing frozen uninstall plan aborts fail-closed.
+        await store.uninstallSelectedApplication(includeLeftovers: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: appURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: depAURL.path))
+
+        // Prepare freezes [app, depA]; inserting depB before confirmation must fail closed.
+        let uninstallPlan = store.prepareUninstallConfirmationPlan(includeLeftovers: true, now: now)
+        XCTAssertEqual(uninstallPlan?.targets.map(\.id), [app.id, depA.id])
+        store.selectedApplicationDependencyIDs.insert(depB.id)
+        await store.uninstallSelectedApplication(includeLeftovers: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: appURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: depAURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: depBURL.path))
+        XCTAssertNil(store.pendingUninstallConfirmationPlan)
+    }
+
+    // MARK: - 10. Unlicensed Autopilot Badge Binding & Leave-Page Draft Rollback
+
+    @MainActor
+    func testUnlicensedAutopilotBadgeRemainsInactiveAndLeavingPageDiscardsDraft() {
+        let defaults = makeIsolatedDefaults()
+        let store = AppStore(settings: defaults, demoModeOverride: false)
+        store.proLicenseOverview = ProLicenseOverview(
+            tier: .unlicensed,
+            seats: 0,
+            maskedLicenseID: nil,
+            issuedAt: nil
+        )
+        store.proAutopilotDraftController.handleLicenseTransition(isProUnlocked: false, tier: .unlicensed)
+
+        // Toggling autopilot while unlicensed edits preview draft only; effective daemon remains inactive.
+        store.setProAutopilotEnabled(true)
+        XCTAssertTrue(store.proAutopilotEnabled)
+        XCTAssertTrue(store.proAutopilotDraftController.hasUnappliedDraftChanges)
+        XCTAssertFalse(store.proAutopilotDraftController.effective.diskPolicy.enabled)
+        XCTAssertFalse(store.isProAutopilotEffectivelyActive)
+        XCTAssertNil(store.proAutopilotBackgroundTask)
+
+        // Leaving the Pro workspace while unlicensed automatically rolls back the preview draft.
+        store.deactivatePage(.proCockpit)
+        XCTAssertFalse(store.proAutopilotEnabled)
+        XCTAssertFalse(store.proAutopilotDraftController.hasUnappliedDraftChanges)
+        XCTAssertFalse(store.isProAutopilotEffectivelyActive)
+
+        // Even when unlocked, an unsaved draft toggle must not light up effective active state until saved.
+        store.proLicenseOverview = ProLicenseOverview(
+            tier: .foundingPro,
+            seats: 1,
+            maskedLicenseID: "CN-****-5678",
+            issuedAt: Date()
+        )
+        store.proAutopilotDraftController.handleLicenseTransition(isProUnlocked: true, tier: .foundingPro)
+        store.setProAutopilotEnabled(true)
+        XCTAssertFalse(store.isProAutopilotEffectivelyActive)
+        XCTAssertTrue(store.confirmApplyProAutopilotDraft())
+        XCTAssertTrue(store.isProAutopilotEffectivelyActive)
+
+        // Clean up background loop task.
+        store.setProAutopilotEnabled(false)
+        XCTAssertTrue(store.confirmApplyProAutopilotDraft())
+        XCTAssertFalse(store.isProAutopilotEffectivelyActive)
+    }
+
+    // MARK: - 11. Same-Sidebar Sub-Section History Navigation Preserves Next Scan
+
+    func testHistoryNavigationWithinSameSidebarItemDoesNotSuppressNextAutomaticScan() {
+        // Switching sub-sections within Settings via history stays on .settings -> must NOT suppress next page scan.
+        let settingsHistoryRoute = NavigationRoute(
+            destination: .settings,
+            segment: .settings(.historyData),
+            origin: .history
+        )
+        XCTAssertFalse(
+            RootView.shouldSuppressAutomaticScan(for: settingsHistoryRoute, currentSelection: .settings)
+        )
+
+        // Switching Pro workbench segments within .proCockpit via history -> must NOT suppress next page scan.
+        let proHistoryRoute = NavigationRoute(
+            destination: .proWorkbench,
+            segment: .pro(.automation),
+            origin: .history
+        )
+        XCTAssertFalse(
+            RootView.shouldSuppressAutomaticScan(for: proHistoryRoute, currentSelection: .proCockpit)
+        )
+
+        // Switching AI provider within .agentWorkspace via history -> must NOT suppress next page scan.
+        let agentHistoryRoute = NavigationRoute(
+            destination: .aiAssistants,
+            focus: .agentProvider(.cursor),
+            origin: .history
+        )
+        XCTAssertFalse(
+            RootView.shouldSuppressAutomaticScan(for: agentHistoryRoute, currentSelection: .agentWorkspace)
+        )
+
+        // Cross-sidebar history navigation (.cleanup -> .portRadar) DOES suppress automatic rescan.
+        let crossPageHistoryRoute = NavigationRoute(
+            destination: .processesAndPorts,
+            segment: .processesAndPorts(.ports),
+            origin: .history
+        )
+        XCTAssertTrue(
+            RootView.shouldSuppressAutomaticScan(for: crossPageHistoryRoute, currentSelection: .cleanup)
+        )
+
+        // Normal sidebar click across pages does NOT suppress automatic scan.
+        let crossPageSidebarRoute = NavigationRoute(
+            destination: .processesAndPorts,
+            segment: .processesAndPorts(.ports),
+            origin: .sidebar
+        )
+        XCTAssertFalse(
+            RootView.shouldSuppressAutomaticScan(for: crossPageSidebarRoute, currentSelection: .cleanup)
+        )
+    }
+
+    // MARK: - 12. Space Saving Plan Reversible Trash Metrics & Split Single-Item Activity
+
+    @MainActor
+    func testSpaceSavingPlanReversibleTrashBytesAndSplitSingleItemActivityMetrics() {
+        // Plan with both reversible Trash caches and irreversible Docker / unavailable simulator items.
+        let mixedPlan = SpaceSavingSafeCleanupPlan(
+            recommendedCleanupCount: 2,
+            recommendedCleanupBytes: 1_000_000,
+            agentSafeCacheBytes: 500_000,
+            dockerSafeBytes: 4_000_000,
+            simulatorSafeBytes: 2_500_000,
+            simulatorTrashableCacheBytes: 300_000,
+            orphanModelBlobCount: 1,
+            orphanModelBlobBytes: 200_000,
+            readyNativeTools: [.homebrew]
+        )
+        // Reversible Trash subset strictly excludes Docker (4 MB) and unavailable simulator devices (2.2 MB).
+        XCTAssertEqual(mixedPlan.reversibleTrashSafeBytes, 2_000_000)
+        XCTAssertEqual(mixedPlan.irreversibleDeveloperToolBytes, 6_200_000)
+        XCTAssertTrue(mixedPlan.hasReversibleTrashWork)
+        XCTAssertTrue(mixedPlan.hasIrreversibleDeveloperToolWork)
+
+        // Plan with only irreversible developer tools must not claim reversible Trash work or open Trash sheet.
+        let irreversibleOnlyPlan = SpaceSavingSafeCleanupPlan(
+            dockerSafeBytes: 3_000_000,
+            simulatorSafeBytes: 1_000_000,
+            simulatorTrashableCacheBytes: 0,
+            readyNativeTools: [.pnpm]
+        )
+        XCTAssertEqual(irreversibleOnlyPlan.reversibleTrashSafeBytes, 0)
+        XCTAssertFalse(irreversibleOnlyPlan.hasReversibleTrashWork)
+        XCTAssertTrue(irreversibleOnlyPlan.hasIrreversibleDeveloperToolWork)
+
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        store.spaceAdvisorReport = SpaceSavingAdvisorReport(
+            volumeTotalBytes: 100_000_000,
+            volumeUsedBytes: 50_000_000,
+            volumeAvailableBytes: 50_000_000,
+            apfsPurgeableBytes: 0,
+            safeImmediateBytes: 4_000_000,
+            reviewableAssetBytes: 0,
+            readyNativeToolCount: 1,
+            recommendations: [],
+            safeCleanupPlan: irreversibleOnlyPlan
+        )
+        store.requestSafeAllInOneCleanup()
+        XCTAssertNil(store.spaceAdvisorPendingConfirmation)
+
+        // Single-item Trash activity strictly separates estimated/moved Trash bytes from measured APFS delta.
+        store.recordSingleSpaceAdvisorTrashActivity(
+            title: "移入废纸篓：测试缓存",
+            detail: "已移入废纸篓",
+            affectedItems: 1,
+            estimatedMovedBytes: 5_000_000,
+            measuredFreedBytes: 0,
+            itemID: "test-item"
+        )
+        let entry = store.activities.first
+        XCTAssertEqual(entry?.bytes, 5_000_000)
+        XCTAssertEqual(entry?.cleanupResult?.candidateBytes, 5_000_000)
+        XCTAssertEqual(entry?.cleanupResult?.trashedBytes, 5_000_000)
+        XCTAssertEqual(entry?.cleanupResult?.apfsFreeBytesDelta, 0)
+        XCTAssertEqual(store.lastSpaceMetricsSummary?.movedToTrashBytes, 5_000_000)
+        XCTAssertEqual(store.lastSpaceMetricsSummary?.measuredAvailableSpaceDeltaBytes, 0)
+    }
 }
