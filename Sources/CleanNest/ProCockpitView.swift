@@ -639,7 +639,7 @@ struct ProCockpitView: View {
         if store.activateOfflineLicense(trimmed) {
             credentialDraft = ""
             store.clearProActivationHint()
-            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。")
+            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 工作台全部执行能力已原地解锁。")
             store.proActionMessageIsWarning = false
             activationFieldFocused = false
         } else {

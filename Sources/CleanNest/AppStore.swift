@@ -257,6 +257,7 @@ final class AppStore: ObservableObject {
     @Published var requestedActivityDetailID: UUID?
     @Published var requestedLocalModelSearchQuery: String?
     @Published var requestedShowSystemDataSheet = false
+    @Published var diskShowsSystemData = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SYSTEM_DATA"] == "1")
     @Published var requestedSystemDataQuery: String?
     @Published var selectedSettingsSection: CleanNestSettingsSection = .general
     @Published var cliSymlinkState: CLISymlinkState = .notLinked(
@@ -421,6 +422,7 @@ final class AppStore: ObservableObject {
     @Published var localPortRadarIsScanning = false
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
     @Published var requestedPortRadarSearchQuery: String?
+    @Published var portRadarSearchQuery = ""
 
     @Published var unifiedMemorySandbox: UnifiedMemorySandboxSnapshot?
     @Published var unifiedMemorySandboxIsRefreshing = false
@@ -582,6 +584,12 @@ final class AppStore: ObservableObject {
     @Published var proTurboLinkThermalEscort = false
     @Published var proModelVaultReport: AIModelVaultScanReport?
     @Published var proModelVaultIsScanning = false
+    @Published var proSameVolumeSpacePlan: SameVolumeSpacePlan?
+    @Published var proModelCoWLedgerEntries: [ModelCoWDedupLedgerEntry] = []
+    @Published var proCompletedDedupGroupIDs: [String] = []
+    @Published var proLastModelDedupVolumeFreeDeltaBytes: Int64?
+    @Published var proLastTurboMeasuredBeforeAvailableBytes: Int64?
+    @Published var proLastTurboMeasuredAfterAvailableBytes: Int64?
     @Published var proAutopilotEnabled = false
     @Published var proAutopilotMode: ProAutopilotMode = .dryRunAlert
     @Published var proAutopilotDiskThresholdPercent: Int = 15

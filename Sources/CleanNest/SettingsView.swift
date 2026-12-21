@@ -1389,8 +1389,8 @@ struct SettingsView: View {
                 .disabled(!store.localAIEnabled || store.localAIServiceState.isBusy)
 
                 InlineBanner(
-                    title: "启停与运行诊断已经归到本地模型中心",
-                    detail: "设置页只保存 CleanNest 要连接的回环地址、API 短名和自启程序；启动、停止、守护、端口与客户端实连请在运行中心处理。",
+                    title: "启停与运行诊断已经归到本地模型页面",
+                    detail: "设置页只保存 CleanNest 要连接的回环地址、API 短名和自启程序；启动、停止、守护、端口与客户端实连请在「运行 › 本地模型」处理。",
                     kind: .info
                 )
 
@@ -1599,7 +1599,7 @@ struct SettingsView: View {
                 settingsRow(
                     symbol: "chart.xyaxis.line",
                     title: "时间线锚点回放",
-                    detail: "在「体检与状态 → 系统状态 → 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。"
+                    detail: "在「系统 › 系统状态 › 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。"
                 ) {
                     Button("查看黑匣子") {
                         store.openSystemStatusTrends()

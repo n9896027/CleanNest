@@ -248,8 +248,8 @@ struct MacDevDoctorView: View {
             VStack(alignment: .leading, spacing: 15) {
                 PageHeader(
                     title: "电脑与环境健康体检",
-                    subtitle: "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项，以及电池和硬盘健康度。",
-                    eyebrow: "体检与状态 · 只查不乱改"
+                    subtitle: "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项以及命令行环境冲突。",
+                    eyebrow: "系统 · 体检与修复"
                 ) {
                     HStack(spacing: 8) {
                         if store.macDevDoctorIsScanning {

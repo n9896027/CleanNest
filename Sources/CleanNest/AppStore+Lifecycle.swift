@@ -202,6 +202,13 @@ extension AppStore {
     }
 
     func openSettings(_ section: CleanNestSettingsSection) {
+        if section == .thermal {
+            refreshThermalSettings()
+            selectedProSection = .turboAndTelemetry
+            requestedSnapshotScrollTarget = "thermal-control"
+            selection = .proCockpit
+            return
+        }
         selectedSettingsSection = section
         selection = .settings
     }

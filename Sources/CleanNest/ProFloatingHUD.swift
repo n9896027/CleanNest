@@ -235,7 +235,7 @@ private struct ProFloatingCapsuleHUDView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(CNL10n.string("点击返回 Pro 驾驶舱"))
+            .help(CNL10n.string("点击返回 Pro 工作台"))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -427,7 +427,7 @@ struct ProMenuBarTacticalStrip: View {
                 store.openProCockpit()
             } label: {
                 HStack(spacing: 3) {
-                    Text(CNL10n.string("Pro 驾驶舱"))
+                    Text(CNL10n.string("Pro 工作台"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(CNTheme.accent)
                     Image(systemName: "arrow.up.forward")

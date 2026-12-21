@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import CleanNestCore
@@ -378,5 +379,389 @@ final class Release018NavigationAndCapabilitiesTests: XCTestCase {
         XCTAssertEqual(blockedLedgerPlan.globalBlockReason, .ledgerNotWritable)
         XCTAssertTrue(blockedLedgerPlan.eligibleGroups.isEmpty)
         XCTAssertEqual(blockedLedgerPlan.totalEstimatedShareableUpperBoundBytes, 0)
+    }
+
+    // MARK: - Live Probes, Trilingual Catalog, Legacy Thermal/NativeTools & History Sync
+
+    func testSameVolumeSpacePlannerLiveProbesDetectNonAPFSInUseDriftAndReadOnlyLedger() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("cn-space-probe-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempRoot.path)
+            try? fm.removeItem(at: tempRoot)
+        }
+
+        let fileA = tempRoot.appendingPathComponent("qwen-32b.gguf")
+        let fileB = tempRoot.appendingPathComponent("qwen-32b-copy.gguf")
+        let payload = Data(repeating: 0x5A, count: 8_192)
+        try payload.write(to: fileA)
+        try payload.write(to: fileB)
+
+        func makeCandidateFile(_ url: URL) throws -> ModelDuplicateCandidateFile {
+            var st = stat()
+            XCTAssertEqual(url.path.withCString { Darwin.lstat($0, &st) }, 0)
+            let mtime = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec) + TimeInterval(st.st_mtimespec.tv_nsec) / 1_000_000_000.0)
+            return ModelDuplicateCandidateFile(
+                path: url.path,
+                fileName: url.lastPathComponent,
+                logicalBytes: Int64(st.st_size),
+                allocatedBytes: Int64(st.st_blocks) * 512,
+                mayShareBlocks: false,
+                deviceID: UInt64(st.st_dev),
+                inode: UInt64(st.st_ino),
+                modificationDate: mtime
+            )
+        }
+
+        let candA = try makeCandidateFile(fileA)
+        let candB = try makeCandidateFile(fileB)
+        let group = ModelDuplicateCandidateGroup(
+            id: "probe-group-1",
+            deviceID: candA.deviceID,
+            fileSizeBytes: Int64(payload.count),
+            quickFingerprint: "fp-1",
+            files: [candA, candB],
+            estimatedReclaimablePhysicalBytes: Int64(payload.count)
+        )
+
+        // 1. Clean same-volume APFS probe succeeds.
+        let cleanInput = SameVolumeModelSpacePlanner.probeGroupInput(
+            from: group,
+            activeModelDescriptors: [],
+            homeDirectory: tempRoot,
+            apfsChecker: { _ in true }
+        )
+        XCTAssertTrue(cleanInput.isAPFSVolume)
+        XCTAssertFalse(cleanInput.anyFileInUse)
+        XCTAssertFalse(cleanInput.anyFileChangedSinceScan)
+
+        let okPlan = SameVolumeModelSpacePlanner.buildPlan(
+            groups: [cleanInput],
+            ledgerWritable: SameVolumeModelSpacePlanner.isLedgerWritable(at: tempRoot.appendingPathComponent("ledger.json")),
+            completedGroupIDs: ["prev-group"],
+            measuredVolumeFreeDeltaBytes: 4_096
+        )
+        XCTAssertEqual(okPlan.eligibleGroups.count, 1)
+        XCTAssertEqual(okPlan.checkpointReceipt.completedGroupIDs, ["prev-group"])
+        XCTAssertEqual(okPlan.checkpointReceipt.measuredVolumeFreeDeltaBytes, 4_096)
+        XCTAssertTrue(okPlan.checkpointReceipt.readableWithoutRenewal)
+
+        // 2. Non-APFS volume probe blocks the group.
+        let nonAPFSInput = SameVolumeModelSpacePlanner.probeGroupInput(
+            from: group,
+            activeModelDescriptors: [],
+            homeDirectory: tempRoot,
+            apfsChecker: { _ in false }
+        )
+        let nonAPFSPlan = SameVolumeModelSpacePlanner.buildPlan(groups: [nonAPFSInput], ledgerWritable: true)
+        XCTAssertEqual(nonAPFSPlan.checkpointReceipt.blockedGroupReasons["probe-group-1"], .nonAPFSVolume)
+
+        // 3. Active inference descriptor matching file path blocks the group.
+        let activeDescriptor = ActiveLocalModelDescriptor(
+            platform: .mlxLM,
+            modelID: "qwen-32b",
+            modelPath: fileA.path
+        )
+        let inUseInput = SameVolumeModelSpacePlanner.probeGroupInput(
+            from: group,
+            activeModelDescriptors: [activeDescriptor],
+            homeDirectory: tempRoot,
+            apfsChecker: { _ in true }
+        )
+        XCTAssertTrue(inUseInput.anyFileInUse)
+        let inUsePlan = SameVolumeModelSpacePlanner.buildPlan(groups: [inUseInput], ledgerWritable: true)
+        XCTAssertEqual(inUsePlan.checkpointReceipt.blockedGroupReasons["probe-group-1"], .fileCurrentlyInUse)
+
+        // 4. Modifying file size after scan triggers real lstat drift block.
+        try Data(repeating: 0x33, count: 16_384).write(to: fileB)
+        let driftedInput = SameVolumeModelSpacePlanner.probeGroupInput(
+            from: group,
+            activeModelDescriptors: [],
+            homeDirectory: tempRoot,
+            apfsChecker: { _ in true }
+        )
+        XCTAssertTrue(driftedInput.anyFileChangedSinceScan)
+        let driftedPlan = SameVolumeModelSpacePlanner.buildPlan(groups: [driftedInput], ledgerWritable: true)
+        XCTAssertEqual(driftedPlan.checkpointReceipt.blockedGroupReasons["probe-group-1"], .fileChangedSinceScan)
+
+        // 5. Read-only directory makes isLedgerWritable return false without creating any file.
+        let roDir = tempRoot.appendingPathComponent("readonly-ledger-dir", isDirectory: true)
+        try fm.createDirectory(at: roDir, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: roDir.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: roDir.path) }
+        let roLedger = roDir.appendingPathComponent("model-cow-dedup-ledger.json")
+        XCTAssertFalse(SameVolumeModelSpacePlanner.isLedgerWritable(at: roLedger))
+        XCTAssertFalse(fm.fileExists(atPath: roLedger.path))
+    }
+
+    func testProCapabilityEngineMessagesExistInTrilingualCatalogWithZeroChineseLeakInEnglish() throws {
+        let projectRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let catalogURL = projectRoot.appendingPathComponent("Resources/Localizable.xcstrings")
+        let data = try Data(contentsOf: catalogURL)
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: [String: Any]])
+
+        // Collect every localized message emitted across all four Pro engines.
+        var messages: [ProLocalizedMessage] = []
+
+        // 1. Model load budget (likelyFits with resident reuse, tightMargin, insufficient with & without resident, unknown)
+        let budgetScenarios: [ModelLoadBudgetInput] = [
+            ModelLoadBudgetInput(
+                modelLabel: "Qwen-14B",
+                baseWeightBytes: 10_000_000_000,
+                contextLengthTokens: 16_384,
+                concurrentInstances: 2,
+                availableHeadroomBytes: 24_000_000_000,
+                selectedAppsReclaimableBytes: 4_000_000_000,
+                activeResidentModelBytes: 6_000_000_000
+            ),
+            ModelLoadBudgetInput(
+                modelLabel: "Qwen-32B",
+                baseWeightBytes: 22_000_000_000,
+                contextLengthTokens: 16_384,
+                concurrentInstances: 2,
+                availableHeadroomBytes: 26_000_000_000,
+                activeResidentModelBytes: 0
+            ),
+            ModelLoadBudgetInput(
+                modelLabel: "Qwen-70B",
+                baseWeightBytes: 45_000_000_000,
+                contextLengthTokens: 16_384,
+                concurrentInstances: 2,
+                availableHeadroomBytes: 10_000_000_000,
+                activeResidentModelBytes: 8_000_000_000
+            ),
+            ModelLoadBudgetInput(
+                modelLabel: "Qwen-70B-NoResident",
+                baseWeightBytes: 45_000_000_000,
+                contextLengthTokens: 16_384,
+                concurrentInstances: 1,
+                availableHeadroomBytes: 10_000_000_000,
+                activeResidentModelBytes: 0
+            ),
+            ModelLoadBudgetInput(
+                modelLabel: "Unknown",
+                baseWeightBytes: nil,
+                contextLengthTokens: 8_192,
+                concurrentInstances: 1,
+                availableHeadroomBytes: 16_000_000_000
+            )
+        ]
+        for input in budgetScenarios {
+            let report = ModelLoadBudgetPlanner.evaluate(input)
+            messages.append(report.disclaimerMessage)
+            for opt in report.options {
+                messages.append(ProLocalizedMessage(key: opt.titleKey))
+                messages.append(opt.explanationMessage)
+            }
+        }
+
+        // 2. Multi-assistant concurrency auditor (active + shared + unknown + empty)
+        messages.append(ProLocalizedMessage(key: MultiAssistantConcurrencyAuditor.unknownAttributionKey))
+        let emptyAudit = MultiAssistantConcurrencyAuditor.audit(
+            topology: AgentProcessTopologySnapshot(
+                nodes: [],
+                hostGroups: [],
+                totalScannedProcessCount: 0,
+                launchAgentQuerySucceeded: true,
+                diagnostic: "ok"
+            ),
+            portRadar: .empty,
+            sharedModelServices: []
+        )
+        messages.append(contentsOf: emptyAudit.staggeringSuggestionMessages)
+
+        let richNodes = [
+            AgentProcessNode(
+                pid: 10, parentPID: 1, ownerUserID: 501, startSeconds: 1_000,
+                name: "node", executablePath: "/usr/local/bin/node",
+                role: .mcpServer, disposition: .activeAttached,
+                matchedSignature: "mcp", redactedCommandSummary: "mcp",
+                physicalFootprintBytes: 2_000_000_000, ageSeconds: 60,
+                anchorHostPID: 10, anchorHostName: "Cursor",
+                reason: "attached", terminationImpact: "stops tool"
+            ),
+            AgentProcessNode(
+                pid: 20, parentPID: 1, ownerUserID: 501, startSeconds: 1_000,
+                name: "node", executablePath: "/usr/local/bin/node",
+                role: .mcpServer, disposition: .activeAttached,
+                matchedSignature: "mcp", redactedCommandSummary: "mcp",
+                physicalFootprintBytes: 1_500_000_000, ageSeconds: 60,
+                anchorHostPID: 20, anchorHostName: "Claude",
+                reason: "attached", terminationImpact: "stops tool"
+            ),
+            AgentProcessNode(
+                pid: 30, parentPID: 1, ownerUserID: 501, startSeconds: 1_000,
+                name: "python3", executablePath: "/usr/bin/python3",
+                role: .mcpServer, disposition: .orphanedCandidate,
+                matchedSignature: "mcp", redactedCommandSummary: "worker",
+                physicalFootprintBytes: 500_000_000, ageSeconds: 300,
+                anchorHostPID: nil, anchorHostName: nil,
+                reason: "orphaned", terminationImpact: "stops worker"
+            )
+        ]
+        let richAudit = MultiAssistantConcurrencyAuditor.audit(
+            topology: AgentProcessTopologySnapshot(
+                nodes: richNodes,
+                hostGroups: [],
+                totalScannedProcessCount: 3,
+                launchAgentQuerySucceeded: true,
+                diagnostic: "ok"
+            ),
+            portRadar: .empty,
+            sharedModelServices: [
+                SharedModelServiceFootprint(id: "omlx", serviceName: "oMLX", endpoint: "127.0.0.1:8000", physicalMemoryBytes: 8_000_000_000)
+            ]
+        )
+        messages.append(contentsOf: richAudit.staggeringSuggestionMessages)
+
+        // 3. Sustained load comparator (all 5 incomparable reasons + fanless/fanned advisories)
+        for reason in SustainedLoadIncomparableReason.allCases {
+            messages.append(SustainedLoadComparator.localizedExplanation(for: reason))
+        }
+        messages.append(SustainedLoadComparator.localizedAdvisory(isFanless: true))
+        messages.append(SustainedLoadComparator.localizedAdvisory(isFanless: false))
+
+        // 4. Same-volume space plan block reasons
+        for reason in SameVolumePlanBlockReason.allCases {
+            messages.append(ProLocalizedMessage(key: reason.displayKey))
+        }
+
+        let cjkRegex = try NSRegularExpression(pattern: "[\\u4e00-\\u9fff]")
+        for msg in messages {
+            let entry = try XCTUnwrap(strings[msg.key], "Missing catalog key: \(msg.key)")
+            let locs = try XCTUnwrap(entry["localizations"] as? [String: [String: Any]], "Missing localizations for \(msg.key)")
+            for lang in ["zh-Hans", "en", "zh-Hant"] {
+                let unit = try XCTUnwrap(locs[lang]?["stringUnit"] as? [String: Any], "Missing \(lang) for \(msg.key)")
+                let val = try XCTUnwrap(unit["value"] as? String, "Missing value for \(lang) \(msg.key)")
+                XCTAssertFalse(val.isEmpty, "Empty \(lang) translation for \(msg.key)")
+                if lang == "en" {
+                    let rendered = ProLocalizedMessage.interpolate(template: val, arguments: msg.arguments)
+                    let range = NSRange(rendered.startIndex..<rendered.endIndex, in: rendered)
+                    XCTAssertEqual(
+                        cjkRegex.numberOfMatches(in: rendered, range: range),
+                        0,
+                        "English rendering leaked CJK characters: \(rendered)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testSnapshotParametersRouteLegacyThermalAndNativeToolsToTargetDestinations() {
+        let thermalSnapshot = NavigationRouteResolver.resolveSnapshotParameters(
+            page: "settings",
+            settingsSection: "thermal"
+        )
+        XCTAssertEqual(thermalSnapshot.legacySurface, .proCockpit)
+        XCTAssertNil(thermalSnapshot.legacySettingsSection)
+        XCTAssertEqual(thermalSnapshot.proSegment, .performanceAndCooling)
+        XCTAssertEqual(thermalSnapshot.scrollTarget, "thermal-control")
+        XCTAssertEqual(thermalSnapshot.route.destination, .proWorkbench)
+        XCTAssertEqual(thermalSnapshot.route.segment, .pro(.performanceAndCooling))
+
+        let nativeToolsSnapshot = NavigationRouteResolver.resolveSnapshotParameters(
+            page: "agents",
+            subtab: "nativetools"
+        )
+        XCTAssertEqual(nativeToolsSnapshot.legacySurface, .containersAndSimulators)
+        XCTAssertEqual(nativeToolsSnapshot.route.destination, .developerTools)
+        XCTAssertEqual(nativeToolsSnapshot.route.segment, .developerTools(.toolCaches))
+    }
+
+    func testRouteHistoryUpdateCurrentPreservesLatestInPageFiltersAndSubsegments() {
+        var history = RouteNavigationHistory(
+            initial: NavigationRoute(destination: .diskBrowser, segment: .disk(.folders), origin: .sidebar)
+        )
+        // User switches to System Data inside Disk Browser -> update current frame in place.
+        history.updateCurrent(
+            NavigationRoute(
+                destination: .diskBrowser,
+                segment: .disk(.systemData),
+                focus: .systemData(locationID: nil, query: "Docker"),
+                filterContext: ["query": "Docker"],
+                origin: .sidebar
+            )
+        )
+        // User navigates to Developer Tools, then switches to Tool Caches in place.
+        history.visit(
+            NavigationRoute(destination: .developerTools, segment: .developerTools(.containers), origin: .sidebar)
+        )
+        history.updateCurrent(
+            NavigationRoute(destination: .developerTools, segment: .developerTools(.toolCaches), origin: .sidebar)
+        )
+        // User navigates to Processes & Ports, searches port 5173 in place.
+        history.visit(
+            NavigationRoute(
+                destination: .processesAndPorts,
+                segment: .processesAndPorts(.backgroundProcesses),
+                origin: .sidebar
+            )
+        )
+        history.updateCurrent(
+            NavigationRoute(
+                destination: .processesAndPorts,
+                segment: .processesAndPorts(.ports),
+                focus: .portQuery("5173"),
+                filterContext: ["filter": "dev", "query": "5173", "selectedPortID": "port-5173"],
+                origin: .sidebar
+            )
+        )
+        // User visits Overview, then traverses back across all three modified pages.
+        history.visit(NavigationRoute(destination: .overview, origin: .sidebar))
+
+        let backToPorts = history.back()
+        XCTAssertEqual(backToPorts?.destination, .processesAndPorts)
+        XCTAssertEqual(backToPorts?.segment, .processesAndPorts(.ports))
+        XCTAssertEqual(backToPorts?.filterContext["query"], "5173")
+        XCTAssertEqual(backToPorts?.filterContext["selectedPortID"], "port-5173")
+
+        let backToDevTools = history.back()
+        XCTAssertEqual(backToDevTools?.destination, .developerTools)
+        XCTAssertEqual(backToDevTools?.segment, .developerTools(.toolCaches))
+
+        let backToDisk = history.back()
+        XCTAssertEqual(backToDisk?.destination, .diskBrowser)
+        XCTAssertEqual(backToDisk?.segment, .disk(.systemData))
+        XCTAssertEqual(backToDisk?.filterContext["query"], "Docker")
+
+        // Traversing forward preserves modified frames as well.
+        let forwardToDevTools = history.forward()
+        XCTAssertEqual(forwardToDevTools?.segment, .developerTools(.toolCaches))
+    }
+
+    func testModelLoadBudgetAccountsForActiveResidentModelsAndSeparatesMeasuredDelta() {
+        let input = ModelLoadBudgetInput(
+            modelLabel: "Qwen-32B-Q4",
+            baseWeightBytes: 20_000_000_000,
+            contextLengthTokens: 16_384,
+            concurrentInstances: 2,
+            availableHeadroomBytes: 22_000_000_000,
+            selectedAppsReclaimableBytes: 4_000_000_000,
+            activeResidentModelBytes: 12_000_000_000,
+            measuredBeforeAvailableBytes: 18_000_000_000,
+            measuredAfterAvailableBytes: 22_500_000_000
+        )
+        let report = ModelLoadBudgetPlanner.evaluate(input)
+        XCTAssertEqual(report.activeResidentModelBytes, 12_000_000_000)
+        XCTAssertEqual(report.measuredFreeDeltaBytes, 4_500_000_000)
+
+        let keepCurrent = report.options.first { $0.kind == .keepCurrent }!
+        let reduceConcurrency = report.options.first { $0.kind == .reduceConcurrency }!
+
+        XCTAssertEqual(keepCurrent.reusableResidentModelBytes, 0)
+        XCTAssertEqual(reduceConcurrency.reusableResidentModelBytes, 6_000_000_000)
+        XCTAssertGreaterThan(
+            reduceConcurrency.projectedAvailableBytes ?? 0,
+            keepCurrent.projectedAvailableBytes ?? 0
+        )
+        XCTAssertEqual(
+            (keepCurrent.totalIncludingResidentMinBytes ?? 0) - (keepCurrent.estimatedRequiredMinBytes ?? 0),
+            12_000_000_000
+        )
     }
 }

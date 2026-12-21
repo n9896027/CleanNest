@@ -5,38 +5,74 @@ import CleanNestCore
 
 struct ProModelLoadBudgetCard: View {
     @EnvironmentObject private var store: AppStore
-    @State private var selectedPresetIndex = 2
+    @State private var selectedOptionID = "preset:2"
     @State private var contextLengthTokens = 16_384
     @State private var concurrentInstances = 2
 
-    private struct ModelPreset: Identifiable {
-        let id: Int
+    private struct ModelOption: Identifiable, Equatable {
+        let id: String
         let label: String
+        let isLocalDiscovered: Bool
         let weightBytes: Int64?
     }
 
-    private let presets: [ModelPreset] = [
-        .init(id: 0, label: "7B–8B Q4（~5.2 GB）", weightBytes: 5_583_457_484),
-        .init(id: 1, label: "14B Q4（~9.6 GB）", weightBytes: 10_307_921_510),
-        .init(id: 2, label: "32B Q4（~20.5 GB）", weightBytes: 22_011_707_392),
-        .init(id: 3, label: "70B Q4（~42.0 GB）", weightBytes: 45_097_156_608),
-        .init(id: 4, label: "未知参数自定义模型", weightBytes: nil)
-    ]
+    private var modelOptions: [ModelOption] {
+        let localOptions: [ModelOption] = store.localModelStorageLedger.entries
+            .sorted {
+                max($0.exclusiveBytes, $0.logicalBytes) > max($1.exclusiveBytes, $1.logicalBytes)
+            }
+            .prefix(8)
+            .map { entry in
+                let bytes = entry.logicalBytes > 0 ? entry.logicalBytes : entry.exclusiveBytes
+                let display = CNL10n.format(
+                    "本机 · %@（%@）",
+                    entry.displayName,
+                    CleanNestFormatting.memoryBytes(bytes)
+                )
+                return ModelOption(
+                    id: "local:\(entry.id)",
+                    label: display,
+                    isLocalDiscovered: true,
+                    weightBytes: bytes > 0 ? bytes : nil
+                )
+            }
+
+        let presets: [ModelOption] = [
+            .init(id: "preset:0", label: CNL10n.string("7B–8B Q4（~5.2 GB）"), isLocalDiscovered: false, weightBytes: 5_583_457_484),
+            .init(id: "preset:1", label: CNL10n.string("14B Q4（~9.6 GB）"), isLocalDiscovered: false, weightBytes: 10_307_921_510),
+            .init(id: "preset:2", label: CNL10n.string("32B Q4（~20.5 GB）"), isLocalDiscovered: false, weightBytes: 22_011_707_392),
+            .init(id: "preset:3", label: CNL10n.string("70B Q4（~42.0 GB）"), isLocalDiscovered: false, weightBytes: 45_097_156_608),
+            .init(id: "preset:4", label: CNL10n.string("未知参数自定义模型"), isLocalDiscovered: false, weightBytes: nil)
+        ]
+
+        return localOptions + presets
+    }
 
     private let contextOptions = [4_096, 8_192, 16_384, 32_768, 65_536]
 
+    private var activeOption: ModelOption {
+        let options = modelOptions
+        return options.first(where: { $0.id == selectedOptionID })
+            ?? options.first(where: { $0.id == "preset:2" })
+            ?? options[0]
+    }
+
     private var currentReport: ModelLoadBudgetReport {
-        let preset = presets[min(max(0, selectedPresetIndex), presets.count - 1)]
+        let option = activeOption
         let headroom = store.proTurboPlan?.currentSafeHeadroomBytes
             ?? store.unifiedMemorySandbox?.safeModelHeadroomBytes
         let selectedAppsReclaim = store.selectedProTurboEstimatedReclaimBytes
+        let residentModelBytes = store.unifiedMemorySandbox?.localModelRuntimeBytes ?? 0
         let input = ModelLoadBudgetInput(
-            modelLabel: preset.label,
-            baseWeightBytes: preset.weightBytes,
+            modelLabel: option.label,
+            baseWeightBytes: option.weightBytes,
             contextLengthTokens: contextLengthTokens,
             concurrentInstances: concurrentInstances,
             availableHeadroomBytes: headroom,
-            selectedAppsReclaimableBytes: selectedAppsReclaim
+            selectedAppsReclaimableBytes: selectedAppsReclaim,
+            activeResidentModelBytes: residentModelBytes,
+            measuredBeforeAvailableBytes: store.proLastTurboMeasuredBeforeAvailableBytes,
+            measuredAfterAvailableBytes: store.proLastTurboMeasuredAfterAvailableBytes
         )
         return ModelLoadBudgetPlanner.evaluate(input)
     }
@@ -59,6 +95,29 @@ struct ProModelLoadBudgetCard: View {
                     }
                 }
 
+                if report.activeResidentModelBytes > 0 || report.measuredFreeDeltaBytes != nil {
+                    HStack(spacing: 14) {
+                        if report.activeResidentModelBytes > 0 {
+                            Text(CNL10n.format(
+                                "当前已驻留模型内存：%@",
+                                CleanNestFormatting.memoryBytes(report.activeResidentModelBytes)
+                            ))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        }
+                        if let delta = report.measuredFreeDeltaBytes {
+                            let prefix = delta >= 0 ? "+" : "-"
+                            Text(CNL10n.format(
+                                "上次腾退实测可用内存差值：%@%@（与预测区间分列）",
+                                prefix,
+                                CleanNestFormatting.memoryBytes(abs(delta))
+                            ))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(delta >= 0 ? CNTheme.success : CNTheme.warning)
+                        }
+                    }
+                }
+
                 Divider()
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
@@ -71,7 +130,7 @@ struct ProModelLoadBudgetCard: View {
                     Image(systemName: "info.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(report.disclaimer)
+                    Text(CNL10n.render(report.disclaimerMessage))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -82,12 +141,12 @@ struct ProModelLoadBudgetCard: View {
 
     @ViewBuilder
     private var budgetControls: some View {
-        Picker("目标模型", selection: $selectedPresetIndex) {
-            ForEach(presets) { preset in
-                Text(CNL10n.string(preset.label)).tag(preset.id)
+        Picker("目标模型", selection: $selectedOptionID) {
+            ForEach(modelOptions) { option in
+                Text(option.label).tag(option.id)
             }
         }
-        .frame(maxWidth: 230)
+        .frame(maxWidth: 260)
 
         Picker("上下文长度", selection: $contextLengthTokens) {
             ForEach(contextOptions, id: \.self) { ctx in
@@ -165,7 +224,7 @@ struct ProModelLoadBudgetCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(option.explanation)
+            Text(CNL10n.render(option.explanationMessage))
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -239,7 +298,7 @@ struct ProMultiAssistantConcurrencyCard: View {
                     VStack(spacing: 6) {
                         ForEach(current.attributedSessions.prefix(4)) { session in
                             HStack(spacing: 8) {
-                                Text(session.hostName)
+                                Text(session.isUnknownAttribution ? CNL10n.string(MultiAssistantConcurrencyAuditor.unknownAttributionKey) : session.hostName)
                                     .font(.system(size: 12, weight: .semibold))
                                 if let wt = session.worktreeLabel {
                                     Text(wt)
@@ -266,8 +325,8 @@ struct ProMultiAssistantConcurrencyCard: View {
                         .foregroundStyle(.secondary)
                 }
 
-                ForEach(current.staggeringSuggestions, id: \.self) { tip in
-                    Label(tip, systemImage: "lightbulb")
+                ForEach(current.staggeringSuggestionMessages, id: \.self) { tip in
+                    Label(CNL10n.render(tip), systemImage: "lightbulb")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -281,7 +340,7 @@ struct ProMultiAssistantConcurrencyCard: View {
 
 struct ProSustainedLoadComparisonCard: View {
     @EnvironmentObject private var store: AppStore
-    @State private var workloadLabel = "本地模型持续推理"
+    @State private var workloadLabel = CNL10n.string("本地模型持续推理")
     @State private var baselineWindow: SustainedLoadWindow?
     @State private var candidateWindow: SustainedLoadWindow?
 
@@ -298,11 +357,11 @@ struct ProSustainedLoadComparisonCard: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.caption)
                     Button("记录基线窗口") {
-                        baselineWindow = captureRecentWindow(label: "基线窗口")
+                        baselineWindow = captureRecentWindow(label: CNL10n.string("基线窗口"))
                     }
                     .controlSize(.small)
                     Button("记录对比窗口") {
-                        candidateWindow = captureRecentWindow(label: "对比窗口")
+                        candidateWindow = captureRecentWindow(label: CNL10n.string("对比窗口"))
                     }
                     .controlSize(.small)
                 }
@@ -314,13 +373,13 @@ struct ProSustainedLoadComparisonCard: View {
                         isFanless: store.thermalFanless
                     )
                     switch result {
-                    case .incomparable(_, let explanation):
+                    case .incomparable(let reason, _):
                         InlineBanner(
                             title: "两段窗口不可比较",
-                            detail: explanation,
+                            detail: CNL10n.render(SustainedLoadComparator.localizedExplanation(for: reason)),
                             kind: .warning
                         )
-                    case .comparable(let duration, let freq, let temp, let watts, _, let advisory):
+                    case .comparable(let duration, let freq, let temp, let watts, _, _):
                         VStack(alignment: .leading, spacing: 6) {
                             Text(CNL10n.format("等长对比窗口：约 %.0f 秒", duration))
                                 .font(.caption.weight(.semibold))
@@ -335,7 +394,7 @@ struct ProSustainedLoadComparisonCard: View {
                                     metricDeltaChip("频率均值", String(format: "%.2f → %.2f GHz", freq.baselineAverage, freq.candidateAverage))
                                 }
                             }
-                            Text(advisory)
+                            Text(CNL10n.render(SustainedLoadComparator.localizedAdvisory(isFanless: store.thermalFanless)))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -387,62 +446,102 @@ struct ProSustainedLoadComparisonCard: View {
 struct ProSameVolumeSpacePlanCard: View {
     @EnvironmentObject private var store: AppStore
 
-    private var currentPlan: SameVolumeSpacePlan? {
-        guard let report = store.proModelVaultReport else { return nil }
-        let inputs: [SameVolumeSpaceGroupInput] = report.duplicateGroups.map { group in
-            let primaryVol = String(group.deviceID)
-            let dupVols = group.files.dropFirst().map { String($0.deviceID) }
-            let displayName = group.files.first?.fileName ?? group.id
-            return SameVolumeSpaceGroupInput(
-                id: group.id,
-                displayName: displayName,
-                sourceVolumeUUID: primaryVol,
-                duplicateVolumeUUIDs: dupVols,
-                isAPFSVolume: true,
-                anyFileInUse: false,
-                anyFileChangedSinceScan: false,
-                logicalBytes: group.fileSizeBytes * Int64(max(1, group.files.count)),
-                estimatedShareableUpperBoundBytes: group.estimatedReclaimablePhysicalBytes,
-                replicaCount: max(1, group.files.count)
-            )
-        }
-        return SameVolumeModelSpacePlanner.buildPlan(
-            groups: inputs,
-            ledgerWritable: true
-        )
-    }
-
     var body: some View {
+        let plan = store.proSameVolumeSpacePlan
+        let persistedEntries = store.proModelCoWLedgerEntries
+
         SurfaceCard(
             title: "同卷空间计划与检查点回执",
             symbol: "externaldrive.badge.checkmark",
             prominence: .quiet,
             tint: CNTheme.success
         ) {
-            if let plan = currentPlan, !plan.groups.isEmpty {
-                VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 9) {
+                if let plan, !plan.groups.isEmpty {
+                    if let globalReason = plan.globalBlockReason {
+                        InlineBanner(
+                            title: "同卷计划已安全中止",
+                            detail: CNL10n.string(globalReason.displayKey),
+                            kind: .warning
+                        )
+                    }
+
                     HStack(spacing: 14) {
                         Text(CNL10n.format("符合同卷 APFS 条件：%d 组", plan.eligibleGroups.count))
                             .font(.system(size: 12.5, weight: .semibold))
                         if !plan.blockedGroups.isEmpty {
-                            Text(CNL10n.format("Fail-Closed 拦截：%d 组", plan.blockedGroups.count))
+                            Text(CNL10n.format("安全拦截：%d 组", plan.blockedGroups.count))
                                 .font(.system(size: 12))
                                 .foregroundStyle(CNTheme.warning)
+                        }
+                        if !plan.checkpointReceipt.completedGroupIDs.isEmpty {
+                            Text(CNL10n.format("本次已完成：%d 组", plan.checkpointReceipt.completedGroupIDs.count))
+                                .font(.system(size: 12))
+                                .foregroundStyle(CNTheme.success)
                         }
                         Spacer()
                         Text(CNL10n.format("预计共享上限 %@", CleanNestFormatting.bytes(plan.totalEstimatedShareableUpperBoundBytes)))
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundStyle(CNTheme.success)
                     }
-                    Text("逐组核验同卷 APFS、文件占用与内容未变动；若跨卷、占用中或账本不可写将立即中止。生成的检查点回执无需续费永久可读，物理可用空间差单列核对。")
+
+                    if !plan.blockedGroups.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(plan.blockedGroups.prefix(4)) { group in
+                                HStack(spacing: 8) {
+                                    Text(group.displayName)
+                                        .font(.caption.weight(.medium))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if let reason = group.blockReason {
+                                        Text(CNL10n.string(reason.displayKey))
+                                            .font(.caption2)
+                                            .foregroundStyle(CNTheme.warning)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(8)
+                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+
+                    if let freeDelta = plan.checkpointReceipt.measuredVolumeFreeDeltaBytes {
+                        let sign = freeDelta >= 0 ? "+" : "-"
+                        Text(CNL10n.format(
+                            "实测卷物理可用空间差：%@%@（与逻辑量及共享块分列）",
+                            sign,
+                            CleanNestFormatting.bytes(abs(freeDelta))
+                        ))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(freeDelta >= 0 ? CNTheme.success : .secondary)
+                    }
+
+                    Text("逐组实测同卷 APFS、文件占用与扫描后元数据未变动；若非 APFS、跨卷、占用中、文件变动或账本不可写将立即中止。检查点回执无需续费永久可读，物理可用空间差单列核对。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("当前扫描范围内暂无多组同卷重复模型权重；物理可用空间差、共享块与逻辑量均分列显示。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-            } else {
-                Text("当前扫描范围内暂无多组同卷重复模型权重；物理可用空间差、共享块与逻辑量均分列显示。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                if !persistedEntries.isEmpty {
+                    Divider()
+                    let totalRecorded = persistedEntries.reduce(Int64(0)) { $0 + $1.savedBytes }
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text.fill")
+                            .font(.caption)
+                            .foregroundStyle(CNTheme.accent)
+                        Text(CNL10n.format(
+                            "离线去重检查点回执（免续费永久可读）：累计记录 %d 次，预计共享 %@。",
+                            persistedEntries.count,
+                            CleanNestFormatting.bytes(totalRecorded)
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

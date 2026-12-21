@@ -4,7 +4,6 @@ import CleanNestCore
 
 struct LocalPortRadarView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var searchQuery = ""
     @State private var copiedEntryID: String?
     @State private var hoveredEntryID: String?
 
@@ -14,7 +13,7 @@ struct LocalPortRadarView: View {
 
     private var filteredEntries: [ListeningPortEntry] {
         let base = snapshot.filteredEntries(by: store.localPortRadarFilter)
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = store.portRadarSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return base }
         return base.filter { entry in
             String(entry.port).contains(trimmed)
@@ -35,7 +34,7 @@ struct LocalPortRadarView: View {
                 PageHeader(
                     title: "本地预览端口与项目分支",
                     subtitle: "查清“3000 / 5173 / 8080 端口被占用了”到底是哪个 AI 项目分支在跑预览网页，顺便看看有没有不小心对同 Wi-Fi 开放。",
-                    eyebrow: "运行控制 · 本地预览服务一眼看清"
+                    eyebrow: "运行 · 进程与端口"
                 ) {
                     HStack(spacing: 8) {
                         if store.localPortRadarIsScanning {
@@ -88,7 +87,7 @@ struct LocalPortRadarView: View {
                         if snapshot.entries.isEmpty {
                             Task { await store.refreshLocalPortRadar(force: true) }
                         } else {
-                            searchQuery = ""
+                            store.portRadarSearchQuery = ""
                             store.localPortRadarFilter = .all
                         }
                     }
@@ -120,7 +119,7 @@ struct LocalPortRadarView: View {
 
     private func applyRequestedPortSearchIfNeeded() {
         guard let requested = store.requestedPortRadarSearchQuery else { return }
-        searchQuery = requested
+        store.portRadarSearchQuery = requested
         store.localPortRadarFilter = .all
         store.requestedPortRadarSearchQuery = nil
     }
@@ -233,13 +232,13 @@ struct LocalPortRadarView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField("搜索端口、进程、仓库或分支…", text: $searchQuery)
+            TextField("搜索端口、进程、仓库或分支…", text: $store.portRadarSearchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .accessibilityLabel(CNL10n.string("搜索监听端口与 Worktree"))
-            if !searchQuery.isEmpty {
+            if !store.portRadarSearchQuery.isEmpty {
                 Button {
-                    searchQuery = ""
+                    store.portRadarSearchQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))

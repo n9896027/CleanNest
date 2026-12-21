@@ -53,7 +53,7 @@ struct RuntimeProcessTreeView: View {
                     PageHeader(
                         title: "AI 后台残留程序检查",
                         subtitle: "有时候关掉了 Cursor、Claude 或终端窗口，但它之前启动的浏览器自动化或辅助小工具还偷偷留在后台吃内存。这里只清理没人认领的残留程序。",
-                        eyebrow: "运行控制 · 释放被偷偷吃掉的内存"
+                        eyebrow: "运行 · 进程与端口"
                     ) {
                         HStack(spacing: 8) {
                             if store.agentProcessTopologyIsScanning {

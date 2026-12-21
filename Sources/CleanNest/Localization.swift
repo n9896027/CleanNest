@@ -1,4 +1,5 @@
 import Foundation
+import CleanNestCore
 
 /// Localizes dynamic UI labels while preserving runtime data and unknown keys.
 /// SwiftUI already localizes string literals; shared components receive String,
@@ -10,6 +11,11 @@ enum CNL10n {
 
     static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: string(key), locale: Locale.current, arguments: arguments)
+    }
+
+    static func render(_ message: ProLocalizedMessage) -> String {
+        let localizedTemplate = string(message.key)
+        return ProLocalizedMessage.interpolate(template: localizedTemplate, arguments: message.arguments)
     }
 
     static func metricsDiagnostic(_ value: String) -> String {

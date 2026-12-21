@@ -8034,6 +8034,28 @@
         }
       }
     },
+    "Git 仓库：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git Repo: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 仓库：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 儲存庫：%@"
+          }
+        }
+      }
+    },
     "Git 工作区干净": {
       "localizations": {
         "en": {
@@ -12069,6 +12091,28 @@
         }
       }
     },
+    "上次腾退实测可用内存差值：%@%@（与预测区间分列）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last reclaim measured free memory delta: %@%@ (shown separately from estimate)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次腾退实测可用内存差值：%@%@（与预测区间分列）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次騰退實測可用記憶體差值：%@%@（與預測區間分列）"
+          }
+        }
+      }
+    },
     "上次自动化任务遗留的无头浏览器孤儿进程。": {
       "localizations": {
         "en": {
@@ -13123,6 +13167,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "兩台風扇共用一個百分比，各自落在自己的最低與最高轉速之間。"
+          }
+        }
+      }
+    },
+    "两段时间窗的工作负载标识不一致，标为「不可比较」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workload labels differ between the two windows; marked as non-comparable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两段时间窗的工作负载标识不一致，标为「不可比较」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩段時間窗的工作負載標籤不一致，標示為「不可比較」。"
+          }
+        }
+      }
+    },
+    "两段时间窗长度差异超过 15%%，仅等长时间窗可比较。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window durations differ by more than 15%%; only equal-duration windows are comparable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两段时间窗长度差异超过 15%%，仅等长时间窗可比较。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩段時間窗長度差異超過 15%%，僅等長時間窗可比較。"
           }
         }
       }
@@ -16587,6 +16675,28 @@
         }
       }
     },
+    "保留现状": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Current Setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留现状"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留現狀"
+          }
+        }
+      }
+    },
     "保留的共享与系统项目": {
       "localizations": {
         "en": {
@@ -18533,6 +18643,28 @@
         }
       }
     },
+    "共享本地模型服务合计 %@ 已单列且仅计一次；降低并发请求数比单独关闭单个客户端更直接缓解显存争用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared local model servers (%@ total) are listed separately and counted once; lowering concurrent requests relieves unified memory contention more directly than closing a single client."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享本地模型服务合计 %@ 已单列且仅计一次；降低并发请求数比单独关闭单个客户端更直接缓解显存争用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享本機模型服務合計 %@ 已單列且僅計一次；降低並發請求數比單獨關閉單一用戶端更能直接緩解記憶體爭用。"
+          }
+        }
+      }
+    },
     "共享模型服务（仅计一次）": {
       "localizations": {
         "en": {
@@ -20070,6 +20202,28 @@
         }
       }
     },
+    "减少并发实例": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce Concurrency"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "减少并发实例"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "減少並發執行個體"
+          }
+        }
+      }
+    },
     "凭证与 CleanNest 不兼容，未写入。": {
       "localizations": {
         "en": {
@@ -20967,6 +21121,28 @@
         }
       }
     },
+    "前往 Pro 工作台解锁热护航": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Thermal Escort in Pro Workbench"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往 Pro 工作台解锁热护航"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往 Pro 工作台解鎖熱護航"
+          }
+        }
+      }
+    },
     "前往 Pro 驾驶舱解锁热护航": {
       "localizations": {
         "en": {
@@ -21272,6 +21448,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "剩餘比例低於閾值時提醒。"
+          }
+        }
+      }
+    },
+    "副本跨卷分布，无法同卷共享块": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replicas span multiple volumes; cannot share blocks on one volume"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副本跨卷分布，无法同卷共享块"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副本跨卷分佈，無法同卷共享區塊"
           }
         }
       }
@@ -27243,6 +27441,28 @@
         }
       }
     },
+    "同卷计划已安全中止": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same-Volume Plan Halted Safely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同卷计划已安全中止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同卷計畫已安全中止"
+          }
+        }
+      }
+    },
     "同名冲突保护": {
       "localizations": {
         "en": {
@@ -27644,6 +27864,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "啓停與運行診斷已經歸到本機模型中心"
+          }
+        }
+      }
+    },
+    "启停与运行诊断已经归到本地模型页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start/stop controls and runtime diagnostics live on the Local Models page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启停与运行诊断已经归到本地模型页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟停與執行診斷已歸入本機模型頁面"
           }
         }
       }
@@ -29002,6 +29244,28 @@
         }
       }
     },
+    "在「系统 › 系统状态 › 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click any anchor in System › System Status › Trends & Alerts to inspect the 5-bucket memory view and top 6 redacted processes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「系统 › 系统状态 › 趋势与告警」中点击任意锚点查看当时的五维内存与 Top 6 脱敏进程。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「系統 › 系統狀態 › 趨勢與告警」中點擊任意錨點檢視當時的五維記憶體與前 6 名脫敏程序。"
+          }
+        }
+      }
+    },
     "在上方启用一条习惯后，它会显示在这里。": {
       "localizations": {
         "en": {
@@ -29738,6 +30002,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "聲明的產品：%@"
+          }
+        }
+      }
+    },
+    "处于临界区间，长对话或高并发时可能触发内存交换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tight margin; long conversations or higher concurrency may trigger swap."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处于临界区间，长对话或高并发时可能触发内存交换。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "處於臨界區間，長對話或高並發時可能觸發記憶體交換。"
           }
         }
       }
@@ -31750,6 +32036,28 @@
         }
       }
     },
+    "安全拦截：%d 组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safely Blocked: %d groups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全拦截：%d 组"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全攔截：%d 組"
+          }
+        }
+      }
+    },
     "安全推出": {
       "localizations": {
         "en": {
@@ -33216,6 +33524,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "實測／設計容量"
+          }
+        }
+      }
+    },
+    "实测卷物理可用空间差：%@%@（与逻辑量及共享块分列）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured physical volume free delta: %@%@ (listed separately from logical and shared bytes)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实测卷物理可用空间差：%@%@（与逻辑量及共享块分列）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實測卷實體可用空間差：%@%@（與邏輯量及共享區塊分列）"
           }
         }
       }
@@ -37741,6 +38071,28 @@
         }
       }
     },
+    "已按等长时间窗对比均值与波动范围；不根据频率推算词元吞吐或断言硬件热降频，任何温控调整仍遵守既有租期与交还护栏。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compared equal-duration averages and spreads; token throughput is never extrapolated from clock frequency and thermal throttling is never asserted. Any thermal control still follows lease and hand-back guardrails."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按等长时间窗对比均值与波动范围；不根据频率推算词元吞吐或断言硬件热降频，任何温控调整仍遵守既有租期与交还护栏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已依等長時間窗對比均值與波動範圍；不依頻率推算詞元吞吐或斷言硬體熱降頻，任何溫控調整仍遵守既有租期與交還護欄。"
+          }
+        }
+      }
+    },
     "已按身份复核恢复 %d 项（%@）。": {
       "localizations": {
         "en": {
@@ -41266,6 +41618,28 @@
         }
       }
     },
+    "归属未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown Attribution"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归属未知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歸屬未知"
+          }
+        }
+      }
+    },
     "归档": {
       "localizations": {
         "en": {
@@ -42025,6 +42399,28 @@
         }
       }
     },
+    "当前已驻留模型内存：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently resident model memory: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已驻留模型内存：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前常駐模型記憶體：%@"
+          }
+        }
+      }
+    },
     "当前应用包已内嵌签名扩展%@，可直接在 macOS 桌面「编辑小组件」中添加 CleanNest。": {
       "localizations": {
         "en": {
@@ -42447,6 +42843,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前有進行中的加速工作階段，可隨時重新開啟已結束 App 或交還系統溫控。"
+          }
+        }
+      }
+    },
+    "当前未发现多助手并发争用；CleanNest 仅提供只读错峰建议，绝不读取对话或自动中断活跃任务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No multi-assistant concurrency contention detected; CleanNest provides read-only staggering advice only and never reads chats or interrupts active work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前未发现多助手并发争用；CleanNest 仅提供只读错峰建议，绝不读取对话或自动中断活跃任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前未發現多助手並發爭用；CleanNest 僅提供唯讀錯峰建議，絕不讀取對話或自動中斷活躍任務。"
           }
         }
       }
@@ -44764,6 +45182,28 @@
         }
       }
     },
+    "恢复账本目录不可写，已安全中止": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ledger directory is not writable; halted safely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复账本目录不可写，已安全中止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳本目錄不可寫，已安全中止"
+          }
+        }
+      }
+    },
     "恢复路径": {
       "localizations": {
         "en": {
@@ -45352,6 +45792,28 @@
         }
       }
     },
+    "所有需求均为按权重、KV 缓存与运行时开销估算的区间，不保证模型必然装载成功；实测可用差值单独记录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All estimates are ranges based on weights, KV cache, and runtime overhead and do not guarantee successful loading; measured before/after deltas are recorded separately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有需求均为按权重、KV 缓存与运行时开销估算的区间，不保证模型必然装载成功；实测可用差值单独记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有需求皆為依權重、KV 快取與執行期開銷估算的區間，不保證模型必然裝載成功；實測可用差值單獨記錄。"
+          }
+        }
+      }
+    },
     "所有项目先预览，执行时只会移到废纸篓。": {
       "localizations": {
         "en": {
@@ -45738,6 +46200,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "開啟 GitHub 下載"
+          }
+        }
+      }
+    },
+    "打开 Pro 工作台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Pro Workbench"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Pro 工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 Pro 工作台"
           }
         }
       }
@@ -50436,6 +50920,28 @@
         }
       }
     },
+    "文件自扫描后发生变动或缺失，已中止": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File changed or missing since scan; halted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件自扫描后发生变动或缺失，已中止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案自掃描後發生變動或缺失，已中止"
+          }
+        }
+      }
+    },
     "文件计数": {
       "localizations": {
         "en": {
@@ -51212,6 +51718,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "無風扇唯讀機型"
+          }
+        }
+      }
+    },
+    "无风扇机型仅提供只读功耗与温度波动对比；若持续负载温度偏高，建议降低并发实例数或缩短上下文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fanless Macs show read-only power and temperature stability comparisons; if sustained temperature runs high, reduce concurrency or shorten context."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无风扇机型仅提供只读功耗与温度波动对比；若持续负载温度偏高，建议降低并发实例数或缩短上下文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無風扇機型僅提供唯讀功耗與溫度波動對比；若持續負載溫度偏高，建議降低並發執行個體數或縮短上下文。"
           }
         }
       }
@@ -53236,6 +53764,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近黑匣子：運行平穩，無異常抓拍"
+          }
+        }
+      }
+    },
+    "有 %@ 个后台进程缺乏明确宿主或分支证据，已标为「归属未知」而不强行归类。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ background processes lack reliable host or branch evidence and are labeled Unknown Attribution instead of being force-matched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %@ 个后台进程缺乏明确宿主或分支证据，已标为「归属未知」而不强行归类。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %@ 個背景程序缺乏明確宿主或分支證據，已標示為「歸屬未知」而不強行歸類。"
           }
         }
       }
@@ -55937,6 +56487,28 @@
         }
       }
     },
+    "本机 · %@（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local · %@ (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机 · %@（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機 · %@（%@）"
+          }
+        }
+      }
+    },
     "本机为无风扇设计": {
       "localizations": {
         "en": {
@@ -56744,6 +57316,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "本次實測對象：%@。這不是長文本吞吐或峰值記憶體承諾。"
+          }
+        }
+      }
+    },
+    "本次已完成：%d 组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed This Session: %d groups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次已完成：%d 组"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次已完成：%d 組"
           }
         }
       }
@@ -59220,6 +59814,28 @@
         }
       }
     },
+    "检测到 %@ 个助手会话同时活跃；可优先等「%@」完成当前阶段后再启动新任务，预计可错峰缓释约 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected %@ concurrent assistant sessions; waiting for \"%@\" to finish its current step before starting new tasks can stagger roughly %@ of private memory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到 %@ 个助手会话同时活跃；可优先等「%@」完成当前阶段后再启动新任务，预计可错峰缓释约 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到 %@ 個助手工作階段同時活躍；可優先等「%@」完成目前階段後再啟動新任務，預計可錯峰緩釋約 %@。"
+          }
+        }
+      }
+    },
     "检测到 Apple Silicon PATH 顺序冲突": {
       "localizations": {
         "en": {
@@ -59290,6 +59906,28 @@
         }
       }
     },
+    "检测到模型正在推理占用，已保护": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active model inference detected; protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到模型正在推理占用，已保护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到模型正在推論佔用，已保護"
+          }
+        }
+      }
+    },
     "检测到自动重启来源": {
       "localizations": {
         "en": {
@@ -59302,6 +59940,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "偵測到自動重新啟動來源"
+          }
+        }
+      }
+    },
+    "检测到超过 %@ 秒的采样缺口，标为「不可比较」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected a sampling gap exceeding %@ seconds; marked as non-comparable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到超过 %@ 秒的采样缺口，标为「不可比较」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到超過 %@ 秒的取樣缺口，標示為「不可比較」。"
           }
         }
       }
@@ -67996,6 +68656,28 @@
         }
       }
     },
+    "点击返回 Pro 工作台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to return to Pro Workbench"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击返回 Pro 工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊返回 Pro 工作台"
+          }
+        }
+      }
+    },
     "点击返回 Pro 驾驶舱": {
       "localizations": {
         "en": {
@@ -69024,6 +69706,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "獨立實體佔用 · 寫時複製共享"
+          }
+        }
+      }
+    },
+    "独立状态栏图标开关位于「设置 › 菜单栏与桌面」；关闭图标不会停止正在运行的模型服务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dedicated status bar icon toggle lives in Settings › Menu Bar & Desktop; hiding the icon does not stop running model servers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立状态栏图标开关位于「设置 › 菜单栏与桌面」；关闭图标不会停止正在运行的模型服务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立狀態列圖示開關位於「設定 › 選單列與桌面」；關閉圖示不會停止正在執行的模型服務。"
           }
         }
       }
@@ -71336,6 +72040,28 @@
         }
       }
     },
+    "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项以及命令行环境冲突。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for legacy Intel-only apps, orphaned launch agents left after uninstalls, and command-line PATH conflicts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项以及命令行环境冲突。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查電腦裡是否有拖慢速度的老舊 Intel 版軟體、解除安裝後遺留的開機自啟項目與命令列環境衝突。"
+          }
+        }
+      }
+    },
     "看看电脑里有没有拖慢速度的老旧 Intel 版软件、软件卸载后忘删的开机自启项，以及电池和硬盘健康度。": {
       "localizations": {
         "en": {
@@ -72587,6 +73313,28 @@
         }
       }
     },
+    "离线 CN1. 凭证验签通过，Pro 工作台全部执行能力已原地解锁。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline CN1. license verified; all Pro Workbench execution actions are now unlocked."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线 CN1. 凭证验签通过，Pro 工作台全部执行能力已原地解锁。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線 CN1. 憑證驗簽通過，Pro 工作台全部執行能力已原地解鎖。"
+          }
+        }
+      }
+    },
     "离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。": {
       "localizations": {
         "en": {
@@ -72631,6 +73379,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "離線憑證無效，未寫入。"
+          }
+        }
+      }
+    },
+    "离线去重检查点回执（免续费永久可读）：累计记录 %d 次，预计共享 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline dedup checkpoint receipts (permanently readable without renewal): %d recorded runs, estimated %@ shared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线去重检查点回执（免续费永久可读）：累计记录 %d 次，预计共享 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線去重檢查點回執（免續費永久可讀）：累計記錄 %d 次，預計共享 %@。"
           }
         }
       }
@@ -75202,6 +75972,28 @@
         }
       }
     },
+    "系统 · 体检与修复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System · Diagnostics & Repair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统 · 体检与修复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統 · 體檢與修復"
+          }
+        }
+      }
+    },
     "系统 · 先只读预检再独立确认，修复预览、访达或程序坞异常": {
       "localizations": {
         "en": {
@@ -77160,6 +77952,28 @@
         }
       }
     },
+    "缩短上下文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten Context"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩短上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮短上下文"
+          }
+        }
+      }
+    },
     "缺失的 %@ 已重新拉起并恢复运行。": {
       "localizations": {
         "en": {
@@ -77275,6 +78089,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "缺少可防止 PID 重複使用的身分依據，暫不提供關閉。"
+          }
+        }
+      }
+    },
+    "缺少核心频率、温度与功耗传感器读数，标为「不可比较」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing core frequency, temperature, and power sensor readings; marked as non-comparable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少核心频率、温度与功耗传感器读数，标为「不可比较」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少核心頻率、溫度與功耗感測器讀數，標示為「不可比較」。"
+          }
+        }
+      }
+    },
+    "缺少模型权重参数或可用内存基线，无法给出可靠估算区间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing model weight parameters or available memory baseline; unable to produce a reliable estimate range."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少模型权重参数或可用内存基线，无法给出可靠估算区间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少模型權重參數或可用記憶體基準，無法提供可靠估算區間。"
           }
         }
       }
@@ -78472,6 +79330,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "選單列設定"
+          }
+        }
+      }
+    },
+    "菜单栏设置…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar Settings…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單列設定…"
           }
         }
       }
@@ -79857,6 +80737,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "設定本機模型"
+          }
+        }
+      }
+    },
+    "设置页只保存 CleanNest 要连接的回环地址、API 短名和自启程序；启动、停止、守护、端口与客户端实连请在「运行 › 本地模型」处理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings only stores the loopback endpoint, API model name, and launch command; manage start/stop, supervisors, ports, and live clients in Runtime › Local Models."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置页只保存 CleanNest 要连接的回环地址、API 短名和自启程序；启动、停止、守护、端口与客户端实连请在「运行 › 本地模型」处理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定頁僅儲存 CleanNest 要連線的本機回環位址、API 短名與自啟程式；啟動、停止、守護、連接埠與用戶端實連請在「執行 › 本機模型」處理。"
           }
         }
       }
@@ -82352,6 +83254,28 @@
         }
       }
     },
+    "运行 · AI 助手": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime · AI Assistants"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行 · AI 助手"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行 · AI 助手"
+          }
+        }
+      }
+    },
     "运行 · 发现并管理本地模型运行服务、连接测速与磁盘模型文件": {
       "localizations": {
         "en": {
@@ -82436,6 +83360,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行 · 查清 3000/5173/8080 連接埠歸屬分支與區域網路暴露"
+          }
+        }
+      }
+    },
+    "运行 · 进程与端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime · Processes & Ports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行 · 进程与端口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行 · 程序與連接埠"
           }
         }
       }
@@ -85082,6 +86028,28 @@
         }
       }
     },
+    "退出所选后台应用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Selected Background Apps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出所选后台应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束所選背景 App"
+          }
+        }
+      }
+    },
     "退出码 127": {
       "localizations": {
         "en": {
@@ -85505,6 +86473,28 @@
         }
       }
     },
+    "选择仓库…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Repo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择仓库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇儲存庫…"
+          }
+        }
+      }
+    },
     "选择任意文件夹…": {
       "extractionState": "manual",
       "localizations": {
@@ -85700,6 +86690,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇服務公布的模型短名"
+          }
+        }
+      }
+    },
+    "选择本机 Git 仓库目录后可预演 git worktree prune": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a local Git repository folder to preview git worktree prune"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择本机 Git 仓库目录后可预演 git worktree prune"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇本機 Git 儲存庫目錄後可預演 git worktree prune"
           }
         }
       }
@@ -85940,6 +86952,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇遇到的問題，先診斷，再決定是否修復。"
+          }
+        }
+      }
+    },
+    "逐组实测同卷 APFS、文件占用与扫描后元数据未变动；若非 APFS、跨卷、占用中、文件变动或账本不可写将立即中止。检查点回执无需续费永久可读，物理可用空间差单列核对。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probes APFS volume status, active model locks, and post-scan file integrity per group; halts immediately on non-APFS, cross-volume, active, modified, or unwritable-ledger states. Checkpoint receipts remain permanently readable without renewal, with physical volume free deltas listed separately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐组实测同卷 APFS、文件占用与扫描后元数据未变动；若非 APFS、跨卷、占用中、文件变动或账本不可写将立即中止。检查点回执无需续费永久可读，物理可用空间差单列核对。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐組實測同卷 APFS、檔案佔用與掃描後中繼資料未變動；若非 APFS、跨卷、佔用中、檔案變動或帳本不可寫將立即中止。檢查點回執無需續費永久可讀，實體可用空間差單列核對。"
           }
         }
       }
@@ -86658,6 +87692,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "採樣時間"
+          }
+        }
+      }
+    },
+    "采样点数不足（每段至少需要 2 个有效样本），标为「不可比较」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insufficient samples (at least 2 valid samples per window required); marked as non-comparable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采样点数不足（每段至少需要 2 个有效样本），标为「不可比较」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取樣點數不足（每段至少需要 2 個有效樣本），標示為「不可比較」。"
           }
         }
       }
@@ -88300,6 +89356,28 @@
         }
       }
     },
+    "非 APFS 卷，已阻止克隆整理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non-APFS volume; clone deduplication blocked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非 APFS 卷，已阻止克隆整理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非 APFS 卷，已阻止複製整理"
+          }
+        }
+      }
+    },
     "面向 AI 客户端的只读 MCP 与可审计集成边界。": {
       "localizations": {
         "en": {
@@ -88926,6 +90004,50 @@
         }
       }
     },
+    "预计仍存在内存缺口（当前已驻留模型占 %@），建议先卸载不用的模型、缩短上下文或降低并发。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated memory shortfall remains (resident models currently use %@); consider unloading unused models, shortening context, or lowering concurrency."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计仍存在内存缺口（当前已驻留模型占 %@），建议先卸载不用的模型、缩短上下文或降低并发。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計仍存在記憶體缺口（目前常駐模型佔 %@），建議先卸載未用模型、縮短上下文或降低並發。"
+          }
+        }
+      }
+    },
+    "预计仍存在内存缺口，建议缩短上下文、降低并发或先复核可退出应用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated memory shortfall remains; consider shortening context, lowering concurrency, or reviewing apps to quit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计仍存在内存缺口，建议缩短上下文、降低并发或先复核可退出应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計仍存在記憶體缺口，建議縮短上下文、降低並發或先覆核可結束的 App。"
+          }
+        }
+      }
+    },
     "预计共享上限 %@": {
       "localizations": {
         "en": {
@@ -88970,6 +90092,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "預計剩餘 %@"
+          }
+        }
+      }
+    },
+    "预计区间低于可用余量（含减少并发可复用约 %@ 已驻留模型内存；仍不保证 100%% 装载成功）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated range fits within available headroom (including ~%@ reusable resident model memory from lower concurrency; 100%% load success is not guaranteed)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计区间低于可用余量（含减少并发可复用约 %@ 已驻留模型内存；仍不保证 100%% 装载成功）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計區間低於可用餘量（含減少並發可複用約 %@ 已常駐模型記憶體；仍不保證 100%% 裝載成功）。"
+          }
+        }
+      }
+    },
+    "预计区间低于当前可用余量（仍受内核压缩与碎片影响，不保证 100%% 装载成功）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated range fits within current headroom (still subject to kernel compression and fragmentation; 100%% load success is not guaranteed)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计区间低于当前可用余量（仍受内核压缩与碎片影响，不保证 100%% 装载成功）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計區間低於目前可用餘量（仍受核心壓縮與碎片影響，不保證 100%% 裝載成功）。"
           }
         }
       }

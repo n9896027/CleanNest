@@ -270,12 +270,26 @@ private struct DeveloperToolCachesStandaloneView: View {
                     subtitle: "按官方工具原生接口只读预演并清理包管理器与构建缓存；每类动作独立确认并标明是否需重新下载。",
                     eyebrow: "空间 · 开发工具"
                 ) {
-                    CNCeramicActionButton(
-                        title: "刷新工具账本",
-                        symbol: "arrow.clockwise",
-                        disabled: store.nativeDeveloperStorageIsRefreshing
-                    ) {
-                        Task { await store.refreshNativeDeveloperStorage() }
+                    HStack(spacing: 8) {
+                        Button {
+                            selectGitRepository()
+                        } label: {
+                            Label(
+                                store.nativeGitRepository.map { CNL10n.format("Git 仓库：%@", $0.lastPathComponent) }
+                                    ?? CNL10n.string("选择 Git 仓库或目录"),
+                                systemImage: "folder.badge.gearshape"
+                            )
+                        }
+                        .cnGlassButton()
+                        .help("选择本机 Git 仓库目录后可预演 git worktree prune")
+
+                        CNCeramicActionButton(
+                            title: "刷新工具账本",
+                            symbol: "arrow.clockwise",
+                            disabled: store.nativeDeveloperStorageIsRefreshing
+                        ) {
+                            Task { await store.refreshNativeDeveloperStorage() }
+                        }
                     }
                 }
 
@@ -322,7 +336,13 @@ private struct DeveloperToolCachesStandaloneView: View {
                                         }
                                     }
                                     Spacer(minLength: 8)
-                                    if entry.supportsNativeCleanup && entry.state == .ready {
+                                    if entry.tool == .gitWorktree, entry.state == .needsSelection {
+                                        Button("选择仓库…") {
+                                            selectGitRepository()
+                                        }
+                                        .cnGlassButton()
+                                        .controlSize(.small)
+                                    } else if entry.supportsNativeCleanup && entry.state == .ready {
                                         Button("预演并清理…") {
                                             pendingToolCleanup = entry
                                         }
@@ -380,5 +400,17 @@ private struct DeveloperToolCachesStandaloneView: View {
         } message: { entry in
             Text(CNL10n.format("将调用 %@ 官方清理命令，不移入废纸篓；后续使用相关包时可能需要重新下载。本次仅处理这一项工具缓存。", entry.tool.displayName))
         }
+    }
+
+    private func selectGitRepository() {
+        let panel = NSOpenPanel()
+        panel.title = CNL10n.string("选择要检查 worktree 的 Git 仓库")
+        panel.prompt = CNL10n.string("选择仓库")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await store.setNativeGitRepository(url) }
     }
 }

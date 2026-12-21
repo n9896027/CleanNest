@@ -87,6 +87,9 @@ struct RootView: View {
             guard !isApplyingHistoryRoute, activeSelection == .agentWorkspace else { return }
             routeHistory.visit(currentRoute(for: .agentWorkspace))
         }
+        .onChange(of: historySyncSignature) { _, _ in
+            syncCurrentHistoryFrame()
+        }
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
@@ -166,6 +169,24 @@ struct RootView: View {
         .accessibilityHidden(true)
     }
 
+    private var historySyncSignature: String {
+        [
+            store.developerToolsMode.rawValue,
+            store.diskShowsSystemData ? "1" : "0",
+            store.cleanupSpaceMode.rawValue,
+            store.cleanupFilterColdCachesOnly ? "1" : "0",
+            store.processesAndPortsMode.rawValue,
+            store.localPortRadarFilter.rawValue,
+            store.portRadarSearchQuery,
+            store.selectedPortRadarEntryID ?? ""
+        ].joined(separator: "|")
+    }
+
+    private func syncCurrentHistoryFrame() {
+        guard !isApplyingHistoryRoute else { return }
+        routeHistory.updateCurrent(currentRoute(for: activeSelection))
+    }
+
     private func currentRoute(for item: SidebarItem) -> NavigationRoute {
         switch item {
         case .settings:
@@ -179,8 +200,14 @@ struct RootView: View {
         case .agentWorkspace:
             let focus = store.agentWorkspaceState.selectedProvider.map { NavigationFocusTarget.agentProvider($0) }
             return NavigationRoute(destination: .aiAssistants, focus: focus, origin: .sidebar)
-        case .portRadar:
-            let query = store.requestedPortRadarSearchQuery ?? ""
+        case .containersAndSimulators:
+            return NavigationRoute(
+                destination: .developerTools,
+                segment: .developerTools(store.developerToolsMode),
+                origin: .sidebar
+            )
+        case .runtimeProcesses, .portRadar:
+            let query = store.portRadarSearchQuery
             var filters: [String: String] = ["filter": store.localPortRadarFilter.rawValue]
             if !query.isEmpty { filters["query"] = query }
             if let selectedPortID = store.selectedPortRadarEntryID {
@@ -188,7 +215,7 @@ struct RootView: View {
             }
             return NavigationRoute(
                 destination: .processesAndPorts,
-                segment: .processesAndPorts(.ports),
+                segment: .processesAndPorts(store.processesAndPortsMode),
                 focus: query.isEmpty ? nil : .portQuery(query),
                 filterContext: filters,
                 origin: .sidebar
@@ -203,7 +230,7 @@ struct RootView: View {
             )
         case .analyze:
             let query = store.requestedSystemDataQuery ?? ""
-            let isSystemData = store.requestedShowSystemDataSheet
+            let isSystemData = store.diskShowsSystemData || store.requestedShowSystemDataSheet
             return NavigationRoute(
                 destination: .diskBrowser,
                 segment: isSystemData ? .disk(.systemData) : .disk(.folders),
@@ -211,11 +238,11 @@ struct RootView: View {
                 filterContext: query.isEmpty ? [:] : ["query": query],
                 origin: .sidebar
             )
-        case .cleanup:
+        case .cleanup, .spaceAdvisor, .evolution:
             let focus = store.snapshotFocusedCleanupKind.map { NavigationFocusTarget.cleanupKind($0.rawValue) }
             return NavigationRoute(
                 destination: .cleanupSpace,
-                segment: .cleanup(.allItems),
+                segment: .cleanup(store.cleanupSpaceMode),
                 focus: focus,
                 filterContext: ["coldCachesOnly": store.cleanupFilterColdCachesOnly ? "true" : "false"],
                 origin: .sidebar
@@ -226,10 +253,7 @@ struct RootView: View {
     }
 
     static func resolvedSidebarItem(for route: NavigationRoute) -> SidebarItem {
-        if route.legacySettingsSectionHint == .thermal {
-            return .settings
-        }
-        return SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
+        SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
     }
 
     static func shouldSuppressAutomaticScan(
@@ -250,28 +274,43 @@ struct RootView: View {
         if Self.shouldSuppressAutomaticScan(for: route, currentSelection: activeSelection) {
             store.suppressNextAutomaticScanForHistory = true
         }
-        if let legacySettings = route.legacySettingsSectionHint {
+        if let legacySettings = route.legacySettingsSectionHint, legacySettings != .thermal {
             store.selectedSettingsSection = legacySettings
         } else if case .settings(let targetSection) = route.segment {
             store.selectedSettingsSection = targetSection.legacySettingsSection
         }
-        if case .pro(let proSegment) = route.segment {
+        switch route.segment {
+        case .pro(let proSegment):
             store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
+        case .developerTools(let devSegment):
+            store.developerToolsMode = devSegment
+        case .disk(let diskSegment):
+            store.diskShowsSystemData = (diskSegment == .systemData)
+        case .cleanup(let cleanupSegment):
+            store.cleanupSpaceMode = cleanupSegment
+        case .processesAndPorts(let runtimeSegment):
+            store.processesAndPortsMode = runtimeSegment
+        default:
+            break
         }
         switch route.focus {
         case .agentProvider(let provider):
             store.agentWorkspaceState.selectedProvider = provider
         case .portQuery(let query):
-            store.requestedPortRadarSearchQuery = query
+            store.portRadarSearchQuery = query
         case .localModel(_, let query):
             store.requestedLocalModelSearchQuery = query
         case .systemData(_, let query):
             store.requestedSystemDataQuery = query
-            store.requestedShowSystemDataSheet = true
+            store.diskShowsSystemData = true
         case .cleanupKind(let raw):
             store.snapshotFocusedCleanupKind = CleanupKind(rawValue: raw)
+        case .scrollAnchor(let anchor):
+            store.requestedSnapshotScrollTarget = anchor
         default:
-            break
+            if route.destination == .processesAndPorts {
+                store.portRadarSearchQuery = route.filterContext["query"] ?? ""
+            }
         }
         if let cold = route.filterContext["coldCachesOnly"] {
             store.cleanupFilterColdCachesOnly = (cold == "true")
@@ -280,8 +319,8 @@ struct RootView: View {
            let parsedPortFilter = LocalPortRadarFilter(rawValue: portFilterRaw) {
             store.localPortRadarFilter = parsedPortFilter
         }
-        if let selectedPortID = route.filterContext["selectedPortID"] {
-            store.selectedPortRadarEntryID = selectedPortID
+        if route.destination == .processesAndPorts {
+            store.selectedPortRadarEntryID = route.filterContext["selectedPortID"]
         }
         store.selection = Self.resolvedSidebarItem(for: route)
     }

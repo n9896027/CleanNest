@@ -33,13 +33,14 @@ enum SnapshotCapture {
         if let proSegment = resolved.proSegment {
             store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
         }
+        if resolved.route.destination == .developerTools,
+           case .developerTools(let devSegment) = resolved.route.segment {
+            store.selection = .containersAndSimulators
+            store.developerToolsMode = devSegment
+        }
         if store.selection == .agentWorkspace {
             if let provider = resolved.agentProvider {
                 store.agentWorkspaceState.selectedProvider = provider
-            }
-            if resolved.showAgentNativeTools {
-                store.agentWorkspaceState.selectedProvider = nil
-                store.agentWorkspaceState.showingNativeTools = true
             }
         }
         if resolved.coldCachesOnly {

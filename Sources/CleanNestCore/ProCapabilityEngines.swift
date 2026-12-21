@@ -1,4 +1,48 @@
+import Darwin
 import Foundation
+
+// MARK: - Structured Localization Bridge
+
+/// Structured localization descriptor emitted by deterministic Core engines so UI views
+/// can render every user-facing sentence through `String Catalog` without raw Chinese fallback.
+public struct ProLocalizedMessage: Codable, Equatable, Hashable, Sendable {
+    public let key: String
+    public let arguments: [String]
+
+    public init(key: String, arguments: [String] = []) {
+        self.key = key
+        self.arguments = arguments
+    }
+
+    public var renderedFallback: String {
+        Self.interpolate(template: key, arguments: arguments)
+    }
+
+    public static func interpolate(template: String, arguments: [String]) -> String {
+        var output = ""
+        var argIndex = 0
+        var idx = template.startIndex
+        while idx < template.endIndex {
+            let next = template.index(after: idx)
+            if template[idx] == "%", next < template.endIndex {
+                let specifier = template[next]
+                if specifier == "@", argIndex < arguments.count {
+                    output.append(arguments[argIndex])
+                    argIndex += 1
+                    idx = template.index(after: next)
+                    continue
+                } else if specifier == "%" {
+                    output.append("%")
+                    idx = template.index(after: next)
+                    continue
+                }
+            }
+            output.append(template[idx])
+            idx = next
+        }
+        return output
+    }
+}
 
 // MARK: - 1. Model Load Budget Planner
 
@@ -67,23 +111,32 @@ public struct ModelLoadBudgetOptionResult: Identifiable, Equatable, Sendable {
     public let estimatedRequiredMaxBytes: Int64?
     public let shortfallMinBytes: Int64?
     public let shortfallMaxBytes: Int64?
+    public let reusableResidentModelBytes: Int64
+    public let totalIncludingResidentMinBytes: Int64?
+    public let totalIncludingResidentMaxBytes: Int64?
     public let feasibility: ModelLoadFeasibility
-    public let explanation: String
+    public let explanationMessage: ProLocalizedMessage
 
+    public var explanation: String { explanationMessage.renderedFallback }
     public var id: String { kind.rawValue }
 }
 
 public struct ModelLoadBudgetReport: Equatable, Sendable {
     public let input: ModelLoadBudgetInput
     public let options: [ModelLoadBudgetOptionResult]
+    public let activeResidentModelBytes: Int64
     public let measuredFreeDeltaBytes: Int64?
-    public let disclaimer: String
+    public let disclaimerMessage: ProLocalizedMessage
+
+    public var disclaimer: String { disclaimerMessage.renderedFallback }
 }
 
 /// Strictly read-only comparative memory budget planner for local model loading.
 /// Never promises guaranteed load success; clearly marks missing parameters and separates
 /// measured before/after deltas from estimated memory ranges.
 public enum ModelLoadBudgetPlanner {
+    public static let disclaimerKey = "所有需求均为按权重、KV 缓存与运行时开销估算的区间，不保证模型必然装载成功；实测可用差值单独记录。"
+
     public static func evaluate(_ input: ModelLoadBudgetInput) -> ModelLoadBudgetReport {
         let measuredDelta: Int64? = {
             guard let before = input.measuredBeforeAvailableBytes,
@@ -132,8 +185,9 @@ public enum ModelLoadBudgetPlanner {
         return ModelLoadBudgetReport(
             input: input,
             options: options,
+            activeResidentModelBytes: input.activeResidentModelBytes,
             measuredFreeDeltaBytes: measuredDelta,
-            disclaimer: "所有需求均为按权重、KV 缓存与运行时开销估算的区间，不保证模型必然装载成功；实测可用差值单独记录。"
+            disclaimerMessage: ProLocalizedMessage(key: disclaimerKey)
         )
     }
 
@@ -145,23 +199,36 @@ public enum ModelLoadBudgetPlanner {
         extraReclaimedBytes: Int64,
         input: ModelLoadBudgetInput
     ) -> ModelLoadBudgetOptionResult {
-        let projectedAvailable = input.availableHeadroomBytes.map { $0 + extraReclaimedBytes }
-
-        guard let weightBytes = input.baseWeightBytes, weightBytes > 0, let available = projectedAvailable else {
+        guard let weightBytes = input.baseWeightBytes, weightBytes > 0, let baseAvailable = input.availableHeadroomBytes else {
             return ModelLoadBudgetOptionResult(
                 kind: kind,
                 titleKey: titleKey,
                 effectiveContextTokens: contextTokens,
                 effectiveConcurrency: concurrency,
-                projectedAvailableBytes: projectedAvailable,
+                projectedAvailableBytes: input.availableHeadroomBytes.map { $0 + extraReclaimedBytes },
                 estimatedRequiredMinBytes: nil,
                 estimatedRequiredMaxBytes: nil,
                 shortfallMinBytes: nil,
                 shortfallMaxBytes: nil,
+                reusableResidentModelBytes: 0,
+                totalIncludingResidentMinBytes: nil,
+                totalIncludingResidentMaxBytes: nil,
                 feasibility: .unknownParameters,
-                explanation: "缺少模型权重参数或可用内存基线，无法给出可靠估算区间。"
+                explanationMessage: ProLocalizedMessage(key: "缺少模型权重参数或可用内存基线，无法给出可靠估算区间。")
             )
         }
+
+        // If concurrency is reduced while resident models already occupy memory, reducing concurrent
+        // slots can proportionally free/reuse resident capacity without double-counting headroom.
+        let reusableResident: Int64 = {
+            guard kind == .reduceConcurrency,
+                  input.concurrentInstances > 1,
+                  input.activeResidentModelBytes > 0 else { return 0 }
+            let slotFraction = Double(input.concurrentInstances - concurrency) / Double(input.concurrentInstances)
+            return min(weightBytes, Int64(Double(input.activeResidentModelBytes) * slotFraction))
+        }()
+
+        let available = baseAvailable + extraReclaimedBytes + reusableResident
 
         // Conservative KV cache + runtime overhead scaling by context tokens and concurrency.
         let weightGiB = Double(weightBytes) / Double(1_024 * 1_024 * 1_024)
@@ -180,20 +247,44 @@ public enum ModelLoadBudgetPlanner {
             + runtimeOverheadMax
             + input.systemReserveBytes
 
+        let retainedResident = max(0, input.activeResidentModelBytes - reusableResident)
+        let totalWithResidentMin = totalMin + retainedResident
+        let totalWithResidentMax = totalMax + retainedResident
+
         let shortfallMin = max(0, totalMin - available)
         let shortfallMax = max(0, totalMax - available)
 
         let feasibility: ModelLoadFeasibility
-        let explanation: String
+        let explanationMessage: ProLocalizedMessage
         if shortfallMax == 0 {
             feasibility = .likelyFits
-            explanation = "预计区间低于当前可用余量（仍受内核压缩与碎片影响，不保证 100% 装载成功）。"
+            if reusableResident > 0 {
+                explanationMessage = ProLocalizedMessage(
+                    key: "预计区间低于可用余量（含减少并发可复用约 %@ 已驻留模型内存；仍不保证 100%% 装载成功）。",
+                    arguments: [CleanNestFormatting.memoryBytes(reusableResident)]
+                )
+            } else {
+                explanationMessage = ProLocalizedMessage(
+                    key: "预计区间低于当前可用余量（仍受内核压缩与碎片影响，不保证 100%% 装载成功）。"
+                )
+            }
         } else if shortfallMin == 0 {
             feasibility = .tightMargin
-            explanation = "处于临界区间，长对话或高并发时可能触发内存交换。"
+            explanationMessage = ProLocalizedMessage(
+                key: "处于临界区间，长对话或高并发时可能触发内存交换。"
+            )
         } else {
             feasibility = .insufficient
-            explanation = "预计仍存在内存缺口，建议缩短上下文、降低并发或先复核可退出应用。"
+            if retainedResident > 0 {
+                explanationMessage = ProLocalizedMessage(
+                    key: "预计仍存在内存缺口（当前已驻留模型占 %@），建议先卸载不用的模型、缩短上下文或降低并发。",
+                    arguments: [CleanNestFormatting.memoryBytes(retainedResident)]
+                )
+            } else {
+                explanationMessage = ProLocalizedMessage(
+                    key: "预计仍存在内存缺口，建议缩短上下文、降低并发或先复核可退出应用。"
+                )
+            }
         }
 
         return ModelLoadBudgetOptionResult(
@@ -206,8 +297,11 @@ public enum ModelLoadBudgetPlanner {
             estimatedRequiredMaxBytes: totalMax,
             shortfallMinBytes: shortfallMin,
             shortfallMaxBytes: shortfallMax,
+            reusableResidentModelBytes: reusableResident,
+            totalIncludingResidentMinBytes: totalWithResidentMin,
+            totalIncludingResidentMaxBytes: totalWithResidentMax,
             feasibility: feasibility,
-            explanation: explanation
+            explanationMessage: explanationMessage
         )
     }
 }
@@ -264,7 +358,11 @@ public struct MultiAssistantConcurrencyReport: Equatable, Sendable {
     /// Total deduplicated memory: sum of attributed private + unknown private + shared services counted ONCE.
     public let totalDeduplicatedMemoryBytes: Int64
     public let sharedServicesTotalBytes: Int64
-    public let staggeringSuggestions: [String]
+    public let staggeringSuggestionMessages: [ProLocalizedMessage]
+
+    public var staggeringSuggestions: [String] {
+        staggeringSuggestionMessages.map(\.renderedFallback)
+    }
 }
 
 /// Correlates concurrent assistant processes, listening ports/worktrees, and shared local model services.
@@ -273,6 +371,8 @@ public struct MultiAssistantConcurrencyReport: Equatable, Sendable {
 /// 2. Processes without reliable host/worktree attribution are labeled unknown instead of force-matched.
 /// 3. Strictly read-only: never reads conversation content and never interrupts active tasks.
 public enum MultiAssistantConcurrencyAuditor {
+    public static let unknownAttributionKey = "归属未知"
+
     public static func audit(
         topology: AgentProcessTopologySnapshot,
         portRadar: LocalPortRadarSnapshot,
@@ -311,7 +411,7 @@ public enum MultiAssistantConcurrencyAuditor {
             let worktree = portEntries.compactMap { $0.gitAttribution?.worktreeName ?? $0.gitAttribution?.branchName }.first
             let host = node.anchorHostName?.trimmingCharacters(in: .whitespacesAndNewlines)
             let isUnknown = (host == nil || host?.isEmpty == true) && worktree == nil
-            let effectiveHost = (host?.isEmpty == false) ? host! : "归属未知"
+            let effectiveHost = (host?.isEmpty == false) ? host! : unknownAttributionKey
             let bucketKey = isUnknown ? "unknown" : "\(effectiveHost)|\(worktree ?? "")"
 
             var bucket = buckets[bucketKey] ?? GroupBucket(
@@ -351,19 +451,43 @@ public enum MultiAssistantConcurrencyAuditor {
         let unknownTotal = unknown.reduce(Int64(0)) { $0 + $1.privateMemoryBytes }
         let deduplicatedTotal = attributedTotal + unknownTotal + sharedTotal
 
-        var suggestions: [String] = []
+        var messages: [ProLocalizedMessage] = []
         if attributed.count >= 2 {
             let heaviest = attributed[0]
-            suggestions.append("检测到 \(attributed.count) 个助手会话同时活跃；可优先等「\(heaviest.hostName)」完成当前阶段后再启动新任务，预计可错峰缓释约 \(CleanNestFormatting.memoryBytes(heaviest.privateMemoryBytes))。")
+            messages.append(
+                ProLocalizedMessage(
+                    key: "检测到 %@ 个助手会话同时活跃；可优先等「%@」完成当前阶段后再启动新任务，预计可错峰缓释约 %@。",
+                    arguments: [
+                        String(attributed.count),
+                        heaviest.hostName,
+                        CleanNestFormatting.memoryBytes(heaviest.privateMemoryBytes)
+                    ]
+                )
+            )
         }
         if !deduplicatedShared.isEmpty {
-            suggestions.append("共享本地模型服务合计 \(CleanNestFormatting.memoryBytes(sharedTotal)) 已单列且仅计一次；降低并发请求数比单独关闭单个客户端更直接缓解显存争用。")
+            messages.append(
+                ProLocalizedMessage(
+                    key: "共享本地模型服务合计 %@ 已单列且仅计一次；降低并发请求数比单独关闭单个客户端更直接缓解显存争用。",
+                    arguments: [CleanNestFormatting.memoryBytes(sharedTotal)]
+                )
+            )
         }
         if !unknown.isEmpty {
-            suggestions.append("有 \(unknown.reduce(0) { $0 + $1.processCount }) 个后台进程缺乏明确宿主或分支证据，已标为「归属未知」而不强行归类。")
+            let unknownCount = unknown.reduce(0) { $0 + $1.processCount }
+            messages.append(
+                ProLocalizedMessage(
+                    key: "有 %@ 个后台进程缺乏明确宿主或分支证据，已标为「归属未知」而不强行归类。",
+                    arguments: [String(unknownCount)]
+                )
+            )
         }
-        if suggestions.isEmpty {
-            suggestions.append("当前未发现多助手并发争用；CleanNest 仅提供只读错峰建议，绝不读取对话或自动中断活跃任务。")
+        if messages.isEmpty {
+            messages.append(
+                ProLocalizedMessage(
+                    key: "当前未发现多助手并发争用；CleanNest 仅提供只读错峰建议，绝不读取对话或自动中断活跃任务。"
+                )
+            )
         }
 
         return MultiAssistantConcurrencyReport(
@@ -373,7 +497,7 @@ public enum MultiAssistantConcurrencyAuditor {
             sharedServices: deduplicatedShared,
             totalDeduplicatedMemoryBytes: deduplicatedTotal,
             sharedServicesTotalBytes: sharedTotal,
-            staggeringSuggestions: suggestions
+            staggeringSuggestionMessages: messages
         )
     }
 }
@@ -429,7 +553,7 @@ public struct SustainedLoadWindow: Equatable, Sendable {
     }
 }
 
-public enum SustainedLoadIncomparableReason: String, Equatable, Sendable {
+public enum SustainedLoadIncomparableReason: String, CaseIterable, Equatable, Sendable {
     case mismatchedWorkload
     case insufficientSamples
     case unequalDuration
@@ -462,6 +586,38 @@ public enum SustainedLoadComparisonResult: Equatable, Sendable {
 /// Strictly refuses to compare mismatched workloads, windows with sampling gaps, or missing sensors.
 /// Never extrapolates token throughput from CPU/GPU frequency and never asserts hardware thermal throttling.
 public enum SustainedLoadComparator {
+    public static func localizedExplanation(
+        for reason: SustainedLoadIncomparableReason,
+        maxAllowedGapSeconds: Int = 30
+    ) -> ProLocalizedMessage {
+        switch reason {
+        case .mismatchedWorkload:
+            return ProLocalizedMessage(key: "两段时间窗的工作负载标识不一致，标为「不可比较」。")
+        case .insufficientSamples:
+            return ProLocalizedMessage(key: "采样点数不足（每段至少需要 2 个有效样本），标为「不可比较」。")
+        case .unequalDuration:
+            return ProLocalizedMessage(key: "两段时间窗长度差异超过 15%%，仅等长时间窗可比较。")
+        case .samplingGapDetected:
+            return ProLocalizedMessage(
+                key: "检测到超过 %@ 秒的采样缺口，标为「不可比较」。",
+                arguments: [String(maxAllowedGapSeconds)]
+            )
+        case .missingRequiredSensors:
+            return ProLocalizedMessage(key: "缺少核心频率、温度与功耗传感器读数，标为「不可比较」。")
+        }
+    }
+
+    public static func localizedAdvisory(isFanless: Bool) -> ProLocalizedMessage {
+        if isFanless {
+            return ProLocalizedMessage(
+                key: "无风扇机型仅提供只读功耗与温度波动对比；若持续负载温度偏高，建议降低并发实例数或缩短上下文。"
+            )
+        }
+        return ProLocalizedMessage(
+            key: "已按等长时间窗对比均值与波动范围；不根据频率推算词元吞吐或断言硬件热降频，任何温控调整仍遵守既有租期与交还护栏。"
+        )
+    }
+
     public static func compare(
         baseline: SustainedLoadWindow,
         candidate: SustainedLoadWindow,
@@ -471,35 +627,30 @@ public enum SustainedLoadComparator {
         let baseWork = baseline.workloadKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let candWork = candidate.workloadKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if baseWork.isEmpty || candWork.isEmpty || baseWork != candWork {
-            return .incomparable(
-                reason: .mismatchedWorkload,
-                explanation: "两段时间窗的工作负载标识不一致，标为「不可比较」。"
-            )
+            let msg = localizedExplanation(for: .mismatchedWorkload)
+            return .incomparable(reason: .mismatchedWorkload, explanation: msg.renderedFallback)
         }
 
         if baseline.samples.count < 2 || candidate.samples.count < 2 {
-            return .incomparable(
-                reason: .insufficientSamples,
-                explanation: "采样点数不足（每段至少需要 2 个有效样本），标为「不可比较」。"
-            )
+            let msg = localizedExplanation(for: .insufficientSamples)
+            return .incomparable(reason: .insufficientSamples, explanation: msg.renderedFallback)
         }
 
         let baseDur = baseline.durationSeconds
         let candDur = candidate.durationSeconds
         let longest = max(baseDur, candDur)
         if longest <= 0 || abs(baseDur - candDur) / longest > 0.15 {
-            return .incomparable(
-                reason: .unequalDuration,
-                explanation: "两段时间窗长度差异超过 15%，仅等长时间窗可比较。"
-            )
+            let msg = localizedExplanation(for: .unequalDuration)
+            return .incomparable(reason: .unequalDuration, explanation: msg.renderedFallback)
         }
 
         if baseline.maxSamplingGapSeconds > maxAllowedGapSeconds
             || candidate.maxSamplingGapSeconds > maxAllowedGapSeconds {
-            return .incomparable(
-                reason: .samplingGapDetected,
-                explanation: "检测到超过 \(Int(maxAllowedGapSeconds)) 秒的采样缺口，标为「不可比较」。"
+            let msg = localizedExplanation(
+                for: .samplingGapDetected,
+                maxAllowedGapSeconds: Int(maxAllowedGapSeconds)
             )
+            return .incomparable(reason: .samplingGapDetected, explanation: msg.renderedFallback)
         }
 
         let freqComp = metricComparison(baseline.samples.compactMap(\.frequencyGHz), candidate.samples.compactMap(\.frequencyGHz))
@@ -509,15 +660,11 @@ public enum SustainedLoadComparator {
         let tpsComp = metricComparison(baseline.samples.compactMap(\.measuredTokensPerSecond), candidate.samples.compactMap(\.measuredTokensPerSecond))
 
         if freqComp == nil && tempComp == nil && wattsComp == nil {
-            return .incomparable(
-                reason: .missingRequiredSensors,
-                explanation: "缺少核心频率、温度与功耗传感器读数，标为「不可比较」。"
-            )
+            let msg = localizedExplanation(for: .missingRequiredSensors)
+            return .incomparable(reason: .missingRequiredSensors, explanation: msg.renderedFallback)
         }
 
-        let advisory = isFanless
-            ? "无风扇机型仅提供只读功耗与温度波动对比；若持续负载温度偏高，建议降低并发实例数或缩短上下文。"
-            : "已按等长时间窗对比均值与波动范围；不根据频率推算词元吞吐或断言硬件热降频，任何温控调整仍遵守既有租期与交还护栏。"
+        let advisory = localizedAdvisory(isFanless: isFanless).renderedFallback
 
         return .comparable(
             durationSeconds: (baseDur + candDur) / 2.0,
@@ -546,12 +693,27 @@ public enum SustainedLoadComparator {
 
 // MARK: - 4. Same-Volume Model Space Planner
 
-public enum SameVolumePlanBlockReason: String, Codable, Equatable, Sendable {
+public enum SameVolumePlanBlockReason: String, CaseIterable, Codable, Equatable, Sendable {
     case nonAPFSVolume
     case crossVolumeMismatch
     case fileCurrentlyInUse
     case fileChangedSinceScan
     case ledgerNotWritable
+
+    public var displayKey: String {
+        switch self {
+        case .nonAPFSVolume:
+            return "非 APFS 卷，已阻止克隆整理"
+        case .crossVolumeMismatch:
+            return "副本跨卷分布，无法同卷共享块"
+        case .fileCurrentlyInUse:
+            return "检测到模型正在推理占用，已保护"
+        case .fileChangedSinceScan:
+            return "文件自扫描后发生变动或缺失，已中止"
+        case .ledgerNotWritable:
+            return "恢复账本目录不可写，已安全中止"
+        }
+    }
 }
 
 public struct SameVolumeSpaceGroupInput: Identifiable, Equatable, Sendable {
@@ -656,9 +818,138 @@ public struct SameVolumeSpacePlan: Equatable, Sendable {
 
 /// Orchestrates multi-group same-volume APFS clonefile plans with strict fail-closed guards.
 public enum SameVolumeModelSpacePlanner {
+    /// Non-destructive check verifying that the deduplication ledger file (or its nearest existing
+    /// non-symlink parent directory) is writable without creating temporary clutter files.
+    public static func isLedgerWritable(at ledgerURL: URL) -> Bool {
+        let standardized = ledgerURL.standardizedFileURL
+        var st = stat()
+        if standardized.path.withCString({ Darwin.lstat($0, &st) }) == 0 {
+            let fileType = st.st_mode & S_IFMT
+            guard fileType == S_IFREG else { return false }
+            return standardized.path.withCString { Darwin.access($0, W_OK) == 0 }
+        }
+        var current = standardized.deletingLastPathComponent()
+        while true {
+            var dirStat = stat()
+            if current.path.withCString({ Darwin.lstat($0, &dirStat) }) == 0 {
+                let fileType = dirStat.st_mode & S_IFMT
+                guard fileType == S_IFDIR else { return false }
+                return current.path.withCString { Darwin.access($0, W_OK) == 0 }
+            }
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path {
+                return false
+            }
+            current = parent
+        }
+    }
+
+    /// Probes real on-disk APFS status, live `lstat` device/inode/size/mtime drift, and active
+    /// local inference locks for a duplicate model candidate group.
+    public static func probeGroupInput(
+        from group: ModelDuplicateCandidateGroup,
+        activeModelDescriptors: [ActiveLocalModelDescriptor],
+        homeDirectory: URL? = FileManager.default.homeDirectoryForCurrentUser,
+        apfsChecker: (String) -> Bool = { AIModelVaultScanner.isAPFSVolume(atPath: $0) }
+    ) -> SameVolumeSpaceGroupInput {
+        let displayName = group.files.first?.fileName ?? group.id
+        var allAPFS = !group.files.isEmpty
+        var anyInUse = false
+        var anyChanged = group.files.count < 2
+        var liveDeviceIDs: [String] = []
+        liveDeviceIDs.reserveCapacity(group.files.count)
+
+        for file in group.files {
+            if !apfsChecker(file.path) {
+                allAPFS = false
+            }
+
+            var st = stat()
+            if file.path.withCString({ Darwin.lstat($0, &st) }) != 0 {
+                anyChanged = true
+                liveDeviceIDs.append(String(file.deviceID))
+            } else {
+                let fileType = st.st_mode & S_IFMT
+                let liveDev = UInt64(st.st_dev)
+                liveDeviceIDs.append(String(liveDev))
+                let liveMtime = TimeInterval(st.st_mtimespec.tv_sec)
+                    + TimeInterval(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
+                let mtimeDrift = abs(liveMtime - file.modificationDate.timeIntervalSince1970)
+                if fileType != S_IFREG
+                    || Int64(st.st_size) != file.logicalBytes
+                    || UInt64(st.st_ino) != file.inode
+                    || mtimeDrift > 1.0 {
+                    anyChanged = true
+                }
+            }
+
+            if !anyInUse && isFileInUseByActiveModels(
+                path: file.path,
+                fileName: file.fileName,
+                descriptors: activeModelDescriptors,
+                homeDirectory: homeDirectory
+            ) {
+                anyInUse = true
+            }
+        }
+
+        let sourceVolume = liveDeviceIDs.first ?? String(group.deviceID)
+        let duplicateVolumes = Array(liveDeviceIDs.dropFirst())
+
+        return SameVolumeSpaceGroupInput(
+            id: group.id,
+            displayName: displayName,
+            sourceVolumeUUID: sourceVolume,
+            duplicateVolumeUUIDs: duplicateVolumes,
+            isAPFSVolume: allAPFS,
+            anyFileInUse: anyInUse,
+            anyFileChangedSinceScan: anyChanged,
+            logicalBytes: group.fileSizeBytes * Int64(max(1, group.files.count)),
+            estimatedShareableUpperBoundBytes: group.estimatedReclaimablePhysicalBytes,
+            replicaCount: max(1, group.files.count)
+        )
+    }
+
+    private static func isFileInUseByActiveModels(
+        path: String,
+        fileName: String,
+        descriptors: [ActiveLocalModelDescriptor],
+        homeDirectory: URL?
+    ) -> Bool {
+        guard !descriptors.isEmpty else { return false }
+        for descriptor in descriptors {
+            if let activePath = descriptor.modelPath,
+               ActiveLocalModelMatcher.pathsMatch(
+                    entryPath: path,
+                    activePath: activePath,
+                    homeDirectory: homeDirectory
+               ) {
+                return true
+            }
+        }
+        let parentName = URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
+        let aliases = [fileName, parentName].filter { !$0.isEmpty }
+        for source in LocalModelStorageSource.allCases {
+            if ActiveLocalModelMatcher.firstMatchingDescriptor(
+                source: source,
+                displayName: fileName,
+                ollamaTag: nil,
+                huggingFaceRepoID: nil,
+                candidatePaths: [path],
+                aliases: aliases,
+                against: descriptors,
+                homeDirectory: homeDirectory
+            ) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
     public static func buildPlan(
         groups inputs: [SameVolumeSpaceGroupInput],
         ledgerWritable: Bool,
+        completedGroupIDs: [String] = [],
         measuredVolumeFreeDeltaBytes: Int64? = nil,
         planID: String = UUID().uuidString,
         now: Date = Date()
@@ -680,7 +971,7 @@ public enum SameVolumeModelSpacePlanner {
                 planID: planID,
                 volumeUUID: inputs.first?.sourceVolumeUUID ?? "unknown",
                 createdAt: now,
-                completedGroupIDs: [],
+                completedGroupIDs: completedGroupIDs,
                 blockedGroupReasons: reasons,
                 estimatedSharedUpperBoundBytes: 0,
                 measuredVolumeFreeDeltaBytes: measuredVolumeFreeDeltaBytes,
@@ -737,7 +1028,7 @@ public enum SameVolumeModelSpacePlanner {
             planID: planID,
             volumeUUID: inputs.first?.sourceVolumeUUID ?? "unknown",
             createdAt: now,
-            completedGroupIDs: [],
+            completedGroupIDs: completedGroupIDs,
             blockedGroupReasons: blockedReasons,
             estimatedSharedUpperBoundBytes: totalShareable,
             measuredVolumeFreeDeltaBytes: measuredVolumeFreeDeltaBytes,

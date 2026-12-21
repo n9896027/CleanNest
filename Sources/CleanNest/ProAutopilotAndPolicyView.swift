@@ -330,7 +330,7 @@ struct ProAutopilotGuardView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(CNL10n.string("查看恢复账本")) {
-                        store.selection = .cleanup
+                        store.selection = .activity
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

@@ -1724,7 +1724,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         menu.addItem(refreshItem)
 
         let proCockpitItem = NSMenuItem(
-            title: CNL10n.string("打开 Pro 驾驶舱"),
+            title: CNL10n.string("打开 Pro 工作台"),
             action: #selector(openProCockpitFromMenu),
             keyEquivalent: ""
         )
