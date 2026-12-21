@@ -2715,8 +2715,22 @@ private struct DiskLedgerListRow: View {
                 }
                 .frame(width: 112, alignment: .trailing)
 
-                actionButton
-                    .frame(width: 52, alignment: .trailing)
+                HStack(spacing: 4) {
+                    actionButton
+                    Menu {
+                        rowActionMenuContent
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(CNL10n.string("更多操作"))
+                    .help("更多操作（与右键菜单同源）")
+                }
+                .frame(width: 78, alignment: .trailing)
             }
             .padding(.vertical, 11)
 
@@ -2754,18 +2768,26 @@ private struct DiskLedgerListRow: View {
             onFocusPreview(entry)
         }
         .contextMenu {
-            if let first = row.members.first {
-                if !first.isDirectory {
-                    Button("快速查看") { onQuickLook(first) }
-                }
-                Button("在 Finder 中显示") { store.revealInFinder(first.url) }
-            }
-            if perspective != .directory {
-                Button(isExpanded ? "收起构成" : "展开构成", action: onToggleExpanded)
-            }
+            rowActionMenuContent
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(CNL10n.format("%@，占用 %@，%@，%@", titleText, CleanNestFormatting.bytes(row.bytes), evidenceText, coverageText))
+    }
+
+    @ViewBuilder
+    private var rowActionMenuContent: some View {
+        let isAggregated = row.members.count > 1 && perspective != .directory
+        if perspective != .directory {
+            Button(isExpanded ? "收起构成" : "展开构成", action: onToggleExpanded)
+        }
+        if let first = row.members.first {
+            if !first.isDirectory {
+                Button(isAggregated ? "快速查看第一项" : "快速查看") { onQuickLook(first) }
+            }
+            Button(isAggregated ? "在 Finder 中查看第一项（不批量操作整组）" : "在 Finder 中显示") {
+                store.revealInFinder(first.url)
+            }
+        }
     }
 
     @ViewBuilder

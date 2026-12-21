@@ -649,7 +649,7 @@ struct OverviewView: View {
                 eyebrow: "磁盘占用较高 · 可深度减负",
                 headlineStat: freeSpaceHeadline,
                 headlineSub: freeSpaceSubheadline,
-                actionTitle: "一键省空间诊断",
+                actionTitle: "查看清理建议",
                 action: .openSpaceAdvisor,
                 tint: diskUsedFraction >= 0.85 ? CNTheme.warning : CNTheme.accent
             )

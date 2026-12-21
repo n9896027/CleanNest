@@ -2043,14 +2043,14 @@ private struct CleanupRow: View {
             .help("在 Finder 中显示")
 
             Menu {
-                learningMenuContent
+                candidateActionMenuContent
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .accessibilityLabel(CNL10n.string("查看或管理清理习惯"))
-            .help("查看或管理清理习惯")
+            .accessibilityLabel(CNL10n.string("更多操作"))
+            .help("更多操作（与右键菜单同源）")
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
@@ -2074,26 +2074,34 @@ private struct CleanupRow: View {
             }.value
         }
         .contextMenu {
-            if canQuickLook {
-                Button("快速查看", action: onQuickLook)
-            }
-            if let duplicate = candidate.duplicateEvidence {
-                Button("快速查看保留副本") {
-                    onQuickLookURL(duplicate.retainedURL, duplicate.retainedURL.lastPathComponent)
-                }
-            }
-            Button("查看详情", action: onShowDetails)
-            Divider()
-            Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
-            if candidate.isSelectableInCleanupUI {
-                Divider()
-                Button(store.selectedCleanupIDs.contains(candidate.id) ? "取消选择" : "选择") {
-                    store.toggleCleanup(candidate)
-                }
-            }
-            Divider()
-            learningMenuContent
+            candidateActionMenuContent
         }
+    }
+
+    @ViewBuilder
+    private var candidateActionMenuContent: some View {
+        if canQuickLook {
+            Button("快速查看", action: onQuickLook)
+        }
+        if let duplicate = candidate.duplicateEvidence {
+            Button("快速查看保留副本") {
+                onQuickLookURL(duplicate.retainedURL, duplicate.retainedURL.lastPathComponent)
+            }
+        }
+        Button("查看详情", action: onShowDetails)
+        Divider()
+        Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
+        if candidate.isSelectableInCleanupUI {
+            Divider()
+            Button(store.selectedCleanupIDs.contains(candidate.id) ? "取消选择" : "选择") {
+                store.toggleCleanup(candidate)
+            }
+        } else {
+            Divider()
+            Text("当前处于保护状态，不可勾选")
+        }
+        Divider()
+        learningMenuContent
     }
 
     @ViewBuilder

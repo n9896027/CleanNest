@@ -15,9 +15,9 @@ struct ContainerSimulatorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
-                    title: "容器与虚拟手机",
-                    subtitle: "看清以前 AI 跑容器和虚拟 iPhone 到底占了多少真空间，安全清理残留废料或久不使用的虚拟盘。",
-                    eyebrow: "空间治理 · 告别看不懂的大文件"
+                    title: "容器与模拟器",
+                    subtitle: "看清 Docker 虚拟盘和 Xcode 模拟器到底占了多少真实空间，安全清理残留缓存或久不使用的虚拟盘。",
+                    eyebrow: "空间 · 开发工具"
                 ) {
                     HStack(spacing: 8) {
                     if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction {
@@ -58,7 +58,7 @@ struct ContainerSimulatorView: View {
                         .padding(.vertical, 6)
                     }
                 } else {
-                    SurfaceCard(title: "还没扫描过容器与虚拟手机", symbol: "shippingbox") {
+                    SurfaceCard(title: "还没扫描过容器与模拟器", symbol: "shippingbox") {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("点击按钮一键查清 Docker / OrbStack / 苹果容器占了多少空间，以及有没有旧的虚拟 iPhone 系统包可以删。")
                                 .font(.system(size: 12.5))

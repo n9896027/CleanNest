@@ -541,6 +541,19 @@ struct LocalPortRadarView: View {
                 .controlSize(.small)
                 .help(CNL10n.string("查看所属进程"))
                 .accessibilityLabel(CNL10n.string("查看所属进程"))
+
+                Menu {
+                    portRowMenuContent(entry)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(CNL10n.string("更多操作"))
+                .accessibilityLabel(CNL10n.string("更多操作"))
             }
         }
         .padding(.horizontal, 14)
@@ -558,21 +571,26 @@ struct LocalPortRadarView: View {
             hoveredEntryID = hovering ? entry.id : (hoveredEntryID == entry.id ? nil : hoveredEntryID)
         }
         .contextMenu {
-            if let loopbackURL = entry.loopbackURLString {
-                Button(CNL10n.string("复制地址")) {
-                    copyLoopbackURL(loopbackURL, entryID: entry.id)
-                }
+            portRowMenuContent(entry)
+        }
+    }
+
+    @ViewBuilder
+    private func portRowMenuContent(_ entry: ListeningPortEntry) -> some View {
+        if let loopbackURL = entry.loopbackURLString {
+            Button(CNL10n.string("复制地址")) {
+                copyLoopbackURL(loopbackURL, entryID: entry.id)
             }
-            if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
-                Button("Finder") {
-                    store.revealInFinder(URL(fileURLWithPath: revealPath))
-                }
+        }
+        if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
+            Button("在 Finder 中显示") {
+                store.revealInFinder(URL(fileURLWithPath: revealPath))
             }
-            Divider()
-            Button(CNL10n.string("查看所属进程")) {
-                store.selectedPortRadarEntryID = entry.id
-                store.openPortProcessForTermination(entry)
-            }
+        }
+        Divider()
+        Button(CNL10n.string("查看所属进程")) {
+            store.selectedPortRadarEntryID = entry.id
+            store.openPortProcessForTermination(entry)
         }
     }
 

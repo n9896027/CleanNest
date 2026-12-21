@@ -488,9 +488,23 @@ struct ActivityView: View {
                     }
                 }
 
-                Text(CNL10n.format("显示 %d / %d 条；筛选只改变当前显示。", filteredCount, store.activities.count))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                HStack {
+                    Text(CNL10n.format("显示 %d / %d 条 · 条件：%@", filteredCount, store.activities.count, CNL10n.string(activeFilterDescription)))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    if !searchText.isEmpty || categoryScope != .all || outcomeScope != .all || timeWindow != .all {
+                        Button("重置筛选") {
+                            searchText = ""
+                            categoryScope = .all
+                            outcomeScope = .all
+                            timeWindow = .all
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CNTheme.accent)
+                    }
+                }
             }
         }
     }

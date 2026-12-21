@@ -62,7 +62,7 @@ struct SystemStatusView: View {
                                 Image(systemName: "sparkles.rectangle.stack")
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(CNTheme.accent)
-                                Text("一键省空间")
+                                Text("查看清理建议")
                                     .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(.primary)
                             }
@@ -326,7 +326,7 @@ struct SystemStatusView: View {
                         ))
                         .font(.subheadline.weight(.semibold))
                     }
-                    Text("已联合检查系统缓存、容器与虚拟手机、AI 助手缓存、安装包、大模型与大软件，每项都写清了来历与能不能删。")
+                    Text("已联合检查系统缓存、容器与模拟器、AI 助手缓存、安装包、大模型与大软件，每项都写清了来历与能不能删。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
