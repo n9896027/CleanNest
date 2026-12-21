@@ -34,6 +34,7 @@ enum AgentRuleCatalogStoreError: LocalizedError {
     case catalogTooLarge
     case staleCatalog
     case unconfirmedLegacy
+    case commitSyncFailed(Error)
     case installFailed(String)
     case recoveryFailed(original: Error, recovery: Error)
 
@@ -49,6 +50,8 @@ enum AgentRuleCatalogStoreError: LocalizedError {
         case .staleCatalog: return AgentRuleCatalogUpdateClient.UpdateError.olderThanCurrent.localizedDescription
         case .recoveryFailed(let original, let recovery):
             return [original, recovery].map(\.localizedDescription).joined(separator: "\n")
+        case .commitSyncFailed(let error):
+            return CNL10n.format("规则包已提交并可见，但父目录同步失败。请重新启动应用以加载规则。错误：%@", error.localizedDescription)
         case .installFailed(let detail): return CNL10n.format("规则包安装失败：%@", String(describing: detail))
         }
     }
@@ -165,17 +168,26 @@ struct AgentRuleCatalogStore: Sendable {
     private typealias Policy = AgentRuleCatalogRollbackPolicy
     private var stateURL: URL { directory.appendingPathComponent("AgentRules.state.json") }
     private var previousURL: URL { directory.appendingPathComponent(".AgentRules.previous.json") }
+    private var quarantineURL: URL { directory.appendingPathComponent(".AgentRules.quarantine", isDirectory: true) }
     private var backupURL: URL { directory.appendingPathComponent(".AgentRules.previous.bundle", isDirectory: true) }
+
+    private enum Target: String, Codable { case current = "AgentRules.current.bundle" }
 
     // Pin the entire canonical floor (including the revision), so even a full
     // 4096-byte floor fits without duplicating it inside the transaction.
     private enum State: Codable, Equatable {
         case committed(identity: Data)
-        case installing(next: Data, previous: Data?)
-        case replacing(identity: Data, backup: String, next: Data)
+        // Missing targets are pre-upgrade transactions, never evidence of ownership.
+        case installing(next: Data, previous: Data?, target: Target?)
+        case replacing(identity: Data, backup: String, next: Data, target: Target?)
+        case preparing(identity: Data, target: Target)
+        case finishing(identity: Data, target: Target)
     }
 
-    enum Mutation { case acquireLock, moveBundle, writeFloor, commit, quarantine, resetState }
+    enum Mutation {
+        case acquireLock, moveBundle, writeFloor, commit, quarantine, resetState
+        case writePrevious, didWritePrevious, removePrevious, removeState, openCommitDirectory, syncCommitDirectory
+    }
     var beforeMutation: (@Sendable (Mutation) throws -> Void)?
 
     private enum RecordMode {
@@ -193,7 +205,8 @@ struct AgentRuleCatalogStore: Sendable {
     }
 
     private func readRecord<T: Decodable>(_ type: T.Type, at url: URL,
-                                          mode: RecordMode = .current) throws -> T {
+                                          mode: RecordMode = .current,
+                                          validate: ((T, Int32) throws -> Void)? = nil) throws -> T {
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -203,10 +216,27 @@ struct AgentRuleCatalogStore: Sendable {
               info.st_size > 0, info.st_size <= Policy.maximumRecordBytes,
               let data = try file.read(upToCount: Policy.maximumRecordBytes + 1),
               data.count == info.st_size else { throw AgentRuleCatalogStoreError.invalidBundle }
-        return try JSONDecoder().decode(type, from: data)
+        let record = try JSONDecoder().decode(type, from: data)
+        try validate?(record, fd)
+        return record
     }
 
-    private func writeRecord(_ data: Data, to url: URL) throws {
+    // Change permissions on the validated inode only, without changing its bytes.
+    private func privatizeFloor(_ identity: Data) throws {
+        _ = try readRecord(Floor.self, at: floorURL, mode: .legacyFloor) { floor, fd in
+            guard floor.digest.count == 32, Data(SHA256.hash(data: try Policy.encodeRecord(floor))) == identity else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
+            guard fchmod(fd, 0o600) == 0, fsync(fd) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        try checkPendingFloor(identity)
+    }
+
+    private struct RenamedCommitError: Error { let underlying: Error }
+
+    private func writeRecord(_ data: Data, to url: URL, finalCommit: Bool = false) throws {
         guard data.count <= Policy.maximumRecordBytes else { throw AgentRuleCatalogError.oversizedCatalog }
         let temp = directory.appendingPathComponent(".AgentRules-\(UUID()).tmp")
         let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
@@ -230,10 +260,17 @@ struct AgentRuleCatalogStore: Sendable {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         renamed = true
-        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard parent >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { close(parent) }
-        guard fsync(parent) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        do {
+            if finalCommit { try beforeMutation?(.openCommitDirectory) }
+            let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard parent >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            defer { close(parent) }
+            if finalCommit { try beforeMutation?(.syncCommitDirectory) }
+            guard fsync(parent) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            if finalCommit { throw RenamedCommitError(underlying: error) }
+            throw error
+        }
     }
 
     private func removeIfPresent(_ url: URL) throws {
@@ -259,21 +296,29 @@ struct AgentRuleCatalogStore: Sendable {
         return try matchingCatalog(at: installedBundleURL, floor: floor)
     }
 
-    private func quarantineTarget(includingLegacy: Bool = true) throws -> URL? {
-        // A pending transaction from before the path split may have moved
-        // its uncommitted candidate to the legacy name.
-        let target: URL
-        if try exists(installedBundleURL) {
-            target = installedBundleURL
-        } else if includingLegacy, try exists(legacyURL) {
-            target = legacyURL
-        } else {
-            return nil
+    private func quarantineTarget(_ target: Target?) throws -> URL? {
+        if target == .current {
+            guard try exists(installedBundleURL) else { return nil }
+            try beforeMutation?(.quarantine)
+            let rejected = temporaryBundle()
+            try fileManager.moveItem(at: installedBundleURL, to: rejected)
+            return rejected
         }
-        try beforeMutation?(.quarantine)
-        let rejected = temporaryBundle()
-        try fileManager.moveItem(at: target, to: rejected)
-        return rejected
+        // Neither name proves provenance in an untagged record. Keep both
+        // outside the load paths until explicit reset, even after a retry.
+        for url in [installedBundleURL, legacyURL] where try exists(url) {
+            try beforeMutation?(.quarantine)
+            if try !exists(quarantineURL) {
+                try fileManager.createDirectory(at: quarantineURL, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+            }
+            var info = stat()
+            guard lstat(quarantineURL.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+                  info.st_uid == geteuid(), info.st_mode & 0o7777 == 0o700 else { throw POSIXError(.EPERM) }
+            let saved = quarantineURL.appendingPathComponent("\(UUID())-\(url.lastPathComponent)")
+            try fileManager.moveItem(at: url, to: saved)
+        }
+        return nil
     }
 
     private func checkPendingFloor(_ next: Data) throws {
@@ -300,37 +345,74 @@ struct AgentRuleCatalogStore: Sendable {
         return previous
     }
 
+    // Before the copy exists and after its removal the floor must stand alone.
+    private func finishLegacyRecovery(_ state: State, identity: Data) throws {
+        try requirePending(state)
+        try checkPendingFloor(identity)
+        if try exists(previousURL) {
+            let copy = try readRecord(Floor.self, at: previousURL)
+            guard Data(SHA256.hash(data: try Policy.encodeRecord(copy))) == identity else {
+                throw AgentRuleCatalogStoreError.staleCatalog
+            }
+            try beforeMutation?(.removePrevious)
+            try fileManager.removeItem(at: previousURL)
+        }
+        try beforeMutation?(.removeState)
+        try requirePending(state)
+        try checkPendingFloor(identity)
+        try fileManager.removeItem(at: stateURL)
+    }
+
     // Retain both backups until the final verification and atomic state switch.
     private func recover(_ state: State) throws -> AgentRuleCatalog? {
         try requirePending(state)
         switch state {
         case .committed:
             throw AgentRuleCatalogStoreError.invalidBundle
-        case .installing(let next, let previous):
+        case .preparing(let identity, _), .finishing(let identity, _):
+            try finishLegacyRecovery(state, identity: identity)
+            return nil
+        case .installing(let next, let previous, let target):
             if let previous {
+                if target == nil {
+                    // A parent-version install may still have its permissive
+                    // original floor. Never relax checks on a proposed floor.
+                    let old = try readRecord(Floor.self, at: floorURL, mode: .legacyFloor)
+                    if Data(SHA256.hash(data: try Policy.encodeRecord(old))) == previous {
+                        try privatizeFloor(previous)
+                    }
+                }
                 _ = try restoreFloor(identity: previous, next: next)
             } else if try exists(floorURL) {
                 try checkPendingFloor(next)
                 try fileManager.removeItem(at: floorURL)
             }
-            if let rejected = try quarantineTarget(includingLegacy: previous == nil) {
+            if let rejected = try quarantineTarget(target) {
                 try fileManager.removeItem(at: rejected)
             }
             try requirePending(state)
-            try fileManager.removeItem(at: stateURL)
-            if previous != nil { try removeIfPresent(previousURL) }
+            if let previous {
+                try checkPendingFloor(previous)
+                let finishing = State.finishing(identity: previous, target: .current)
+                try writeRecord(Policy.encodeRecord(finishing), to: stateURL)
+                try finishLegacyRecovery(finishing, identity: previous)
+            } else {
+                try fileManager.removeItem(at: stateURL)
+            }
             return nil
-        case .replacing(let identity, let backup, let next):
+        case .replacing(let identity, let backup, let next, let target):
             guard backup == backupURL.lastPathComponent else { throw AgentRuleCatalogStoreError.invalidBundle }
             let previous = try restoreFloor(identity: identity, next: next)
             var rejected: URL?
             if try exists(backupURL) {
                 _ = try matchingCatalog(at: backupURL, floor: previous)
-                rejected = try quarantineTarget()
+                rejected = try quarantineTarget(target)
                 try fileManager.copyItem(at: backupURL, to: installedBundleURL)
             }
             // No backup yet means interruption before the old bundle moved.
-            let restored = try committedCatalog(previous)
+            let restored = try target == .current
+                ? matchingCatalog(at: installedBundleURL, floor: previous)
+                : committedCatalog(previous)
             guard try readRecord(Floor.self, at: floorURL) == previous else {
                 throw AgentRuleCatalogStoreError.staleCatalog
             }
@@ -349,17 +431,14 @@ struct AgentRuleCatalogStore: Sendable {
         try? removeIfPresent(previousURL)
     }
 
-    private func currentCatalog() throws -> AgentRuleCatalog? {
+    private func currentCatalog(beforeMigration: ((AgentRuleCatalog, Floor) throws -> Void)? = nil) throws -> AgentRuleCatalog? {
         if try exists(stateURL) {
             let state = try readRecord(State.self, at: stateURL)
             guard case .committed(let identity) = state else {
-                let restored = try recover(state)
-                // A retry must still honor the restored legacy floor, even
-                // when install itself entered recovery instead of load.
-                if case .installing(_, .some) = state {
-                    throw AgentRuleCatalogStoreError.unconfirmedLegacy
-                }
-                return restored
+                if let restored = try recover(state) { return restored }
+                // An interrupted confirmation must not auto-migrate the old
+                // package, or bypass the original floor on a direct retry.
+                return try uncommittedCatalog(allowMigration: false)
             }
             let floor = try readRecord(Floor.self, at: floorURL)
             guard Data(SHA256.hash(data: try Policy.encodeRecord(floor))) == identity else {
@@ -368,21 +447,28 @@ struct AgentRuleCatalogStore: Sendable {
             return try committedCatalog(floor)
         }
 
+        return try uncommittedCatalog(allowMigration: true, beforeMigration: beforeMigration)
+    }
+
+    private func uncommittedCatalog(allowMigration: Bool,
+                                    beforeMigration: ((AgentRuleCatalog, Floor) throws -> Void)? = nil) throws -> AgentRuleCatalog? {
         guard try !exists(installedBundleURL), try !exists(previousURL), try !exists(backupURL) else {
             throw AgentRuleCatalogStoreError.invalidBundle
         }
+        if try exists(quarantineURL) { throw AgentRuleCatalogStoreError.unconfirmedLegacy }
         let hasFloor = try exists(floorURL)
         guard try exists(legacyURL) else {
             if hasFloor { throw AgentRuleCatalogStoreError.missingCatalog }
             return nil
         }
         // A signed bundle alone is indistinguishable from a failed old install.
-        guard hasFloor else { throw AgentRuleCatalogStoreError.unconfirmedLegacy }
+        guard allowMigration, hasFloor else { throw AgentRuleCatalogStoreError.unconfirmedLegacy }
         let floor = try readRecord(Floor.self, at: floorURL, mode: .legacyFloor)
         let catalog = try verifiedCatalog(at: legacyURL)
         guard Policy.allowsLoad(candidate: catalog), try Floor(catalog) == floor else {
             throw AgentRuleCatalogStoreError.unconfirmedLegacy
         }
+        try beforeMigration?(catalog, floor)
         let bytes = try Policy.encodeRecord(floor)
         let committed = try Policy.encodeRecord(State.committed(identity: Data(SHA256.hash(data: bytes))))
         try writeRecord(bytes, to: floorURL)
@@ -436,7 +522,12 @@ struct AgentRuleCatalogStore: Sendable {
         let installed: AgentRuleCatalog?
         var legacyFloor: Floor?
         do {
-            installed = try currentCatalog()
+            installed = try currentCatalog { catalog, recorded in
+                // A direct install must not migrate even a matching legacy
+                // pair until the candidate has passed both policy checks.
+                guard Policy.allowsInstall(candidate: expected, staged: staged, installed: catalog),
+                      recorded.accepts(next) else { throw AgentRuleCatalogStoreError.staleCatalog }
+            }
         } catch AgentRuleCatalogStoreError.unconfirmedLegacy {
             // Explicit approval may supersede an orphan but never lower a
             // recorded floor. Preserve that floor across interrupted retries.
@@ -455,16 +546,23 @@ struct AgentRuleCatalogStore: Sendable {
             try removeIfPresent(backupURL)
             let previous = try Policy.encodeRecord(floor)
             pending = .replacing(identity: Data(SHA256.hash(data: previous)),
-                                 backup: backupURL.lastPathComponent, next: nextPin)
+                                 backup: backupURL.lastPathComponent, next: nextPin, target: .current)
             try writeRecord(previous, to: previousURL)
+        } else if let legacyFloor {
+            let previous = try Policy.encodeRecord(legacyFloor)
+            let pin = Data(SHA256.hash(data: previous))
+            let preparing = State.preparing(identity: pin, target: .current)
+            let marker = try Policy.encodeRecord(preparing)
+            try privatizeFloor(pin)
+            try writeRecord(marker, to: stateURL)
+            try beforeMutation?(.writePrevious)
+            try requirePending(preparing)
+            try writeRecord(previous, to: previousURL)
+            try beforeMutation?(.didWritePrevious)
+            try requirePending(preparing)
+            pending = .installing(next: nextPin, previous: pin, target: .current)
         } else {
-            var previousPin: Data?
-            if let legacyFloor {
-                let previous = try Policy.encodeRecord(legacyFloor)
-                try writeRecord(previous, to: previousURL)
-                previousPin = Data(SHA256.hash(data: previous))
-            }
-            pending = .installing(next: nextPin, previous: previousPin)
+            pending = .installing(next: nextPin, previous: nil, target: .current)
         }
         try writeRecord(Policy.encodeRecord(pending), to: stateURL)
         do {
@@ -484,11 +582,32 @@ struct AgentRuleCatalogStore: Sendable {
             try beforeMutation?(.commit)
             try requirePending(pending)
             try checkPendingFloor(nextPin)
-            try writeRecord(committed, to: stateURL)
+            try writeRecord(committed, to: stateURL, finalCommit: true)
             Self.generations[directory] = operation.id
             discardBackups()
             try? removeIfPresent(legacyURL)
             return final
+        } catch let failure as RenamedCommitError {
+            // Visibility is distinct from durability. Reconcile under both
+            // locks before invalidating callbacks or deciding to roll back.
+            let visible: State
+            do {
+                visible = try readRecord(State.self, at: stateURL)
+                if visible == pending {
+                    _ = try recover(pending)
+                } else {
+                    guard visible == .committed(identity: nextPin) else {
+                        throw AgentRuleCatalogStoreError.staleCatalog
+                    }
+                    try checkPendingFloor(nextPin)
+                    _ = try matchingCatalog(at: installedBundleURL, floor: next)
+                    Self.generations[directory] = operation.id
+                }
+            } catch {
+                throw AgentRuleCatalogStoreError.recoveryFailed(original: failure.underlying, recovery: error)
+            }
+            if visible == pending { throw failure.underlying }
+            throw AgentRuleCatalogStoreError.commitSyncFailed(failure.underlying)
         } catch let original {
             do { _ = try recover(pending) }
             catch { throw AgentRuleCatalogStoreError.recoveryFailed(original: original, recovery: error) }
@@ -509,7 +628,7 @@ struct AgentRuleCatalogStore: Sendable {
         // mistaken for an unrecorded legacy installation.
         var moved: [(URL, URL)] = []
         do {
-            for url in [installedBundleURL, legacyURL, floorURL, backupURL, previousURL, stateURL] where try exists(url) {
+            for url in [installedBundleURL, legacyURL, floorURL, backupURL, previousURL, quarantineURL, stateURL] where try exists(url) {
                 if url == stateURL { try beforeMutation?(.resetState) }
                 let saved = directory.appendingPathComponent(".AgentRules-reset-\(UUID())")
                 try fileManager.moveItem(at: url, to: saved)

@@ -68487,6 +68487,22 @@
         }
       }
     },
+    "规则包已提交并可见，但父目录同步失败。请重新启动应用以加载规则。错误：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rule bundle is committed and visible, but syncing the parent directory failed. Restart the app to load the rules. Error: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則包已提交並可見，但父目錄同步失敗。請重新啟動應用程式以載入規則。錯誤：%@"
+          }
+        }
+      }
+    },
     "规则包安装失败：%@": {
       "localizations": {
         "en": {

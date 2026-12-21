@@ -316,6 +316,9 @@ extension AppStore {
                 guard agentRuleCatalogStore.isCurrent(operation) else { return }
                 agentRuleCatalogDiagnostic = "当前已是最新签名识别规则。"
             }
+        } catch AgentRuleCatalogStoreError.commitSyncFailed(let cause) {
+            guard agentRuleCatalogStore.isCurrent(operation, committed: true) else { return }
+            agentRuleCatalogDiagnostic = AgentRuleCatalogStoreError.commitSyncFailed(cause).localizedDescription
         } catch {
             guard agentRuleCatalogStore.isCurrent(operation) else { return }
             // A failed download or signature check never changes the last good
@@ -340,6 +343,9 @@ extension AppStore {
             agentWorkspaceSnapshot = nil
             selectedAgentWorkspaceCandidateIDs.removeAll()
             await refreshAgentWorkspace()
+        } catch AgentRuleCatalogStoreError.commitSyncFailed(let cause) {
+            guard agentRuleCatalogStore.isCurrent(operation, committed: true) else { return }
+            agentRuleCatalogDiagnostic = AgentRuleCatalogStoreError.commitSyncFailed(cause).localizedDescription
         } catch {
             guard agentRuleCatalogStore.isCurrent(operation) else { return }
             agentRuleCatalogDiagnostic = CNL10n.format("规则没有导入：%@", String(describing: error.localizedDescription))
