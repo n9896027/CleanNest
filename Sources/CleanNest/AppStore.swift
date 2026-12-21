@@ -563,6 +563,11 @@ final class AppStore: ObservableObject {
     @Published var proTurboJournal: TurboSessionJournal?
     @Published var proSelectedOrphanIDs = Set<String>()
     @Published var proSelectedBackgroundAppIDs = Set<String>()
+    @Published var proSuggestedOrphanIDs = Set<String>()
+    @Published var proSuggestedBackgroundAppIDs = Set<String>()
+    var proTurboOrphanDraft = SelectionDraftController<String>()
+    var proTurboAppDraft = SelectionDraftController<String>()
+    @Published var proAutopilotDraftController = AutomationPolicyDraftController()
     @Published var proTurboLinkThermalEscort = false
     @Published var proModelVaultReport: AIModelVaultScanReport?
     @Published var proModelVaultIsScanning = false

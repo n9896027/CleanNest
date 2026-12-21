@@ -298,7 +298,8 @@ extension AppStore {
             scheduleWidgetSnapshotSync()
         }
 
-        if failedItems.isEmpty {
+        let cleanupBatchReceipt = ExecutionBatchReceipt(from: completed)
+        if cleanupBatchReceipt.status == .completed {
             phase = .success(CNL10n.format("已把 %@ 项移到废纸篓", String(describing: succeededPaths.count)))
             addActivity(
                 title: "清理空间",
@@ -307,7 +308,7 @@ extension AppStore {
                     succeededPaths.count,
                     CleanNestFormatting.bytes(trashedBytes)
                 ),
-                outcome: .success,
+                outcome: cleanupBatchReceipt.activityOutcome,
                 affectedItems: succeededPaths.count,
                 bytes: trashedBytes,
                 category: .cleanup,
@@ -315,7 +316,12 @@ extension AppStore {
                 executionID: execution.id
             )
         } else {
-            phase = .failed(CNL10n.format("已完成 %@ 项，%@ 项未成功", String(describing: succeededPaths.count), String(describing: failedItems.count)))
+            let statusMessage = CNL10n.format(
+                "已完成 %@ 项，%@ 项未成功",
+                String(describing: succeededPaths.count),
+                String(describing: failedItems.count)
+            )
+            phase = cleanupBatchReceipt.status == .failed ? .failed(statusMessage) : .warning(statusMessage)
             lastTechnicalDetail = failedItems.map {
                 CNL10n.format("%@: %@", $0.sourceURL.path, $0.errorDescription ?? "未知错误")
             }.joined(separator: "\n")
@@ -327,7 +333,7 @@ extension AppStore {
                     CleanNestFormatting.bytes(trashedBytes),
                     failedItems.count
                 ),
-                outcome: .partial,
+                outcome: cleanupBatchReceipt.activityOutcome,
                 affectedItems: succeededPaths.count,
                 bytes: trashedBytes,
                 category: .cleanup,

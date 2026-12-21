@@ -273,20 +273,42 @@ extension AppStore {
 
         let validOrphanIDs = Set(plan.eligibleOrphanProcesses.map(\.id))
         let validAppIDs = Set(plan.eligibleBackgroundApps.map(\.id))
-        if proSelectedOrphanIDs.isEmpty {
-            proSelectedOrphanIDs = validOrphanIDs
-        } else {
+        let heavyAppIDs = plan.eligibleBackgroundApps
+            .filter { $0.physicalFootprintBytes >= 250 * 1_048_576 }
+            .map(\.id)
+        let suggestedAppIDs = Set(heavyAppIDs.isEmpty ? plan.eligibleBackgroundApps.prefix(4).map(\.id) : heavyAppIDs)
+
+        proTurboOrphanDraft.reconcileRefresh(validIDs: validOrphanIDs, suggestedIDs: validOrphanIDs)
+        proTurboAppDraft.reconcileRefresh(validIDs: validAppIDs, suggestedIDs: suggestedAppIDs)
+
+        proSuggestedOrphanIDs = proTurboOrphanDraft.suggestedIDs
+        proSuggestedBackgroundAppIDs = proTurboAppDraft.suggestedIDs
+
+        // Preserve explicit user selection and explicit clears across refreshes; never auto-reselect an emptied set.
+        if !proTurboOrphanDraft.userExplicitlyCleared {
             proSelectedOrphanIDs = proSelectedOrphanIDs.intersection(validOrphanIDs)
-        }
-        if proSelectedBackgroundAppIDs.isEmpty {
-            // Default-select heavy background apps (>= 250 MiB) to keep plan actionable yet conservative.
-            let heavyIDs = plan.eligibleBackgroundApps
-                .filter { $0.physicalFootprintBytes >= 250 * 1_048_576 }
-                .map(\.id)
-            proSelectedBackgroundAppIDs = Set(heavyIDs.isEmpty ? plan.eligibleBackgroundApps.prefix(4).map(\.id) : heavyIDs)
         } else {
-            proSelectedBackgroundAppIDs = proSelectedBackgroundAppIDs.intersection(validAppIDs)
+            proSelectedOrphanIDs.removeAll()
         }
+        if !proTurboAppDraft.userExplicitlyCleared {
+            proSelectedBackgroundAppIDs = proSelectedBackgroundAppIDs.intersection(validAppIDs)
+        } else {
+            proSelectedBackgroundAppIDs.removeAll()
+        }
+    }
+
+    func selectSuggestedProTurboTargets() {
+        proTurboOrphanDraft.applySuggestions()
+        proTurboAppDraft.applySuggestions()
+        proSelectedOrphanIDs = proTurboOrphanDraft.selectedIDs
+        proSelectedBackgroundAppIDs = proTurboAppDraft.selectedIDs
+    }
+
+    func clearProTurboSelection() {
+        proTurboOrphanDraft.clearSelection()
+        proTurboAppDraft.clearSelection()
+        proSelectedOrphanIDs.removeAll()
+        proSelectedBackgroundAppIDs.removeAll()
     }
 
     var selectedProTurboOrphans: [AgentProcessNode] {
@@ -677,7 +699,8 @@ extension AppStore {
 
     func setProAutopilotMode(_ mode: ProAutopilotMode) {
         proAutopilotMode = mode
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.diskPolicy.mode = mode }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(mode.rawValue, forKey: "proAutopilotMode")
         }
     }
@@ -688,7 +711,8 @@ extension AppStore {
             max(ProTeamPolicyPack.diskThresholdRange.lowerBound, percent)
         )
         proAutopilotDiskThresholdPercent = clamped
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.diskPolicy.diskFreeThresholdPercent = clamped }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(clamped, forKey: "proAutopilotDiskThresholdPercent")
         }
     }
@@ -699,21 +723,24 @@ extension AppStore {
             max(ProTeamPolicyPack.retentionDaysRange.lowerBound, days)
         )
         proAutopilotRetentionDays = clamped
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.diskPolicy.coldBuildCacheRetentionDays = clamped }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(clamped, forKey: "proAutopilotRetentionDays")
         }
     }
 
     func setProAutopilotOrphanReapEnabled(_ enabled: Bool) {
         proAutopilotOrphanReapEnabled = enabled
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.processPolicy.gentleOrphanExitAuthorized = enabled }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(enabled, forKey: "proAutopilotOrphanReapEnabled")
         }
     }
 
     func setProAutopilotThermalPreset(_ preset: ProThermalPreset) {
         proAutopilotThermalPreset = preset
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.defaultThermalPreset = preset }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(preset.rawValue, forKey: "proAutopilotThermalPreset")
         }
     }
@@ -724,7 +751,8 @@ extension AppStore {
             max(ProTeamPolicyPack.adeDriftToleranceRange.lowerBound, value)
         )
         proAutopilotADEDriftTolerance = clamped
-        if !demoMode {
+        proAutopilotDraftController.updateDraft { $0.adeRuleDriftTolerance = clamped }
+        if !demoMode && proLicenseOverview.isProUnlocked {
             settings.set(clamped, forKey: "proAutopilotADEDriftTolerance")
         }
     }

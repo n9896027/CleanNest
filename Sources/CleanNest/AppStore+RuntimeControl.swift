@@ -178,7 +178,24 @@ extension AppStore {
         pendingForceKillOrphanNodes = allowForceKill ? [] : stillRunningNodes
 
         let reclaimedText = CleanNestFormatting.memoryBytes(batch.reclaimedFootprintBytes)
-        if batch.terminatedCount == batch.results.count {
+        let batchReceipt = ExecutionBatchReceipt(
+            items: batch.results.map { item in
+                let state: ExecutionItemState
+                switch item.outcome {
+                case .terminated: state = .succeeded
+                case .stillRunning: state = .indeterminate
+                case .identityChanged, .notOrphanedAnymore, .refused: state = .skipped
+                }
+                return ExecutionItemReceipt(
+                    targetID: item.node.id,
+                    displayName: item.node.displayName,
+                    consequence: .sessionInterruption,
+                    state: state,
+                    reason: item.detail
+                )
+            }
+        )
+        if batchReceipt.status == .completed {
             let summary = CNL10n.format(
                 "已安全回收 %d 个孤儿进程，预计释放约 %@ 物理内存。",
                 batch.terminatedCount,
@@ -195,7 +212,7 @@ extension AppStore {
             )
             orphanProcessReapMessage = summary
             orphanProcessReapMessageIsWarning = true
-            phase = .success(summary)
+            phase = .warning(summary)
         } else {
             let summary = CNL10n.format(
                 "本次结束 %d 个进程，%d 个因身份变化、已非孤儿或安全规则被跳过。",
@@ -203,8 +220,15 @@ extension AppStore {
                 batch.results.count - batch.terminatedCount
             )
             orphanProcessReapMessage = summary
-            orphanProcessReapMessageIsWarning = batch.terminatedCount == 0
-            phase = batch.terminatedCount > 0 ? .success(summary) : .failed(summary)
+            orphanProcessReapMessageIsWarning = batchReceipt.status != .completed
+            switch batchReceipt.status {
+            case .completed:
+                phase = .success(summary)
+            case .partial, .needsVerification, .notExecuted:
+                phase = .warning(summary)
+            case .failed:
+                phase = .failed(summary)
+            }
         }
 
         lastTechnicalDetail = batch.results.map { item in
