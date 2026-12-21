@@ -503,7 +503,7 @@ final class AppStore: ObservableObject {
     let loginItemService = SMAppService.loginItem(
         identifier: "com.zone.cleannest.loginitem"
     )
-    let settings = UserDefaults.standard
+    let settings: UserDefaults
     var leftoverRequestID = UUID()
     var applicationUninstallRetryNodes: [ApplicationDependencyNode] = []
     var localAIProbeID = UUID()
@@ -650,8 +650,9 @@ final class AppStore: ObservableObject {
     var hasLoadedDiskManualDecisions = false
     var hasLoadedAgentWorkspaceRecoveryRecords = false
 
-    init() {
-        let isDemo = ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1"
+    init(settings: UserDefaults = .standard, demoModeOverride: Bool? = nil) {
+        self.settings = settings
+        let isDemo = demoModeOverride ?? (ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1")
         demoMode = isDemo
         thermalCoordinator = ThermalControlCoordinator(demoMode: isDemo)
         agentRuleCatalog = .builtIn
