@@ -45034,6 +45034,22 @@
         }
       }
     },
+    "无法确认旧版规则包的安装记录。请重新确认并安装规则包。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The legacy rule installation could not be verified. Please confirm and reinstall the rule bundle."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認舊版規則包的安裝記錄。請重新確認並安裝規則包。"
+          }
+        }
+      }
+    },
     "无法解析 hf 离线预演输出；未开放移除。": {
       "localizations": {
         "en": {
