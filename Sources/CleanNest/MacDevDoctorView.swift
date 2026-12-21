@@ -293,12 +293,7 @@ struct MacDevDoctorView: View {
 
                 if let report {
                     healthScoreHeroCard(report)
-                    HardwareLongevityCard(
-                        snapshot: report.hardwareLongevity,
-                        isRefreshing: store.hardwareLongevityIsRefreshing
-                    ) {
-                        Task { await store.refreshHardwareLongevity(force: true) }
-                    }
+                    hardwareLongevitySummaryCard(report.hardwareLongevity)
                     architectureAuditCard(report.architectureAudit)
                     launchAgentsAuditCard(report)
                     toolchainDoctorCard(report.toolchainHealth)
@@ -427,6 +422,70 @@ struct MacDevDoctorView: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func hardwareLongevitySummaryCard(_ snapshot: HardwareLongevitySnapshot?) -> some View {
+        let batteryWarning: String? = {
+            guard let b = snapshot?.battery else { return nil }
+            if b.availability == .present, let pct = b.healthPercent, pct < 80 {
+                return CNL10n.format("电池最大容量 %.1f%%（低于 80%%）", pct)
+            }
+            return nil
+        }()
+        let storageWarning: String? = {
+            guard let s = snapshot?.storage else { return nil }
+            if s.status == .failing {
+                return CNL10n.string("内置硬盘 S.M.A.R.T. 状态异常")
+            }
+            return nil
+        }()
+        let unreadableHint: String? = {
+            guard let snapshot else { return CNL10n.string("尚未读取硬件寿命传感器，无法读取不会拉低健康评分。") }
+            if snapshot.battery.availability == .unreadable || snapshot.storage.status == .unknown {
+                return CNL10n.string("部分硬件传感器当前无法读取；仅展示可核验读数，不据此拉低评分。")
+            }
+            return nil
+        }()
+        let hasWarning = batteryWarning != nil || storageWarning != nil
+
+        return SurfaceCard(
+            title: "硬件寿命摘要",
+            symbol: "battery.100percent.bolt",
+            prominence: .quiet,
+            tint: hasWarning ? CNTheme.warning : CNTheme.mint
+        ) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let warning = batteryWarning ?? storageWarning {
+                        Text(warning)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(CNTheme.warning)
+                    } else if let unreadableHint {
+                        Text(unreadableHint)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    } else if let snapshot {
+                        let batteryText = snapshot.battery.healthPercent.map {
+                            CNL10n.format("电池健康度 %.1f%%", $0)
+                        } ?? (snapshot.battery.availability == .noInternalBattery ? CNL10n.string("台式机无内置电池") : CNL10n.string("电池无法读取"))
+                        let storageText = CNL10n.string(snapshot.storage.status.displayName)
+                        Text(CNL10n.format("%@ · 硬盘：%@", batteryText, storageText))
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    Text("完整电池循环、充放电功率与 NVMe 硬盘磨损明细已收纳至「系统状态 › 设备信息」。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    store.openSystemStatusDeviceInfo()
+                } label: {
+                    Label("查看设备信息", systemImage: "laptopcomputer")
+                }
+                .cnGlassButton()
+                .controlSize(.small)
             }
         }
     }

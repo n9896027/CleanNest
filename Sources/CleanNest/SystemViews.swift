@@ -153,7 +153,12 @@ struct SystemStatusView: View {
 
                     systemDiskQuickAdvisorBanner
 
-                    hardwareLongevityEntryCard
+                    HardwareLongevityCard(
+                        snapshot: store.hardwareLongevity,
+                        isRefreshing: store.hardwareLongevityIsRefreshing
+                    ) {
+                        Task { await store.refreshHardwareLongevity(force: true) }
+                    }
                 } else {
                     EmptyPanel(
                         symbol: "waveform.path.ecg",

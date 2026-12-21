@@ -17,6 +17,12 @@ final class AppStore: ObservableObject {
     static let startupDiskRoot = URL(fileURLWithPath: "/", isDirectory: true).standardizedFileURL
 
     @Published var selection: SidebarItem? = .overview
+    @Published var cleanupSpaceMode: CleanupSpaceSegment = .allItems
+    @Published var processesAndPortsMode: ProcessesAndPortsSegment = .backgroundProcesses
+    @Published var healthAndRepairMode: HealthAndRepairSegment = .healthCheck
+    @Published var developerToolsMode: DeveloperToolsSegment = .containers
+    @Published var selectedPortRadarEntryID: String?
+    @Published var dismissedOverviewUrgentEventID: String?
     @Published var phase: OperationPhase = .idle
 
     var builtInEngineDisplayName: String { "CleanNest Native" }

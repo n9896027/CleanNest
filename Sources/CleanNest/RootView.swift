@@ -108,15 +108,38 @@ struct RootView: View {
 
     private var workspaceKeyboardShortcuts: some View {
         ZStack {
-            ForEach(Array(PrimaryWorkspace.primaryWorkspaces.enumerated()), id: \.element.id) { index, workspace in
-                let digit = Character(String(index + 1))
-                Button(workspace.displayName) {
-                    store.selectWorkspace(workspace)
-                }
-                .keyboardShortcut(KeyEquivalent(digit), modifiers: .command)
+            Button(CNL10n.string("总览")) {
+                store.selectKeyboardShortcut(.command1)
             }
+            .keyboardShortcut("1", modifiers: .command)
+
+            Button(CNL10n.string("运行")) {
+                store.selectKeyboardShortcut(.command2)
+            }
+            .keyboardShortcut("2", modifiers: .command)
+
+            Button(CNL10n.string("空间")) {
+                store.selectKeyboardShortcut(.command3)
+            }
+            .keyboardShortcut("3", modifiers: .command)
+
+            Button(CNL10n.string("系统")) {
+                store.selectKeyboardShortcut(.command4)
+            }
+            .keyboardShortcut("4", modifiers: .command)
+
+            Button(CNL10n.string("记录与恢复")) {
+                store.selectKeyboardShortcut(.command5)
+            }
+            .keyboardShortcut("5", modifiers: .command)
+
+            Button(CNL10n.string("Pro 工作台")) {
+                store.selectKeyboardShortcut(.command6)
+            }
+            .keyboardShortcut("6", modifiers: .command)
+
             Button(PrimaryWorkspace.settings.displayName) {
-                store.selectWorkspace(.settings)
+                store.selectKeyboardShortcut(.commandComma)
             }
             .keyboardShortcut(",", modifiers: .command)
             Button("查找功能") {
@@ -160,6 +183,9 @@ struct RootView: View {
             let query = store.requestedPortRadarSearchQuery ?? ""
             var filters: [String: String] = ["filter": store.localPortRadarFilter.rawValue]
             if !query.isEmpty { filters["query"] = query }
+            if let selectedPortID = store.selectedPortRadarEntryID {
+                filters["selectedPortID"] = selectedPortID
+            }
             return NavigationRoute(
                 destination: .processesAndPorts,
                 segment: .processesAndPorts(.ports),
@@ -249,6 +275,13 @@ struct RootView: View {
         }
         if let cold = route.filterContext["coldCachesOnly"] {
             store.cleanupFilterColdCachesOnly = (cold == "true")
+        }
+        if let portFilterRaw = route.filterContext["filter"],
+           let parsedPortFilter = LocalPortRadarFilter(rawValue: portFilterRaw) {
+            store.localPortRadarFilter = parsedPortFilter
+        }
+        if let selectedPortID = route.filterContext["selectedPortID"] {
+            store.selectedPortRadarEntryID = selectedPortID
         }
         store.selection = Self.resolvedSidebarItem(for: route)
     }
@@ -343,15 +376,18 @@ private struct SidebarView: View {
                 return ("\(orphans)", CNTheme.warning)
             }
             return nil
-        case .health:
+        case .system:
             if store.systemAlertEvents.contains(where: \.isActive) {
                 return ("!", CNTheme.warning)
             }
             return nil
         case .pro:
+            if store.proTurboJournal != nil || store.thermalEscortActive {
+                return (CNL10n.string("运行中"), CNTheme.success)
+            }
             switch store.proLicenseOverview.tier {
             case .unlicensed:
-                return ("PRO", CNTheme.accent)
+                return nil
             case .foundingPro:
                 return ("PRO", CNTheme.success)
             case .teamPack:
@@ -360,6 +396,25 @@ private struct SidebarView: View {
         default:
             return nil
         }
+    }
+
+    private var proSidebarOpportunityHint: String {
+        if store.proTurboJournal != nil {
+            return CNL10n.string("会话进行中 · 可恢复应用")
+        }
+        if store.thermalEscortActive {
+            return CNL10n.string("温控托管中 · 可一键交还")
+        }
+        if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
+            return CNL10n.format("完整计划约 %@", CleanNestFormatting.bytes(plan.estimatedTotalReclaimableBytes))
+        }
+        if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
+            return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))
+        }
+        if store.effectiveOrphanMCPCount > 0 {
+            return CNL10n.format("仅残留进程 %d 个", store.effectiveOrphanMCPCount)
+        }
+        return CNL10n.string("查看可用功能")
     }
 
     private func workspaceRow(_ workspace: PrimaryWorkspace) -> some View {
@@ -377,10 +432,19 @@ private struct SidebarView: View {
                     .foregroundStyle(isSelected ? CNTheme.accent : Color.secondary)
                     .frame(width: 20, alignment: .center)
 
-                Text(workspace.displayName)
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(workspace.displayName)
+                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                    if workspace == .pro {
+                        let hintColor: Color = isSelected ? CNTheme.accent : Color.secondary
+                        Text(proSidebarOpportunityHint)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(hintColor)
+                            .lineLimit(1)
+                    }
+                }
 
                 Spacer(minLength: 4)
 
@@ -394,7 +458,7 @@ private struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 11)
-            .frame(height: 36)
+            .frame(height: workspace == .pro ? 44 : 36)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)

@@ -42,7 +42,7 @@ struct OverviewView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var realtimeHardware = RealtimeHardwareDigest()
 
-    private enum FocusAction {
+    private enum FocusAction: Equatable {
         case scanCleanup
         case openCleanup
         case openSystemStatus
@@ -60,10 +60,24 @@ struct OverviewView: View {
         let tint: Color
     }
 
+    private struct UrgentPriorityEvent: Equatable {
+        let id: String
+        let title: String
+        let detail: String
+        let detectedAt: Date
+        let actionTitle: String
+        let tint: Color
+        let action: FocusAction
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 stageTopHeader
+
+                if let urgentEvent = activeUrgentPriorityEvent {
+                    urgentPriorityTopBanner(urgentEvent)
+                }
 
                 sculpturalFocalPair
 
@@ -77,6 +91,115 @@ struct OverviewView: View {
             let next = RealtimeHardwareDigest(sample: sample)
             if next != realtimeHardware {
                 realtimeHardware = next
+            }
+        }
+        .onChange(of: currentUrgentPriorityEvent?.id) { _, newEventID in
+            if newEventID == nil || newEventID != store.dismissedOverviewUrgentEventID {
+                if newEventID == nil {
+                    store.dismissedOverviewUrgentEventID = nil
+                }
+            }
+        }
+    }
+
+    /// Computes the single highest-priority actionable alert when system pressure or risk changes.
+    /// Returns nil in normal healthy state so the home view remains calm with zero persistent promotions.
+    private var currentUrgentPriorityEvent: UrgentPriorityEvent? {
+        if realtimeHardware.pressureLevel == .critical {
+            let detected = store.nativeMonitorSample?.sampledAt ?? Date()
+            return UrgentPriorityEvent(
+                id: "memory-pressure-critical",
+                title: CNL10n.string("内存压力严重，建议立即排查高占用进程"),
+                detail: memoryUsageDetail,
+                detectedAt: detected,
+                actionTitle: CNL10n.string("查看内存进程"),
+                tint: CNTheme.danger,
+                action: .openSystemStatus
+            )
+        }
+        if let activeAlert = store.systemAlertEvents.first(where: \.isActive) {
+            return UrgentPriorityEvent(
+                id: "system-alert-\(activeAlert.id.uuidString)",
+                title: CNL10n.format("%@ 异常（%@）", CNL10n.string(activeAlert.metric.displayName), activeAlert.peakDescription),
+                detail: CNL10n.string(activeAlert.reason),
+                detectedAt: activeAlert.lastObservedAt,
+                actionTitle: CNL10n.string("查看对应告警"),
+                tint: activeAlert.level == .critical ? CNTheme.danger : CNTheme.warning,
+                action: .openSystemStatus
+            )
+        }
+        if let diskUsedFraction, diskUsedFraction >= 0.90 {
+            return UrgentPriorityEvent(
+                id: "disk-low-space",
+                title: CNL10n.format("启动盘可用空间偏低（仅剩 %@）", freeSpaceHeadline),
+                detail: CNL10n.string("建议先查看可安全移入废纸篓的清理建议。"),
+                detectedAt: store.cleanupScanCompletedAt ?? Date(),
+                actionTitle: CNL10n.string("查看清理建议"),
+                tint: CNTheme.warning,
+                action: .openSpaceAdvisor
+            )
+        }
+        if realtimeHardware.pressureLevel == .warning {
+            let detected = store.nativeMonitorSample?.sampledAt ?? Date()
+            return UrgentPriorityEvent(
+                id: "memory-pressure-warning",
+                title: CNL10n.string("内存压力升高，可检查后台残留或占用排行"),
+                detail: memoryUsageDetail,
+                detectedAt: detected,
+                actionTitle: CNL10n.string("查看系统状态"),
+                tint: CNTheme.warning,
+                action: .openSystemStatus
+            )
+        }
+        return nil
+    }
+
+    private var activeUrgentPriorityEvent: UrgentPriorityEvent? {
+        guard let event = currentUrgentPriorityEvent else { return nil }
+        guard store.dismissedOverviewUrgentEventID != event.id else { return nil }
+        return event
+    }
+
+    private func urgentPriorityTopBanner(_ event: UrgentPriorityEvent) -> some View {
+        SurfaceCard(prominence: .prominent, tint: event.tint) {
+            HStack(alignment: .center, spacing: 14) {
+                CNIconTile(symbol: "exclamationmark.triangle.fill", tint: event.tint, size: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(event.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(CNL10n.format("检测于 %@", event.detectedAt.formatted(date: .omitted, time: .standard)))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(event.detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 10)
+                Button(event.actionTitle) {
+                    if event.id.hasPrefix("system-alert-") {
+                        store.openSystemStatusTrends()
+                    } else {
+                        perform(event.action)
+                    }
+                }
+                .cnGlassButton(prominent: true)
+                .controlSize(.small)
+
+                Button {
+                    store.dismissedOverviewUrgentEventID = event.id
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(6)
+                }
+                .buttonStyle(.plain)
+                .help(CNL10n.string("本次事件不再置顶提醒"))
+                .accessibilityLabel(CNL10n.string("关闭置顶提醒"))
             }
         }
     }
@@ -132,27 +255,6 @@ struct OverviewView: View {
             .buttonStyle(.plain)
             .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("查看实时系统状态与传感器曲线"))
-
-            Button {
-                store.setDesktopWidgetsEnabled(!store.desktopWidgetsEnabled)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: store.desktopWidgetsEnabled ? "rectangle.3.group.fill" : "rectangle.3.group")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(store.desktopWidgetsEnabled ? CNTheme.accent : .secondary)
-                    Text(CNL10n.string(store.desktopWidgetsEnabled ? "桌面轻卡片已开" : "桌面轻卡片"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .cnLiquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-            .fixedSize(horizontal: true, vertical: false)
-            .help(CNL10n.string("切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）"))
-            .accessibilityLabel(CNL10n.string(store.desktopWidgetsEnabled ? "关闭桌面轻卡片 HUD" : "开启桌面轻卡片 HUD"))
 
             HStack(spacing: 7) {
                 Circle()

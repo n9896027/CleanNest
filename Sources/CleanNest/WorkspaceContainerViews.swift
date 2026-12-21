@@ -9,12 +9,16 @@ struct WorkspaceDetailContainerView: View {
         activeItem.workspace
     }
 
+    private var canonicalActiveItem: SidebarItem {
+        activeItem.canonicalTabItem
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if activeWorkspace.subItems.count > 1 {
                 WorkspaceSubTabBar(
                     workspace: activeWorkspace,
-                    activeItem: activeItem
+                    activeItem: canonicalActiveItem
                 )
             }
             detailContent
@@ -27,30 +31,36 @@ struct WorkspaceDetailContainerView: View {
     @ViewBuilder
     private var detailContent: some View {
         switch activeWorkspace {
-        case .cockpit:
-            OverviewView()
-        case .runtime:
-            runtimeDetailContent
-        case .storage:
-            storageDetailContent
-        case .health:
-            healthDetailContent
-        case .ledger:
-            ledgerDetailContent
+        case .home:
+            homeDetailContent
         case .pro:
             ProCockpitView()
+        case .storage:
+            storageDetailContent
+        case .runtime:
+            runtimeDetailContent
+        case .system:
+            systemDetailContent
         case .settings:
             SettingsView()
         }
     }
 
     @ViewBuilder
+    private var homeDetailContent: some View {
+        switch canonicalActiveItem {
+        case .activity:
+            ActivityView()
+        default:
+            OverviewView()
+        }
+    }
+
+    @ViewBuilder
     private var runtimeDetailContent: some View {
-        switch activeItem {
+        switch canonicalActiveItem {
         case .runtimeProcesses:
-            RuntimeProcessTreeView()
-        case .portRadar:
-            LocalPortRadarView()
+            ProcessesAndPortsContainerView()
         case .agentWorkspace:
             AgentWorkspaceView(presentation: store.agentWorkspaceState)
         default:
@@ -60,13 +70,11 @@ struct WorkspaceDetailContainerView: View {
 
     @ViewBuilder
     private var storageDetailContent: some View {
-        switch activeItem {
+        switch canonicalActiveItem {
         case .cleanup:
-            CleanupView()
-        case .spaceAdvisor:
-            SpaceSavingAdvisorPageView()
+            CleanupSpaceContainerView()
         case .containersAndSimulators:
-            ContainerSimulatorView()
+            DeveloperToolsContainerView()
         case .applications:
             ApplicationsView()
         default:
@@ -75,26 +83,12 @@ struct WorkspaceDetailContainerView: View {
     }
 
     @ViewBuilder
-    private var healthDetailContent: some View {
-        switch activeItem {
+    private var systemDetailContent: some View {
+        switch canonicalActiveItem {
         case .devDoctor:
-            MacDevDoctorView()
-        case .status:
+            HealthAndRepairContainerView()
+        default:
             SystemStatusView()
-        default:
-            MaintenanceView()
-        }
-    }
-
-    @ViewBuilder
-    private var ledgerDetailContent: some View {
-        switch activeItem {
-        case .activity:
-            ActivityView()
-        case .evolution:
-            EvolutionView()
-        default:
-            DesktopWidgetsSettingsView()
         }
     }
 }
