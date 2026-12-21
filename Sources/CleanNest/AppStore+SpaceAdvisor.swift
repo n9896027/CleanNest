@@ -206,7 +206,7 @@ extension AppStore {
     }
 
     func requestSafeAllInOneCleanup() {
-        guard let plan = spaceAdvisorReport?.safeCleanupPlan, plan.hasExecutableWork else { return }
+        guard let plan = spaceAdvisorReport?.safeCleanupPlan, plan.hasReversibleTrashWork else { return }
         guard !spaceAdvisorIsExecutingAction else { return }
         spaceAdvisorPendingConfirmation = .safeAllInOne(plan)
     }
@@ -325,15 +325,13 @@ extension AppStore {
                     outcome = try await mutator.trashProjectBuildCaches(items: [cacheItem])
                 }
                 if outcome.movedItemCount > 0 {
-                    recordActivityEntry(
-                        ActivityEntry(
-                            title: CNL10n.format("移入废纸篓：%@", highlight.title),
-                            detail: outcome.summary,
-                            outcome: .success,
-                            affectedItems: outcome.movedItemCount,
-                            bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
-                            category: .cleanup
-                        )
+                    recordSingleSpaceAdvisorTrashActivity(
+                        title: CNL10n.format("移入废纸篓：%@", highlight.title),
+                        detail: outcome.summary,
+                        affectedItems: outcome.movedItemCount,
+                        estimatedMovedBytes: outcome.estimatedMovedBytes,
+                        measuredFreedBytes: outcome.measuredFreedBytes,
+                        itemID: highlight.id
                     )
                 }
                 await refreshHiddenSpaceTraps()
@@ -353,15 +351,13 @@ extension AppStore {
             spaceAdvisorExecutionStageText = CNL10n.string("正在核对活跃进程并将静置 AI 助手缓存移入废纸篓…")
             do {
                 let outcome = try await AgentSafeCacheMutator().trashSafeAgentCaches(snapshot: snap)
-                recordActivityEntry(
-                    ActivityEntry(
-                        title: CNL10n.string("无损清理 AI 助手缓存"),
-                        detail: outcome.summary,
-                        outcome: .success,
-                        affectedItems: max(1, outcome.movedItemCount),
-                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
-                        category: .cleanup
-                    )
+                recordSingleSpaceAdvisorTrashActivity(
+                    title: CNL10n.string("无损清理 AI 助手缓存"),
+                    detail: outcome.summary,
+                    affectedItems: max(1, outcome.movedItemCount),
+                    estimatedMovedBytes: outcome.estimatedMovedBytes,
+                    measuredFreedBytes: outcome.measuredFreedBytes,
+                    itemID: "agent-safe-caches"
                 )
                 await refreshAgentWorkspace()
                 await refreshHiddenSpaceTraps()
@@ -376,15 +372,13 @@ extension AppStore {
             spaceAdvisorExecutionStageText = CNL10n.format("正在核对占用并将「%@」移入废纸篓…", item.title)
             do {
                 let outcome = try await AgentSafeCacheMutator().trashOptionalAgentItem(item)
-                recordActivityEntry(
-                    ActivityEntry(
-                        title: CNL10n.format("移入废纸篓：%@", item.title),
-                        detail: outcome.summary,
-                        outcome: .success,
-                        affectedItems: max(1, outcome.movedItemCount),
-                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
-                        category: .cleanup
-                    )
+                recordSingleSpaceAdvisorTrashActivity(
+                    title: CNL10n.format("移入废纸篓：%@", item.title),
+                    detail: outcome.summary,
+                    affectedItems: max(1, outcome.movedItemCount),
+                    estimatedMovedBytes: outcome.estimatedMovedBytes,
+                    measuredFreedBytes: outcome.measuredFreedBytes,
+                    itemID: item.id
                 )
                 await refreshAgentWorkspace()
                 await refreshHiddenSpaceTraps()
@@ -440,15 +434,13 @@ extension AppStore {
             spaceAdvisorExecutionStageText = CNL10n.format("正在核对占用并将「%@」移入废纸篓…", item.displayName)
             do {
                 let outcome = try await HiddenSpaceTrapMutator().trashOrphanedAppSupport(item)
-                recordActivityEntry(
-                    ActivityEntry(
-                        title: CNL10n.format("移入废纸篓：%@", item.displayName),
-                        detail: outcome.summary,
-                        outcome: .success,
-                        affectedItems: 1,
-                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
-                        category: .cleanup
-                    )
+                recordSingleSpaceAdvisorTrashActivity(
+                    title: CNL10n.format("移入废纸篓：%@", item.displayName),
+                    detail: outcome.summary,
+                    affectedItems: 1,
+                    estimatedMovedBytes: outcome.estimatedMovedBytes,
+                    measuredFreedBytes: outcome.measuredFreedBytes,
+                    itemID: item.id
                 )
                 await refreshHiddenSpaceTraps()
                 spaceAdvisorFeedbackMessage = outcome.summary
@@ -466,15 +458,13 @@ extension AppStore {
                     displayName: displayName,
                     estimatedBytes: estimatedBytes
                 )
-                recordActivityEntry(
-                    ActivityEntry(
-                        title: CNL10n.format("移入废纸篓：本地模型 %@", displayName),
-                        detail: outcome.summary,
-                        outcome: .success,
-                        affectedItems: 1,
-                        bytes: max(outcome.measuredFreedBytes, outcome.estimatedMovedBytes),
-                        category: .cleanup
-                    )
+                recordSingleSpaceAdvisorTrashActivity(
+                    title: CNL10n.format("移入废纸篓：本地模型 %@", displayName),
+                    detail: outcome.summary,
+                    affectedItems: 1,
+                    estimatedMovedBytes: outcome.estimatedMovedBytes,
+                    measuredFreedBytes: outcome.measuredFreedBytes,
+                    itemID: path
                 )
                 await refreshLocalModelStorageLedger()
                 await refreshLocalModelCatalog()
@@ -486,6 +476,43 @@ extension AppStore {
                 spaceAdvisorFeedbackIsWarning = true
             }
         }
+    }
+
+    func recordSingleSpaceAdvisorTrashActivity(
+        title: String,
+        detail: String,
+        affectedItems: Int,
+        estimatedMovedBytes: Int64,
+        measuredFreedBytes: Int64,
+        itemID: String
+    ) {
+        let clampedEstimated = max(0, estimatedMovedBytes)
+        let summary = UnifiedSpaceMetricsSummary(
+            volumeIdentifier: "root-volume",
+            batchID: UUID().uuidString,
+            pendingInspectionBytes: spaceAdvisorReport?.safeImmediateBytes,
+            plannedProcessingBytes: clampedEstimated,
+            movedToTrashBytes: clampedEstimated,
+            measuredAvailableSpaceDeltaBytes: measuredFreedBytes,
+            pendingItemIDs: cleanupCandidates.map(\.id),
+            plannedItemIDs: [itemID]
+        )
+        lastSpaceMetricsSummary = summary
+        recordActivityEntry(
+            ActivityEntry(
+                title: title,
+                detail: detail,
+                outcome: .success,
+                affectedItems: max(1, affectedItems),
+                bytes: summary.movedToTrashBytes,
+                category: .cleanup,
+                cleanupResult: CleanupActivityResult(
+                    candidateBytes: summary.plannedProcessingBytes ?? clampedEstimated,
+                    trashedBytes: summary.movedToTrashBytes,
+                    apfsFreeBytesDelta: summary.measuredAvailableSpaceDeltaBytes ?? measuredFreedBytes
+                )
+            )
+        )
     }
 
     /// Single-recovery-promise safe cleanup plan: executes ONLY reversible Trash moves

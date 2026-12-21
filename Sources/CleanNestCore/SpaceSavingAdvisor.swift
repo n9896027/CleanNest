@@ -87,6 +87,7 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
     public let agentSafeCacheProviderNames: [String]
     public let dockerSafeBytes: Int64
     public let simulatorSafeBytes: Int64
+    public let simulatorTrashableCacheBytes: Int64
     public let orphanModelBlobCount: Int
     public let orphanModelBlobBytes: Int64
     public let codeSignCloneCount: Int
@@ -104,6 +105,7 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
         agentSafeCacheProviderNames: [String] = [],
         dockerSafeBytes: Int64 = 0,
         simulatorSafeBytes: Int64 = 0,
+        simulatorTrashableCacheBytes: Int64? = nil,
         orphanModelBlobCount: Int = 0,
         orphanModelBlobBytes: Int64 = 0,
         codeSignCloneCount: Int = 0,
@@ -120,6 +122,7 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
         self.agentSafeCacheProviderNames = agentSafeCacheProviderNames
         self.dockerSafeBytes = max(0, dockerSafeBytes)
         self.simulatorSafeBytes = max(0, simulatorSafeBytes)
+        self.simulatorTrashableCacheBytes = max(0, simulatorTrashableCacheBytes ?? simulatorSafeBytes)
         self.orphanModelBlobCount = max(0, orphanModelBlobCount)
         self.orphanModelBlobBytes = max(0, orphanModelBlobBytes)
         self.codeSignCloneCount = max(0, codeSignCloneCount)
@@ -139,6 +142,27 @@ public struct SpaceSavingSafeCleanupPlan: Codable, Equatable, Sendable {
             + orphanModelBlobBytes
             + codeSignCloneBytes
             + projectBuildCacheBytes
+    }
+
+    public var reversibleTrashSafeBytes: Int64 {
+        recommendedCleanupBytes
+            + agentSafeCacheBytes
+            + simulatorTrashableCacheBytes
+            + orphanModelBlobBytes
+            + codeSignCloneBytes
+            + projectBuildCacheBytes
+    }
+
+    public var irreversibleDeveloperToolBytes: Int64 {
+        dockerSafeBytes + max(0, simulatorSafeBytes - simulatorTrashableCacheBytes)
+    }
+
+    public var hasReversibleTrashWork: Bool {
+        reversibleTrashSafeBytes > 0
+    }
+
+    public var hasIrreversibleDeveloperToolWork: Bool {
+        irreversibleDeveloperToolBytes > 0 || !readyNativeTools.isEmpty
     }
 
     public var hasExecutableWork: Bool {
@@ -577,18 +601,20 @@ public enum SpaceSavingAdvisor {
         // 2. Containers & Xcode Simulators
         var dockerSafeBytes: Int64 = 0
         var simSafeBytes: Int64 = 0
+        var simTrashableCacheBytes: Int64 = 0
 
         if let containerSnapshot {
             if containerSnapshot.dockerDaemon.status == .running {
                 dockerSafeBytes = max(0, containerSnapshot.dockerDaemon.buildCacheReclaimableBytes)
                     + max(0, containerSnapshot.dockerDaemon.danglingImageBytes)
             }
+            simTrashableCacheBytes = containerSnapshot.simulator.canTrashCoreSimulatorCaches
+                ? max(0, containerSnapshot.simulator.coreSimulatorCacheBytes)
+                : 0
             simSafeBytes = (containerSnapshot.simulator.canDeleteUnavailableDevices
                 ? max(0, containerSnapshot.simulator.unavailableBytes)
                 : 0)
-                + (containerSnapshot.simulator.canTrashCoreSimulatorCaches
-                    ? max(0, containerSnapshot.simulator.coreSimulatorCacheBytes)
-                    : 0)
+                + simTrashableCacheBytes
 
             let combinedSafeContainerSim = dockerSafeBytes + simSafeBytes
             if combinedSafeContainerSim > 0 {
@@ -1411,6 +1437,7 @@ public enum SpaceSavingAdvisor {
             agentSafeCacheProviderNames: agentSafeCacheProviderNames,
             dockerSafeBytes: dockerSafeBytes,
             simulatorSafeBytes: simSafeBytes,
+            simulatorTrashableCacheBytes: simTrashableCacheBytes,
             orphanModelBlobCount: orphanBlobCount,
             orphanModelBlobBytes: orphanBlobBytes,
             codeSignCloneCount: codeSignCloneCount,

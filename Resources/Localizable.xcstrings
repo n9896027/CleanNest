@@ -85070,6 +85070,351 @@
           }
         }
       }
+    },
+    "缺少卸载确认冻结快照，已中止执行，请重新打开确认面板复核。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing frozen uninstall confirmation snapshot. Execution aborted; please reopen the confirmation sheet to review."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少卸载确认冻结快照，已中止执行，请重新打开确认面板复核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少卸載確認凍結快照，已中止執行，請重新打開確認面板覆核。"
+          }
+        }
+      }
+    },
+    "缺少确认弹窗冻结快照，已中止执行，请重新打开确认面板复核。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing frozen confirmation snapshot. Execution aborted; please reopen the confirmation sheet to review."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少确认弹窗冻结快照，已中止执行，请重新打开确认面板复核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少確認彈窗凍結快照，已中止執行，請重新打開確認面板覆核。"
+          }
+        }
+      }
+    },
+    "缺少确认弹窗冻结快照，已中止进程退出，请重新打开确认面板复核。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing frozen confirmation snapshot. Process exit aborted; please reopen the confirmation sheet to review."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少确认弹窗冻结快照，已中止进程退出，请重新打开确认面板复核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少確認彈窗凍結快照，已中止行程退出，請重新打開確認面板覆核。"
+          }
+        }
+      }
+    },
+    "缺少确认弹窗冻结快照，已中止强制结束，请重新打开确认面板复核。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing frozen confirmation snapshot. Force-kill aborted; please reopen the confirmation sheet to review."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少确认弹窗冻结快照，已中止强制结束，请重新打开确认面板复核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少確認彈窗凍結快照，已中止強制結束，請重新打開確認面板覆核。"
+          }
+        }
+      }
+    },
+    "草稿待保存": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved Draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿待保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿待儲存"
+          }
+        }
+      }
+    },
+    "需在开发工具页单独确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Separately in Dev Tools"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需在开发工具页单独确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需在開發工具頁單獨確認"
+          }
+        }
+      }
+    },
+    "当前无可移入废纸篓的普通缓存；容器构建缓存、失效模拟器或原生包管理命令属于不可逆回收，请前往对应工具页单独确认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No regular Trash-movable caches are pending. Container build caches, unavailable simulators, and native package-manager commands are irreversible and must be confirmed separately on their dedicated pages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前无可移入废纸篓的普通缓存；容器构建缓存、失效模拟器或原生包管理命令属于不可逆回收，请前往对应工具页单独确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前無可移入垃圾桶的一般快取；容器建置快取、失效模擬器或原生套件管理命令屬於不可逆回收，請前往對應工具頁單獨確認。"
+          }
+        }
+      }
+    },
+    "前往容器与模拟器确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Containers & Simulators"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往容器与模拟器确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往容器與模擬器確認"
+          }
+        }
+      }
+    },
+    "前往开发工具单独清理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Developer Tool Cleanup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往开发工具单独清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往開發工具單獨清理"
+          }
+        }
+      }
+    },
+    "模拟器废纸篓缓存 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator Trashable Cache %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器废纸篓缓存 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器垃圾桶快取 %@"
+          }
+        }
+      }
+    },
+    "独立确认：容器与失效模拟器 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate Confirmation: Containers & Simulators %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立确认：容器与失效模拟器 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立確認：容器與失效模擬器 %@"
+          }
+        }
+      }
+    },
+    "独立确认：开发工具缓存（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate Confirmation: Dev Tool Caches (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立确认：开发工具缓存（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨立確認：開發工具快取（%@）"
+          }
+        }
+      }
+    },
+    "预计移入废纸篓约 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated move to Trash: ~%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计移入废纸篓约 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計移入垃圾桶約 %@"
+          }
+        }
+      }
+    },
+    "Xcode 模拟器共享缓存（约 %@）→ 移入废纸篓": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode Simulator shared caches (~%@) -> Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 模拟器共享缓存（约 %@）→ 移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 模擬器共享快取（約 %@）→ 移入垃圾桶"
+          }
+        }
+      }
+    },
+    "注：容器构建层、不可用模拟器与原生包管理命令不可移入废纸篓，不在本次一键范围内，可按需前往对应页面单独确认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note: Container build layers, unavailable simulators, and native package-manager commands cannot be moved to Trash and are excluded from this one-click batch. Review them separately on their dedicated pages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注：容器构建层、不可用模拟器与原生包管理命令不可移入废纸篓，不在本次一键范围内，可按需前往对应页面单独确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "註：容器建置層、不可用模擬器與原生套件管理命令不可移入垃圾桶，不在本次一鍵範圍內，可按需前往對應頁面單獨確認。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

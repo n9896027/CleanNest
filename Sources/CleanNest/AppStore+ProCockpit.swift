@@ -786,6 +786,14 @@ extension AppStore {
         settings.set(effective.adeRuleDriftTolerance, forKey: "proAutopilotADEDriftTolerance")
     }
 
+    /// True ONLY when a valid Pro license is active AND the persisted effective policy
+    /// enables unattended background autopilot (never illuminated by unlicensed or unsaved drafts).
+    var isProAutopilotEffectivelyActive: Bool {
+        proLicenseOverview.isProUnlocked
+            && proAutopilotDraftController.effective.diskPolicy.enabled
+            && (demoMode || proAutopilotBackgroundTask != nil)
+    }
+
     func setProAutopilotEnabled(_ enabled: Bool) {
         if enabled && !proLicenseOverview.isProUnlocked {
             proAutopilotDraftController.updateDraft { $0.diskPolicy.enabled = true }
@@ -1083,17 +1091,7 @@ extension AppStore {
 
             proValueLedger = proValueLedgerStore.load()
             if previewOnly {
-                let previewDecision = AutopilotDecisionMatrix.evaluate(
-                    diskFreePercent: freePercent,
-                    diskPolicy: effective.diskPolicy,
-                    processPolicy: effective.processPolicy,
-                    eligibleColdCacheCount: result.evaluatedColdCacheCount,
-                    eligibleOrphanCount: 0,
-                    previewOnly: false
-                )
-                proAutopilotDraftController.recordPreviewActions(
-                    count: previewDecision.plannedColdCacheCount + previewDecision.plannedOrphanExitCount
-                )
+                _ = recordProAutopilotPreviewOutcome(result, diskFreePercent: freePercent)
             } else {
                 proAutopilotDraftController.recordPreviewActions(count: 0)
             }
@@ -1111,6 +1109,25 @@ extension AppStore {
                 proActionMessageIsWarning = true
             }
         }
+    }
+
+    @discardableResult
+    func recordProAutopilotPreviewOutcome(
+        _ result: ProAutopilotPassResult,
+        diskFreePercent: Double
+    ) -> AutopilotPassDecision {
+        let effective = proAutopilotDraftController.effective
+        let previewDecision = AutopilotDecisionMatrix.evaluate(
+            diskFreePercent: diskFreePercent,
+            diskPolicy: effective.diskPolicy,
+            processPolicy: effective.processPolicy,
+            eligibleColdCacheCount: result.evaluatedColdCacheCount,
+            eligibleOrphanCount: result.evaluatedOrphanCount,
+            previewOnly: false
+        )
+        let plannedCount = previewDecision.plannedColdCacheCount + previewDecision.plannedOrphanExitCount
+        proAutopilotDraftController.recordPreviewActions(count: plannedCount)
+        return previewDecision
     }
 
     // MARK: - Section 4: AI Rig Card, Weekly Report & Team Policy Pack

@@ -320,6 +320,9 @@ extension AppStore {
         case .portRadar:
             schedulePortRadarRelease()
         case .proCockpit:
+            if !proLicenseOverview.isProUnlocked {
+                discardProAutopilotDraft()
+            }
             stopProBandwidthSampling()
             scheduleProCockpitRelease()
         default:

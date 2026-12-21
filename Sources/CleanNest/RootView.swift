@@ -199,6 +199,21 @@ struct RootView: View {
         }
     }
 
+    static func resolvedSidebarItem(for route: NavigationRoute) -> SidebarItem {
+        if route.legacySettingsSectionHint == .thermal {
+            return .settings
+        }
+        return SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
+    }
+
+    static func shouldSuppressAutomaticScan(
+        for route: NavigationRoute,
+        currentSelection: SidebarItem
+    ) -> Bool {
+        guard route.origin == .history, !route.triggersAutomaticScan else { return false }
+        return resolvedSidebarItem(for: route) != currentSelection
+    }
+
     private func applyHistoryRoute(_ route: NavigationRoute) {
         isApplyingHistoryRoute = true
         defer {
@@ -206,7 +221,7 @@ struct RootView: View {
                 isApplyingHistoryRoute = false
             }
         }
-        if !route.triggersAutomaticScan {
+        if Self.shouldSuppressAutomaticScan(for: route, currentSelection: activeSelection) {
             store.suppressNextAutomaticScanForHistory = true
         }
         if let legacySettings = route.legacySettingsSectionHint {
@@ -235,12 +250,7 @@ struct RootView: View {
         if let cold = route.filterContext["coldCachesOnly"] {
             store.cleanupFilterColdCachesOnly = (cold == "true")
         }
-        let targetSurface = NavigationRouteResolver.legacySurface(for: route)
-        if route.legacySettingsSectionHint == .thermal {
-            store.selection = .settings
-        } else {
-            store.selection = SidebarItem(surface: targetSurface)
-        }
+        store.selection = Self.resolvedSidebarItem(for: route)
     }
 }
 

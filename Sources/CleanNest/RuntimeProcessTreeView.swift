@@ -78,7 +78,9 @@ struct RuntimeProcessTreeView: View {
                             kind: store.orphanProcessReapMessageIsWarning ? .warning : .success,
                             actionTitle: store.pendingForceKillOrphanNodes.isEmpty ? nil : "强制关闭卡死程序…"
                         ) {
-                            showingForceKillConfirmation = true
+                            if store.prepareOrphanReapConfirmationPlan(forceKill: true) != nil {
+                                showingForceKillConfirmation = true
+                            }
                         }
                     }
 
@@ -149,7 +151,11 @@ struct RuntimeProcessTreeView: View {
                 orphanActionBar
             }
         }
-        .sheet(isPresented: $showingReapConfirmation) {
+        .sheet(isPresented: $showingReapConfirmation, onDismiss: {
+            if !store.orphanProcessReapIsRunning {
+                store.cancelOrphanReapConfirmationPlan()
+            }
+        }) {
             OrphanReapConfirmationSheet(
                 preview: store.orphanProcessReapPreview,
                 isRunning: store.orphanProcessReapIsRunning
@@ -166,7 +172,9 @@ struct RuntimeProcessTreeView: View {
             Button("确认强制结束", role: .destructive) {
                 Task { await store.forceKillPendingOrphanProcesses() }
             }
-            Button("取消", role: .cancel) {}
+            Button("取消", role: .cancel) {
+                store.cancelOrphanReapConfirmationPlan()
+            }
         } message: {
             Text(CNL10n.format(
                 "将再次核对 %d 个进程的四元组身份与孤儿条件后发送 SIGKILL；未保存状态可能丢失，但不会影响活跃宿主。",
@@ -555,7 +563,9 @@ struct RuntimeProcessTreeView: View {
             }
             Spacer()
             Button("回收选中孤儿进程…") {
-                showingReapConfirmation = true
+                if store.prepareOrphanReapConfirmationPlan(forceKill: false) != nil {
+                    showingReapConfirmation = true
+                }
             }
             .cnGlassButton(prominent: true)
             .tint(CNTheme.warning)

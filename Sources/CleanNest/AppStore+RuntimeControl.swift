@@ -196,13 +196,40 @@ extension AppStore {
         return lastExecutionBatchReceipt
     }
 
+    @discardableResult
+    func prepareOrphanReapConfirmationPlan(forceKill: Bool, now: Date = Date()) -> ConfirmedExecutionPlan? {
+        let targets = forceKill ? pendingForceKillOrphanNodes : selectedOrphanProcessNodes
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return nil
+        }
+        let plan = makeConfirmedOrphanProcessPlan(for: targets, now: now)
+        pendingOrphanReapConfirmationPlan = plan
+        return plan
+    }
+
+    func cancelOrphanReapConfirmationPlan() {
+        pendingOrphanReapConfirmationPlan = nil
+    }
+
     func reapSelectedOrphanProcesses(allowForceKill: Bool = false) async {
         let targets = selectedOrphanProcessNodes
-        guard !targets.isEmpty else { return }
-        let plan = makeConfirmedOrphanProcessPlan(for: targets)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止进程退出，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
         _ = await executeConfirmedOrphanProcessReap(
             targets: targets,
-            plan: plan,
+            plan: frozenPlan,
             requestedTargetIDs: targets.map(\.id),
             confirmed: true,
             allowForceKill: allowForceKill
@@ -211,11 +238,22 @@ extension AppStore {
 
     func forceKillPendingOrphanProcesses() async {
         let targets = pendingForceKillOrphanNodes
-        guard !targets.isEmpty else { return }
-        let plan = makeConfirmedOrphanProcessPlan(for: targets)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止强制结束，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
         _ = await executeConfirmedOrphanProcessReap(
             targets: targets,
-            plan: plan,
+            plan: frozenPlan,
             requestedTargetIDs: targets.map(\.id),
             confirmed: true,
             allowForceKill: true

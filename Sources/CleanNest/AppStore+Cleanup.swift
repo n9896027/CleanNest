@@ -235,8 +235,30 @@ extension AppStore {
         )
     }
 
+    @discardableResult
+    func prepareCleanupConfirmationPlan(now: Date = Date()) -> ConfirmedExecutionPlan? {
+        spaceSelectionCoordinator.setManualSelection(selectedCleanupIDs)
+        let currentIDs = Set(cleanupCandidates.map(\.id))
+        let effectiveIDs = selectedCleanupIDs.intersection(currentIDs)
+        let requestedSelection = cleanupCandidates.filter {
+            effectiveIDs.contains($0.id) && $0.isSelectableInCleanupUI
+        }
+        guard !requestedSelection.isEmpty else {
+            pendingCleanupConfirmationPlan = nil
+            return nil
+        }
+        let plan = makeConfirmedCleanupPlan(for: requestedSelection, now: now)
+        pendingCleanupConfirmationPlan = plan
+        return plan
+    }
+
+    func cancelCleanupConfirmationPlan() {
+        pendingCleanupConfirmationPlan = nil
+    }
+
     func trashSelectedCleanup() async {
         guard !demoMode else {
+            pendingCleanupConfirmationPlan = nil
             phase = .success("演示模式不会更改任何文件")
             return
         }
@@ -247,12 +269,24 @@ extension AppStore {
         let requestedSelection = cleanupCandidates.filter {
             effectiveIDs.contains($0.id) && $0.isSelectableInCleanupUI
         }
-        guard !requestedSelection.isEmpty else { return }
+        guard !requestedSelection.isEmpty else {
+            pendingCleanupConfirmationPlan = nil
+            return
+        }
 
-        let plan = makeConfirmedCleanupPlan(for: requestedSelection)
+        // Fail-closed: execution must authorize against the plan frozen when the confirmation dialog opened.
+        let frozenPlan = pendingCleanupConfirmationPlan
+        pendingCleanupConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止执行，请重新打开确认面板复核。")
+            phase = .failed(message)
+            lastTechnicalDetail = message
+            return
+        }
+
         _ = await executeConfirmedCleanup(
             candidates: requestedSelection,
-            plan: plan,
+            plan: frozenPlan,
             requestedTargetIDs: requestedSelection.map(\.id),
             confirmed: true,
             preserveManualSelection: false

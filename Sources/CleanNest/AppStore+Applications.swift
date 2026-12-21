@@ -340,34 +340,87 @@ extension AppStore {
         )
     }
 
+    @discardableResult
+    func prepareUninstallConfirmationPlan(includeLeftovers: Bool, now: Date = Date()) -> ConfirmedExecutionPlan? {
+        guard let application = selectedApplication,
+              let dependencyGraph = selectedApplicationDependencyGraph,
+              dependencyGraph.applicationID == application.id else {
+            pendingUninstallConfirmationPlan = nil
+            return nil
+        }
+        do {
+            let plan = try buildConfirmedUninstallPlan(
+                application: application,
+                dependencyGraph: dependencyGraph,
+                includeLeftovers: includeLeftovers,
+                selectedDependencyIDs: selectedApplicationDependencyIDs,
+                now: now
+            )
+            pendingUninstallConfirmationPlan = plan
+            return plan
+        } catch {
+            pendingUninstallConfirmationPlan = nil
+            phase = .failed(error.localizedDescription)
+            lastTechnicalDetail = error.localizedDescription
+            return nil
+        }
+    }
+
+    func cancelUninstallConfirmationPlan() {
+        pendingUninstallConfirmationPlan = nil
+    }
+
     func uninstallSelectedApplication(includeLeftovers: Bool) async {
-        guard let application = selectedApplication else { return }
+        guard let application = selectedApplication else {
+            pendingUninstallConfirmationPlan = nil
+            return
+        }
         guard !demoMode else {
+            pendingUninstallConfirmationPlan = nil
             phase = .success("演示模式不会卸载 App")
             return
         }
         guard let dependencyGraph = selectedApplicationDependencyGraph,
               dependencyGraph.applicationID == application.id else {
+            pendingUninstallConfirmationPlan = nil
             phase = .failed("依赖检查尚未完成，请稍后再试")
             return
         }
 
-        let uninstallPlan: ConfirmedExecutionPlan
+        // Fail-closed: authorize the live requested targets against the plan frozen when the alert opened.
+        let frozenPlan = pendingUninstallConfirmationPlan
+        pendingUninstallConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少卸载确认冻结快照，已中止执行，请重新打开确认面板复核。")
+            phase = .failed(message)
+            lastTechnicalDetail = message
+            return
+        }
+
+        var currentRequestedIDs = [application.id]
+        if includeLeftovers {
+            let removable = dependencyGraph.separatelyRemovableNodes
+                .filter { selectedApplicationDependencyIDs.contains($0.id) }
+                .map(\.id)
+            currentRequestedIDs.append(contentsOf: removable)
+        }
+        // Also detect if any non-removable / foreign ID was injected into `selectedApplicationDependencyIDs`.
+        if includeLeftovers {
+            let removableSet = Set(dependencyGraph.separatelyRemovableNodes.map(\.id))
+            for selectedID in selectedApplicationDependencyIDs where !removableSet.contains(selectedID) {
+                currentRequestedIDs.append(selectedID)
+            }
+        }
+
         do {
-            uninstallPlan = try buildConfirmedUninstallPlan(
-                application: application,
-                dependencyGraph: dependencyGraph,
-                includeLeftovers: includeLeftovers,
-                selectedDependencyIDs: selectedApplicationDependencyIDs
-            )
-            let authorized = try uninstallPlan.authorizeExecution(
-                requestedTargetIDs: uninstallPlan.targets.map(\.id),
+            let authorized = try frozenPlan.authorizeExecution(
+                requestedTargetIDs: currentRequestedIDs,
                 confirmed: true
             )
             guard AppUninstallOrderingGuard.validateBundleFirstOrder(authorized) else {
                 throw ExecutionPlanGuardError.uninstallOrderingViolated
             }
-            lastConfirmedExecutionPlan = uninstallPlan
+            lastConfirmedExecutionPlan = frozenPlan
         } catch {
             phase = .failed(error.localizedDescription)
             lastTechnicalDetail = error.localizedDescription

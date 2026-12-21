@@ -42,6 +42,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
     public let mode: ProAutopilotMode
     public let triggeredByDiskThreshold: Bool
     public let evaluatedColdCacheCount: Int
+    public let evaluatedOrphanCount: Int
     public let trashedColdCacheCount: Int
     public let trashedBytes: Int64
     public let reapedOrphanCount: Int
@@ -54,6 +55,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
         mode: ProAutopilotMode,
         triggeredByDiskThreshold: Bool,
         evaluatedColdCacheCount: Int,
+        evaluatedOrphanCount: Int = 0,
         trashedColdCacheCount: Int,
         trashedBytes: Int64,
         reapedOrphanCount: Int,
@@ -65,6 +67,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
         self.mode = mode
         self.triggeredByDiskThreshold = triggeredByDiskThreshold
         self.evaluatedColdCacheCount = max(0, evaluatedColdCacheCount)
+        self.evaluatedOrphanCount = max(0, evaluatedOrphanCount)
         self.trashedColdCacheCount = max(0, trashedColdCacheCount)
         self.trashedBytes = max(0, trashedBytes)
         self.reapedOrphanCount = max(0, reapedOrphanCount)
@@ -141,6 +144,10 @@ public struct ProAutopilotAndPolicyService: Sendable {
             return timestamp.timeIntervalSince(modifiedAt) >= minimumAgeSeconds
         }
 
+        let eligibleOrphans = input.orphanCandidates.filter {
+            $0.disposition == .orphanedCandidate && $0.role != .agentHost
+        }
+
         let diskPolicy = DiskCleanupAutomationPolicy(
             enabled: true,
             mode: input.mode,
@@ -156,7 +163,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
             diskPolicy: diskPolicy,
             processPolicy: processPolicy,
             eligibleColdCacheCount: eligibleColdCaches.count,
-            eligibleOrphanCount: input.orphanCandidates.count,
+            eligibleOrphanCount: eligibleOrphans.count,
             previewOnly: input.previewOnly
         )
         let triggered = decision.diskPolicyTriggered
@@ -164,8 +171,8 @@ public struct ProAutopilotAndPolicyService: Sendable {
         if decision.isPreviewOnly {
             let potentialBytes = eligibleColdCaches.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             let summary = triggered
-                ? "自动巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(input.orphanCandidates.count) 个孤儿进程候选（仅预演提醒，未改动文件或进程）。"
-                : "自动巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%（仅预演提醒，未改动文件或进程）。"
+                ? "自动巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(eligibleOrphans.count) 个孤儿进程候选（仅预演提醒，未改动文件或进程）。"
+                : "自动巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleOrphans.count) 个孤儿进程候选（仅预演提醒，未改动文件或进程）。"
 
             let runSummary = ProAutopilotRunSummary(
                 ranAt: timestamp,
@@ -188,6 +195,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
                 mode: input.previewOnly ? .dryRunAlert : input.mode,
                 triggeredByDiskThreshold: triggered,
                 evaluatedColdCacheCount: eligibleColdCaches.count,
+                evaluatedOrphanCount: eligibleOrphans.count,
                 trashedColdCacheCount: 0,
                 trashedBytes: 0,
                 reapedOrphanCount: 0,
@@ -240,7 +248,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
         var reapedOrphans = 0
         if decision.willExitOrphanProcesses {
             let batch = orphanReaper.reap(
-                nodes: input.orphanCandidates,
+                nodes: eligibleOrphans,
                 allowForceKill: decision.allowForceKill,
                 now: now
             )
@@ -285,6 +293,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
             mode: input.mode,
             triggeredByDiskThreshold: triggered,
             evaluatedColdCacheCount: eligibleColdCaches.count,
+            evaluatedOrphanCount: eligibleOrphans.count,
             trashedColdCacheCount: trashedCount,
             trashedBytes: trashedBytes,
             reapedOrphanCount: reapedOrphans,

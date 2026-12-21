@@ -582,6 +582,9 @@ final class AppStore: ObservableObject {
     @Published var proLastTurboReplayBoundary: SessionReplayBoundary?
     @Published var spaceSelectionCoordinator = SpaceSelectionCoordinator()
     @Published var lastConfirmedExecutionPlan: ConfirmedExecutionPlan?
+    @Published var pendingCleanupConfirmationPlan: ConfirmedExecutionPlan?
+    @Published var pendingOrphanReapConfirmationPlan: ConfirmedExecutionPlan?
+    @Published var pendingUninstallConfirmationPlan: ConfirmedExecutionPlan?
     @Published var lastExecutionBatchReceipt: ExecutionBatchReceipt?
     @Published var lastSpaceMetricsSummary: UnifiedSpaceMetricsSummary?
     @Published var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()

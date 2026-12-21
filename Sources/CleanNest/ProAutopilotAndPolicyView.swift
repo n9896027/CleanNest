@@ -311,9 +311,13 @@ struct ProAutopilotGuardView: View {
                     Text(CNL10n.string("启用低频小时级后台巡航"))
                         .font(.system(size: 14, weight: .semibold))
                     StatusPill(
-                        text: store.proAutopilotEnabled ? "守护运行中" : "手动巡检",
+                        text: store.isProAutopilotEffectivelyActive
+                            ? "守护运行中"
+                            : (store.proAutopilotDraftController.hasUnappliedDraftChanges ? "草稿待保存" : "手动巡检"),
                         symbol: nil,
-                        style: store.proAutopilotEnabled ? .success : .neutral,
+                        style: store.isProAutopilotEffectivelyActive
+                            ? .success
+                            : (store.proAutopilotDraftController.hasUnappliedDraftChanges ? .warning : .neutral),
                         showDot: false
                     )
                 }
