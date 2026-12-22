@@ -370,15 +370,20 @@ public struct TelemetrySurfaceVisibilityCoordinator: Equatable, Sendable {
 
     public init() {}
 
+    @discardableResult
     public mutating func setVisibility(
         _ state: SurfaceVisibilityState,
         for surface: TelemetryConsumerSurface
-    ) {
+    ) -> Bool {
+        guard visibility(for: surface) != state else {
+            return false
+        }
         if state == .closedReleased {
             states.removeValue(forKey: surface)
         } else {
             states[surface] = state
         }
+        return true
     }
 
     public func visibility(for surface: TelemetryConsumerSurface) -> SurfaceVisibilityState {

@@ -576,6 +576,8 @@ extension AppStore {
         proCockpitReleaseTask = nil
         proBandwidthSamplingTask?.cancel()
         proBandwidthSamplingTask = nil
+        activeLocalModelDescriptorsRefreshTask?.cancel()
+        activeLocalModelDescriptorsRefreshTask = nil
         proAutopilotBackgroundTask?.cancel()
         proAutopilotBackgroundTask = nil
         proModelVaultScanTask?.cancel()

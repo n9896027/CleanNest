@@ -149,7 +149,13 @@ final class AppStore: ObservableObject {
     @Published var localAIProbeLatencyMilliseconds: Double?
     @Published var localAIBenchmarkPhase: LocalAIBenchmarkPhase = .idle
     @Published var localAIBenchmarkResult: LocalAIBenchmarkResult?
-    @Published var localModelRuntimeSnapshot = LocalModelRuntimeSnapshot.empty
+    @Published var localModelRuntimeSnapshot = LocalModelRuntimeSnapshot.empty {
+        didSet {
+            guard localModelRuntimeSnapshot != oldValue else { return }
+            scheduleActiveLocalModelDescriptorsRefresh()
+        }
+    }
+    @Published var cachedActiveLocalModelDescriptors: [ActiveLocalModelDescriptor] = []
     @Published var localModelDiscoveryPhase: LocalModelRuntimePhase = .unknown
     @Published var localModelDiscoveryIsRunning = false
     @Published var localModelRuntimeDiagnostic = "尚未检查本地模型运行时"
@@ -606,7 +612,7 @@ final class AppStore: ObservableObject {
     @Published var pendingUninstallConfirmationPlan: ConfirmedExecutionPlan?
     @Published var lastExecutionBatchReceipt: ExecutionBatchReceipt?
     @Published var lastSpaceMetricsSummary: UnifiedSpaceMetricsSummary?
-    @Published var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()
+    var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()
     var lastCleanupLedgerPersisted = true
     var suppressNextAutomaticScanForHistory = false
     @Published var proAppliedTeamPolicy: ProTeamPolicyPack?
@@ -620,6 +626,8 @@ final class AppStore: ObservableObject {
 
     var proCockpitReleaseTask: Task<Void, Never>?
     var proBandwidthSamplingTask: Task<Void, Never>?
+    var activeLocalModelDescriptorsRefreshTask: Task<Void, Never>?
+    var activeLocalModelDescriptorsGeneration: UInt64 = 0
     var proAutopilotBackgroundTask: Task<Void, Never>?
     var proModelVaultScanTask: Task<AIModelVaultScanReport, Never>?
     var proModelVaultScanID = UUID()

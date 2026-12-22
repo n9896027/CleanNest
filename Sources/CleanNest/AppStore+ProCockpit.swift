@@ -249,7 +249,9 @@ extension AppStore {
         _ state: SurfaceVisibilityState,
         for surface: TelemetryConsumerSurface
     ) {
-        telemetryVisibilityCoordinator.setVisibility(state, for: surface)
+        guard telemetryVisibilityCoordinator.setVisibility(state, for: surface) else {
+            return
+        }
         if telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
             startProBandwidthSamplingIfNeeded()
         } else {
@@ -260,10 +262,67 @@ extension AppStore {
     // MARK: - Section 1: LLM Turbo & Silicon Bandwidth Telemetry
 
     var activeLocalModelDescriptors: [ActiveLocalModelDescriptor] {
-        ActiveLocalModelMatcher.descriptors(
-            from: localModelRuntimeSnapshot,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        )
+        cachedActiveLocalModelDescriptors
+    }
+
+    func scheduleActiveLocalModelDescriptorsRefresh() {
+        let snapshot = localModelRuntimeSnapshot
+        if demoMode {
+            activeLocalModelDescriptorsRefreshTask?.cancel()
+            activeLocalModelDescriptorsRefreshTask = nil
+            activeLocalModelDescriptorsGeneration &+= 1
+            let computed = ActiveLocalModelMatcher.descriptors(
+                from: snapshot,
+                homeDirectory: nil
+            )
+            if cachedActiveLocalModelDescriptors != computed {
+                cachedActiveLocalModelDescriptors = computed
+            }
+            return
+        }
+
+        activeLocalModelDescriptorsGeneration &+= 1
+        let generation = activeLocalModelDescriptorsGeneration
+        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        activeLocalModelDescriptorsRefreshTask?.cancel()
+        activeLocalModelDescriptorsRefreshTask = Task { [weak self] in
+            let computed = await Task.detached(priority: .utility) {
+                ActiveLocalModelMatcher.descriptors(
+                    from: snapshot,
+                    homeDirectory: homeDirectory
+                )
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            guard self.activeLocalModelDescriptorsGeneration == generation else { return }
+            if self.cachedActiveLocalModelDescriptors != computed {
+                self.cachedActiveLocalModelDescriptors = computed
+            }
+            self.activeLocalModelDescriptorsRefreshTask = nil
+        }
+    }
+
+    @discardableResult
+    func refreshActiveLocalModelDescriptorsNow() async -> [ActiveLocalModelDescriptor] {
+        if let pendingTask = activeLocalModelDescriptorsRefreshTask {
+            await pendingTask.value
+            return cachedActiveLocalModelDescriptors
+        }
+        let snapshot = localModelRuntimeSnapshot
+        let homeDirectory: URL? = demoMode ? nil : FileManager.default.homeDirectoryForCurrentUser
+        let generation = activeLocalModelDescriptorsGeneration
+        let computed = await Task.detached(priority: .utility) {
+            ActiveLocalModelMatcher.descriptors(
+                from: snapshot,
+                homeDirectory: homeDirectory
+            )
+        }.value
+        guard activeLocalModelDescriptorsGeneration == generation else {
+            return cachedActiveLocalModelDescriptors
+        }
+        if cachedActiveLocalModelDescriptors != computed {
+            cachedActiveLocalModelDescriptors = computed
+        }
+        return cachedActiveLocalModelDescriptors
     }
 
     var estimatedProMenuBarReclaimBytes: Int64 {
@@ -338,7 +397,7 @@ extension AppStore {
             processSnapshots: [],
             systemUsedBytes: nativeMonitorSample?.memoryUsedBytes
         )
-        let activeDescriptors = activeLocalModelDescriptors
+        let activeDescriptors = await refreshActiveLocalModelDescriptorsNow()
         let orphans = agentProcessTopology.nodes.filter {
             $0.disposition == .orphanedCandidate && $0.role != .agentHost
         }
@@ -689,7 +748,7 @@ extension AppStore {
             return
         }
 
-        let descriptors = activeLocalModelDescriptors
+        let descriptors = await refreshActiveLocalModelDescriptorsNow()
         let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
         let homeDir = FileManager.default.homeDirectoryForCurrentUser
 
@@ -762,7 +821,7 @@ extension AppStore {
         let canonicalURL = URL(fileURLWithPath: group.files[0].path)
         let duplicateURLs = group.files.dropFirst().map { URL(fileURLWithPath: $0.path) }
         let deduplicator = proModelCoWDeduplicator
-        let descriptors = activeLocalModelDescriptors
+        let descriptors = await refreshActiveLocalModelDescriptorsNow()
         let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
 
         do {
