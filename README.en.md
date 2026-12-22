@@ -120,7 +120,7 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | Multiple AI coding agents keep growing on disk, and blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal data; agent sessions, credentials, and memory stores stay read-only |
 | A stopped local model service restarts immediately in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
 | Cleanup totals do not match Finder's free disk space | Reconciles physical APFS container capacity, classified files, sparse files, and reclaimable candidates on a 44-tick vernier gauge |
-| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 9-command `cleannest --json` CLI and 17-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
+| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 9-command `cleannest status --json` CLI and 17-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
 
 ## Visual Design & Dual-Material Interface
 
