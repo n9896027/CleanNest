@@ -173,9 +173,7 @@ private struct ProFloatingCapsuleHUDView: View {
                             .foregroundStyle(alarm ? CNTheme.warning : CNTheme.accent)
                     }
 
-                    .motionMark(.hud, value: snapshot.mode) { a, b in
-                        (a == .idle && b == .escort) || (a == .escort && b == .idle)
-                    }
+                    .motionMark(.hud, value: snapshot.mode, when: CapsuleThermalState.Mode.isEscortTransition)
 
                     metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
                     dividerBar

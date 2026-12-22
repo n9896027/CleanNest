@@ -3,6 +3,13 @@ import Foundation
 public struct CapsuleThermalState: Equatable, Sendable {
     public enum Mode: Equatable, Sendable {
         case unknown, idle, escort, serious, critical
+        public static func isEscortTransition(_ old: Mode, _ new: Mode) -> Bool {
+            switch (old, new) {
+            case (.idle, .escort), (.escort, .idle): true
+            default: false
+            }
+        }
+
         public var alarm: Bool { self == .serious || self == .critical }
     }
     public private(set) var lastSample: Date?

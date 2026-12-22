@@ -210,6 +210,16 @@ final class MotionCircuitBreakerTests: XCTestCase {
         XCTAssertEqual(state.alarmTime, t)
     }
 
+    func testEscortTransitionsNeverAnimateAnAlarmOrAnUnknownValue() {
+        typealias Mode = CapsuleThermalState.Mode
+        XCTAssertTrue(Mode.isEscortTransition(.idle, .escort))
+        XCTAssertTrue(Mode.isEscortTransition(.escort, .idle))
+        for other in [Mode.unknown, .serious, .critical, .escort] {
+            XCTAssertFalse(Mode.isEscortTransition(other, .escort))
+            XCTAssertFalse(Mode.isEscortTransition(.escort, other))
+        }
+    }
+
     func testUnknownDoesNotShowEscort() {
         var state = CapsuleThermalState()
         XCTAssertEqual(state.mode(escort: true), .unknown)
