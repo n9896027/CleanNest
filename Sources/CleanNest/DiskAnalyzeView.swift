@@ -72,6 +72,7 @@ struct DiskAnalyzeView: View {
                         }
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
+                        .accessibilityLabel(CNL10n.string("磁盘扫描与缓存选项"))
                         .fixedSize()
                         if store.diskScanProgress != nil || store.diskEvidenceProgress != nil {
                             Button("取消", role: .cancel) {
