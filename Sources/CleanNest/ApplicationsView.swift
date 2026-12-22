@@ -343,7 +343,7 @@ struct ApplicationsView: View {
                     if store.orphanedLeftoversIsScanning {
                         SurfaceCard(title: "正在交叉验证孤立残留", symbol: "magnifyingglass") {
                             HStack(spacing: 12) {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                                 Text("正在比对 LaunchServices、已安装与嵌套组件、全部运行进程与 LaunchAgents；不会改动任何文件。")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -760,7 +760,7 @@ struct ApplicationsView: View {
                     if store.applicationDependencyGraphIsLoading {
                         SurfaceCard(title: "正在建立依赖地图", symbol: "point.3.connected.trianglepath.dotted") {
                             HStack(spacing: 12) {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                                 Text("正在核对代码签名、Launch Services、相关目录与 launchd 配置；不会改动文件。")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -1104,7 +1104,7 @@ private struct ApplicationUninstallFlowRow: View {
         HStack(alignment: .top, spacing: 11) {
             Group {
                 if case .running? = state {
-                    ProgressView().controlSize(.mini)
+                    StaticBusyIndicator().controlSize(.mini)
                 } else {
                     Image(systemName: symbol)
                         .foregroundStyle(tint)

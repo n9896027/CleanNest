@@ -106,7 +106,7 @@ struct CNProSegmentedControl<Option: Hashable>: View {
                 }()
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    staticUpdate {
                         selection = item.value
                     }
                 } label: {
@@ -209,7 +209,7 @@ struct ProCockpitView: View {
                     ) {
                         HStack(spacing: 8) {
                             if store.proIsExecutingAction || store.proModelVaultIsScanning {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                             }
                             if store.thermalEscortActive {
                                 Button {
@@ -222,7 +222,7 @@ struct ProCockpitView: View {
                                 .controlSize(.small)
                             }
                             Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
+                                staticUpdate {
                                     showingLicenseDrawer.toggle()
                                 }
                             } label: {
@@ -296,7 +296,7 @@ struct ProCockpitView: View {
             }
             .onChange(of: store.proActivationFocusRequestID) { _, _ in
                 showingLicenseDrawer = true
-                withAnimation(.easeInOut(duration: 0.25)) {
+                staticUpdate {
                     proxy.scrollTo("pro-license-banner", anchor: .top)
                 }
                 activationFieldFocused = true
@@ -501,7 +501,7 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: bwReading.labelKey,
                 value: bwReading.formattedValue,
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
         }
     }
@@ -615,7 +615,7 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: "热护航稳频时长",
                 value: steadyText,
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
         }
     }
@@ -662,7 +662,7 @@ struct ProCockpitView: View {
             ForEach(ProCockpitSection.allCases) { section in
                 let isSelected = store.selectedProSection == section
                 Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                    staticUpdate {
                         store.selectedProSection = section
                     }
                     if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
@@ -1272,7 +1272,7 @@ private struct ProTurboAndTelemetryView: View {
                 if let bw {
                     HStack(spacing: 10) {
                         bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
-                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.violet)
+                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.mint)
                         bwStatBox(labelKey: "实时总计", value: String(format: "%.1f GB/s", bw.totalGBps), tint: CNTheme.accent)
                     }
 
@@ -1294,7 +1294,7 @@ private struct ProTurboAndTelemetryView: View {
                                     Capsule()
                                         .fill(
                                             LinearGradient(
-                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.violet],
+                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.mint],
                                                 startPoint: .leading,
                                                 endPoint: .trailing
                                             )
@@ -1408,7 +1408,7 @@ private struct ProTurboAndTelemetryView: View {
         return SurfaceCard(
             title: "内核 Wired VRAM 防砖护栏（只读）",
             symbol: "memorychip",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {

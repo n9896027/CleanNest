@@ -185,7 +185,7 @@ struct SpaceSavingAdvisorCard: View {
     private var scanningProgressStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
                 Text(store.spaceAdvisorStageText.isEmpty
                      ? CNL10n.string("正在盘点本机空间占用…")
                      : store.spaceAdvisorStageText)
@@ -211,7 +211,7 @@ struct SpaceSavingAdvisorCard: View {
 
     private var executingProgressStrip: some View {
         HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
             Text(store.spaceAdvisorExecutionStageText.isEmpty
                  ? CNL10n.string("正在安全执行清理…")
                  : store.spaceAdvisorExecutionStageText)
@@ -442,11 +442,11 @@ struct SpaceSavingAdvisorCard: View {
                     .fill(
                         LinearGradient(
                             colors: isDark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.988, green: 0.776, blue: 0.831),
                                     Color.white,
-                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.796, green: 0.824, blue: 0.98),
                                     Color(red: 0.682, green: 0.898, blue: 0.961)
                                 ],
                             startPoint: .topLeading,
@@ -459,7 +459,7 @@ struct SpaceSavingAdvisorCard: View {
                             .strokeBorder(Color.white.opacity(isDark ? 0.35 : 0.95), lineWidth: 0.75)
                     )
                     .shadow(
-                        color: (isDark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        color: (isDark ? CNTheme.haloCyan : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
                         radius: 4
                     )
 

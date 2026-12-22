@@ -34,7 +34,7 @@ extension MenuBarMetric {
     var tint: Color {
         switch self {
         case .cpu: return CNTheme.accent
-        case .memory: return CNTheme.violet
+        case .memory: return CNTheme.mint
         case .temperature: return CNTheme.warning
         case .network: return CNTheme.cyan
         case .disk: return CNTheme.success
@@ -1962,7 +1962,7 @@ struct MenuBarMonitorPopover: View {
                                 if !hiddenMetrics.isEmpty {
                                     Divider().padding(.vertical, 6).padding(.horizontal, 8)
                                     Button {
-                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                        staticUpdate {
                                             showingOtherMetrics.toggle()
                                         }
                                     } label: {
@@ -2002,14 +2002,14 @@ struct MenuBarMonitorPopover: View {
                             }
                         }
                         .onChange(of: viewModel.focusTarget) { _, newTarget in
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 scrollProxy.scrollTo(newTarget, anchor: .center)
                             }
                         }
                     }
                 } else {
                     VStack(spacing: 10) {
-                        ProgressView()
+                        StaticBusyIndicator()
                         Text("正在读取第一个本机样本…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2236,7 +2236,7 @@ struct MenuBarMonitorPopover: View {
             if prioritizedPorts.isEmpty {
                 HStack(spacing: 8) {
                     if store.localPortRadarIsScanning {
-                        ProgressView().controlSize(.mini)
+                        StaticBusyIndicator().controlSize(.mini)
                         Text("正在读取本机监听端口…")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -2354,7 +2354,7 @@ struct MenuBarMonitorPopover: View {
 
             if store.topCPUApplicationGroups.isEmpty && store.topMemoryApplicationGroups.isEmpty {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.mini)
+                    StaticBusyIndicator().controlSize(.mini)
                     Text("正在采样进程 CPU 与内存…")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -2375,7 +2375,7 @@ struct MenuBarMonitorPopover: View {
                     topApplicationListCard(
                         title: "内存占用前 5",
                         symbol: "memorychip",
-                        tint: CNTheme.violet,
+                        tint: CNTheme.mint,
                         groups: store.topMemoryApplicationGroups,
                         sortMode: .memory
                     )

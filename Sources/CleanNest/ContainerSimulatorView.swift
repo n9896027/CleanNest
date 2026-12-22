@@ -21,7 +21,7 @@ struct ContainerSimulatorView: View {
                 ) {
                     HStack(spacing: 8) {
                     if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction {
-                            ProgressView()
+                            StaticBusyIndicator()
                                 .controlSize(.small)
                         }
                         CNCeramicActionButton(
@@ -50,7 +50,7 @@ struct ContainerSimulatorView: View {
                 } else if store.containerSimulatorIsScanning {
                     SurfaceCard(title: "正在检查容器虚拟盘与虚拟手机占用", symbol: "shippingbox") {
                         HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                             Text("正在统计真实占掉的硬盘空间、后台运行状态与虚拟手机镜像…")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
@@ -212,7 +212,7 @@ struct ContainerSimulatorView: View {
                 } label: {
                     HStack(spacing: 5) {
                         if isRunningThis {
-                            ProgressView().controlSize(.mini)
+                            StaticBusyIndicator().controlSize(.mini)
                         }
                         Text(CNL10n.string(eligible ? "预览并执行…" : "当前不可用"))
                             .font(.system(size: 11.5, weight: .medium))

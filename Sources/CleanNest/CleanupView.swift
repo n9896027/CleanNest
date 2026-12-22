@@ -5,6 +5,8 @@ struct CleanupView: View {
     @EnvironmentObject private var store: AppStore
     @FocusState private var searchFieldFocused: Bool
     @State private var searchText = ""
+    @State private var frozenDetail = ""
+    @State private var frozenCount = 0
     @State private var confirmingTrash = false
     @State private var confirmingMountedInstallerEject = false
     @State private var mountedInstallerPendingEject: MountedInstallerVolume?
@@ -214,6 +216,8 @@ struct CleanupView: View {
                             }
                         }
 
+                        CleanupProgressStrip()
+                        CleanupResultLine()
                         if let warning = scanCoverageWarning {
                             InlineBanner(
                                 title: warning.title,
@@ -222,7 +226,7 @@ struct CleanupView: View {
                                 actionTitle: "查看扫描诊断",
                                 action: {
                                     showingScanDiagnostics = true
-                                    withAnimation {
+                                    staticUpdate {
                                         proxy.scrollTo("cleanup-scan-diagnostics", anchor: .top)
                                     }
                                 }
@@ -483,7 +487,7 @@ struct CleanupView: View {
                     }
                     if let requested = store.requestedCleanupLedgerRecordID {
                         showingExecutionLedger = true
-                        withAnimation {
+                        staticUpdate {
                             proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                         }
                         DispatchQueue.main.async {
@@ -497,7 +501,7 @@ struct CleanupView: View {
                     guard let requested else { return }
                     store.refreshCleanupExecutionLedgerPresence()
                     showingExecutionLedger = true
-                    withAnimation {
+                    staticUpdate {
                         proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                     }
                     DispatchQueue.main.async {
@@ -515,14 +519,20 @@ struct CleanupView: View {
                     disabled: basket.selectedCount == 0 || store.isWorking,
                     onClear: { store.clearCleanupSelection() },
                     onReview: {
-                        if store.prepareCleanupConfirmationPlan() != nil {
+                        if let plan = store.prepareCleanupConfirmationPlan() {
+                            frozenCount = plan.targets.count
+                            frozenDetail = confirmationDetail
+                            if let expiry = plan.expiresAt {
+                                frozenDetail += "\n" + CNL10n.format("确认有效至 %@", expiry.formatted(date: .omitted, time: .standard))
+                            }
                             confirmingTrash = true
                         }
                     }
                 )
+                .motionMark(.confirm, value: store.selectedCleanupIDs)
             }
         }
-        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(describing: store.selectedCleanupCount)), isPresented: $confirmingTrash) {
+        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(frozenCount)), isPresented: $confirmingTrash) {
             Button("返回检查", role: .cancel) {
                 store.cancelCleanupConfirmationPlan()
             }
@@ -530,7 +540,7 @@ struct CleanupView: View {
                 Task { await store.trashSelectedCleanup() }
             }
         } message: {
-            Text(confirmationDetail)
+            Text(frozenDetail)
         }
         .confirmationDialog(
             mountedInstallerPendingEject.map {
@@ -914,7 +924,7 @@ private struct CleanupReviewCard: View {
                                     Task { await store.retryCleanupReview(item) }
                                 } label: {
                                     if store.cleanupReviewRetryingID == item.id {
-                                        ProgressView().controlSize(.small)
+                                        StaticBusyIndicator().controlSize(.small)
                                     } else {
                                         Label("重试此项", systemImage: "arrow.clockwise")
                                     }
@@ -1084,7 +1094,7 @@ private struct CleanupScanSessionCard: View {
                         value: session.completedAt.formatted(date: .omitted, time: .shortened),
                         detail: session.completedAt.formatted(date: .abbreviated, time: .omitted),
                         symbol: "clock.badge.checkmark",
-                        tint: CNTheme.violet
+                        tint: CNTheme.mint
                     )
                 }
 
@@ -1293,7 +1303,7 @@ private struct MountedInstallerVolumesCard: View {
                 onEject(volume)
             } label: {
                 if ejectingID == volume.id {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                 } else {
                     Label("推出…", systemImage: "eject")
                 }
@@ -1550,7 +1560,7 @@ private struct CleanupGroup: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
-                                .background(CNTheme.violet.opacity(0.08), in: Capsule())
+                                .background(CNTheme.mint.opacity(0.08), in: Capsule())
                         }
                     }
                     .padding(.top, 9)
@@ -2524,7 +2534,7 @@ private struct LocalAIAdviceCard: View {
                 switch store.cleanupAIPhase {
                 case .analyzing:
                     HStack(spacing: 9) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text(CNL10n.format("%@ 正在判断体积最大的 %d 项…", store.localAIModelDisplayName, min(store.cleanupCandidates.count, CleanupAIRequestBuilder.maximumCandidates)))
                             .font(.subheadline)
                         Spacer()
@@ -2560,7 +2570,7 @@ private struct LocalAIAdviceCard: View {
             .buttonStyle(.borderedProminent)
             .disabled(store.cleanupAIPhase.isBusy)
         } else if store.localAIServiceState.isBusy {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
         }

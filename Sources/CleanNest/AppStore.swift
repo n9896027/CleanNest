@@ -98,6 +98,10 @@ final class AppStore: ObservableObject {
     @Published var optedInWorkspaceRoots: [URL] = []
     @Published var projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     @Published var cleanupScanInsights = CleanupScanInsights.empty
+    var cleanupScanRequest: String?
+    var cleanupSkippedCount = 0
+    @Published var cleanupStage: CleanupStage?
+    @Published var restoreReceipt: RestoreReceipt?
     @Published var cleanupScanSession: CleanupScanSession?
     @Published var cleanupScanIncludedMediaAndDuplicates = false
     @Published var cleanupScanIncludedApplicationCaches = false
@@ -567,7 +571,18 @@ final class AppStore: ObservableObject {
     @Published var thermalControlMessage = ""
     @Published var thermalEscortActive = false
     @Published var thermalFansLinked = true
-    @Published var thermalLeaseDeadline: Date?
+    var thermalExpiryTask: Task<Void, Never>?
+    @Published var thermalLeaseDeadline: Date? {
+        didSet {
+            thermalExpiryTask?.cancel()
+            guard let deadline = thermalLeaseDeadline, !demoMode else { thermalExpiryTask = nil; return }
+            thermalExpiryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+                guard let self, !self.hasShutdownForTermination, deadline == self.thermalLeaseDeadline else { return }
+                self.noteThermalLeaseClock(Date())
+            }
+        }
+    }
     @Published var thermalCustomPoints: [ThermalCurvePoint] = ThermalControlCurve.balanced.points
     @Published var thermalFanPercents: [Double] = []
     var thermalManualPercent: Double?

@@ -162,7 +162,7 @@ struct SystemDataView: View {
 
             if state.isScanning {
                 HStack {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                     Text(CNL10n.format("%d / %d · %@", state.progress?.completed ?? 0, state.progress?.total ?? SystemDataCatalog.locations.count, CNL10n.string(state.progress?.currentName ?? "正在连接扫描服务")))
                         .font(.callout).lineLimit(2)
                     Spacer()

@@ -134,17 +134,17 @@ struct ADEEfficiencySection: View {
     }
 
     private func initialLoadingPlaceholder(startedAt: Date) -> some View {
-        TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
-            let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+        BusinessClock(enabled: true) { now in
+            let elapsed = max(0, Int((now ?? startedAt).timeIntervalSince(startedAt)))
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "clock")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    Text(CNL10n.format(
-                        "正在统计指令文件大小…（仅读取元数据，已耗时 %@ 秒）",
-                        String(describing: elapsed)
-                    ))
+                    Text(now == nil
+                        ? CNL10n.format("元数据统计开始于 %@", startedAt.formatted(date: .omitted, time: .standard))
+                        : CNL10n.format("正在统计指令文件大小…（仅读取元数据，已耗时 %@ 秒）", String(elapsed)))
+                    .monospacedDigit()
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     Spacer()
@@ -958,7 +958,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 
@@ -973,7 +973,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 
@@ -988,7 +988,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 

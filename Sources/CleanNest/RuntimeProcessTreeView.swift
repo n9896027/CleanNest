@@ -57,7 +57,7 @@ struct RuntimeProcessTreeView: View {
                     ) {
                         HStack(spacing: 8) {
                             if store.agentProcessTopologyIsScanning {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                             }
                             CNCeramicActionButton(
                                 title: "重新扫描",

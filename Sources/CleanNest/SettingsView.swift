@@ -153,7 +153,7 @@ struct SettingsView: View {
                 ForEach(CleanNestTargetSettingsSection.allCases) { section in
                     let isSelected = activeTargetSection == section
                     Button {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                        staticUpdate {
                             store.selectedSettingsSection = section.legacySettingsSection
                         }
                     } label: {
@@ -1006,7 +1006,7 @@ struct SettingsView: View {
                                     targetMetric: metric,
                                     draggedMetric: $draggedMenuBarMetric,
                                     onReorder: { source, dest in
-                                        withAnimation(.snappy(duration: 0.2)) {
+                                        staticUpdate {
                                             store.reorderMenuBarMetric(source, to: dest)
                                         }
                                     }
@@ -1104,7 +1104,7 @@ struct SettingsView: View {
                 ) {
                     HStack(spacing: 8) {
                         if store.fullDiskAccessProbeIsRunning {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         } else {
                             StatusPill(
                                 text: fullDiskAccessStatusText,
@@ -1194,7 +1194,7 @@ struct SettingsView: View {
             title: "本机 AI 分析",
             symbol: "brain.head.profile",
             prominence: .prominent,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
@@ -1215,7 +1215,7 @@ struct SettingsView: View {
                     if localAIDraftIsDirty {
                         StatusPill(text: "待保存", symbol: "pencil", style: .warning)
                     } else if store.localAIServiceState.isBusy {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     } else if store.localAIIsReady {
                         StatusPill(
                             text: store.localAIProcessOwned ? "App 管理" : "复用本机服务",
@@ -1259,7 +1259,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("localAI.modelPicker")
                         if store.localAIModelCatalogIsRefreshing {
-                            ProgressView()
+                            StaticBusyIndicator()
                                 .controlSize(.small)
                                 .frame(width: 70)
                         } else {
@@ -1273,7 +1273,7 @@ struct SettingsView: View {
 
                     if let model = selectedLocalAIModel {
                         HStack(spacing: 11) {
-                            CNIconTile(symbol: "cpu", tint: CNTheme.violet, size: 34)
+                            CNIconTile(symbol: "cpu", tint: CNTheme.mint, size: 34)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.displayName)
                                     .font(.caption.weight(.semibold))
@@ -1378,7 +1378,7 @@ struct SettingsView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .tint(CNTheme.violet)
+                    .tint(CNTheme.mint)
                     .padding(12)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay(
@@ -1849,7 +1849,7 @@ struct SettingsView: View {
     }
 
     private var mcpCard: some View {
-        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.violet) {
+        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.mint) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {

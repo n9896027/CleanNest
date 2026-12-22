@@ -88,6 +88,8 @@ extension AppStore {
         let updated = await ledgerWorker.restore(item, roots: optedInWorkspaceRoots)
         let result = await ledgerWorker.update(record.updatingItem(updated))
         publishLedger(result)
+        restoreReceipt = RestoreReceipt(record: record.id, itemIDs: [item.id],
+                                        restored: updated.status == .restored ? 1 : 0, saved: result.saved)
 
         if updated.status == .restored {
             refreshDiskCapacity()
@@ -154,6 +156,8 @@ extension AppStore {
         cleanupRestoringItemID = nil
         let result = await ledgerWorker.update(record)
         publishLedger(result)
+        restoreReceipt = RestoreReceipt(record: record.id, itemIDs: targets.map(\.id),
+                                        restored: restoredCount, saved: result.saved)
 
         if failedCount == 0 {
             phase = .success(CNL10n.format("已恢复 %d 项到原位置", restoredCount))

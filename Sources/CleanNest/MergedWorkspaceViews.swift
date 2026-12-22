@@ -358,7 +358,7 @@ private struct DeveloperToolCachesStandaloneView: View {
                         }
                     } else if store.nativeDeveloperStorageIsRefreshing {
                         HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                             Text("正在读取 Git、uv、pnpm、Xcode 模拟器与容器原生账本…")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

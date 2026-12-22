@@ -55,14 +55,14 @@ struct CNNestMark: View {
                             ? [
                                 .init(color: Color(red: 1.00, green: 0.48, blue: 0.35), location: 0.00),
                                 .init(color: Color(red: 0.98, green: 0.75, blue: 0.18), location: 0.22),
-                                .init(color: Color(red: 0.66, green: 0.35, blue: 0.97), location: 0.55),
+                                .init(color: Color(red: 0.35, green: 0.66, blue: 0.97), location: 0.55),
                                 .init(color: Color(red: 0.22, green: 0.74, blue: 0.97), location: 0.82),
                                 .init(color: Color(red: 1.00, green: 0.48, blue: 0.35), location: 1.00)
                             ]
                             : [
                                 .init(color: Color(red: 0.949, green: 0.608, blue: 0.557), location: 0.00),
                                 .init(color: Color(red: 0.890, green: 0.722, blue: 0.471), location: 0.24),
-                                .init(color: Color(red: 0.718, green: 0.612, blue: 0.929), location: 0.56),
+                                .init(color: Color(red: 0.612, green: 0.718, blue: 0.929), location: 0.56),
                                 .init(color: Color(red: 0.486, green: 0.776, blue: 0.875), location: 0.84),
                                 .init(color: Color(red: 0.949, green: 0.608, blue: 0.557), location: 1.00)
                             ],
@@ -75,7 +75,7 @@ struct CNNestMark: View {
                 .shadow(
                     color: useObsidian
                         ? Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.45)
-                        : Color(red: 0.72, green: 0.61, blue: 0.93).opacity(0.28),
+                        : Color(red: 0.61, green: 0.72, blue: 0.93).opacity(0.28),
                     radius: size * 0.09
                 )
 
@@ -87,7 +87,7 @@ struct CNNestMark: View {
                             Color.white,
                             useObsidian
                                 ? Color(red: 0.88, green: 0.93, blue: 0.99)
-                                : Color(red: 0.98, green: 0.90, blue: 0.94)
+                                : Color(red: 0.9, green: 0.98, blue: 0.94)
                         ],
                         center: UnitPoint(x: 0.32, y: 0.28),
                         startRadius: 0,

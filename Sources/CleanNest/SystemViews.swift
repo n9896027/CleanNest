@@ -411,7 +411,7 @@ struct SystemStatusView: View {
                     }
                 } else if store.menuBarConfiguration.isEnabled {
                     HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text("正在等待第一个本机样本…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -908,7 +908,7 @@ struct SystemStatusView: View {
                         Button(showsAllAlertEvents
                             ? "收起至最近 8 条"
                             : CNL10n.format("显示全部 %d 条告警", filtered.count)) {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 showsAllAlertEvents.toggle()
                             }
                         }
@@ -1195,7 +1195,7 @@ struct SystemStatusView: View {
 
                     if allGroups.count > 10 {
                         Button(showsAllMemoryProcesses ? "只显示前 10 个 App" : CNL10n.format("显示全部 %@ 个 App", String(describing: allGroups.count))) {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 showsAllMemoryProcesses.toggle()
                             }
                         }
@@ -1256,7 +1256,7 @@ struct SystemStatusView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                staticUpdate {
                     if isExpanded {
                         expandedMemoryGroupIDs.remove(group.id)
                     } else {
@@ -1427,7 +1427,7 @@ struct SystemStatusView: View {
                 .help(CNL10n.string(reason))
         } else if isTerminating {
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
                 Text(requiresForce ? "正在强制结束…" : "正在请求退出…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1901,7 +1901,7 @@ struct MaintenanceView: View {
     private func maintenanceStageBanner(_ stageText: String) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.accent) {
             HStack(spacing: 12) {
-                ProgressView()
+                StaticBusyIndicator()
                     .controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stageText)

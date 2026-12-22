@@ -44,7 +44,8 @@ public struct ScannerWorker: Sendable {
                 requestID: request.requestID,
                 operation: .cleanup,
                 stage: .cleanupPersonalFiles,
-                currentName: "Downloads"
+                currentName: "Downloads",
+                scannedCount: standard.insights.examinedFileCount
             )
         )
         let personal = await DownloadMediaScanner(homeDirectory: request.homeDirectory).scan(
@@ -59,7 +60,8 @@ public struct ScannerWorker: Sendable {
                     requestID: request.requestID,
                     operation: .cleanup,
                     stage: .cleanupWorkspaceArtifacts,
-                    currentName: request.workspaceRoots.first?.lastPathComponent ?? "Workspace"
+                    currentName: request.workspaceRoots.first?.lastPathComponent ?? "Workspace",
+                    scannedCount: standard.insights.examinedFileCount + personal.insights.examinedFileCount
                 )
             )
             workspaceArtifacts = await ProjectArtifactScanner(

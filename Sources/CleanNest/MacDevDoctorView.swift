@@ -32,7 +32,7 @@ struct HardwareLongevityCard: View {
             } else {
                 HStack(spacing: 12) {
                     if isRefreshing {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text("正在读取电池循环次数、健康度与内置硬盘寿命状态…")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
@@ -253,7 +253,7 @@ struct MacDevDoctorView: View {
                 ) {
                     HStack(spacing: 8) {
                         if store.macDevDoctorIsScanning {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         }
                         CNCeramicActionButton(
                             title: "重新体检",
@@ -300,7 +300,7 @@ struct MacDevDoctorView: View {
                 } else if store.macDevDoctorIsScanning {
                     SurfaceCard(prominence: .quiet) {
                         HStack(spacing: 12) {
-                            ProgressView()
+                            StaticBusyIndicator()
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("正在给电脑做健康体检…")
                                     .font(.system(size: 13, weight: .semibold))
@@ -601,7 +601,7 @@ struct MacDevDoctorView: View {
         return SurfaceCard(
             title: "开机自启后台项检查（清理卸载残留）",
             symbol: "gearshape.2",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {

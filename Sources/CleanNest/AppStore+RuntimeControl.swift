@@ -128,6 +128,7 @@ extension AppStore {
             cleanupRecords: cleanupExecutionLedger.records,
             maintenanceRecords: maintenanceHistory,
             autopilotRuns: proValueLedger.recentAutopilotRuns,
+            liveCounts: ledgerPresence.mapValues { $0.restorable.count },
             assistantRecoveryPoints: assistantPoints
         )
     }

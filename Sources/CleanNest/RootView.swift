@@ -388,7 +388,7 @@ private struct SidebarView: View {
                         .strokeBorder(
                             LinearGradient(
                                 colors: isDark
-                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloViolet.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
+                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloCyan.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
                                     : [
                                         Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.75),
                                         Color.white,
@@ -430,7 +430,7 @@ private struct SidebarView: View {
             case .foundingPro:
                 return ("PRO", CNTheme.success)
             case .teamPack:
-                return ("TEAM", CNTheme.violet)
+                return ("TEAM", CNTheme.mint)
             }
         default:
             return nil
@@ -461,7 +461,7 @@ private struct SidebarView: View {
         let isHovered = hoveredWorkspace == workspace
         let badge = workspaceBadge(for: workspace)
         return Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            staticUpdate {
                 store.selectWorkspace(workspace)
             }
         } label: {
@@ -547,13 +547,13 @@ private struct SidebarView: View {
                             colors: colorScheme == .dark
                                 ? [
                                     CNTheme.haloCoral.opacity(0.75),
-                                    CNTheme.haloViolet.opacity(0.60),
+                                    CNTheme.haloCyan.opacity(0.60),
                                     CNTheme.haloCyan.opacity(0.82)
                                 ]
                                 : [
                                     Color(red: 0.953, green: 0.667, blue: 0.627),
                                     Color.white,
-                                    Color(red: 0.765, green: 0.694, blue: 0.941),
+                                    Color(red: 0.694, green: 0.765, blue: 0.941),
                                     Color(red: 0.522, green: 0.812, blue: 0.902)
                                 ],
                             startPoint: .topLeading,

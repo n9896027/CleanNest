@@ -80,6 +80,9 @@ struct OverviewView: View {
                 }
 
                 sculpturalFocalPair
+                    .motionMark(.overview, value: store.cleanupScanSession?.requestID) { _, id in
+                        id != nil && activeUrgentPriorityEvent == nil
+                    }
 
                 openTwoColumnLedger
             }
@@ -336,11 +339,11 @@ struct OverviewView: View {
                     .fill(
                         LinearGradient(
                             colors: colorScheme == .dark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.988, green: 0.776, blue: 0.831),
                                     Color.white,
-                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.796, green: 0.824, blue: 0.98),
                                     Color(red: 0.682, green: 0.898, blue: 0.961)
                                 ],
                             startPoint: .topLeading,
@@ -353,7 +356,7 @@ struct OverviewView: View {
                             .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
                     )
                     .shadow(
-                        color: (colorScheme == .dark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        color: (colorScheme == .dark ? CNTheme.haloCyan : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
                         radius: 4
                     )
 
@@ -709,7 +712,7 @@ struct OverviewView: View {
         case .normal: return CNTheme.success
         case .warning: return CNTheme.warning
         case .critical: return CNTheme.danger
-        case .unknown, nil: return CNTheme.violet
+        case .unknown, nil: return CNTheme.mint
         }
     }
 

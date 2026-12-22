@@ -592,7 +592,7 @@ struct ProRigCardAndPolicyView: View {
             title: "16:9 离线脱敏 AI Rig 战绩名片",
             symbol: "rectangle.inset.filled.and.person.filled",
             prominence: .standard,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 10) {
@@ -948,7 +948,7 @@ struct ProAIRigCardCanvas: View {
     }
 
     private var violetAccent: Color {
-        isDark ? Color(red: 0.729, green: 0.533, blue: 0.988) : Color(red: 0.431, green: 0.357, blue: 0.816)
+        isDark ? Color(red: 0.533, green: 0.729, blue: 0.988) : Color(red: 0.357, green: 0.431, blue: 0.816)
     }
 
     private var tileFill: Color {
@@ -1046,7 +1046,7 @@ struct ProAIRigCardCanvas: View {
 
             RadialGradient(
                 colors: isDark
-                    ? [Color(red: 0.65, green: 0.45, blue: 0.98).opacity(0.10), Color.clear]
+                    ? [Color(red: 0.45, green: 0.65, blue: 0.98).opacity(0.10), Color.clear]
                     : [Color(red: 0.95, green: 0.72, blue: 0.68).opacity(0.14), Color.clear],
                 center: .bottomLeading,
                 startRadius: 16,

@@ -5,6 +5,7 @@ import CleanNestCore
 
 struct ActivityView: View {
     @EnvironmentObject private var store: AppStore
+    @State private var focusedReceipt: String?
     @State private var confirmingClear = false
     @State private var confirmingTotalsReset = false
     @State private var exportMessage: String?
@@ -211,6 +212,12 @@ struct ActivityView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
+        .onChange(of: store.lastExecutionBatchReceipt?.operationID) { _, id in
+            focusedReceipt = id
+        }
+        .onChange(of: store.restoreReceipt?.id) { _, _ in
+            focusedReceipt = store.restoreReceipt?.record
+        }
         .confirmationDialog(
             "清空所有 CleanNest 活动明细？",
             isPresented: $confirmingClear,
@@ -302,6 +309,7 @@ struct ActivityView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                             unifiedHistoryRow(record)
+                                .motionMark(.activity, value: record.operationID == focusedReceipt) { _, focused in focused }
                             if index < records.count - 1 {
                                 Divider().padding(.leading, 44)
                             }
@@ -613,7 +621,7 @@ private struct ActivitySummaryPanel: View {
                 value: totals.uninstalledApplications.formatted(),
                 detail: "App 本体已移入废纸篓",
                 symbol: "app.badge.checkmark",
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             ),
             Definition(
                 label: "有成果操作",

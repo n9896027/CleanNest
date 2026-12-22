@@ -359,7 +359,7 @@ struct ProSustainedLoadComparisonCard: View {
             title: "持续负载对比（等长时间窗）",
             symbol: "waveform.path.ecg.rectangle",
             prominence: .quiet,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {

@@ -26,6 +26,8 @@ extension AppStore {
     }
 
     func cancelCleanupScan() {
+        cleanupScanRequest = nil
+        cleanupStage = nil
         activeCleanupScanTask?.cancel()
         phase = .scanning("正在取消清理扫描…")
         lastTechnicalDetail = "本次独立扫描已取消；上一次完整结果保持不变。"
@@ -42,14 +44,27 @@ extension AppStore {
             workspaceRoots: optedInWorkspaceRoots,
             projectArtifactMinimumInactiveDays: projectArtifactMinimumInactiveDays
         )
+        cleanupScanRequest = request.requestID
+        let total = request.workspaceRoots.isEmpty ? 2 : 3
+        cleanupStage = CleanupStage(request: request.requestID, finished: 0, total: total, examined: 0)
+        defer {
+            if cleanupScanRequest == request.requestID {
+                cleanupScanRequest = nil
+                if cleanupStage?.finished != total { cleanupStage = nil }
+            }
+        }
         do {
             let response = try await scannerServiceClient.scanCleanup(request) { [weak self] progress in
-                await self?.applyScannerProgress(progress)
+                await self?.acceptCleanupStage(progress)
             }
             try Task.checkCancellation()
-            guard response.requestID == request.requestID else {
+            guard cleanupScanRequest == request.requestID, response.requestID == request.requestID,
+                  response.session.requestID == request.requestID else {
                 throw ScannerServiceClientError.invalidResponse
             }
+            cleanupStage = CleanupStage(request: request.requestID, finished: total, total: total,
+                                        examined: response.session.examinedFileCount)
+            cleanupScanRequest = nil
             cleanupCandidates = response.candidates
             cleanupProtectedHotArtifacts = response.protectedHotArtifacts
             cleanupPreflightSkippedMessage = nil
@@ -82,6 +97,23 @@ extension AppStore {
             phase = .failed("清理扫描没有完成")
             lastTechnicalDetail = error.localizedDescription
         }
+    }
+
+    func acceptCleanupStage(_ progress: ScannerServiceProgress) {
+        guard progress.operation == .cleanup, progress.requestID == cleanupScanRequest,
+              let current = cleanupStage, current.request == progress.requestID else { return }
+        let completed: Int
+        switch progress.stage {
+        case .preparing, .cleanupCaches: completed = 0
+        case .cleanupPersonalFiles: completed = 1
+        case .cleanupWorkspaceArtifacts: completed = 2
+        default: return // Only a validated response completes a scan.
+        }
+        guard completed >= current.finished, completed < current.total else { return }
+        let stage = CleanupStage(request: progress.requestID, finished: completed, total: current.total,
+                                 examined: max(progress.scannedCount, current.examined))
+        if stage != current { cleanupStage = stage }
+        applyScannerProgress(progress)
     }
 
     func toggleCleanup(_ candidate: CleanupCandidate) {
@@ -284,6 +316,11 @@ extension AppStore {
             return
         }
 
+        guard Set(frozenPlan.targets) == Set(makeConfirmedCleanupPlan(for: requestedSelection).targets),
+              frozenPlan.targets.count == requestedSelection.count else {
+            phase = .failed(CNL10n.string("清理范围已变化，请重新确认。"))
+            return
+        }
         _ = await executeConfirmedCleanup(
             candidates: requestedSelection,
             plan: frozenPlan,
@@ -416,6 +453,7 @@ extension AppStore {
             from: completed,
             ledgerPersisted: ledgerPersisted
         )
+        cleanupSkippedCount = partition.skippedProjectArtifacts.count
         lastExecutionBatchReceipt = cleanupBatchReceipt
 
         if cleanupBatchReceipt.status == .completed {
@@ -514,6 +552,8 @@ extension AppStore {
         guard let execution = await beginCleanupExecution(candidates: partition.eligibleCandidates) else { return }
         let outcomes = await makeCleanupTrashService().trashCleanupCandidates(partition.eligibleCandidates)
         let completed = await completeCleanupExecution(execution, outcomes: outcomes)
+        cleanupSkippedCount = 0
+        lastExecutionBatchReceipt = ExecutionBatchReceipt(from: completed, ledgerPersisted: lastCleanupLedgerPersisted)
         let ledgerItem = completed.items[0]
 
         cleanupReviewItems = CleanupReviewItem.reconciling(

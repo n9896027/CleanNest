@@ -97,6 +97,7 @@ public enum UnifiedHistoryAggregator {
         cleanupRecords: [CleanupExecutionRecord],
         maintenanceRecords: [MaintenanceRunRecord],
         autopilotRuns: [ProAutopilotRunSummary],
+        liveCounts: [String: Int]? = nil,
         assistantRecoveryPoints: [(id: String, title: String, createdAt: Date, bytes: Int64)] = []
     ) -> [UnifiedHistoryRecord] {
         var records: [UnifiedHistoryRecord] = []
@@ -105,7 +106,7 @@ public enum UnifiedHistoryAggregator {
         for record in cleanupRecords {
             linkedCleanupIDs.insert(record.id)
             let receipt = ExecutionBatchReceipt(from: record)
-            let restorableCount = record.items.filter { $0.status == .movedToTrash }.count
+            let restorableCount = liveCounts.map { $0[record.id] ?? 0 } ?? record.items.filter { $0.status == .movedToTrash }.count
             records.append(
                 UnifiedHistoryRecord(
                     id: "cleanup-\(record.id)",
@@ -176,7 +177,7 @@ public enum UnifiedHistoryAggregator {
             case .linkedToCleanupRecord(let recordID):
                 capability = .restoreFromTrash(
                     executionRecordID: recordID,
-                    restorableItemCount: run.trashedItemCount
+                    restorableItemCount: liveCounts.map { $0[recordID] ?? 0 } ?? run.trashedItemCount
                 )
             case .notRecordedInLedger(let reason):
                 capability = .notRecordedInLedger(reason: reason)

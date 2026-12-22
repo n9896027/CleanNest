@@ -188,7 +188,7 @@ private struct WorkspaceSubTabBar: View {
         let isSelected = activeItem == item
         let badge = badgeText(for: item)
         return Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            staticUpdate {
                 store.selection = item
             }
         } label: {
@@ -280,7 +280,7 @@ struct DesktopWidgetsSettingsView: View {
                     ) {
                         HStack(spacing: 8) {
                             if store.widgetSnapshotIsRefreshing {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                             }
                             CNCeramicActionButton(
                                 title: "立即刷新快照",

@@ -325,15 +325,13 @@ struct ThermalLeaseReadout: View {
 
     var body: some View {
         if let deadline = store.thermalLeaseDeadline {
-            if ticks {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    readout(deadline: deadline, now: context.date)
-                        .onChange(of: context.date) { _, now in
-                            store.noteThermalLeaseClock(now)
-                        }
+            BusinessClock(enabled: ticks) { now in
+                if let now {
+                    readout(deadline: deadline, now: now)
+                } else {
+                    Text(CNL10n.format("租约到期时间 %@", deadline.formatted(date: .abbreviated, time: .standard)))
+                        .font(.caption.monospacedDigit())
                 }
-            } else {
-                readout(deadline: deadline, now: Date())
             }
         }
     }

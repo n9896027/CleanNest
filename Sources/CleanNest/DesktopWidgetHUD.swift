@@ -46,7 +46,7 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
         switch self {
         case .memoryAndModels: return CNTheme.cyan
         case .spaceAndWorkspace: return CNTheme.mint
-        case .runtimeGuard: return CNTheme.violet
+        case .runtimeGuard: return CNTheme.mint
         }
     }
 
@@ -382,7 +382,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var appObservers: [NSObjectProtocol] = []
-    private var occlusionTimer: Timer?
     private var isSystemSleeping = false
     private var screensSleeping = false
     private var isRestoringFrames = false
@@ -464,7 +463,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func disconnect() {
         cancellables.removeAll()
-        stopOcclusionRecheck()
 
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
@@ -497,7 +495,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         for name in wsNames {
             let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
+                    self?.updatePanelOpacity()
                 }
             }
             workspaceObservers.append(token)
@@ -514,7 +512,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                     case NSWorkspace.screensDidSleepNotification: self.screensSleeping = true
                     default: self.screensSleeping = false
                     }
-                    self.updatePanelOpacity(animated: false)
+                    self.updatePanelOpacity()
                 }
             }
             workspaceObservers.append(token)
@@ -530,7 +528,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         for name in immediateNames {
             let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
+                    self?.updatePanelOpacity()
                 }
             }
             appObservers.append(token)
@@ -540,7 +538,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         // when WindowServer geometry is sampled.
         let closeToken = appCenter.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-                self?.updatePanelOpacity(animated: true)
+                self?.updatePanelOpacity()
             }
         }
         appObservers.append(closeToken)
@@ -552,7 +550,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.clampAllPanelsToVisibleScreen()
-                self?.updatePanelOpacity(animated: false)
+                self?.updatePanelOpacity()
             }
         }
         appObservers.append(screenToken)
@@ -568,7 +566,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 for panel in self.panels.values {
                     panel.orderFrontRegardless()
                 }
-                self.updatePanelOpacity(animated: false)
+                self.updatePanelOpacity()
             }
         }
         appObservers.append(uiReloadToken)
@@ -576,34 +574,13 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         // Full coverage stops sampling. AppKit reports the transition back to visible.
-        updatePanelOpacity(animated: false)
+        updatePanelOpacity()
     }
 
     private var hasVisiblePanel: Bool {
         panels.values.contains {
             $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
         }
-    }
-
-    // WindowServer geometry can lag a workspace event. Recheck once after it settles,
-    // without maintaining a repeating timer on a stationary desktop.
-    private func scheduleOcclusionRecheck() {
-        if let timer = occlusionTimer {
-            timer.fireDate = Date().addingTimeInterval(DesktopWidgetOcclusionProbe.recheckInterval)
-            return
-        }
-        let timer = DesktopWidgetOcclusionProbe.makeRecheckTimer { [weak self] in
-            guard let self else { return }
-            self.occlusionTimer = nil
-            self.updatePanelOpacity(animated: true, isRecheck: true)
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        occlusionTimer = timer
-    }
-
-    private func stopOcclusionRecheck() {
-        occlusionTimer?.invalidate()
-        occlusionTimer = nil
     }
 
     private func syncPanels(
@@ -616,7 +593,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     ) {
         guard enabled, let store else {
             hasRequestedInitialHUDRefresh = false
-            stopOcclusionRecheck()
             closeAllPanels()
             return
         }
@@ -655,7 +631,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             }
         }
 
-        updatePanelOpacity(animated: false)
+        updatePanelOpacity()
     }
 
     private func makePanel(
@@ -770,7 +746,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         } else {
             hoveredCards.remove(kind)
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
     private func setDragging(_ isDragging: Bool, for kind: DesktopWidgetCardKind) {
@@ -791,24 +767,19 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 persistOrigin(settled, for: kind)
             }
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
-    private func updatePanelOpacity(animated: Bool, isRecheck: Bool = false) {
+    private func updatePanelOpacity() {
         guard let store else { return }
         let autoDim = store.desktopWidgetAutoDimWhenCovered
         switch DesktopWidgetOcclusionProbe.refresh(
             hasVisiblePanel: store.desktopWidgetsEnabled && hasVisiblePanel,
-            sleeping: isSystemSleeping || screensSleeping, autoDim: autoDim, isRecheck: isRecheck
+            sleeping: isSystemSleeping || screensSleeping, autoDim: autoDim, isRecheck: true
         ) {
         case .suspended:
-            stopOcclusionRecheck()
             return
-        case .showUndimmed:
-            stopOcclusionRecheck()
-        case .sampleAndRecheck:
-            scheduleOcclusionRecheck()
-        case .sampleOnce:
+        case .showUndimmed, .sampleAndRecheck, .sampleOnce:
             break
         }
         let ownPanelNumbers = Set(panels.values.map(\.windowNumber))
@@ -834,15 +805,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             if abs(panel.alphaValue - targetAlpha) < 0.01 {
                 continue
             }
-            if animated {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.18
-                    context.allowsImplicitAnimation = true
-                    panel.animator().alphaValue = targetAlpha
-                }
-            } else {
-                panel.alphaValue = targetAlpha
-            }
+            panel.alphaValue = targetAlpha
         }
     }
 
@@ -862,7 +825,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             let origin = defaultOrigin(for: kind, stackIndex: index, size: kind.panelSize)
             panel.setFrameOrigin(origin)
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
     private func clampAllPanelsToVisibleScreen() {
@@ -1069,7 +1032,6 @@ struct DesktopWidgetHUDCardSurface: View {
                 onOpenDestination(kind.defaultDestination)
             }
         }
-        .animation(.easeOut(duration: 0.16), value: isHovering)
         .onHover { hovering in
             isHovering = hovering
             onHoverChanged?(hovering)
@@ -1225,7 +1187,7 @@ struct DesktopWidgetHUDCardSurface: View {
                     .fill(
                         LinearGradient(
                             colors: isDark
-                                ? [kind.tint.opacity(0.22), CNTheme.haloViolet.opacity(0.14)]
+                                ? [kind.tint.opacity(0.22), CNTheme.haloCyan.opacity(0.14)]
                                 : [Color.white.opacity(0.92), kind.tint.opacity(0.14)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing

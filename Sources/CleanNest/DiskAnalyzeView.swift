@@ -255,7 +255,7 @@ struct DiskAnalyzeView: View {
                             focusSearchRequestCount: focusSearchRequestCount,
                             keyboardNavigationEnabled: !store.diskShowsSystemData && taskSection == .overview,
                             onScrollToRow: { rowScrollID in
-                                withAnimation(.easeInOut(duration: 0.14)) {
+                                staticUpdate {
                                     scrollProxy.scrollTo(rowScrollID, anchor: .center)
                                 }
                             },
@@ -507,7 +507,7 @@ struct DiskAnalyzeView: View {
                 value: CleanNestFormatting.bytes(volume.usedBytes),
                 detail: CNL10n.format("卷总容量 %@", String(describing: CleanNestFormatting.bytes(volume.totalBytes))),
                 symbol: "internaldrive.fill",
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
             let availableDetail: String = {
                 if let purgeable, purgeable.hasSignificantPurgeableDelta {
@@ -651,7 +651,7 @@ struct DiskAnalyzeView: View {
     private var diskProgressCard: some View {
         SurfaceCard {
             HStack(spacing: 12) {
-                ProgressView()
+                StaticBusyIndicator()
                     .controlSize(.small)
                 VStack(alignment: .leading, spacing: 4) {
                     if let progress = store.diskEvidenceProgress {
@@ -755,11 +755,11 @@ private struct DiskCapacityTruthCard: View {
             title: "磁盘总账与文件归类",
             symbol: "equal.circle",
             prominence: .prominent,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 12) {
-                    CNIconTile(symbol: "internaldrive.fill", tint: CNTheme.violet, size: 42)
+                    CNIconTile(symbol: "internaldrive.fill", tint: CNTheme.mint, size: 42)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(accountingHeadline)
                             .font(.title3.weight(.semibold))
@@ -880,7 +880,7 @@ private struct DiskCapacityTruthCard: View {
             let usedWidth = proxy.size.width
             let classifiedShare = min(1, max(0, value.classifiedShareOfUsed ?? 0))
             ZStack(alignment: .leading) {
-                Capsule().fill(CNTheme.violet.opacity(0.18))
+                Capsule().fill(CNTheme.mint.opacity(0.18))
                 Capsule()
                     .fill(CNTheme.accent.opacity(0.82))
                     .frame(width: usedWidth * classifiedShare)
@@ -1049,7 +1049,7 @@ private struct DiskGrowthComparisonCard: View {
         case .grown: return ("增长", "arrow.up.right", CNTheme.warning)
         case .shrunk: return ("缩小", "arrow.down.right", CNTheme.success)
         case .added: return ("新出现", "plus.circle", CNTheme.accent)
-        case .removed: return ("已消失", "minus.circle", CNTheme.violet)
+        case .removed: return ("已消失", "minus.circle", CNTheme.mint)
         }
     }
 }
@@ -1555,7 +1555,7 @@ private struct DiskDecisionCenter: View {
         switch disposition {
         case .reviewCandidate: return CNTheme.success
         case .inspectFurther: return CNTheme.warning
-        case .manageInOwnerApp: return CNTheme.violet
+        case .manageInOwnerApp: return CNTheme.mint
         case .keep: return CNTheme.danger
         }
     }
@@ -1586,7 +1586,7 @@ private struct DiskTreemapView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
+                        staticUpdate {
                             isExpanded.toggle()
                         }
                     } label: {
@@ -1667,7 +1667,7 @@ private struct DiskTreemapView: View {
                             legend("30 天内活跃", color: CNTheme.accent)
                             legend("30–90 天", color: CNTheme.cyan)
                             legend("90 天–1 年", color: CNTheme.warning)
-                            legend("超过 1 年", color: CNTheme.violet)
+                            legend("超过 1 年", color: CNTheme.mint)
                             legend("时间未知", color: Color.secondary)
                         }
                     }
@@ -1824,7 +1824,7 @@ private struct DiskTreemapView: View {
         case .activeRecent: return CNTheme.accent
         case .moderate: return CNTheme.cyan
         case .stale: return CNTheme.warning
-        case .dormant: return CNTheme.violet
+        case .dormant: return CNTheme.mint
         case .unknown: return Color.secondary
         }
     }
@@ -1879,7 +1879,7 @@ private struct DiskAIInsightCard: View {
     @ViewBuilder
     private var actionView: some View {
         if store.diskAIPhase.isBusy || store.isWorking {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
         } else if store.currentDiskTraversalIsBlocked {
             Button("前往设置页") { store.openSettings(.scanAndPrivacy) }
         } else if store.localAIIsReady {
@@ -1888,7 +1888,7 @@ private struct DiskAIInsightCard: View {
             }
             .buttonStyle(.borderedProminent)
         } else if store.localAIServiceState.isBusy {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
         }
@@ -2202,7 +2202,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                                     isKeyboardSelected: selectedRowID == row.id,
                                     onSelectRow: { selectedRowID = row.id },
                                     onToggleExpanded: {
-                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                        staticUpdate {
                                             expandedRowID = expandedRowID == row.id ? nil : row.id
                                         }
                                     },
@@ -2333,7 +2333,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 onQuickLook(entry)
             }
         } else {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            staticUpdate {
                 expandedRowID = expandedRowID == row.id ? nil : row.id
             }
         }
@@ -3005,7 +3005,7 @@ private struct DiskLedgerListRow: View {
             return row.classificationEvidence == .unresolved ? CNTheme.warning : CNTheme.accent
         }
         switch group {
-        case .personalContent: return CNTheme.violet
+        case .personalContent: return CNTheme.mint
         case .applicationsAndData: return CNTheme.accent
         case .localAIModels: return CNTheme.mint
         case .virtualMachinesAndContainers: return CNTheme.cyan

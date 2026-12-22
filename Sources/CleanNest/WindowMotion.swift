@@ -254,3 +254,57 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
     }
     static func dismantleNSView(_ host: Layer, coordinator: ()) { host.owner?.detach(host) }
 }
+
+func staticUpdate(_ update: () -> Void) {
+    var transaction = Transaction(animation: nil)
+    transaction.disablesAnimations = true
+    withTransaction(transaction, update)
+}
+
+extension View {
+    func motionMark<Value: Equatable>(_ unit: MotionUnit, value: Value,
+                                     when changed: @escaping (Value, Value) -> Bool = { _, _ in true }) -> some View {
+        overlay {
+            MotionCanvas(unit: unit, value: value, animate: { old, new, _, _ in changed(old, new) }) {
+                ctx, size, _, _, p in
+                guard p < 1 else { return }
+                let t = MotionCircuitBreaker.damped(p)
+                ctx.setFillColor(NSColor.systemTeal.withAlphaComponent(0.23 * (1-t)).cgColor)
+                ctx.addPath(CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: 6, cornerHeight: 6, transform: nil))
+                ctx.fillPath()
+                ctx.setFillColor(NSColor.systemTeal.withAlphaComponent(1-p).cgColor)
+                ctx.fill(CGRect(x: 0, y: 0, width: size.width*t, height: 2))
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+struct StaticBusyIndicator: View {
+    var body: some View {
+        Image(systemName: "hourglass").accessibilityLabel(CNL10n.string("处理中"))
+    }
+}
+
+struct BusinessClock<Content: View>: View {
+    @State private var ticking = false
+    let enabled: Bool
+    @ViewBuilder let content: (Date?) -> Content
+
+    var body: some View {
+        Group {
+            if enabled && ticking {
+                TimelineView(.periodic(from: .now, by: 1)) { time in content(time.date) }
+            } else {
+                content(nil)
+            }
+        }
+        .background {
+            MotionSurface(enabled: enabled) { state in
+                let active = MotionCircuitBreaker.decide(state, changed: true, expired: false, tripped: false) == .burst
+                if ticking != active { DispatchQueue.main.async { ticking = active } }
+            }
+        }
+    }
+}

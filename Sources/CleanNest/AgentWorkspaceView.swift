@@ -520,7 +520,7 @@ struct AgentWorkspaceView: View {
     private var loadingPanel: some View {
         SurfaceCard(prominence: .prominent, tint: CNTheme.cyan) {
             HStack(spacing: 15) {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
                 VStack(alignment: .leading, spacing: 5) {
                     Text("正在统计占用")
                         .font(.headline)
@@ -534,12 +534,12 @@ struct AgentWorkspaceView: View {
     }
 
     private func cachedSummaryPanel(_ summary: AgentWorkspaceSummary) -> some View {
-        SurfaceCard(prominence: .prominent, tint: CNTheme.violet) {
+        SurfaceCard(prominence: .prominent, tint: CNTheme.mint) {
             ContentSectionHeader(
                 "上次完成的聚合结果",
                 detail: summary.capturedAt.formatted(date: .abbreviated, time: .shortened),
                 symbol: "clock.arrow.circlepath",
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             ) {
                 StatusPill(
                     text: summary.isComplete ? "历史结果" : "历史结果不完整",
@@ -554,7 +554,7 @@ struct AgentWorkspaceView: View {
                     value: CNL10n.format("%@ 个", String(describing: summary.providers.count)),
                     detail: "仅聚合计数",
                     symbol: "terminal",
-                    tint: CNTheme.violet
+                    tint: CNTheme.mint
                 )
                 MetricCard(
                     label: "上次占用",
@@ -623,12 +623,12 @@ struct AgentWorkspaceView: View {
 
     private var dependencyGraphPanel: some View {
         let graph = store.agentDependencyGraph
-        return SurfaceCard(prominence: .prominent, tint: CNTheme.violet) {
+        return SurfaceCard(prominence: .prominent, tint: CNTheme.mint) {
             ContentSectionHeader(
                 "本机运行关系",
                 detail: "像电路追踪板一样，只点亮有系统证据的节点和连接",
                 symbol: "point.3.connected.trianglepath.dotted",
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             ) {
                 StatusPill(
                     text: store.agentDependencyGraphIsRefreshing
@@ -786,7 +786,7 @@ struct AgentWorkspaceView: View {
                         value: CleanNestFormatting.bytes(archive),
                         detail: "这不是已选垃圾。点开查看由哪些旧会话、备份和生成资源组成。",
                         symbol: "lock.doc",
-                        tint: CNTheme.violet,
+                        tint: CNTheme.mint,
                         actionLabel: "查看详情"
                     ) {
                         showingArchiveSuggestions = true
@@ -805,7 +805,7 @@ struct AgentWorkspaceView: View {
                         value: CleanNestFormatting.bytes(archive),
                         detail: "这不是已选垃圾。点开查看由哪些旧会话、备份和生成资源组成。",
                         symbol: "lock.doc",
-                        tint: CNTheme.violet,
+                        tint: CNTheme.mint,
                         actionLabel: "查看详情"
                     ) {
                         showingArchiveSuggestions = true
@@ -825,7 +825,7 @@ struct AgentWorkspaceView: View {
                     }
                     Spacer()
                     Button(showingCandidateSelection ? "收起范围" : "选择范围") {
-                        withAnimation(.easeInOut(duration: 0.18)) {
+                        staticUpdate {
                             showingCandidateSelection.toggle()
                         }
                     }
@@ -1086,7 +1086,7 @@ private struct AgentArchiveSuggestionsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 14) {
-                CNIconTile(symbol: "lock.doc.fill", tint: CNTheme.violet, size: 44)
+                CNIconTile(symbol: "lock.doc.fill", tint: CNTheme.mint, size: 44)
                 VStack(alignment: .leading, spacing: 5) {
                     Text("旧内容建议")
                         .font(.title2.weight(.semibold))
@@ -1263,7 +1263,7 @@ private struct AgentWorkspaceCandidateGroupRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) { isExpanded.toggle() }
+                    staticUpdate { isExpanded.toggle() }
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
@@ -1391,10 +1391,10 @@ private struct AgentWorkspaceRecoveryRecordRow: View {
         HStack(alignment: .top, spacing: 11) {
             Image(systemName: displayStatus == .restored ? "arrow.uturn.backward.circle.fill" : "archivebox.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(displayStatus == .restored ? CNTheme.success : CNTheme.violet)
+                .foregroundStyle(displayStatus == .restored ? CNTheme.success : CNTheme.mint)
                 .frame(width: 31, height: 31)
                 .background(
-                    (displayStatus == .restored ? CNTheme.success : CNTheme.violet).opacity(0.10),
+                    (displayStatus == .restored ? CNTheme.success : CNTheme.mint).opacity(0.10),
                     in: RoundedRectangle(cornerRadius: 9)
                 )
             VStack(alignment: .leading, spacing: 4) {
@@ -1421,7 +1421,7 @@ private struct AgentWorkspaceRecoveryRecordRow: View {
                     Task { await store.restoreAgentWorkspaceRecovery(record) }
                 } label: {
                     if isRestoring {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     } else {
                         Label("恢复", systemImage: "arrow.uturn.backward")
                     }
@@ -1509,7 +1509,7 @@ private struct AgentWorkspaceRecoveryConfirmation: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                    staticUpdate {
                         showsTechnicalDetails.toggle()
                     }
                 } label: {
@@ -2064,7 +2064,7 @@ private struct AgentLedgerPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { isExpanded.toggle() }
+                staticUpdate { isExpanded.toggle() }
             } label: {
                 HStack(spacing: 12) {
                     AgentProviderIcon(
@@ -2237,7 +2237,7 @@ private struct AgentArtifactRow: View {
             } else if artifact.previewBytes > 0 {
                 Text(CNL10n.format("其中 %@ 需要先过目", CleanNestFormatting.bytes(artifact.previewBytes)))
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(CNTheme.violet)
+                    .foregroundStyle(CNTheme.mint)
             }
         }
         .frame(minWidth: 170, alignment: .trailing)
@@ -2251,14 +2251,14 @@ private func providerTint(_ provider: AgentWorkspaceProvider) -> Color {
     case .piAgent: return Color(red: 0.38, green: 0.72, blue: 0.98)
     case .kimi: return Color(red: 0.30, green: 0.55, blue: 0.98)
     case .workBuddy: return CNTheme.mint
-    case .hermes: return CNTheme.violet
+    case .hermes: return CNTheme.mint
     case .openClaw: return Color(red: 0.95, green: 0.38, blue: 0.42)
     case .trae: return Color(red: 0.42, green: 0.73, blue: 0.98)
     case .miniMaxHub: return Color(red: 0.94, green: 0.60, blue: 0.24)
     case .xiaoyunque: return Color.secondary
     case .cursor: return Color(red: 0.34, green: 0.62, blue: 0.98)
     case .windsurf: return CNTheme.mint
-    case .t3Code: return CNTheme.violet
+    case .t3Code: return CNTheme.mint
     }
 }
 
@@ -2301,7 +2301,7 @@ private func dispositionTint(_ disposition: AgentArtifactDisposition) -> Color {
     switch disposition {
     case .protected: return CNTheme.success
     case .keep: return CNTheme.accent
-    case .review: return CNTheme.violet
+    case .review: return CNTheme.mint
     case .regenerable: return CNTheme.cyan
     case .unknown: return CNTheme.warning
     }

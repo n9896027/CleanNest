@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import CleanNestCore
 
-// Limit the existing 30 fps rim to the first two seconds of an active presentation.
-// Sensor changes must not restart this interval or affect the independent fan lease clock.
+// Legacy time-box policy retained for compatibility tests. The load arc is always static.
 struct ThermalRimActivity: Equatable {
     let sceneActive: Bool
     let monitorActive: Bool
@@ -28,7 +27,6 @@ struct ThermalPowerPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var rimMoving = false
     @State private var liveSample: NativeMonitorSample?
     @State private var windowVisible = false
     @State private var occlusionVisible = false
@@ -46,11 +44,6 @@ struct ThermalPowerPanel: View {
     }
 
     var body: some View {
-        let rimActivity = ThermalRimActivity(
-            sceneActive: scenePhase == .active && store.isMainWindowVisible && store.selection == .status,
-            monitorActive: store.nativeMonitorIsActive,
-            hostAllowsMotion: animates
-        )
         let core = ThermalPowerPresentation.opticalCore(from: sample?.powerFlow ?? .unavailable)
         let rows = ThermalPowerPresentation.clusterRows(from: sample?.clusterFrequencies)
         let labels = activeInferenceLabels
@@ -79,11 +72,11 @@ struct ThermalPowerPanel: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 22) {
-                        OpticalPowerCore(model: core, animates: animates, rimMoving: rimActivity.eligible && rimMoving)
+                        OpticalPowerCore(model: core, animates: animates)
                         clusterColumn(rows: rows, reason: reason, labels: labels)
                     }
                     VStack(alignment: .leading, spacing: 16) {
-                        OpticalPowerCore(model: core, animates: animates, rimMoving: rimActivity.eligible && rimMoving)
+                        OpticalPowerCore(model: core, animates: animates)
                         clusterColumn(rows: rows, reason: reason, labels: labels)
                     }
                 }
@@ -104,9 +97,6 @@ struct ThermalPowerPanel: View {
                 if windowVisible != visible { windowVisible = visible }
                 if occlusionVisible != occlusion { occlusionVisible = occlusion }
             }
-        }
-        .task(id: rimActivity.eligible) {
-            await rimActivity.run { rimMoving = $0 }
         }
         .onAppear { liveSample = store.nativeMonitorSample }
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
@@ -250,7 +240,6 @@ struct ThermalMenuBarPill: View {
 private struct OpticalPowerCore: View {
     let model: OpticalPowerCoreModel
     let animates: Bool
-    let rimMoving: Bool
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -274,7 +263,7 @@ private struct OpticalPowerCore: View {
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .tracking(-0.6)
-                        .contentTransition(.numericText())
+                        .monospacedDigit()
                     Text(model.systemWatts == nil ? "—" : "W")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -351,20 +340,7 @@ private struct OpticalPowerCore: View {
 
     @ViewBuilder
     private var rim: some View {
-        let trim = max(0.015, model.loadFraction)
-        if rimMoving && model.loadFraction > 0 {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                rimArc(
-                    trim: trim,
-                    degrees: ThermalPowerPresentation.ringAngleDegrees(
-                        at: context.date,
-                        loadFraction: model.loadFraction
-                    )
-                )
-            }
-        } else {
-            rimArc(trim: model.systemWatts == nil ? 0 : trim, degrees: -90)
-        }
+        rimArc(trim: model.systemWatts == nil ? 0 : model.loadFraction, degrees: -90)
     }
 
     private func rimArc(trim: CGFloat, degrees: Double) -> some View {
@@ -835,7 +811,7 @@ private struct AlignedThermalChart: View {
             case .cpu:
                 return Color(nsColor: NSColor(srgbRed: 0.08, green: 0.35, blue: 0.76, alpha: 1))
             case .gpu:
-                return Color(nsColor: NSColor(srgbRed: 0.66, green: 0.14, blue: 0.56, alpha: 1))
+                return Color(nsColor: NSColor(srgbRed: 0.05, green: 0.44, blue: 0.42, alpha: 1))
             case .nvme:
                 return Color(nsColor: NSColor(srgbRed: 0.78, green: 0.36, blue: 0.04, alpha: 1))
             case .battery:
@@ -846,7 +822,7 @@ private struct AlignedThermalChart: View {
         }
         switch channel {
         case .cpu: return CNTheme.accent
-        case .gpu: return CNTheme.violet
+        case .gpu: return CNTheme.mint
         case .nvme: return CNTheme.haloAmber
         case .battery: return CNTheme.haloCyan
         case .fan: return CNTheme.forestInk.opacity(0.72)

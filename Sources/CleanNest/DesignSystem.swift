@@ -44,10 +44,6 @@ enum CNTheme {
         light: (0.235, 0.588, 0.647, 1.0), // #3C96A5 Qingbai Glaze
         dark: (0.490, 0.827, 0.988, 1.0)   // #7DD3FC Ice Cyan
     )
-    static let violet = dynamicColor(
-        light: (0.475, 0.412, 0.725, 1.0), // #7969B9 Opal Lavender Ink
-        dark: (0.753, 0.518, 0.988, 1.0)   // #C084FC Thin-Film Violet
-    )
 
     // Thin-Film Interference (Dark) & Akoya Mother-of-Pearl Nacre (Light) Tokens
     static let haloCoral = dynamicColor(
@@ -57,10 +53,6 @@ enum CNTheme {
     static let haloAmber = dynamicColor(
         light: (0.965, 0.808, 0.651, 1.0), // #F6CEA6 Warm Champagne Gold
         dark: (0.984, 0.749, 0.141, 1.0)   // #FBBF24 Prism Amber
-    )
-    static let haloViolet = dynamicColor(
-        light: (0.765, 0.694, 0.941, 1.0), // #C3B1F0 Opal Lavender Nacre
-        dark: (0.831, 0.475, 0.976, 1.0)   // #D479F9 Thin-Film Orchid
     )
     static let haloCyan = dynamicColor(
         light: (0.522, 0.812, 0.902, 1.0), // #85CFE6 Celadon Ice Nacre
@@ -174,7 +166,7 @@ enum CNTheme {
                     .init(color: Color.white.opacity(0.14), location: 0.26),
                     .init(color: Color(red: 0.22, green: 0.74, blue: 0.97), location: 0.48),
                     .init(color: Color(red: 0.51, green: 0.55, blue: 0.97), location: 0.66),
-                    .init(color: Color(red: 0.91, green: 0.47, blue: 0.98), location: 0.80),
+                    .init(color: Color(red: 0.47, green: 0.91, blue: 0.98), location: 0.80),
                     .init(color: Color.white.opacity(0.14), location: 0.91),
                     .init(color: Color(red: 1.00, green: 0.47, blue: 0.31), location: 1.00)
                 ],
@@ -189,7 +181,7 @@ enum CNTheme {
                     .init(color: Color(red: 0.969, green: 0.808, blue: 0.651), location: 0.11),
                     .init(color: Color.white, location: 0.25),
                     .init(color: Color(red: 0.522, green: 0.812, blue: 0.902), location: 0.47),
-                    .init(color: Color(red: 0.765, green: 0.694, blue: 0.941), location: 0.66),
+                    .init(color: Color(red: 0.694, green: 0.765, blue: 0.941), location: 0.66),
                     .init(color: Color(red: 0.953, green: 0.741, blue: 0.820), location: 0.81),
                     .init(color: Color.white, location: 0.92),
                     .init(color: Color(red: 0.953, green: 0.667, blue: 0.627), location: 1.00)
@@ -588,7 +580,7 @@ enum CNSurfaceProminence {
 
 /// v0.14.5 Dual-Material Surface Modifier:
 /// - `.prominent` (04 Rim Card):
-///   - Dark: Matte Obsidian Focal Card + 1.35pt Thin-Film Interference Rim + Localized Corner Bloom
+///   - Dark: Matte Obsidian Focal Card + 1.35pt Thin-Film Interference Rim + Static Border
 ///   - Light: Dehua Thick-Glazed Bone China Vessel + Subsurface Akoya Mother-of-Pearl Blush + 2.2pt Pure White Glaze Lip
 /// - `.standard`:
 ///   - Dark: Whisper-quiet Matte Obsidian (`#0D1017`) — zero rainbow clutter
@@ -630,35 +622,12 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
             .padding(paddingAmount)
             .background {
                 ZStack {
-                    if prominence == .prominent && !reduceTransparency && !isAlertTint {
-                        prominentOuterAura(shape: shape, isDark: isDark)
-                    }
                     surfaceBackground(shape: shape, isDark: isDark)
                 }
             }
             .overlay {
                 surfaceBorderOverlay(shape: shape, isDark: isDark)
             }
-    }
-
-    @ViewBuilder
-    private func prominentOuterAura(shape: RoundedRectangle, isDark: Bool) -> some View {
-        if isDark {
-            let base = Color(red: 0.035, green: 0.043, blue: 0.063)
-            shape.fill(base)
-                .shadow(color: Color.black.opacity(0.62), radius: 22, y: 12)
-            shape.fill(base)
-                .shadow(color: Color(red: 1.00, green: 0.47, blue: 0.31).opacity(0.15), radius: 18, x: -10, y: -6)
-            shape.fill(base)
-                .shadow(color: Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.16), radius: 20, x: 12, y: 8)
-        } else {
-            shape.fill(Color.white)
-                .shadow(color: Color(red: 0.34, green: 0.30, blue: 0.27).opacity(0.09), radius: 20, y: 10)
-            shape.fill(Color.white)
-                .shadow(color: Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.20), radius: 15, x: -8, y: -4)
-            shape.fill(Color.white)
-                .shadow(color: Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.22), radius: 17, x: 10, y: 7)
-        }
     }
 
     @ViewBuilder
@@ -721,7 +690,7 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
                             endPoint: .bottom
                         )
                         .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 2.4))
-                        .shadow(.inner(color: Color(red: 0.73, green: 0.71, blue: 0.78).opacity(0.28), radius: 4.5, x: 0, y: -2.5))
+                        .shadow(.inner(color: Color(red: 0.71, green: 0.73, blue: 0.78).opacity(0.28), radius: 4.5, x: 0, y: -2.5))
                     )
                     if !reduceTransparency {
                         // Subsurface Rose-Champagne Blush
@@ -736,7 +705,7 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
                         // Subsurface Opal-Lavender Sheen
                         shape.fill(
                             RadialGradient(
-                                colors: [Color(red: 0.863, green: 0.831, blue: 0.988).opacity(0.30), .clear],
+                                colors: [Color(red: 0.831, green: 0.863, blue: 0.988).opacity(0.30), .clear],
                                 center: UnitPoint(x: 0.55, y: 1.0),
                                 startRadius: 8,
                                 endRadius: 270
@@ -943,7 +912,6 @@ private struct CNHoverHaloTileModifier: ViewModifier {
                     )
                 }
             }
-            .animation(.easeOut(duration: 0.18), value: isHovered)
             .onHover { isHovered = $0 }
     }
 }
