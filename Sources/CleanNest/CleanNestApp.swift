@@ -15,81 +15,21 @@ enum CleanNestLaunchContext {
 private struct MainWindowVisibilityObserver: NSViewRepresentable {
     let store: AppStore
 
-    final class Coordinator: NSObject {
-        weak var store: AppStore?
-        private weak var observedWindow: NSWindow?
-        private var tokens: [NSObjectProtocol] = []
+    // The launch placeholder needs lifecycle events only. No drawing layer or frame task.
+    func makeNSView(context: Context) -> MotionHost { MotionHost() }
 
-        init(store: AppStore) {
-            self.store = store
-        }
-
-        deinit {
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
+    func updateNSView(_ view: MotionHost, context: Context) {
+        view.lifecycle = { [weak store] name in
+            let show: Bool
+            switch name {
+            case NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification: show = false
+            case NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification: show = true
+            default: return
             }
-        }
-
-        @MainActor
-        func attach(to window: NSWindow?) {
-            guard let window, window !== observedWindow else { return }
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
+            Task { @MainActor [weak store] in
+                guard let store, !show || store.acceptsImplicitMainWindowPresentation else { return }
+                store.setMainWindowVisible(show)
             }
-            tokens.removeAll()
-            observedWindow = window
-
-            let center = NotificationCenter.default
-            let weakStore = store
-            tokens.append(
-                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        weakStore?.setMainWindowVisible(false)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didMiniaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        weakStore?.setMainWindowVisible(false)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
-                        weakStore.setMainWindowVisible(true)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
-                        weakStore.setMainWindowVisible(true)
-                    }
-                }
-            )
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(store: store)
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        DispatchQueue.main.async {
-            context.coordinator.attach(to: view.window)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.store = store
-        DispatchQueue.main.async {
-            context.coordinator.attach(to: nsView.window)
         }
     }
 }

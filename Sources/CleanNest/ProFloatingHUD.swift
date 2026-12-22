@@ -174,7 +174,7 @@ private struct ProFloatingCapsuleHUDView: View {
                     }
 
                     .motionMark(.hud, value: snapshot.mode) { a, b in
-                        a == .idle && b == .escort
+                        (a == .idle && b == .escort) || (a == .escort && b == .idle)
                     }
 
                     metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)

@@ -85,7 +85,10 @@ final class WindowMotion {
         environment.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         environment.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         environment.severeHeat = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
-        for host in clients.allObjects { host.recheck() }
+        for host in clients.allObjects {
+            host.recheck()
+            if let name { host.lifecycle?(name) }
+        }
     }
 
     func state(_ host: MotionHost) -> MotionEnvironment {
@@ -116,11 +119,12 @@ final class WindowMotion {
 
     func play(_ host: MotionHost) {
         guard let window, host.eligible, !breaker.tripped else { stop(host); return }
+        let firstDeadline = breaker.deadline
         if let old = Self.playing, old !== host {
             guard old.unit.priority <= host.unit.priority else { return }
             old.owner?.stop(old)
         }
-        let decision = breaker.request(host.unit, state(host), changed: true)
+        let decision = breaker.request(host.unit, state(host), changed: true, limit: firstDeadline)
         guard decision == .burst, let end = breaker.deadline else { stop(host); return }
         let token = breaker.generation
         let hz = window.screen?.maximumFramesPerSecond ?? 60
@@ -164,6 +168,7 @@ class MotionHost: NSView {
     var unit = MotionUnit.global
     var enabled = true, reduce = false
     var progress = 1.0 { didSet { needsDisplay = true } }
+    var lifecycle: ((Notification.Name) -> Void)?
     var environmentChanged: ((MotionEnvironment) -> Void)?
     private var last: MotionEnvironment?
     private var clipToken: NSObjectProtocol?
@@ -231,13 +236,24 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             guard let model, let context = NSGraphicsContext.current?.cgContext else { return }
             let start = CACurrentMediaTime()
+            context.clear(dirtyRect)
             model.paint(context, bounds.size, from ?? model.value, model.value, progress)
             if progress < 1 { owner?.measured(self, milliseconds: (CACurrentMediaTime() - start) * 1000) }
         }
     }
 
-    func makeNSView(context: Context) -> Layer { Layer() }
+    func makeNSView(context: Context) -> Layer {
+        let layer = Layer()
+        layer.wantsLayer = true
+        return layer
+    }
     func updateNSView(_ host: Layer, context: Context) {
+        if host.unit != unit {
+            host.owner?.stop(host)
+            host.from = nil
+            host.model = nil
+            host.needsDisplay = true
+        }
         host.unit = unit
         host.reduce = reduce
         host.recheck()
@@ -303,7 +319,7 @@ struct BusinessClock<Content: View>: View {
         .background {
             MotionSurface(enabled: enabled) { state in
                 let active = MotionCircuitBreaker.decide(state, changed: true, expired: false, tripped: false) == .burst
-                if ticking != active { DispatchQueue.main.async { ticking = active } }
+                DispatchQueue.main.async { if ticking != active { ticking = active } }
             }
         }
     }

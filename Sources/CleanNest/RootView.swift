@@ -60,6 +60,11 @@ struct RootView: View {
             }
             }
         }
+        .monospacedDigit()
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .tint(CNTheme.accent)
         .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))

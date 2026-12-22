@@ -78,15 +78,16 @@ public struct MotionCircuitBreaker {
     }
 
     @discardableResult
-    public mutating func request(_ unit: MotionUnit, _ e: MotionEnvironment, changed: Bool) -> Decision {
+    public mutating func request(_ unit: MotionUnit, _ e: MotionEnvironment, changed: Bool, limit: Double? = nil) -> Decision {
         let t = now()
+        let ceiling = min(deadline ?? .infinity, limit ?? .infinity)
         let decision = Self.decide(e, changed: changed && unit.maxFPS > 0,
-                                   expired: deadline.map { t >= $0 } ?? false, tripped: tripped)
+                                   expired: t >= ceiling, tripped: tripped)
         guard decision == .burst else { cancel(); return decision }
         generation &+= 1
         start = t
         let end = t + Double(unit.milliseconds) / 1000
-        deadline = min(deadline ?? end, end)
+        deadline = min(ceiling, end)
         return decision
     }
 

@@ -87,6 +87,21 @@ final class MotionCircuitBreakerTests: XCTestCase {
         XCTAssertNil(breaker.deadline)
     }
 
+    func testNewCanvasCannotRenewAnExistingWindowDeadline() {
+        var now = 0.0
+        var breaker = MotionCircuitBreaker(now: { now })
+        breaker.request(.hud, ready, changed: true)
+        let original = breaker.deadline
+        now = 0.10
+        breaker.cancel()
+        XCTAssertEqual(breaker.request(.load, ready, changed: true, limit: original), .burst)
+        XCTAssertEqual(breaker.deadline, original)
+        now = 0.12
+        breaker.cancel()
+        XCTAssertEqual(breaker.request(.volume, ready, changed: true, limit: original), .static)
+        XCTAssertNil(breaker.deadline)
+    }
+
     func testOverrunLocksSessionAtExactBoundary() {
         var breaker = MotionCircuitBreaker()
         breaker.request(.load, ready, changed: true)

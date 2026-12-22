@@ -363,7 +363,13 @@ extension AppStore {
         bandwidthGeneration &+= 1
         proBandwidthSamplingTask?.cancel()
         proBandwidthSamplingTask = nil
-        if proBandwidthSnapshot != nil { proBandwidthSnapshot = nil }
+        guard proBandwidthSnapshot != nil else { return }
+        // An AppKit visibility callback may run during a SwiftUI view update.
+        let generation = bandwidthGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.bandwidthGeneration == generation, self.proBandwidthSnapshot != nil else { return }
+            self.proBandwidthSnapshot = nil
+        }
     }
 
     func refreshProTurboPlan() async {
@@ -715,7 +721,8 @@ extension AppStore {
         let groups = report.duplicateGroups
         let completedIDs = proCompletedDedupGroupIDs
         let freeDelta = volumeReceipt.flatMap { receipt in
-            groups.first.map { String($0.deviceID) == receipt.volume } == true ? receipt.delta : nil
+            groups.contains { String($0.deviceID) == receipt.volume && $0.id == receipt.group }
+                ? receipt.delta : nil
         }
 
         if demoMode {
