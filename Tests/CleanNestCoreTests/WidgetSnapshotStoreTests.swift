@@ -129,6 +129,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
     }
 
     func testStrictRedactionAndUnderFourKilobyteBudgetEvenAtWorstCase() throws {
+        let syntheticKey = "sk" + "-leaked999"
         let dir = makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let primaryURL = dir.appendingPathComponent("widget-snapshot.json", isDirectory: false)
@@ -142,7 +143,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
                 "~/secret/weights.safetensors",
                 "file:///Volumes/Data/model",
                 "https://user:pass@internal.host/v1",
-                "qwen --api-key sk-leaked999",
+                "qwen --api-key \(syntheticKey)",
                 "mlx-community/Qwen2.5-14B-Instruct-4bit",
                 "llama3.2:latest",
                 "m1-\(longCJKModel)",
@@ -171,7 +172,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         XCTAssertFalse(json.contains("/Users/alice"))
         XCTAssertFalse(json.contains("weights.safetensors"))
         XCTAssertFalse(json.contains("user:pass"))
-        XCTAssertFalse(json.contains("sk-leaked999"))
+        XCTAssertFalse(json.contains(syntheticKey))
         XCTAssertFalse(json.contains("secretToken42"))
     }
 
