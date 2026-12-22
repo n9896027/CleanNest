@@ -421,7 +421,12 @@ final class AppStore: ObservableObject {
     @Published var appUpdateNotice: String?
 
     // MARK: - 0.13.0 Runtime Control Plane State
-    @Published var agentProcessTopology: AgentProcessTopologySnapshot = .empty
+    var topologyGeneration: UInt64 = 0
+    @Published var agentProcessTopology: AgentProcessTopologySnapshot = .empty {
+        didSet {
+            if agentProcessTopology.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 }
+        }
+    }
     @Published var agentProcessTopologyIsScanning = false
     @Published var selectedOrphanProcessIDs = Set<String>()
     @Published var orphanProcessReapIsRunning = false

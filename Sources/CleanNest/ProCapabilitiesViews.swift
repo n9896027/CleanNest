@@ -5,6 +5,7 @@ import CleanNestCore
 
 struct ProModelLoadBudgetCard: View {
     @EnvironmentObject private var store: AppStore
+    @StateObject private var budget = BudgetCache()
     @State private var selectedOptionID = "preset:2"
     @State private var contextLengthTokens = 16_384
     @State private var concurrentInstances = 2
@@ -74,7 +75,7 @@ struct ProModelLoadBudgetCard: View {
             measuredBeforeAvailableBytes: store.proLastTurboMeasuredBeforeAvailableBytes,
             measuredAfterAvailableBytes: store.proLastTurboMeasuredAfterAvailableBytes
         )
-        return ModelLoadBudgetPlanner.evaluate(input)
+        return budget.report(input)
     }
 
     var body: some View {
@@ -120,6 +121,7 @@ struct ProModelLoadBudgetCard: View {
 
                 Divider()
 
+                BudgetChart(report: report)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                     ForEach(report.options) { option in
                         optionCard(option)
@@ -244,6 +246,8 @@ struct ProModelLoadBudgetCard: View {
 struct ProMultiAssistantConcurrencyCard: View {
     @EnvironmentObject private var store: AppStore
 
+    @State private var history = ContentionHistory()
+
     private var report: MultiAssistantConcurrencyReport {
         let sharedServices: [SharedModelServiceFootprint] = store.localModelRuntimeSnapshot.instances.map { instance in
             let endpoint = instance.listeners.first.map { "\($0.host):\($0.port)" } ?? instance.id
@@ -257,7 +261,9 @@ struct ProMultiAssistantConcurrencyCard: View {
         return MultiAssistantConcurrencyAuditor.audit(
             topology: store.agentProcessTopology,
             portRadar: store.localPortRadar,
-            sharedModelServices: sharedServices
+            sharedModelServices: sharedServices,
+            sampledAt: store.agentProcessTopology.capturedAt,
+            generation: store.topologyGeneration
         )
     }
 
@@ -293,6 +299,10 @@ struct ProMultiAssistantConcurrencyCard: View {
                     }
                     .controlSize(.small)
                 }
+
+                ContentionChart(history: history)
+                    .onChange(of: current.generation, initial: true) { _, _ in history.append(current) }
+                    .onDisappear { history.release() }
 
                 if !current.attributedSessions.isEmpty {
                     VStack(spacing: 6) {
@@ -366,6 +376,7 @@ struct ProSustainedLoadComparisonCard: View {
                     .controlSize(.small)
                 }
 
+                LoadChart(baseline: baselineWindow, candidate: candidateWindow, fanless: store.thermalFanless)
                 if let baselineWindow, let candidateWindow {
                     let result = SustainedLoadComparator.compare(
                         baseline: baselineWindow,
@@ -430,7 +441,9 @@ struct ProSustainedLoadComparisonCard: View {
                 timestamp: sample.sampledAt,
                 frequencyGHz: freqGHz,
                 temperatureCelsius: sample.temperatureCelsius,
-                watts: sample.powerFlow.systemLoadWatts
+                watts: sample.powerFlow.systemLoadWatts,
+                fanRPM: sample.fanRPM,
+                fanSpeedsRPM: sample.fanSpeedsRPM
             )
         }
         return SustainedLoadWindow(
@@ -457,6 +470,8 @@ struct ProSameVolumeSpacePlanCard: View {
             tint: CNTheme.success
         ) {
             VStack(alignment: .leading, spacing: 9) {
+                VolumeBranch(receipt: store.volumeReceipt, eligible: plan?.eligibleGroups.count ?? 0,
+                             blocked: plan?.blockedGroups.count ?? 0)
                 if let plan, !plan.groups.isEmpty {
                     if let globalReason = plan.globalBlockReason {
                         InlineBanner(
@@ -489,6 +504,7 @@ struct ProSameVolumeSpacePlanCard: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(plan.blockedGroups.prefix(4)) { group in
                                 HStack(spacing: 8) {
+                                    Image(systemName: "stop.circle").foregroundStyle(CNTheme.warning)
                                     Text(group.displayName)
                                         .font(.caption.weight(.medium))
                                         .lineLimit(1)
@@ -505,16 +521,8 @@ struct ProSameVolumeSpacePlanCard: View {
                         .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
 
-                    if let freeDelta = plan.checkpointReceipt.measuredVolumeFreeDeltaBytes {
-                        let sign = freeDelta >= 0 ? "+" : "-"
-                        Text(CNL10n.format(
-                            "实测卷物理可用空间差：%@%@（与逻辑量及共享块分列）",
-                            sign,
-                            CleanNestFormatting.bytes(abs(freeDelta))
-                        ))
+                    Text(CNL10n.format("逻辑量 %@", CleanNestFormatting.bytes(plan.groups.reduce(0) { $0 + $1.logicalBytes })))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(freeDelta >= 0 ? CNTheme.success : .secondary)
-                    }
 
                     Text("逐组实测同卷 APFS、文件占用与扫描后元数据未变动；若非 APFS、跨卷、占用中、文件变动或账本不可写将立即中止。检查点回执无需续费永久可读，物理可用空间差单列核对。")
                         .font(.caption)

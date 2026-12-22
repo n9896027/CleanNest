@@ -351,6 +351,7 @@ public struct SharedModelServiceFootprint: Identifiable, Equatable, Sendable {
 }
 
 public struct MultiAssistantConcurrencyReport: Equatable, Sendable {
+    public let generation: UInt64
     public let sampledAt: Date
     public let attributedSessions: [AssistantConcurrencySessionItem]
     public let unknownAttributionSessions: [AssistantConcurrencySessionItem]
@@ -377,7 +378,8 @@ public enum MultiAssistantConcurrencyAuditor {
         topology: AgentProcessTopologySnapshot,
         portRadar: LocalPortRadarSnapshot,
         sharedModelServices: [SharedModelServiceFootprint],
-        sampledAt: Date = Date()
+        sampledAt: Date? = nil,
+        generation: UInt64 = 0
     ) -> MultiAssistantConcurrencyReport {
         var portsByPID: [Int32: [ListeningPortEntry]] = [:]
         for entry in portRadar.entries {
@@ -445,7 +447,9 @@ public enum MultiAssistantConcurrencyAuditor {
                 attributed.append(item)
             }
         }
-        attributed.sort { $0.privateMemoryBytes > $1.privateMemoryBytes }
+        attributed.sort {
+            $0.privateMemoryBytes == $1.privateMemoryBytes ? $0.id < $1.id : $0.privateMemoryBytes > $1.privateMemoryBytes
+        }
 
         let attributedTotal = attributed.reduce(Int64(0)) { $0 + $1.privateMemoryBytes }
         let unknownTotal = unknown.reduce(Int64(0)) { $0 + $1.privateMemoryBytes }
@@ -491,7 +495,8 @@ public enum MultiAssistantConcurrencyAuditor {
         }
 
         return MultiAssistantConcurrencyReport(
-            sampledAt: sampledAt,
+            generation: generation,
+            sampledAt: sampledAt ?? topology.capturedAt,
             attributedSessions: attributed,
             unknownAttributionSessions: unknown,
             sharedServices: deduplicatedShared,
@@ -509,6 +514,9 @@ public struct SustainedLoadSamplePoint: Equatable, Sendable {
     public let frequencyGHz: Double?
     public let temperatureCelsius: Double?
     public let watts: Double?
+    public let fanRPM: Double?
+    public let fanSpeedsRPM: [Double]?
+    public var observedRPM: Double? { fanRPM ?? fanSpeedsRPM?.max() }
     public let measuredTokensPerSecond: Double?
 
     public init(
@@ -516,13 +524,19 @@ public struct SustainedLoadSamplePoint: Equatable, Sendable {
         frequencyGHz: Double?,
         temperatureCelsius: Double?,
         watts: Double?,
+        fanRPM: Double? = nil,
+        fanSpeedsRPM: [Double]? = nil,
         measuredTokensPerSecond: Double? = nil
     ) {
         self.timestamp = timestamp
-        self.frequencyGHz = frequencyGHz
-        self.temperatureCelsius = temperatureCelsius
-        self.watts = watts
-        self.measuredTokensPerSecond = measuredTokensPerSecond
+        self.frequencyGHz = frequencyGHz.flatMap { $0.isFinite ? $0 : nil }
+        self.temperatureCelsius = temperatureCelsius.flatMap { $0.isFinite ? $0 : nil }
+        self.watts = watts.flatMap { $0.isFinite ? $0 : nil }
+        self.fanRPM = fanRPM.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        self.fanSpeedsRPM = fanSpeedsRPM.flatMap { speeds in
+            !speeds.isEmpty && speeds.allSatisfy { $0.isFinite && $0 >= 0 } ? speeds : nil
+        }
+        self.measuredTokensPerSecond = measuredTokensPerSecond.flatMap { $0.isFinite ? $0 : nil }
     }
 }
 
@@ -559,6 +573,7 @@ public enum SustainedLoadIncomparableReason: String, CaseIterable, Equatable, Se
     case unequalDuration
     case samplingGapDetected
     case missingRequiredSensors
+    case overlappingSamples
 }
 
 public struct SustainedMetricComparison: Equatable, Sendable {
@@ -602,6 +617,8 @@ public enum SustainedLoadComparator {
                 key: "检测到超过 %@ 秒的采样缺口，标为「不可比较」。",
                 arguments: [String(maxAllowedGapSeconds)]
             )
+        case .overlappingSamples:
+            return ProLocalizedMessage(key: "时间窗重叠或采样时间重复，请重新截取两段独立记录。")
         case .missingRequiredSensors:
             return ProLocalizedMessage(key: "缺少核心频率、温度与功耗传感器读数，标为「不可比较」。")
         }
@@ -662,6 +679,15 @@ public enum SustainedLoadComparator {
         if freqComp == nil && tempComp == nil && wattsComp == nil {
             let msg = localizedExplanation(for: .missingRequiredSensors)
             return .incomparable(reason: .missingRequiredSensors, explanation: msg.renderedFallback)
+        }
+
+        let duplicate = [baseline, candidate].contains { window in
+            Set(window.samples.map(\.timestamp)).count != window.samples.count
+        }
+        if duplicate || (baseline.samples[0].timestamp <= candidate.samples.last!.timestamp &&
+                         candidate.samples[0].timestamp <= baseline.samples.last!.timestamp) {
+            let msg = localizedExplanation(for: .overlappingSamples)
+            return .incomparable(reason: .overlappingSamples, explanation: msg.renderedFallback)
         }
 
         let advisory = localizedAdvisory(isFanless: isFanless).renderedFallback
