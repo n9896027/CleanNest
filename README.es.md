@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[Sitio oficial cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.18.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.0) · [Cambios](CHANGELOG.md) · [Verificación 0.18.0](docs/VERIFICATION-0.18.0.md) · [Seguridad](SECURITY.md)
+[Sitio oficial cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.18.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.1) · [Cambios](CHANGELOG.md) · [Verificación 0.18.1](docs/VERIFICATION-0.18.1.md) · [Seguridad](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Las sesiones largas de **Claude Code, Codex o Cursor** dejan procesos MCP huérf
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Instalador notarizado por Apple**: descarga `CleanNest-0.18.0-81.pkg` (Universal 2) desde [GitHub Releases (`v0.18.0`)](https://github.com/n9896027/CleanNest/releases) o [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`). No requiere Xcode ni Terminal.
+- **Instalador notarizado por Apple**: descarga `CleanNest-0.18.1-82.pkg` (Universal 2) desde [GitHub Releases (`v0.18.1`)](https://github.com/n9896027/CleanNest/releases) o [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`). No requiere Xcode ni Terminal.
 - **`CleanNestMCP` integrado de solo lectura (17 herramientas)**: incluye la CLI de solo lectura `cleannest` (9 comandos) y un servidor MCP stdio de 17 herramientas para que tus agentes de código auditen disco, procesos MCP huérfanos, puertos por Git Worktree, margen de memoria unificada y eficiencia ADE/CI local sin permisos destructivos.
 
 <table>
@@ -45,13 +45,13 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>Datos sintéticos de demostración (<code>CLEANNEST_DEMO=1</code>) · Interfaz nativa real en macOS · Sin archivos ni procesos privados</sub></p>
 
-## Novedades de v0.18.0 (Build 81)
+## Novedades de v0.18.1 (Build 82)
 
-**La versión v0.18.0 (Build 81)** reorganiza las 18 vistas previas en una arquitectura clara de **6 espacios de trabajo / 13 destinos** (Inicio → **Pro Workbench `⌘6`** justo debajo → Almacenamiento → Ejecución → Sistema → **Ajustes en 6 secciones `⌘,`**), integra el control térmico en Pro Workbench e incorpora cuatro motores analíticos deterministas. Supera localmente **917 pruebas XCTest** (`0` fallos, `2` omitidas por condición), `CleanNestSelfTest` y la auditoría trilingüe estricta de **5,454 claves** (`0` faltantes / `0` por revisar) ([CHANGELOG.md](CHANGELOG.md) / [verificación 0.18.0](docs/VERIFICATION-0.18.0.md)):
+**La versión v0.18.1 (Build 82)** corrige el bucle de redibujado de CPU en el hilo principal del HUD flotante de telemetría de `v0.18.0` e incorpora el ciclo completo de cierre seguro y relanzamiento automático tras actualizar con `.pkg` notarizado (bloqueo de 15 categorías de escritura activa, comparación por número de build, limpieza de `.pkg` obsoletos y aviso silencioso en barra de menús para `--menubar-only`). Supera localmente **935 pruebas XCTest** (`0` fallos, `2` omitidas por condición), `CleanNestSelfTest` y la auditoría trilingüe estricta de **5,460 claves** (`0` faltantes / `0` por revisar) ([CHANGELOG.md](CHANGELOG.md) / [verificación 0.18.1](docs/VERIFICATION-0.18.1.md)):
 
-- **6 espacios / 13 destinos y vistas unificadas**: Limpieza de espacio (Recomendado / Todos los elementos / Preferencias conservando el borrador manual), Procesos y puertos con inspector compartido, Diagnóstico y reparación, Herramientas de desarrollo, Historial y recuperación unificado, Ajustes de 6 secciones y rutas exactas de solo lectura en `⌘K`.
-- **Pro Workbench promovido con control térmico integrado**: residente justo debajo de Inicio con una línea de oportunidad real del equipo, licencia `CN1` bajo demanda en la esquina superior derecha y restauración de sesión/control térmico siempre sin licencia.
-- **Cuatro capacidades deterministas y puerta `< 50 MiB`**: **Presupuesto de carga de modelos**, **Auditoría de concurrencia multi-asistente** (cuenta servidores compartidos una sola vez), **Comparación de carga sostenida** (marca como no comparable si faltan sensores o cambia la carga) y **Plan de espacio en mismo volumen** (Fail-Closed en volúmenes no APFS, cruce de volúmenes o archivos activos, con recibos permanentes). La huella física en `--menubar-only` cerró en **33.5 MiB (34,273 KB)** (pico **41.1 MiB / 42,129 KB**), muy por debajo de `50 MiB`.
+- **Corrección P0 de bajo consumo CPU en el HUD flotante**: añade cortocircuito por igualdad en el coordinador de visibilidad y `ThermalHostProbe`, elimina difusión redundante de `@Published` y mueve `activeLocalModelDescriptors` a caché asíncrona en segundo plano. En reposo real de 18 s con la cápsula visible, promedió `1.56%` de CPU y `99.96%` del hilo principal inactivo.
+- **Actualización `.pkg` con cierre y relanzamiento automático**: fija `BundleIsRelocatable=false` en `/Applications/CleanNest.app` y añade scripts `preinstall`/`postinstall` endurecidos que detienen limpiamente el proceso previo vía `SIGTERM`, actualizan `CleanNestThermalHelper` y relanzan como usuario de consola en el modo original (`window` o `--menubar-only`) sin abrir GUI en instalaciones silenciosas por CLI (`brew install --cask`).
+- **Arquitectura de 6 espacios y puerta `< 50 MiB`**: mantiene los 6 espacios / 13 destinos y cuatro motores deterministas de Pro Workbench, añadiendo un aviso ligero de actualización en la barra de menús. La huella física en `--menubar-only` cerró en **33.9 MiB (34,737 KB)** (pico **38.3 MiB / 39,169 KB**), muy por debajo de `50 MiB`.
 
 ## Descargar e instalar
 
@@ -59,7 +59,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. O abre [cleannest.si](https://cleannest.si/) (espejo global `dl.cleannest.si`) o la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) y descarga **`CleanNest-0.18.0-81.pkg`** (o el archivo alternativo `CleanNest-0.18.0-81.zip`).
+1. O abre [cleannest.si](https://cleannest.si/) (espejo global `dl.cleannest.si`) o la [última versión oficial en GitHub](https://github.com/n9896027/CleanNest/releases/latest) y descarga **`CleanNest-0.18.1-82.pkg`** (o el archivo alternativo `CleanNest-0.18.1-82.zip`).
 2. Comprueba el hash SHA-256 con `SHA256SUMS` y confirma la instalación en `/Applications/CleanNest.app`.
 3. No requiere Xcode, Command Line Tools, Homebrew ni Terminal; las actualizaciones verifican firmas mediante `pkgutil` y `spctl` integrados en macOS (requiere macOS 14 Sonoma o posterior, Universal 2 `arm64 + x86_64`).
 
@@ -67,4 +67,4 @@ brew install --cask n9896027/tap/cleannest
 
 Sin cuentas, anuncios ni telemetría en la nube. `/System`, `/Library`, la raíz del directorio personal, `/Volumes` y los enlaces simbólicos nunca pueden limpiarse, y jamás se usa `rm -rf`. La IA opcional solo acepta `http://127.0.0.1:<port>/v1` con metadatos acotados y carece de permisos de eliminación o control de procesos ([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-La interfaz de la app ofrece inglés, chino simplificado y chino tradicional auditados estrictamente (5,454 claves); este README en español describe el alcance del proyecto sin afirmar traducción completa de la interfaz al español. Asimismo, las comprobaciones estáticas, las 917 pruebas unitarias locales, `CleanNestSelfTest` y las compilaciones locales no sustituyen la matriz manual completa de botones GUI, el recorrido real con teclado/VoiceOver, las escrituras SMC en hardware físico, la prueba continua de 48 h, los Mac Intel físicos, los Mac sin batería/sin ventilador ni una instalación limpia en macOS 14. La huella física en solo barra de menús terminó en 33.5 MiB (34,273 KB) con pico de 41.1 MiB (42,129 KB), por debajo de 50 MiB ([verificación 0.18.0](docs/VERIFICATION-0.18.0.md)). Modelo de licencia dual: código fuente bajo [licencia GPL-3.0](LICENSE) (véase [CLA.md](CLA.md)) y licencia comercial sin conexión opcional `CN1` (verificación local Ed25519, sin red).
+La interfaz de la app ofrece inglés, chino simplificado y chino tradicional auditados estrictamente (5,460 claves); este README en español describe el alcance del proyecto sin afirmar traducción completa de la interfaz al español. Asimismo, las comprobaciones estáticas, las 935 pruebas unitarias locales, `CleanNestSelfTest` y las compilaciones locales no sustituyen la matriz manual completa de botones GUI, el recorrido real con teclado/VoiceOver, las escrituras SMC en hardware físico, la prueba continua de 48 h, los Mac Intel físicos, los Mac sin batería/sin ventilador ni una instalación limpia en macOS 14. La huella física en solo barra de menús terminó en 33.9 MiB (34,737 KB) con pico de 38.3 MiB (39,169 KB), por debajo de 50 MiB ([verificación 0.18.1](docs/VERIFICATION-0.18.1.md)). Modelo de licencia dual: código fuente bajo [licencia GPL-3.0](LICENSE) (véase [CLA.md](CLA.md)) y licencia comercial sin conexión opcional `CN1` (verificación local Ed25519, sin red).
