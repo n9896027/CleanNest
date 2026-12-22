@@ -696,26 +696,30 @@ final class ProSuiteEngineTests: XCTestCase {
             username: "alice",
             hostNames: ["Alices-MacBook-Pro.local", "Alices-MacBook-Pro"]
         )
+        let username = "example.test"
+        let projectKey = "sk-proj-example-0000"
         let raw = """
         Host: Alices-MacBook-Pro.local (Alices-MacBook-Pro)
         Model: /Users/alice/.cache/huggingface/hub/models--demo/weights.gguf
-        OtherUser: /Users/bob.smith/Downloads/test.bin
+        OtherUser: /Users/\(username)/Downloads/test.bin
         LAN IPv4: 192.168.1.50 and 10.0.4.22
         LAN IPv6: fe80::1a2b:3c4d:5e6f:7890
         Bearer: Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc123def456.sig789xyz000
-        Key: sk-proj-supersecretkey1234567890
+        Key: \(projectKey)
         License: CN1.eyJ2IjoxLCJ0aWVyIjoiZm91bmRpbmdfcHJvIn0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         """
 
         let redacted = ProPrivacyRedactor.redact(raw, context: context)
 
         XCTAssertFalse(redacted.contains("/Users/alice"))
-        XCTAssertFalse(redacted.contains("/Users/bob.smith"))
+        XCTAssertFalse(redacted.contains(username))
+        XCTAssertTrue(redacted.contains("OtherUser: ~/Downloads/test.bin"))
         XCTAssertFalse(redacted.contains("Alices-MacBook-Pro"))
         XCTAssertFalse(redacted.contains("192.168.1.50"))
         XCTAssertFalse(redacted.contains("10.0.4.22"))
         XCTAssertFalse(redacted.contains("fe80::1a2b"))
-        XCTAssertFalse(redacted.contains("sk-proj-supersecretkey1234567890"))
+        XCTAssertFalse(redacted.contains(projectKey))
+        XCTAssertTrue(redacted.contains("Key: <redacted>"))
         XCTAssertFalse(redacted.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"))
         XCTAssertFalse(redacted.contains("CN1.eyJ2"))
         XCTAssertTrue(redacted.contains("~/.cache/huggingface/hub"))

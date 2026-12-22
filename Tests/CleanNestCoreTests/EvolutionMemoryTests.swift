@@ -75,7 +75,7 @@ final class EvolutionMemoryTests: XCTestCase {
         var memory = EvolutionMemory()
         memory.recordCleanup(candidate, decision: .preferCleanup)
         memory.recordModelFeedback(
-            modelID: "/Users/private/models/Qwen-27B",
+            modelID: "/Users/example/models/Qwen-27B",
             displayName: "Qwen 27B",
             helpful: true,
             scope: "清理建议"
@@ -84,7 +84,7 @@ final class EvolutionMemoryTests: XCTestCase {
         try EvolutionMemoryPersistence.save(memory, to: url)
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertFalse(text.contains(root.path))
-        XCTAssertFalse(text.contains("/Users/private"))
+        XCTAssertFalse(text.contains("/Users/example"))
 
         let loaded = try EvolutionMemoryPersistence.load(from: url)
         XCTAssertEqual(loaded.cleanupPreference(for: candidate), .preferCleanup)

@@ -743,10 +743,11 @@ public struct CleanNestCLIRunner: Sendable {
     /// Volume, supervisor and model labels come from outside the CLI. Keep
     /// ordinary labels and repository/model IDs, suppress paths and credentials.
     private func statusLabel(_ value: String) -> String {
+        let sensitiveLabelPattern = #"(?:^|[\s:])\/|\/Users\/"#
+            + #"|\b(?:sk[-_]|hf_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)|\b(?:bearer|basic|token|password|secret|authorization|api[_-]?key)[\s:]"#
         guard value.count <= 512, !value.hasPrefix("/"),
               !value.contains("="), !value.contains("://"),
-              value.range(of: #"(?:^|[\s:])\/|\/Users\/|\b(?:sk[-_]|hf_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)|\b(?:bearer|basic|token|password|secret|authorization|api[_-]?key)[\s:]"#,
-                          options: [.regularExpression, .caseInsensitive]) == nil,
+              value.range(of: sensitiveLabelPattern, options: [.regularExpression, .caseInsensitive]) == nil,
               value.rangeOfCharacter(from: .controlCharacters) == nil else {
             return CommandArgumentRedactor.redactedPlaceholder
         }

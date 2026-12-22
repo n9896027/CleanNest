@@ -135,10 +135,10 @@ final class LocalModelSupervisorTests: XCTestCase {
         XCTAssertEqual(
             LocalModelSupervisorDiscovery.classifySupervisor(
                 label: "com.zone.mlx-serve-flash",
-                program: "/Users/zone/.mlx-serve/bin/mlx-serve",
+                program: "/Users/example/.mlx-serve/bin/mlx-serve",
                 arguments: [
-                    "/Users/zone/.mlx-serve/bin/mlx-serve",
-                    "--model", "/Users/zone/.mlx-serve/models/Qwen",
+                    "/Users/example/.mlx-serve/bin/mlx-serve",
+                    "--model", "/Users/example/.mlx-serve/models/Qwen",
                     "--serve", "--port", "11234"
                 ]
             ),
@@ -206,7 +206,7 @@ final class LocalModelSupervisorTests: XCTestCase {
             process: LocalModelProcessSnapshot(
                 pid: 9_003,
                 commandName: "mlx-serve",
-                executablePath: "/Users/zone/.mlx-serve/bin/mlx-serve",
+                executablePath: "/Users/example/.mlx-serve/bin/mlx-serve",
                 residentMemoryBytes: nil,
                 startedAt: Date(timeIntervalSince1970: 100),
                 ownerUserID: UInt32(getuid()),

@@ -206,7 +206,7 @@ resolve_user_home() {
     fi
     home_raw="$("$CMD_DSCL" . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '/^NFSHomeDirectory:/ {print $2; exit}' || true)"
     case "$home_raw" in
-        /Users/*)
+        "/Users/"*)
             case "$home_raw" in
                 *..*|*[[:space:]]*) return 1 ;;
                 *) printf '%s' "$home_raw"; return 0 ;;

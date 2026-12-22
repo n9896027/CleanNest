@@ -421,9 +421,10 @@ final class LocalPortRadarTests: XCTestCase {
             "~"
         )
         // Must not corrupt sibling usernames sharing a prefix
+        let siblingPath = fakeHome.path + "2/Projects/App"
         XCTAssertEqual(
-            LocalPortPathRedactor.redact("/Users/alice2/Projects/App", homeDirectory: fakeHome),
-            "/Users/alice2/Projects/App"
+            LocalPortPathRedactor.redact(siblingPath, homeDirectory: fakeHome),
+            siblingPath
         )
 
         let entry = ListeningPortEntry(
