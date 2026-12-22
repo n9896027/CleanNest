@@ -182,6 +182,22 @@ final class MotionCircuitBreakerTests: XCTestCase {
         XCTAssertEqual(count, 0)
     }
 
+    @MainActor
+    func testDemoCapsuleStartsWithSettledModelCount() async {
+        let store = AppStore(demoModeOverride: true)
+        let expected = ActiveLocalModelMatcher.descriptors(from: store.localModelRuntimeSnapshot)
+        XCTAssertFalse(expected.isEmpty)
+        let model = CapsuleReadoutModel(store)
+        XCTAssertEqual(model.value.count, expected.count)
+
+        var changes = 0
+        let token = store.$cachedActiveLocalModelDescriptors.dropFirst().sink { _ in changes += 1 }
+        defer { token.cancel() }
+        await store.activeLocalModelDescriptorsRefreshTask?.value
+        XCTAssertEqual(store.activeLocalModelDescriptors, expected)
+        XCTAssertEqual(changes, 0)
+    }
+
     func testTwoDistinctNormalSamplesClearCriticalHeat() {
         var state = CapsuleThermalState()
         let t = Date()
