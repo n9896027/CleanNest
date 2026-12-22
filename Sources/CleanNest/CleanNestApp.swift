@@ -360,16 +360,23 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    // Opening Installer doesn't mean preinstall has started. A later ⌘Q is still a manual quit.
+    static func requiresTerminationConfirmation(
+        store: AppStore, terminationRequestedBySignal: Bool, systemIsPoweringOff: Bool
+    ) -> Bool {
+        !terminationRequestedBySignal && !systemIsPoweringOff
+            && !store.demoMode && !CleanNestLaunchContext.isSnapshotOrDemoRun
+            && store.hasActiveDestructiveOrWriteOperation
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store = connectedStore else {
             return .terminateNow
         }
-        if terminationRequestedBySignal
-            || systemIsPoweringOff
-            || store.demoMode
-            || CleanNestLaunchContext.isSnapshotOrDemoRun
-            || store.appUpdateDownloadState.isInstallerOpened
-            || !store.hasActiveDestructiveOrWriteOperation {
+        if !Self.requiresTerminationConfirmation(
+            store: store, terminationRequestedBySignal: terminationRequestedBySignal,
+            systemIsPoweringOff: systemIsPoweringOff
+        ) {
             store.shutdownForTermination()
             return .terminateNow
         }

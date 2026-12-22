@@ -202,6 +202,31 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
     // MARK: - 4. 15-Category Active Write-Operation Guard & Idle Non-Blocking
 
     @MainActor
+    func testDeferredInstallerStillConfirmsManualQuitDuringWriteButAllowsPreinstallSignal() {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("CleanNest.pkg")
+        let package = AppUpdatePackage(
+            name: url.lastPathComponent, downloadURL: url, byteCount: 1024,
+            sha256: String(repeating: "a", count: 64), version: "0.18.1", build: "82"
+        )
+        store.appUpdateDownloadState = .installerOpened(packageURL: url, package: package)
+        func requiresConfirmation(signal: Bool = false, powerOff: Bool = false) -> Bool {
+            CleanNestAppDelegate.requiresTerminationConfirmation(
+                store: store, terminationRequestedBySignal: signal, systemIsPoweringOff: powerOff
+            )
+        }
+
+        XCTAssertTrue(store.appUpdateDownloadState.isInstallerOpened)
+        XCTAssertFalse(requiresConfirmation())
+        store.phase = .executing("Cleaning")
+        XCTAssertTrue(requiresConfirmation())
+        XCTAssertFalse(requiresConfirmation(signal: true))
+        XCTAssertFalse(requiresConfirmation(powerOff: true))
+        store.phase = .idle
+        XCTAssertFalse(requiresConfirmation())
+    }
+
+    @MainActor
     func testActiveDestructiveOrWriteOperationGuardCoversMutationsWithoutBlockingIdleOrSteadyState() {
         let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
 
