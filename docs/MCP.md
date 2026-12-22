@@ -22,31 +22,43 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 ## 可读取工具（共 17 项）
 
-| 工具 | 返回内容 |
-| --- | --- |
-| `cleannest.server_status` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（17 项） |
-| `cleannest.latest_snapshot` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
-| `cleannest.metric_history` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
-| `cleannest.top_processes` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |
-| `cleannest.disk_evidence` | 最近一次显式磁盘分析生成的脱敏元数据证据 |
-| `cleannest.cleanup_preview` | 最近一次清理扫描的 token 化预览 |
-| `cleannest.activity_log` | 有界的活动记录，主目录路径替换为 `~` |
-| `cleannest.local_models` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本与共享层。已有持久化快照时 `source` 为 `persisted_snapshot`，只刷新活跃运行态锁（`runtime_correlation` = `persisted_snapshot_live_runtime`，不重新遍历磁盘；持久化条目不含绝对路径，关联使用显示名、Ollama 标签、Hugging Face 仓库 ID，以及实时扫描仍保留的路径）。无快照时执行有界实时扫描（`source` 与 `runtime_correlation` 均为 `live_bounded_scan`）。两条路径都经 `ActiveLocalModelMatcher` 关联 `LocalModelRuntimeDiscovery` 的有界运行态，路径脱敏为 `~` |
-| `cleannest.system_data_summary` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
-| `cleannest.agent_process_tree` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
-| `cleannest.listening_ports` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
-| `cleannest.memory_sandbox` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估，并附带只读 `power_telemetry`、`cpu_cluster_frequencies`、`thermal_throttle_attribution` 与 10 分钟 `thermal_series`（读不到的传感器为 null，不插值） |
-| `cleannest.dev_doctor` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计与 `launch_agent_deep_audit` 深度体检脱敏摘要（仅含计数、类型、证据等级、原因码及经 `~` 脱敏的路径，不含环境变量或原始路径）、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
-| `cleannest.container_simulator_audit` | 6 类容器虚拟磁盘（Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container）APFS 物理块与稀疏逻辑体积对账、Docker 守护分类账本与 Xcode CoreSimulator 设备/运行时/共享缓存只读审计 |
-| `cleannest.space_advisor_report` | 7 维通俗省空间诊断只读报告，覆盖系统与开发缓存、隐藏空间陷阱（`code_sign_clone`、`.turbo`/`.next`、已卸载软件 `App Support` 残留）、容器虚拟磁盘、Xcode 模拟器、AI Agent 缓存及本地模型权重（自动关联并排除活跃运行中的本地推理模型，防止休眠误报）；路径脱敏为 `~`，支持可选整数参数 `limit`（`1...50`，默认 `25`），不修改任何文件 |
-| `cleannest.ade_context_tax` | ADE 提示词上下文税雷达：返回常驻 Agent 指令文件（Claude Code、Codex、Gemini、Pi、Orca Bot `SOUL.md`/`MEMORY.md`）的字节数与基于字节的近似 Token 估算、超限技能 frontmatter（`> 1 KB`）及硬拷贝技能漂移摘要；支持可选整数参数 `limit`（`1...50`，默认 `20`），绝不返回文件正文 |
-| `cleannest.ci_workflow_audit` | 本地 CI 工作流浪费只读审计：检查用户授权本地 Git 仓库中的 GitHub Actions 工作流，标记缺少路径过滤或并发取消配置的 `pull_request`/`push` 工作流及 macOS runner 成本分级；支持可选整数参数 `limit`（`1...50`，默认 `20`），绝不读取密钥或联网访问 GitHub（当前独立 MCP 进程默认不读取主 App 私有工作区偏好，返回 `no_authorized_workspace`） |
+所有工具的 `arguments` 均可省略。传入时必须是对象，表中各参数均可选，数字区间表示包含两端的整数。布尔值只接受 JSON 的 `true` 或 `false`。`range` 默认为 `day`。省略 `limit` 时采用工具各自的默认上限。
 
-所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`idempotentHint=true`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。两个新工具只返回计数、哈希前缀、枚举码与脱敏路径，Token 数为基于字节的估算值（`ascii_div4_plus_non_ascii_scalars`）而非精确 tokenizer 输出；高频 Orca 自动化 `--precheck` 空跑检测仅在主 App 与 `cleannest ade` CLI 提供，不在 MCP 内（MCP 进程绝不拉起 Orca CLI）。
+| 工具 | 可选参数 | `read_only` | 返回内容 |
+| --- | --- | --- | --- |
+| `cleannest.server_status` | — | `true` | 哪些 CleanNest 本机数据源已存在，以及当前协议与工具总数（17 项） |
+| `cleannest.latest_snapshot` | — | `true` | 最近一次 CPU、内存、磁盘、电池和温度样本 |
+| `cleannest.metric_history` | `limit: 1…2000`、`range: hour/day/week/month` | `true` | 有界的 1 小时、24 小时、7 天或 30 天趋势 |
+| `cleannest.top_processes` | `limit: 1…20` | `true` | 最多 20 个近似内存足迹；无命令行参数和可执行路径 |
+| `cleannest.disk_evidence` | `limit: 1…32` | `true` | 最近一次显式磁盘分析生成的脱敏元数据证据 |
+| `cleannest.cleanup_preview` | `limit: 1…64` | `true` | 最近一次清理扫描的 token 化预览 |
+| `cleannest.activity_log` | `limit: 1…50` | `true` | 有界的活动记录，主目录路径替换为 `~` |
+| `cleannest.local_models` | `limit: 1…32` | `true` | 跨 Ollama、Hugging Face、LM Studio 与 MLX 的去重模型磁盘账本与共享层。已有持久化快照时 `source` 为 `persisted_snapshot`，只刷新活跃运行态锁（`runtime_correlation` = `persisted_snapshot_live_runtime`，不重新遍历磁盘；持久化条目不含绝对路径，关联使用显示名、Ollama 标签、Hugging Face 仓库 ID，以及实时扫描仍保留的路径）。无快照时执行有界实时扫描（`source` 与 `runtime_correlation` 均为 `live_bounded_scan`）。两条路径都经 `ActiveLocalModelMatcher` 关联 `LocalModelRuntimeDiscovery` 的有界运行态，路径脱敏为 `~` |
+| `cleannest.system_data_summary` | `limit: 1…40` | `true` | 常见开发缓存、包管理器仓库、模拟器与模型目录的有界占用摘要（不触发受保护目录授权弹窗） |
+| `cleannest.agent_process_tree` | `limit: 1…100`、`orphans_only: boolean` | `true` | 本机 AI Agent、MCP 子进程与失去宿主父进程的静置孤儿进程树（命令行与路径脱敏） |
+| `cleannest.listening_ports` | `lan_only: boolean`、`limit: 1…100`、`port: 1…65535`、`worktrees_only: boolean` | `true` | 零子进程 Darwin 套接字监听端口雷达、Git Worktree 反向归属与局域网暴露标记 |
+| `cleannest.memory_sandbox` | — | `true` | Apple Silicon 5 路统一内存预算沙箱（Wired / Active / Compressed / Model / Free）与 `3B–120B` 模型适配评估，并附带只读 `power_telemetry`、`cpu_cluster_frequencies`、`thermal_throttle_attribution` 与 10 分钟 `thermal_series`（读不到的传感器为 null，不插值） |
+| `cleannest.dev_doctor` | `limit: 1…100` | `true` | 新机与开发环境体检：Mach-O 架构筛查、用户 LaunchAgents 审计与 `launch_agent_deep_audit` 深度体检脱敏摘要（仅含计数、类型、证据等级、原因码及经 `~` 脱敏的路径，不含环境变量或原始路径）、PATH 冲突与 IOKit 电池 / NVMe S.M.A.R.T. 探针 |
+| `cleannest.container_simulator_audit` | `limit: 1…25` | `true` | 6 类容器虚拟磁盘（Docker Desktop / OrbStack / Podman Machine / Colima / Lima / Apple Container）APFS 物理块与稀疏逻辑体积对账、Docker 守护分类账本与 Xcode CoreSimulator 设备/运行时/共享缓存只读审计 |
+| `cleannest.space_advisor_report` | `limit: 1…50` | `true` | 7 维通俗省空间诊断只读报告，覆盖系统与开发缓存、隐藏空间陷阱（`code_sign_clone`、`.turbo`/`.next`、已卸载软件 `App Support` 残留）、容器虚拟磁盘、Xcode 模拟器、AI Agent 缓存及本地模型权重（自动关联并排除活跃运行中的本地推理模型，防止休眠误报）；路径脱敏为 `~`，`limit` 默认 `25`，不修改任何文件 |
+| `cleannest.ade_context_tax` | `limit: 1…50` | `true` | ADE 提示词上下文税雷达：返回常驻 Agent 指令文件（Claude Code、Codex、Gemini、Pi、Orca Bot `SOUL.md`/`MEMORY.md`）的字节数与基于字节的近似 Token 估算、超限技能 frontmatter（`> 1 KB`）及硬拷贝技能漂移摘要；`limit` 默认 `20`，绝不返回文件正文 |
+| `cleannest.ci_workflow_audit` | `limit: 1…50` | `true` | 本地 CI 工作流浪费只读审计：检查用户授权本地 Git 仓库中的 GitHub Actions 工作流，标记缺少路径过滤或并发取消配置的 `pull_request`/`push` 工作流及 macOS runner 成本分级；`limit` 默认 `20`，绝不读取密钥或联网访问 GitHub（当前独立 MCP 进程默认不读取主 App 私有工作区偏好，返回 `no_authorized_workspace`） |
+
+所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`idempotentHint=true`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。`ade_context_tax` 和 `ci_workflow_audit` 只返回计数、哈希前缀、枚举码与脱敏路径，Token 数为基于字节的估算值（`ascii_div4_plus_non_ascii_scalars`）而非精确 tokenizer 输出；高频 Orca 自动化 `--precheck` 空跑检测仅在主 App 与 `cleannest ade` CLI 提供，不在 MCP 内（MCP 进程绝不拉起 Orca CLI）。
 
 ## 协议兼容
 
-服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18` 与 `2025-03-26` 客户端。未知版本、未初始化请求、未知工具和额外参数会被拒绝。
+服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18` 与 `2025-03-26` 客户端。旧版客户端在 `initialize.params` 中提供受支持的 `protocolVersion`、对象 `capabilities` 和含非空字符串 `name`、`version` 的 `clientInfo`，随后发送无 ID 的 `notifications/initialized`。新版客户端在每次请求的 `params._meta` 中提供 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`。无 ID 的通知不返回响应，也不调用工具。
+
+每行接收一个 UTF-8 JSON-RPC 2.0 对象，不接受批量请求。请求 ID 使用字符串或绝对值不超过 9007199254740991 的整数。每行最多 1 MiB，最多嵌套 32 层。为避免浮点舍入，含小数点或指数的数字最多 15 个数字字符（包括指数）。重复键、尾逗号、非法 JSON 和超出解码限制的值返回 `-32700`。超长行排空至换行并返回一次 `-32600`，后续行独立处理。
+
+无效请求返回 `-32600`，未知方法返回 `-32601`，无效参数或未知工具返回 `-32602`，缺少初始化或新版元数据返回 `-32002`，响应编码失败返回 `-32603`。`tools/call.params.name` 必填。工具参数对象内的未知字段、类型错误、越界值，以及本地数据不可用，会返回 `result.isError=true`，不回显原始参数或底层异常。`read_only` 列指工具能力，所有工具均在 `tools/list` 中通过上述四个注解声明边界，具体结果字段按工具区分。
+
+## 配套只读 CLI
+
+`version`、`status`、`ports`、`orphans`、`doctor`、`containers`、`advisor`、`ade` 和 `scan` 支持 `--json`。成功时退出码为 0，标准输出为一个 JSON 对象。除 `version` 和 `ade` 外，顶层包含 `schema_version=1` 与 `read_only=true`。`version` 保留 `product`、`version`、`build`、`read_only` 四个字段，`ade` 保留 `context_tax`、`automation_precheck`、`ci_workflows` 三个对象。`scan` 始终只读，`dry_run=true`。
+
+`ports --port` 仅接受 1 至 65535 的十进制数字，也可用 `--port=N`。未知命令、未知或重复选项、越界值、多余位置参数以及混用帮助与执行选项，均以 64 退出，标准输出为空，标准错误不回显输入值。JSON 编码失败以 1 退出。`help` 仅提供文本帮助。
 
 ## 信任边界
 
