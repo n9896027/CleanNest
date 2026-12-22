@@ -221,4 +221,30 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
         let result = await store.refreshActiveLocalModelDescriptorsNow()
         XCTAssertNil(result)
     }
+
+    @MainActor
+    func testEnablingCapsuleWaitsForUnoccludedWindowAndClosingReleasesSampling() {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        store.isMainWindowVisible = false
+        store.proLicenseOverview = ProLicenseOverview(tier: .foundingPro, seats: 1, maskedLicenseID: nil)
+        store.setProFloatingHUDEnabled(true)
+        XCTAssertTrue(store.proFloatingHUDEnabled)
+        XCTAssertFalse(store.telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling)
+        XCTAssertNil(store.proBandwidthSamplingTask)
+
+        for (visible, unoccluded, expected) in [
+            (false, false, SurfaceVisibilityState.hidden), (false, true, .hidden),
+            (true, false, .occluded), (true, true, .visibleUnoccluded),
+            (true, false, .occluded), (true, true, .visibleUnoccluded)
+        ] {
+            let state = SurfaceVisibilityState.floatingCapsule(windowVisible: visible, occlusionVisible: unoccluded)
+            XCTAssertEqual(state, expected)
+            store.updateTelemetrySurfaceVisibility(state, for: .proFloatingCapsule)
+            XCTAssertEqual(store.telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling,
+                           expected == .visibleUnoccluded)
+        }
+        store.setProFloatingHUDEnabled(false)
+        XCTAssertEqual(store.telemetryVisibilityCoordinator.visibility(for: .proFloatingCapsule), .closedReleased)
+        XCTAssertNil(store.proBandwidthSamplingTask)
+    }
 }

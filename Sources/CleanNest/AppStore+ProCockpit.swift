@@ -231,17 +231,12 @@ extension AppStore {
             return
         }
         proFloatingHUDEnabled = enabled
-        telemetryVisibilityCoordinator.setVisibility(
-            enabled ? .visibleUnoccluded : .closedReleased,
-            for: .proFloatingCapsule
-        )
+        // A preference is not proof that the panel is on screen. Only its probe can start sampling.
+        if !enabled {
+            updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
+        }
         if !demoMode {
             settings.set(enabled, forKey: "proFloatingHUDEnabled")
-        }
-        if enabled {
-            startProBandwidthSamplingIfNeeded()
-        } else if !telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
-            stopProBandwidthSampling()
         }
     }
 

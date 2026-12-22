@@ -70,6 +70,10 @@ final class ProFloatingHUDController {
         }
 
         let rootView = ProFloatingCapsuleHUDView(
+            onVisibilityChange: { [weak self, weak created, weak store] state in
+                guard let created, self?.panel === created, let store, store.proFloatingHUDEnabled else { return }
+                store.updateTelemetrySurfaceVisibility(state, for: .proFloatingCapsule)
+            },
             onOpenCockpit: { [weak store] in
                 store?.openProCockpit(section: .turboAndTelemetry)
             },
@@ -85,8 +89,8 @@ final class ProFloatingHUDController {
         hosting.layer?.isOpaque = false
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         created.contentView = hosting
-        created.orderFrontRegardless()
         panel = created
+        created.orderFrontRegardless()
     }
 
     private func destroyPanel() {
@@ -95,6 +99,7 @@ final class ProFloatingHUDController {
             existing.orderOut(nil)
             existing.contentView = nil
             panel = nil
+            store?.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
         }
     }
 
@@ -134,13 +139,20 @@ private final class ProFloatingCapsulePanel: NSPanel {
     }
 }
 
+extension SurfaceVisibilityState {
+    static func floatingCapsule(windowVisible: Bool, occlusionVisible: Bool) -> Self {
+        guard windowVisible else { return .hidden }
+        return occlusionVisible ? .visibleUnoccluded : .occluded
+    }
+}
+
 private struct ProFloatingCapsuleHUDView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var liveSample: NativeMonitorSample?
-    @State private var windowVisible = false
-    @State private var occlusionVisible = false
+    @State private var visibility = SurfaceVisibilityState.closedReleased
+    let onVisibilityChange: (SurfaceVisibilityState) -> Void
     let onOpenCockpit: () -> Void
     let onClose: () -> Void
 
@@ -149,11 +161,7 @@ private struct ProFloatingCapsuleHUDView: View {
     }
 
     private var animates: Bool {
-        ThermalMotionPolicy.shouldAnimate(
-            windowIsVisible: windowVisible,
-            occlusionContainsVisible: occlusionVisible,
-            reduceMotion: reduceMotion
-        )
+        visibility == .visibleUnoccluded && !reduceMotion
     }
 
     private var wattsText: String {
@@ -274,27 +282,18 @@ private struct ProFloatingCapsuleHUDView: View {
         .padding(8)
         .background {
             ThermalHostProbe { visible, occlusion in
-                if windowVisible != visible { windowVisible = visible }
-                if occlusionVisible != occlusion { occlusionVisible = occlusion }
-                let resolvedState: SurfaceVisibilityState
-                if !visible {
-                    resolvedState = .hidden
-                } else if !occlusion {
-                    resolvedState = .occluded
-                } else {
-                    resolvedState = .visibleUnoccluded
-                }
-                store.updateTelemetrySurfaceVisibility(resolvedState, for: .proFloatingCapsule)
+                let state = SurfaceVisibilityState.floatingCapsule(
+                    windowVisible: visible, occlusionVisible: occlusion
+                )
+                guard state != visibility else { return }
+                visibility = state
+                if state == .visibleUnoccluded { liveSample = store.nativeMonitorSample }
+                onVisibilityChange(state)
             }
         }
-        .onAppear {
-            liveSample = store.nativeMonitorSample
-            store.updateTelemetrySurfaceVisibility(.visibleUnoccluded, for: .proFloatingCapsule)
+        .onReceive(store.nativeMonitorSamplePublisher) { sample in
+            if visibility == .visibleUnoccluded { liveSample = sample }
         }
-        .onDisappear {
-            store.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
-        }
-        .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 
     private var dividerBar: some View {
