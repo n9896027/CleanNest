@@ -81,11 +81,12 @@ actor CleanupLedgerWorker {
         let completed = record.applying(outcomes: outcomes,
             trashDirectory: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true),
             freeBytesAfter: AppStore.diskCapacity()?.free)
-        return (completed, update(completed))
+        return (completed, update(completed, replacing: record))
     }
 
-    func update(_ record: CleanupExecutionRecord) -> LedgerRevision {
-        let previous = snapshot.records.first { $0.id == record.id }
+    // The initiating revision travels with the operation across every suspension.
+    // A reload may already have published a different writer's result.
+    func update(_ record: CleanupExecutionRecord, replacing previous: CleanupExecutionRecord) -> LedgerRevision {
         _ = transact(.update(record, replacing: previous))
         return revision()
     }
@@ -106,7 +107,7 @@ actor CleanupLedgerWorker {
             diagnostic = CNL10n.string("当前 APFS 可用空间未知，最终释放量保持未知。")
             return revision()
         }
-        return update(record.confirmingFinalObservation(currentFreeBytes: free))
+        return update(record.confirmingFinalObservation(currentFreeBytes: free), replacing: record)
     }
 
     func targets(_ record: CleanupExecutionRecord) -> [CleanupExecutionItem] {

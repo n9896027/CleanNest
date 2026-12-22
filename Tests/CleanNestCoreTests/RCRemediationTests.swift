@@ -117,7 +117,7 @@ final class RCRemediationTests: XCTestCase {
                                         trashDirectory: trash, freeBytesAfter: 0)
             XCTAssertEqual(moved.items.first?.status, .movedToTrash)
             try Data("corrupt".utf8).write(to: ledger)
-            let result = await worker.update(moved)
+            let result = await worker.update(moved, replacing: record)
             XCTAssertFalse(result.saved)
             store.publishLedger(result)
             let warning = store.warnUnrecordedCleanup(moved, title: title)

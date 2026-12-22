@@ -615,6 +615,7 @@ extension AppStore {
     func shutdownForTermination() {
         guard !hasShutdownForTermination else { return }
         hasShutdownForTermination = true
+        workspaceValidationTask?.cancel()
         thermalExpiryTask?.cancel()
         thermalExpiryTask = nil
         if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {

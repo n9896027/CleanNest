@@ -50,7 +50,8 @@ struct BudgetLevel: Equatable {
 struct BudgetChart: View {
     let report: ModelLoadBudgetReport
     var body: some View {
-        let rows = BudgetLevel.rows(report)
+        let preparation = MotionPreparation { BudgetLevel.rows(report) }
+        let rows = preparation.value
         if rows.count == 4 {
             VStack(alignment: .leading, spacing: 5) {
                 Text(CNL10n.string("实色为预计可用量，斜纹为装载需求范围，四行共用零点和刻度。"))
@@ -61,7 +62,8 @@ struct BudgetChart: View {
                             Text(CNL10n.string(option.titleKey)).frame(height: 25)
                         }
                     }
-                    MotionCanvas(unit: .budget, value: rows, animate: BudgetLevel.changes, mix: BudgetLevel.mix) {
+                    MotionCanvas(unit: .budget, value: rows, preparationMilliseconds: preparation.milliseconds,
+                                 animate: BudgetLevel.changes, mix: BudgetLevel.mix) {
                         ctx, size, old, target, p in
                         for (i, row) in BudgetLevel.mix(old, target, p).enumerated() {
                             let y = CGFloat(i) * 25 + 5
@@ -120,16 +122,20 @@ struct ContentionChart: View {
     var body: some View {
         let points = history.points
         if let current = points.last {
-            let sessions = points.map { $0.attributedSessions + $0.unknownAttributionSessions }
-            let names = Dictionary(sessions.flatMap { $0 }.map {
-                ($0.id, $0.isUnknownAttribution ? CNL10n.string("归属未知") : [$0.hostName, $0.worktreeLabel].compactMap { $0 }.joined(separator: " / "))
-            }, uniquingKeysWith: { a, _ in a })
-            let rows = names.keys.sorted().map { key in
-                Row(id: key, label: names[key] ?? key,
-                    values: sessions.map { $0.first(where: { $0.id == key })?.privateMemoryBytes })
+            let preparation = MotionPreparation {
+                let sessions = points.map { $0.attributedSessions + $0.unknownAttributionSessions }
+                let names = Dictionary(sessions.flatMap { $0 }.map {
+                    ($0.id, $0.isUnknownAttribution ? CNL10n.string("归属未知") : [$0.hostName, $0.worktreeLabel].compactMap { $0 }.joined(separator: " / "))
+                }, uniquingKeysWith: { a, _ in a })
+                let rows = names.keys.sorted().map { key in
+                    Row(id: key, label: names[key] ?? key,
+                        values: sessions.map { $0.first(where: { $0.id == key })?.privateMemoryBytes })
+                }
+                let maximum = rows.flatMap(\.values).compactMap { $0 }.max() ?? 0
+                return Plot(connections: current.connections, rows: rows, maximum: max(1, maximum))
             }
-            let maximum = rows.flatMap(\.values).compactMap { $0 }.max() ?? 0
-            let plot = Plot(connections: current.connections, rows: rows, maximum: max(1, maximum))
+            let plot = preparation.value
+            let rows = plot.rows
             if !rows.isEmpty {
                 HStack {
                     Text(CNL10n.string("同时观察到 · 独立内存"))
@@ -149,7 +155,8 @@ struct ContentionChart: View {
                                 }.joined(separator: " · "))
                         }
                     }.frame(maxWidth: 180, alignment: .leading)
-                    MotionCanvas(unit: .contention, value: plot, animate: { a, b, _, _ in
+                    MotionCanvas(unit: .contention, value: plot, preparationMilliseconds: preparation.milliseconds,
+                                 animate: { a, b, _, _ in
                         a.connections != b.connections
                     }) { ctx, size, _, plot, p in
                         let dx = size.width / 20
@@ -235,11 +242,13 @@ struct LoadChart: View {
     }
 
     var body: some View {
-        let rows = tracks
+        let preparation = MotionPreparation { tracks }
+        let rows = preparation.value
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.string("空心为基线，实心为对比。按相对时间对齐，缺测处断线。"))
                 .font(.caption).foregroundStyle(.secondary)
-            MotionCanvas(unit: .load, value: rows, animate: { _, target, _, _ in !target.isEmpty }) {
+            MotionCanvas(unit: .load, value: rows, preparationMilliseconds: preparation.milliseconds,
+                         animate: { _, target, _, _ in !target.isEmpty }) {
                 ctx, size, _, rows, progress in
                 for (i, row) in rows.enumerated() {
                     let y = CGFloat(i) * 56 + 6
@@ -294,8 +303,10 @@ struct VolumeBranch: View {
         let preview, stops: Int
     }
     var body: some View {
-        let branch = Branch(receipt: receipt, preview: eligible, stops: blocked)
-        MotionCanvas(unit: .volume, value: branch, animate: { old, new, _, _ in
+        let preparation = MotionPreparation { Branch(receipt: receipt, preview: eligible, stops: blocked) }
+        let branch = preparation.value
+        MotionCanvas(unit: .volume, value: branch, preparationMilliseconds: preparation.milliseconds,
+                     animate: { old, new, _, _ in
             new.receipt != nil && old.receipt != new.receipt
         }) { ctx, size, _, event, p in
             let preview = event.preview, stops = event.stops

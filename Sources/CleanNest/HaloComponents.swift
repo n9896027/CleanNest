@@ -450,12 +450,15 @@ struct CNSpectrumAllocationBar: View {
                 let orbX = min(w - 10, max(10, fillInset + (w - fillInset * 2) * m.orbRatio))
 
                 ZStack(alignment: .leading) {
-                    // Track / Carved Porcelain Groove
+                    // A gradient draws the recessed rim without allocating a
+                    // temporary SwiftUI inner-shadow surface for the HUD track.
                     if isDark {
                         Capsule()
                             .fill(
-                                Color(red: 0.082, green: 0.094, blue: 0.133)
-                                    .shadow(.inner(color: .black.opacity(0.8), radius: 2, x: 0, y: 1))
+                                LinearGradient(
+                                    colors: [.black.opacity(0.85), Color(red: 0.082, green: 0.094, blue: 0.133)],
+                                    startPoint: .top, endPoint: .bottom
+                                )
                             )
                             .frame(height: trackHeight)
                     } else {
@@ -463,13 +466,13 @@ struct CNSpectrumAllocationBar: View {
                             .fill(
                                 LinearGradient(
                                     colors: [
+                                        Color(red: 0.77, green: 0.74, blue: 0.70),
                                         Color(red: 0.863, green: 0.843, blue: 0.808),
                                         Color(red: 0.925, green: 0.910, blue: 0.882)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
-                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.22), radius: 3, x: 0, y: 1.8))
                             )
                             .overlay(alignment: .bottom) {
                                 Capsule()

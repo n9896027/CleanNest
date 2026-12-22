@@ -46,10 +46,9 @@ public final class CleanupLedgerTransactions: @unchecked Sendable {
                 for recovery in pendingUpdates.values {
                     let current = disk.records.first { $0.id == recovery.result.id }
                     guard current == recovery.result || current == recovery.prior || current == nil,
-                          current != nil || merged.records.count < 100 else {
+                          merged.update(recovery.result) else {
                         return failure(change, url, disk, "账本需要复核")
                     }
-                    merged.update(recovery.result)
                 }
                 if merged != disk { try CleanupExecutionLedgerPersistence.save(merged, to: url) }
                 disk = merged
@@ -59,14 +58,16 @@ public final class CleanupLedgerTransactions: @unchecked Sendable {
             var removed = 0
             switch change {
             case .read: return Result(snapshot: disk, diagnostic: nil, removed: 0)
-            case .begin(let record): disk.insert(record)
+            case .begin(let record):
+                guard disk.insert(record) else {
+                    return failure(change, url, disk, "账本需要复核")
+                }
             case .update(let record, let expected):
                 let current = disk.records.first { $0.id == record.id }
                 guard current == expected || current == record || current == nil,
-                      current != nil || disk.records.count < 100 else {
+                      disk.update(record) else {
                     return failure(change, url, disk, "账本需要复核")
                 }
-                disk.update(record)
             case .dismiss(let id): disk.remove(recordID: id)
             case .prune: removed = disk.pruneCompletedWithoutRestorableItems()
             }
@@ -89,7 +90,11 @@ public final class CleanupLedgerTransactions: @unchecked Sendable {
             pending[url, default: [:]][result.id] = Recovery(prior: expected, result: result)
         }
         if let updates = pending[url] {
-            for recovery in updates.values { visible.update(recovery.result) }
+            for recovery in updates.values {
+                let current = snapshot.records.first { $0.id == recovery.result.id }
+                // A conflicting on-disk receipt remains authoritative in the UI too.
+                if current == recovery.prior || current == nil { visible.update(recovery.result) }
+            }
         }
         return Result(snapshot: visible, diagnostic: diagnostic, removed: 0)
     }

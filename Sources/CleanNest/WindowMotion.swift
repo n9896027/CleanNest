@@ -41,7 +41,10 @@ final class WindowMotion {
     private var observations: [(NotificationCenter, NSObjectProtocol)] = []
     private weak var window: NSWindow?
     private var environment = MotionEnvironment()
-    private var breaker = MotionCircuitBreaker()
+    private(set) var breaker = MotionCircuitBreaker()
+    private var frameCost = MotionFrameCost()
+    private var awaitingFrameEnd = false
+    private(set) var frameGeneration: UInt64 = 0
     private var clock = MotionFrameClock()
     private var frames: Task<Void, Never>?
     private var cutoff: Task<Void, Never>?
@@ -195,18 +198,33 @@ final class WindowMotion {
         }
     }
 
-    func prepare(_ host: MotionHost, milliseconds: Double) {
-        host.frameCost.add(milliseconds)
-        breaker.record(milliseconds: host.frameCost.milliseconds)
+    // Layout, retargets and paints for every client share the AppKit commit.
+    // A handoff or a terminal paint must not reset the window's running sum.
+    private func charge(_ milliseconds: Double) {
+        if !awaitingFrameEnd {
+            awaitingFrameEnd = true
+            let activities = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
+            let observer = CFRunLoopObserverCreateWithHandler(nil, activities, false, Int.max) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.frameGeneration &+= 1
+                    self?.frameCost = MotionFrameCost()
+                    self?.awaitingFrameEnd = false
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+        frameCost.add(milliseconds)
+        breaker.record(milliseconds: frameCost.milliseconds)
         if breaker.tripped, Self.playing?.owner === self, let current = Self.playing { stop(current) }
     }
 
+    func prepare(_ host: MotionHost, milliseconds: Double) {
+        charge(milliseconds)
+    }
+
     func measured(_ host: MotionHost, milliseconds: Double) {
-        // The cutoff releases playing before AppKit draws the terminal frame.
-        let total = host.frameCost.finish(paint: milliseconds)
-        countRender(host.unit, total)
-        breaker.record(milliseconds: total)
-        if breaker.tripped, Self.playing?.owner === self, let current = Self.playing { stop(current) }
+        charge(milliseconds)
+        countRender(host.unit, frameCost.milliseconds)
     }
 }
 
@@ -214,7 +232,11 @@ final class WindowMotion {
 class MotionHost: NSView {
     fileprivate var owner: WindowMotion?
     var unit = MotionUnit.global
-    fileprivate var frameCost = MotionFrameCost()
+    private var beforeMount = 0.0
+    func accountPreparation(_ milliseconds: Double) {
+        if let owner { owner.prepare(self, milliseconds: milliseconds) }
+        else { beforeMount += milliseconds }
+    }
     var enabled = true, reduce = false
     var progress = 1.0 { didSet { needsDisplay = true } }
     var lifecycle: ((Notification.Name) -> Void)?
@@ -232,6 +254,10 @@ class MotionHost: NSView {
         super.viewDidMoveToWindow()
         owner?.detach(self)
         owner = window.map { WindowMotion.attach(self, to: $0) }
+        if let owner, beforeMount > 0 {
+            owner.prepare(self, milliseconds: beforeMount)
+            beforeMount = 0
+        }
         if let clipToken { NotificationCenter.default.removeObserver(clipToken) }
         if let clip = enclosingScrollView?.contentView {
             clip.postsBoundsChangedNotifications = true
@@ -277,11 +303,23 @@ struct MotionSurface: NSViewRepresentable {
     }
 }
 
+/// Capture work done by the SwiftUI parent before the representable exists.
+struct MotionPreparation<Value> {
+    let value: Value
+    let milliseconds: Double
+    init(now: () -> Double = CACurrentMediaTime, _ build: () -> Value) {
+        let start = now()
+        value = build()
+        milliseconds = (now() - start) * 1000
+    }
+}
+
 /// The native layer is decorative. SwiftUI owns final text, hit testing and accessibility.
 struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduce
     let unit: MotionUnit
     let value: Value
+    var preparationMilliseconds: Double = 0
     var animate: (Value, Value, CGSize, CGFloat) -> Bool = { _, _, _, _ in true }
     var mix: (Value, Value, Double) -> Value = { _, target, _ in target }
     let paint: (CGContext, CGSize, Value, Value, Double) -> Void
@@ -305,6 +343,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
     }
     func updateNSView(_ host: Layer, context: Context) {
         let start = CACurrentMediaTime()
+        defer { host.accountPreparation(preparationMilliseconds + (CACurrentMediaTime() - start) * 1000) }
         if host.unit != unit {
             host.owner?.stop(host)
             host.from = nil
@@ -316,13 +355,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
         host.recheck()
         let previous = host.model
         host.model = self
-        guard let old = previous?.value, old != value else {
-            if host.progress < 1 || host.needsDisplay || previous == nil {
-                host.owner?.prepare(host, milliseconds: (CACurrentMediaTime() - start) * 1000)
-            }
-            return
-        }
-        defer { host.owner?.prepare(host, milliseconds: (CACurrentMediaTime() - start) * 1000) }
+        guard let old = previous?.value, old != value else { return }
         host.from = mix(host.from ?? old, old, host.progress)
         if animate(old, value, host.bounds.size, host.window?.backingScaleFactor ?? 1) {
             host.owner?.play(host)

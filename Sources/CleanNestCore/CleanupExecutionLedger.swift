@@ -349,18 +349,39 @@ public struct CleanupExecutionLedgerSnapshot: Codable, Equatable, Sendable {
         self.records = records
     }
 
-    public mutating func insert(_ record: CleanupExecutionRecord) {
-        records.removeAll { $0.id == record.id }
-        records.insert(record, at: 0)
-        records = Array(records.prefix(100))
+    // Never infer disposal from an inaccessible path, a missing receipt or an
+    // inconclusive move. If the ledger is full, refuse a new move before it starts.
+    private static func canDiscard(_ record: CleanupExecutionRecord) -> Bool {
+        record.isComplete && record.items.allSatisfy { item in
+            switch item.status {
+            case .restored, .failed: return true
+            case .pending, .indeterminate: return false
+            case .movedToTrash, .restoreFailed:
+                guard let url = item.trashURL else { return false }
+                var info = stat()
+                return url.path.withCString { Darwin.lstat($0, &info) != 0 && errno == ENOENT }
+            }
+        }
     }
 
-    public mutating func update(_ record: CleanupExecutionRecord) {
+    @discardableResult
+    public mutating func insert(_ record: CleanupExecutionRecord) -> Bool {
+        guard !records.contains(where: { $0.id == record.id }) else { return false }
+        if records.count >= 100 {
+            guard let index = records.lastIndex(where: Self.canDiscard) else { return false }
+            records.remove(at: index)
+        }
+        records.insert(record, at: 0)
+        return true
+    }
+
+    @discardableResult
+    public mutating func update(_ record: CleanupExecutionRecord) -> Bool {
         guard let index = records.firstIndex(where: { $0.id == record.id }) else {
-            insert(record)
-            return
+            return insert(record)
         }
         records[index] = record
+        return true
     }
 
     public mutating func remove(recordID: String) {
@@ -372,9 +393,7 @@ public struct CleanupExecutionLedgerSnapshot: Codable, Equatable, Sendable {
         fileManager: FileManager = .default
     ) -> Int {
         let before = records.count
-        records.removeAll { record in
-            record.isComplete && record.liveRestorableItems(fileManager: fileManager).isEmpty
-        }
+        records.removeAll(where: Self.canDiscard)
         return before - records.count
     }
 

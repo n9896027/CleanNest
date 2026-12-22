@@ -6,66 +6,124 @@ import QuickLookThumbnailing
 import SwiftUI
 import CleanNestCore
 
-@MainActor
-enum ApplicationIconCache {
-    private struct IconEntry {
-        let deviceID: UInt64
-        let fileID: UInt64
-        let modifiedSeconds: Int
-        let modifiedNanoseconds: Int
+// Filesystem identity checks and Launch Services stay off the main actor, even
+// for a cache hit. Pass an immutable image snapshot to the view after resolution.
+actor ApplicationIconCache {
+    static let shared = ApplicationIconCache()
+
+    enum Request: Equatable, Sendable {
+        case path(String?)
+        case provider(AgentProviderRule?)
+    }
+
+    struct Snapshot: @unchecked Sendable {
+        let request: Request
         let image: NSImage
     }
 
-    private static var iconsByPath: [String: IconEntry] = [:]
-    private static var bundleURLByIdentifier: [String: URL?] = [:]
-
-    static func invalidate() {
-        iconsByPath.removeAll(keepingCapacity: true)
-        bundleURLByIdentifier.removeAll(keepingCapacity: true)
+    private struct FileSignature: Equatable {
+        let bundleDeviceID: Int32
+        let bundleInode: UInt64
+        let bundleMtimeSec: Int
+        let bundleMtimeNsec: Int
+        let infoInode: UInt64
+        let infoMtimeSec: Int
+        let infoMtimeNsec: Int
     }
 
-    static func applicationURL(forBundleIdentifier identifier: String) -> URL? {
-        if let cached = bundleURLByIdentifier[identifier] {
-            if let url = cached, FileManager.default.fileExists(atPath: url.path) {
-                return url
-            }
-            if cached == nil {
-                return nil
-            }
-        }
-        let resolved = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
-        if bundleURLByIdentifier.count >= 512 {
-            bundleURLByIdentifier.removeAll(keepingCapacity: true)
-        }
-        bundleURLByIdentifier[identifier] = resolved
-        return resolved
+    private var icons: [String: (FileSignature, NSImage)] = [:]
+
+    func invalidate() { icons.removeAll(keepingCapacity: true) }
+
+    func applicationURL(forBundleIdentifier identifier: String) -> URL? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 
-    static func icon(forPath path: String) -> NSImage {
-        var info = stat()
-        let hasStat = path.withCString { stat($0, &info) } == 0
-        if hasStat, let cached = iconsByPath[path],
-           cached.deviceID == UInt64(bitPattern: Int64(info.st_dev)),
-           cached.fileID == UInt64(info.st_ino),
-           cached.modifiedSeconds == info.st_mtimespec.tv_sec,
-           cached.modifiedNanoseconds == info.st_mtimespec.tv_nsec {
-            return cached.image
-        }
-
-        let image = NSWorkspace.shared.icon(forFile: path)
-        if hasStat {
-            if iconsByPath.count >= 512 {
-                iconsByPath.removeAll(keepingCapacity: true)
+    func resolve(_ request: Request) -> Snapshot? {
+        switch request {
+        case .path(let path):
+            guard let path else { return nil }
+            return icon(URL(fileURLWithPath: path, isDirectory: true), request)
+        case .provider(let rule):
+            guard let rule else { return nil }
+            for id in rule.bundleIdentifiers {
+                if let url = applicationURL(forBundleIdentifier: id), let result = icon(url, request) {
+                    return result
+                }
             }
-            iconsByPath[path] = IconEntry(
-                deviceID: UInt64(bitPattern: Int64(info.st_dev)),
-                fileID: UInt64(info.st_ino),
-                modifiedSeconds: info.st_mtimespec.tv_sec,
-                modifiedNanoseconds: info.st_mtimespec.tv_nsec,
-                image: image
-            )
+            let roots = [URL(fileURLWithPath: "/Applications", isDirectory: true),
+                         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
+            for name in rule.applicationNames {
+                for root in roots {
+                    let url = root.appendingPathComponent(name).appendingPathExtension("app")
+                    if let result = icon(url, request) { return result }
+                }
+            }
+            return nil
         }
-        return image
+    }
+
+    private func icon(_ url: URL, _ request: Request) -> Snapshot? {
+        guard url.pathExtension.lowercased() == "app",
+              let signature = Self.fileSignature(at: url) else {
+            icons.removeValue(forKey: url.path)
+            return nil
+        }
+        if let cached = icons[url.path], cached.0 == signature {
+            return Snapshot(request: request, image: cached.1)
+        }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        if icons.count >= 512 { icons.removeAll(keepingCapacity: true) }
+        icons[url.path] = (signature, image)
+        return Snapshot(request: request, image: image)
+    }
+
+    private static func fileSignature(at url: URL) -> FileSignature? {
+        var bundleInfo = stat()
+        let bundlePath = url.path
+        guard bundlePath.withCString({ stat($0, &bundleInfo) }) == 0 else {
+            return nil
+        }
+        var plistInfo = stat()
+        let plistPath = bundlePath + "/Contents/Info.plist"
+        let hasPlist = plistPath.withCString { stat($0, &plistInfo) } == 0
+        return FileSignature(
+            bundleDeviceID: bundleInfo.st_dev,
+            bundleInode: UInt64(bundleInfo.st_ino),
+            bundleMtimeSec: bundleInfo.st_mtimespec.tv_sec,
+            bundleMtimeNsec: bundleInfo.st_mtimespec.tv_nsec,
+            infoInode: hasPlist ? UInt64(plistInfo.st_ino) : 0,
+            infoMtimeSec: hasPlist ? plistInfo.st_mtimespec.tv_sec : 0,
+            infoMtimeNsec: hasPlist ? plistInfo.st_mtimespec.tv_nsec : 0
+        )
+    }
+}
+
+struct ApplicationIconView<Content: View>: View {
+    let request: ApplicationIconCache.Request
+    @ViewBuilder let content: (NSImage?) -> Content
+    @State private var snapshot: ApplicationIconCache.Snapshot?
+
+    var body: some View {
+        content(snapshot?.request == request ? snapshot?.image : nil)
+            .task(id: request) {
+                let result = await ApplicationIconCache.shared.resolve(request)
+                if !Task.isCancelled { snapshot = result }
+            }
+    }
+}
+
+struct BundleIcon: View {
+    let path: String
+
+    var body: some View {
+        ApplicationIconView(request: .path(path)) { image in
+            (image.map { Image(nsImage: $0) } ?? Image(systemName: "app"))
+                .resizable()
+                .interpolation(.high)
+        }
     }
 }
 

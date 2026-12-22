@@ -1327,6 +1327,8 @@ private struct DiskDecisionCenter: View {
         .accessibilityLabel("\(item.entry.name)，\(rowHeadline(manual: manual, system: decision))，\(CleanNestFormatting.bytes(item.entry.bytes))")
     }
 
+    @State private var resolvedOwner: String?
+
     private func decisionDetail(_ item: DiskDecisionItem) -> some View {
         let decision = item.evidence.cleanupDecision
         return VStack(alignment: .leading, spacing: 14) {
@@ -1410,9 +1412,9 @@ private struct DiskDecisionCenter: View {
                 } label: {
                     Label("在 Finder 中确认", systemImage: "folder")
                 }
-                if store.diskOwnerApplicationURL(for: item.evidence) != nil {
+                if let owner = item.evidence.likelyOwner, owner == resolvedOwner {
                     Button {
-                        store.openDiskOwnerApplication(for: item.evidence)
+                        Task { await store.openDiskOwnerApplication(for: item.evidence) }
                     } label: {
                         Label("在所属 App 管理", systemImage: "app.badge")
                     }
@@ -1441,6 +1443,10 @@ private struct DiskDecisionCenter: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(dispositionTint(decision.disposition).opacity(0.16), lineWidth: 0.7)
         )
+        .task(id: item.evidence.likelyOwner) {
+            let url = await store.diskOwnerApplicationURL(for: item.evidence)
+            if !Task.isCancelled { resolvedOwner = url == nil ? nil : item.evidence.likelyOwner }
+        }
     }
 
     private func manualDecisionControl(_ item: DiskDecisionItem) -> some View {
@@ -2667,15 +2673,11 @@ private struct DiskLedgerListRow: View {
         return max(0.012, min(1, Double(row.bytes) / Double(maximumBytes)))
     }
 
-    private var resolvedApplicationURL: URL? {
-        guard perspective == .application,
-              let identifier = row.ownerIdentifier,
-              identifier.contains(".") else { return nil }
-        return ApplicationIconCache.applicationURL(forBundleIdentifier: identifier)
-    }
+    @State private var resolvedBundle: (id: String, url: URL)?
 
     var body: some View {
-        let appURL = resolvedApplicationURL
+        let identifier = perspective == .application ? row.ownerIdentifier : nil
+        let appURL = resolvedBundle?.id == identifier ? resolvedBundle?.url : nil
         let titleText = appURL?.deletingPathExtension().lastPathComponent ?? row.title
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
@@ -2770,6 +2772,11 @@ private struct DiskLedgerListRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(CNL10n.format("%@，占用 %@，%@，%@", titleText, CleanNestFormatting.bytes(row.bytes), evidenceText, coverageText))
+        .task(id: identifier) {
+            guard let identifier, identifier.contains(".") else { resolvedBundle = nil; return }
+            let url = await ApplicationIconCache.shared.applicationURL(forBundleIdentifier: identifier)
+            if !Task.isCancelled { resolvedBundle = url.map { (identifier, $0) } }
+        }
     }
 
     @ViewBuilder
@@ -2791,8 +2798,7 @@ private struct DiskLedgerListRow: View {
     @ViewBuilder
     private func ledgerIcon(appURL: URL?) -> some View {
         if let url = appURL {
-            Image(nsImage: ApplicationIconCache.icon(forPath: url.path))
-                .resizable()
+            BundleIcon(path: url.path)
                 .scaledToFit()
                 .frame(width: 32, height: 32)
                 .padding(3)

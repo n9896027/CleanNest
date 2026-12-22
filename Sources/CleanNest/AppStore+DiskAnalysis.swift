@@ -72,7 +72,7 @@ extension AppStore {
         DiskManualDecisionPolicy.canReviewForCleanup(entry)
     }
 
-    func diskOwnerApplicationURL(for entry: DiskEvidenceEntry) -> URL? {
+    func diskOwnerApplicationURL(for entry: DiskEvidenceEntry) async -> URL? {
         guard let identifier = entry.likelyOwner?.trimmingCharacters(in: .whitespacesAndNewlines),
               identifier.count <= 255,
               identifier.contains("."),
@@ -81,11 +81,11 @@ extension AppStore {
                   CharacterSet.alphanumerics.contains($0)
                       || $0 == "." || $0 == "-" || $0 == "_"
               }) else { return nil }
-        return ApplicationIconCache.applicationURL(forBundleIdentifier: identifier)
+        return await ApplicationIconCache.shared.applicationURL(forBundleIdentifier: identifier)
     }
 
-    func openDiskOwnerApplication(for entry: DiskEvidenceEntry) {
-        guard let url = diskOwnerApplicationURL(for: entry) else {
+    func openDiskOwnerApplication(for entry: DiskEvidenceEntry) async {
+        guard let url = await diskOwnerApplicationURL(for: entry) else {
             lastTechnicalDetail = "没有找到可由 Launch Services 精确确认的所属 App；当前项目继续保持只读。"
             return
         }

@@ -95,7 +95,11 @@ final class AppStore: ObservableObject {
     @Published var selectedCleanupIDs = Set<String>()
     @Published var includeApplicationCaches = false
     @Published var includeMediaAndDuplicates = true
-    @Published var optedInWorkspaceRoots: [URL] = []
+    var workspaceValidationTask: Task<Void, Never>?
+    var workspaceRootRevision: UInt64 = 0
+    @Published var optedInWorkspaceRoots: [URL] = [] {
+        didSet { workspaceRootRevision &+= 1 }
+    }
     @Published var projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     @Published var cleanupScanInsights = CleanupScanInsights.empty
     var cleanupScanRequest: String?
@@ -679,7 +683,10 @@ final class AppStore: ObservableObject {
     var bandwidthGeneration: UInt64 = 0
     var proBandwidthSamplingTask: Task<Void, Never>?
     var activeLocalModelDescriptorsRefreshTask: Task<Void, Never>?
-    var activeLocalModelDescriptorsGeneration: UInt64 = 0
+    let descriptorGenerationChanged = PassthroughSubject<Void, Never>()
+    var activeLocalModelDescriptorsGeneration: UInt64 = 0 {
+        didSet { descriptorGenerationChanged.send() }
+    }
     var proAutopilotBackgroundTask: Task<Void, Never>?
     var proAutopilotBackgroundPassExecuting = false { didSet { samplingDemandChanged() } }
     var hasShutdownForTermination = false
@@ -728,6 +735,7 @@ final class AppStore: ObservableObject {
     var hasLoadedWidgetSnapshot = false
     var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]
     var systemAlertTimeline = SystemAlertTimeline()
+    @Published var lastAlertSaveFailure: String?
     var systemAlertPersistenceTask: Task<Void, Never>?
     var agentWorkspaceScanID = UUID()
     var pendingAgentWorkspaceDetailProvider: AgentWorkspaceProvider?
@@ -753,10 +761,6 @@ final class AppStore: ObservableObject {
             appearancePreference = parsedAppearance
         }
         if !demoMode {
-            let savedPaths = settings.stringArray(forKey: "optedInWorkspaceRoots") ?? []
-            optedInWorkspaceRoots = savedPaths
-                .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
-                .filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
             if settings.object(forKey: "projectArtifactMinimumInactiveDays") != nil {
                 let storedDays = settings.integer(forKey: "projectArtifactMinimumInactiveDays")
                 projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.supportedInactiveDayOptions.contains(storedDays)
@@ -923,6 +927,7 @@ final class AppStore: ObservableObject {
             hasLoadedDiskManualDecisions = true
             hasLoadedAgentWorkspaceRecoveryRecords = true
         } else {
+            loadWorkspaceRoots(settings.stringArray(forKey: "optedInWorkspaceRoots") ?? [])
             startHistoryLoad()
             loadCleanupExecutionLedger()
             refreshDiskCapacity()
@@ -1005,11 +1010,15 @@ final class AppStore: ObservableObject {
             }
     }
 
-    func makeCleanupTrashService() -> TrashService {
-        TrashService(
-            policy: SafePathPolicy(optedInWorkspaceRoots: optedInWorkspaceRoots),
-            applicationRecycler: WorkspaceApplicationRecycler.recycle
-        )
+    func makeCleanupTrashService() async -> TrashService {
+        await workspaceValidationTask?.value
+        let roots = optedInWorkspaceRoots
+        return await Task.detached(priority: .userInitiated) {
+            TrashService(
+                policy: SafePathPolicy(optedInWorkspaceRoots: roots),
+                applicationRecycler: WorkspaceApplicationRecycler.recycle
+            )
+        }.value
     }
 
     var filteredApplications: [InstalledApplication] {

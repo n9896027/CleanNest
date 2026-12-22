@@ -13,7 +13,7 @@ extension AppStore {
         guard !demoMode else { return }
         guard !isWorking else { return }
         phase = .scanning("正在读取已安装的 App…")
-        ApplicationIconCache.invalidate()
+        await ApplicationIconCache.shared.invalidate()
         applications = await applicationScanner.scan()
         applicationsHaveScanned = true
         phase = .idle

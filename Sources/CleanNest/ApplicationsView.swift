@@ -684,9 +684,7 @@ struct ApplicationsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .center, spacing: 16) {
-                        Image(nsImage: ApplicationIconCache.icon(forPath: application.url.path))
-                            .resizable()
-                            .interpolation(.high)
+                        BundleIcon(path: application.url.path)
                             .frame(width: 68, height: 68)
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
@@ -947,9 +945,7 @@ private struct ApplicationListRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(nsImage: ApplicationIconCache.icon(forPath: application.url.path))
-                .resizable()
-                .interpolation(.high)
+            BundleIcon(path: application.url.path)
                 .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 3) {
                 Text(application.name)

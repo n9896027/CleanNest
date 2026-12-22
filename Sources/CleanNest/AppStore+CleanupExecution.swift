@@ -100,8 +100,9 @@ extension AppStore {
         cleanupRestoringItemID = itemID
         defer { cleanupRestoringItemID = nil }
         phase = .executing(CNL10n.format("正在复核并恢复“%@”…", item.name))
+        await workspaceValidationTask?.value
         let updated = await ledgerWorker.restore(item, roots: optedInWorkspaceRoots)
-        let result = await ledgerWorker.update(record.updatingItem(updated))
+        let result = await ledgerWorker.update(record.updatingItem(updated), replacing: record)
         publishLedger(result)
         restoreReceipt = RestoreReceipt(record: record.id, itemIDs: [item.id],
                                         restored: updated.status == .restored ? 1 : 0, saved: result.saved)
@@ -144,6 +145,7 @@ extension AppStore {
         }
         cleanupRestoringRecordID = recordID
         defer { cleanupRestoringRecordID = nil }
+        let original = record
         let targets = await ledgerWorker.targets(record)
         guard !targets.isEmpty else {
             refreshCleanupExecutionLedgerPresence()
@@ -151,6 +153,7 @@ extension AppStore {
             return
         }
         phase = .executing(CNL10n.format("正在批量复核并恢复 %d 项…", targets.count))
+        await workspaceValidationTask?.value
         let roots = optedInWorkspaceRoots
         var restoredCount = 0
         var restoredBytes: Int64 = 0
@@ -169,7 +172,7 @@ extension AppStore {
             }
         }
         cleanupRestoringItemID = nil
-        let result = await ledgerWorker.update(record)
+        let result = await ledgerWorker.update(record, replacing: original)
         publishLedger(result)
         restoreReceipt = RestoreReceipt(record: record.id, itemIDs: targets.map(\.id),
                                         restored: restoredCount, saved: result.saved)

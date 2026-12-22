@@ -153,9 +153,9 @@ extension AppStore {
             localModelRuntimeDiagnostic = verified.diagnostic
         }
         localModelDiscoveryIsRunning = false
-        if modelIdentityChanged {
+        if modelIdentityChanged && !quietMenuBar {
             await refreshUnifiedMemorySandbox(force: true)
-        } else if topologyChanged {
+        } else if topologyChanged && (!quietMenuBar || desktopWidgetsEnabled) {
             scheduleWidgetSnapshotSync()
         }
         let transitions = LocalModelRuntimeTransitionDetector.compare(
@@ -1029,6 +1029,9 @@ extension AppStore {
                     )
                 } catch {
                     break
+                }
+                guard !self.quietMenuBar || (self.menuBarConfiguration.isEnabled && self.localModelMenuBarEnabled) else {
+                    continue
                 }
                 await self.refreshLocalModelRuntimes()
             }

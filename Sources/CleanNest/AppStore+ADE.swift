@@ -268,6 +268,8 @@ extension AppStore {
         adeInsightPhase = .scanning(startedAt: Date())
 
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+        await workspaceValidationTask?.value
+        guard !Task.isCancelled, adeInsightScanID == scanID else { return }
         let workspaceRoots = optedInWorkspaceRoots
 
         let task = Task<Void, Never> { [weak self] in

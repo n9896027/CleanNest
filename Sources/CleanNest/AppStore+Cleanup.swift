@@ -34,6 +34,8 @@ extension AppStore {
     }
 
     func performCleanupScan() async {
+        await workspaceValidationTask?.value
+        guard !Task.isCancelled else { return }
         invalidateCleanupAI()
         phase = .scanning("正在启动独立扫描服务…")
         let request = CleanupScannerRequest(
@@ -74,7 +76,7 @@ extension AppStore {
             cleanupScanSession = response.session
             cleanupScanIncludedMediaAndDuplicates = includeMediaAndDuplicates
             cleanupScanIncludedApplicationCaches = includeApplicationCaches
-            cleanupScanWorkspaceRoots = optedInWorkspaceRoots
+            cleanupScanWorkspaceRoots = request.workspaceRoots
             cleanupScanProjectArtifactInactiveDays = projectArtifactMinimumInactiveDays
             selectedCleanupIDs = Set(response.candidates.filter {
                 $0.isRecommended && $0.isSelectableInCleanupUI
@@ -627,25 +629,37 @@ extension AppStore {
         addOptedInWorkspaceRoots(panel.urls)
     }
 
-    func addOptedInWorkspaceRoots(_ urls: [URL]) {
-        var addedCount = 0
-        var rejectedCount = 0
-        var updated = optedInWorkspaceRoots
-        var seen = Set(updated.map { $0.standardizedFileURL.path })
-
-        for rawURL in urls {
-            let candidate = rawURL.standardizedFileURL
-            guard SafePathPolicy.isAllowedWorkspaceRoot(candidate) else {
-                rejectedCount += 1
-                continue
-            }
-            if seen.insert(candidate.path).inserted {
-                updated.append(candidate)
-                addedCount += 1
-            }
+    func loadWorkspaceRoots(_ paths: [String]) {
+        workspaceValidationTask?.cancel()
+        let revision = workspaceRootRevision
+        workspaceValidationTask = Task { [weak self] in
+            let roots = await Task.detached(priority: .utility) {
+                paths.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+                    .filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
+            }.value
+            guard let self, !Task.isCancelled, !self.hasShutdownForTermination,
+                  self.workspaceRootRevision == revision else { return }
+            self.optedInWorkspaceRoots = roots
         }
+    }
 
-        optedInWorkspaceRoots = updated
+    func addOptedInWorkspaceRoots(_ urls: [URL]) {
+        let previous = workspaceValidationTask
+        workspaceValidationTask = Task { [weak self] in
+            await previous?.value
+            let accepted = await Task.detached(priority: .userInitiated) {
+                urls.map(\.standardizedFileURL).filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
+            }.value
+            guard let self, !Task.isCancelled, !self.hasShutdownForTermination else { return }
+            self.mergeWorkspaceRoots(accepted, rejectedCount: urls.count - accepted.count)
+        }
+    }
+
+    private func mergeWorkspaceRoots(_ accepted: [URL], rejectedCount: Int) {
+        var seen = Set(optedInWorkspaceRoots.map(\.path))
+        let additions = accepted.filter { seen.insert($0.path).inserted }
+        let addedCount = additions.count
+        optedInWorkspaceRoots += additions
         persistOptedInWorkspaceSettings()
 
         if rejectedCount > 0 && addedCount == 0 {
@@ -674,7 +688,7 @@ extension AppStore {
             : ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
         guard projectArtifactMinimumInactiveDays != clamped else { return }
         projectArtifactMinimumInactiveDays = clamped
-        persistOptedInWorkspaceSettings()
+        if !demoMode { settings.set(clamped, forKey: "projectArtifactMinimumInactiveDays") }
     }
 
     func persistOptedInWorkspaceSettings() {

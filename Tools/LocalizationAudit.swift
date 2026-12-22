@@ -6,6 +6,7 @@ enum LocalizationAuditError: LocalizedError {
     case usage
     case noSourceFiles(URL)
     case malformedCatalog
+    case unknownFormat(String)
     case missingLanguage(key: String, language: String)
     case formatMismatch(key: String, language: String)
 
@@ -15,6 +16,8 @@ enum LocalizationAuditError: LocalizedError {
             return "no Swift source files found at \(url.path)"
         case .usage:
             return "usage: LocalizationAudit.swift <Localizable.xcstrings> [Sources/CleanNest] [--strict-source] [--verbose]"
+        case .unknownFormat(let value):
+            return "unsupported format specifier in: \(value)"
         case .malformedCatalog:
             return "Localizable.xcstrings is malformed"
         case .missingLanguage(let key, let language):
@@ -183,11 +186,23 @@ func catalogValue(entry: [String: Any], language: String) -> String? {
     return unit?["value"] as? String
 }
 
+// Match escapes and literal prose ("100% read-only", "CPU%;") before
+// conversions. Preserve the whole specifier, including position and precision.
+private let formatPattern = try! NSRegularExpression(
+    pattern: #"%%|(?<=[0-9A-Za-z])%(?=\s|[;,.](?:\s|$))|"#
+        + #"%(?:[1-9][0-9]*\$)?[-+ #0']*(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?"#
+        + #"(?:\.(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?)?(?:hh|ll|[hlqztjL])?[@diuoxXDOUfFeEgGaAcCsSp]"#
+        + #"|(%[ -~])"#
+)
+
 func formatSpecifiers(in value: String) throws -> [String] {
-    let expression = try NSRegularExpression(pattern: #"%%|%(?:[1-9][0-9]*\$)?[-+#0']*(?:[0-9]+|\*)?(?:\.(?:[0-9]+|\*))?(?:hh|ll|[hlqztjL])?[@diuoxXfFeEgGaAcsp]"#)
     let range = NSRange(value.startIndex..<value.endIndex, in: value)
-    return expression.matches(in: value, range: range).compactMap {
-        Range($0.range, in: value).map { String(value[$0]) }
+    return try formatPattern.matches(in: value, range: range).compactMap { match in
+        guard match.range(at: 1).location == NSNotFound else {
+            throw LocalizationAuditError.unknownFormat(value)
+        }
+        let specifier = (value as NSString).substring(with: match.range)
+        return specifier == "%" ? nil : specifier
     }
 }
 
@@ -265,6 +280,7 @@ func run() throws -> Int32 {
     let strictSource = arguments.contains("--strict-source")
     let verbose = arguments.contains("--verbose")
     let sourceArgument = arguments.dropFirst().first { !$0.hasPrefix("--") }
+    if strictSource && (sourceArgument?.isEmpty != false) { throw LocalizationAuditError.usage }
     let catalogURL = URL(fileURLWithPath: catalogPath).standardizedFileURL
     let data = try Data(contentsOf: catalogURL)
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],

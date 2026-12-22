@@ -2477,24 +2477,25 @@ struct MenuBarMonitorPopover: View {
 
     @ViewBuilder
     private func popoverAppIcon(for group: MemoryApplicationGroup) -> some View {
-        if let bundlePath = group.applicationBundlePath,
-           FileManager.default.fileExists(atPath: bundlePath) {
-            Image(nsImage: ApplicationIconCache.icon(forPath: bundlePath))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 18, height: 18)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        } else {
-            let isSystemLike = group.protectedProcessCount == group.processes.count
-                || group.displayName.hasPrefix("com.apple.")
-            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
-                .frame(width: 18, height: 18)
-                .background(
-                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                )
+        ApplicationIconView(request: .path(group.applicationBundlePath)) { appIcon in
+            if let appIcon {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                let isSystemLike = group.protectedProcessCount == group.processes.count
+                    || group.displayName.hasPrefix("com.apple.")
+                Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                    .frame(width: 18, height: 18)
+                    .background(
+                        (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
         }
     }
 

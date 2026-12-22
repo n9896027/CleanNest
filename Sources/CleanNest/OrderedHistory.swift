@@ -17,13 +17,15 @@ struct StartupHistory: Sendable {
     var maintenance: [MaintenanceRunRecord] = []
     var summary: AgentWorkspaceSummary?
     var diagnostic: String?
+    var alertSaveFailure: String?
 
     static func load() -> Self {
         var result = Self()
         let alerts = CleanNestDataPaths.systemAlertTimeline()
         if var timeline = try? SystemAlertTimelinePersistence.load(from: alerts) {
             if timeline.closeUnfinishedEventsFromPreviousRun() {
-                try? SystemAlertTimelinePersistence.save(timeline, to: alerts)
+                do { try SystemAlertTimelinePersistence.save(timeline, to: alerts) }
+                catch { result.alertSaveFailure = CNL10n.format("告警历史保存失败：%@", error.localizedDescription) }
             }
             result.timeline = timeline
         }
@@ -86,6 +88,10 @@ extension AppStore {
         hasLoadedMaintenanceHistory = true
         if agentWorkspaceSummary == nil { agentWorkspaceSummary = history.summary }
         if let diagnostic = history.diagnostic { lastTechnicalDetail = diagnostic }
+        if let failure = history.alertSaveFailure {
+            lastAlertSaveFailure = failure
+            lastTechnicalDetail = failure
+        }
         startupEntries.removeAll()
         historyLoadID = nil
         historyLoadTask = nil
@@ -95,10 +101,22 @@ extension AppStore {
         if writeAlerts { enqueueAlertSave() }
     }
 
-    func enqueueAlertSave() {
+    func enqueueAlertSave(destination: URL? = nil) {
         guard !demoMode, historyLoadID == nil else { return }
-        receiptWrites.async { [timeline = systemAlertTimeline] in
-            try? SystemAlertTimelinePersistence.save(timeline, to: CleanNestDataPaths.systemAlertTimeline())
+        receiptWrites.async { [weak self, timeline = systemAlertTimeline] in
+            do {
+                try SystemAlertTimelinePersistence.save(timeline, to: destination ?? CleanNestDataPaths.systemAlertTimeline())
+            } catch {
+                let message = CNL10n.format("告警历史保存失败：%@", error.localizedDescription)
+                // Match the final receipt barrier's modes, including termination.
+                RunLoop.main.perform(inModes: [.common, .modalPanel]) { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.lastAlertSaveFailure = message
+                        self?.lastTechnicalDetail = message
+                    }
+                }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
         }
     }
 

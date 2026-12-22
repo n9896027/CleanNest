@@ -1450,30 +1450,26 @@ struct SystemStatusView: View {
 
     @ViewBuilder
     private func memoryGroupIcon(_ group: MemoryApplicationGroup) -> some View {
-        if let appIcon = resolvedAppIcon(for: group) {
-            Image(nsImage: appIcon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 34, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        } else {
-            let isSystemLike = group.protectedProcessCount == group.processes.count
-                || group.displayName.hasPrefix("com.apple.")
-            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
-                .frame(width: 34, height: 34)
-                .background(
-                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+        ApplicationIconView(request: .path(group.applicationBundlePath)) { appIcon in
+            if let appIcon {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                let isSystemLike = group.protectedProcessCount == group.processes.count
+                    || group.displayName.hasPrefix("com.apple.")
+                Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(
+                        (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+            }
         }
-    }
-
-    private func resolvedAppIcon(for group: MemoryApplicationGroup) -> NSImage? {
-        guard let bundlePath = group.applicationBundlePath,
-              FileManager.default.fileExists(atPath: bundlePath) else { return nil }
-        return ApplicationIconCache.icon(forPath: bundlePath)
     }
 
     private func memoryMetric(_ title: String, bytes: Int64?, detail: String? = nil) -> some View {

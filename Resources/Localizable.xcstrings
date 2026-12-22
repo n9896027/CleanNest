@@ -37746,6 +37746,28 @@
         }
       }
     },
+    "告警历史保存失败：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save alert history: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "告警历史保存失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存警示記錄：%@"
+          }
+        }
+      }
+    },
     "告警时间线": {
       "localizations": {
         "en": {

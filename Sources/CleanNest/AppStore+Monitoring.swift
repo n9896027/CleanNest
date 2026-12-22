@@ -292,9 +292,11 @@ extension AppStore {
         NSWorkspace.shared.open(url)
     }
 
+    // Static desktop cards consume a compact snapshot. They do not need the
+    // interactive sensor cadence or a system-wide process walk.
     var quietMenuBar: Bool {
         !isMainWindowVisible && !isMenuBarPopoverVisible && !modelPopoverVisible &&
-        !desktopWidgetsEnabled && !proFloatingHUDEnabled && !proIsExecutingAction &&
+        !proFloatingHUDEnabled && !proIsExecutingAction &&
         !thermalEscortActive && !thermalAutopilotEnabled && thermalManualPercent == nil &&
         !thermalControlInFlight && !thermalCoordinator.hasActiveControl && !isWorking &&
         !proAutopilotBackgroundPassExecuting && activeCleanupScanTask == nil &&
@@ -618,7 +620,7 @@ extension AppStore {
                 )
             }
             : nil
-        let processCountTask = Task.detached(priority: .utility) {
+        let processCountTask = silent && quietMenuBar ? nil : Task.detached(priority: .utility) {
             inspector.processCount()
         }
         let batteryTask = Task.detached(priority: .utility) {
@@ -644,7 +646,7 @@ extension AppStore {
 
         let nativeMemory = await nativeMemoryTask.value
         let processes = await processTask?.value ?? []
-        let processCount = await processCountTask.value
+        let processCount = await processCountTask?.value
         let battery = await batteryTask.value
         if batteryProbeResult != battery {
             batteryProbeResult = battery

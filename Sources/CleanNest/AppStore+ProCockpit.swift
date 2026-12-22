@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Darwin
 import Foundation
 import UniformTypeIdentifiers
@@ -315,12 +316,9 @@ extension AppStore {
         if activeLocalModelDescriptorsRefreshTask == nil {
             scheduleActiveLocalModelDescriptorsRefresh()
         }
-        var remainingAttempts = 8
         while let pendingTask = activeLocalModelDescriptorsRefreshTask {
-            guard remainingAttempts > 0 else { return nil }
-            remainingAttempts -= 1
             let generation = activeLocalModelDescriptorsGeneration
-            guard await Self.waitForDescriptors(pendingTask, until: deadline),
+            guard await waitForDescriptors(pendingTask, until: deadline),
                   !Task.isCancelled, !hasShutdownForTermination, ContinuousClock.now < deadline else { return nil }
             guard generation == activeLocalModelDescriptorsGeneration else { continue }
             guard !pendingTask.isCancelled else { return nil }
@@ -331,18 +329,21 @@ extension AppStore {
 
     // Structured task groups wait for uncooperative children on exit. Only race
     // the waiter: never cancel the shared computation needed by other consumers.
-    nonisolated static func waitForDescriptors(_ task: Task<Void, Never>, until deadline: ContinuousClock.Instant) async -> Bool {
+    private func waitForDescriptors(_ task: Task<Void, Never>, until deadline: ContinuousClock.Instant) async -> Bool {
         guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
         let (events, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        // A replacement can cancel a predecessor that is still waiting on
+        // detached I/O. Wake now and re-check the generation on the main actor.
+        let replacement = descriptorGenerationChanged.sink { _ in continuation.yield(true) }
         let observer = Task {
             await task.value
-            continuation.yield(!task.isCancelled)
+            continuation.yield(true)
         }
         let timer = Task {
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             continuation.yield(false)
         }
-        defer { continuation.finish(); timer.cancel(); observer.cancel() }
+        defer { replacement.cancel(); continuation.finish(); timer.cancel(); observer.cancel() }
         var iterator = events.makeAsyncIterator()
         return await iterator.next() == true && !Task.isCancelled && ContinuousClock.now < deadline
     }
@@ -1298,7 +1299,7 @@ extension AppStore {
         let existingColdCandidates = cleanupCandidates.filter {
             $0.kind.isWorkspaceProjectArtifact || $0.kind == .developer || $0.kind == .packageManager
         }
-        let trashService = makeCleanupTrashService()
+        let trashService = await makeCleanupTrashService()
         let service = ProAutopilotAndPolicyService(
             licenseGate: proLicenseGate,
             trashService: trashService,
