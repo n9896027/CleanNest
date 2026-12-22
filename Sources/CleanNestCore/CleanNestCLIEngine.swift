@@ -24,15 +24,15 @@ public enum CleanNestCLIParseError: LocalizedError, Equatable, Sendable {
         // Keep the original values for typed callers, never echo untrusted argv.
         switch self {
         case .unknownCommand:
-            return "Unknown command. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands."
+            return CoreText.format("Unknown command. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands.")
         case .unknownFlag:
-            return "Unknown or repeated option. Run 'cleannest --help' for usage."
+            return CoreText.format("Unknown or repeated option. Run 'cleannest --help' for usage.")
         case .missingValue:
-            return "Option '--port' requires a value."
+            return CoreText.format("Option '--port' requires a value.")
         case .invalidPort:
-            return "Invalid port. Expected an integer between 1 and 65535."
+            return CoreText.format("Invalid port. Expected an integer between 1 and 65535.")
         case .unexpectedArgument:
-            return "Unexpected argument. Run 'cleannest --help' for usage."
+            return CoreText.format("Unexpected argument. Run 'cleannest --help' for usage.")
         }
     }
 }

@@ -8510,6 +8510,94 @@
         }
       }
     },
+    "Internal error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal error"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内部错误"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內部錯誤"
+          }
+        }
+      }
+    },
+    "Invalid params": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid params"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参数无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "參數無效"
+          }
+        }
+      }
+    },
+    "Invalid port. Expected an integer between 1 and 65535.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid port. Expected an integer between 1 and 65535."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口无效。请输入 1 到 65535 之间的整数。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接埠無效。請輸入 1 到 65535 之間的整數。"
+          }
+        }
+      }
+    },
+    "Invalid tool arguments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid tool arguments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具参数无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具參數無效"
+          }
+        }
+      }
+    },
     "KeepAlive · 登录时启动": {
       "localizations": {
         "en": {
@@ -8702,6 +8790,28 @@
         }
       }
     },
+    "Local data unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local data unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地数据不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法取得本機資料"
+          }
+        }
+      }
+    },
     "MCP 服务": {
       "localizations": {
         "en": {
@@ -8862,6 +8972,28 @@
         }
       }
     },
+    "Missing or unknown tool name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing or unknown tool name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具名称缺失或未知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具名稱缺失或未知"
+          }
+        }
+      }
+    },
     "Movies/访谈原片.mov": {
       "localizations": {
         "en": {
@@ -8954,6 +9086,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ollama 清單與分層"
+          }
+        }
+      }
+    },
+    "Option '--port' requires a value.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option '--port' requires a value."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请为 '--port' 选项指定一个值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請為 '--port' 選項指定一個值。"
           }
         }
       }
@@ -9674,6 +9828,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turbo 後可達 %@"
+          }
+        }
+      }
+    },
+    "Unexpected argument. Run 'cleannest --help' for usage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected argument. Run 'cleannest --help' for usage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参数多余。请运行 'cleannest --help' 查看用法。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "參數多餘。請執行 'cleannest --help' 查看用法。"
+          }
+        }
+      }
+    },
+    "Unknown command. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown command. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知命令。CleanNest CLI 仅支持只读操作。请运行 'cleannest --help' 查看支持的命令。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知指令。CleanNest CLI 僅支援唯讀操作。請執行 'cleannest --help' 查看支援的指令。"
+          }
+        }
+      }
+    },
+    "Unknown or repeated option. Run 'cleannest --help' for usage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown or repeated option. Run 'cleannest --help' for usage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选项未知或重复。请运行 'cleannest --help' 查看用法。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選項未知或重複。請執行 'cleannest --help' 查看用法。"
+          }
+        }
+      }
+    },
+    "Unsupported protocol version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported protocol version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持此协议版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援此通訊協定版本"
           }
         }
       }
