@@ -8,16 +8,16 @@ final class PerformancePrimitivesTests: XCTestCase {
         let samples = [
             "/",
             "//",
-            "///Users///zone//Library/Caches",
-            "/Users/zone/Library/Caches",
-            "/Users/zone/Library/Caches/",
-            "/Users/zone/Documents/CGK混打/CleanNest",
-            "/Users/zone/./Library/../Library/Application Support/CleanNest",
+            "///Users///example//Library/Caches",
+            "/Users/example/Library/Caches",
+            "/Users/example/Library/Caches/",
+            "/Users/example/Documents/示例项目/CleanNest",
+            "/Users/example/./Library/../Library/Application Support/CleanNest",
             "/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/sample.tmp",
             "/tmp/cleannest-fast-norm-check",
             "/etc/hosts",
             "/Applications/CleanNest.app/Contents/MacOS/CleanNest",
-            "/System/Volumes/Data/Users/zone/.codex/skills"
+            "/System/Volumes/Data/Users/example/.codex/skills"
         ]
 
         for sample in samples {

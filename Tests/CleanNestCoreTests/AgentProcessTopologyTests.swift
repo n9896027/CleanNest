@@ -8,6 +8,8 @@ final class AgentProcessTopologyTests: XCTestCase {
     private let testUID: UInt32 = 501
     private let testSelfPID: Int32 = 9_999
     private let testHome = "/Users/alice"
+    // Match the provider's alphanumeric token shape without storing a credential.
+    private let githubToken = "ghp_" + String(repeating: "0", count: 32)
     private let referenceNow = Date(timeIntervalSince1970: 1_750_000_000)
 
     private func makeScanner() -> AgentProcessTopologyScanner {
@@ -26,27 +28,34 @@ final class AgentProcessTopologyTests: XCTestCase {
     // MARK: - 1. Secret & Path Redaction Tests
 
     func testCommandArgumentRedactorStripsSecretsHeadersURLCredentialsAndHomePaths() {
+        let liveKey = "sk-live-example-0000"
+        let anthropicKey = "sk-ant-example-0000"
+        let projectKey = "sk-proj-example-0000"
+        let appSecret = "example-secret-value"
+        let dbPassword = "example-password-0000"
+        let bearerValue = "example-access-token"
+        let headerValue = "example-api-key"
         let rawArgs = [
             "env",
-            "OPENAI_API_KEY=sk-live-secret1234567890",
-            "GITHUB_TOKEN=ghp_0123456789abcdef0123456789abcdef",
-            "APP_SECRET=top-secret-value",
-            "DB_PASSWORD=hunter2-password",
+            "OPENAI_API_KEY=\(liveKey)",
+            "GITHUB_TOKEN=\(githubToken)",
+            "APP_SECRET=\(appSecret)",
+            "DB_PASSWORD=\(dbPassword)",
             "CUSTOM_PRIVATE_VAR=should-not-leak",
             "NODE_ENV=production",
             "npx",
             "-y",
             "@modelcontextprotocol/server-github",
             "--api-key",
-            "sk-ant-api03-verysecretvalue",
-            "--api-key=sk-proj-inline1234567890",
+            anthropicKey,
+            "--api-key=\(projectKey)",
             "--bearer",
             "eyJhbGciOiJIUzI1NiJ9.payload.sig",
             "--password",
             "my-plain-password",
             "-H",
-            "Authorization: Bearer super-secret-bearer-token",
-            "--header=X-Api-Key: header-secret-999",
+            "Authorization: Bearer \(bearerValue)",
+            "--header=X-Api-Key: \(headerValue)",
             "https://alice:urlpass123@mcp.example.com/sse?api_key=querysecret&token=qtok&mode=read",
             "postgres://admin:p@ssword@db.internal:5432/prod",
             "--config",
@@ -59,19 +68,24 @@ final class AgentProcessTopologyTests: XCTestCase {
         let redacted = CommandArgumentRedactor.redact(arguments: rawArgs, homeDirectory: testHome)
         let joined = redacted.joined(separator: " ")
 
+        // Bare tokens must also match without an assignment, flag or header.
+        for value in [liveKey, githubToken, anthropicKey, projectKey] {
+            XCTAssertEqual(CommandArgumentRedactor.redact(string: value, homeDirectory: testHome), "<redacted>")
+        }
+
         // None of the secret values or raw home directory path may survive.
         let forbiddenSubstrings = [
-            "sk-live-secret1234567890",
-            "ghp_0123456789abcdef0123456789abcdef",
-            "top-secret-value",
-            "hunter2-password",
+            liveKey,
+            githubToken,
+            appSecret,
+            dbPassword,
             "should-not-leak",
-            "sk-ant-api03-verysecretvalue",
-            "sk-proj-inline1234567890",
+            anthropicKey,
+            projectKey,
             "eyJhbGciOiJIUzI1NiJ9",
             "my-plain-password",
-            "super-secret-bearer-token",
-            "header-secret-999",
+            bearerValue,
+            headerValue,
             "alice:urlpass123",
             "urlpass123",
             "querysecret",
@@ -103,11 +117,12 @@ final class AgentProcessTopologyTests: XCTestCase {
     }
 
     func testCommandArgumentRedactorDoesNotCorruptSiblingHomePathPrefix() {
+        let siblingPath = testHome + "2/work/file.txt"
         let result = CommandArgumentRedactor.redact(
-            string: "/Users/alice2/work/file.txt",
-            homeDirectory: "/Users/alice"
+            string: siblingPath,
+            homeDirectory: testHome
         )
-        XCTAssertEqual(result, "/Users/alice2/work/file.txt")
+        XCTAssertEqual(result, siblingPath)
     }
 
     func testProcArgs2ParserStopsStrictlyAtArgcAndNeverDecodesEnvBlock() throws {
@@ -122,14 +137,16 @@ final class AgentProcessTopologyTests: XCTestCase {
         bytes.append(contentsOf: "@modelcontextprotocol/server-fetch".utf8); bytes.append(0)
         bytes.append(contentsOf: "--port=3000".utf8); bytes.append(0)
         // Environment block immediately after argv[argc - 1]
-        bytes.append(contentsOf: "ANTHROPIC_API_KEY=sk-ant-env-must-never-appear".utf8); bytes.append(0)
-        bytes.append(contentsOf: "AWS_SECRET_ACCESS_KEY=super-secret-aws".utf8); bytes.append(0)
+        let apiKey = "sk-ant-example-0000"
+        let accessKey = "example-access-key"
+        bytes.append(contentsOf: "ANTHROPIC_API_KEY=\(apiKey)".utf8); bytes.append(0)
+        bytes.append(contentsOf: "AWS_SECRET_ACCESS_KEY=\(accessKey)".utf8); bytes.append(0)
 
         let parsed = try XCTUnwrap(AgentProcessDarwinProbe.parseProcArgs2Buffer(bytes))
         XCTAssertEqual(parsed.execPath, "/opt/homebrew/bin/node")
         XCTAssertEqual(parsed.arguments, ["node", "@modelcontextprotocol/server-fetch", "--port=3000"])
-        XCTAssertFalse(parsed.arguments.joined(separator: " ").contains("sk-ant-env-must-never-appear"))
-        XCTAssertFalse(parsed.arguments.joined(separator: " ").contains("super-secret-aws"))
+        XCTAssertFalse(parsed.arguments.joined(separator: " ").contains(apiKey))
+        XCTAssertFalse(parsed.arguments.joined(separator: " ").contains(accessKey))
     }
 
     func testNodeEncodingNeverLeaksRawSecretsOrHomePathInJSON() throws {
@@ -145,7 +162,7 @@ final class AgentProcessTopologyTests: XCTestCase {
                 "/Users/alice/.nvm/versions/node/v22.0.0/bin/node",
                 "/Users/alice/.npm/_npx/abc/node_modules/@modelcontextprotocol/server-github/dist/index.js",
                 "--token",
-                "ghp_secretToken9876543210abcdef",
+                githubToken,
                 "--repo-dir",
                 "/Users/alice/PrivateCode"
             ],
@@ -169,7 +186,7 @@ final class AgentProcessTopologyTests: XCTestCase {
         encoder.outputFormatting = [.withoutEscapingSlashes]
         let jsonData = try encoder.encode(snapshot)
         let jsonString = String(decoding: jsonData, as: UTF8.self)
-        XCTAssertFalse(jsonString.contains("ghp_secretToken9876543210abcdef"))
+        XCTAssertFalse(jsonString.contains(githubToken))
         XCTAssertFalse(jsonString.contains("/Users/alice"))
         XCTAssertTrue(jsonString.contains("<redacted>"))
         XCTAssertTrue(jsonString.contains("~/.nvm/versions/node/v22.0.0/bin/node"))

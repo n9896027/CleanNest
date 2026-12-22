@@ -1560,7 +1560,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
     func testP2_1Rule2TwoStageZeroUnexpectedMaterialization() async throws {
         let userAgents = try makeUserAgentsDir()
 
-        let canaryEnvSecret = "CANARY_ENV_SECRET_44d9"
+        let envCanary = "CANARY_ENV_SECRET_44d9"
         let canaryUnscheduledArg1 = "--secret=CANARY_UNSCHEDULED_ARG1_44d9"
         let canaryNonInterpreterArg1 = "--api-key=CANARY_NON_INTERPRETER_ARG1_44d9"
         let canaryArg2Secret = "--token=CANARY_ARG2_SECRET_44d9"
@@ -1576,7 +1576,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.unscheduled-canary",
                 "ProgramArguments": ["/bin/sh", canaryUnscheduledArg1, canaryArg2Secret],
                 "RunAtLoad": false,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: unscheduledPlist
         )
@@ -1589,7 +1589,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.non-interpreter-canary",
                 "ProgramArguments": [customBinary.path, canaryNonInterpreterArg1, canaryArg2Secret],
                 "StartInterval": 120,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: nonInterpreterPlist
         )
@@ -1602,7 +1602,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.interpreter-canary",
                 "ProgramArguments": ["/bin/sh", "-c", canaryArg2Secret],
                 "StartInterval": 120,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: interpreterPlist
         )
@@ -1641,7 +1641,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         let materialized = captured.withLock { $0 }
         XCTAssertFalse(materialized.isEmpty, "Allowlisted fields must be observed")
         for text in materialized {
-            XCTAssertFalse(text.contains(canaryEnvSecret), "Leaked env secret: \(text)")
+            XCTAssertFalse(text.contains(envCanary), "Leaked env secret: \(text)")
             XCTAssertFalse(text.contains(canaryUnscheduledArg1), "Unscheduled plist entered stage 2: \(text)")
             XCTAssertFalse(text.contains(canaryNonInterpreterArg1), "Non-interpreter entered stage 2: \(text)")
             XCTAssertFalse(text.contains(canaryArg2Secret), "Leaked argv[2] secret: \(text)")

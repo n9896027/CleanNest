@@ -5,6 +5,8 @@ import XCTest
 
 final class MCPAndCLIContractTests: XCTestCase {
     private typealias Object = [String: JSONValue]
+    private static let canary = "sensitive-canary"
+    private static let canaryPath = "/Users/example/\(canary)"
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("MCP-CLI-\(UUID())")
     private let initialization: Object = [
         "protocolVersion": .string("2025-11-25"), "capabilities": .object([:]),
@@ -26,7 +28,7 @@ final class MCPAndCLIContractTests: XCTestCase {
         XCTAssertEqual(object["jsonrpc"], .string("2.0"))
         XCTAssertNotNil(object["id"])
         XCTAssertNotEqual(object["result"] == nil, object["error"] == nil)
-        for forbidden in [root.path, "sensitive-canary", "NSCocoaError", "DecodingError", "Swift."] {
+        for forbidden in [root.path, Self.canary, "NSCocoaError", "DecodingError", "Swift."] {
             XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains(forbidden), forbidden)
         }
         return object
@@ -132,7 +134,7 @@ final class MCPAndCLIContractTests: XCTestCase {
         try DiskEvidencePersistence.save(.init(rootHint: "~", entries: []), to: root.appendingPathComponent("disk"))
         try CleanupPreviewPersistence.save(.init(items: []), to: root.appendingPathComponent("preview"))
         let sentinel = root.appendingPathComponent("untouched")
-        try Data("sensitive-canary".utf8).write(to: sentinel)
+        try Data(Self.canary.utf8).write(to: sentinel)
         let server = makeServer()
         try await initialize(server)
         var succeeded = Set<String>()
@@ -161,14 +163,14 @@ final class MCPAndCLIContractTests: XCTestCase {
             succeeded.insert(tool.name)
         }
         XCTAssertEqual(succeeded.count, 17)
-        XCTAssertEqual(try Data(contentsOf: sentinel), Data("sensitive-canary".utf8))
+        XCTAssertEqual(try Data(contentsOf: sentinel), Data(Self.canary.utf8))
     }
 
     func testEveryToolRejectsUnknownFieldsWrongTypesAndOutOfBoundsValues() async throws {
         let server = makeServer()
         try await initialize(server)
         for tool in ReadOnlyMCPServer.toolDescriptors {
-            var cases: [Object] = [["/Users/sensitive-canary": .bool(true)]]
+            var cases: [Object] = [[Self.canaryPath: .bool(true)]]
             for (key, property) in tool.properties {
                 var bad: [JSONValue] = [.null, .array([]), .object([:])]
                 switch property.objectValue?["type"]?.stringValue {
@@ -217,7 +219,7 @@ final class MCPAndCLIContractTests: XCTestCase {
         let unknown = try await request(server, "unknown")
         XCTAssertEqual(unknown["error"]?.objectValue?["code"], .number(-32601))
         let name = JSONValue.string("cleannest.server_status")
-        var badCalls: [Object] = [[:], ["name": .bool(true)], ["name": .string("/Users/sensitive-canary")],
+        var badCalls: [Object] = [[:], ["name": .bool(true)], ["name": .string(Self.canaryPath)],
                                   ["name": name, "extra": .number(1)], ["name": name, "_meta": .null]]
         badCalls += ["delete", "trash", "kill", "fan_control", "write"].map { ["name": .string("cleannest." + $0)] }
         badCalls += [JSONValue.null, .array([]), .bool(false), .number(0), .string("{}")].map {
@@ -362,7 +364,7 @@ final class MCPAndCLIContractTests: XCTestCase {
     func testUnderlyingFileErrorIsNeverReflected() async throws {
         let server = makeServer()
         try await initialize(server)
-        try Data("sensitive-canary".utf8).write(to: root.appendingPathComponent("activity"))
+        try Data(Self.canary.utf8).write(to: root.appendingPathComponent("activity"))
         let reply = try await request(server, "tools/call", ["name": .string("cleannest.activity_log")])
         let result = try XCTUnwrap(reply["result"]?.objectValue)
         XCTAssertEqual(result["isError"], .bool(true))
@@ -373,7 +375,7 @@ final class MCPAndCLIContractTests: XCTestCase {
 
     func testCLIRejectsBadInvocationsWithoutEchoingArguments() async throws {
         let runner = makeRunner()
-        let secret = "/Users/sensitive-canary?token=sensitive-canary"
+        let secret = "\(Self.canaryPath)?token=\(Self.canary)"
         var invalid = [[secret], ["help", secret], ["help", "status", secret], ["--help", "--json"],
                        ["ports", "--port"], ["ports", "--port=1", "--port", "2"], ["status", "--fast"]]
         for value in ["0", "65536", "1.5", "+1", "-1", "NaN", "Inf", "", secret, String(repeating: "9", count: 80)] {
@@ -389,7 +391,7 @@ final class MCPAndCLIContractTests: XCTestCase {
             XCTAssertEqual(result.exitCode, 64, "\(args)")
             XCTAssertTrue(result.stdout.isEmpty)
             XCTAssertTrue(result.stderr.hasPrefix("error: "))
-            XCTAssertFalse(result.stderr.contains("sensitive-canary"))
+            XCTAssertFalse(result.stderr.contains(Self.canary))
             XCTAssertFalse(result.stderr.contains("/Users/"))
         }
     }
@@ -431,7 +433,7 @@ final class MCPAndCLIContractTests: XCTestCase {
             let result = await runner.run(arguments: [verb, "--json"])
             XCTAssertEqual(result.exitCode, 0, verb)
             XCTAssertTrue(result.stderr.isEmpty)
-            XCTAssertFalse(result.stdout.contains("sensitive-canary"))
+            XCTAssertFalse(result.stdout.contains(Self.canary))
             XCTAssertFalse(result.stdout.contains("/Users/"))
             let object = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(result.stdout.utf8)).objectValue)
             var expected = Set(try XCTUnwrap(fields[verb]).split(separator: " ").map(String.init))
@@ -472,7 +474,7 @@ final class MCPAndCLIContractTests: XCTestCase {
         XCTAssertTrue(summary.stderr.isEmpty)
         XCTAssertTrue(summary.stdout.contains("org/model:tag"))
         XCTAssertFalse(summary.stdout.contains("/Users/"))
-        XCTAssertFalse(summary.stdout.contains("sensitive-canary"))
+        XCTAssertFalse(summary.stdout.contains(Self.canary))
     }
 
     func testModernDiscoveryRequiresMetadataOnEachSubsequentRequest() async throws {
@@ -516,7 +518,7 @@ final class MCPAndCLIContractTests: XCTestCase {
         let executable = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
             .appendingPathComponent("CleanNestCLI")
         for args in [["--version", "--json"], ["ports", "--json", "--port=65536"],
-                     ["version", "--json", "--password=sensitive-canary"]] {
+                     ["version", "--json", "--password=\(Self.canary)"]] {
             let process = Process()
             process.executableURL = executable
             process.arguments = args
@@ -539,7 +541,7 @@ final class MCPAndCLIContractTests: XCTestCase {
                 XCTAssertEqual(process.terminationStatus, 64)
                 XCTAssertTrue(bytes.isEmpty)
                 XCTAssertFalse(message.isEmpty)
-                XCTAssertFalse(message.contains("sensitive-canary"))
+                XCTAssertFalse(message.contains(Self.canary))
             }
         }
     }
@@ -584,16 +586,17 @@ final class MCPAndCLIContractTests: XCTestCase {
             memorySandbox: memory,
             diskVolume: .init(
                 selectedRoot: URL(fileURLWithPath: "/"), volumeRoot: URL(fileURLWithPath: "/"),
-                volumeName: "/Users/sensitive-canary", totalBytes: 1000, availableBytes: 100,
+                volumeName: Self.canaryPath, totalBytes: 1000, availableBytes: 100,
                 availableForImportantUsageBytes: nil, selectedRootIsVolumeRoot: true
             ),
             localModels: .init(instances: [
                 .init(
                     id: "test", platform: .omlx, phase: .runningHealthy,
-                    modelIDs: ["org/model:tag", "Bearer sensitive-canary", "TOKEN=sensitive-canary", "hf_sensitive-canary", "/Users/sensitive-canary"],
-                    defaultModelID: "https://user:sensitive-canary@localhost", process: nil,
+                    modelIDs: ["org/model:tag", "Bearer \(canary)", "TOKEN=\(canary)", "hf_\(canary)",
+                               canaryPath, "volume\(canaryPath)"],
+                    defaultModelID: "https://user:\(canary)@localhost", process: nil,
                     supervisor: .init(
-                        label: "token=sensitive-canary", domain: "test", kind: .userLaunchAgent, sourcePath: nil,
+                        label: "token=\(canary)", domain: "test", kind: .userLaunchAgent, sourcePath: nil,
                         programName: nil, keepAlive: false, runAtLoad: false, isLoaded: true, isDisabled: false,
                         processID: nil, isOwnedByCurrentUser: true, platform: .omlx
                     ),

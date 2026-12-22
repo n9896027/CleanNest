@@ -746,7 +746,7 @@ extension AppStore {
     func refreshCLIMCPIntegrationStatus() {
         if demoMode {
             cliSymlinkState = .linkedToCurrentApp(
-                symlinkPath: "/Users/demo/.local/bin/cleannest",
+                symlinkPath: Self.demoHome.appendingPathComponent(".local/bin/cleannest", isDirectory: false).path,
                 targetPath: "/Applications/CleanNest.app/Contents/Helpers/cleannest",
                 inPATH: true
             )
@@ -819,7 +819,7 @@ extension AppStore {
             pendingMCPConfigPreview = MCPConfigChangePreview(
                 client: client,
                 action: action,
-                configURL: URL(fileURLWithPath: "/Users/demo/mcp-demo.json"),
+                configURL: Self.demoHome.appendingPathComponent("mcp-demo.json", isDirectory: false),
                 configDisplayPath: client.relativeConfigDisplayPath,
                 targetExecutablePath: demoPath,
                 existingFilePresent: true,

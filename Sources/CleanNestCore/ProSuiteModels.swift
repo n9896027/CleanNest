@@ -628,7 +628,7 @@ public enum ProPrivacyRedactor {
     public static let secretPlaceholder = "<redacted>"
 
     private static let macOSUserPathRegex = try! NSRegularExpression(
-        pattern: #"/Users/[A-Za-z0-9._-]+(?=/|$|[\s"'`,;:)\]}])"#,
+        pattern: "/Users/" + #"[A-Za-z0-9._-]+(?=/|$|[\s"'`,;:)\]}])"#,
         options: []
     )
 
@@ -669,7 +669,7 @@ public enum ProPrivacyRedactor {
         guard !input.isEmpty else { return input }
         var output = input
 
-        // 1. Strip any `/Users/<segment>` path to `~`.
+        // 1. Replace every macOS home directory prefix with `~`.
         output = replacingMatches(of: macOSUserPathRegex, in: output, with: "~")
         if let username = context.username, !username.isEmpty {
             output = output.replacingOccurrences(of: "/Users/\(username)", with: "~")

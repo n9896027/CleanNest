@@ -4,7 +4,7 @@
 - **基线版本**：`v0.12.6`（`eda621388b4400c8c3e4f55c1218d4b6cf3b8542`，Build 56）
 - **本版范围**：真机精度与零误报收口版本（`0.12.7` / `Build 57`），修复本机全页面实测暴露的 12 项精度、误报、规则盲区与交互覆盖问题。
 - **现场保护**：
-  - 全程在独立 Git worktree（`/Users/zone/Documents/CGK混打/.worktrees/CleanNest-0.12.6`，分支 `agent/0.12.7-precision`）内实施与构建；
+  - 全程在独立 Git worktree（分支 `agent/0.12.7-precision`）内实施与构建；
   - 本机已安装的公证版 `/Applications/CleanNest.app`（`0.12.6 Build 56`）保持原位运行，未被未公证开发构建覆盖。
 
 ## 2. 本机二次对账结果（`0.12.6` → `0.12.7` `local-runtime` 实测对比）

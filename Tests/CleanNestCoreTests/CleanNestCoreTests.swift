@@ -56,7 +56,7 @@ final class CleanNestCoreTests: XCTestCase {
     }
 
     func testDiskAISnapshotRedactsHomeAndExcludesOutOfScopeEntries() throws {
-        let home = URL(fileURLWithPath: "/Users/private-owner", isDirectory: true)
+        let home = URL(fileURLWithPath: "/Users/example", isDirectory: true)
         let root = home.appendingPathComponent("Library", isDirectory: true)
         let cache = DiskEntry(
             name: "Caches",
@@ -127,7 +127,7 @@ final class CleanNestCoreTests: XCTestCase {
     }
 
     func testCleanupAISnapshotRedactsHomeAndValidatorRejectsUnknownTargets() throws {
-        let home = URL(fileURLWithPath: "/Users/private-owner", isDirectory: true)
+        let home = URL(fileURLWithPath: "/Users/example", isDirectory: true)
         let candidate = CleanupCandidate(
             name: "DerivedData",
             url: home.appendingPathComponent("Library/Developer/Xcode/DerivedData/Demo"),

@@ -77,7 +77,7 @@ import CleanNestCore
         let examples: [(String, Int64)] = [("docker", 31_600_000_000), ("huggingface", 28_000_000_000),
             ("simulators", 16_200_000_000), ("xcode-build", 8_100_000_000), ("npm", 5_330_000_000),
             ("ios-backups", 4_200_000_000)]
-        let home = URL(fileURLWithPath: "/Users/Demo")
+        let home = AppStore.demoHome
         let items = examples.compactMap { id, bytes -> SystemDataItem? in
             guard let location = SystemDataCatalog.locations.first(where: { $0.id == id }) else { return nil }
             return SystemDataItem(location: location, url: location.url(in: home), status: .measured,
