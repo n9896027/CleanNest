@@ -435,7 +435,7 @@ public struct ProTeamPolicyComplianceItem: Codable, Equatable, Identifiable, Sen
         switch fieldKey {
         case "coldBuildCacheRetentionDays":
             if rawValue.hasSuffix("d"), let days = Int(rawValue.dropLast()) {
-                return language == .zhHans ? CoreText.format("%@ 天", "\(days)") : "\(days)d"
+                return language == .zhHans ? CoreText.source("%@ 天", "\(days)") : "\(days)d"
             }
             return rawValue
         case "orphanAgentAutoReapEnabled":
@@ -909,9 +909,9 @@ public enum ProWeeklyReportBuilder {
         }
         if clamped >= 60 {
             let minutes = clamped / 60
-            return language == .zhHans ? CoreText.format("%@ 分钟", "\(minutes)") : "\(minutes) min"
+            return language == .zhHans ? CoreText.source("%@ 分钟", "\(minutes)") : "\(minutes) min"
         }
-        return language == .zhHans ? CoreText.format("%@ 秒", "\(clamped)") : "\(clamped) s"
+        return language == .zhHans ? CoreText.source("%@ 秒", "\(clamped)") : "\(clamped) s"
     }
 
     public static func formatIntegerWithThousandsSeparator(_ value: Int) -> String {
@@ -946,7 +946,7 @@ public enum ProWeeklyReportBuilder {
         let adeLine: String
         if let tokens = rigCard.adeResidentTokens {
             let formattedTokens = formatIntegerWithThousandsSeparator(tokens)
-            adeLine = language == .zhHans ? CoreText.format("约 %@ tokens", "\(formattedTokens)") : "~\(formattedTokens) tokens"
+            adeLine = language == .zhHans ? CoreText.source("约 %@ tokens", "\(formattedTokens)") : "~\(formattedTokens) tokens"
         } else {
             adeLine = language == .zhHans ? "未采集" : "Not captured"
         }
@@ -977,15 +977,15 @@ public enum ProWeeklyReportBuilder {
         if language == .zhHans {
             lines.append("# CleanNest Pro 本地 AI 工作站周报")
             lines.append("")
-            lines.append(CoreText.format("- 生成时间：%@", "\(stamp)"))
-            lines.append(CoreText.format("- 授权档位：%@", "\(input.licenseOverview.tier.displayNameZh)"))
-            lines.append(CoreText.format("- 硬件概览：%@ / %@ GB 统一内存", "\(rigCard.chipLabel)", "\(rigCard.totalMemoryGiB)"))
-            lines.append(CoreText.format("- 安全模型余量：%@ GB（最高流畅档位：%@）", "\(String(format: "%.1f", rigCard.safeModelHeadroomGiB))", "\(rigCard.highestComfortableModelTier)"))
-            lines.append(CoreText.format("- DRAM 内存带宽：%@", "\(bwLine)"))
-            lines.append(CoreText.format("- 内核 Wired VRAM 护栏：%@", "\(vramLabelZh)"))
-            lines.append(CoreText.format("- ADE 上下文税（常驻规则）：%@", "\(adeLine)"))
-            lines.append(CoreText.format("- AI 模型金库物理空间：独立占用 %@，APFS 共享块 %@", "\(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))", "\(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))"))
-            lines.append(CoreText.format("- 累计守护战绩：累计节省/回收 %@，收割孤儿进程 %@ 个，热护航稳频 %@", "\(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))", "\(rigCard.cumulativeOrphansReaped)", "\(steadyDuration)"))
+            lines.append(CoreText.source("- 生成时间：%@", "\(stamp)"))
+            lines.append(CoreText.source("- 授权档位：%@", "\(input.licenseOverview.tier.displayNameZh)"))
+            lines.append(CoreText.source("- 硬件概览：%@ / %@ GB 统一内存", "\(rigCard.chipLabel)", "\(rigCard.totalMemoryGiB)"))
+            lines.append(CoreText.source("- 安全模型余量：%@ GB（最高流畅档位：%@）", "\(String(format: "%.1f", rigCard.safeModelHeadroomGiB))", "\(rigCard.highestComfortableModelTier)"))
+            lines.append(CoreText.source("- DRAM 内存带宽：%@", "\(bwLine)"))
+            lines.append(CoreText.source("- 内核 Wired VRAM 护栏：%@", "\(vramLabelZh)"))
+            lines.append(CoreText.source("- ADE 上下文税（常驻规则）：%@", "\(adeLine)"))
+            lines.append(CoreText.source("- AI 模型金库物理空间：独立占用 %@，APFS 共享块 %@", "\(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))", "\(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))"))
+            lines.append(CoreText.source("- 累计守护战绩：累计节省/回收 %@，收割孤儿进程 %@ 个，热护航稳频 %@", "\(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))", "\(rigCard.cumulativeOrphansReaped)", "\(steadyDuration)"))
             if !sanitizedNotes.isEmpty {
                 lines.append("")
                 lines.append("## 巡航摘要")
