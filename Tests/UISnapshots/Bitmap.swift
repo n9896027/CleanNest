@@ -22,7 +22,8 @@ struct Bitmap {
         // on the red side H=360-60*(B-G)/delta. Avoid floating point at both endpoints.
         guard g <= r, g <= b else { return false }
         let peak = max(r, b)
-        return (peak - g) * 4 > peak && (b - g) * 4 >= (r - g) * 3
+        // V >= 0.16 excludes near-black charcoal. S must be strictly above 0.25.
+        return peak * 100 >= 16 * 255 && (peak - g) * 4 > peak && (b - g) * 4 >= (r - g) * 3
     }
 
     func scan() -> (count: Int, first: String, peak: Int, mean: Double) {
@@ -40,6 +41,22 @@ struct Bitmap {
             }
         }
         return (hits, first, peak, Double(total) / Double(765 * height * width))
+    }
+
+    // Draw at the same 2× scale as the real host. The charcoal surround is
+    // below the V threshold. Only the central 4×4 samples should register.
+    static func purpleControl() -> Bitmap {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        func fill(_ rgb: [CGFloat], inset: CGFloat) {
+            context.setFillColor(CGColor(colorSpace: space, components: rgb.map { $0 / 255 } + [1])!)
+            context.fill(CGRect(x: 0, y: 0, width: 16, height: 16).insetBy(dx: inset, dy: inset))
+        }
+        fill([9, 9, 13], inset: 0)
+        fill([148, 0, 211], inset: 4)
+        return Bitmap(context.makeImage()!, size: CGSize(width: 8, height: 8))
     }
 
     func ink(_ frame: CGRect, dark: Bool) -> Int {

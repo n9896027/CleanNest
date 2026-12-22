@@ -16,6 +16,7 @@ Tools/check-ui.py --strict
 
 The runner rejects zero or incomplete XCTest and render runs. It also fails on
 compiler, parser, sandbox, localization, accessibility-tree and PNG export errors.
+With `--png`, it checks each expected filename, PNG signature and 2× pixel dimensions.
 SwiftPM builds the application for testing. The standalone probe links those same
 objects. The script uses Xcode's SwiftSyntax libraries and requires the Swift Build
 `ExecutableModules` layout. Update the linker step when changing build systems.
@@ -33,16 +34,21 @@ objects. The script uses Xcode's SwiftSyntax libraries and requires the Swift Bu
   outbound networking. It skips page auto-scans. Expensive builds and snapshots
   are separate from the three catalog XCTest cases.
 * Geometry uses AX frames in bottom-left window coordinates and AppKit canvas
-  bounds. Title contrast uses the 1st and 99th percentile relative luminances
+  bounds. Each row records its leftmost and rightmost measured edges. No
+  horizontal overshoot is allowed. Title contrast uses the 1st and 99th percentile relative luminances
   in the translated heading's rectangle, with a 4.5 floor. Single-line text wider
   than its AX box even at 10 pt plus a 10% margin is flagged for review.
   This heuristic does not prove clipping. The runtime name check includes
-  associated title elements for native popups. Static findings cover syntax and
+  associated title elements for native popups. The Pro page must expose the
+  custom HUD switch with its native role and localized label. Static findings cover syntax and
   selected known text equivalents. Actual VoiceOver navigation still needs a
   human check.
 * PNGs are 2×. The HSV check samples the entire downsampled 1× sRGB image, starting
   at the top left. Hue endpoints 240° and 315° are inclusive, saturation must
-  exceed 0.25 and there is no brightness cutoff. The renderer forces group
+  exceed 0.25 and value must be at least 0.16 (peak channel ≥ 41 of 255).
+  Each language probe also draws a 2× purple block on a near-black field. The
+  checker verifies its 16 hits at 1× and passes them through the strict comparator
+  as one of 12 negative controls. The renderer forces group
   compositing for MotionHost to prevent its clear operation erasing sibling layers
   in the shared bitmap. It rejects transparent samples and blank charts.
 

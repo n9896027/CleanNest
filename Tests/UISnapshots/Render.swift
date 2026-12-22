@@ -50,6 +50,8 @@ struct Measurement: Encodable {
     var contrast: Double?
     var controls = 0
     var frames = 0
+    var minX: CGFloat?
+    var maxX: CGFloat?
     var risk: [String] = []
 
     mutating func check(_ valid: Bool, _ reason: String) {
@@ -58,8 +60,10 @@ struct Measurement: Encodable {
 
     mutating func geometry(_ rect: CGRect, _ name: String, in box: CGRect) {
         frames += 1
+        if rect.minX.isFinite { minX = min(minX ?? rect.minX, rect.minX) }
+        if rect.maxX.isFinite { maxX = max(maxX ?? rect.maxX, rect.maxX) }
         check(rect.size.width > 0 && rect.size.height > 0 && rect.minY.isFinite && rect.maxY.isFinite &&
-              rect.minX >= box.minX - 1 && rect.maxX <= box.maxX + 1, "\(name) \(rect)")
+              rect.minX >= box.minX && rect.maxX <= box.maxX, "\(name) \(rect)")
     }
 }
 
@@ -132,6 +136,11 @@ struct Suite {
         }
         let controls = tree.filter { ["AXButton", "AXCheckBox", "AXPopUpButton"].contains($0.role) }
         row.controls = controls.count
+        if name == "pro" {
+            row.check(controls.contains {
+                $0.role == "AXCheckBox" && $0.name == CNL10n.string("桌面遥测胶囊")
+            }, "missing native switch or forwarded label")
+        }
         for button in controls where box.intersects(button.frame) &&
             button.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             row.errors.append("unnamed \(button.role) \(button.frame)")
@@ -241,16 +250,21 @@ struct Probe {
                      ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1")
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        // AppKit exposes this AX switch through Objective-C but not its Swift interface.
+        precondition(NSApp.responds(to: NSSelectorFromString("setAccessibilityEnhancedUserInterface:")))
+        NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
         let language = Bundle.main.preferredLocalizations[0]
         precondition(["en": "Overview", "zh-Hant": "總覽", "zh-Hans": "总览"][language] == CNL10n.string("总览"))
         precondition(Set(pages.map { $0.1.canonicalTabItem }) == Set(SidebarItem.allCases.map(\.canonicalTabItem)))
         precondition(Bitmap.purple(0, 0, 255) && Bitmap.purple(252, 0, 189) && !Bitmap.purple(252, 0, 188))
         precondition(!Bitmap.purple(75, 75, 100) && !Bitmap.purple(0, 1, 255))
+        precondition(!Bitmap.purple(9, 9, 13) && !Bitmap.purple(20, 10, 40) && Bitmap.purple(20, 10, 41))
+        let swatch = Bitmap.purpleControl().scan()
+        print("CONTROL", swatch.count, swatch.peak, swatch.first)
         let unit = CGRect(x: 0, y: 0, width: 10, height: 10)
         var probe = Measurement(id: "negative controls")
         probe.geometry(.zero, "collapsed", in: unit)
-        probe.geometry(unit.offsetBy(dx: 3, dy: 0), "overflow", in: unit)
+        probe.geometry(unit.offsetBy(dx: 0.5, dy: 0), "overflow", in: unit)
         probe.geometry(unit.offsetBy(dx: .nan, dy: 0), "nonfinite", in: unit)
         precondition(probe.errors.count == 3)
         for dark in [false, true] {

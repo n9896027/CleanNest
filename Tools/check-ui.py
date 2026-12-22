@@ -2,13 +2,17 @@
 """Run the catalog, accessibility and offscreen UI gates on macOS with Xcode."""
 import argparse
 import concurrent.futures
+import contextlib
+import io
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -88,15 +92,19 @@ def render(executable, home, lang, png):
     if any(row["id"].split("/")[1] != lang for row in rows):
         raise RuntimeError("Bundle language mismatch")
     print(f"{lang}: {len(rows)} renders", flush=True)
-    return rows
+    control, = [line.split(maxsplit=3) for line in run.stdout.splitlines() if line.startswith("CONTROL ")]
+    _, count, peak, first = control
+    return rows, dict(purple=int(count), peak=int(peak), first=first)
 
 
-def compare(rows, issues, strict):
+def compare(rows, issues, strict, known=None, baseline=None):
     keys = {row["id"] for row in rows}
     if keys != CASES or len(rows) != len(CASES):
         raise RuntimeError(f"Incomplete or duplicate matrix: {len(rows)} rows, mismatches {keys ^ CASES}")
-    known = (SUITE / "AccessibilityBaseline.txt").read_text().splitlines()
-    baseline = json.loads((SUITE / "RenderBaseline.json").read_text())
+    if known is None:
+        known = (SUITE / "AccessibilityBaseline.txt").read_text().splitlines()
+    if baseline is None:
+        baseline = json.loads((SUITE / "RenderBaseline.json").read_text())
     failures = []
     for issue in issues:
         print("AX", issue)
@@ -108,8 +116,14 @@ def compare(rows, issues, strict):
         probes = int(width) * {"900": 668, "1440": 900}[width]
         limit, peak = baseline["purple"][page + "/" + lang][VARIANTS.index(theme + "/" + width)]
         hits = row["purple"]
-        if not row["frames"] or (page in PAGES.split() and row.get("contrast", 0) < 4.5):
-            failures.append(f"{key} missing geometry or insufficient heading contrast")
+        if not (row["frames"] > 0 and 0 <= row["minX"] < row["maxX"] <= int(width)):
+            failures.append(f"{key} missing or out-of-bounds geometry")
+        if page in PAGES.split() and not (4.5 <= row.get("contrast", 0) <= 21):
+            failures.append(f"{key} insufficient heading contrast")
+        # Bitmap.scan applies H ∈ [240°, 315°], S > 0.25 and V >= 0.16 per sample.
+        if not (0 <= hits <= probes and (math.ceil(255 * 0.16) <= row["peak"] <= 255
+                                        if hits else row["peak"] == 0)):
+            failures.append(f"{key} inconsistent HSV result")
         if hits:
             print(f"HSV {key} {hits}/{probes} ({100*hits/probes:.6f}%) {row['first']} peak={row['peak']}")
             if strict or hits > limit or row["peak"] > peak:
@@ -127,10 +141,56 @@ def compare(rows, issues, strict):
     print(f"{len(rows)} renders, {sum(r['frames'] for r in rows)} key frames, "
           f"{len(contrast)} title contrasts (min {min(contrast):.2f}), "
           f"{sum(r['purple'] > 0 for r in rows)} HSV-positive renders, "
+          f"{sum(len(r['errors']) for r in rows)} render errors, "
+          f"{sum(len(r['risk']) for r in rows)} text risks, "
           f"{len(issues)} static findings, {len(failures)} failures "
           f"({'strict' if strict else 'against reviewed baseline'})")
     if failures:
         raise SystemExit("\n".join(failures))
+
+
+def negative_controls(swatch):
+    """Prove both baseline and strict modes reject the intended regressions."""
+    # Downsampling can slightly change edge RGBs and the interior peak.
+    if not (swatch["purple"] == 16 and swatch["peak"] >= 200 and swatch["first"].startswith("2,2 rgb(")):
+        raise RuntimeError(f"Unexpected synthetic purple block: {swatch}")
+    key = "cleanup/en/light/900"
+    rows = [dict(id=k, frames=1, minX=0, maxX=900, contrast=5, purple=0,
+                 peak=0, first="", errors=[], risk=[]) for k in [key, *sorted(CASES - {key})]]
+    known = ["reviewed AX finding"]
+    limits = {k.rsplit("/", 2)[0]: [(0, 0)] * len(VARIANTS) for k in CASES}
+    limits["cleanup/en"][0] = (1, 80)
+    baseline = dict(purple=limits, errors={}, risk={})
+
+    def changed(**values):
+        return [dict(rows[0], **values), *rows[1:]]
+
+    tests = [
+        ([], [], True, "Incomplete or duplicate"),
+        (rows[1:], [], True, "Incomplete or duplicate"),
+        (rows + rows[:1], [], True, "Incomplete or duplicate"),
+        (rows, ["new AX finding"], False, "new AX finding"),
+        (rows, known, True, known[0]),
+        (changed(purple=2, peak=80), [], False, "purple hits/peak"),
+        (changed(purple=1, peak=81), [], False, "purple hits/peak"),
+        (changed(frames=0), [], True, "geometry"),
+        (changed(contrast=4.49), [], True, "heading contrast"),
+        (changed(errors=["sidebar overflow"]), [], False, "sidebar overflow"),
+        (changed(risk=["truncated pill"]), [], False, "truncated pill"),
+        (changed(**swatch), [], True, "purple hits/peak 16/"),
+    ]
+    with contextlib.redirect_stdout(io.StringIO()):
+        compare(rows, [], True, known, baseline)
+        compare(changed(purple=1, peak=80), known, False, known, baseline)
+        for data, findings, strict, reason in tests:
+            try:
+                compare(data, findings, strict, known, baseline)
+            except (RuntimeError, SystemExit) as error:
+                if reason not in str(error):
+                    raise
+            else:
+                raise RuntimeError(f"Comparator accepted negative control: {reason}")
+    print(f"{len(tests)} negative controls rejected, including visible purple block {swatch}")
 
 
 def main():
@@ -151,16 +211,25 @@ def main():
         executable = build_probe(temp)
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
             results = [pool.submit(render, executable, temp / lang, lang, args.png) for lang in LANGUAGES]
-            rows = [row for future in results for row in future.result()]
+            batches, controls = zip(*(future.result() for future in results))
+            rows = list(itertools.chain.from_iterable(batches))
+        if not all(control == controls[0] for control in controls):
+            raise RuntimeError("Inconsistent synthetic purple measurements across languages")
+        negative_controls(controls[0])
         if args.artifacts:
             (args.artifacts / "results.json").write_text(json.dumps(
                 dict(static=issues, renders=rows), ensure_ascii=False, indent=2) + "\n")
             if args.png:
-                images = list(temp.glob("*/*.png"))
-                if len(images) != len(CASES):
-                    raise RuntimeError(f"Missing PNGs: got {len(images)}")
-                for image in images:
+                for case in CASES:
+                    _, lang, _, width = case.split("/")
+                    image = temp / lang / (case.replace("/", "-") + ".png")
+                    with image.open("rb") as file:
+                        header = file.read(24)
+                    size = {"900": (1800, 1336), "1440": (2880, 1800)}[width]
+                    if not header.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack(">II", header[16:]) != size:
+                        raise RuntimeError(f"Invalid 2x PNG: {case}")
                     shutil.copyfile(image, args.artifacts / image.name)
+                print(f"{len(CASES)} verified 2x PNGs")
         compare(rows, issues, args.strict)
 
 

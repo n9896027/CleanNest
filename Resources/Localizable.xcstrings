@@ -21316,6 +21316,12 @@
             "value": "Refresh Frequency"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新频率"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -49545,6 +49551,12 @@
             "value": "Layout"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排版"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -67233,6 +67245,12 @@
             "value": "Clear Search"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除搜索"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -67423,6 +67441,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperature Unit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温度单位"
           }
         },
         "zh-Hant": {
@@ -73611,6 +73635,12 @@
             "value": "Disk Reading"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁盘读数"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -77616,6 +77646,12 @@
             "value": "Grouping"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "组合方式"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -78598,6 +78634,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Network Measurement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络口径"
           }
         },
         "zh-Hant": {
@@ -87188,6 +87230,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Network Interface"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择网络接口"
           }
         },
         "zh-Hant": {
@@ -122576,6 +122624,226 @@
           "stringUnit": {
             "state": "translated",
             "value": "（虛擬磁碟約 %@）"
+          }
+        }
+      }
+    },
+    "在废纸篓中显示 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %@ in Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在废纸篓中显示 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在垃圾桶中顯示 %@"
+          }
+        }
+      }
+    },
+    "在访达中定位 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal %@ in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中定位 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中顯示 %@"
+          }
+        }
+      }
+    },
+    "磁盘扫描与缓存选项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk Scan and Cache Options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁盘扫描与缓存选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁碟掃描與快取選項"
+          }
+        }
+      }
+    },
+    "关闭激活提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss Activation Prompt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭激活提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉啟用提示"
+          }
+        }
+      }
+    },
+    "关闭操作消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss Action Message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭操作消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉操作訊息"
+          }
+        }
+      }
+    },
+    "模型目录空间占用环形图": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Folder Storage Chart"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型目录空间占用环形图"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型目錄空間用量環形圖"
+          }
+        }
+      }
+    },
+    "%@，共 %@，%d 个扇区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@ total, %d sectors"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，共 %@，%d 个扇区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，共 %@，%d 個扇區"
+          }
+        }
+      }
+    },
+    "选择扇区查看占用，再次选择目录可进入下一级。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a sector to inspect storage. Select a folder again to open it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择扇区查看占用，再次选择目录可进入下一级。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇扇區檢視用量，再次選擇目錄可進入下一層。"
+          }
+        }
+      }
+    },
+    "返回上级目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Parent Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回上级目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回上層目錄"
+          }
+        }
+      }
+    },
+    "检视 %@，%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspect %@, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检视 %@，%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視 %@，%@"
           }
         }
       }

@@ -452,6 +452,7 @@ private struct CleanupExecutionItemRow: View {
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                         .help("在废纸篓中显示")
+                        .accessibilityLabel(CNL10n.format("在废纸篓中显示 %@", item.name))
                     }
                     restoreButton
                 }

@@ -16,7 +16,8 @@ private func modifiers(_ node: FunctionCallExprSyntax) -> [String: String] {
     var expr = Syntax(node)
     while let member = expr.parent?.as(MemberAccessExprSyntax.self),
           let call = member.parent?.as(FunctionCallExprSyntax.self) {
-        result[member.declName.baseName.text] = call.arguments.trimmedDescription
+        let name = member.declName.baseName.text
+        result[name] = call.trailingClosure?.statements.trimmedDescription ?? call.arguments.trimmedDescription
         expr = Syntax(call)
     }
     return result
@@ -99,6 +100,11 @@ private final class Audit: SyntaxVisitor {
             // Hidden shortcut duplicates are deliberately omitted from navigation.
             return mods["keyboardShortcut"] == nil ? "hidden control, verify equivalent" : nil
         }
+        // A native Toggle created from ToggleStyle.Configuration reuses the
+        // original label and binding. Other representations need their own audit.
+        if kind == "Button", mods["accessibilityRepresentation"] == "Toggle(configuration).toggleStyle(.switch)" {
+            return nil
+        }
         if let first = node.arguments.first, first.label == nil {
             return meaningful(first.expression.trimmedDescription) ? nil : "empty title"
         }
@@ -166,10 +172,12 @@ Button(action: work) { Label("Open", systemImage: "tray") }
 Canvas { _,_ in }.accessibilityHidden(true)
 SwiftUI.Button(action: work) { Image(systemName: "x") }
 Chart { LineMark(x: x, y: y) }.accessibilityLabel("History")
+Button { } label: { Circle() }.accessibilityRepresentation { Toggle(configuration).toggleStyle(.switch) }
+Button { } label: { Circle() }.accessibilityRepresentation { Toggle("", isOn: $enabled).toggleStyle(.switch) }
 """#
 private let probe = Audit(path: "probe", source: sample)
-precondition(probe.total == 9 && probe.issues.map { $0.split(separator: " ")[0] } ==
-    ["probe:1", "probe:3", "probe:4", "probe:7", "probe:8"], "static audit controls failed")
+precondition(probe.total == 13 && probe.issues.map { $0.split(separator: " ")[0] } ==
+    ["probe:1", "probe:3", "probe:4", "probe:7", "probe:8", "probe:11", "probe:11"], "static audit controls failed")
 
 let directory = URL(fileURLWithPath: "Sources/CleanNest")
 let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
