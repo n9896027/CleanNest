@@ -7,6 +7,7 @@ enum LocalizationAuditError: LocalizedError {
     case noSourceFiles(URL)
     case malformedCatalog
     case unknownFormat(String)
+    case formatControlFailed(String)
     case missingLanguage(key: String, language: String)
     case formatMismatch(key: String, language: String)
 
@@ -18,6 +19,8 @@ enum LocalizationAuditError: LocalizedError {
             return "usage: LocalizationAudit.swift <Localizable.xcstrings> [Sources/CleanNest] [--strict-source] [--verbose]"
         case .unknownFormat(let value):
             return "unsupported format specifier in: \(value)"
+        case .formatControlFailed(let value):
+            return "format parser failed its control for: \(value)"
         case .malformedCatalog:
             return "Localizable.xcstrings is malformed"
         case .missingLanguage(let key, let language):
@@ -186,12 +189,14 @@ func catalogValue(entry: [String: Any], language: String) -> String? {
     return unit?["value"] as? String
 }
 
-// Match escapes and literal prose ("100% read-only", "CPU%;") before
-// conversions. Preserve the whole specifier, including position and precision.
+// A space followed by explicit width or precision disambiguates "X% 5.2f"
+// from prose. Require a complete conversion before overriding the prose rule.
+private let conversionBody = #"[-+ #0']*(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?"#
+    + #"(?:\.(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?)?(?:hh|ll|[hlqztjL])?[@diuoxXDOUfFeEgGaAcCsSp]"#
 private let formatPattern = try! NSRegularExpression(
-    pattern: #"%%|(?<=[0-9A-Za-z])%(?=\s|[;,.](?:\s|$))|"#
-        + #"%(?:[1-9][0-9]*\$)?[-+ #0']*(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?"#
-        + #"(?:\.(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?)?(?:hh|ll|[hlqztjL])?[@diuoxXDOUfFeEgGaAcCsSp]"#
+    pattern: #"%%|%(?= [-+ #']*(?:[0-9]|\.[0-9]))"# + conversionBody
+        + #"|(?<=[0-9A-Za-z])%(?=\s|[;,.](?:\s|$))"#
+        + #"|%(?:[1-9][0-9]*\$)?"# + conversionBody
         + #"|(%[ -~])"#
 )
 
@@ -203,6 +208,19 @@ func formatSpecifiers(in value: String) throws -> [String] {
         }
         let specifier = (value as NSString).substring(with: match.range)
         return specifier == "%" ? nil : specifier
+    }
+}
+
+// A strict run must detect a lost conversion even when the catalog contains
+// no examples of this flag. Comparing two empty signatures would pass silently.
+private func verifyFormatControls() throws {
+    let controls: [(String, [String])] = [
+        ("宽度X% 5.2f", ["% 5.2f"]), ("WidthX% 5.2f", ["% 5.2f"]),
+        ("WidthX% 5.1f", ["% 5.1f"]), ("WidthX% 5d", ["% 5d"]),
+        ("100% read-only", [])
+    ]
+    for (text, expected) in controls where try formatSpecifiers(in: text) != expected {
+        throw LocalizationAuditError.formatControlFailed(text)
     }
 }
 
@@ -281,6 +299,7 @@ func run() throws -> Int32 {
     let verbose = arguments.contains("--verbose")
     let sourceArgument = arguments.dropFirst().first { !$0.hasPrefix("--") }
     if strictSource && (sourceArgument?.isEmpty != false) { throw LocalizationAuditError.usage }
+    if strictSource { try verifyFormatControls() }
     let catalogURL = URL(fileURLWithPath: catalogPath).standardizedFileURL
     let data = try Data(contentsOf: catalogURL)
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],

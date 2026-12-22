@@ -313,7 +313,7 @@ if [[ "${CLEANNEST_CODESIGN_IDENTITY+x}" == "x" ]]; then
         exit 1
     fi
     SIGN_IDENTITY_DISPLAY="${SIGN_IDENTITY}（CLEANNEST_CODESIGN_IDENTITY 覆盖）"
-elif security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$PREFERRED_SIGNING_IDENTITY\""; then
+elif security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$PREFERRED_SIGNING_IDENTITY\"" >/dev/null; then
     SIGN_IDENTITY="$PREFERRED_SIGNING_IDENTITY"
     SIGN_IDENTITY_DISPLAY="${PREFERRED_SIGNING_IDENTITY}（自动选择的稳定身份）"
 else

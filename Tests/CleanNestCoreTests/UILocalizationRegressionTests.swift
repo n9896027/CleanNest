@@ -1,3 +1,4 @@
+import CleanNestCore
 import Foundation
 import XCTest
 
@@ -80,14 +81,17 @@ final class UILocalizationRegressionTests: XCTestCase {
 
     // Compare the entire ordered printf contract, including positions, width, precision,
     // length modifiers and literal %%. Bare percent signs in prose are not format inputs.
+    private static let conversionType = #"(?:hh|ll|[hlqztjL])?[@diuoxXfFeEgGaAcCsSpnDUO]"#
     private static let format = try! NSRegularExpression(
-        pattern: #"%(%|(?:\d+\$)?[-+#0']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hlqztjL])?[@diuoxXfFeEgGaAcCsSpnDUO])"#)
+        pattern: #"%%|% [-+ #']*(?:\d+(?:\.(?:\d+|\*)?)?|\.\d+)"# + conversionType
+            + #"|(?<=[0-9A-Za-z])%(?=\s|[;,.](?:\s|$))"#
+            + #"|%(?:\d+\$)?[-+ #0']*(?:\d+|\*)?(?:\.(?:\d+|\*))?"# + conversionType)
 
     private func signature(_ text: String) -> [String] {
         let string = text as NSString
         let range = NSRange(location: 0, length: string.length)
         let matches = Self.format.matches(in: text, range: range)
-        var tokens = matches.map { string.substring(with: $0.range) }
+        var tokens = matches.map { string.substring(with: $0.range) }.filter { $0 != "%" }
         if !tokens.isEmpty {
             let tail = Self.format.stringByReplacingMatches(in: text, range: range, withTemplate: "")
             if tail.contains("%") { tokens.append("invalid %") }
@@ -117,6 +121,49 @@ final class UILocalizationRegressionTests: XCTestCase {
         XCTAssertNotEqual(signature("%1$@ %2$@"), signature("%1$@ %1$@"))
         XCTAssertNotEqual(signature("%.2f%%"), signature("%.1f%%"))
         XCTAssertEqual(signature("100% Read-Only"), [])
+    }
+
+    func testSpaceFlagAfterAlphanumericPreservesWidthPrecisionAndType() {
+        let contract = signature("宽度X% 5.2f")
+        XCTAssertEqual(contract, ["% 5.2f"])
+        XCTAssertEqual(signature("WidthX% 5.2f"), contract)
+        XCTAssertNotEqual(signature("WidthX% 5.1f"), contract)
+        XCTAssertNotEqual(signature("WidthX% 5d"), contract)
+        XCTAssertEqual(signature("Width9% .2f"), ["% .2f"])
+        XCTAssertEqual(signature("Width9% 5d"), ["% 5d"])
+        XCTAssertEqual(signature("100% read-only"), [])
+        XCTAssertEqual(signature("100% done, WidthX% 5.2f %%"), ["% 5.2f", "%%"])
+    }
+
+    func testStrictSourceAuditDistinguishesSpaceFlagFromProse() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = root.appendingPathComponent("fixture.xcstrings")
+        let source = root.appendingPathComponent("fixture.swift")
+        let tool = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Tools/LocalizationAudit.swift")
+        func check(_ key: String, _ english: String, exitCode: Int32) async throws {
+            let translations = ["zh-Hans": key, "zh-Hant": key, "en": english]
+            let units = translations.mapValues { ["stringUnit": ["state": "translated", "value": $0]] }
+            let input: [String: Any] = ["sourceLanguage": "zh-Hans", "strings": [key: ["localizations": units]]]
+            try JSONSerialization.data(withJSONObject: input).write(to: catalog)
+            try "let t = \"\(key)\"".write(to: source, atomically: true, encoding: .utf8)
+            let result = try await CommandRunner().run(
+                executable: URL(fileURLWithPath: "/usr/bin/swift"),
+                arguments: [tool.path, catalog.path, source.path, "--strict-source"], timeout: 60)
+            let detail = "\(english): " + result.standardOutput + result.standardError
+            XCTAssertEqual(result.exitCode, exitCode, detail)
+            if exitCode == 0 {
+                XCTAssertTrue(result.standardOutput.contains("source_files_scanned=1"), detail)
+            } else {
+                XCTAssertTrue(result.standardError.contains("format specifiers differ in en localization for key: \(key)"), detail)
+            }
+        }
+        try await check("宽度X% 5.2f", "WidthX% 5.2f", exitCode: 0)
+        try await check("宽度X% 5.2f", "WidthX% 5.1f", exitCode: 1)
+        try await check("宽度X% 5.2f", "WidthX% 5d", exitCode: 1)
+        try await check("进度100% 只读", "100% read-only", exitCode: 0)
     }
 
     func testLongestUICopyExpansion() throws {
