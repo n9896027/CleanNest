@@ -530,12 +530,84 @@ extension AppStore {
         return FullDiskAccessProbeResult.classifyProbeResults(errorCodes)
     }
 
+    /// Aggregates all active destructive or mutating operations that must not be interrupted
+    /// silently by an installer handoff or accidental quit. Excludes updater state itself
+    /// (to avoid self-deadlock) and steady-state passive monitors or saved thermal curves.
+    var activeDestructiveOrWriteOperationReasons: [String] {
+        var reasons: [String] = []
+        if case .executing = phase {
+            reasons.append("cleanupOrExecution")
+        }
+        if cleanupRestoringItemID != nil || cleanupRestoringRecordID != nil {
+            reasons.append("cleanupRestore")
+        }
+        if ejectingMountedInstallerID != nil {
+            reasons.append("ejectMountedInstaller")
+        }
+        if proIsExecutingAction || proAutopilotBackgroundPassExecuting {
+            reasons.append("proAction")
+        }
+        if spaceAdvisorIsExecutingAction {
+            reasons.append("spaceAdvisorAction")
+        }
+        if localModelStorageActionID != nil
+            || stoppingExternalLocalModelRuntimeID != nil
+            || localAIServiceState == .starting
+            || localAIServiceState == .stopping {
+            reasons.append("localModelAction")
+        }
+        if let session = applicationUninstallSession, session.completedAt == nil {
+            reasons.append("applicationUninstall")
+        }
+        if containerSimulatorRunningAction != nil || containerSimulatorIsRunningTargetedAction {
+            reasons.append("containerSimulatorAction")
+        }
+        if agentWorkspaceState.recoveryPhase.isBusy || nativeDeveloperStorageActionTool != nil {
+            reasons.append("agentWorkspaceOrDevStorage")
+        }
+        switch maintenanceStage {
+        case .executing, .verifying:
+            reasons.append("systemMaintenance")
+        default:
+            if maintenanceIsBusy || maintenanceTokenLock.activeToken != nil {
+                reasons.append("systemMaintenance")
+            }
+        }
+        if orphanProcessReapIsRunning
+            || terminatingMemoryProcessID != nil
+            || trashingBrokenLaunchAgents
+            || trashingBrokenSymlinks {
+            reasons.append("processOrArtifactCleanup")
+        }
+        if thermalControlInFlight {
+            reasons.append("thermalControlWrite")
+        }
+        return reasons
+    }
+
+    var hasActiveDestructiveOrWriteOperation: Bool {
+        !activeDestructiveOrWriteOperationReasons.isEmpty
+    }
+
+    func flushPersistentStateForUpgrade() {
+        guard !demoMode else { return }
+        systemAlertPersistenceTask?.cancel()
+        systemAlertPersistenceTask = nil
+        try? SystemAlertTimelinePersistence.save(
+            systemAlertTimeline,
+            to: CleanNestDataPaths.systemAlertTimeline()
+        )
+        saveMaintenanceHistory()
+    }
+
     func shutdownLocalAI() {
         localAIRuntime.stopOwnedProcess()
         localAIProcessOwned = false
     }
 
     func shutdownForTermination() {
+        guard !hasShutdownForTermination else { return }
+        hasShutdownForTermination = true
         if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
             handBackThermalControlForSleep()
         }

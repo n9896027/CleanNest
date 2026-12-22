@@ -1215,10 +1215,14 @@ extension AppStore {
     private func runProAutopilotPassInternal(isBackground: Bool, previewOnly: Bool) async {
         if !isBackground {
             proIsExecutingAction = true
+        } else if !previewOnly {
+            proAutopilotBackgroundPassExecuting = true
         }
         defer {
             if !isBackground {
                 proIsExecutingAction = false
+            } else if !previewOnly {
+                proAutopilotBackgroundPassExecuting = false
             }
         }
 

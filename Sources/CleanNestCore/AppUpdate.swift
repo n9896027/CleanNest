@@ -175,6 +175,7 @@ public struct AppUpdatePackage: Equatable, Sendable {
 
 public struct GitHubReleaseInfo: Equatable, Sendable {
     public let version: SemanticVersion
+    public let build: String?
     public let tagName: String
     public let title: String
     public let notes: String
@@ -185,6 +186,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
 
     public init(
         version: SemanticVersion,
+        build: String? = nil,
         tagName: String,
         title: String,
         notes: String,
@@ -194,6 +196,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         source: AppUpdateSourceKind = .githubReleases
     ) {
         self.version = version
+        self.build = build
         self.tagName = tagName
         self.title = title
         self.notes = notes
@@ -201,6 +204,18 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         self.publishedAt = publishedAt
         self.installerPackage = installerPackage
         self.source = source
+    }
+
+    /// Resolved numeric build identifier from top-level release metadata or the verified `.pkg` filename.
+    public var resolvedBuild: String? {
+        for raw in [build, installerPackage?.build] {
+            if let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !trimmed.isEmpty,
+               trimmed.allSatisfy(\.isNumber) {
+                return trimmed
+            }
+        }
+        return nil
     }
 }
 
@@ -280,8 +295,11 @@ public enum GitHubReleaseParser {
             repository: repository
         )
 
+        let resolvedBuild = Self.normalizedBuildString(response.build?.stringValue) ?? package?.build
+
         return GitHubReleaseInfo(
             version: version,
+            build: resolvedBuild,
             tagName: response.tagName,
             title: trimmedTitle.isEmpty ? response.tagName : trimmedTitle,
             notes: String(trimmedNotes.prefix(12_000)),
@@ -453,8 +471,39 @@ public enum GitHubReleaseParser {
         return package
     }
 
+    private static func normalizedBuildString(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              trimmed.allSatisfy(\.isNumber) else {
+            return nil
+        }
+        return trimmed
+    }
+
+    private struct FlexibleBuildValue: Decodable {
+        let stringValue: String
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let text = try? container.decode(String.self) {
+                stringValue = text
+            } else if let number = try? container.decode(Int.self) {
+                stringValue = String(number)
+            } else {
+                throw DecodingError.typeMismatch(
+                    String.self,
+                    DecodingError.Context(
+                        codingPath: decoder.codingPath,
+                        debugDescription: "Expected build number as String or Int"
+                    )
+                )
+            }
+        }
+    }
+
     private struct ReleaseResponse: Decodable {
         let tagName: String
+        let build: FlexibleBuildValue?
         let name: String?
         let body: String?
         let htmlURL: String
@@ -465,6 +514,7 @@ public enum GitHubReleaseParser {
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
+            case build
             case name
             case body
             case htmlURL = "html_url"
@@ -503,6 +553,7 @@ public enum AppUpdateDecision: Equatable, Sendable {
 public enum AppUpdatePolicy {
     public static func decision(
         localVersion rawLocalVersion: String,
+        localBuild rawLocalBuild: String? = nil,
         release: GitHubReleaseInfo
     ) throws -> AppUpdateDecision {
         guard let localVersion = SemanticVersion(parsing: rawLocalVersion) else {
@@ -510,7 +561,44 @@ public enum AppUpdatePolicy {
         }
         if localVersion < release.version { return .updateAvailable }
         if release.version < localVersion { return .localVersionAhead }
+
+        if let localBuild = parseBuildNumber(rawLocalBuild),
+           let remoteBuild = parseBuildNumber(release.resolvedBuild) {
+            if localBuild < remoteBuild { return .updateAvailable }
+            if remoteBuild < localBuild { return .localVersionAhead }
+        }
         return .upToDate
+    }
+
+    /// Returns true when the running version/build is already at or newer than a cached package target.
+    public static func isInstalledVersionAtLeast(
+        localVersion rawLocalVersion: String,
+        localBuild rawLocalBuild: String?,
+        targetVersion rawTargetVersion: String,
+        targetBuild rawTargetBuild: String?
+    ) -> Bool {
+        guard let localVersion = SemanticVersion(parsing: rawLocalVersion),
+              let targetVersion = SemanticVersion(parsing: rawTargetVersion) else {
+            return false
+        }
+        if localVersion > targetVersion { return true }
+        if localVersion < targetVersion { return false }
+        if let localBuild = parseBuildNumber(rawLocalBuild),
+           let targetBuild = parseBuildNumber(rawTargetBuild) {
+            return localBuild >= targetBuild
+        }
+        return true
+    }
+
+    private static func parseBuildNumber(_ raw: String?) -> Int? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              trimmed.allSatisfy(\.isNumber),
+              let value = Int(trimmed),
+              value >= 0 else {
+            return nil
+        }
+        return value
     }
 }
 

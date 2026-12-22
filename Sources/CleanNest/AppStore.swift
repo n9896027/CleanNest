@@ -629,6 +629,8 @@ final class AppStore: ObservableObject {
     var activeLocalModelDescriptorsRefreshTask: Task<Void, Never>?
     var activeLocalModelDescriptorsGeneration: UInt64 = 0
     var proAutopilotBackgroundTask: Task<Void, Never>?
+    var proAutopilotBackgroundPassExecuting = false
+    var hasShutdownForTermination = false
     var proModelVaultScanTask: Task<AIModelVaultScanReport, Never>?
     var proModelVaultScanID = UUID()
     var proTurboRefreshID = UUID()

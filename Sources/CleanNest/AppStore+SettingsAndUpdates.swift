@@ -38,7 +38,26 @@ extension AppStore {
         // access state changes solely after a later probe succeeds.
     }
 
+    var menuBarAvailableUpdateRelease: GitHubReleaseInfo? {
+        if case .updateAvailable(_, let release) = appUpdateState {
+            return release
+        }
+        return nil
+    }
+
+    var resolvedUpdateRelaunchMode: AppUpdateRelaunchMode {
+        isMainWindowVisible ? .window : .menubarOnly
+    }
+
+    func openUpdateCheckerFromMenuBar() {
+        showMainWindow(selection: selection ?? .overview)
+        showingUpdateChecker = true
+    }
+
     func presentUpdateChecker() {
+        if !isMainWindowVisible {
+            showMainWindow(selection: selection ?? .overview)
+        }
         showingUpdateChecker = true
         // Reopening a sheet is not a new network request. Existing Release and
         // verified-package state stays visible until the user explicitly checks.
@@ -110,6 +129,7 @@ extension AppStore {
 
             let decision = try AppUpdatePolicy.decision(
                 localVersion: currentVersion,
+                localBuild: AppMetadata.build,
                 release: release
             )
             guard appUpdateCheckID == checkID else { return }
@@ -118,14 +138,17 @@ extension AppStore {
                 appUpdateState = .updateAvailable(currentVersion: currentVersion, release: release)
                 reconcileVerifiedPackage(with: release)
                 if automatic,
+                   isMainWindowVisible,
                    settings.string(forKey: "lastAutomaticUpdatePromptTag") != release.tagName {
                     settings.set(release.tagName, forKey: "lastAutomaticUpdatePromptTag")
                     showingUpdateChecker = true
                 }
             case .upToDate:
                 appUpdateState = .upToDate(currentVersion: currentVersion, release: release)
+                clearStaleUpdatePackagesAfterUpToDate()
             case .localVersionAhead:
                 appUpdateState = .localVersionAhead(currentVersion: currentVersion, release: release)
+                clearStaleUpdatePackagesAfterUpToDate()
             }
             lastSuccessfulAppUpdateState = appUpdateState
             markAppUpdateCheckSucceeded(at: Date())
@@ -276,6 +299,18 @@ extension AppStore {
               verified.fileURL == candidate.url,
               verified.package.isSameAsset(as: candidate.package) else { return }
 
+        if hasActiveDestructiveOrWriteOperation {
+            let busyMessage = CNL10n.string("当前有正在执行的清理、卸载、恢复或系统维护任务，请等待完成后再打开安装器。")
+            appUpdateNotice = busyMessage
+            appUpdateDownloadState = .failed(
+                message: busyMessage,
+                package: candidate.package,
+                packageURL: candidate.url
+            )
+            return
+        }
+
+        appUpdateNotice = nil
         appUpdateInstallerOpenIsInFlight = true
         appUpdateDownloadState = .verifying(packageURL: candidate.url, package: candidate.package)
         let openID = UUID()
@@ -292,13 +327,33 @@ extension AppStore {
                 }.value
                 try Task.checkCancellation()
                 guard self.appUpdateDownloadID == openID else { return }
+                if self.hasActiveDestructiveOrWriteOperation {
+                    let busyMessage = CNL10n.string("当前有正在执行的清理、卸载、恢复或系统维护任务，请等待完成后再打开安装器。")
+                    self.appUpdateNotice = busyMessage
+                    self.appUpdateDownloadState = .failed(
+                        message: busyMessage,
+                        package: candidate.package,
+                        packageURL: candidate.url
+                    )
+                    self.appUpdateInstallerOpenIsInFlight = false
+                    self.appUpdateDownloadTask = nil
+                    return
+                }
                 guard self.isExpectedUpdateCacheURL(candidate.url),
                       try AppUpdateCachedFileIdentity.capture(at: candidate.url) == verified.fileIdentity else {
                     throw AppUpdateCachedPackageError.missingOrChanged
                 }
+                self.flushPersistentStateForUpgrade()
+                let relaunchIntent = AppUpdateRelaunchIntent(
+                    targetVersion: verified.releaseVersion,
+                    targetBuild: verified.releaseBuild,
+                    launchMode: self.resolvedUpdateRelaunchMode
+                )
+                try? AppUpdateCacheDirectory.prepare().writeRelaunchIntent(relaunchIntent)
                 // Launch Services accepts a URL, not the verified descriptor. Keep
                 // the final identity check adjacent; resolution after handoff is outside our control.
                 guard NSWorkspace.shared.open(candidate.url) else {
+                    try? AppUpdateCacheDirectory.prepare().removeRelaunchIntent()
                     self.appUpdateDownloadState = .failed(
                         message: AppUpdateClientError.installerOpenFailed.localizedDescription,
                         package: candidate.package,
@@ -405,9 +460,42 @@ extension AppStore {
         }
     }
 
+    func clearStaleUpdatePackagesAfterUpToDate() {
+        verifiedAppUpdatePackage = nil
+        persistVerifiedAppUpdatePackage()
+        if !appUpdateDownloadState.isBusy {
+            appUpdateDownloadState = .idle
+        }
+        guard !demoMode else { return }
+        Task.detached(priority: .utility) {
+            _ = try? AppUpdateCacheDirectory.prepare().cleanupStaleArtifacts(
+                keepingPackageFileName: nil,
+                removeExpiredIntentOnly: false
+            )
+        }
+    }
+
     func restoreVerifiedAppUpdatePackage() async {
         guard let data = settings.data(forKey: "verifiedAppUpdatePackage"),
               let cached = try? JSONDecoder().decode(VerifiedAppUpdatePackage.self, from: data) else {
+            if !demoMode {
+                Task.detached(priority: .utility) {
+                    _ = try? AppUpdateCacheDirectory.prepare().cleanupStaleArtifacts(
+                        keepingPackageFileName: nil,
+                        removeExpiredIntentOnly: true
+                    )
+                }
+            }
+            return
+        }
+        if let currentVersion = AppMetadata.shortVersion,
+           AppUpdatePolicy.isInstalledVersionAtLeast(
+               localVersion: currentVersion,
+               localBuild: AppMetadata.build,
+               targetVersion: cached.releaseVersion,
+               targetBuild: cached.releaseBuild
+           ) {
+            clearStaleUpdatePackagesAfterUpToDate()
             return
         }
         guard isExpectedUpdateCacheURL(cached.fileURL) else {
@@ -418,6 +506,10 @@ extension AppStore {
         do {
             try await Task.detached(priority: .utility) {
                 try cached.revalidate()
+                _ = try? AppUpdateCacheDirectory.prepare().cleanupStaleArtifacts(
+                    keepingPackageFileName: cached.packageName,
+                    removeExpiredIntentOnly: true
+                )
             }.value
             verifiedAppUpdatePackage = cached
             if let release = appUpdateState.release, cached.matches(release: release) {
