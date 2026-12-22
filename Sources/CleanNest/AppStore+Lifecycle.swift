@@ -347,7 +347,7 @@ extension AppStore {
             if !proLicenseOverview.isProUnlocked {
                 discardProAutopilotDraft()
             }
-            stopProBandwidthSampling()
+            updateTelemetrySurfaceVisibility(.closedReleased, for: .mainWindowProWorkbench)
             scheduleProCockpitRelease()
         default:
             break

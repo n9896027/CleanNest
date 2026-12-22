@@ -625,6 +625,8 @@ final class AppStore: ObservableObject {
     @Published var proActivationPromptHint: String?
 
     var proCockpitReleaseTask: Task<Void, Never>?
+    var bandwidthConsumers = Set<TelemetryConsumerSurface>()
+    var bandwidthGeneration: UInt64 = 0
     var proBandwidthSamplingTask: Task<Void, Never>?
     var activeLocalModelDescriptorsRefreshTask: Task<Void, Never>?
     var activeLocalModelDescriptorsGeneration: UInt64 = 0

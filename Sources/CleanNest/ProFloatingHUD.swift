@@ -72,7 +72,7 @@ final class ProFloatingHUDController {
         let rootView = ProFloatingCapsuleHUDView(
             onVisibilityChange: { [weak self, weak created, weak store] state in
                 guard let created, self?.panel === created, let store, store.proFloatingHUDEnabled else { return }
-                store.updateTelemetrySurfaceVisibility(state, for: .proFloatingCapsule)
+                store.updateTelemetrySurfaceVisibility(state.visibility, for: .proFloatingCapsule, sampling: state.allowsSampling)
             },
             onOpenCockpit: { [weak store] in
                 store?.openProCockpit(section: .turboAndTelemetry)
@@ -152,7 +152,7 @@ private struct ProFloatingCapsuleHUDView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var liveSample: NativeMonitorSample?
     @State private var visibility = SurfaceVisibilityState.closedReleased
-    let onVisibilityChange: (SurfaceVisibilityState) -> Void
+    let onVisibilityChange: (MotionEnvironment) -> Void
     let onOpenCockpit: () -> Void
     let onClose: () -> Void
 
@@ -281,18 +281,12 @@ private struct ProFloatingCapsuleHUDView: View {
         )
         .padding(8)
         .background {
-            ThermalHostProbe { visible, occlusion in
-                let state = SurfaceVisibilityState.floatingCapsule(
-                    windowVisible: visible, occlusionVisible: occlusion
-                )
-                guard state != visibility else { return }
-                visibility = state
-                if state == .visibleUnoccluded { liveSample = store.nativeMonitorSample }
+            MotionSurface { state in
                 onVisibilityChange(state)
             }
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
-            if visibility == .visibleUnoccluded { liveSample = sample }
+            liveSample = sample
         }
     }
 

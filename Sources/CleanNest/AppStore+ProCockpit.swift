@@ -81,12 +81,12 @@ extension AppStore {
             }
             if proFloatingHUDEnabled {
                 proFloatingHUDEnabled = false
-                telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
+                updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
                 if !demoMode {
                     settings.set(false, forKey: "proFloatingHUDEnabled")
                 }
             }
-            stopProBandwidthSampling()
+            startProBandwidthSamplingIfNeeded()
         }
         syncDraftBoundAutopilotFieldsFromController()
         syncProAutopilotBackgroundLoop()
@@ -242,16 +242,14 @@ extension AppStore {
 
     func updateTelemetrySurfaceVisibility(
         _ state: SurfaceVisibilityState,
-        for surface: TelemetryConsumerSurface
+        for surface: TelemetryConsumerSurface,
+        sampling: Bool = true
     ) {
-        guard telemetryVisibilityCoordinator.setVisibility(state, for: surface) else {
-            return
-        }
-        if telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
-            startProBandwidthSamplingIfNeeded()
-        } else {
-            stopProBandwidthSampling()
-        }
+        let changed = telemetryVisibilityCoordinator.setVisibility(state, for: surface)
+        let wants = sampling && state == .visibleUnoccluded
+        guard changed || bandwidthConsumers.contains(surface) != wants else { return }
+        if wants { bandwidthConsumers.insert(surface) } else { bandwidthConsumers.remove(surface) }
+        startProBandwidthSamplingIfNeeded()
     }
 
     // MARK: - Section 1: LLM Turbo & Silicon Bandwidth Telemetry
@@ -329,48 +327,39 @@ extension AppStore {
 
     func startProBandwidthSamplingIfNeeded() {
         guard !demoMode else { return }
-        telemetryVisibilityCoordinator.setVisibility(
-            (isMainWindowVisible && selection == .proCockpit) ? .visibleUnoccluded : .hidden,
-            for: .mainWindowProWorkbench
-        )
-        if !proFloatingHUDEnabled {
-            telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
-        }
-        let needsSampling = telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
-        guard needsSampling else {
+        guard !bandwidthConsumers.isEmpty, !hasShutdownForTermination else {
             stopProBandwidthSampling()
             return
         }
         guard proBandwidthSamplingTask == nil else { return }
-        proBandwidthChannelAvailable = SiliconBandwidthProbe.hostExposesBandwidthChannels()
-        guard proBandwidthChannelAvailable else { return }
-
         let probe = proBandwidthProbe
+        bandwidthGeneration &+= 1
+        let generation = bandwidthGeneration
         proBandwidthSamplingTask = Task { [weak self] in
-            // First call captures baseline counter; subsequent ticks return valid delta GB/s.
-            while !Task.isCancelled {
-                guard let self else { return }
-                let stillNeeded = self.telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
-                guard stillNeeded else { break }
+            let available = await Task.detached(priority: .utility) {
+                SiliconBandwidthProbe.hostExposesBandwidthChannels()
+            }.value
+            guard let self, self.bandwidthGeneration == generation, !Task.isCancelled else { return }
+            defer { if self.bandwidthGeneration == generation { self.proBandwidthSamplingTask = nil } }
+            if self.proBandwidthChannelAvailable != available { self.proBandwidthChannelAvailable = available }
+            guard available else { return }
+            while !Task.isCancelled && !self.bandwidthConsumers.isEmpty {
                 let descriptors = self.activeLocalModelDescriptors
                 let snapshot = await Task.detached(priority: .utility) {
                     probe.sampleSnapshot(activeModels: descriptors)
                 }.value
-                guard !Task.isCancelled else { return }
-                if let snapshot {
-                    self.proBandwidthSnapshot = snapshot
-                }
-                try? await Task.sleep(for: .seconds(2.5))
-            }
-            if let self {
-                self.proBandwidthSamplingTask = nil
+                guard !Task.isCancelled, self.bandwidthGeneration == generation else { return }
+                if self.proBandwidthSnapshot != snapshot { self.proBandwidthSnapshot = snapshot }
+                do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
             }
         }
     }
 
     func stopProBandwidthSampling() {
+        bandwidthGeneration &+= 1
         proBandwidthSamplingTask?.cancel()
         proBandwidthSamplingTask = nil
+        if proBandwidthSnapshot != nil { proBandwidthSnapshot = nil }
     }
 
     func refreshProTurboPlan() async {

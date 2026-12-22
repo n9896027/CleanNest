@@ -278,6 +278,13 @@ struct ProCockpitView: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 20)
             }
+            .background {
+                MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
+                              && store.selectedProSection == .turboAndTelemetry) { state in
+                    store.updateTelemetrySurfaceVisibility(state.visibility, for: .mainWindowProWorkbench,
+                                                           sampling: state.allowsSampling)
+                }
+            }
             .onAppear {
                 scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }

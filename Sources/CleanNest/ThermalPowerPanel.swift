@@ -876,67 +876,20 @@ struct ThermalHostProbe: NSViewRepresentable {
         nsView.schedulePublishIfStateChanged()
     }
 
-    final class ProbeView: NSView {
+    final class ProbeView: MotionHost {
         var onChange: ((Bool, Bool) -> Void)?
-        private var tokens: [NSObjectProtocol] = []
         private var publishScheduled = false
         private var lastPublishedState: (visible: Bool, occlusion: Bool)?
 
         override func viewDidMoveToWindow() {
+            environmentChanged = { [weak self] _ in self?.schedulePublishIfStateChanged() }
             super.viewDidMoveToWindow()
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
-            }
-            tokens.removeAll()
-            if let window {
-                let windowNotificationNames: [Notification.Name] = [
-                    NSWindow.didChangeOcclusionStateNotification,
-                    NSWindow.didBecomeKeyNotification,
-                    NSWindow.didResignKeyNotification,
-                    NSWindow.didMiniaturizeNotification,
-                    NSWindow.didDeminiaturizeNotification,
-                    NSWindow.willCloseNotification
-                ]
-                for name in windowNotificationNames {
-                    tokens.append(NotificationCenter.default.addObserver(
-                        forName: name,
-                        object: window,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.schedulePublish()
-                    })
-                }
-            }
-            let appNotificationNames: [Notification.Name] = [
-                NSApplication.didHideNotification,
-                NSApplication.didUnhideNotification
-            ]
-            for name in appNotificationNames {
-                tokens.append(NotificationCenter.default.addObserver(
-                    forName: name,
-                    object: NSApp,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.schedulePublish()
-                })
-            }
-            schedulePublish()
-        }
-
-        override func viewDidHide() {
-            super.viewDidHide()
-            schedulePublish()
-        }
-
-        override func viewDidUnhide() {
-            super.viewDidUnhide()
-            schedulePublish()
+            schedulePublishIfStateChanged()
         }
 
         func currentVisibilityState() -> (visible: Bool, occlusion: Bool) {
-            let visible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor
-            let occlusion = visible && (window?.occlusionState.contains(.visible) == true)
-            return (visible, occlusion)
+            let visible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
+            return (visible, visible && eligible)
         }
 
         func schedulePublishIfStateChanged() {
@@ -972,11 +925,6 @@ struct ThermalHostProbe: NSViewRepresentable {
             }
         }
 
-        deinit {
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
-            }
-        }
     }
 }
 
