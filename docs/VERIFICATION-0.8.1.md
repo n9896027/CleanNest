@@ -11,9 +11,9 @@
 
 ## 审计方式与覆盖说明
 
-本轮审计最初尝试 5 路并行子代理，因账号并发限额仅 1 路完成（变动/事务/小目标模块，质量很高）；按用户指示改为**主线全量串行**，不再使用子代理。覆盖深度分三层，如实记录：
+本轮审计最初安排了 5 项并行审查任务。受账号并发限制，仅 1 项完成，覆盖变动、事务和小型构建目标。随后改为**全量串行审计**。以下按审查深度记录覆盖范围。
 
-- **逐行深读**：`Sources/CleanNestMutation/`（全部）、`Sources/CleanNestScanner/`、`Sources/CleanNestMCP/`、`Sources/CleanNestLoginItem/`、`Sources/CleanNestRuleBundleTool/`、`Sources/CleanNestSelfTest/`（子代理完成，主线复核确认）；`ScannerServiceClient.swift`、`AppStore.swift` 关键路径（扫描/恢复/取消/失效守卫链）、`LocalModelSupervisor.swift`、`SafeFileOperations.swift`、`CleanupScanner.swift`、`EvolutionMemory.swift` 排序影响面、`ProcessMemoryInspector.terminate`（主线）。
+- **逐行深读**：`Sources/CleanNestMutation/`（全部）、`Sources/CleanNestScanner/`、`Sources/CleanNestMCP/`、`Sources/CleanNestLoginItem/`、`Sources/CleanNestRuleBundleTool/`、`Sources/CleanNestSelfTest/`（并行审查完成后，在串行审计中复核）。`ScannerServiceClient.swift`、`AppStore.swift` 关键路径（扫描/恢复/取消/失效守卫链）、`LocalModelSupervisor.swift`、`SafeFileOperations.swift`、`CleanupScanner.swift`、`EvolutionMemory.swift` 排序影响面、`ProcessMemoryInspector.terminate`（串行审计）。
 - **全量模式扫描**（所有 Sources）：force unwrap/`try!`、`Dictionary(uniqueKeysWithValues:)`、Timer/Observer 泄漏、信号量、除零/NaN、整数溢出转换、进程终止调用。
 - **未逐行覆盖**：本地模型发现/拓扑、LocalAIClient、MetricsStore、AppUpdate、多数 View 主体。这些只经过模式扫描，后续版本可继续深化。
 
@@ -44,8 +44,8 @@
 
 | 时间（2026-08-29，EDT） | 动作 | 结果 |
 | --- | --- | --- |
-| 15:2x | 5 路并行审计子代理：4 路被账号并发限额 403 掐死，1 路（变动/事务模块）完成并带回 4 个实锤 | 按用户指示改为主线全量串行 |
-| 15:4x–21:1x | 主线串行审计 + 10 项修复 + 回归测试 | 见修复清单 |
+| 15:2x | 5 项并行审查任务中，4 项因账号并发限制返回 403，1 项完成变动与事务模块审查并确认 4 个缺陷 | 改为全量串行审计 |
+| 15:4x–21:1x | 串行审计 + 10 项修复 + 回归测试 | 见修复清单 |
 | 21:21 | `swift test --filter AgentWorkspaceTests` | 25/25 通过 |
 | 21:2x | 全量测试 + GUI 构建 + 自检 | 193 通过 / 通过 / 通过 |
 
