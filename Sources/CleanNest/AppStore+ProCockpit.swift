@@ -222,6 +222,8 @@ extension AppStore {
     }
 
     func releaseProCockpitHeavyState() {
+        proModelVaultScanID = UUID()
+        volumePlanRequest = UUID()
         proModelVaultScanTask?.cancel()
         proModelVaultScanTask = nil
         proModelVaultIsScanning = false
@@ -276,29 +278,15 @@ extension AppStore {
 
     func scheduleActiveLocalModelDescriptorsRefresh() {
         let snapshot = localModelRuntimeSnapshot
-        if demoMode {
-            activeLocalModelDescriptorsRefreshTask?.cancel()
-            activeLocalModelDescriptorsRefreshTask = nil
-            activeLocalModelDescriptorsGeneration &+= 1
-            let computed = ActiveLocalModelMatcher.descriptors(
-                from: snapshot,
-                homeDirectory: nil
-            )
-            if cachedActiveLocalModelDescriptors != computed {
-                cachedActiveLocalModelDescriptors = computed
-            }
-            return
-        }
-
         activeLocalModelDescriptorsGeneration &+= 1
         let generation = activeLocalModelDescriptorsGeneration
-        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        let demo = demoMode
         activeLocalModelDescriptorsRefreshTask?.cancel()
         activeLocalModelDescriptorsRefreshTask = Task { [weak self] in
             let computed = await Task.detached(priority: .utility) {
                 ActiveLocalModelMatcher.descriptors(
                     from: snapshot,
-                    homeDirectory: homeDirectory
+                    homeDirectory: demo ? nil : FileManager.default.homeDirectoryForCurrentUser
                 )
             }.value
             guard !Task.isCancelled, let self else { return }
@@ -726,7 +714,9 @@ extension AppStore {
         }
         let groups = report.duplicateGroups
         let completedIDs = proCompletedDedupGroupIDs
-        let freeDelta = proLastModelDedupVolumeFreeDeltaBytes
+        let freeDelta = volumeReceipt.flatMap { receipt in
+            groups.first.map { String($0.deviceID) == receipt.volume } == true ? receipt.delta : nil
+        }
 
         if demoMode {
             let demoInputs = groups.map { group in
@@ -805,7 +795,7 @@ extension AppStore {
             if !proCompletedDedupGroupIDs.contains(group.id) {
                 proCompletedDedupGroupIDs.append(group.id)
             }
-            proLastModelDedupVolumeFreeDeltaBytes = group.estimatedReclaimablePhysicalBytes
+            proLastModelDedupVolumeFreeDeltaBytes = nil
             if let existing = proModelVaultReport {
                 let remaining = existing.duplicateGroups.filter { $0.id != group.id }
                 proModelVaultReport = AIModelVaultScanReport(
@@ -838,7 +828,22 @@ extension AppStore {
             proActionMessageIsWarning = true
             return
         }
-        guard !Task.isCancelled, proLicenseOverview.isProUnlocked else { return }
+        let generation = activeLocalModelDescriptorsGeneration
+        let checked = await Task.detached(priority: .userInitiated) {
+            let input = SameVolumeModelSpacePlanner.probeGroupInput(from: group,
+                activeModelDescriptors: descriptors, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+            let writable = SameVolumeModelSpacePlanner.isLedgerWritable(at: CleanNestDataPaths.modelCoWDedupLedger())
+            return SameVolumeModelSpacePlanner.buildPlan(groups: [input], ledgerWritable: writable)
+        }.value
+        guard !Task.isCancelled, proLicenseOverview.isProUnlocked,
+              generation == activeLocalModelDescriptorsGeneration,
+              checked.eligibleGroups.first?.volumeUUID == String(group.deviceID) else {
+            proActionMessage = checked.blockedGroups.first?.blockReason.map { CNL10n.string($0.displayKey) }
+                ?? CNL10n.format("%@ 已发生变化，请重新扫描后再试", CNL10n.string("本地模型运行时"))
+            proActionMessageIsWarning = true
+            await refreshSameVolumeSpacePlan()
+            return
+        }
         do {
             let (outcome, delta, entries, valueLedger) = try await Task.detached(priority: .userInitiated) {
                 [proValueLedgerStore] in
@@ -1236,6 +1241,11 @@ extension AppStore {
     }
 
     private func runProAutopilotPassInternal(isBackground: Bool, previewOnly: Bool) async {
+        if !previewOnly {
+            guard !ledgerWriteInFlight, cleanupRestoringItemID == nil, cleanupRestoringRecordID == nil else { return }
+            ledgerWriteInFlight = true
+        }
+        defer { if !previewOnly { ledgerWriteInFlight = false } }
         if !isBackground {
             proIsExecutingAction = true
         } else if !previewOnly {
@@ -1297,7 +1307,7 @@ extension AppStore {
             }.value
 
             await refreshProLedgers()
-            if result.ledgerRecordPersisted { loadCleanupExecutionLedger() }
+            if result.ledgerRecordPersisted { publishLedger(await ledgerWorker.read(reload: true)) }
             if previewOnly {
                 _ = recordProAutopilotPreviewOutcome(result, diskFreePercent: freePercent)
             } else {

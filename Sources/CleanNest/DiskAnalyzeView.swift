@@ -62,7 +62,7 @@ struct DiskAnalyzeView: View {
                             }
                             .disabled(store.isWorking)
                             Button {
-                                store.clearDiskScanCache()
+                                Task { await store.clearDiskScanCache() }
                             } label: {
                                 Label("清除上次扫描缓存", systemImage: "trash")
                             }
@@ -3014,7 +3014,7 @@ private struct DiskLedgerListRow: View {
         case .cachesAndTemporary: return Color.teal
         case .cloudAndSync: return Color.blue
         case .logsAndDiagnostics: return Color.gray
-        case .systemAndShared: return Color.indigo
+        case .systemAndShared: return Color.teal
         case .unknown: return CNTheme.warning
         }
     }

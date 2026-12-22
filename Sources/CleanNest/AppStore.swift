@@ -162,6 +162,7 @@ final class AppStore: ObservableObject {
     @Published var localModelRuntimeSnapshot = LocalModelRuntimeSnapshot.empty {
         didSet {
             guard localModelRuntimeSnapshot != oldValue else { return }
+            if localModelRuntimeSnapshot.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 }
             scheduleActiveLocalModelDescriptorsRefresh()
         }
     }
@@ -209,7 +210,12 @@ final class AppStore: ObservableObject {
 
     @Published var diskReport: DiskReport?
     let systemDataState = SystemDataPresentationState()
-    @Published var diskRoot = AppStore.startupDiskRoot
+    @Published var diskRoot = AppStore.startupDiskRoot {
+        didSet { if diskRoot != oldValue { refreshDiskPresentation() } }
+    }
+    @Published var diskPresentation: DiskPresentation?
+    var diskPresentationID = UUID()
+    var advisorRevision = UUID()
     @Published var diskHasScanned = false
     @Published var diskScanProgress: DiskScanProgress?
     @Published var diskPartialReport: DiskReport?
@@ -439,7 +445,9 @@ final class AppStore: ObservableObject {
     @Published var lastOrphanProcessReapBatch: OrphanProcessReapBatchResult?
     @Published var pendingForceKillOrphanNodes: [AgentProcessNode] = []
 
-    @Published var localPortRadar: LocalPortRadarSnapshot = .empty
+    @Published var localPortRadar: LocalPortRadarSnapshot = .empty {
+        didSet { if localPortRadar.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 } }
+    }
     @Published var localPortRadarIsScanning = false
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
     @Published var requestedPortRadarSearchQuery: String?
@@ -1039,22 +1047,9 @@ final class AppStore: ObservableObject {
         fullDiskAccessProbeResult == .accessible
     }
 
-    var currentDiskTraversalMayRequireFullDiskAccess: Bool {
-        diskTraversalMayRequireFullDiskAccess(diskRoot)
-    }
-
-    var currentDiskTargetIsDirectlyProtected: Bool {
-        DiskPrivacyPolicy.isDirectlyProtectedTarget(
-            root: diskRoot,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        )
-    }
-
-    var startupDiskDisplayName: String {
-        let name = FileManager.default.displayName(atPath: Self.startupDiskRoot.path)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Macintosh HD" : name
-    }
+    var currentDiskTraversalMayRequireFullDiskAccess: Bool { diskPresentation?.requiresAccess ?? true }
+    var currentDiskTargetIsDirectlyProtected: Bool { diskPresentation?.protected ?? true }
+    var startupDiskDisplayName: String { diskPresentation?.name ?? "Macintosh HD" }
 
     var diskCapacityReconciliation: DiskCapacityReconciliation? {
         guard let diskVolumeSnapshot,
@@ -1071,7 +1066,7 @@ final class AppStore: ObservableObject {
 
     var diskPrivacyNoticeDetail: String? {
         if let diskPrivacyBlockMessage { return diskPrivacyBlockMessage }
-        if currentDiskTraversalIsBlocked {
+        if diskPresentation != nil && currentDiskTraversalIsBlocked {
             if fullDiskAccessProbeIsRunning {
                 return "正在检测受保护目录访问权限；完成前不会进入该隐私目录。"
             }

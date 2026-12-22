@@ -86,28 +86,50 @@ extension AppStore {
     }
 
     func recomputeSpaceSavingAdvisorReport() {
-        let volume = diskVolumeSnapshot
-            ?? DiskVolumeSnapshot.capture(for: Self.startupDiskRoot)
-        systemDataState.loadPersistedIfNeeded(demoMode: demoMode)
-        let modelSnapshot: LocalModelStorageLedgerSnapshot? =
-            (localModelStorageLedger.entries.isEmpty && localModelStorageLedger.orphanBlobs.isEmpty)
-            ? nil
-            : localModelStorageLedger
-        spaceAdvisorReport = SpaceSavingAdvisor.evaluate(
-            volume: volume,
-            cleanupCandidates: cleanupCandidates,
-            containerSnapshot: containerSimulatorSnapshot,
-            nativeTools: nativeDeveloperStorageSnapshot,
-            agentSnapshot: agentWorkspaceSnapshot,
-            modelLedger: modelSnapshot,
-            applications: applications,
-            systemData: systemDataState.report,
-            diskReport: diskReport,
-            hiddenTraps: hiddenSpaceTrapSnapshot,
-            protectedHotArtifacts: cleanupProtectedHotArtifacts,
-            activeLocalModelRuntimeSnapshot: localModelRuntimeSnapshot,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        )
+        let request = UUID()
+        advisorRevision = request
+        let root = Self.startupDiskRoot
+        let systemData = systemDataState.report
+        let evaluate: @Sendable () -> SpaceSavingAdvisorReport = {
+            [diskVolumeSnapshot, demoMode, localModelStorageLedger, cleanupCandidates, containerSimulatorSnapshot,
+             nativeDeveloperStorageSnapshot, agentWorkspaceSnapshot, applications, diskReport,
+             hiddenSpaceTrapSnapshot, cleanupProtectedHotArtifacts, localModelRuntimeSnapshot] in
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let saved = systemData ?? (demoMode ? nil : try? SystemDataReportPersistence.load(
+                from: CleanNestDataPaths.systemDataSnapshot(), homeDirectory: home))
+            let volume = diskVolumeSnapshot
+                ?? (demoMode ? nil : DiskVolumeSnapshot.capture(for: root))
+            let modelSnapshot: LocalModelStorageLedgerSnapshot? =
+                (localModelStorageLedger.entries.isEmpty && localModelStorageLedger.orphanBlobs.isEmpty)
+                ? nil
+                : localModelStorageLedger
+            return SpaceSavingAdvisor.evaluate(
+                volume: volume,
+                cleanupCandidates: cleanupCandidates,
+                containerSnapshot: containerSimulatorSnapshot,
+                nativeTools: nativeDeveloperStorageSnapshot,
+                agentSnapshot: agentWorkspaceSnapshot,
+                modelLedger: modelSnapshot,
+                applications: applications,
+                systemData: saved,
+                diskReport: diskReport,
+                hiddenTraps: hiddenSpaceTrapSnapshot,
+                protectedHotArtifacts: cleanupProtectedHotArtifacts,
+                activeLocalModelRuntimeSnapshot: demoMode ? nil : localModelRuntimeSnapshot,
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            )
+        }
+        if demoMode {
+            spaceAdvisorReport = evaluate()
+        } else {
+            Task {
+                let result = await Task.detached(priority: .utility, operation: evaluate).value
+                guard request == advisorRevision, !hasShutdownForTermination else { return }
+                spaceAdvisorReport = result
+                scheduleWidgetSnapshotSync()
+            }
+            return
+        }
         scheduleWidgetSnapshotSync()
     }
 

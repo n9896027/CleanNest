@@ -39,7 +39,7 @@ actor CleanupLedgerWorker {
                 let result = try CleanupExecutionLedgerPersistence.load(from: location())
                 snapshot = result.snapshot
                 diagnostic = result.diagnostic
-                loaded = true
+                loaded = result.diagnostic == nil
             } catch {
                 loaded = false
                 diagnostic = CNL10n.format("执行账本无法读取；不会据此恢复任何文件：%@", error.localizedDescription)

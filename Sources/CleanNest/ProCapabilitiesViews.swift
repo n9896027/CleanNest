@@ -262,7 +262,8 @@ struct ProMultiAssistantConcurrencyCard: View {
             topology: store.agentProcessTopology,
             portRadar: store.localPortRadar,
             sharedModelServices: sharedServices,
-            sampledAt: store.agentProcessTopology.capturedAt,
+            sampledAt: max(store.agentProcessTopology.capturedAt, store.localPortRadar.capturedAt,
+                           store.localModelRuntimeSnapshot.capturedAt),
             generation: store.topologyGeneration
         )
     }

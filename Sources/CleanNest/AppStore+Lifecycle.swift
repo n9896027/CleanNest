@@ -104,7 +104,8 @@ extension AppStore {
                 await refreshFullDiskAccessProbe()
             }
         case .disk:
-            ensureDiskManualDecisionsLoaded()
+            refreshDiskPresentation()
+            await ensureDiskManualDecisionsLoaded()
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
             }
@@ -499,13 +500,6 @@ extension AppStore {
         await refreshFullDiskAccessProbe()
     }
 
-    func diskTraversalMayRequireFullDiskAccess(_ root: URL) -> Bool {
-        DiskPrivacyPolicy.assessTraversal(
-            root: root,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        ).mayRequireFullDiskAccess
-    }
-
     nonisolated static func performFullDiskAccessProbe(
         homeDirectory: URL
     ) -> FullDiskAccessProbeResult {
@@ -609,6 +603,8 @@ extension AppStore {
     func shutdownForTermination() {
         guard !hasShutdownForTermination else { return }
         hasShutdownForTermination = true
+        thermalExpiryTask?.cancel()
+        thermalExpiryTask = nil
         if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
             handBackThermalControlForSleep()
         }
