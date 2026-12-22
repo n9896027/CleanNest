@@ -19,12 +19,12 @@ struct CleanupExecutionLedgerCard: View {
 
     private var prunableRecordCount: Int {
         snapshot.records.reduce(0) { partial, record in
-            partial + (record.isComplete && record.liveRestorableItems().isEmpty ? 1 : 0)
+            partial + (record.isComplete && (store.ledgerPresence[record.id]?.restorable ?? []).isEmpty ? 1 : 0)
         }
     }
 
     private var totalRestorableCount: Int {
-        snapshot.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+        snapshot.records.reduce(0) { $0 + (store.ledgerPresence[$1.id]?.restorable.count ?? 0) }
     }
 
     var body: some View {
@@ -143,7 +143,7 @@ struct CleanupExecutionLedgerCard: View {
             return
         }
         if expandedRecordIDs.isEmpty,
-           let firstActive = snapshot.records.first(where: { !$0.isComplete || !$0.liveRestorableItems().isEmpty }) {
+           let firstActive = snapshot.records.first(where: { !$0.isComplete || !(store.ledgerPresence[$0.id]?.restorable ?? []).isEmpty }) {
             expandedRecordIDs.insert(firstActive.id)
         }
     }
@@ -158,11 +158,11 @@ private struct CleanupExecutionRecordView: View {
     @State private var showsAllItems = false
 
     private var restorableItems: [CleanupExecutionItem] {
-        record.liveRestorableItems()
+        (store.ledgerPresence[record.id]?.restorable ?? [])
     }
 
     private var emptiedCount: Int {
-        record.liveEmptiedItemCount()
+        store.ledgerPresence[record.id]?.emptied ?? 0
     }
 
     private var restoredCount: Int {
@@ -170,7 +170,7 @@ private struct CleanupExecutionRecordView: View {
     }
 
     private var attentionCount: Int {
-        record.liveAttentionItemCount()
+        store.ledgerPresence[record.id]?.attention ?? 0
     }
 
     private var isRestoringBatch: Bool {
@@ -413,7 +413,7 @@ private struct CleanupExecutionItemRow: View {
     let item: CleanupExecutionItem
 
     private var presence: CleanupExecutionTrashPresence {
-        item.liveTrashPresence()
+        store.ledgerPresence[recordID]?.items[item.id] ?? .notMoved
     }
 
     var body: some View {

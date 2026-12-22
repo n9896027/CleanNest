@@ -518,7 +518,7 @@ extension AppStore {
     /// Single-recovery-promise safe cleanup plan: executes ONLY reversible Trash moves
     /// without mutating manual `selectedCleanupIDs` and without mixing irreversible CLI/simulator commands.
     func executeSafeAllInOnePlan(_ plan: SpaceSavingSafeCleanupPlan) async {
-        let freeBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let freeBefore = await currentDiskCapacity()?.free ?? diskFreeBytes
         var movedToTrashBytes: Int64 = 0
         var plannedTrashBytes: Int64 = 0
         var plannedItemIDs: [String] = []
@@ -726,7 +726,7 @@ extension AppStore {
 
         await refreshHiddenSpaceTraps()
         refreshDiskCapacity()
-        let freeAfter = currentDiskCapacity()?.free ?? diskFreeBytes
+        let freeAfter = await currentDiskCapacity()?.free ?? diskFreeBytes
         let measuredDelta = freeAfter - freeBefore
 
         lastSpaceMetricsSummary = UnifiedSpaceMetricsSummary(

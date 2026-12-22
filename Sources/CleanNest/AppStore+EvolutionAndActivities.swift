@@ -154,6 +154,23 @@ extension AppStore {
         saveEvolutionMemory()
     }
 
+    func prepareEvolutionMemory() async {
+        guard !demoMode, !hasLoadedEvolutionMemory else { return }
+        let result = await Task.detached(priority: .utility) {
+            Result { try EvolutionMemoryPersistence.load(from: CleanNestDataPaths.evolutionMemory()) }
+        }.value
+        guard !hasLoadedEvolutionMemory else { return }
+        hasLoadedEvolutionMemory = true
+        switch result {
+        case .success(var memory):
+            let expired = memory.expireTrials()
+            evolutionMemory = memory
+            if expired > 0 { saveEvolutionMemory() }
+        case .failure(let error):
+            lastTechnicalDetail = CNL10n.format("清理习惯记录无法读取，已使用空白记忆：%@", error.localizedDescription)
+        }
+    }
+
     func loadEvolutionMemory() {
         var expiredTrials = 0
         do {
@@ -176,13 +193,15 @@ extension AppStore {
 
     func saveEvolutionMemory() {
         guard !demoMode else { return }
-        do {
-            try EvolutionMemoryPersistence.save(
-                evolutionMemory,
-                to: CleanNestDataPaths.evolutionMemory()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("本机学习记录无法保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [evolutionMemory, weak self] in
+            do {
+                try EvolutionMemoryPersistence.save(
+                    evolutionMemory,
+                    to: CleanNestDataPaths.evolutionMemory()
+                )
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.lastTechnicalDetail = CNL10n.format("本机学习记录无法保存：%@", String(describing: error.localizedDescription)) }
+            }
         }
     }
 
@@ -254,10 +273,12 @@ extension AppStore {
 
     func saveActivities() {
         guard !demoMode else { return }
-        let url = activityFileURL
-        guard let data = try? JSONEncoder().encode(activities) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+        receiptWrites.async { [activities] in
+            let url = CleanNestDataPaths.activityLog()
+            guard let data = try? JSONEncoder().encode(activities) else { return }
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     func loadActivityLifetimeTotals() {
@@ -278,13 +299,15 @@ extension AppStore {
 
     func saveActivityLifetimeTotals() {
         guard !demoMode else { return }
-        do {
-            try ActivityLifetimeTotalsPersistence.save(
-                activityLifetimeTotals,
-                to: CleanNestDataPaths.activityLifetimeTotals()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("累计成果记录无法保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [activityLifetimeTotals, weak self] in
+            do {
+                try ActivityLifetimeTotalsPersistence.save(
+                    activityLifetimeTotals,
+                    to: CleanNestDataPaths.activityLifetimeTotals()
+                )
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.lastTechnicalDetail = CNL10n.format("累计成果记录无法保存：%@", String(describing: error.localizedDescription)) }
+            }
         }
     }
 }

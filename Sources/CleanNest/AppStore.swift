@@ -116,6 +116,12 @@ final class AppStore: ObservableObject {
     @Published var cleanupRestoringItemID: String?
     @Published var cleanupRestoringRecordID: String?
     @Published var requestedCleanupLedgerRecordID: String?
+    let ledgerWorker = CleanupLedgerWorker()
+    var ledgerGeneration: UInt64 = 0
+    var ledgerWriteInFlight = false
+    var diskGeneration: UInt64 = 0
+    let receiptWrites = DispatchQueue(label: "CleanNest.receiptWrites", qos: .utility)
+    var ledgerPresence: [String: LedgerPresence] = [:]
     @Published var cleanupLedgerRefreshToken = UUID()
     @Published var mountedInstallerVolumes: [MountedInstallerVolume] = []
     @Published var ejectingMountedInstallerID: String?
@@ -634,6 +640,9 @@ final class AppStore: ObservableObject {
     var proAutopilotBackgroundPassExecuting = false
     var hasShutdownForTermination = false
     var proModelVaultScanTask: Task<AIModelVaultScanReport, Never>?
+    var proLedgerRequest = UUID()
+    var volumePlanRequest = UUID()
+    @Published var volumeReceipt: VolumeReceipt?
     var proModelVaultScanID = UUID()
     var proTurboRefreshID = UUID()
     var isSystemStatusProcessTabVisible = false
@@ -1063,10 +1072,8 @@ final class AppStore: ObservableObject {
         diskPrivacyBlockMessage != nil
     }
 
-    func diskFreeSpaceBytes() -> Int64 {
-        let path = FileManager.default.homeDirectoryForCurrentUser.path
-        let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path)
-        return max(0, (attributes?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0)
+    func diskFreeSpaceBytes() async -> Int64 {
+        await currentDiskCapacity()?.free ?? 0
     }
 
     func relieveAllocatorPressure() async -> UInt64 {
@@ -1102,20 +1109,28 @@ final class AppStore: ObservableObject {
         [7, 30, 90, 365].min { abs($0 - days) < abs($1 - days) } ?? 30
     }
 
-    func currentDiskCapacity() -> (total: Int64, free: Int64)? {
+    nonisolated static func diskCapacity() -> (total: Int64, free: Int64)? {
         let path = FileManager.default.homeDirectoryForCurrentUser.path
         guard let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path) else {
             return nil
         }
-        return (
-            (attributes[.systemSize] as? NSNumber)?.int64Value ?? 0,
-            (attributes[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        )
+        guard let total = attributes[.systemSize] as? NSNumber,
+              let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+        return (total.int64Value, free.int64Value)
+    }
+
+    func currentDiskCapacity() async -> (total: Int64, free: Int64)? {
+        await Task.detached(priority: .utility) { Self.diskCapacity() }.value
     }
 
     func refreshDiskCapacity() {
-        guard let capacity = currentDiskCapacity() else { return }
-        if diskTotalBytes != capacity.total { diskTotalBytes = capacity.total }
-        if diskFreeBytes != capacity.free { diskFreeBytes = capacity.free }
+        diskGeneration &+= 1
+        let token = diskGeneration
+        Task { [weak self] in
+            guard let self, let capacity = await self.currentDiskCapacity(),
+                  token == self.diskGeneration else { return }
+            if self.diskTotalBytes != capacity.total { self.diskTotalBytes = capacity.total }
+            if self.diskFreeBytes != capacity.free { self.diskFreeBytes = capacity.free }
+        }
     }
 }

@@ -782,7 +782,7 @@ private struct ActivityDetailView: View {
         if let result = entry.cleanupResult {
             detailFact("候选体积", CleanNestFormatting.bytes(result.candidateBytes), symbol: "shippingbox")
             detailFact("移入废纸篓", CleanNestFormatting.bytes(result.trashedBytes), symbol: "trash")
-            detailFact("APFS 实测变化", CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta), symbol: "internaldrive")
+            detailFact("APFS 实测变化", result.apfsFreeBytesDelta.map { CleanNestDisplayPath.signedByteDelta($0) } ?? "—", symbol: "internaldrive")
         } else {
             detailFact("记录体积", CleanNestFormatting.bytes(entry.bytes), symbol: "internaldrive")
         }
@@ -844,7 +844,7 @@ private struct ActivityRow: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 if let result = entry.cleanupResult {
-                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta)))
+                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), result.apfsFreeBytesDelta.map { CleanNestDisplayPath.signedByteDelta($0) } ?? "—"))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }

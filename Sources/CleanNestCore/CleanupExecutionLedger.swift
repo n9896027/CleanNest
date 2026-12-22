@@ -197,7 +197,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
     public let startedAt: Date
     public private(set) var completedAt: Date?
     public private(set) var items: [CleanupExecutionItem]
-    public let freeBytesBefore: Int64
+    public let freeBytesBefore: Int64?
     public private(set) var freeBytesAfter: Int64?
     public private(set) var immediateAPFSFreeBytesDelta: Int64?
     public private(set) var finalAPFSFreeBytesDelta: Int64?
@@ -206,7 +206,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
     public init(
         id: String = UUID().uuidString,
         candidates: [CleanupCandidate],
-        freeBytesBefore: Int64,
+        freeBytesBefore: Int64?,
         now: Date = Date()
     ) {
         schemaVersion = Self.schemaVersion
@@ -280,7 +280,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
         }
         copy.completedAt = now
         copy.freeBytesAfter = freeBytesAfter
-        if let freeBytesAfter {
+        if let freeBytesAfter, let freeBytesBefore {
             copy.immediateAPFSFreeBytesDelta = Self.signedDelta(
                 after: freeBytesAfter,
                 before: freeBytesBefore
@@ -303,7 +303,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
         let trashItems = items.filter {
             $0.status == .movedToTrash || $0.status == .restoreFailed
         }
-        guard trashItems.allSatisfy({ item in
+        guard let freeBytesBefore, trashItems.allSatisfy({ item in
             guard let url = item.trashURL else { return false }
             return !CleanupExecutionItem.entryExistsWithoutFollowingSymlink(at: url)
         }) else {

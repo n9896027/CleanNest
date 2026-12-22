@@ -151,20 +151,11 @@ extension AppStore {
         guard !selected.isEmpty else { return }
 
         let candidates = selected.map(\.asCleanupCandidate)
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: candidates) else { return }
 
         phase = .executing("正在把所选孤立残留移到废纸篓…")
         let outcomes = await trashService.trashCleanupCandidates(candidates)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: outcomes,
-            freeBytesAfter: diskFreeBytes
-        )
+        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
 
         let succeededPaths = Set(
             completed.items
@@ -178,7 +169,7 @@ extension AppStore {
         let cleanupResult = CleanupActivityResult(
             candidateBytes: completed.candidateBytes,
             trashedBytes: movedBytes,
-            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta
         )
 
         orphanedLeftovers.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }

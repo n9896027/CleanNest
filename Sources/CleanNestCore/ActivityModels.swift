@@ -3,7 +3,7 @@ import Foundation
 public struct CleanupActivityResult: Codable, Hashable, Sendable {
     public let candidateBytes: Int64
     public let trashedBytes: Int64
-    public let apfsFreeBytesDelta: Int64
+    public let apfsFreeBytesDelta: Int64?
 
     private enum CodingKeys: String, CodingKey {
         case candidateBytes
@@ -11,10 +11,10 @@ public struct CleanupActivityResult: Codable, Hashable, Sendable {
         case apfsFreeBytesDelta
     }
 
-    public init(candidateBytes: Int64, trashedBytes: Int64, apfsFreeBytesDelta: Int64) {
+    public init(candidateBytes: Int64, trashedBytes: Int64, apfsFreeBytesDelta: Int64?) {
         self.candidateBytes = max(0, candidateBytes)
         self.trashedBytes = max(0, trashedBytes)
-        self.apfsFreeBytesDelta = max(-Int64.max, apfsFreeBytesDelta)
+        self.apfsFreeBytesDelta = apfsFreeBytesDelta.map { max(-Int64.max, $0) }
     }
 
     public init(from decoder: Decoder) throws {
@@ -22,7 +22,7 @@ public struct CleanupActivityResult: Codable, Hashable, Sendable {
         self.init(
             candidateBytes: try values.decode(Int64.self, forKey: .candidateBytes),
             trashedBytes: try values.decode(Int64.self, forKey: .trashedBytes),
-            apfsFreeBytesDelta: try values.decode(Int64.self, forKey: .apfsFreeBytesDelta)
+            apfsFreeBytesDelta: try values.decodeIfPresent(Int64.self, forKey: .apfsFreeBytesDelta)
         )
     }
 }

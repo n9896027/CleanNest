@@ -498,6 +498,20 @@ extension AppStore {
         hasLoadedAgentWorkspaceRecoveryRecords = true
     }
 
+    func prepareAgentRecoveryRecords() async {
+        guard !demoMode, !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+        let result = await Task.detached(priority: .utility) { [agentWorkspaceRecoveryService] in
+            Result { try agentWorkspaceRecoveryService.listRecords() }
+        }.value
+        guard !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+        hasLoadedAgentWorkspaceRecoveryRecords = true
+        switch result {
+        case .success(let records): agentWorkspaceRecoveryRecords = records
+        case .failure(let error):
+            lastTechnicalDetail = CNL10n.format("Agent 恢复记录无法读取：%@", error.localizedDescription)
+        }
+    }
+
     func ensureAgentWorkspaceRecoveryRecordsLoaded() {
         guard !hasLoadedAgentWorkspaceRecoveryRecords else { return }
         loadAgentWorkspaceRecoveryRecords()
@@ -539,7 +553,7 @@ extension AppStore {
         }
 
         let executableURL = URL(fileURLWithPath: executablePath)
-        let before = diskFreeSpaceBytes()
+        let before = await diskFreeSpaceBytes()
         do {
             switch requestedTool {
             case .gitWorktree:
@@ -614,7 +628,7 @@ extension AppStore {
                 return
             }
 
-            let after = diskFreeSpaceBytes()
+            let after = await diskFreeSpaceBytes()
             let delta = max(0, after - before)
             nativeDeveloperStorageMessage = CNL10n.format("%@ 原生清理已完成；APFS 可用空间实测增加 %@。", String(describing: requestedTool.displayName), String(describing: CleanNestFormatting.bytes(delta)))
             nativeDeveloperStorageMessageIsWarning = false

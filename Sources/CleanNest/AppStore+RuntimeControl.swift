@@ -879,11 +879,7 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenLaunchAgents = false; return }
 
         let service = makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
@@ -893,12 +889,7 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let completedRecord = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
@@ -1013,11 +1004,7 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenSymlinks = false; return }
 
         let service = makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
@@ -1027,12 +1014,7 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let completedRecord = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount

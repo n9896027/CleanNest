@@ -418,10 +418,9 @@ extension AppStore {
                 return
             }
             guard let self, !Task.isCancelled else { return }
-            try? SystemAlertTimelinePersistence.save(
-                self.systemAlertTimeline,
-                to: CleanNestDataPaths.systemAlertTimeline()
-            )
+            self.receiptWrites.async { [timeline = self.systemAlertTimeline] in
+                try? SystemAlertTimelinePersistence.save(timeline, to: CleanNestDataPaths.systemAlertTimeline())
+            }
         }
     }
 
@@ -430,10 +429,9 @@ extension AppStore {
         systemAlertEvents = []
         guard !demoMode else { return }
         systemAlertPersistenceTask?.cancel()
-        try? SystemAlertTimelinePersistence.save(
-            systemAlertTimeline,
-            to: CleanNestDataPaths.systemAlertTimeline()
-        )
+        receiptWrites.async { [timeline = systemAlertTimeline] in
+            try? SystemAlertTimelinePersistence.save(timeline, to: CleanNestDataPaths.systemAlertTimeline())
+        }
     }
 
     func persistMenuBarConfiguration() {

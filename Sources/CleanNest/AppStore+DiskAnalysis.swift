@@ -448,22 +448,26 @@ extension AppStore {
         guard !Task.isCancelled else { return [:] }
         let root = report.root
         let mayReadProtectedAppData = fullDiskAccessProbePassed
-        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
-        let targets = Array(
-            report.entries
-                .filter {
-                    $0.isDirectory
-                        && $0.bytes > 0
-                        && Self.isAuthorizedDirectDiskChild($0.url, of: root)
-                        && (mayReadProtectedAppData
-                            || !DiskPrivacyPolicy.assessTraversal(
-                                root: $0.url,
-                                homeDirectory: homeDirectory
-                            ).mayRequireFullDiskAccess)
-                }
-                .sorted { $0.bytes > $1.bytes }
-                .prefix(DiskAIRequestBuilder.maximumDeepEntries)
-        )
+        let (homeDirectory, targets) = await Task.detached(priority: .utility) {
+            let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+            let targets = Array(
+                report.entries
+                    .filter {
+                        $0.isDirectory
+                            && $0.bytes > 0
+                            && Self.isAuthorizedDirectDiskChild($0.url, of: root)
+                            && (mayReadProtectedAppData
+                                || !DiskPrivacyPolicy.assessTraversal(
+                                    root: $0.url,
+                                    homeDirectory: homeDirectory
+                                ).mayRequireFullDiskAccess)
+                    }
+                    .sorted { $0.bytes > $1.bytes }
+                    .prefix(DiskAIRequestBuilder.maximumDeepEntries)
+            )
+            return (homeDirectory, targets)
+        }.value
+        guard !Task.isCancelled else { return [:] }
         guard !targets.isEmpty else { return [:] }
 
         let scan: @Sendable (DiskEntry) async -> (String, DiskAIChildContext?) = { entry in

@@ -38,7 +38,7 @@ struct CleanupView: View {
     }
 
     private var activeRestorableItemCount: Int {
-        store.cleanupExecutionLedger.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+        store.cleanupExecutionLedger.records.reduce(0) { $0 + (store.ledgerPresence[$1.id]?.restorable.count ?? 0) }
     }
 
     private var hasActiveExecutionLedgerAttention: Bool {

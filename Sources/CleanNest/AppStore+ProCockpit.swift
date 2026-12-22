@@ -6,18 +6,38 @@ import CleanNestCore
 import CleanNestMutation
 import CleanNestThermalContract
 
+struct VolumeReceipt: Equatable {
+    let volume: String
+    let group: String
+    let operation: UUID
+    let copies: Int
+    let delta: Int64?
+}
+
 @MainActor
 extension AppStore {
+    private func refreshProLedgers() async {
+        let request = UUID()
+        proLedgerRequest = request
+        let result = await Task.detached(priority: .utility) {
+            [proValueLedgerStore, proTurboCoordinator, proModelCoWDeduplicator, proAutopilotService] in
+            (proValueLedgerStore.load(), proTurboCoordinator.currentRestoreJournal(),
+             proModelCoWDeduplicator.loadDedupLedger().entries, proAutopilotService.loadAppliedTeamPolicyPack())
+        }.value
+        guard proLedgerRequest == request, !Task.isCancelled, !hasShutdownForTermination else { return }
+        proValueLedger = result.0
+        proTurboJournal = result.1
+        proModelCoWLedgerEntries = result.2
+        proAppliedTeamPolicy = result.3
+    }
+
     // MARK: - Cold-Start Lightweight Bootstrap (< 1 ms, Zero Network / Zero XPC)
 
     func bootstrapProStateLightweight() {
         let overview = proLicenseGate.currentOverview()
         proLicenseOverview = overview
         applyProOverviewToThermalLabelsIfNeeded(overview)
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proAppliedTeamPolicy = proAutopilotService.loadAppliedTeamPolicyPack()
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
+        Task { await refreshProLedgers() }
         let persistedSnapshot = AutomationPolicySnapshot(
             diskPolicy: DiskCleanupAutomationPolicy(
                 enabled: overview.isProUnlocked && proAutopilotEnabled,
@@ -145,12 +165,9 @@ extension AppStore {
             }
             return
         }
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proAppliedTeamPolicy = proAutopilotService.loadAppliedTeamPolicyPack()
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
-        proBandwidthChannelAvailable = SiliconBandwidthProbe.hostExposesBandwidthChannels()
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        await refreshProLedgers()
+        proBandwidthChannelAvailable = await Task.detached { SiliconBandwidthProbe.hostExposesBandwidthChannels() }.value
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
         await refreshProTurboPlan()
         guard !Task.isCancelled, selection == .proCockpit else { return }
         if localPortRadar.capturedAt == .distantPast && !localPortRadarIsScanning {
@@ -182,9 +199,8 @@ extension AppStore {
             proActionMessageIsWarning = false
             return
         }
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        await refreshProLedgers()
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
         await refreshProTurboPlan()
         if selectedProSection == .modelVaultLens || proModelVaultReport != nil {
             await scanProModelVault()
@@ -395,7 +411,7 @@ extension AppStore {
             backgroundAppCandidates: backgroundApps
         )
         proTurboPlan = plan
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
 
         reconcileProTurboSelectionDrafts(for: plan)
     }
@@ -549,10 +565,8 @@ extension AppStore {
             }
             let replayBoundary = result.replayBoundary
             proLastTurboReplayBoundary = replayBoundary
-            proTurboJournal = replayBoundary.canPromiseOneClickRestore
-                ? proTurboCoordinator.currentRestoreJournal()
-                : nil
-            proValueLedger = proValueLedgerStore.load()
+            await refreshProLedgers()
+            if !replayBoundary.canPromiseOneClickRestore { proTurboJournal = nil }
             let reaped = result.orphanBatchResult?.terminatedCount ?? 0
             if !result.terminatedApps.isEmpty && !replayBoundary.canPromiseOneClickRestore {
                 proActionMessage = CNL10n.format(
@@ -601,7 +615,7 @@ extension AppStore {
 
         do {
             let result = try await proTurboCoordinator.restoreLastTurboSession()
-            proTurboJournal = proTurboCoordinator.currentRestoreJournal()
+            await refreshProLedgers()
             if result.failedBundleIDs.isEmpty {
                 proActionMessage = CNL10n.format("已无条件恢复上次会话中的 %d 个应用，会话记录已清空。", result.restoredBundleIDs.count)
                 proActionMessageIsWarning = false
@@ -692,8 +706,10 @@ extension AppStore {
         let report = await task.value
         guard proModelVaultScanID == scanID, !Task.isCancelled else { return }
         proModelVaultReport = report
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
+        await refreshProLedgers()
+        guard proModelVaultScanID == scanID, !Task.isCancelled else { return }
         await refreshSameVolumeSpacePlan()
+        guard proModelVaultScanID == scanID else { return }
         proModelVaultIsScanning = false
         proModelVaultScanTask = nil
     }
@@ -702,6 +718,8 @@ extension AppStore {
     /// ledger writability off the main actor so the Same-Volume Model Space Plan strictly enforces
     /// Fail-Closed guards and attaches real checkpoint receipts.
     func refreshSameVolumeSpacePlan() async {
+        let request = UUID()
+        volumePlanRequest = request
         guard let report = proModelVaultReport else {
             proSameVolumeSpacePlan = nil
             return
@@ -738,10 +756,9 @@ extension AppStore {
             proSameVolumeSpacePlan = nil
             return
         }
-        let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
-        let homeDir = FileManager.default.homeDirectoryForCurrentUser
-
         let plan = await Task.detached(priority: .utility) {
+            let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
+            let homeDir = FileManager.default.homeDirectoryForCurrentUser
             let ledgerWritable = SameVolumeModelSpacePlanner.isLedgerWritable(at: ledgerURL)
             let inputs = groups.map { group in
                 SameVolumeModelSpacePlanner.probeGroupInput(
@@ -758,10 +775,11 @@ extension AppStore {
             )
         }.value
 
+        guard volumePlanRequest == request, !Task.isCancelled, proModelVaultReport?.capturedAt == report.capturedAt else { return }
         proSameVolumeSpacePlan = plan
     }
 
-    private static func volumeAvailableCapacityBytes(for path: String) -> Int64? {
+    nonisolated private static func volumeAvailableCapacityBytes(for path: String) -> Int64? {
         let url = URL(fileURLWithPath: path).deletingLastPathComponent()
         let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
         return values?.volumeAvailableCapacity.map(Int64.init)
@@ -775,7 +793,12 @@ extension AppStore {
             )
             return
         }
-        guard group.files.count >= 2 else { return }
+        guard group.files.count >= 2, !proIsExecutingAction else { return }
+        let operation = UUID()
+        volumePlanRequest = operation
+        volumeReceipt = nil
+        proLastModelDedupVolumeFreeDeltaBytes = nil
+        proSameVolumeSpacePlan = nil
 
         if demoMode {
             proValueLedger.cumulativeCoWDeduplicatedBytes += group.estimatedReclaimablePhysicalBytes
@@ -815,27 +838,34 @@ extension AppStore {
             proActionMessageIsWarning = true
             return
         }
-        let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
-
+        guard !Task.isCancelled, proLicenseOverview.isProUnlocked else { return }
         do {
-            let outcome = try await Task.detached(priority: .userInitiated) {
-                try deduplicator.deduplicateGroup(
+            let (outcome, delta, entries, valueLedger) = try await Task.detached(priority: .userInitiated) {
+                [proValueLedgerStore] in
+                let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
+                let outcome = try deduplicator.deduplicateGroup(
                     canonicalFile: canonicalURL,
                     duplicateFiles: duplicateURLs,
                     activeModelDescriptors: descriptors
                 )
+                let afterFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
+                let delta = beforeFree.flatMap { before in afterFree.map { $0 - before } }
+                return (outcome, delta, deduplicator.loadDedupLedger().entries, proValueLedgerStore.load())
             }.value
-            let afterFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
-            if let beforeFree, let afterFree {
-                proLastModelDedupVolumeFreeDeltaBytes = afterFree - beforeFree
+            proLedgerRequest = UUID()
+            proValueLedger = valueLedger
+            proModelCoWLedgerEntries = entries
+            proLastModelDedupVolumeFreeDeltaBytes = delta
+            if outcome.entriesRecorded > 0, outcome.entriesRecorded == outcome.deduplicatedPaths.count,
+               entries.contains(where: { $0.sha256 == outcome.sha256 }) {
+                volumeReceipt = VolumeReceipt(volume: String(group.deviceID), group: group.id,
+                    operation: operation, copies: outcome.entriesRecorded, delta: delta)
             }
             if !proCompletedDedupGroupIDs.contains(group.id) {
                 proCompletedDedupGroupIDs.append(group.id)
             }
-            proValueLedger = proValueLedgerStore.load()
-            proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
             proActionMessage = CNL10n.format(
-                "APFS 零损克隆去重完成：已通过全量 SHA-256 校验，释放 %@ 物理空间（%d 个副本已共享数据块）。",
+                "APFS 零损克隆去重完成：已通过全量 SHA-256 校验，预计共享 %@ 物理空间（%d 个副本已共享数据块）。",
                 CleanNestFormatting.bytes(outcome.estimatedSavedBytes),
                 outcome.deduplicatedPaths.count
             )
@@ -1219,7 +1249,7 @@ extension AppStore {
             }
         }
 
-        let capacity = currentDiskCapacity()
+        let capacity = await currentDiskCapacity()
         let totalBytes = capacity?.total ?? max(diskTotalBytes, 1)
         let freeBytes = capacity?.free ?? diskFreeBytes
         let freePercent = totalBytes > 0 ? (Double(freeBytes) / Double(totalBytes)) * 100.0 : 100.0
@@ -1266,7 +1296,8 @@ extension AppStore {
                 return try await service.runAutopilotPass(input)
             }.value
 
-            proValueLedger = proValueLedgerStore.load()
+            await refreshProLedgers()
+            if result.ledgerRecordPersisted { loadCleanupExecutionLedger() }
             if previewOnly {
                 _ = recordProAutopilotPreviewOutcome(result, diskFreePercent: freePercent)
             } else {
@@ -1276,9 +1307,6 @@ extension AppStore {
                 proLastAutopilotResult = result
                 proActionMessage = result.summary
                 proActionMessageIsWarning = (result.trashedColdCacheCount > 0 && !result.ledgerRecordPersisted)
-                if result.ledgerRecordPersisted {
-                    loadCleanupExecutionLedger()
-                }
             }
         } catch {
             if !isBackground {

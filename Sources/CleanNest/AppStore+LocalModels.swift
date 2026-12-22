@@ -248,7 +248,7 @@ extension AppStore {
             return
         }
 
-        let before = diskFreeSpaceBytes()
+        let before = await diskFreeSpaceBytes()
         do {
             let result = try await commandRunner.run(
                 executable: URL(fileURLWithPath: ollamaPath),
@@ -258,7 +258,7 @@ extension AppStore {
             guard result.exitCode == 0 else {
                 throw CommandRunnerError.nonZeroExit(result)
             }
-            let after = diskFreeSpaceBytes()
+            let after = await diskFreeSpaceBytes()
             let delta = max(0, after - before)
             localModelStorageMessage = CNL10n.format(
                 "已通过 ollama rm 移除 %@；APFS 可用空间实测增加 %@。",
@@ -408,7 +408,7 @@ extension AppStore {
             return
         }
 
-        let before = diskFreeSpaceBytes()
+        let before = await diskFreeSpaceBytes()
         do {
             let result = try await commandRunner.run(
                 executable: hfExecutable,
@@ -419,7 +419,7 @@ extension AppStore {
             guard result.exitCode == 0 else {
                 throw CommandRunnerError.nonZeroExit(result)
             }
-            let after = diskFreeSpaceBytes()
+            let after = await diskFreeSpaceBytes()
             let delta = max(0, after - before)
             localModelStorageMessage = CNL10n.format(
                 "已离线通过 hf cache rm 移除 %@；APFS 可用空间实测增加 %@。",
@@ -490,19 +490,10 @@ extension AppStore {
             detail: "Ollama 中断下载临时块（≥ 24 小时未修改）",
             fileIdentity: liveBlob.fileIdentity
         )
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: [candidate],
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: [candidate]) else { return }
 
         let outcome = await trashService.trashOllamaPartialBlob(liveBlob)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: [outcome],
-            freeBytesAfter: diskFreeBytes
-        )
+        let completed = await completeCleanupExecution(execution, outcomes: [outcome])
         let movedOK = completed.items.first?.status == .movedToTrash
 
         if movedOK {

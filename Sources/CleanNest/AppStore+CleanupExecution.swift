@@ -3,98 +3,80 @@ import CleanNestCore
 
 @MainActor
 extension AppStore {
-    func loadCleanupExecutionLedger() {
-        do {
-            let result = try CleanupExecutionLedgerPersistence.load(
-                from: CleanNestDataPaths.cleanupExecutionLedger()
-            )
-            cleanupExecutionLedger = result.snapshot
-            cleanupExecutionLedgerDiagnostic = result.diagnostic
-        } catch {
-            cleanupExecutionLedger = CleanupExecutionLedgerSnapshot()
-            cleanupExecutionLedgerDiagnostic = CNL10n.format(
-                "执行账本无法读取；不会据此恢复任何文件：%@",
-                error.localizedDescription
-            )
-        }
-        cleanupLedgerRefreshToken = UUID()
+    func publishLedger(_ result: LedgerRevision) {
+        guard result.generation > ledgerGeneration else { return }
+        ledgerGeneration = result.generation
+        let changed = ledgerPresence != result.presence
+        ledgerPresence = result.presence
+        if cleanupExecutionLedger != result.snapshot { cleanupExecutionLedger = result.snapshot }
+        if cleanupExecutionLedgerDiagnostic != result.diagnostic { cleanupExecutionLedgerDiagnostic = result.diagnostic }
+        if changed { cleanupLedgerRefreshToken = UUID() }
     }
 
-    func beginCleanupExecution(
-        candidates: [CleanupCandidate],
-        freeBytesBefore: Int64
-    ) -> CleanupExecutionRecord {
-        let record = CleanupExecutionRecord(
-            candidates: candidates,
-            freeBytesBefore: freeBytesBefore
-        )
-        cleanupExecutionLedger.insert(record)
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
+    func loadCleanupExecutionLedger() {
+        Task { publishLedger(await ledgerWorker.read(reload: true)) }
+    }
+
+    func beginCleanupExecution(candidates: [CleanupCandidate]) async -> CleanupExecutionRecord? {
+        guard !ledgerWriteInFlight, cleanupRestoringItemID == nil, cleanupRestoringRecordID == nil else { return nil }
+        ledgerWriteInFlight = true
+        let (record, result) = await ledgerWorker.begin(candidates)
+        publishLedger(result)
+        if record == nil {
+            ledgerWriteInFlight = false
+            phase = .failed(result.diagnostic ?? CNL10n.string("账本需要复核"))
+        }
         return record
     }
 
-    func completeCleanupExecution(
-        _ record: CleanupExecutionRecord,
-        outcomes: [TrashOutcome],
-        freeBytesAfter: Int64?
-    ) -> CleanupExecutionRecord {
-        let completed = record.applying(
-            outcomes: outcomes,
-            trashDirectory: FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".Trash", isDirectory: true),
-            freeBytesAfter: freeBytesAfter
-        )
-        cleanupExecutionLedger.update(completed)
-        lastCleanupLedgerPersisted = persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
+    func completeCleanupExecution(_ record: CleanupExecutionRecord, outcomes: [TrashOutcome]) async -> CleanupExecutionRecord {
+        let (completed, result) = await ledgerWorker.complete(record, outcomes: outcomes)
+        publishLedger(result)
+        lastCleanupLedgerPersisted = result.saved
+        ledgerWriteInFlight = false
+        refreshDiskCapacity()
         return completed
     }
 
-    @discardableResult
-    func persistCleanupExecutionLedger() -> Bool {
-        guard !demoMode else { return true }
-        do {
-            try CleanupExecutionLedgerPersistence.save(
-                cleanupExecutionLedger,
-                to: CleanNestDataPaths.cleanupExecutionLedger()
-            )
-            return true
-        } catch {
-            cleanupExecutionLedgerDiagnostic = CNL10n.format(
-                "执行账本未能持久化；请保留技术详情，不要仅依赖恢复入口：%@",
-                error.localizedDescription
-            )
-            return false
-        }
-    }
-
     func refreshCleanupExecutionLedgerPresence() {
-        cleanupLedgerRefreshToken = UUID()
+        guard !demoMode else { return }
+        Task { publishLedger(await ledgerWorker.read()) }
     }
 
     func openCleanupExecutionLedger(recordID: String) {
         requestedCleanupLedgerRecordID = recordID
-        cleanupLedgerRefreshToken = UUID()
+        refreshCleanupExecutionLedgerPresence()
         selection = .cleanup
     }
 
+    private var ledgerBusy: Bool {
+        ledgerWriteInFlight || cleanupRestoringItemID != nil || cleanupRestoringRecordID != nil || isWorking
+    }
+
     func dismissCleanupExecutionRecord(recordID: String) {
-        cleanupExecutionLedger.remove(recordID: recordID)
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
+        guard !ledgerBusy, !demoMode else { return }
+        ledgerWriteInFlight = true
+        Task {
+            publishLedger(await ledgerWorker.dismiss(recordID))
+            ledgerWriteInFlight = false
+        }
     }
 
     func pruneEmptiedCleanupExecutionRecords() {
-        let removed = cleanupExecutionLedger.pruneCompletedWithoutRestorableItems()
-        guard removed > 0 else { return }
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
-        phase = .success(CNL10n.format("已移除 %d 条废纸篓已清空的历史记录", removed))
+        guard !ledgerBusy, !demoMode else { return }
+        ledgerWriteInFlight = true
+        Task {
+            let (removed, result) = await ledgerWorker.prune()
+            publishLedger(result)
+            ledgerWriteInFlight = false
+            if removed > 0 && result.saved {
+                phase = .success(CNL10n.format("已移除 %d 条废纸篓已清空的历史记录", removed))
+            }
+        }
     }
 
     func restoreCleanupExecutionItem(recordID: String, itemID: String) async {
-        guard !demoMode, cleanupRestoringItemID == nil, cleanupRestoringRecordID == nil, !isWorking else { return }
+        guard !demoMode, !ledgerBusy else { return }
         guard let record = cleanupExecutionLedger.records.first(where: { $0.id == recordID }),
               let item = record.items.first(where: { $0.id == itemID }) else {
             phase = .failed("恢复记录已变化，请重新打开执行账本")
@@ -103,13 +85,9 @@ extension AppStore {
         cleanupRestoringItemID = itemID
         defer { cleanupRestoringItemID = nil }
         phase = .executing(CNL10n.format("正在复核并恢复“%@”…", item.name))
-        let service = CleanupRestoreService(optedInWorkspaceRoots: optedInWorkspaceRoots)
-        let updated = await Task.detached(priority: .userInitiated) {
-            service.restore(item)
-        }.value
-        cleanupExecutionLedger.update(record.updatingItem(updated))
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
+        let updated = await ledgerWorker.restore(item, roots: optedInWorkspaceRoots)
+        let result = await ledgerWorker.update(record.updatingItem(updated))
+        publishLedger(result)
 
         if updated.status == .restored {
             refreshDiskCapacity()
@@ -142,32 +120,30 @@ extension AppStore {
     }
 
     func restoreAllCleanupExecutionItems(recordID: String) async {
-        guard !demoMode, cleanupRestoringItemID == nil, cleanupRestoringRecordID == nil, !isWorking else { return }
+        guard !demoMode, !ledgerBusy else { return }
         guard var record = cleanupExecutionLedger.records.first(where: { $0.id == recordID }) else {
             phase = .failed("恢复记录已变化，请重新打开执行账本")
             return
         }
-        let targets = record.liveRestorableItems()
+        cleanupRestoringRecordID = recordID
+        defer { cleanupRestoringRecordID = nil }
+        let targets = await ledgerWorker.targets(record)
         guard !targets.isEmpty else {
-            cleanupLedgerRefreshToken = UUID()
+            refreshCleanupExecutionLedgerPresence()
             phase = .failed("该次执行中已没有仍在废纸篓里的可恢复项目")
             return
         }
-        cleanupRestoringRecordID = recordID
-        defer { cleanupRestoringRecordID = nil }
         phase = .executing(CNL10n.format("正在批量复核并恢复 %d 项…", targets.count))
-        let service = CleanupRestoreService(optedInWorkspaceRoots: optedInWorkspaceRoots)
+        let roots = optedInWorkspaceRoots
         var restoredCount = 0
         var restoredBytes: Int64 = 0
         var failedCount = 0
 
         for item in targets {
             cleanupRestoringItemID = item.id
-            let updated = await Task.detached(priority: .userInitiated) {
-                service.restore(item)
-            }.value
+            let updated = await ledgerWorker.restore(item, roots: roots)
             record = record.updatingItem(updated)
-            cleanupExecutionLedger.update(record)
+
             if updated.status == .restored {
                 restoredCount += 1
                 restoredBytes += item.candidateAllocatedBytes
@@ -176,8 +152,8 @@ extension AppStore {
             }
         }
         cleanupRestoringItemID = nil
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
+        let result = await ledgerWorker.update(record)
+        publishLedger(result)
 
         if failedCount == 0 {
             phase = .success(CNL10n.format("已恢复 %d 项到原位置", restoredCount))
@@ -213,21 +189,19 @@ extension AppStore {
     }
 
     func reconcileCleanupExecution(recordID: String) {
-        guard let record = cleanupExecutionLedger.records.first(where: { $0.id == recordID }) else { return }
-        guard let attributes = try? FileManager.default.attributesOfFileSystem(
-            forPath: FileManager.default.homeDirectoryForCurrentUser.path
-        ), let free = (attributes[.systemFreeSize] as? NSNumber)?.int64Value else {
-            cleanupExecutionLedgerDiagnostic = "当前 APFS 可用空间未知，最终释放量保持未知。"
-            return
-        }
-        let updated = record.confirmingFinalObservation(currentFreeBytes: free)
-        cleanupExecutionLedger.update(updated)
-        persistCleanupExecutionLedger()
-        cleanupLedgerRefreshToken = UUID()
-        if updated.finalAPFSFreeBytesDelta == nil {
-            phase = .success("记录中的废纸篓项目仍存在；最终释放量仍需等待清空后复核")
-        } else {
-            phase = .success("已记录清空废纸篓后的 APFS 观测增量；该数值包含同期系统变化，不作独占归因")
+        guard !ledgerBusy, !demoMode else { return }
+        ledgerWriteInFlight = true
+        Task {
+            defer { ledgerWriteInFlight = false }
+            let result = await ledgerWorker.reconcile(recordID)
+            publishLedger(result)
+            guard result.saved, result.diagnostic == nil,
+                  let updated = result.snapshot.records.first(where: { $0.id == recordID }) else { return }
+            if updated.finalAPFSFreeBytesDelta == nil {
+                phase = .success("记录中的废纸篓项目仍存在；最终释放量仍需等待清空后复核")
+            } else {
+                phase = .success("已记录清空废纸篓后的 APFS 观测增量；该数值包含同期系统变化，不作独占归因")
+            }
         }
     }
 }

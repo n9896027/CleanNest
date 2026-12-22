@@ -85,9 +85,9 @@ extension AppStore {
             await preflightAllMaintenanceIfNeeded()
         case .activity:
             refreshCleanupExecutionLedgerPresence()
-            ensureAgentWorkspaceRecoveryRecordsLoaded()
+            await prepareAgentRecoveryRecords()
         case .cleanup, .spaceAdvisor:
-            ensureEvolutionMemoryLoaded()
+            await prepareEvolutionMemory()
             refreshCleanupExecutionLedgerPresence()
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
@@ -128,7 +128,7 @@ extension AppStore {
         case .agentWorkspace:
             agentWorkspaceReleaseTask?.cancel()
             agentWorkspaceReleaseTask = nil
-            ensureAgentWorkspaceRecoveryRecordsLoaded()
+            await prepareAgentRecoveryRecords()
             if workloads.contains(.agentWorkspaceScan), agentWorkspaceSnapshot == nil {
                 await refreshAgentWorkspace()
             }
@@ -158,7 +158,7 @@ extension AppStore {
             guard !Task.isCancelled else { return }
             if workloads.contains(.localAIProbe), localAIEnabled { await probeLocalAI() }
         case .learning:
-            ensureEvolutionMemoryLoaded()
+            await prepareEvolutionMemory()
         case .proCockpit:
             proCockpitReleaseTask?.cancel()
             proCockpitReleaseTask = nil
@@ -535,6 +535,7 @@ extension AppStore {
     /// (to avoid self-deadlock) and steady-state passive monitors or saved thermal curves.
     var activeDestructiveOrWriteOperationReasons: [String] {
         var reasons: [String] = []
+        if ledgerWriteInFlight { reasons.append("ledgerWrite") }
         if case .executing = phase {
             reasons.append("cleanupOrExecution")
         }

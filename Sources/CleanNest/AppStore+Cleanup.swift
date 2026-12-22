@@ -11,7 +11,7 @@ import CleanNestMutation
 extension AppStore {
     func scanCleanup() async {
         guard !demoMode else { return }
-        ensureEvolutionMemoryLoaded()
+        await prepareEvolutionMemory()
         guard !isWorking, activeCleanupScanTask == nil else { return }
         let task = Task<Void, Never> { [weak self] in
             guard let self else { return }
@@ -363,20 +363,11 @@ extension AppStore {
             phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
             return nil
         }
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: selected,
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: selected) else { return nil }
 
         phase = .executing("正在把所选内容移到废纸篓…")
         let outcomes = await makeCleanupTrashService().trashCleanupCandidates(selected)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: outcomes,
-            freeBytesAfter: diskFreeBytes
-        )
+        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
         let succeededPaths = Set(completed.items.filter { $0.status == .movedToTrash }.map {
             $0.sourceURL.standardizedFileURL.path
         })
@@ -411,7 +402,7 @@ extension AppStore {
         let cleanupResult = CleanupActivityResult(
             candidateBytes: completed.candidateBytes,
             trashedBytes: trashedBytes,
-            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta
         )
         persistCleanupPreview()
         if spaceAdvisorReport != nil {
@@ -520,18 +511,9 @@ extension AppStore {
             phase = .failed(CNL10n.string("这个项目刚刚有了新活动，已跳过"))
             return
         }
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: partition.eligibleCandidates,
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: partition.eligibleCandidates) else { return }
         let outcomes = await makeCleanupTrashService().trashCleanupCandidates(partition.eligibleCandidates)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: outcomes,
-            freeBytesAfter: diskFreeBytes
-        )
+        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
         let ledgerItem = completed.items[0]
 
         cleanupReviewItems = CleanupReviewItem.reconciling(
@@ -563,7 +545,7 @@ extension AppStore {
         let cleanupResult = CleanupActivityResult(
             candidateBytes: candidateBytes,
             trashedBytes: candidateBytes,
-            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta
         )
         persistCleanupPreview()
         if spaceAdvisorReport != nil {
@@ -657,13 +639,15 @@ extension AppStore {
     func persistCleanupPreview() {
         guard !demoMode else { return }
         let snapshot = CleanupPreviewSnapshot.make(candidates: cleanupCandidates)
-        do {
-            try CleanupPreviewPersistence.save(
-                snapshot,
-                to: CleanNestDataPaths.cleanupPreviewSnapshot()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("清理预览索引未能保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [snapshot, weak self] in
+            do {
+                try CleanupPreviewPersistence.save(
+                    snapshot,
+                    to: CleanNestDataPaths.cleanupPreviewSnapshot()
+                )
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.lastTechnicalDetail = CNL10n.format("清理预览索引未能保存：%@", String(describing: error.localizedDescription)) }
+            }
         }
         scheduleWidgetSnapshotSync()
     }
