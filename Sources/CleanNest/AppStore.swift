@@ -576,6 +576,7 @@ final class AppStore: ObservableObject {
     var wakeBoundary = Date.distantPast
     var modelPopoverVisible = false { didSet { samplingDemandChanged() } }
     var monitoringQuiet = false
+    var nextQuietGuardRefresh = ContinuousClock.now.advanced(by: .seconds(300))
     var monitoringStarted = false
     var isMenuBarPopoverVisible = false { didSet { samplingDemandChanged() } }
     /// Cluster-frequency and thermal-series sampling. Stays off while a

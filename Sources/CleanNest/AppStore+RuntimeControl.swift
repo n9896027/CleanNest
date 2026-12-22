@@ -591,17 +591,32 @@ extension AppStore {
         }
     }
 
+    /// Check pressure, swap and temperature before a quiet tick can enumerate
+    /// processes or ports. A real incident still gets full attribution immediately.
+    func requiresGuardInspection(pressure: MemoryPressureLevel, swap: Int64, temperature: Double?,
+                                 thermal: NativeThermalState, sampledAt: Date,
+                                 now: ContinuousClock.Instant = .now) async -> Bool {
+        guard quietMenuBar else { return true }
+        if menuBarConfiguration.showRuntimeGuardBadge, now >= nextQuietGuardRefresh {
+            nextQuietGuardRefresh = now.advanced(by: .seconds(300))
+            return true
+        }
+        let triggered = await incidentFlightRecorder.recordQuietSampleIfNoTrigger(
+            sampledAt: sampledAt, pressureLevel: pressure, swapUsedBytes: swap,
+            cpuTemperatureCelsius: temperature, thermalState: thermal, persistLoadIfNeeded: !demoMode
+        )
+        return triggered || !quietMenuBar
+    }
+
     /// Evaluates edge-triggered flight-recorder anomalies and updates the compact
     /// `< 4 KB` desktop widget snapshot on the 60-second monitoring tick (off MainActor).
     func evaluateIncidentFlightRecorderAndWidgetSnapshot(
         monitorSample: NativeMonitorSample?,
-        systemSnapshot: SystemSnapshot
+        systemSnapshot: SystemSnapshot,
+        backgroundTick: Bool
     ) async {
         guard !demoMode else { return }
 
-        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
-        let activeModelNames = activeLocalModelDisplayNames()
-        let retainedListeningPortCount = effectiveListeningPortCount
         let hasAppGroupMirror = widgetSnapshotStore.appGroupMirrorURL != nil
         let needsAppGroupWidgetRefresh = WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
             desktopWidgetsEnabled: desktopWidgetsEnabled,
@@ -609,6 +624,17 @@ extension AppStore {
             lastSnapshotAt: latestWidgetSnapshot?.generatedAt,
             now: systemSnapshot.sampledAt
         )
+        let quietTick = backgroundTick && quietMenuBar && !needsAppGroupWidgetRefresh
+        if quietTick {
+            guard await requiresGuardInspection(
+                pressure: systemSnapshot.memoryPressureLevel, swap: systemSnapshot.memorySwapUsedBytes ?? 0,
+                temperature: monitorSample?.temperatureCelsius, thermal: monitorSample?.thermalState ?? .unknown,
+                sampledAt: systemSnapshot.sampledAt
+            ), !Task.isCancelled, !hasShutdownForTermination else { return }
+        }
+        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+        let activeModelNames = activeLocalModelDisplayNames()
+        let retainedListeningPortCount = effectiveListeningPortCount
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
                 || needsAppGroupWidgetRefresh
@@ -631,7 +657,7 @@ extension AppStore {
         }
         let orphanCount = effectiveOrphanMCPCount
         let agentPIDs = Set(latestTopologyNodes.map(\.pid))
-        let needsFullSandboxUpdate = desktopWidgetsEnabled
+        let needsFullSandboxUpdate = quietTick || desktopWidgetsEnabled
             || needsAppGroupWidgetRefresh
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil

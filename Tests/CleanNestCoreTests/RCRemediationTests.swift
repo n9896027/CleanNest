@@ -281,6 +281,38 @@ final class RCRemediationTests: XCTestCase {
         XCTAssertTrue(store.quietMenuBar)
     }
 
+    @MainActor
+    func testMinuteTickDefersEnumerationButEscalatesOnHeatAndDemand() async {
+        let store = AppStore(demoModeOverride: true)
+        store.isMainWindowVisible = false
+        store.desktopWidgetsEnabled = false
+        store.proFloatingHUDEnabled = false
+        store.thermalAutopilotEnabled = false
+        store.thermalEscortActive = false
+        store.thermalManualPercent = nil
+        store.phase = .idle
+        store.menuBarConfiguration.showRuntimeGuardBadge = true
+        let start = ContinuousClock.now
+        store.nextQuietGuardRefresh = start.advanced(by: .seconds(300))
+        let date = Date()
+        func shouldInspect(_ seconds: Int, _ thermal: NativeThermalState) async -> Bool {
+            await store.requiresGuardInspection(pressure: .normal, swap: 0, temperature: 45,
+                thermal: thermal, sampledAt: date.addingTimeInterval(Double(seconds)),
+                now: start.advanced(by: .seconds(seconds)))
+        }
+        for second in [60, 120, 180, 240] {
+            let inspect = await shouldInspect(second, .nominal)
+            XCTAssertFalse(inspect)
+        }
+        let periodic = await shouldInspect(300, .nominal)
+        XCTAssertTrue(periodic)
+        let urgent = await shouldInspect(360, .critical)
+        XCTAssertTrue(urgent)
+        store.isMenuBarPopoverVisible = true
+        let visible = await shouldInspect(361, .nominal)
+        XCTAssertTrue(visible)
+    }
+
     func testFrameClockCoalescesHighFrequencyRetargetsAndReservesLastFrame() {
         for screen in [60, 120] {
             let limit = min(60, screen)

@@ -683,7 +683,8 @@ extension AppStore {
         await recordMetric(snapshot)
         await evaluateIncidentFlightRecorderAndWidgetSnapshot(
             monitorSample: monitor,
-            systemSnapshot: snapshot
+            systemSnapshot: snapshot,
+            backgroundTick: silent
         )
     }
 
