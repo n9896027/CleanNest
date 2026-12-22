@@ -301,26 +301,23 @@ extension AppStore {
         }
     }
 
-    @discardableResult
-    func refreshActiveLocalModelDescriptorsNow() async -> [ActiveLocalModelDescriptor] {
-        if let pendingTask = activeLocalModelDescriptorsRefreshTask {
+    // Nil means the runtime did not settle. An empty array would incorrectly authorize
+    // operations on potentially active models. Keep the shared refresh running for other callers.
+    func refreshActiveLocalModelDescriptorsNow() async -> [ActiveLocalModelDescriptor]? {
+        guard !Task.isCancelled, !hasShutdownForTermination else { return nil }
+        if activeLocalModelDescriptorsRefreshTask == nil {
+            scheduleActiveLocalModelDescriptorsRefresh()
+        }
+        var remainingAttempts = 8
+        while let pendingTask = activeLocalModelDescriptorsRefreshTask {
+            guard remainingAttempts > 0 else { return nil }
+            remainingAttempts -= 1
+            let generation = activeLocalModelDescriptorsGeneration
             await pendingTask.value
-            return cachedActiveLocalModelDescriptors
-        }
-        let snapshot = localModelRuntimeSnapshot
-        let homeDirectory: URL? = demoMode ? nil : FileManager.default.homeDirectoryForCurrentUser
-        let generation = activeLocalModelDescriptorsGeneration
-        let computed = await Task.detached(priority: .utility) {
-            ActiveLocalModelMatcher.descriptors(
-                from: snapshot,
-                homeDirectory: homeDirectory
-            )
-        }.value
-        guard activeLocalModelDescriptorsGeneration == generation else {
-            return cachedActiveLocalModelDescriptors
-        }
-        if cachedActiveLocalModelDescriptors != computed {
-            cachedActiveLocalModelDescriptors = computed
+            guard !Task.isCancelled, !hasShutdownForTermination else { return nil }
+            guard generation == activeLocalModelDescriptorsGeneration else { continue }
+            guard !pendingTask.isCancelled else { return nil }
+            break
         }
         return cachedActiveLocalModelDescriptors
     }
@@ -397,7 +394,12 @@ extension AppStore {
             processSnapshots: [],
             systemUsedBytes: nativeMonitorSample?.memoryUsedBytes
         )
-        let activeDescriptors = await refreshActiveLocalModelDescriptorsNow()
+        let descriptors = await refreshActiveLocalModelDescriptorsNow()
+        guard proTurboRefreshID == requestID, !Task.isCancelled else { return }
+        guard let activeDescriptors = descriptors else {
+            proTurboPlan = nil
+            return
+        }
         let orphans = agentProcessTopology.nodes.filter {
             $0.disposition == .orphanedCandidate && $0.role != .agentHost
         }
@@ -748,7 +750,10 @@ extension AppStore {
             return
         }
 
-        let descriptors = await refreshActiveLocalModelDescriptorsNow()
+        guard let descriptors = await refreshActiveLocalModelDescriptorsNow() else {
+            proSameVolumeSpacePlan = nil
+            return
+        }
         let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
         let homeDir = FileManager.default.homeDirectoryForCurrentUser
 
@@ -821,7 +826,11 @@ extension AppStore {
         let canonicalURL = URL(fileURLWithPath: group.files[0].path)
         let duplicateURLs = group.files.dropFirst().map { URL(fileURLWithPath: $0.path) }
         let deduplicator = proModelCoWDeduplicator
-        let descriptors = await refreshActiveLocalModelDescriptorsNow()
+        guard let descriptors = await refreshActiveLocalModelDescriptorsNow() else {
+            proActionMessage = CNL10n.format("%@ 已发生变化，请重新扫描后再试", CNL10n.string("本地模型运行时"))
+            proActionMessageIsWarning = true
+            return
+        }
         let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
 
         do {

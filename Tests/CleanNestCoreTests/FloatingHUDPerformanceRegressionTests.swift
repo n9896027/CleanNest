@@ -88,7 +88,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
     }
 
     @MainActor
-    func testActiveLocalModelDescriptorsAsyncPrecomputeAndEqualityDedup() async {
+    func testActiveLocalModelDescriptorsAsyncPrecomputeAndEqualityDedup() async throws {
         let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
         let runtime = LocalModelRuntimeInstance(
             id: "ollama-test",
@@ -111,7 +111,8 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
         )
 
         store.localModelRuntimeSnapshot = snapshot1
-        let computed = await store.refreshActiveLocalModelDescriptorsNow()
+        let computedResult = await store.refreshActiveLocalModelDescriptorsNow()
+        let computed = try XCTUnwrap(computedResult)
         XCTAssertEqual(computed.count, 1)
         XCTAssertEqual(store.activeLocalModelDescriptors, computed)
 
@@ -140,8 +141,84 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
             instances: [],
             diagnostic: "none"
         )
-        let cleared = await store.refreshActiveLocalModelDescriptorsNow()
+        let clearedResult = await store.refreshActiveLocalModelDescriptorsNow()
+        let cleared = try XCTUnwrap(clearedResult)
         XCTAssertTrue(cleared.isEmpty)
         XCTAssertEqual(descriptorPublishes, 1)
+    }
+
+    @MainActor
+    func testThermalContextsReadOnlyThePublishedCacheWhilePathResolutionIsPending() async throws {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let target = root.appendingPathComponent("model.gguf")
+        let alias = root.appendingPathComponent("current.gguf")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data([1]).write(to: target)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        let runtime = LocalModelRuntimeInstance(
+            id: "test", platform: .ollama, phase: .runningHealthy, modelIDs: [],
+            defaultModelID: nil, modelPaths: [alias.path], process: nil, listeners: [],
+            exposure: .localOnly, localNetworkAddresses: [], evidence: [], diagnostic: "running"
+        )
+        let sample = NativeMonitorSample(
+            sampledAt: Date(), cpuUsage: nil, memoryUsedPercent: nil, memoryUsedBytes: nil,
+            memoryTotalBytes: nil, memoryPressureLevel: .normal, diskUsedPercent: nil,
+            diskFreeBytes: nil, networkDownloadBytesPerSecond: nil, networkUploadBytesPerSecond: nil,
+            networkInterfaceName: nil, gpuUsage: nil, gpuRendererUsage: nil, gpuTilerUsage: nil,
+            temperatureCelsius: 50, temperatureSource: nil, fanRPM: nil, fanCount: 1
+        )
+        store.localModelRuntimeSnapshot = LocalModelRuntimeSnapshot(instances: [runtime], diagnostic: "active")
+        // Before yielding MainActor the live snapshot and the published cache disagree.
+        // A synchronous matcher on either path would return true here, then false below.
+        let generation = store.activeLocalModelDescriptorsGeneration
+        XCTAssertFalse(store.currentThermalSampleContext(for: sample).activeInference)
+        XCTAssertFalse(store.currentThermalSampleContext().activeInference)
+        XCTAssertEqual(store.activeLocalModelDescriptorsGeneration, generation)
+        let resolved = await store.refreshActiveLocalModelDescriptorsNow()
+        XCTAssertEqual(resolved?.first?.modelPath, target.resolvingSymlinksInPath().path)
+        store.localModelRuntimeSnapshot = .empty
+        XCTAssertTrue(store.currentThermalSampleContext(for: sample).activeInference)
+        XCTAssertTrue(store.currentThermalSampleContext().activeInference)
+        let cleared = await store.refreshActiveLocalModelDescriptorsNow()
+        XCTAssertEqual(cleared, [])
+        XCTAssertFalse(store.currentThermalSampleContext().activeInference)
+    }
+
+    @MainActor
+    func testImmediateRefreshWaitsAcrossSuccessiveReplacementsForLatestGeneration() async {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        store.cachedActiveLocalModelDescriptors = [.init(modelID: "old")]
+        let latest = [ActiveLocalModelDescriptor(modelID: "latest")]
+        // Each predecessor finishes only after installing its successor, just like a
+        // superseded snapshot. No filesystem timing or sleeps determine the order.
+        store.activeLocalModelDescriptorsRefreshTask = Task { @MainActor in
+            store.activeLocalModelDescriptorsGeneration &+= 1
+            store.activeLocalModelDescriptorsRefreshTask = Task { @MainActor in
+                await Task.yield()
+                store.activeLocalModelDescriptorsGeneration &+= 1
+                store.activeLocalModelDescriptorsRefreshTask = Task { @MainActor in
+                    await Task.yield()
+                    store.cachedActiveLocalModelDescriptors = latest
+                    store.activeLocalModelDescriptorsRefreshTask = nil
+                }
+            }
+        }
+        let result = await store.refreshActiveLocalModelDescriptorsNow()
+        XCTAssertEqual(result, latest)
+        XCTAssertEqual(store.activeLocalModelDescriptorsGeneration, 2)
+        XCTAssertNil(store.activeLocalModelDescriptorsRefreshTask)
+    }
+
+    @MainActor
+    func testImmediateRefreshRejectsCancelledGenerationInsteadOfReturningOldCache() async {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        store.cachedActiveLocalModelDescriptors = [.init(modelID: "old")]
+        let pending = Task { @MainActor in await Task.yield() }
+        store.activeLocalModelDescriptorsRefreshTask = pending
+        pending.cancel()
+        let result = await store.refreshActiveLocalModelDescriptorsNow()
+        XCTAssertNil(result)
     }
 }

@@ -279,15 +279,7 @@ extension AppStore {
     }
 
     func considerThermalAutopilot(_ sample: NativeMonitorSample) {
-        let context = ThermalSampleContext(
-            monitorActive: nativeMonitorIsActive,
-            refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
-            fanCount: sample.fanCount,
-            temperatureCelsius: sample.temperatureCelsius,
-            sampledAt: sample.sampledAt,
-            systemLoadWatts: sample.powerFlow.systemLoadWatts,
-            activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
-        )
+        let context = currentThermalSampleContext(for: sample)
         let command = thermalCoordinator.considerAutopilot(sample: context)
         thermalEscortActive = thermalCoordinator.thermalAutopilotEngine.phase == .escort
         if !thermalCoordinator.hasActiveControl && !thermalEscortActive {
@@ -307,15 +299,16 @@ extension AppStore {
         }
     }
 
-    private func currentThermalSampleContext() -> ThermalSampleContext {
-        ThermalSampleContext(
+    func currentThermalSampleContext(for sample: NativeMonitorSample? = nil) -> ThermalSampleContext {
+        let sample = sample ?? nativeMonitorSample
+        return ThermalSampleContext(
             monitorActive: nativeMonitorIsActive,
             refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
-            fanCount: nativeMonitorSample?.fanCount,
-            temperatureCelsius: nativeMonitorSample?.temperatureCelsius,
-            sampledAt: nativeMonitorSample?.sampledAt,
-            systemLoadWatts: nativeMonitorSample?.powerFlow.systemLoadWatts,
-            activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
+            fanCount: sample?.fanCount,
+            temperatureCelsius: sample?.temperatureCelsius,
+            sampledAt: sample?.sampledAt,
+            systemLoadWatts: sample?.powerFlow.systemLoadWatts,
+            activeInference: ThermalInferenceActivity.isActive(activeLocalModelDescriptors)
         )
     }
 
