@@ -263,6 +263,27 @@ private final class DesktopWidgetPanel: NSPanel {
 // MARK: - Window-Server Occlusion Geometry Helper
 
 enum DesktopWidgetOcclusionProbe {
+    enum Refresh { case suspended, showUndimmed, sampleAndRecheck, sampleOnce }
+
+    static func refresh(
+        hasVisiblePanel: Bool, sleeping: Bool, autoDim: Bool, isRecheck: Bool
+    ) -> Refresh {
+        guard hasVisiblePanel, !sleeping else { return .suspended }
+        guard autoDim else { return .showUndimmed }
+        return isRecheck ? .sampleOnce : .sampleAndRecheck
+    }
+
+    static let recheckInterval: TimeInterval = 1.5
+
+    static func makeRecheckTimer(_ action: @escaping @MainActor () -> Void) -> Timer {
+        let timer = Timer(timeInterval: recheckInterval, repeats: false) { _ in
+            // Only installed on the main run loop.
+            MainActor.assumeIsolated { action() }
+        }
+        timer.tolerance = 0.4
+        return timer
+    }
+
     static func appKitRect(fromCGWindowBounds boundsDict: NSDictionary, primaryScreenHeight: CGFloat) -> NSRect? {
         DesktopWidgetOcclusionGeometry.appKitRect(
             fromCGWindowBounds: boundsDict,
@@ -363,6 +384,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private var appObservers: [NSObjectProtocol] = []
     private var occlusionTimer: Timer?
     private var isSystemSleeping = false
+    private var screensSleeping = false
     private var isRestoringFrames = false
     private var hasRequestedInitialHUDRefresh = false
 
@@ -401,7 +423,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                     showMemory: visibility.1,
                     showStorage: visibility.2,
                     showGuard: visibility.3,
-                    autoDim: behavior.0,
                     locked: behavior.1,
                     appearancePreference: behavior.2
                 )
@@ -443,7 +464,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func disconnect() {
         cancellables.removeAll()
-        stopOcclusionPollingTimer()
+        stopOcclusionRecheck()
 
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
@@ -458,6 +479,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         appObservers.removeAll()
 
         closeAllPanels()
+        isSystemSleeping = false
+        screensSleeping = false
         hasRequestedInitialHUDRefresh = false
         hudViewModel = nil
         store = nil
@@ -480,23 +503,22 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             workspaceObservers.append(token)
         }
 
-        let sleepToken = wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.isSystemSleeping = true
-                self?.stopOcclusionPollingTimer()
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+                     NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    switch name {
+                    case NSWorkspace.willSleepNotification: self.isSystemSleeping = true
+                    case NSWorkspace.didWakeNotification: self.isSystemSleeping = false
+                    case NSWorkspace.screensDidSleepNotification: self.screensSleeping = true
+                    default: self.screensSleeping = false
+                    }
+                    self.updatePanelOpacity(animated: false)
+                }
             }
+            workspaceObservers.append(token)
         }
-        workspaceObservers.append(sleepToken)
-
-        let wakeToken = wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isSystemSleeping = false
-                self.syncOcclusionPollingTimer()
-                self.updatePanelOpacity(animated: false)
-            }
-        }
-        workspaceObservers.append(wakeToken)
 
         let appCenter = NotificationCenter.default
         let immediateNames: [NSNotification.Name] = [
@@ -552,26 +574,34 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         appObservers.append(uiReloadToken)
     }
 
-    private func syncOcclusionPollingTimer() {
-        let shouldPoll = !isSystemSleeping
-            && !panels.isEmpty
-            && (store?.desktopWidgetAutoDimWhenCovered == true)
-        if shouldPoll {
-            guard occlusionTimer == nil else { return }
-            let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
-                }
-            }
-            timer.tolerance = 0.4
-            RunLoop.main.add(timer, forMode: .common)
-            occlusionTimer = timer
-        } else {
-            stopOcclusionPollingTimer()
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        // Full coverage stops sampling. AppKit reports the transition back to visible.
+        updatePanelOpacity(animated: false)
+    }
+
+    private var hasVisiblePanel: Bool {
+        panels.values.contains {
+            $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
         }
     }
 
-    private func stopOcclusionPollingTimer() {
+    // WindowServer geometry can lag a workspace event. Recheck once after it settles,
+    // without maintaining a repeating timer on a stationary desktop.
+    private func scheduleOcclusionRecheck() {
+        if let timer = occlusionTimer {
+            timer.fireDate = Date().addingTimeInterval(DesktopWidgetOcclusionProbe.recheckInterval)
+            return
+        }
+        let timer = DesktopWidgetOcclusionProbe.makeRecheckTimer { [weak self] in
+            guard let self else { return }
+            self.occlusionTimer = nil
+            self.updatePanelOpacity(animated: true, isRecheck: true)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        occlusionTimer = timer
+    }
+
+    private func stopOcclusionRecheck() {
         occlusionTimer?.invalidate()
         occlusionTimer = nil
     }
@@ -581,13 +611,12 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         showMemory: Bool,
         showStorage: Bool,
         showGuard: Bool,
-        autoDim: Bool,
         locked: Bool,
         appearancePreference: AppAppearancePreference
     ) {
         guard enabled, let store else {
             hasRequestedInitialHUDRefresh = false
-            stopOcclusionPollingTimer()
+            stopOcclusionRecheck()
             closeAllPanels()
             return
         }
@@ -626,8 +655,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             }
         }
 
-        _ = autoDim
-        syncOcclusionPollingTimer()
         updatePanelOpacity(animated: false)
     }
 
@@ -767,9 +794,23 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         updatePanelOpacity(animated: true)
     }
 
-    private func updatePanelOpacity(animated: Bool) {
-        guard let store, !panels.isEmpty else { return }
+    private func updatePanelOpacity(animated: Bool, isRecheck: Bool = false) {
+        guard let store else { return }
         let autoDim = store.desktopWidgetAutoDimWhenCovered
+        switch DesktopWidgetOcclusionProbe.refresh(
+            hasVisiblePanel: store.desktopWidgetsEnabled && hasVisiblePanel,
+            sleeping: isSystemSleeping || screensSleeping, autoDim: autoDim, isRecheck: isRecheck
+        ) {
+        case .suspended:
+            stopOcclusionRecheck()
+            return
+        case .showUndimmed:
+            stopOcclusionRecheck()
+        case .sampleAndRecheck:
+            scheduleOcclusionRecheck()
+        case .sampleOnce:
+            break
+        }
         let ownPanelNumbers = Set(panels.values.map(\.windowNumber))
         let onScreenWindowRects: [NSRect] = autoDim
             ? DesktopWidgetOcclusionProbe.visibleNormalWindowRects(excludingWindowNumbers: ownPanelNumbers)
