@@ -53,8 +53,22 @@ case "$tool" in
       printf '%s\n' "$LEAF"
       printf '%s\n' "$DIAGNOSTIC" >&2
       exit "${PKG_EXIT:-0}"
+    elif [[ "$1" == --expand ]]; then
+      mkdir -p "$3/CleanNest.pkg/Scripts"
+      printf '<pkg-info><bundle relocatable="false"/></pkg-info>\n' > "$3/CleanNest.pkg/PackageInfo"
+      printf '#!/bin/sh\nexit 0\n' > "$3/CleanNest.pkg/Scripts/preinstall"
+      printf '#!/bin/sh\nexit 0\n' > "$3/CleanNest.pkg/Scripts/postinstall"
+      chmod 0755 "$3/CleanNest.pkg/Scripts/preinstall" "$3/CleanNest.pkg/Scripts/postinstall"
     fi ;;
-  pkgbuild|productbuild|ditto) printf '%s' "$tool" > "${!#}" ;;
+  pkgbuild)
+    has_plist=0; has_scripts=0
+    for arg in "$@"; do
+      [[ "$arg" == --component-plist ]] && has_plist=1
+      [[ "$arg" == --scripts ]] && has_scripts=1
+    done
+    [[ "$has_plist" == 1 && "$has_scripts" == 1 ]] || { echo "missing --component-plist or --scripts" >&2; exit 1; }
+    printf '%s' "$tool" > "${!#}" ;;
+  productbuild|ditto) printf '%s' "$tool" > "${!#}" ;;
   swift)
     if [[ $1 == Tools/SBOMGenerator.swift ]]; then
       test ! -e ignored-input
@@ -150,6 +164,7 @@ class Fixture:
         scripts.mkdir(parents=True)
         for item in (BUILD, VERIFY, SYNC, PUBLISH, "scripts/release_checks.py", "scripts/release_mirror.py"):
             shutil.copy2(ROOT / item, scripts)
+        shutil.copytree(ROOT / "scripts/installer", scripts / "installer")
         (scripts / "check-thermal-helper-bundle.sh").write_text("verify_thermal_helper_bundle() { return 0; }\n")
         executable(self.repo / "build.sh", APP)
         (self.repo / ".gitignore").write_text("build/\nignored-input\n")

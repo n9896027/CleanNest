@@ -1,0 +1,200 @@
+#!/bin/sh
+# CleanNest installer preinstall script.
+# Safely records running state of /Applications/CleanNest.app into a root-owned 0700
+# state directory and gracefully asks the existing app process to exit via SIGTERM.
+set -eu
+
+umask 077
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+SELF_UID="$(/usr/bin/id -u)"
+
+# Production path invariants (immutable when running as root).
+APP_BUNDLE="/Applications/CleanNest.app"
+APP_EXEC="/Applications/CleanNest.app/Contents/MacOS/CleanNest"
+STATE_DIR="/var/run/com.zone.cleannest.pkg-upgrade"
+CMD_PS="/bin/ps"
+CMD_KILL="/bin/kill"
+CMD_STAT="/usr/bin/stat"
+CMD_SLEEP="/bin/sleep"
+CONSOLE_DEV="/dev/console"
+WAIT_ATTEMPTS=30
+WAIT_INTERVAL="0.2"
+
+# Non-root sandbox hooks for automated offline script tests only.
+# Strictly ignored whenever running as root (uid == 0).
+if [ "$SELF_UID" != "0" ] && [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ]; then
+    APP_BUNDLE="${CLEANNEST_TEST_APP_BUNDLE:-$APP_BUNDLE}"
+    APP_EXEC="${CLEANNEST_TEST_APP_EXEC:-$APP_EXEC}"
+    STATE_DIR="${CLEANNEST_TEST_STATE_DIR:-$STATE_DIR}"
+    CMD_PS="${CLEANNEST_TEST_PS:-$CMD_PS}"
+    CMD_KILL="${CLEANNEST_TEST_KILL:-$CMD_KILL}"
+    CMD_STAT="${CLEANNEST_TEST_STAT:-$CMD_STAT}"
+    CMD_SLEEP="${CLEANNEST_TEST_SLEEP:-$CMD_SLEEP}"
+    CONSOLE_DEV="${CLEANNEST_TEST_CONSOLE_DEV:-$CONSOLE_DEV}"
+    WAIT_ATTEMPTS="${CLEANNEST_TEST_WAIT_ATTEMPTS:-10}"
+    WAIT_INTERVAL="${CLEANNEST_TEST_WAIT_INTERVAL:-0.05}"
+fi
+
+log() {
+    printf '[CleanNest preinstall] %s\n' "$*" >&2
+}
+
+is_digits() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+is_safe_username() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+        root|loginwindow|_mbsetupuser) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+prepare_state_dir() {
+    if [ -L "$STATE_DIR" ]; then
+        log "Refusing symlink state directory: $STATE_DIR"
+        return 1
+    fi
+    if [ -e "$STATE_DIR" ] && [ ! -d "$STATE_DIR" ]; then
+        log "Refusing non-directory state path: $STATE_DIR"
+        return 1
+    fi
+    if [ ! -d "$STATE_DIR" ]; then
+        /bin/mkdir -m 0700 "$STATE_DIR" || return 1
+    fi
+    if [ -L "$STATE_DIR" ] || [ ! -d "$STATE_DIR" ]; then
+        return 1
+    fi
+    /bin/chmod 0700 "$STATE_DIR" || return 1
+    owner_uid="$("$CMD_STAT" -f '%u' "$STATE_DIR" 2>/dev/null || true)"
+    mode_bits="$("$CMD_STAT" -f '%Lp' "$STATE_DIR" 2>/dev/null || true)"
+    if [ "$owner_uid" != "$SELF_UID" ] || [ "$mode_bits" != "700" ]; then
+        log "State directory ownership or permissions invalid ($owner_uid / $mode_bits)"
+        return 1
+    fi
+    return 0
+}
+
+CONSOLE_UID=""
+CONSOLE_USER=""
+if [ "$SELF_UID" != "0" ] && [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ] && [ -n "${CLEANNEST_TEST_CONSOLE_INFO:-}" ]; then
+    console_raw="$CLEANNEST_TEST_CONSOLE_INFO"
+else
+    console_raw="$("$CMD_STAT" -f '%u %Su' "$CONSOLE_DEV" 2>/dev/null || true)"
+fi
+if [ -n "$console_raw" ]; then
+    cand_uid="$(printf '%s' "$console_raw" | /usr/bin/awk '{print $1}')"
+    cand_user="$(printf '%s' "$console_raw" | /usr/bin/awk '{print $2}')"
+    if is_digits "$cand_uid" && [ "$cand_uid" -ge 501 ] && is_safe_username "$cand_user"; then
+        CONSOLE_UID="$cand_uid"
+        CONSOLE_USER="$cand_user"
+    fi
+fi
+
+# Match only processes executing the exact /Applications/CleanNest.app binary.
+WAS_RUNNING="0"
+LAUNCH_MODE="window"
+OLD_PIDS=""
+SAW_WINDOW_MODE="0"
+SAW_MENUBAR_MODE="0"
+
+ps_output="$("$CMD_PS" -ww -axo pid=,uid=,command= 2>/dev/null || true)"
+if [ -n "$ps_output" ]; then
+    matched_lines="$(printf '%s\n' "$ps_output" | /usr/bin/awk -v target="$APP_EXEC" '
+        {
+            pid = $1
+            uid = $2
+            sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", $0)
+            if ($0 == target || index($0, target " ") == 1) {
+                mode = "window"
+                if (index(" " $0 " ", " --menubar-only ") > 0) {
+                    mode = "menubarOnly"
+                }
+                print pid " " uid " " mode
+            }
+        }
+    ')"
+    if [ -n "$matched_lines" ]; then
+        while IFS=' ' read -r pid proc_uid proc_mode; do
+            if ! is_digits "$pid"; then
+                continue
+            fi
+            if [ -n "$CONSOLE_UID" ] && is_digits "$proc_uid" && [ "$proc_uid" != "$CONSOLE_UID" ]; then
+                continue
+            fi
+            WAS_RUNNING="1"
+            if [ -z "$OLD_PIDS" ]; then
+                OLD_PIDS="$pid"
+            else
+                OLD_PIDS="$OLD_PIDS $pid"
+            fi
+            if [ "$proc_mode" = "menubarOnly" ]; then
+                SAW_MENUBAR_MODE="1"
+            else
+                SAW_WINDOW_MODE="1"
+            fi
+        done <<EOF
+$matched_lines
+EOF
+    fi
+fi
+
+if [ "$SAW_MENUBAR_MODE" = "1" ] && [ "$SAW_WINDOW_MODE" = "0" ]; then
+    LAUNCH_MODE="menubarOnly"
+else
+    LAUNCH_MODE="window"
+fi
+
+if prepare_state_dir; then
+    state_file="$STATE_DIR/state"
+    tmp_file="$(/usr/bin/mktemp "$STATE_DIR/state.tmp.XXXXXX" 2>/dev/null || true)"
+    if [ -n "$tmp_file" ] && [ ! -L "$tmp_file" ]; then
+        /bin/chmod 0600 "$tmp_file" || true
+        {
+            printf 'WAS_RUNNING=%s\n' "$WAS_RUNNING"
+            printf 'CONSOLE_UID=%s\n' "$CONSOLE_UID"
+            printf 'CONSOLE_USER=%s\n' "$CONSOLE_USER"
+            printf 'LAUNCH_MODE=%s\n' "$LAUNCH_MODE"
+            printf 'OLD_PIDS=%s\n' "$OLD_PIDS"
+        } > "$tmp_file"
+        if [ -L "$state_file" ]; then
+            /bin/rm -f "$tmp_file"
+        else
+            /bin/mv -f "$tmp_file" "$state_file"
+        fi
+    fi
+fi
+
+if [ "$WAS_RUNNING" = "1" ] && [ -n "$OLD_PIDS" ]; then
+    log "Requesting graceful exit via SIGTERM for PID(s): $OLD_PIDS"
+    for pid in $OLD_PIDS; do
+        if is_digits "$pid"; then
+            "$CMD_KILL" -TERM "$pid" 2>/dev/null || true
+        fi
+    done
+
+    attempt=0
+    while [ "$attempt" -lt "$WAIT_ATTEMPTS" ]; do
+        any_alive="0"
+        for pid in $OLD_PIDS; do
+            if is_digits "$pid" && "$CMD_KILL" -0 "$pid" 2>/dev/null; then
+                any_alive="1"
+                break
+            fi
+        done
+        if [ "$any_alive" = "0" ]; then
+            log "Existing CleanNest process exited cleanly."
+            break
+        fi
+        "$CMD_SLEEP" "$WAIT_INTERVAL"
+        attempt=$((attempt + 1))
+    done
+fi
+
+exit 0
