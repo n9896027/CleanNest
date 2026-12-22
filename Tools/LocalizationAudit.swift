@@ -189,14 +189,16 @@ func catalogValue(entry: [String: Any], language: String) -> String? {
     return unit?["value"] as? String
 }
 
-// A space followed by explicit width or precision disambiguates "X% 5.2f"
-// from prose. Require a complete conversion before overriding the prose rule.
-private let conversionBody = #"[-+ #0']*(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?"#
-    + #"(?:\.(?:[0-9]+|\*(?:[1-9][0-9]*\$)?)?)?(?:hh|ll|[hlqztjL])?[@diuoxXDOUfFeEgGaAcCsSp]"#
+// A number or '*' can introduce width or precision, even after a space flag.
+// Match the entire conversion before treating "100% done" as literal prose.
+private let argumentPosition = #"(?:[1-9][0-9]*\$)?"#
+private let formatField = #"(?:[0-9]+|\*\#(argumentPosition))"#
+private let conversionBody = #"\#(argumentPosition)[-+ #0']*\#(formatField)?(?:\.\#(formatField)?)?"#
+    + #"(?:hh|ll|[hlqztjL])?[@diuoxXDOUfFeEgGaAcCsSp]"#
 private let formatPattern = try! NSRegularExpression(
-    pattern: #"%%|%(?= [-+ #']*(?:[0-9]|\.[0-9]))"# + conversionBody
+    pattern: #"%%|%(?=[-+ #']*\.?[0-9*])"# + conversionBody
         + #"|(?<=[0-9A-Za-z])%(?=\s|[;,.](?:\s|$))"#
-        + #"|%(?:[1-9][0-9]*\$)?"# + conversionBody
+        + #"|%"# + conversionBody
         + #"|(%[ -~])"#
 )
 
@@ -217,7 +219,10 @@ private func verifyFormatControls() throws {
     let controls: [(String, [String])] = [
         ("宽度X% 5.2f", ["% 5.2f"]), ("WidthX% 5.2f", ["% 5.2f"]),
         ("WidthX% 5.1f", ["% 5.1f"]), ("WidthX% 5d", ["% 5d"]),
-        ("100% read-only", [])
+        ("宽度X% *.*f", ["% *.*f"]), ("WidthX% *.*f", ["% *.*f"]),
+        ("WidthX", []), ("WidthX% *.*d", ["% *.*d"]),
+        ("X%*f %.*f X%*1$.*2$f", ["%*f", "%.*f", "%*1$.*2$f"]),
+        ("X% *1$.*2$f", ["% *1$.*2$f"]), ("100% read-only", [])
     ]
     for (text, expected) in controls where try formatSpecifiers(in: text) != expected {
         throw LocalizationAuditError.formatControlFailed(text)
