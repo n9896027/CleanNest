@@ -59,11 +59,11 @@ fi
 [[ "$INSTALLER_IDENTITY" == "Developer ID Installer:"* ]] || fail "安装包签名身份必须是 Developer ID Installer"
 
 step "检查本机签名身份与工具"
-security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$APP_IDENTITY\"" \
+security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$APP_IDENTITY\"" >/dev/null \
     || fail "Keychain 中没有找到 App 签名身份：$APP_IDENTITY"
 # Developer ID Installer is not a codesigning identity, so find-identity will
 # not list it reliably. Check the certificate itself instead.
-security find-certificate -a -c "Developer ID Installer" -Z 2>/dev/null | grep -Fq "SHA-1 hash" \
+security find-certificate -a -c "Developer ID Installer" -Z 2>/dev/null | grep -F "SHA-1 hash" >/dev/null \
     || fail "Keychain 中没有 Developer ID Installer 证书（pkgbuild 签名需要，且必须含私钥）"
 for tool in notarytool stapler; do xcrun --find "$tool" >/dev/null 2>&1 || fail "缺少 xcrun $tool"; done
 for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto jq; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
@@ -153,11 +153,12 @@ xcrun stapler validate "$APP_PATH"
 spctl --assess --type execute --verbose=2 "$APP_PATH"
 
 step "3/6 生成 Distribution 安装包（锁定 /Applications 且附带退旧启新脚本）"
-COMPONENT_PLIST="$PROJECT_DIR/scripts/installer/component.plist"
+COMPONENT_TEMPLATE="$PROJECT_DIR/scripts/installer/component.plist"
 INSTALLER_SCRIPTS_SRC="$PROJECT_DIR/scripts/installer/scripts"
-[[ -f "$COMPONENT_PLIST" ]] || fail "缺少组件清单：$COMPONENT_PLIST"
+[[ -f "$COMPONENT_TEMPLATE" ]] || fail "缺少组件清单：$COMPONENT_TEMPLATE"
 [[ -f "$INSTALLER_SCRIPTS_SRC/preinstall" && -f "$INSTALLER_SCRIPTS_SRC/postinstall" ]] \
     || fail "缺少安装包脚本：$INSTALLER_SCRIPTS_SRC/{preinstall,postinstall}"
+sh -n "$INSTALLER_SCRIPTS_SRC/common.sh" || fail "common.sh 语法检查失败"
 sh -n "$INSTALLER_SCRIPTS_SRC/preinstall" || fail "preinstall 语法检查失败"
 sh -n "$INSTALLER_SCRIPTS_SRC/postinstall" || fail "postinstall 语法检查失败"
 
@@ -167,11 +168,14 @@ cleanup_pkg_stage() {
     rm -rf -- "${PKG_STAGE_DIR:-}" "${DMG_STAGE:-}"
 }
 trap cleanup_pkg_stage EXIT
+COMPONENT_PLIST="$PKG_STAGE_DIR/component.plist"
+python3 -I scripts/release_checks.py component "$COMPONENT_TEMPLATE" "$COMPONENT_PLIST"
 PKG_ROOT="$PKG_STAGE_DIR/root"
 PKG_SCRIPTS="$PKG_STAGE_DIR/scripts"
 PKG_EXPAND="$PKG_STAGE_DIR/expanded"
 mkdir -p "$PKG_ROOT" "$PKG_SCRIPTS"
 ditto "$APP_PATH" "$PKG_ROOT/CleanNest.app"
+install -m 0644 "$INSTALLER_SCRIPTS_SRC/common.sh" "$PKG_SCRIPTS/common.sh"
 install -m 0755 "$INSTALLER_SCRIPTS_SRC/preinstall" "$PKG_SCRIPTS/preinstall"
 install -m 0755 "$INSTALLER_SCRIPTS_SRC/postinstall" "$PKG_SCRIPTS/postinstall"
 
@@ -194,13 +198,8 @@ LC_ALL=C pkgutil --check-signature "$PKG_PATH" | python3 -I scripts/release_chec
     || fail "安装包签名叶证书不符合预期"
 pkgutil --payload-files "$PKG_PATH" >/dev/null
 pkgutil --expand "$PKG_PATH" "$PKG_EXPAND"
-EXPANDED_COMPONENT_DIRS=("$PKG_EXPAND"/*.pkg)
-[[ -d "${EXPANDED_COMPONENT_DIRS[0]}" ]] \
-    || fail "安装包展开后缺少组件目录"
-grep -Fq 'relocatable="false"' "${EXPANDED_COMPONENT_DIRS[0]}/PackageInfo" \
-    || fail "安装包 PackageInfo 未锁定 relocatable=\"false\""
-[[ -x "${EXPANDED_COMPONENT_DIRS[0]}/Scripts/preinstall" && -x "${EXPANDED_COMPONENT_DIRS[0]}/Scripts/postinstall" ]] \
-    || fail "安装包缺少可执行 Scripts/{preinstall,postinstall}"
+python3 -I scripts/release_checks.py installer "$PKG_EXPAND" "$VERSION" "$BUILD_NUMBER" \
+    || fail "安装包组件或脚本校验失败"
 rm -rf -- "$PKG_STAGE_DIR"
 rm -f -- "$COMPONENT_PKG"
 

@@ -10,6 +10,11 @@ public final class AppUpdateCacheDirectory: Sendable {
     private static let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
     private static let unavailable = AppUpdateCacheLocationError.unavailable
 
+    public static func existing() -> AppUpdateCacheDirectory? {
+        guard let updates = AppUpdateCacheLocation.updatesURL else { return nil }
+        return try? AppUpdateCacheDirectory(updates)
+    }
+
     public static func prepare() throws -> AppUpdateCacheDirectory {
         guard let updates = AppUpdateCacheLocation.updatesURL else { throw unavailable }
         return try AppUpdateCacheDirectory(updates, create: true)
@@ -192,6 +197,7 @@ public final class AppUpdateCacheDirectory: Sendable {
     /// Atomically writes `relaunch-intent.json` inside the validated `0700` Updates directory
     /// using an `O_NOFOLLOW | O_EXCL` `0600` temporary file promoted via `renameat`.
     public func writeRelaunchIntent(_ intent: AppUpdateRelaunchIntent) throws {
+        guard intent.isValid(at: intent.createdAtEpoch) else { throw Self.unavailable }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let payload = try encoder.encode(intent)
@@ -239,10 +245,22 @@ public final class AppUpdateCacheDirectory: Sendable {
     /// `fstatat(..., AT_SYMLINK_NOFOLLOW)` and `unlinkat`, never dereferencing symlinks.
     @discardableResult
     public func cleanupStaleArtifacts(
-        keepingPackageFileName: String? = nil,
-        removeExpiredIntentOnly: Bool = true,
+        localVersion: String?,
+        localBuild: String?,
         nowEpoch: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> AppUpdateCacheCleanupResult {
+        func installed(_ version: String, _ build: String?) -> Bool {
+            guard let localVersion else { return false }
+            return AppUpdatePolicy.isInstalledVersionAtLeast(
+                localVersion: localVersion, localBuild: localBuild, targetVersion: version, targetBuild: build
+            )
+        }
+        // Accept both legacy and digest-prefixed cache names. Never infer that
+        // every file is obsolete from an up-to-date (possibly stale) mirror.
+        let artifact = try NSRegularExpression(
+            pattern: #"\A(?:[a-fA-F0-9]{16}-)?CleanNest-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)\.pkg(?:\.part(?:\.meta\.json)?)?\z"#
+        )
+        _ = try name(relaunchIntentURL)
         let fd = openat(directory, ".", Self.flags)
         guard fd >= 0 else { throw Self.unavailable }
         guard let stream = fdopendir(fd) else {
@@ -275,37 +293,24 @@ public final class AppUpdateCacheDirectory: Sendable {
 
             if filename == AppUpdateRelaunchIntent.fileName {
                 let shouldRemove: Bool
-                if !removeExpiredIntentOnly {
-                    shouldRemove = true
-                } else if let intent = readRelaunchIntent() {
-                    shouldRemove = !intent.isValid(at: nowEpoch)
+                if let intent = readRelaunchIntent() {
+                    shouldRemove = !intent.isValid(at: nowEpoch) || installed(intent.targetVersion, intent.targetBuild)
                 } else {
                     shouldRemove = true
                 }
-                if shouldRemove, unlinkat(directory, filename, 0) == 0 {
+                if shouldRemove {
+                    try removeRelaunchIntent()
                     removedStaleIntent = true
                 }
                 continue
             }
 
-            if filename.hasPrefix("\(AppUpdateRelaunchIntent.fileName).tmp.") {
-                _ = unlinkat(directory, filename, 0)
-                continue
-            }
-
-            let isPackageArtifact = filename.hasSuffix(".pkg")
-                || filename.hasSuffix(".pkg.part")
-                || filename.hasSuffix(".pkg.part.meta.json")
-            guard isPackageArtifact else { continue }
-
-            if let keepingPackageFileName,
-               filename == keepingPackageFileName
-                || filename == "\(keepingPackageFileName).part"
-                || filename == "\(keepingPackageFileName).part.meta.json" {
-                continue
-            }
-
-            if unlinkat(directory, filename, 0) == 0 {
+            guard let match = artifact.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
+                  let version = Range(match.range(at: 1), in: filename),
+                  let build = Range(match.range(at: 2), in: filename),
+                  installed(String(filename[version]), String(filename[build])) else { continue }
+            let file = url.appendingPathComponent(filename)
+            if unlinkat(directory, try name(file), 0) == 0 {
                 removedPackages.append(filename)
             }
         }

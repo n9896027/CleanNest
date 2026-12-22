@@ -41,7 +41,14 @@ case "$tool" in
       shift
     done
     echo 'Authority=Developer ID Application: Fixture' ;;
-  security) echo "\"$CLEANNEST_CODESIGN_IDENTITY\""; echo 'SHA-1 hash' ;;
+  security)
+    # Model each command separately. A second echo after grep -q has
+    # matched the first can race a closed pipe under set -o pipefail.
+    case "$1" in
+      find-identity) printf '"%s"\n' "$CLEANNEST_CODESIGN_IDENTITY" ;;
+      find-certificate) printf 'SHA-1 hash\n' ;;
+      *) exit 1 ;;
+    esac ;;
   plutil) if [[ $2 == CFBundleVersion ]]; then echo "${NUMBER-4}"; else echo "${VERSION-1.2.3}"; fi ;;
   otool) echo __info_plist ;;
   lipo) echo 'x86_64 arm64' ;;
@@ -55,10 +62,22 @@ case "$tool" in
       exit "${PKG_EXIT:-0}"
     elif [[ "$1" == --expand ]]; then
       mkdir -p "$3/CleanNest.pkg/Scripts"
-      printf '<pkg-info><bundle relocatable="false"/></pkg-info>\n' > "$3/CleanNest.pkg/PackageInfo"
-      printf '#!/bin/sh\nexit 0\n' > "$3/CleanNest.pkg/Scripts/preinstall"
-      printf '#!/bin/sh\nexit 0\n' > "$3/CleanNest.pkg/Scripts/postinstall"
+      cat > "$3/CleanNest.pkg/PackageInfo" <<EOF
+<pkg-info identifier="com.zone.cleannest.pkg" install-location="/Applications" version="1.2.3" relocatable="false">
+<bundle id="com.zone.cleannest" path="./CleanNest.app" CFBundleShortVersionString="1.2.3" CFBundleVersion="4"/>
+<strict-identifier><bundle id="com.zone.cleannest"/></strict-identifier>
+<upgrade-bundle><bundle id="com.zone.cleannest"/></upgrade-bundle>
+<bundle-version><bundle id="com.zone.cleannest"/></bundle-version>
+<scripts><preinstall file="./preinstall"/><postinstall file="./postinstall"/></scripts></pkg-info>
+EOF
+      cp scripts/installer/scripts/* "$3/CleanNest.pkg/Scripts/"
+      chmod 0644 "$3/CleanNest.pkg/Scripts/common.sh"
       chmod 0755 "$3/CleanNest.pkg/Scripts/preinstall" "$3/CleanNest.pkg/Scripts/postinstall"
+      case "${BAD_COMPONENT-}" in
+        relocatable) sed -i '' 's/relocatable="false"/relocatable="true"/' "$3/CleanNest.pkg/PackageInfo" ;;
+        strict) sed -i '' '/strict-identifier/d' "$3/CleanNest.pkg/PackageInfo" ;;
+        mode) chmod 0775 "$3/CleanNest.pkg/Scripts/postinstall" ;;
+      esac
     fi ;;
   pkgbuild)
     has_plist=0; has_scripts=0
@@ -210,6 +229,8 @@ class Fixture:
         rows = self.assets()
         self.run(BUILD)
         self.run(BUILD, BAD_SUM="1", ok=False)
+        for fault in ("relocatable", "strict", "mode"):
+            self.run(BUILD, BAD_COMPONENT=fault, ok=False)
         for cmd in [BUILD, VERIFY, SYNC, PUBLISH]:
             arguments = [] if cmd in (BUILD, VERIFY) else self.args
             self.run(cmd, *arguments, VERSION="1.2x3", ok=False)
@@ -260,7 +281,7 @@ class Fixture:
         check("SHA256SUMS changed after validation" in out, out)
         print("extra artifact verified, mismatch/missing/symlink/directory and table swap rejected")
         original = self.latest.read_bytes()
-        for key, value in [("draft", True), ("tag_name", "v1"), ("html_url", "https://example.invalid"),
+        for key, value in [("draft", True), ("build", 99), ("tag_name", "v1"), ("html_url", "https://example.invalid"),
                            ("size", True), ("digest", "sha256:" + "0"*64), ("browser_download_url", "file:///a"),
                            ("fallback_download_urls", []), ("state", "uploading")]:
             data = json.loads(original)

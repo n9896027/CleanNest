@@ -2241,7 +2241,7 @@ struct SettingsView: View {
         case .noPublishedRelease:
             return CNL10n.string("GitHub 目前尚未发布正式版本。")
         case .updateAvailable(_, let release):
-            return CNL10n.format("可更新到 %@。", release.tagName)
+            return CNL10n.format("可更新到 %@。", release.updateDisplayVersion)
         case .upToDate:
             return CNL10n.string("当前已是最新正式版本。")
         case .localVersionAhead:
