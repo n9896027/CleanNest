@@ -859,10 +859,10 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                     guardAlertCount: guardAlertCount,
                     isDarkBar: isDarkBar
                 )
-                item.length = image.size.width + 2
-                button.title = ""
-                button.attributedTitle = NSAttributedString(string: "")
-                button.imagePosition = .imageOnly
+                let width = image.size.width + 2
+                if item.length != width { item.length = width }
+                if !button.title.isEmpty { button.title = "" }
+                if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
                 button.image = image
             }
         }

@@ -265,6 +265,12 @@ private final class DesktopWidgetPanel: NSPanel {
 enum DesktopWidgetOcclusionProbe {
     enum Refresh { case suspended, showUndimmed, sampleAndRecheck, sampleOnce }
 
+    // Only layer-zero windows contribute to visibleNormalWindowRects. Our
+    // desktop panels are below that layer, but moving a card changes its target.
+    static func affectsCoverage(level: NSWindow.Level, isCard: Bool, visible: Bool) -> Bool {
+        isCard || (level == .normal && visible)
+    }
+
     static func refresh(
         hasVisiblePanel: Bool, sleeping: Bool, autoDim: Bool, isRecheck: Bool
     ) -> Refresh {
@@ -557,7 +563,16 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             NSWindow.didResizeNotification
         ]
         for name in immediateNames {
-            let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // Status-item layout can emit several moves per sensor update.
+                if let window = note.object as? NSWindow {
+                    let relevant = MainActor.assumeIsolated {
+                        DesktopWidgetOcclusionProbe.affectsCoverage(
+                            level: window.level, isCard: window is DesktopWidgetPanel, visible: window.isVisible
+                        )
+                    }
+                    guard relevant else { return }
+                }
                 Task { @MainActor [weak self] in
                     self?.updatePanelOpacity()
                 }

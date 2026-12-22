@@ -1,5 +1,6 @@
 import AppKit
 import CleanNestCore
+import Combine
 import Darwin
 import Quartz
 import SwiftUI
@@ -71,12 +72,34 @@ enum CleanNestEntryPoint {
     }
 }
 
+/// Keep scene layout and command availability independent of dashboard updates.
+/// RootView still observes the entire store while the main window is shown.
+final class CleanNestSceneState: ObservableObject {
+    let store: AppStore
+    let objectWillChange = ObservableObjectPublisher()
+    private var subscription: AnyCancellable?
+
+    @MainActor
+    init(store: AppStore) {
+        self.store = store
+        subscription = Publishers.CombineLatest4(
+            store.$isMainWindowVisible.removeDuplicates(),
+            store.$appearancePreference.removeDuplicates(),
+            store.$appUpdateState.map(\.isChecking).removeDuplicates(),
+            store.$phase.map(\.isBusy).removeDuplicates()
+        )
+        .dropFirst()
+        .sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+}
+
 struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
-    @StateObject private var store = AppStore()
+    @StateObject private var sceneState = CleanNestSceneState(store: AppStore())
 
     var body: some Scene {
+        let store = sceneState.store
         Window("CleanNest", id: "main") {
             Group {
                 if store.isMainWindowVisible {

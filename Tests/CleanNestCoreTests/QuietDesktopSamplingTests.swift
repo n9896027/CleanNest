@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import XCTest
 @testable import CleanNest
@@ -104,6 +105,52 @@ final class QuietDesktopSamplingTests: XCTestCase {
         XCTAssertFalse(reading(status: "使用电池").hasCompleteBatteryReading)
         XCTAssertTrue(reading(battery: 74, status: "使用电池").hasCompleteBatteryReading)
         XCTAssertTrue(reading(status: "这台 Mac 没有内置电池").hasCompleteBatteryReading)
+    }
+
+    @MainActor
+    func testMinuteRecorderSkipsDisplayOnlyFieldsUntilStatusIsNeeded() {
+        let store = desktop()
+        XCTAssertFalse(store.needsStatusDetails(silent: true, includeProcesses: false, thermal: .nominal))
+        XCTAssertTrue(store.needsStatusDetails(silent: false, includeProcesses: false, thermal: .nominal))
+        XCTAssertTrue(store.needsStatusDetails(silent: true, includeProcesses: true, thermal: .nominal))
+        XCTAssertTrue(store.needsStatusDetails(silent: true, includeProcesses: false, thermal: .serious))
+        store.isMainWindowVisible = true
+        XCTAssertTrue(store.needsStatusDetails(silent: true, includeProcesses: false, thermal: .nominal))
+    }
+
+    func testStatusStripGeometryCannotCoverDesktopButCardsAndNormalWindowsCanMove() {
+        XCTAssertFalse(DesktopWidgetOcclusionProbe.affectsCoverage(level: .statusBar, isCard: false, visible: true))
+        XCTAssertFalse(DesktopWidgetOcclusionProbe.affectsCoverage(level: .floating, isCard: false, visible: true))
+        XCTAssertFalse(DesktopWidgetOcclusionProbe.affectsCoverage(level: .normal, isCard: false, visible: false))
+        XCTAssertTrue(DesktopWidgetOcclusionProbe.affectsCoverage(level: .normal, isCard: false, visible: true))
+        XCTAssertTrue(DesktopWidgetOcclusionProbe.affectsCoverage(level: .init(rawValue: -1), isCard: true, visible: true))
+    }
+
+    @MainActor
+    func testSceneRespondsToVisibilityAppearanceAndCommandsButNotDashboardWrites() {
+        let store = desktop()
+        store.appearancePreference = .light
+        store.appUpdateState = .idle
+        let scene = CleanNestSceneState(store: store)
+        var changes = 0
+        let observer = scene.objectWillChange.sink { changes += 1 }
+        withExtendedLifetime(observer) {
+            store.diskFreeBytes += 1
+            store.menuBarVisibilityDiagnostic = "test"
+            store.applyNativeMonitorSample(reading())
+            store.isMainWindowVisible = false
+            XCTAssertEqual(changes, 0)
+            store.isMainWindowVisible = true
+            store.appearancePreference = .dark
+            store.phase = .scanning("first")
+            store.phase = .scanning("second")
+            store.appUpdateState = .checking(currentVersion: "1")
+            XCTAssertEqual(changes, 4)
+            store.phase = .idle
+            store.appUpdateState = .idle
+            store.isMainWindowVisible = false
+            XCTAssertEqual(changes, 7)
+        }
     }
 
     @MainActor

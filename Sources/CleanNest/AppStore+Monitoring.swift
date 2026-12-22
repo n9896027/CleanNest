@@ -618,6 +618,10 @@ extension AppStore {
         }
     }
 
+    func needsStatusDetails(silent: Bool, includeProcesses: Bool, thermal: NativeThermalState) -> Bool {
+        !silent || includeProcesses || thermal != .nominal || !quietMenuBar
+    }
+
     func refreshSystemStatus(
         silent: Bool = false,
         includeProcesses: Bool = true
@@ -691,16 +695,21 @@ extension AppStore {
         }
         guard acceptsNativeSample(at: monitor.sampledAt, generation: generation) else { return }
         if let battery, batteryProbeResult != battery { batteryProbeResult = battery }
+        // Recheck demand after the probes. Neither the recorder nor the widget
+        // uses host identity or uptime. Resolving NSHost can block the main actor.
+        let showDetails = needsStatusDetails(
+            silent: silent, includeProcesses: includeProcesses, thermal: monitor.thermalState
+        )
         let snapshot = NativeSystemSnapshotBuilder.makeSnapshot(
             monitor: monitor,
             memoryProbe: nativeMemory,
             batteryProbe: battery,
             processCount: processCount,
-            host: ProcessInfo.processInfo.hostName,
-            logicalCPUCount: ProcessInfo.processInfo.processorCount,
-            uptimeSeconds: ProcessInfo.processInfo.systemUptime
+            host: showDetails ? ProcessInfo.processInfo.hostName : "",
+            logicalCPUCount: showDetails ? ProcessInfo.processInfo.processorCount : 0,
+            uptimeSeconds: showDetails ? ProcessInfo.processInfo.systemUptime : nil
         )
-        systemSnapshot = snapshot
+        if showDetails { systemSnapshot = snapshot }
         if includeProcesses {
             memoryProcesses = processes
             let nextAnalysis = MemoryAnalyzer.analyze(
@@ -717,7 +726,7 @@ extension AppStore {
             forceTerminationProcessID = nil
         }
         let technicalSummary = "系统状态由 CleanNest 内置原生引擎读取；无法取得的传感器或指标显示为空。"
-        if lastTechnicalDetail != technicalSummary {
+        if showDetails && lastTechnicalDetail != technicalSummary {
             lastTechnicalDetail = technicalSummary
         }
         refreshDiskCapacity()
