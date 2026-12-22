@@ -7,6 +7,9 @@ import XCTest
 
 final class LaunchAgentDeepAuditTests: XCTestCase {
     private var tempRoot: URL!
+    // The DEBUG reader hook is process-wide. Background inventory scans may
+    // read unrelated plists while the auditor is suspended at an await.
+    @TaskLocal private static var observingAudit = false
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -974,6 +977,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         )
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { _ in
+            guard Self.observingAudit else { return }
             let taskToCancel: Task<LaunchAgentDeepAuditReport, Never>? = midCancelState.withLock { state in
                 guard let task = state.task, !state.didCancel else { return nil }
                 state.didCancel = true
@@ -985,7 +989,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         #endif
 
         let midLoopTask = Task<LaunchAgentDeepAuditReport, Never> {
-            await gatedAuditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+            await Self.$observingAudit.withValue(true) {
+                await gatedAuditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+            }
         }
         midCancelState.withLock { $0.task = midLoopTask }
         readyContinuation.yield(())
@@ -1481,6 +1487,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { text in
+            guard Self.observingAudit else { return }
             captured.withLock { $0.append(text) }
         }
         defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
@@ -1541,7 +1548,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             serviceRowsProvider: { [] }
         )
 
-        let report = await auditor.audit(entries: [deniedEntry], supervisors: supervisors, modelLedger: ledger)
+        let report = await Self.$observingAudit.withValue(true) {
+            await auditor.audit(entries: [deniedEntry], supervisors: supervisors, modelLedger: ledger)
+        }
 
         // Rule 2 MUST skip denied plist completely
         XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
@@ -1624,6 +1633,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { text in
+            guard Self.observingAudit else { return }
             captured.withLock { $0.append(text) }
         }
         defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
@@ -1634,7 +1644,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             userLaunchAgentsDirectory: userAgents,
             serviceRowsProvider: { [] }
         )
-        let report = await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+        let report = await Self.$observingAudit.withValue(true) {
+            await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+        }
         XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
 
         #if DEBUG
