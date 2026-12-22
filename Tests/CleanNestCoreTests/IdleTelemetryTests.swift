@@ -33,4 +33,26 @@ final class IdleTelemetryTests: XCTestCase {
         timer.fire()
         XCTAssertEqual(probes, 1)
     }
+
+    @MainActor
+    func testThermalRimRequiresActiveSceneLiveMonitorAndMotionPermission() async {
+        for activity in [
+            ThermalRimActivity(sceneActive: false, monitorActive: true, hostAllowsMotion: true),
+            ThermalRimActivity(sceneActive: true, monitorActive: false, hostAllowsMotion: true),
+            ThermalRimActivity(sceneActive: true, monitorActive: true, hostAllowsMotion: false)
+        ] {
+            var changes: [Bool] = []
+            await activity.run { changes.append($0) }
+            XCTAssertFalse(activity.eligible)
+            XCTAssertEqual(changes, [false])
+        }
+    }
+
+    @MainActor
+    func testThermalRimStopsAfterActiveIntervalEvenWithNonzeroLoad() async {
+        let activity = ThermalRimActivity(sceneActive: true, monitorActive: true, hostAllowsMotion: true)
+        var changes: [Bool] = []
+        await activity.run { changes.append($0) }
+        XCTAssertEqual(changes, [true, false])
+    }
 }

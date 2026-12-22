@@ -2,10 +2,33 @@ import AppKit
 import SwiftUI
 import CleanNestCore
 
+// Limit the existing 30 fps rim to the first two seconds of an active presentation.
+// Sensor changes must not restart this interval or affect the independent fan lease clock.
+struct ThermalRimActivity: Equatable {
+    let sceneActive: Bool
+    let monitorActive: Bool
+    let hostAllowsMotion: Bool
+
+    var eligible: Bool { sceneActive && monitorActive && hostAllowsMotion }
+
+    @MainActor
+    func run(setMoving: (Bool) -> Void) async {
+        guard !Task.isCancelled else { return }
+        setMoving(eligible)
+        guard eligible else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+        } catch { return }
+        setMoving(false)
+    }
+}
+
 struct ThermalPowerPanel: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var rimMoving = false
     @State private var liveSample: NativeMonitorSample?
     @State private var windowVisible = false
     @State private var occlusionVisible = false
@@ -23,6 +46,11 @@ struct ThermalPowerPanel: View {
     }
 
     var body: some View {
+        let rimActivity = ThermalRimActivity(
+            sceneActive: scenePhase == .active && store.isMainWindowVisible && store.selection == .status,
+            monitorActive: store.nativeMonitorIsActive,
+            hostAllowsMotion: animates
+        )
         let core = ThermalPowerPresentation.opticalCore(from: sample?.powerFlow ?? .unavailable)
         let rows = ThermalPowerPresentation.clusterRows(from: sample?.clusterFrequencies)
         let labels = activeInferenceLabels
@@ -51,11 +79,11 @@ struct ThermalPowerPanel: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 22) {
-                        OpticalPowerCore(model: core, animates: animates)
+                        OpticalPowerCore(model: core, animates: animates, rimMoving: rimActivity.eligible && rimMoving)
                         clusterColumn(rows: rows, reason: reason, labels: labels)
                     }
                     VStack(alignment: .leading, spacing: 16) {
-                        OpticalPowerCore(model: core, animates: animates)
+                        OpticalPowerCore(model: core, animates: animates, rimMoving: rimActivity.eligible && rimMoving)
                         clusterColumn(rows: rows, reason: reason, labels: labels)
                     }
                 }
@@ -76,6 +104,9 @@ struct ThermalPowerPanel: View {
                 if windowVisible != visible { windowVisible = visible }
                 if occlusionVisible != occlusion { occlusionVisible = occlusion }
             }
+        }
+        .task(id: rimActivity.eligible) {
+            await rimActivity.run { rimMoving = $0 }
         }
         .onAppear { liveSample = store.nativeMonitorSample }
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
@@ -219,6 +250,7 @@ struct ThermalMenuBarPill: View {
 private struct OpticalPowerCore: View {
     let model: OpticalPowerCoreModel
     let animates: Bool
+    let rimMoving: Bool
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -320,8 +352,8 @@ private struct OpticalPowerCore: View {
     @ViewBuilder
     private var rim: some View {
         let trim = max(0.015, model.loadFraction)
-        if animates && model.loadFraction > 0 {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
+        if rimMoving && model.loadFraction > 0 {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                 rimArc(
                     trim: trim,
                     degrees: ThermalPowerPresentation.ringAngleDegrees(
