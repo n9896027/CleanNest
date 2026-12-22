@@ -279,6 +279,13 @@ extension AppStore {
     }
 
     func considerThermalAutopilot(_ sample: NativeMonitorSample) {
+        // quietMenuBar excludes active control, pending writes, escort and UI demand.
+        // The coordinator would return nil here. Avoid re-publishing every thermal
+        // field and reloading the inactive Pro settings for each passive reading.
+        if sample.thermalState == .nominal, quietMenuBar, thermalLeaseDeadline == nil,
+           !proLicenseOverview.isProUnlocked, !proAutopilotEnabled, !proAutopilotOrphanExitConfirmed {
+            return
+        }
         let context = currentThermalSampleContext(for: sample)
         let command = thermalCoordinator.considerAutopilot(sample: context)
         thermalEscortActive = thermalCoordinator.thermalAutopilotEngine.phase == .escort

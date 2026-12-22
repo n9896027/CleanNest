@@ -573,6 +573,8 @@ final class AppStore: ObservableObject {
     var metricsSamplingTask: Task<Void, Never>?
     var nativeMonitorTask: Task<Void, Never>?
     var nativeMonitorSamplingID = UUID()
+    var quietNativePoll = QuietNativePoll()
+    var nextQuietNativeSample = ContinuousClock.now
     var sleepGeneration: UInt64 = 0
     var systemSleeping = false
     var displaySleeping = false

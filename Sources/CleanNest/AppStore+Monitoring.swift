@@ -322,10 +322,46 @@ extension AppStore {
         generation == sleepGeneration && !monitorSleeping.value && !hasShutdownForTermination && date >= wakeBoundary
     }
 
-    func sampleForCurrentWake(_ configuration: MenuBarMonitorConfiguration) async -> NativeMonitorSample? {
+    // The minute recorder and the menu timer can wake in the same run loop.
+    // Share the in-flight read, including when the first consumer has just returned.
+    struct QuietNativePoll {
+        private var pending: (session: UUID, wake: UInt64, configuration: MenuBarMonitorConfiguration,
+                              started: ContinuousClock.Instant,
+                              task: Task<NativeMonitorSample, Never>)?
+
+        mutating func read(session: UUID, wake: UInt64, configuration: MenuBarMonitorConfiguration,
+                           now: ContinuousClock.Instant = .now,
+                           sample: @escaping @Sendable () async -> NativeMonitorSample) -> Task<NativeMonitorSample, Never> {
+            if let pending, pending.session == session, pending.wake == wake,
+               pending.configuration == configuration,
+               now < pending.started.advanced(by: .seconds(1)) {
+                return pending.task
+            }
+            let task = Task { await sample() }
+            pending = (session, wake, configuration, now, task)
+            return task
+        }
+    }
+
+    func nativeSampleDue(thermal: ProcessInfo.ThermalState, now: ContinuousClock.Instant = .now) -> Bool {
+        !quietMenuBar || thermal == .serious || thermal == .critical || now >= nextQuietNativeSample
+    }
+
+    func sampleForCurrentWake(_ configuration: MenuBarMonitorConfiguration,
+                              backgroundThermal: ProcessInfo.ThermalState? = nil) async -> NativeMonitorSample? {
         guard !monitorSleeping.value, !hasShutdownForTermination else { return nil }
         let generation = sleepGeneration
-        let sample = await nativeSystemMonitor.sample(configuration: configuration)
+        let sample: NativeMonitorSample
+        if backgroundThermal == .nominal && quietMenuBar {
+            let monitor = nativeSystemMonitor
+            let poll = quietNativePoll.read(session: nativeMonitorSamplingID, wake: generation,
+                                           configuration: configuration) {
+                await monitor.sample(configuration: configuration)
+            }
+            sample = await poll.value
+        } else {
+            sample = await nativeSystemMonitor.sample(configuration: configuration)
+        }
         guard !Task.isCancelled, acceptsNativeSample(at: sample.sampledAt, generation: generation) else { return nil }
         return sample
     }
@@ -349,6 +385,7 @@ extension AppStore {
         }
 
         let samplingID = nativeMonitorSamplingID
+        nextQuietNativeSample = .now
         nativeMonitorIsActive = true
         let refreshSeconds = menuBarConfiguration.refreshInterval.rawValue
         nativeMonitorDiagnostic = CNL10n.format("每 %@ 秒由内置原生引擎本机采样；不上传。", String(describing: refreshSeconds))
@@ -361,19 +398,17 @@ extension AppStore {
             if let self, !Task.isCancelled, self.nativeMonitorSamplingID == samplingID {
                 await self.nativeSystemMonitor.setClusterFrequencySamplingEnabled(self.thermalDetailSamplingEnabled)
             }
-            var nextFullSample = ContinuousClock.now
             while !Task.isCancelled {
                 guard let self else { break }
                 let configuration = self.menuBarConfiguration
                 // Keep a cheap pressure check at the configured cadence. Heavy sensors
                 // run immediately for heat, a consumer, or any active control.
-                let hot = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
-                if !self.quietMenuBar || hot || ContinuousClock.now >= nextFullSample {
-                    if let sample = await self.sampleForCurrentWake(configuration) {
+                let thermal = ProcessInfo.processInfo.thermalState
+                if self.nativeSampleDue(thermal: thermal) {
+                    if let sample = await self.sampleForCurrentWake(configuration, backgroundThermal: thermal) {
                         guard !Task.isCancelled, self.nativeMonitorSamplingID == samplingID else { break }
                         self.applyNativeMonitorSample(sample)
                         if self.thermalDetailSamplingEnabled { await self.publishThermalSeries(now: sample.sampledAt) }
-                        nextFullSample = .now.advanced(by: .seconds(15))
                     }
                 }
                 do {
@@ -388,6 +423,9 @@ extension AppStore {
     }
 
     func applyNativeMonitorSample(_ sample: NativeMonitorSample) {
+        // A shared sample must not append history, evaluate alerts or draw the strip twice.
+        guard nativeMonitorSample != sample else { return }
+        nextQuietNativeSample = .now.advanced(by: .seconds(15))
         nativeMonitorHistory.append(sample)
         if nativeMonitorHistory.count > 90 {
             nativeMonitorHistory.removeFirst(nativeMonitorHistory.count - 90)
@@ -450,7 +488,7 @@ extension AppStore {
             let window = thermalSeriesWindow
             let slice = await nativeSystemMonitor.thermalSeries(window: window, now: now)
             guard window == thermalSeriesWindow else { return }
-            thermalSeriesSlice = slice
+            if thermalSeriesSlice != slice { thermalSeriesSlice = slice }
         }
     }
 
@@ -623,12 +661,9 @@ extension AppStore {
         let processCountTask = silent && quietMenuBar ? nil : Task.detached(priority: .utility) {
             inspector.processCount()
         }
-        let batteryTask = Task.detached(priority: .utility) {
-            PowerSourceProbe.sample()
-        }
-
         let generation = sleepGeneration
-        guard var monitor = await sampleForCurrentWake(menuBarConfiguration) else { return }
+        let thermal = silent ? ProcessInfo.processInfo.thermalState : nil
+        guard var monitor = await sampleForCurrentWake(menuBarConfiguration, backgroundThermal: thermal) else { return }
         if monitor.cpuUsage == nil {
             if let recent = nativeMonitorSample,
                recent.cpuUsage != nil,
@@ -642,16 +677,20 @@ extension AppStore {
             }
         }
         applyNativeMonitorSample(monitor)
-        await publishThermalSeries(now: monitor.sampledAt)
+        let quietTick = silent && quietMenuBar && monitor.thermalState == .nominal
+        if !quietTick || thermalDetailSamplingEnabled { await publishThermalSeries(now: monitor.sampledAt) }
 
         let nativeMemory = await nativeMemoryTask.value
         let processes = await processTask?.value ?? []
         let processCount = await processCountTask?.value
-        let battery = await batteryTask.value
-        if batteryProbeResult != battery {
-            batteryProbeResult = battery
+        // IOPS already supplies the fields recorded by the minute sampler. Only the
+        // interactive battery panel needs pmset's diagnostic detail.
+        var battery: BatteryProbeResult?
+        if !quietTick || !monitor.hasCompleteBatteryReading {
+            battery = await Task.detached(priority: .utility) { PowerSourceProbe.sample() }.value
         }
         guard acceptsNativeSample(at: monitor.sampledAt, generation: generation) else { return }
+        if let battery, batteryProbeResult != battery { batteryProbeResult = battery }
         let snapshot = NativeSystemSnapshotBuilder.makeSnapshot(
             monitor: monitor,
             memoryProbe: nativeMemory,

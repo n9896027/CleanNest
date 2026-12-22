@@ -334,38 +334,78 @@ enum DesktopWidgetOcclusionProbe {
     }
 }
 
+private extension CleanNestWidgetSnapshot {
+    var storageBarBytes: Int64 {
+        let sum = apfsAvailableBytes.addingReportingOverflow(reclaimableCandidateBytes)
+        return sum.overflow ? .max : sum.partialValue
+    }
+}
+
 @MainActor
 final class DesktopWidgetHUDViewModel: ObservableObject {
+    let kind: DesktopWidgetCardKind
     @Published private(set) var snapshot: CleanNestWidgetSnapshot
-    @Published private(set) var diskTotalBytes: Int64
-    @Published private(set) var isLocked: Bool
-    @Published private(set) var appearancePreference: AppAppearancePreference
+    private(set) var diskTotalBytes: Int64
+    private(set) var isLocked: Bool
+    private(set) var appearancePreference: AppAppearancePreference
 
-    init(
-        snapshot: CleanNestWidgetSnapshot,
-        diskTotalBytes: Int64,
-        isLocked: Bool,
-        appearancePreference: AppAppearancePreference
-    ) {
+    init(kind: DesktopWidgetCardKind, snapshot: CleanNestWidgetSnapshot, diskTotalBytes: Int64,
+         isLocked: Bool, appearancePreference: AppAppearancePreference) {
+        self.kind = kind
         self.snapshot = snapshot
         self.diskTotalBytes = diskTotalBytes
         self.isLocked = isLocked
         self.appearancePreference = appearancePreference
     }
 
-    func update(from store: AppStore) {
-        let nextSnapshot = store.currentWidgetPreviewSnapshot()
-        if snapshot != nextSnapshot {
-            snapshot = nextSnapshot
+    func update(snapshot next: CleanNestWidgetSnapshot, diskTotalBytes total: Int64,
+                isLocked locked: Bool, appearancePreference appearance: AppAppearancePreference) {
+        guard locked != isLocked || appearance != appearancePreference ||
+                !matchesDisplay(next, total: total) else { return }
+        diskTotalBytes = total
+        isLocked = locked
+        appearancePreference = appearance
+        // One publication per changed card, after its other drawing inputs agree.
+        snapshot = next
+    }
+
+    // Compare against the last rendered values, not the previous poll. Even a
+    // slow drift eventually crosses a text or bar boundary. Raw storage stays exact.
+    private func matchesDisplay(_ next: CleanNestWidgetSnapshot, total: Int64) -> Bool {
+        if next.generatedAt != snapshot.generatedAt,
+           next.generatedAt.formatted(date: .omitted, time: .shortened) !=
+            snapshot.generatedAt.formatted(date: .omitted, time: .shortened) { return false }
+        // The track is at most 284 pt wide. One bin is below a 2x pixel.
+        func bar(_ bytes: Int64, _ size: Int64) -> Double {
+            size > 0 ? (Double(bytes) / Double(size) * 1024).rounded() : 0
         }
-        if diskTotalBytes != store.diskTotalBytes {
-            diskTotalBytes = store.diskTotalBytes
-        }
-        if isLocked != store.desktopWidgetLockPosition {
-            isLocked = store.desktopWidgetLockPosition
-        }
-        if appearancePreference != store.appearancePreference {
-            appearancePreference = store.appearancePreference
+        switch kind {
+        case .memoryAndModels:
+            let a = snapshot.memorySandbox, b = next.memorySandbox
+            guard snapshot.activeLocalModelNames == next.activeLocalModelNames,
+                  a.highestComfortableTier == b.highestComfortableTier,
+                  CleanNestFormatting.percent(a.usedPercent) == CleanNestFormatting.percent(b.usedPercent),
+                  CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes) ==
+                    CleanNestFormatting.memoryBytes(next.safeModelHeadroomBytes) else { return false }
+            func segments(_ memory: WidgetMemorySandboxSummary) -> [Double] {
+                [memory.kernelWiredAndCompressedBytes, memory.localModelRuntimeBytes, memory.agentAndMCPBytes,
+                 memory.containersAndVMsBytes, memory.generalAppsBytes].map { bar($0, memory.totalPhysicalBytes) }
+            }
+            return segments(a) == segments(b)
+        case .spaceAndWorkspace:
+            let a = snapshot.apfsAvailableBytes, b = next.apfsAvailableBytes
+            let c = snapshot.reclaimableCandidateBytes, d = next.reclaimableCandidateBytes
+            let oldTotal = max(diskTotalBytes, snapshot.storageBarBytes)
+            let newTotal = max(total, next.storageBarBytes)
+            return (oldTotal > 0) == (newTotal > 0) && (a > 0) == (b > 0) && (c > 0) == (d > 0)
+                && CleanNestFormatting.bytes(a) == CleanNestFormatting.bytes(b)
+                && CleanNestFormatting.bytes(c) == CleanNestFormatting.bytes(d)
+                && bar(snapshot.storageBarBytes, oldTotal) == bar(next.storageBarBytes, newTotal)
+                && bar(c, oldTotal) == bar(d, newTotal)
+        case .runtimeGuard:
+            return snapshot.orphanMCPCount == next.orphanMCPCount
+                && snapshot.listeningPortCount == next.listeningPortCount
+                && snapshot.latestIncidentSummary == next.latestIncidentSummary
         }
     }
 }
@@ -375,7 +415,7 @@ final class DesktopWidgetHUDViewModel: ObservableObject {
 @MainActor
 final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private weak var store: AppStore?
-    private var hudViewModel: DesktopWidgetHUDViewModel?
+    private var hudViewModels: [DesktopWidgetCardKind: DesktopWidgetHUDViewModel] = [:]
     private var panels: [DesktopWidgetCardKind: DesktopWidgetPanel] = [:]
     private var hoveredCards = Set<DesktopWidgetCardKind>()
     private var draggingCards = Set<DesktopWidgetCardKind>()
@@ -391,14 +431,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         guard self.store !== store else { return }
         disconnect()
         self.store = store
-        let viewModel = DesktopWidgetHUDViewModel(
-            snapshot: store.currentWidgetPreviewSnapshot(),
-            diskTotalBytes: store.diskTotalBytes,
-            isLocked: store.desktopWidgetLockPosition,
-            appearancePreference: store.appearancePreference
-        )
-        self.hudViewModel = viewModel
-
         let visibilityStream = Publishers.CombineLatest4(
             store.$desktopWidgetsEnabled,
             store.$desktopWidgetShowMemoryCard,
@@ -415,7 +447,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] visibility, behavior in
                 if let store {
-                    self?.hudViewModel?.update(from: store)
+                    self?.updateViewModels(from: store)
                 }
                 self?.syncPanels(
                     enabled: visibility.0,
@@ -446,7 +478,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] _, _ in
                 guard let self, let store, !self.panels.isEmpty else { return }
-                self.hudViewModel?.update(from: store)
+                self.updateViewModels(from: store)
             }
             .store(in: &cancellables)
 
@@ -480,7 +512,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         isSystemSleeping = false
         screensSleeping = false
         hasRequestedInitialHUDRefresh = false
-        hudViewModel = nil
         store = nil
     }
 
@@ -672,17 +703,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         }
         panel.appearance = store.appearancePreference.nsAppearance
 
-        let viewModel = hudViewModel ?? {
-            let created = DesktopWidgetHUDViewModel(
-                snapshot: store.currentWidgetPreviewSnapshot(),
-                diskTotalBytes: store.diskTotalBytes,
-                isLocked: store.desktopWidgetLockPosition,
-                appearancePreference: store.appearancePreference
-            )
-            hudViewModel = created
-            return created
-        }()
-        viewModel.update(from: store)
+        let viewModel = DesktopWidgetHUDViewModel(
+            kind: kind, snapshot: store.currentWidgetPreviewSnapshot(), diskTotalBytes: store.diskTotalBytes,
+            isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference
+        )
+        hudViewModels[kind] = viewModel
 
         let rootView = DesktopWidgetHUDCardView(
             viewModel: viewModel,
@@ -722,7 +747,17 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         return panel
     }
 
+    private func updateViewModels(from store: AppStore) {
+        guard !hudViewModels.isEmpty else { return }
+        let snapshot = store.currentWidgetPreviewSnapshot()
+        for model in hudViewModels.values {
+            model.update(snapshot: snapshot, diskTotalBytes: store.diskTotalBytes,
+                         isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference)
+        }
+    }
+
     private func removePanel(for kind: DesktopWidgetCardKind) {
+        hudViewModels.removeValue(forKey: kind)
         hoveredCards.remove(kind)
         draggingCards.remove(kind)
         guard let panel = panels.removeValue(forKey: kind) else { return }
@@ -1307,7 +1342,7 @@ struct DesktopWidgetHUDCardSurface: View {
     }
 
     private var storageCardBody: some View {
-        let totalBytes = max(diskTotalBytes, snapshot.apfsAvailableBytes + snapshot.reclaimableCandidateBytes)
+        let totalBytes = max(diskTotalBytes, snapshot.storageBarBytes)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(
