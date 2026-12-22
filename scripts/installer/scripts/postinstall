@@ -1,379 +1,103 @@
 #!/bin/sh
-# CleanNest installer postinstall script.
-# 1. Refreshes CleanNestThermalHelper via SIGTERM if running (KeepAlive SuccessfulExit=false).
-# 2. Restores /Applications/CleanNest.app as the console user in its original mode ONLY when
-#    CleanNest was running prior to upgrade OR a valid non-symlink relaunch-intent.json within
-#    its 30-minute TTL exists (read strictly as the console user, never dereferenced as root).
-# 3. Never opens the GUI on silent first-time CLI installs (e.g., brew install --cask).
 set -eu
+. "${0%/*}/common.sh"
+[ "${3:-/}" = / ] || exit 0
 
-umask 077
-PATH="/usr/bin:/bin:/usr/sbin:/sbin"
-export PATH
-
-SELF_UID="$(/usr/bin/id -u)"
-
-# Production path invariants (immutable when running as root).
-APP_BUNDLE="/Applications/CleanNest.app"
-THERMAL_HELPER_LABEL="com.zone.cleannest.thermal-helper"
-STATE_DIR="/var/run/com.zone.cleannest.pkg-upgrade"
-CMD_LAUNCHCTL="/bin/launchctl"
-CMD_SUDO="/usr/bin/sudo"
-CMD_OPEN="/usr/bin/open"
-CMD_STAT="/usr/bin/stat"
-CMD_KILL="/bin/kill"
-CMD_SLEEP="/bin/sleep"
-CMD_DSCL="/usr/bin/dscl"
-CMD_PLUTIL="/usr/bin/plutil"
-CONSOLE_DEV="/dev/console"
-THERMAL_WAIT_ATTEMPTS=25
-PID_WAIT_ATTEMPTS=15
-WAIT_INTERVAL="0.2"
-TEST_HOME_OVERRIDE=""
-
-# Non-root sandbox hooks for automated offline script tests only.
-# Strictly ignored whenever running as root (uid == 0).
-if [ "$SELF_UID" != "0" ] && [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ]; then
-    APP_BUNDLE="${CLEANNEST_TEST_APP_BUNDLE:-$APP_BUNDLE}"
-    STATE_DIR="${CLEANNEST_TEST_STATE_DIR:-$STATE_DIR}"
-    CMD_LAUNCHCTL="${CLEANNEST_TEST_LAUNCHCTL:-$CMD_LAUNCHCTL}"
-    CMD_SUDO="${CLEANNEST_TEST_SUDO:-$CMD_SUDO}"
-    CMD_OPEN="${CLEANNEST_TEST_OPEN:-$CMD_OPEN}"
-    CMD_STAT="${CLEANNEST_TEST_STAT:-$CMD_STAT}"
-    CMD_KILL="${CLEANNEST_TEST_KILL:-$CMD_KILL}"
-    CMD_SLEEP="${CLEANNEST_TEST_SLEEP:-$CMD_SLEEP}"
-    CMD_DSCL="${CLEANNEST_TEST_DSCL:-$CMD_DSCL}"
-    CONSOLE_DEV="${CLEANNEST_TEST_CONSOLE_DEV:-$CONSOLE_DEV}"
-    THERMAL_WAIT_ATTEMPTS="${CLEANNEST_TEST_THERMAL_WAIT_ATTEMPTS:-5}"
-    PID_WAIT_ATTEMPTS="${CLEANNEST_TEST_PID_WAIT_ATTEMPTS:-5}"
-    WAIT_INTERVAL="${CLEANNEST_TEST_WAIT_INTERVAL:-0.05}"
-    TEST_HOME_OVERRIDE="${CLEANNEST_TEST_USER_HOME:-}"
-fi
-
-log() {
-    printf '[CleanNest postinstall] %s\n' "$*" >&2
-}
-
-is_digits() {
-    case "$1" in
-        ''|*[!0-9]*) return 1 ;;
-        *) return 0 ;;
-    esac
-}
-
-is_safe_username() {
-    case "$1" in
-        ''|*[!A-Za-z0-9._-]*) return 1 ;;
-        root|loginwindow|_mbsetupuser) return 1 ;;
-        *) return 0 ;;
-    esac
-}
-
-cleanup_state_dir() {
-    if [ -n "$STATE_DIR" ] && [ ! -L "$STATE_DIR" ] && [ -d "$STATE_DIR" ]; then
-        owner_uid="$("$CMD_STAT" -f '%u' "$STATE_DIR" 2>/dev/null || true)"
-        if [ "$owner_uid" = "$SELF_UID" ]; then
-            /bin/rm -f "$STATE_DIR/state" "$STATE_DIR"/state.tmp.* 2>/dev/null || true
-            /bin/rmdir "$STATE_DIR" 2>/dev/null || true
-        fi
+cleanup_state() {
+    if secure_state_dir; then
+        "$RM" -f "$STATE_FILE" || true
+        "$ROOT/bin/rmdir" "$STATE_DIR" 2>/dev/null || true
     fi
 }
-trap cleanup_state_dir EXIT
+trap cleanup_state EXIT
 
-# Step 1: Parse validated root-owned preinstall state without sourcing/eval.
-WAS_RUNNING="0"
-STATE_CONSOLE_UID=""
-STATE_CONSOLE_USER=""
-LAUNCH_MODE="window"
-OLD_PIDS=""
-
-STATE_FILE="$STATE_DIR/state"
-if [ ! -L "$STATE_DIR" ] && [ -d "$STATE_DIR" ] && [ ! -L "$STATE_FILE" ] && [ -f "$STATE_FILE" ]; then
-    dir_uid="$("$CMD_STAT" -f '%u' "$STATE_DIR" 2>/dev/null || true)"
-    dir_mode="$("$CMD_STAT" -f '%Lp' "$STATE_DIR" 2>/dev/null || true)"
-    file_uid="$("$CMD_STAT" -f '%u' "$STATE_FILE" 2>/dev/null || true)"
-    file_mode="$("$CMD_STAT" -f '%Lp' "$STATE_FILE" 2>/dev/null || true)"
-    file_nlink="$("$CMD_STAT" -f '%l' "$STATE_FILE" 2>/dev/null || true)"
-    if [ "$dir_uid" = "$SELF_UID" ] && [ "$dir_mode" = "700" ] \
-        && [ "$file_uid" = "$SELF_UID" ] && [ "$file_mode" = "600" ] && [ "$file_nlink" = "1" ]; then
-        while IFS='=' read -r key value; do
-            case "$key" in
-                WAS_RUNNING)
-                    if [ "$value" = "0" ] || [ "$value" = "1" ]; then
-                        WAS_RUNNING="$value"
-                    fi
-                    ;;
-                CONSOLE_UID)
-                    if is_digits "$value" && [ "$value" -ge 501 ]; then
-                        STATE_CONSOLE_UID="$value"
-                    fi
-                    ;;
-                CONSOLE_USER)
-                    if is_safe_username "$value"; then
-                        STATE_CONSOLE_USER="$value"
-                    fi
-                    ;;
-                LAUNCH_MODE)
-                    if [ "$value" = "window" ] || [ "$value" = "menubarOnly" ]; then
-                        LAUNCH_MODE="$value"
-                    fi
-                    ;;
-                OLD_PIDS)
-                    valid_pids=""
-                    for tok in $value; do
-                        if is_digits "$tok"; then
-                            if [ -z "$valid_pids" ]; then
-                                valid_pids="$tok"
-                            else
-                                valid_pids="$valid_pids $tok"
-                            fi
-                        fi
-                    done
-                    OLD_PIDS="$valid_pids"
-                    ;;
-            esac
-        done < "$STATE_FILE"
-    else
-        log "Ignoring preinstall state with unexpected ownership or permissions."
-    fi
-fi
-
-# Step 2: Gracefully refresh CleanNestThermalHelper if currently running.
-refresh_thermal_helper() {
-    helper_status="$("$CMD_LAUNCHCTL" print "system/$THERMAL_HELPER_LABEL" 2>/dev/null || true)"
-    if [ -z "$helper_status" ]; then
-        return 0
-    fi
-    helper_pid="$(printf '%s\n' "$helper_status" | /usr/bin/awk '/^[[:space:]]*pid = [0-9]+/ {print $3; exit}')"
-    if ! is_digits "$helper_pid"; then
-        return 0
-    fi
-    log "Signaling $THERMAL_HELPER_LABEL (PID $helper_pid) via SIGTERM to hand back SMC and refresh binary."
-    "$CMD_LAUNCHCTL" kill SIGTERM "system/$THERMAL_HELPER_LABEL" 2>/dev/null || true
-    attempt=0
-    while [ "$attempt" -lt "$THERMAL_WAIT_ATTEMPTS" ]; do
-        current_status="$("$CMD_LAUNCHCTL" print "system/$THERMAL_HELPER_LABEL" 2>/dev/null || true)"
-        current_pid="$(printf '%s\n' "$current_status" | /usr/bin/awk '/^[[:space:]]*pid = [0-9]+/ {print $3; exit}')"
-        if [ -z "$current_pid" ] || [ "$current_pid" != "$helper_pid" ]; then
-            log "Thermal helper exited cleanly."
-            return 0
-        fi
-        "$CMD_SLEEP" "$WAIT_INTERVAL"
-        attempt=$((attempt + 1))
-    done
-    log "Thermal helper did not exit within bounded wait; continuing."
-    return 0
+# Signal the registered service rather than a PID that might have been reused.
+helper=system/com.zone.cleannest.thermal-helper
+helper_pid() {
+    "$LAUNCHCTL" print "$helper" 2>/dev/null |
+        "$AWK" '/^[[:space:]]*pid = [1-9][0-9]*[[:space:]]*$/ {print $3; exit}'
 }
-refresh_thermal_helper || true
-
-# Step 3: Resolve active console user and confirm live GUI session.
-CONSOLE_UID=""
-CONSOLE_USER=""
-if [ "$SELF_UID" != "0" ] && [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ] && [ -n "${CLEANNEST_TEST_CONSOLE_INFO:-}" ]; then
-    console_raw="$CLEANNEST_TEST_CONSOLE_INFO"
-else
-    console_raw="$("$CMD_STAT" -f '%u %Su' "$CONSOLE_DEV" 2>/dev/null || true)"
-fi
-if [ -n "$console_raw" ]; then
-    cand_uid="$(printf '%s' "$console_raw" | /usr/bin/awk '{print $1}')"
-    cand_user="$(printf '%s' "$console_raw" | /usr/bin/awk '{print $2}')"
-    if is_digits "$cand_uid" && [ "$cand_uid" -ge 501 ] && is_safe_username "$cand_user"; then
-        CONSOLE_UID="$cand_uid"
-        CONSOLE_USER="$cand_user"
-    fi
-fi
-
-if [ -z "$CONSOLE_UID" ] || [ -z "$CONSOLE_USER" ]; then
-    log "No interactive console user (>= 501); skipping relaunch."
-    exit 0
-fi
-
-if [ -n "$STATE_CONSOLE_UID" ] && [ "$STATE_CONSOLE_UID" != "$CONSOLE_UID" ]; then
-    log "Console user changed during install; skipping relaunch."
-    exit 0
-fi
-
-if ! "$CMD_LAUNCHCTL" print "gui/$CONSOLE_UID" >/dev/null 2>&1; then
-    log "No active GUI launchd domain for uid $CONSOLE_UID; skipping relaunch."
-    exit 0
-fi
-
-# Step 4: Inspect user relaunch-intent.json strictly as the console user (never dereference as root).
-resolve_user_home() {
-    if [ -n "$TEST_HOME_OVERRIDE" ]; then
-        printf '%s' "$TEST_HOME_OVERRIDE"
-        return 0
-    fi
-    home_raw="$("$CMD_DSCL" . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '/^NFSHomeDirectory:/ {print $2; exit}' || true)"
-    case "$home_raw" in
-        "/Users/"*)
-            case "$home_raw" in
-                *..*|*[[:space:]]*) return 1 ;;
-                *) printf '%s' "$home_raw"; return 0 ;;
-            esac
-            ;;
-        *) return 1 ;;
-    esac
-}
-
-inspect_relaunch_intent_as_user() {
-    user_home="$(resolve_user_home || true)"
-    if [ -z "$user_home" ]; then
-        return 1
-    fi
-    now_epoch="$(/bin/date -u '+%s')"
-    if [ "$SELF_UID" != "0" ] && [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ] && [ -n "${CLEANNEST_TEST_NOW_EPOCH:-}" ]; then
-        now_epoch="$CLEANNEST_TEST_NOW_EPOCH"
-    fi
-
-    # Drop privileges to CONSOLE_USER before touching any path under user_home.
-    beacon_script='
-set -eu
-home_dir="$1"
-expected_uid="$2"
-now_epoch="$3"
-stat_cmd="$4"
-plutil_cmd="$5"
-
-is_digits() {
-    case "$1" in
-        ""|*[!0-9]*) return 1 ;;
-        *) return 0 ;;
-    esac
-}
-
-for dir in \
-    "$home_dir" \
-    "$home_dir/Library" \
-    "$home_dir/Library/Caches" \
-    "$home_dir/Library/Caches/CleanNest" \
-    "$home_dir/Library/Caches/CleanNest/Updates"; do
-    [ ! -L "$dir" ] && [ -d "$dir" ] || exit 1
-done
-
-updates_dir="$home_dir/Library/Caches/CleanNest/Updates"
-updates_uid="$("$stat_cmd" -f "%u" "$updates_dir" 2>/dev/null || true)"
-updates_mode="$("$stat_cmd" -f "%Lp" "$updates_dir" 2>/dev/null || true)"
-[ "$updates_uid" = "$expected_uid" ] && [ "$updates_mode" = "700" ] || exit 1
-
-beacon="$updates_dir/relaunch-intent.json"
-[ ! -L "$beacon" ] && [ -f "$beacon" ] || exit 1
-
-b_uid="$("$stat_cmd" -f "%u" "$beacon" 2>/dev/null || true)"
-b_mode="$("$stat_cmd" -f "%Lp" "$beacon" 2>/dev/null || true)"
-b_nlink="$("$stat_cmd" -f "%l" "$beacon" 2>/dev/null || true)"
-b_size="$("$stat_cmd" -f "%z" "$beacon" 2>/dev/null || true)"
-b_id_lstat="$("$stat_cmd" -f "%d:%i" "$beacon" 2>/dev/null || true)"
-b_id_stat="$("$stat_cmd" -L -f "%d:%i" "$beacon" 2>/dev/null || true)"
-
-[ "$b_uid" = "$expected_uid" ] || exit 1
-[ "$b_mode" = "600" ] || exit 1
-[ "$b_nlink" = "1" ] || exit 1
-[ "$b_id_lstat" = "$b_id_stat" ] || exit 1
-is_digits "$b_size" && [ "$b_size" -gt 0 ] && [ "$b_size" -le 4096 ] || exit 1
-
-schema="$("$plutil_cmd" -extract schemaVersion raw -o - "$beacon" 2>/dev/null || true)"
-created="$("$plutil_cmd" -extract createdAtEpoch raw -o - "$beacon" 2>/dev/null || true)"
-ttl="$("$plutil_cmd" -extract ttlSeconds raw -o - "$beacon" 2>/dev/null || true)"
-mode="$("$plutil_cmd" -extract launchMode raw -o - "$beacon" 2>/dev/null || true)"
-
-[ "$schema" = "1" ] || exit 1
-is_digits "$created" || exit 1
-is_digits "$ttl" || exit 1
-[ "$ttl" -gt 0 ] && [ "$ttl" -le 3600 ] || exit 1
-
-elapsed=$((now_epoch - created))
-[ "$elapsed" -ge -60 ] && [ "$elapsed" -le "$ttl" ] || exit 1
-
-case "$mode" in
-    menubarOnly)
-        [ ! -L "$beacon" ] && /bin/rm -f "$beacon" 2>/dev/null || true
-        printf "VALID:menubarOnly\n"
-        ;;
-    window)
-        [ ! -L "$beacon" ] && /bin/rm -f "$beacon" 2>/dev/null || true
-        printf "VALID:window\n"
-        ;;
-    *)
-        exit 1
-        ;;
-esac
-'
-    if [ "$SELF_UID" = "0" ]; then
-        "$CMD_SUDO" -n -u "$CONSOLE_USER" /bin/sh -c "$beacon_script" _ \
-            "$user_home" "$CONSOLE_UID" "$now_epoch" "$CMD_STAT" "$CMD_PLUTIL" 2>/dev/null || true
-    elif [ "${CLEANNEST_PKG_TEST_SANDBOX:-0}" = "1" ]; then
-        /bin/sh -c "$beacon_script" _ \
-            "$user_home" "$SELF_UID" "$now_epoch" "$CMD_STAT" "$CMD_PLUTIL" 2>/dev/null || true
-    fi
-}
-
-SHOULD_RELAUNCH="0"
-RELAUNCH_MODE="$LAUNCH_MODE"
-
-if [ "$WAS_RUNNING" = "1" ]; then
-    SHOULD_RELAUNCH="1"
-fi
-
-beacon_result="$(inspect_relaunch_intent_as_user || true)"
-case "$beacon_result" in
-    VALID:menubarOnly)
-        SHOULD_RELAUNCH="1"
-        RELAUNCH_MODE="menubarOnly"
-        ;;
-    VALID:window)
-        SHOULD_RELAUNCH="1"
-        RELAUNCH_MODE="window"
-        ;;
-esac
-
-if [ "$SHOULD_RELAUNCH" != "1" ]; then
-    log "CleanNest was not running and no valid relaunch intent exists; leaving stopped."
-    exit 0
-fi
-
-# Step 5: Confirm old PID(s) have fully exited before relaunch (LSMultipleInstancesProhibited=true).
-if [ -n "$OLD_PIDS" ]; then
-    attempt=0
-    while [ "$attempt" -lt "$PID_WAIT_ATTEMPTS" ]; do
-        still_alive="0"
-        for pid in $OLD_PIDS; do
-            if is_digits "$pid" && "$CMD_KILL" -0 "$pid" 2>/dev/null; then
-                still_alive="1"
-                break
-            fi
-        done
-        if [ "$still_alive" = "0" ]; then
-            break
-        fi
-        "$CMD_SLEEP" "$WAIT_INTERVAL"
-        attempt=$((attempt + 1))
-    done
-
-    for pid in $OLD_PIDS; do
-        if is_digits "$pid" && "$CMD_KILL" -0 "$pid" 2>/dev/null; then
-            log "Previous CleanNest PID $pid is still running; skipping automatic relaunch."
+previous=$(helper_pid)
+if is_digits "$previous"; then
+    "$LAUNCHCTL" kill SIGTERM "$helper" || log "Could not request thermal handback"
+    attempts=0
+    while [ "$(helper_pid)" = "$previous" ]; do
+        if [ "$attempts" -ge 25 ]; then
+            log "Thermal helper still running. Skipping automatic relaunch."
             exit 0
         fi
+        "$SLEEP" 0.2
+        attempts=$((attempts + 1))
     done
 fi
 
-if [ -L "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
-    log "Expected bundle missing or invalid at $APP_BUNDLE; skipping relaunch."
-    exit 0
+console_session || exit 0
+[ -d "$APP_BUNDLE" ] && [ ! -L "$APP_BUNDLE" ] || exit 0
+mode=
+if secure_state_dir && [ -f "$STATE_FILE" ] && [ ! -L "$STATE_FILE" ] &&
+    [ "$("$STAT" -f '%u:%Lp:%l' "$STATE_FILE")" = "$SELF_UID:600:1" ]; then
+    read -r uid user mode old_pids < "$STATE_FILE" || exit 0
+    [ "$uid" = "$CONSOLE_UID" ] && [ "$user" = "$CONSOLE_USER" ] || exit 0
+    [ -n "$old_pids" ] && wait_for_exit $old_pids || exit 0
 fi
 
-# Step 6: Relaunch /Applications/CleanNest.app as the console user in its original mode.
-if [ "$RELAUNCH_MODE" = "menubarOnly" ]; then
-    log "Relaunching CleanNest in --menubar-only mode for uid $CONSOLE_UID ($CONSOLE_USER)."
-    if ! "$CMD_LAUNCHCTL" asuser "$CONSOLE_UID" "$CMD_SUDO" -n -u "$CONSOLE_USER" "$CMD_OPEN" -a "$APP_BUNDLE" --args --menubar-only >/dev/null 2>&1; then
-        log "Warning: menu-bar relaunch returned non-zero; package installation remains successful."
-    fi
-else
-    log "Relaunching CleanNest in window mode for uid $CONSOLE_UID ($CONSOLE_USER)."
-    if ! "$CMD_LAUNCHCTL" asuser "$CONSOLE_UID" "$CMD_SUDO" -n -u "$CONSOLE_USER" "$CMD_OPEN" -a "$APP_BUNDLE" >/dev/null 2>&1; then
-        log "Warning: window relaunch returned non-zero; package installation remains successful."
-    fi
+# sudo -H resolves the account's actual home. Do all cache reads and removal
+# after dropping privileges. Only a fixed enum is accepted by the parent.
+inspect_intent() {
+    "$SUDO" -n -H -u "$CONSOLE_USER" "$SH" -eu -c '
+        expected_uid=$1
+        stat=$2
+        plutil=$3
+        now=$4
+        rm=$5
+        info=$6
+        dd=$7
+        case "$HOME" in /*) ;; *) exit 1 ;; esac
+        base="$HOME/Library/Caches/CleanNest"
+        updates="$base/Updates"
+        for dir in "$HOME" "$HOME/Library" "$HOME/Library/Caches" "$base" "$updates"; do
+            [ -d "$dir" ] && [ ! -L "$dir" ] || exit 1
+        done
+        [ "$("$stat" -f "%u:%Lp" "$updates")" = "$expected_uid:700" ] || exit 1
+        file="$updates/relaunch-intent.json"
+        [ -f "$file" ] && [ ! -L "$file" ] || exit 1
+        [ "$("$stat" -f "%u:%Lp:%l" "$file")" = "$expected_uid:600:1" ] || exit 1
+        [ "$("$stat" -f "%z" "$file")" -le 4096 ] || exit 1
+        json=$("$dd" if="$file" bs=4097 count=1 2>/dev/null)
+        case "$json" in "{"*"}") ;; *) exit 1 ;; esac
+        extract() { printf "%s" "$json" | "$plutil" -extract "$1" raw -expect "$2" -o - -; }
+        [ "$(extract schemaVersion integer)" = 1 ] || exit 1
+        created=$(extract createdAtEpoch integer)
+        ttl=$(extract ttlSeconds integer)
+        pid=$(extract sourcePID integer)
+        [ "$pid" -gt 0 ] && [ "$pid" -le 2147483647 ] || exit 1
+        [ "$ttl" -gt 0 ] && [ "$ttl" -le 1800 ] || exit 1
+        [ "$created" -gt 0 ] && [ "$created" -le "$now" ] && [ "$((now - created))" -lt "$ttl" ] || exit 1
+        version=$(extract targetVersion string)
+        installed=$("$plutil" -extract CFBundleShortVersionString raw -expect string -o - "$info")
+        [ -n "$version" ] && [ "$version" = "$installed" ] || exit 1
+        if printf "%s" "$json" | "$plutil" -type targetBuild - >/dev/null 2>&1; then
+            build=$(extract targetBuild string)
+            case "$build" in ""|*[!0-9]*) exit 1 ;; esac
+            [ "$build" = "$("$plutil" -extract CFBundleVersion raw -expect string -o - "$info")" ] || exit 1
+        fi
+        mode=$(extract launchMode string)
+        case "$mode" in menubarOnly|window) ;; *) exit 1 ;; esac
+        "$rm" -f "$file"
+        printf "%s" "$mode"
+    ' _ "$CONSOLE_UID" "$STAT" "$PLUTIL" "$("$DATE" +%s)" "$RM" \
+        "$APP_BUNDLE/Contents/Info.plist" "$ROOT/bin/dd" 2>/dev/null
+}
+
+if intent=$(inspect_intent); then
+    case "$intent" in menubarOnly|window) mode=$intent ;; esac
 fi
 
+case "$mode" in
+    menubarOnly) set -- --args --menubar-only ;;
+    window) set -- ;;
+    *) exit 0 ;;
+esac
+"$LAUNCHCTL" asuser "$CONSOLE_UID" "$SUDO" -n -u "$CONSOLE_USER" \
+    "$OPEN" -a "$APP_BUNDLE" "$@" || log "Automatic relaunch failed"
 exit 0

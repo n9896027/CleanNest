@@ -193,7 +193,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var proFloatingHUDController: ProFloatingHUDController?
     private var workspaceNotificationsConnected = false
     private var sigtermSource: DispatchSourceSignal?
-    private var terminationRequestedBySignal = false
+    private var finishingTermination = false
     private var flushedForTermination = false
     private var systemIsPoweringOff = false
 
@@ -251,25 +251,13 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         Darwin.signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
-            Task { @MainActor in
-                await self?.handleSIGTERM()
-            }
+            // Do not tear down a live write before the AppKit delegate can veto it.
+            guard let self, !self.finishingTermination,
+                  self.connectedStore?.hasActiveDestructiveOrWriteOperation != true else { return }
+            NSApp.terminate(nil)
         }
         source.resume()
         sigtermSource = source
-    }
-
-    private func handleSIGTERM() async {
-        guard !terminationRequestedBySignal else { return }
-        terminationRequestedBySignal = true
-        connectedStore?.shutdownForTermination()
-        desktopWidgetHUDController?.disconnect()
-        proFloatingHUDController?.disconnect()
-        // A signal arrives on the main dispatch queue. Finish pending writes
-        // before entering AppKit's nested termination run loop.
-        await connectedStore?.flushPersistentStateForUpgrade()
-        flushedForTermination = true
-        NSApp.terminate(nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -308,9 +296,9 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     // Opening Installer doesn't mean preinstall has started. A later ⌘Q is still a manual quit.
     static func requiresTerminationConfirmation(
-        store: AppStore, terminationRequestedBySignal: Bool, systemIsPoweringOff: Bool
+        store: AppStore, systemIsPoweringOff: Bool
     ) -> Bool {
-        !terminationRequestedBySignal && !systemIsPoweringOff
+        !systemIsPoweringOff
             && !store.demoMode && !CleanNestLaunchContext.isSnapshotOrDemoRun
             && store.hasActiveDestructiveOrWriteOperation
     }
@@ -319,17 +307,15 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         guard !flushedForTermination, let store = connectedStore else {
             return .terminateNow
         }
-        if !Self.requiresTerminationConfirmation(
-            store: store, terminationRequestedBySignal: terminationRequestedBySignal,
-            systemIsPoweringOff: systemIsPoweringOff
-        ) {
+        if finishingTermination { return .terminateLater }
+        if !Self.requiresTerminationConfirmation(store: store, systemIsPoweringOff: systemIsPoweringOff) {
             return finishTermination(store, sender: sender)
         }
 
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = CNL10n.string("当前有正在执行的任务，确认现在退出 CleanNest 吗？")
-        alert.informativeText = CNL10n.string("检测到清理、卸载、恢复或系统维护任务尚未完成。立即退出可能中断正在执行的操作。")
+        alert.informativeText = CNL10n.format("立即退出可能中断以下操作：%@", store.activeOperationDescription)
         alert.addButton(withTitle: CNL10n.string("继续等待"))
         alert.addButton(withTitle: CNL10n.string("仍然退出"))
         let response = alert.runModal()
@@ -340,10 +326,11 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func finishTermination(_ store: AppStore, sender: NSApplication) -> NSApplication.TerminateReply {
+        finishingTermination = true
         store.shutdownForTermination()
         let reply: @MainActor @Sendable () -> Void = { [weak self] in
             self?.flushedForTermination = true
-            NSApp.reply(toApplicationShouldTerminate: true)
+            sender.reply(toApplicationShouldTerminate: true)
         }
         store.afterFinalReceiptWrite(reply)
         return .terminateLater

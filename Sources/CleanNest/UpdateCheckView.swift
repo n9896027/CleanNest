@@ -245,7 +245,7 @@ struct UpdateCheckView: View {
         case .noPublishedRelease:
             return CNL10n.string("尚未发布正式版本")
         case .updateAvailable(_, let release):
-            return CNL10n.format("发现新版本 %@", release.tagName)
+            return CNL10n.format("发现新版本 %@", release.updateDisplayVersion)
         case .upToDate:
             return CNL10n.string("已经是最新正式版本")
         case .localVersionAhead:

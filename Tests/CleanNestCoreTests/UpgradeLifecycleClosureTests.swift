@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import XCTest
@@ -17,7 +18,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
     }
 
     private func makeIsolatedUpdateCacheDirectory() throws -> (root: URL, updatesURL: URL, cacheDir: AppUpdateCacheDirectory) {
-        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let tempRoot = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("cleannest-update-cache-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tempRoot.path)
@@ -186,8 +187,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
         try cacheDir.writeRelaunchIntent(expiredIntent)
 
         let result = try cacheDir.cleanupStaleArtifacts(
-            keepingPackageFileName: "CleanNest-0.18.1-82.pkg",
-            removeExpiredIntentOnly: true,
+            localVersion: "0.18.1", localBuild: "81",
             nowEpoch: nowEpoch
         )
         XCTAssertEqual(result.removedPackageFiles, ["CleanNest-0.17.0-80.pkg.part", "CleanNest-0.18.0-81.pkg"])
@@ -202,7 +202,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
     // MARK: - 4. 15-Category Active Write-Operation Guard & Idle Non-Blocking
 
     @MainActor
-    func testDeferredInstallerStillConfirmsManualQuitDuringWriteButAllowsPreinstallSignal() {
+    func testDeferredInstallerDoesNotBypassQuitConfirmationDuringWrite() {
         let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("CleanNest.pkg")
         let package = AppUpdatePackage(
@@ -210,9 +210,9 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
             sha256: String(repeating: "a", count: 64), version: "0.18.1", build: "82"
         )
         store.appUpdateDownloadState = .installerOpened(packageURL: url, package: package)
-        func requiresConfirmation(signal: Bool = false, powerOff: Bool = false) -> Bool {
+        func requiresConfirmation(powerOff: Bool = false) -> Bool {
             CleanNestAppDelegate.requiresTerminationConfirmation(
-                store: store, terminationRequestedBySignal: signal, systemIsPoweringOff: powerOff
+                store: store, systemIsPoweringOff: powerOff
             )
         }
 
@@ -220,7 +220,6 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
         XCTAssertFalse(requiresConfirmation())
         store.phase = .executing("Cleaning")
         XCTAssertTrue(requiresConfirmation())
-        XCTAssertFalse(requiresConfirmation(signal: true))
         XCTAssertFalse(requiresConfirmation(powerOff: true))
         store.phase = .idle
         XCTAssertFalse(requiresConfirmation())
@@ -234,7 +233,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
         XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
 
         // Steady-state passive features must NOT block:
-        // - saved turbo journal awaiting optional restore
+        // - empty Turbo journal with no pending restore
         // - passive autopilot background sleep task
         // - completed uninstall session summary
         // - updater's own states (no self-deadlock)
@@ -246,80 +245,138 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
         store.appUpdateState = .checking(currentVersion: "0.18.1")
         XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
 
-        // 1. Cleanup / executing phase
-        store.phase = .executing("Cleaning")
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.phase = .idle
-
-        // 2. Restore
-        store.cleanupRestoringItemID = "item-1"
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.cleanupRestoringItemID = nil
-
-        // 3. Eject mounted installer
-        store.ejectingMountedInstallerID = "dmg-1"
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.ejectingMountedInstallerID = nil
-
-        // 4. Pro active execution & background autopilot mutating pass
-        store.proIsExecutingAction = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.proIsExecutingAction = false
-        store.proAutopilotBackgroundPassExecuting = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.proAutopilotBackgroundPassExecuting = false
-
-        // 5. Space advisor action
-        store.spaceAdvisorIsExecutingAction = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.spaceAdvisorIsExecutingAction = false
-
-        // 6. Local model storage / stop / service start-stop
-        store.localModelStorageActionID = "model-1"
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.localModelStorageActionID = nil
-        store.localAIServiceState = .starting
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.localAIServiceState = .ready(modelID: "m1")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("test.pkg")
+        let package = AppUpdatePackage(name: "test.pkg", downloadURL: url, byteCount: 12, sha256: "")
+        store.appUpdateDownloadState = .downloading(package: package)
+        store.appUpdateInstallerOpenIsInFlight = true
+        store.proAutopilotBackgroundTask = Task {}
+        defer { store.proAutopilotBackgroundTask?.cancel() }
+        XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
+        store.appUpdateDownloadState = .verifying(packageURL: url, package: package)
         XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
 
-        // 7. Active uninstall session (incomplete)
-        store.applicationUninstallSession = ApplicationUninstallSession(applicationID: "app-2", applicationName: "App2")
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.applicationUninstallSession?.finish()
-        XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
-
-        // 8. Container / Simulator action
-        store.containerSimulatorIsRunningTargetedAction = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.containerSimulatorIsRunningTargetedAction = false
-
-        // 9. Agent workspace recovery & native developer storage action
-        store.agentWorkspaceRecoveryPhase = .creatingBackup
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.agentWorkspaceRecoveryPhase = .idle
-
-        // 10. System maintenance
-        if let firstMaintenance = MaintenanceAction.allCases.first {
-            store.maintenanceStage = .executing(firstMaintenance)
-            XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-            store.maintenanceStage = .idle
+        // Assert each flag independently, including the return to idle. A
+        // sticky flag must not turn every subsequent positive test green.
+        var reasons = Set<String>()
+        func exercise<T>(_ key: ReferenceWritableKeyPath<AppStore, T>, _ active: T, line: UInt = #line) {
+            let idle = store[keyPath: key]
+            XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation, line: line)
+            store[keyPath: key] = active
+            XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation, line: line)
+            XCTAssertEqual(store.activeDestructiveOrWriteOperationReasons.count, 1, line: line)
+            XCTAssertFalse(store.activeOperationDescription.isEmpty, line: line)
+            reasons.insert(store.activeOperationDescription)
+            store[keyPath: key] = idle
+            XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation, line: line)
         }
+        exercise(\.ledgerWriteInFlight, true)
+        exercise(\.phase, .executing("Cleaning"))
+        exercise(\.cleanupRestoringItemID, "item")
+        exercise(\.cleanupRestoringRecordID, "record")
+        exercise(\.ejectingMountedInstallerID, "dmg")
+        exercise(\.proIsExecutingAction, true)
+        exercise(\.proTurboJournal, TurboSessionJournal(terminatedApps: [
+            TurboSessionJournalEntry(bundleIdentifier: "test", displayName: "App", bundlePath: "/test", physicalFootprintBytes: 1)
+        ]))
+        exercise(\.proAutopilotBackgroundPassExecuting, true)
+        exercise(\.spaceAdvisorIsExecutingAction, true)
+        exercise(\.localModelStorageActionID, "model")
+        exercise(\.stoppingExternalLocalModelRuntimeID, "runtime")
+        exercise(\.localAIServiceState, .starting)
+        exercise(\.localAIServiceState, .stopping)
+        exercise(\.applicationUninstallSession, ApplicationUninstallSession(applicationID: "test", applicationName: "Test"))
+        exercise(\.containerSimulatorRunningAction, .pruneDockerBuildCache)
+        exercise(\.containerSimulatorIsRunningTargetedAction, true)
+        exercise(\.agentWorkspaceRecoveryPhase, .creatingBackup)
+        exercise(\.nativeDeveloperStorageActionTool, .gitWorktree)
+        let maintenance = MaintenanceAction.allCases[0]
+        exercise(\.maintenanceStage, .executing(maintenance))
+        exercise(\.maintenanceStage, .verifying(maintenance))
+        exercise(\.maintenanceTokenLock, MaintenanceOperationTokenLock(activeToken: UUID()))
+        exercise(\.orphanProcessReapIsRunning, true)
+        exercise(\.terminatingMemoryProcessID, "pid")
+        exercise(\.trashingBrokenLaunchAgents, true)
+        exercise(\.trashingBrokenSymlinks, true)
+        exercise(\.thermalControlInFlight, true)
+        exercise(\.thermalCoordinator.thermalManualPercent, 60)
+        exercise(\.thermalCoordinator.thermalAutopilotEnabled, true)
+        XCTAssertEqual(reasons.count, 15)
+    }
 
-        // 11. Orphan reap / process terminate / broken agents & symlinks
-        store.orphanProcessReapIsRunning = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.orphanProcessReapIsRunning = false
-        store.trashingBrokenSymlinks = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.trashingBrokenSymlinks = false
+    @MainActor
+    func testInstallerHandoffWhileWritingRetainsVerifiedPackageForRetry() throws {
+        let (_, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let file = updates.appendingPathComponent("CleanNest-0.18.1-83.pkg")
+        let bytes = Data("offline test".utf8)
+        try bytes.write(to: file)
+        let package = AppUpdatePackage(
+            name: file.lastPathComponent, downloadURL: file, byteCount: Int64(bytes.count),
+            sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
+            version: "0.18.1", build: "83"
+        )
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let verified = try VerifiedAppUpdatePackage(
+            releaseVersion: "0.18.1", releaseBuild: "83", package: package, fileURL: file,
+            trust: AppUpdateInstallerTrustEvidence(teamIdentifier: "NC33STD88A")
+        )
+        store.verifiedAppUpdatePackage = verified
+        XCTAssertTrue(verified.package.isSameAsset(as: package))
+        store.appUpdateDownloadState = .readyToInstall(packageURL: verified.fileURL, package: package)
+        store.ledgerWriteInFlight = true
+        store.openDownloadedUpdateInstaller()
+        guard case let .failed(message, _, retryURL) = store.appUpdateDownloadState else {
+            return XCTFail("Expected a busy error before handoff, got \(store.appUpdateDownloadState)")
+        }
+        XCTAssertTrue(message.contains(store.activeOperationDescription))
+        XCTAssertEqual(retryURL, verified.fileURL)
+        XCTAssertNotNil(store.verifiedAppUpdatePackage)
+        XCTAssertNil(store.appUpdateDownloadTask)
+        XCTAssertFalse(store.appUpdateInstallerOpenIsInFlight)
+        XCTAssertNil(cache.readRelaunchIntent())
+    }
 
-        // 12. Thermal control write in flight
-        store.thermalControlInFlight = true
-        XCTAssertTrue(store.hasActiveDestructiveOrWriteOperation)
-        store.thermalControlInFlight = false
+    func testOptionalBuildTTLBoundaryAndInstalledDigestCacheCleanup() throws {
+        let (_, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let now: Int64 = 1800000000
+        let intent = AppUpdateRelaunchIntent(targetVersion: "0.18.1", createdAtEpoch: now, launchMode: .window)
+        try cache.writeRelaunchIntent(intent)
+        XCTAssertEqual(try XCTUnwrap(cache.readRelaunchIntent()), intent)
+        XCTAssertTrue(intent.isValid(at: now + 1799))
+        XCTAssertFalse(intent.isValid(at: now + 1800))
+        XCTAssertFalse(intent.isValid(at: now - 1))
+        XCTAssertFalse(intent.isValid(at: .min))
+        let installed = "1234567890abcdef-CleanNest-0.18.1-82.pkg"
+        let future = "fedcba0987654321-CleanNest-0.18.1-83.pkg"
+        let keep = [future, future + ".part", future + ".part.meta.json", "other.pkg", "CleanNest-0.19.0-1.pkg"]
+        for name in [installed] + keep { try Data().write(to: updates.appendingPathComponent(name)) }
+        let result = try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "82", nowEpoch: now)
+        XCTAssertTrue(result.removedStaleIntent)
+        XCTAssertEqual(result.removedPackageFiles, [installed])
+        for name in keep { XCTAssertTrue(FileManager.default.fileExists(atPath: updates.appendingPathComponent(name).path)) }
 
-        XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
+        let pending = AppUpdateRelaunchIntent(targetVersion: "0.18.1", targetBuild: "83", createdAtEpoch: now, launchMode: .menubarOnly)
+        try cache.writeRelaunchIntent(pending)
+        for build in ["82", nil] {
+            XCTAssertFalse(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: build, nowEpoch: now).removedAnything)
+        }
+        XCTAssertEqual(cache.readRelaunchIntent(), pending)
+        XCTAssertTrue(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "83", nowEpoch: now).removedStaleIntent)
+    }
+
+    func testLegacyPackageResolvesBuildAndConflictingManifestFailsClosed() throws {
+        let json = """
+        {"tag_name":"v0.18.1","draft":false,"prerelease":false,"html_url":"https://github.com/n9896027/CleanNest/releases/tag/v0.18.1",
+        "assets":[{"name":"CleanNest-0.18.1-83.pkg","state":"uploaded","size":1,"digest":"sha256:\(String(repeating: "a", count: 64))",
+        "browser_download_url":"https://github.com/n9896027/CleanNest/releases/download/v0.18.1/CleanNest-0.18.1-83.pkg"}]}
+        """
+        func parse(_ input: String) throws -> GitHubReleaseInfo {
+            try GitHubReleaseParser.parse(data: Data(input.utf8), owner: "n9896027", repository: "CleanNest")
+        }
+        let release = try parse(json)
+        XCTAssertEqual(try AppUpdatePolicy.decision(localVersion: "0.18.1", localBuild: "82", release: release), .updateAvailable)
+        XCTAssertEqual(release.updatePromptID, "v0.18.1#83")
+        XCTAssertThrowsError(try parse("{\"build\":\"82\"," + json.dropFirst()))
+        XCTAssertEqual(try parse("{\"build\":\"83\"," + json.dropFirst()).resolvedBuild, "83")
     }
 
     // MARK: - 5. Menu Bar Silent Update Entry & Relaunch Mode Resolution

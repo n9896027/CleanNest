@@ -131,6 +131,7 @@ enum AppUpdateClientError: LocalizedError {
 }
 
 func localizedAppUpdateError(_ error: Error) -> String {
+    if error is AppUpdateCacheLocationError { return AppUpdateClientError.downloadCacheUnavailable.localizedDescription }
     if let parsingError = error as? GitHubReleaseParsingError {
         switch parsingError {
         case .responseTooLarge:
