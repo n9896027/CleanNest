@@ -4,12 +4,15 @@ import Foundation
 
 enum LocalizationAuditError: LocalizedError {
     case usage
+    case noSourceFiles(URL)
     case malformedCatalog
     case missingLanguage(key: String, language: String)
     case formatMismatch(key: String, language: String)
 
     var errorDescription: String? {
         switch self {
+        case .noSourceFiles(let url):
+            return "no Swift source files found at \(url.path)"
         case .usage:
             return "usage: LocalizationAudit.swift <Localizable.xcstrings> [Sources/CleanNest] [--strict-source] [--verbose]"
         case .malformedCatalog:
@@ -172,25 +175,20 @@ final class SwiftLiteralLexer {
     }
 }
 
-func catalogValue(
-    entry: [String: Any],
-    key: String,
-    language: String,
-    sourceLanguage: String
-) -> String? {
-    if language == sourceLanguage { return key }
+func catalogValue(entry: [String: Any], language: String) -> String? {
     let localizations = entry["localizations"] as? [String: Any]
     let localized = localizations?[language] as? [String: Any]
     let unit = localized?["stringUnit"] as? [String: Any]
+    guard unit?["state"] as? String == "translated" else { return nil }
     return unit?["value"] as? String
 }
 
 func formatSpecifiers(in value: String) throws -> [String] {
-    let expression = try NSRegularExpression(pattern: #"%(?!%)(?:[0-9]+\$)?[@dfu]"#)
+    let expression = try NSRegularExpression(pattern: #"%%|%(?:[1-9][0-9]*\$)?[-+#0']*(?:[0-9]+|\*)?(?:\.(?:[0-9]+|\*))?(?:hh|ll|[hlqztjL])?[@diuoxXfFeEgGaAcsp]"#)
     let range = NSRange(value.startIndex..<value.endIndex, in: value)
     return expression.matches(in: value, range: range).compactMap {
         Range($0.range, in: value).map { String(value[$0]) }
-    }.sorted()
+    }
 }
 
 func decodedSourceValue(_ raw: String) -> String {
@@ -213,17 +211,28 @@ func containsHanCharacter(_ value: String) -> Bool {
 }
 
 func sourceLiterals(at sourceRoot: URL, catalogKeys: Set<String>) throws -> [MissingSourceLiteral] {
-    let enumerator = FileManager.default.enumerator(
+    let metadata = try sourceRoot.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+    var files: [URL] = []
+    var traversalFailure: Error?
+    if metadata.isRegularFile == true, sourceRoot.pathExtension == "swift" {
+        files = [sourceRoot]
+    } else if metadata.isDirectory == true, let enumerator = FileManager.default.enumerator(
         at: sourceRoot,
         includingPropertiesForKeys: [.isRegularFileKey],
-        options: [.skipsHiddenFiles, .skipsPackageDescendants]
-    )
-    var missing = Set<MissingSourceLiteral>()
-    while let url = enumerator?.nextObject() as? URL {
-        guard url.pathExtension == "swift",
-              (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else {
-            continue
+        options: [.skipsHiddenFiles, .skipsPackageDescendants],
+        errorHandler: { _, error in traversalFailure = error; return false }
+    ) {
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            if try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                files.append(url)
+            }
         }
+        if let traversalFailure { throw traversalFailure }
+    }
+    guard !files.isEmpty else { throw LocalizationAuditError.noSourceFiles(sourceRoot) }
+    print("source_files_scanned=\(files.count)")
+    var missing = Set<MissingSourceLiteral>()
+    for url in files {
         let contents = try String(contentsOf: url, encoding: .utf8)
         let characters = Array(contents)
         for literal in SwiftLiteralLexer(contents).literals() {
@@ -259,7 +268,7 @@ func run() throws -> Int32 {
     let catalogURL = URL(fileURLWithPath: catalogPath).standardizedFileURL
     let data = try Data(contentsOf: catalogURL)
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let sourceLanguage = root["sourceLanguage"] as? String,
+          root["sourceLanguage"] as? String == "zh-Hans",
           let strings = root["strings"] as? [String: Any] else {
         throw LocalizationAuditError.malformedCatalog
     }
@@ -273,12 +282,7 @@ func run() throws -> Int32 {
         if entry["shouldTranslate"] as? Bool == false { continue }
         let sourceSpecifiers = try formatSpecifiers(in: key)
         for language in requiredLanguages {
-            guard let value = catalogValue(
-                entry: entry,
-                key: key,
-                language: language,
-                sourceLanguage: sourceLanguage
-            )?.trimmingCharacters(in: .whitespacesAndNewlines),
+            guard let value = catalogValue(entry: entry, language: language)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !value.isEmpty else {
                 throw LocalizationAuditError.missingLanguage(key: key, language: language)
             }
@@ -295,7 +299,7 @@ func run() throws -> Int32 {
     }
 
     guard let sourceArgument else { return 0 }
-    let sourceRoot = URL(fileURLWithPath: sourceArgument, isDirectory: true).standardizedFileURL
+    let sourceRoot = URL(fileURLWithPath: sourceArgument).standardizedFileURL
     let missing = try sourceLiterals(at: sourceRoot, catalogKeys: Set(strings.keys))
     let staticMissing = missing.filter { !$0.isDynamic }
     let dynamicMissing = missing.filter(\.isDynamic)

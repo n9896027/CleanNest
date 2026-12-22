@@ -8,6 +8,10 @@ struct SettingsView: View {
     @State private var localAIEndpointDraft = ""
     @State private var localAIServiceModelIDDraft = ""
     @State private var localAIModelPathDraft = ""
+    @State private var inspectedModelPath = ""
+    @State private var inspectedDescriptor: LocalModelDescriptor?
+    @State private var inspectedPathExists = false
+    @State private var omlxAvailable = false
     @State private var localAIExecutablePathDraft = ""
     @State private var showsClearMetricsConfirmation = false
     @State private var showsClearIncidentsConfirmation = false
@@ -58,6 +62,16 @@ struct SettingsView: View {
         .onChange(of: localAIServiceModelIDDraft) { _, newValue in
             store.localAIDraftServiceModelID = newValue
             store.clearLocalAIConfigurationError()
+        }
+        .task(id: localAIModelPathDraft) {
+            let path = localAIModelPathDraft
+            guard !store.demoMode else { return }
+            let info = await PathPresence.inspectModel(path: path, catalog: store.localModelCatalog)
+            guard !Task.isCancelled, path == localAIModelPathDraft else { return }
+            inspectedPathExists = info.exists
+            inspectedDescriptor = info.descriptor
+            omlxAvailable = info.omlxAvailable
+            inspectedModelPath = path
         }
         .onChange(of: localAIModelPathDraft) { _, newValue in
             store.localAIDraftModelPath = newValue
@@ -1359,7 +1373,7 @@ struct SettingsView: View {
                                     .textFieldStyle(.roundedBorder)
                                     .lineLimit(1)
                                 Button("选择…") { chooseLocalAIExecutable() }
-                                if FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/omlx") {
+                                if omlxAvailable {
                                     Button("使用 oMLX") {
                                         localAIExecutablePathDraft = "/opt/homebrew/bin/omlx"
                                     }
@@ -1484,11 +1498,12 @@ struct SettingsView: View {
     }
 
     private var selectedLocalAIModel: LocalModelDescriptor? {
-        store.localAIModelDescriptor(path: localAIModelPathDraft)
+        store.localAIAvailableModels.first { $0.path == localAIModelPathDraft }
+            ?? (inspectedModelPath == localAIModelPathDraft ? inspectedDescriptor : nil)
     }
 
     private func localAIUnmatchedModelLabel(for path: String) -> String {
-        let url = URL(fileURLWithPath: path)
+        let url = URL(fileURLWithPath: path, isDirectory: true)
         let components = url.pathComponents
         let last = url.lastPathComponent
         var baseName = last
@@ -1511,7 +1526,7 @@ struct SettingsView: View {
                 baseName = "\(parent) (\(last))"
             }
         }
-        if !FileManager.default.fileExists(atPath: path) {
+        if path == inspectedModelPath && !inspectedPathExists {
             return CNL10n.format("%@（目录未找到）", baseName)
         }
         return baseName

@@ -169,7 +169,7 @@ extension AppStore {
         if selection == .agentWorkspace {
             await refreshAgentDependencyGraph()
         }
-        if selection == .models || localModelStorageLedger.capturedAt == .distantPast {
+        if !quietMenuBar && (selection == .models || localModelStorageLedger.capturedAt == .distantPast) {
             await refreshLocalModelStorageLedger()
         }
     }
@@ -493,7 +493,13 @@ extension AppStore {
         guard let execution = await beginCleanupExecution(candidates: [candidate]) else { return }
 
         let outcome = await trashService.trashOllamaPartialBlob(liveBlob)
-        let completed = await completeCleanupExecution(execution, outcomes: [outcome])
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: [outcome])
+        guard ledgerPersisted else {
+            localModelStorageMessage = warnUnrecordedCleanup(completed, title: "清理 Ollama 中断下载块")
+            localModelStorageMessageIsWarning = true
+            await refreshLocalModelStorageLedger()
+            return
+        }
         let movedOK = completed.items.first?.status == .movedToTrash
 
         if movedOK {
@@ -1030,6 +1036,7 @@ extension AppStore {
     }
 
     var localModelRuntimePollingIntervalSeconds: Int {
+        if quietMenuBar { return 300 }
         guard applicationIsActive else { return 60 }
         if selection == .models { return 10 }
         guard localModelMenuBarEnabled else { return 60 }

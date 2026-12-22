@@ -471,8 +471,18 @@ struct ProSameVolumeSpacePlanCard: View {
             tint: CNTheme.success
         ) {
             VStack(alignment: .leading, spacing: 9) {
-                VolumeBranch(receipt: store.volumeReceipt, eligible: plan?.eligibleGroups.count ?? 0,
-                             blocked: plan?.blockedGroups.count ?? 0)
+                let receipt = store.volumeReceipt
+                VolumeBranch(receipt: receipt.flatMap { $0.matches(plan) ? $0 : nil },
+                             eligible: plan?.eligibleGroups.count ?? 0, blocked: plan?.blockedGroups.count ?? 0)
+                if let receipt, !receipt.matches(plan) {
+                    Divider()
+                    Text(CNL10n.format("历史回执 · 卷 %@ · 组 %@ · 操作 %@", receipt.volume, receipt.group,
+                                      receipt.operation.uuidString)).font(.caption).textSelection(.enabled)
+                    Text(CNL10n.format("已验证共享 %d 个副本 · 卷可用差 %@", receipt.copies,
+                                      receipt.delta.map { CleanNestDisplayPath.signedByteDelta($0) } ?? "—"))
+                        .font(.caption.monospacedDigit())
+                    Divider()
+                }
                 if let plan, !plan.groups.isEmpty {
                     if let globalReason = plan.globalBlockReason {
                         InlineBanner(

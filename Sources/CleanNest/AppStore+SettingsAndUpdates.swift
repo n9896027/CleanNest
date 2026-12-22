@@ -326,6 +326,8 @@ extension AppStore {
                     try verified.revalidate()
                 }.value
                 try Task.checkCancellation()
+                await self.flushPersistentStateForUpgrade()
+                try Task.checkCancellation()
                 guard self.appUpdateDownloadID == openID else { return }
                 if self.hasActiveDestructiveOrWriteOperation {
                     let busyMessage = CNL10n.string("当前有正在执行的清理、卸载、恢复或系统维护任务，请等待完成后再打开安装器。")
@@ -343,7 +345,6 @@ extension AppStore {
                       try AppUpdateCachedFileIdentity.capture(at: candidate.url) == verified.fileIdentity else {
                     throw AppUpdateCachedPackageError.missingOrChanged
                 }
-                self.flushPersistentStateForUpgrade()
                 let relaunchIntent = AppUpdateRelaunchIntent(
                     targetVersion: verified.releaseVersion,
                     targetBuild: verified.releaseBuild,

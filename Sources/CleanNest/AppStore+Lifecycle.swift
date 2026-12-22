@@ -11,8 +11,10 @@ import CleanNestMutation
 extension AppStore {
     func bootstrap() async {
         if demoMode { return }
+        await historyLoadTask?.value
+        guard !hasShutdownForTermination else { return }
         // Fast, zero-network, zero-XPC cold-start load of offline CN1 license & Pro value ledger (< 1 ms).
-        bootstrapProStateLightweight()
+        await bootstrapProStateLightweight()
         let ruleCatalogStore = agentRuleCatalogStore
         let operation = ruleCatalogStore.beginOperation()
         let loadedRuleState = await Task.detached(priority: .utility) {
@@ -21,6 +23,9 @@ extension AppStore {
         if ruleCatalogStore.isCurrent(operation) {
             agentWorkspaceState.applyLoadedRules(loadedRuleState)
         }
+        guard !hasShutdownForTermination else { return }
+        monitoringQuiet = quietMenuBar
+        monitoringStarted = true
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
             localModelMenuBarEnabled: localModelMenuBarEnabled
@@ -388,7 +393,24 @@ extension AppStore {
         }
     }
 
+    func setMonitorSleep(system: Bool? = nil, display: Bool? = nil) {
+        if (system == true && !systemSleeping) || (display == true && !displaySleeping) {
+            sleepGeneration &+= 1
+        }
+        if let system { systemSleeping = system }
+        if let display { displaySleeping = display }
+        let sleeping = systemSleeping || displaySleeping
+        guard monitorSleeping.value != sleeping else { return }
+        if !sleeping { wakeBoundary = Date() }
+        monitorSleeping.send(sleeping)
+        if sleeping { nativeMonitorSample = nil }
+        if !sleeping && monitoringStarted && !hasShutdownForTermination && menuBarConfiguration.isEnabled {
+            startNativeMonitoring()
+        }
+    }
+
     func systemWillSleep() {
+        setMonitorSleep(system: true)
         setMenuBarPopoverVisible(false)
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
@@ -422,6 +444,7 @@ extension AppStore {
     }
 
     func systemDidWake() async {
+        setMonitorSleep(system: false)
         thermalCoordinator.noteWake()
         thermalSuspended = false
         let now = Date()
@@ -584,17 +607,6 @@ extension AppStore {
         !activeDestructiveOrWriteOperationReasons.isEmpty
     }
 
-    func flushPersistentStateForUpgrade() {
-        guard !demoMode else { return }
-        systemAlertPersistenceTask?.cancel()
-        systemAlertPersistenceTask = nil
-        try? SystemAlertTimelinePersistence.save(
-            systemAlertTimeline,
-            to: CleanNestDataPaths.systemAlertTimeline()
-        )
-        saveMaintenanceHistory()
-    }
-
     func shutdownLocalAI() {
         localAIRuntime.stopOwnedProcess()
         localAIProcessOwned = false
@@ -664,10 +676,7 @@ extension AppStore {
         systemAlertPersistenceTask?.cancel()
         systemAlertPersistenceTask = nil
         if !demoMode {
-            try? SystemAlertTimelinePersistence.save(
-                systemAlertTimeline,
-                to: CleanNestDataPaths.systemAlertTimeline()
-            )
+            enqueueAlertSave()
             saveMaintenanceHistory()
         }
         fullDiskAccessProbeID = UUID()

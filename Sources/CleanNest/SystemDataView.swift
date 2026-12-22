@@ -12,9 +12,13 @@ import CleanNestCore
     @Published private(set) var message: String?
     private let client = ScannerServiceClient()
     private var task: Task<Void, Never>?
+    private static let storage = DispatchQueue(label: "CleanNest.systemData", qos: .utility)
+    private var generation: UInt64 = 0
 
     func scan(protectedAccess: Bool, demoMode: Bool) {
         guard task == nil else { return }
+        generation &+= 1
+        let scanGeneration = generation
         if demoMode {
             previousReport = report
             report = Self.demoReport()
@@ -36,10 +40,12 @@ import CleanNestCore
                     await self?.receive(value, requestID: request.requestID)
                 }
                 try Task.checkCancellation()
-                guard response.requestID == request.requestID else { throw ScannerServiceClientError.invalidResponse }
+                guard scanGeneration == self.generation, response.requestID == request.requestID else { throw ScannerServiceClientError.invalidResponse }
                 self.previousReport = self.report
                 self.report = response.report
-                try? SystemDataReportPersistence.save(response.report, to: CleanNestDataPaths.systemDataSnapshot())
+                Self.storage.async { [report = response.report] in
+                    try? SystemDataReportPersistence.save(report, to: CleanNestDataPaths.systemDataSnapshot())
+                }
             } catch is CancellationError {
                 self.message = "已取消；上一次完成的清单仍保留，没有处理任何文件。"
             } catch {
@@ -53,17 +59,19 @@ import CleanNestCore
         progress = value
     }
 
-    func loadPersistedIfNeeded(demoMode: Bool) {
-        guard !demoMode, report == nil else { return }
-        if let saved = try? SystemDataReportPersistence.load(
-            from: CleanNestDataPaths.systemDataSnapshot(),
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        ) {
-            report = saved
+    func loadPersistedIfNeeded(demoMode: Bool) async {
+        guard !demoMode, report == nil, task == nil else { return }
+        generation &+= 1
+        let loadGeneration = generation
+        let saved = await Self.storage.readOrdered {
+            try? SystemDataReportPersistence.load(from: CleanNestDataPaths.systemDataSnapshot(),
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
         }
+        guard !Task.isCancelled, loadGeneration == generation, report == nil else { return }
+        report = saved
     }
 
-    func cancel() { task?.cancel() }
+    func cancel() { generation &+= 1; task?.cancel() }
 
     private static func demoReport() -> SystemDataReport {
         let examples: [(String, Int64)] = [("docker", 31_600_000_000), ("huggingface", 28_000_000_000),
@@ -218,7 +226,7 @@ struct SystemDataView: View {
             if store.demoMode && state.report == nil {
                 state.scan(protectedAccess: false, demoMode: true)
             } else {
-                state.loadPersistedIfNeeded(demoMode: store.demoMode)
+                await state.loadPersistedIfNeeded(demoMode: store.demoMode)
             }
             consumeRequestedSystemDataQueryIfNeeded()
         }

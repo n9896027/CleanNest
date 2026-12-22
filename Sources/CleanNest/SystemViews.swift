@@ -1331,7 +1331,6 @@ struct SystemStatusView: View {
                         }
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(.vertical, 8)

@@ -4,15 +4,12 @@ import CleanNestThermalContract
 
 struct ThermalSettingsSection: View {
     @ObservedObject var store: AppStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var credentialDraft = ""
     @State private var linkedPercent = 40.0
     @State private var fanPercents: [Double] = []
     @State private var curveDraft: [ThermalCurvePoint] = []
     @State private var sample: NativeMonitorSample?
-    @State private var windowVisible = false
-    @State private var occlusionVisible = false
 
     private var licensed: Bool { store.thermalLicenseTierKey != "未激活" }
     private var helperEnabled: Bool { store.thermalHelperStatusKey == "已启用" }
@@ -29,14 +26,6 @@ struct ThermalSettingsSection: View {
     private var limits: [ThermalFanHardwareLimit] {
         (sample?.fanLimits ?? []).filter(\.isUsable)
     }
-    private var leaseTicks: Bool {
-        ThermalMotionPolicy.shouldAnimate(
-            windowIsVisible: windowVisible,
-            occlusionContainsVisible: occlusionVisible,
-            reduceMotion: reduceMotion
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if store.thermalFanless {
@@ -61,12 +50,6 @@ struct ThermalSettingsSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(CNL10n.string("温控提示"))
-            }
-        }
-        .background {
-            ThermalHostProbe { visible, occlusion in
-                if windowVisible != visible { windowVisible = visible }
-                if occlusionVisible != occlusion { occlusionVisible = occlusion }
             }
         }
         .onAppear {
@@ -341,7 +324,7 @@ struct ThermalSettingsSection: View {
                         symbol: store.thermalEscortActive ? "fan.fill" : "fan",
                         style: store.thermalEscortActive ? .warning : .success
                     )
-                    ThermalLeaseReadout(store: store, ticks: leaseTicks)
+                    ThermalLeaseReadout(store: store)
                 }
                 Picker(CNL10n.string("温控曲线"), selection: Binding(
                     get: { store.thermalCurveChoice },

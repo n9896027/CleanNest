@@ -1082,6 +1082,7 @@ final class ProSuiteEngineTests: XCTestCase {
         )
 
         let policy = SafePathPolicy(homeDirectory: root, optedInWorkspaceRoots: [workspaceRoot])
+        let cleanupLedgerURL = root.appendingPathComponent("cleanup-execution-ledger.json")
         let testTrashService = TrashService(
             policy: policy,
             applicationRecycler: { _ in nil },
@@ -1090,13 +1091,20 @@ final class ProSuiteEngineTests: XCTestCase {
                 AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "")
             },
             cleanupRecycler: { source in
+                // Check the durable preflight from inside the recycler, before any move.
+                let onDisk = try CleanupExecutionLedgerPersistence.load(from: cleanupLedgerURL)
+                XCTAssertNil(onDisk.diagnostic)
+                let pending = try XCTUnwrap(onDisk.snapshot.records.first)
+                XCTAssertNil(pending.completedAt)
+                let item = try XCTUnwrap(pending.items.first)
+                XCTAssertEqual(item.status, .pending)
+                XCTAssertEqual(item.sourceURL.standardizedFileURL.path, source.standardizedFileURL.path)
                 let dest = trashDir.appendingPathComponent("\(source.lastPathComponent)-\(UUID().uuidString)")
                 try FileManager.default.moveItem(at: source, to: dest)
                 return dest
             }
         )
 
-        let cleanupLedgerURL = root.appendingPathComponent("cleanup-execution-ledger.json")
         let valueLedgerStore = ProValueLedgerStore(fileURL: root.appendingPathComponent("pro-value-ledger.json"))
         let service = ProAutopilotAndPolicyService(
             licenseGate: gate,

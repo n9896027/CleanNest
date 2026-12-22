@@ -194,6 +194,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceNotificationsConnected = false
     private var sigtermSource: DispatchSourceSignal?
     private var terminationRequestedBySignal = false
+    private var flushedForTermination = false
     private var systemIsPoweringOff = false
 
     func connect(store: AppStore) {
@@ -238,6 +239,9 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
                 name: NSWorkspace.willPowerOffNotification,
                 object: nil
             )
+            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+                notifications.addObserver(self, selector: #selector(screenSleepChanged(_:)), name: name, object: nil)
+            }
             workspaceNotificationsConnected = true
         }
     }
@@ -248,22 +252,24 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
             Task { @MainActor in
-                self?.handleSIGTERM()
+                await self?.handleSIGTERM()
             }
         }
         source.resume()
         sigtermSource = source
     }
 
-    private func handleSIGTERM() {
+    private func handleSIGTERM() async {
+        guard !terminationRequestedBySignal else { return }
         terminationRequestedBySignal = true
         connectedStore?.shutdownForTermination()
         desktopWidgetHUDController?.disconnect()
         proFloatingHUDController?.disconnect()
+        // A signal arrives on the main dispatch queue. Finish pending writes
+        // before entering AppKit's nested termination run loop.
+        await connectedStore?.flushPersistentStateForUpgrade()
+        flushedForTermination = true
         NSApp.terminate(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            Darwin.exit(0)
-        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -310,15 +316,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let store = connectedStore else {
+        guard !flushedForTermination, let store = connectedStore else {
             return .terminateNow
         }
         if !Self.requiresTerminationConfirmation(
             store: store, terminationRequestedBySignal: terminationRequestedBySignal,
             systemIsPoweringOff: systemIsPoweringOff
         ) {
-            store.shutdownForTermination()
-            return .terminateNow
+            return finishTermination(store, sender: sender)
         }
 
         let alert = NSAlert()
@@ -329,10 +334,19 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: CNL10n.string("仍然退出"))
         let response = alert.runModal()
         if response == .alertSecondButtonReturn {
-            store.shutdownForTermination()
-            return .terminateNow
+            return finishTermination(store, sender: sender)
         }
         return .terminateCancel
+    }
+
+    private func finishTermination(_ store: AppStore, sender: NSApplication) -> NSApplication.TerminateReply {
+        store.shutdownForTermination()
+        let reply: @MainActor @Sendable () -> Void = { [weak self] in
+            self?.flushedForTermination = true
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        store.afterFinalReceiptWrite(reply)
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -348,6 +362,10 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func workspaceWillPowerOff(_ notification: Notification) {
         systemIsPoweringOff = true
+    }
+
+    @objc private func screenSleepChanged(_ notification: Notification) {
+        connectedStore?.setMonitorSleep(display: notification.name == NSWorkspace.screensDidSleepNotification)
     }
 
     @objc private func workspaceWillSleep(_ notification: Notification) {

@@ -96,10 +96,6 @@ enum CNTheme {
         light: (0.961, 0.949, 0.929, 1.0), // #F5F2ED Creamy Bone China Base
         dark: (0.039, 0.047, 0.067, 1.0)   // #0A0C11 Deep Obsidian Base
     )
-    static let ceramicHeroBorder = dynamicColor(
-        light: (0.765, 0.694, 0.941, 0.45),
-        dark: (0.220, 0.741, 0.973, 0.35)
-    )
 
     static let surface = dynamicColor(
         light: (0.992, 0.988, 0.980, 1.0), // #FDFCFA Glazed Porcelain Tile

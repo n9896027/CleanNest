@@ -26,7 +26,13 @@ extension AppStore {
             agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
             return
         }
-        let previous = loadAgentWorkspaceObservation()
+        let previous = await loadAgentWorkspaceObservation()
+        guard agentWorkspaceScanID == scanID else { return }
+        if Task.isCancelled {
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            agentWorkspaceDetailScanningProvider = nil
+            return
+        }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let request = AgentWorkspaceScannerRequest(
             requestID: scanID.uuidString,
@@ -188,7 +194,13 @@ extension AppStore {
         agentWorkspacePhase = .scanning
         agentWorkspaceDetailScanningProvider = provider
         agentWorkspaceDiagnostic = CNL10n.format("正在重新验证 %@ 的类别、活跃文件和可恢复候选…", String(describing: provider.displayName))
-        let previous = loadAgentWorkspaceObservation()
+        let previous = await loadAgentWorkspaceObservation()
+        guard agentWorkspaceScanID == scanID else { return }
+        if Task.isCancelled {
+            agentWorkspacePhase = agentWorkspaceSnapshot == nil ? .idle : .ready
+            agentWorkspaceDetailScanningProvider = nil
+            return
+        }
         let request = AgentWorkspaceScannerRequest(
             requestID: scanID.uuidString,
             homeDirectory: FileManager.default.homeDirectoryForCurrentUser,
@@ -404,7 +416,7 @@ extension AppStore {
         do {
             let result = try await agentWorkspaceRecoveryService.createRecovery(candidates: candidates)
             selectedAgentWorkspaceCandidateIDs.subtract(candidates.map(\.id))
-            loadAgentWorkspaceRecoveryRecords()
+            await prepareAgentRecoveryRecords(force: true)
             let delta = result.record.apfsDeltaBytes ?? 0
             let deltaText: String
             if delta > 0 {
@@ -449,7 +461,7 @@ extension AppStore {
         agentWorkspaceRecoveryMessageIsWarning = false
         do {
             let result = try await agentWorkspaceRecoveryService.restore(operationID: record.id)
-            loadAgentWorkspaceRecoveryRecords()
+            await prepareAgentRecoveryRecords(force: true)
             agentWorkspaceRecoveryMessage = CNL10n.format("已恢复 %@ 个文件；压缩备份仍保留在本机恢复区。", String(describing: result.record.items.count))
             agentWorkspaceRecoveryMessageIsWarning = false
             addActivity(
@@ -479,42 +491,28 @@ extension AppStore {
 
     func openAgentWorkspaceRecoveryFolder() {
         let url = CleanNestDataPaths.agentWorkspaceRecoveryDirectory()
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        Task {
+            let created = await receiptWrites.readOrdered {
+                (try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)) != nil
+            }
+            if created { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
     }
 
-    func loadAgentWorkspaceRecoveryRecords() {
-        guard !demoMode else {
-            agentWorkspaceRecoveryRecords = []
-            hasLoadedAgentWorkspaceRecoveryRecords = true
-            return
-        }
-        do {
-            agentWorkspaceRecoveryRecords = try agentWorkspaceRecoveryService.listRecords()
-        } catch {
-            agentWorkspaceRecoveryRecords = []
-            lastTechnicalDetail = CNL10n.format("Agent 恢复记录无法读取：%@", String(describing: error.localizedDescription))
-        }
-        hasLoadedAgentWorkspaceRecoveryRecords = true
-    }
-
-    func prepareAgentRecoveryRecords() async {
-        guard !demoMode, !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+    func prepareAgentRecoveryRecords(force: Bool = false) async {
+        guard !demoMode, force || !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+        let request = UUID()
+        recoveryLoadID = request
         let result = await Task.detached(priority: .utility) { [agentWorkspaceRecoveryService] in
             Result { try agentWorkspaceRecoveryService.listRecords() }
         }.value
-        guard !hasLoadedAgentWorkspaceRecoveryRecords else { return }
+        guard !Task.isCancelled, recoveryLoadID == request else { return }
         hasLoadedAgentWorkspaceRecoveryRecords = true
         switch result {
         case .success(let records): agentWorkspaceRecoveryRecords = records
         case .failure(let error):
             lastTechnicalDetail = CNL10n.format("Agent 恢复记录无法读取：%@", error.localizedDescription)
         }
-    }
-
-    func ensureAgentWorkspaceRecoveryRecordsLoaded() {
-        guard !hasLoadedAgentWorkspaceRecoveryRecords else { return }
-        loadAgentWorkspaceRecoveryRecords()
     }
 
     func setNativeGitRepository(_ url: URL?) async {
@@ -679,50 +677,42 @@ extension AppStore {
         }
     }
 
-    func loadAgentWorkspaceObservation() -> AgentWorkspaceObservation? {
-        let url = CleanNestDataPaths.agentWorkspaceObservation()
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(AgentWorkspaceObservation.self, from: data)
-    }
-
-    func loadAgentWorkspaceSummary() {
-        do {
-            agentWorkspaceSummary = try AgentWorkspaceSummaryPersistence.load(
-                from: CleanNestDataPaths.agentWorkspaceSummary()
-            )
-        } catch {
-            agentWorkspaceSummary = nil
-            lastTechnicalDetail = CNL10n.format("Agent 聚合摘要无法读取；文件级扫描尚未运行：%@", String(describing: error.localizedDescription))
+    func loadAgentWorkspaceObservation() async -> AgentWorkspaceObservation? {
+        await receiptWrites.readOrdered {
+            guard let data = try? Data(contentsOf: CleanNestDataPaths.agentWorkspaceObservation()) else { return nil }
+            return try? JSONDecoder().decode(AgentWorkspaceObservation.self, from: data)
         }
     }
 
     func saveAgentWorkspaceSummary(_ summary: AgentWorkspaceSummary) {
         guard !demoMode else { return }
-        do {
-            try AgentWorkspaceSummaryPersistence.save(
-                summary,
-                to: CleanNestDataPaths.agentWorkspaceSummary()
-            )
-            agentWorkspaceSummary = summary
-        } catch {
-            lastTechnicalDetail = CNL10n.format("Agent 聚合摘要未能保存：%@", String(describing: error.localizedDescription))
+        agentWorkspaceSummary = summary
+        receiptWrites.async { [weak self] in
+            do {
+                try AgentWorkspaceSummaryPersistence.save(summary, to: CleanNestDataPaths.agentWorkspaceSummary())
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.lastTechnicalDetail = CNL10n.format("Agent 聚合摘要未能保存：%@", error.localizedDescription)
+                }
+            }
         }
     }
 
     func saveAgentWorkspaceObservation(_ observation: AgentWorkspaceObservation) {
         guard !demoMode else { return }
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(observation)
-            let url = CleanNestDataPaths.agentWorkspaceObservation()
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try data.write(to: url, options: .atomic)
-        } catch {
-            lastTechnicalDetail = CNL10n.format("Agent 工作区基线未能保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [weak self] in
+            do {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                let data = try encoder.encode(observation)
+                let url = CleanNestDataPaths.agentWorkspaceObservation()
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.lastTechnicalDetail = CNL10n.format("Agent 工作区基线未能保存：%@", error.localizedDescription)
+                }
+            }
         }
     }
 }

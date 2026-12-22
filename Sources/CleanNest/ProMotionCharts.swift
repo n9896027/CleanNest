@@ -299,7 +299,7 @@ struct VolumeBranch: View {
             new.receipt != nil && old.receipt != new.receipt
         }) { ctx, size, _, event, p in
             let preview = event.preview, stops = event.stops
-            let success = event.receipt != nil
+            let success = event.receipt != nil && preview > 0
             guard success || preview + stops > 0 else { return }
             let allowed = success || preview > 0
             let ink: NSColor = success ? .systemGreen : (allowed ? .systemTeal : .systemOrange)

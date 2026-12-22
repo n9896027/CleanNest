@@ -12,6 +12,12 @@ struct VolumeReceipt: Equatable {
     let operation: UUID
     let copies: Int
     let delta: Int64?
+
+    func matches(_ plan: SameVolumeSpacePlan?) -> Bool {
+        guard let plan, copies > 0, plan.planID == operation.uuidString,
+              plan.checkpointReceipt.planID == plan.planID else { return false }
+        return plan.eligibleGroups.contains { $0.id == group && $0.volumeUUID == volume }
+    }
 }
 
 @MainActor
@@ -33,8 +39,11 @@ extension AppStore {
 
     // MARK: - Cold-Start Lightweight Bootstrap (< 1 ms, Zero Network / Zero XPC)
 
-    func bootstrapProStateLightweight() {
-        let overview = proLicenseGate.currentOverview()
+    func bootstrapProStateLightweight() async {
+        let overview = await Task.detached(priority: .utility) { [proLicenseGate] in
+            proLicenseGate.currentOverview()
+        }.value
+        guard !hasShutdownForTermination, !Task.isCancelled else { return }
         proLicenseOverview = overview
         applyProOverviewToThermalLabelsIfNeeded(overview)
         Task { await refreshProLedgers() }
@@ -300,7 +309,8 @@ extension AppStore {
 
     // Nil means the runtime did not settle. An empty array would incorrectly authorize
     // operations on potentially active models. Keep the shared refresh running for other callers.
-    func refreshActiveLocalModelDescriptorsNow() async -> [ActiveLocalModelDescriptor]? {
+    func refreshActiveLocalModelDescriptorsNow(timeout: Duration = .seconds(3)) async -> [ActiveLocalModelDescriptor]? {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
         guard !Task.isCancelled, !hasShutdownForTermination else { return nil }
         if activeLocalModelDescriptorsRefreshTask == nil {
             scheduleActiveLocalModelDescriptorsRefresh()
@@ -310,13 +320,31 @@ extension AppStore {
             guard remainingAttempts > 0 else { return nil }
             remainingAttempts -= 1
             let generation = activeLocalModelDescriptorsGeneration
-            await pendingTask.value
-            guard !Task.isCancelled, !hasShutdownForTermination else { return nil }
+            guard await Self.waitForDescriptors(pendingTask, until: deadline),
+                  !Task.isCancelled, !hasShutdownForTermination, ContinuousClock.now < deadline else { return nil }
             guard generation == activeLocalModelDescriptorsGeneration else { continue }
             guard !pendingTask.isCancelled else { return nil }
             break
         }
         return cachedActiveLocalModelDescriptors
+    }
+
+    // Structured task groups wait for uncooperative children on exit. Only race
+    // the waiter: never cancel the shared computation needed by other consumers.
+    nonisolated static func waitForDescriptors(_ task: Task<Void, Never>, until deadline: ContinuousClock.Instant) async -> Bool {
+        guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+        let (events, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let observer = Task {
+            await task.value
+            continuation.yield(!task.isCancelled)
+        }
+        let timer = Task {
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            continuation.yield(false)
+        }
+        defer { continuation.finish(); timer.cancel(); observer.cancel() }
+        var iterator = events.makeAsyncIterator()
+        return await iterator.next() == true && !Task.isCancelled && ContinuousClock.now < deadline
     }
 
     var estimatedProMenuBarReclaimBytes: Int64 {
@@ -719,11 +747,7 @@ extension AppStore {
             return
         }
         let groups = report.duplicateGroups
-        let completedIDs = proCompletedDedupGroupIDs
-        let freeDelta = volumeReceipt.flatMap { receipt in
-            groups.contains { String($0.deviceID) == receipt.volume && $0.id == receipt.group }
-                ? receipt.delta : nil
-        }
+        // A rescan is a new plan. Prior operations remain in the history section.
 
         if demoMode {
             let demoInputs = groups.map { group in
@@ -742,9 +766,7 @@ extension AppStore {
             }
             proSameVolumeSpacePlan = SameVolumeModelSpacePlanner.buildPlan(
                 groups: demoInputs,
-                ledgerWritable: true,
-                completedGroupIDs: completedIDs,
-                measuredVolumeFreeDeltaBytes: freeDelta
+                ledgerWritable: true
             )
             return
         }
@@ -766,9 +788,7 @@ extension AppStore {
             }
             return SameVolumeModelSpacePlanner.buildPlan(
                 groups: inputs,
-                ledgerWritable: ledgerWritable,
-                completedGroupIDs: completedIDs,
-                measuredVolumeFreeDeltaBytes: freeDelta
+                ledgerWritable: ledgerWritable
             )
         }.value
 
@@ -793,7 +813,6 @@ extension AppStore {
         guard group.files.count >= 2, !proIsExecutingAction else { return }
         let operation = UUID()
         volumePlanRequest = operation
-        volumeReceipt = nil
         proLastModelDedupVolumeFreeDeltaBytes = nil
         proSameVolumeSpacePlan = nil
 
@@ -840,10 +859,10 @@ extension AppStore {
             let input = SameVolumeModelSpacePlanner.probeGroupInput(from: group,
                 activeModelDescriptors: descriptors, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
             let writable = SameVolumeModelSpacePlanner.isLedgerWritable(at: CleanNestDataPaths.modelCoWDedupLedger())
-            return SameVolumeModelSpacePlanner.buildPlan(groups: [input], ledgerWritable: writable)
+            return SameVolumeModelSpacePlanner.buildPlan(groups: [input], ledgerWritable: writable, planID: operation.uuidString)
         }.value
         guard !Task.isCancelled, proLicenseOverview.isProUnlocked,
-              generation == activeLocalModelDescriptorsGeneration,
+              generation == activeLocalModelDescriptorsGeneration, volumePlanRequest == operation,
               checked.eligibleGroups.first?.volumeUUID == String(group.deviceID) else {
             proActionMessage = checked.blockedGroups.first?.blockReason.map { CNL10n.string($0.displayKey) }
                 ?? CNL10n.format("%@ 已发生变化，请重新扫描后再试", CNL10n.string("本地模型运行时"))
@@ -870,6 +889,7 @@ extension AppStore {
             proLastModelDedupVolumeFreeDeltaBytes = delta
             if outcome.entriesRecorded > 0, outcome.entriesRecorded == outcome.deduplicatedPaths.count,
                entries.contains(where: { $0.sha256 == outcome.sha256 }) {
+                if volumePlanRequest == operation { proSameVolumeSpacePlan = checked }
                 volumeReceipt = VolumeReceipt(volume: String(group.deviceID), group: group.id,
                     operation: operation, copies: outcome.entriesRecorded, delta: delta)
             }
@@ -1314,7 +1334,7 @@ extension AppStore {
             }.value
 
             await refreshProLedgers()
-            if result.ledgerRecordPersisted { publishLedger(await ledgerWorker.read(reload: true)) }
+            if result.ledgerRecordPersisted || result.ledgerWriteFailed { publishLedger(await ledgerWorker.read(reload: true)) }
             if previewOnly {
                 _ = recordProAutopilotPreviewOutcome(result, diskFreePercent: freePercent)
             } else {
@@ -1322,8 +1342,8 @@ extension AppStore {
             }
             if !isBackground {
                 proLastAutopilotResult = result
-                proActionMessage = result.summary
-                proActionMessageIsWarning = (result.trashedColdCacheCount > 0 && !result.ledgerRecordPersisted)
+                proActionMessage = CNL10n.string(result.summary)
+                proActionMessageIsWarning = result.ledgerWriteFailed
             }
         } catch {
             if !isBackground {
@@ -1404,14 +1424,18 @@ extension AppStore {
             : "cleannest-pro-weekly-report.md"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let data = asJSON ? output.jsonData : Data(output.markdown.utf8)
-            try data.write(to: url, options: .atomic)
-            proActionMessage = CNL10n.format("已导出脱敏周期周报至 %@", url.lastPathComponent)
-            proActionMessageIsWarning = false
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    let data = asJSON ? output.jsonData : Data(output.markdown.utf8)
+                    try data.write(to: url, options: .atomic)
+                }.value
+                proActionMessage = CNL10n.format("已导出脱敏周期周报至 %@", url.lastPathComponent)
+                proActionMessageIsWarning = false
+            } catch {
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
+            }
         }
     }
 
@@ -1429,18 +1453,23 @@ extension AppStore {
         panel.nameFieldStringValue = "cleannest-team-policy.json"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            if demoMode {
-                let data = try currentLocalTeamPolicyPack.encodeCanonicalJSON()
-                try data.write(to: url, options: .atomic)
-            } else {
-                try proAutopilotService.exportTeamPolicyPack(currentLocalTeamPolicyPack, to: url)
+        let pack = currentLocalTeamPolicyPack, demo = demoMode, service = proAutopilotService
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    if demo {
+                        let data = try pack.encodeCanonicalJSON()
+                        try data.write(to: url, options: .atomic)
+                    } else {
+                        try service.exportTeamPolicyPack(pack, to: url)
+                    }
+                }.value
+                proActionMessage = CNL10n.format("已导出团队策略包：%@", url.lastPathComponent)
+                proActionMessageIsWarning = false
+            } catch {
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
             }
-            proActionMessage = CNL10n.format("已导出团队策略包：%@", url.lastPathComponent)
-            proActionMessageIsWarning = false
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
         }
     }
 
@@ -1518,13 +1547,21 @@ extension AppStore {
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        do {
-            let data = try Data(contentsOf: url)
-            let parsed = try ProTeamPolicyPack.decodeAndValidate(from: data)
-            _ = stageTeamPolicyPackForReview(parsed)
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
+        let id = UUID()
+        policyImportID = id
+        Task {
+            do {
+                let parsed = try await Task.detached(priority: .utility) {
+                    let data = try Data(contentsOf: url)
+                    return try ProTeamPolicyPack.decodeAndValidate(from: data)
+                }.value
+                guard id == policyImportID, !hasShutdownForTermination else { return }
+                _ = stageTeamPolicyPackForReview(parsed)
+            } catch {
+                guard id == policyImportID, !hasShutdownForTermination else { return }
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
+            }
         }
     }
 

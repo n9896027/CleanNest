@@ -12,13 +12,36 @@ public struct CapsuleThermalState: Equatable, Sendable {
 
         public var alarm: Bool { self == .serious || self == .critical }
     }
+    public private(set) var sleepGeneration: UInt64 = 0
+    public private(set) var wakeBoundary: Date?
+    public private(set) var sleeping = false
     public private(set) var lastSample: Date?
     public private(set) var alarmTime: Date?
     public private(set) var level = NativeThermalState.unknown
     public private(set) var normalCount = 0
     public init() {}
 
+    public mutating func setSleeping(_ asleep: Bool, now: Date = Date()) {
+        guard sleeping != asleep else { return }
+        sleeping = asleep
+        if asleep { sleepGeneration &+= 1 } else { wakeBoundary = now }
+        invalidate()
+    }
+
+    @discardableResult
+    public mutating func observe(_ state: NativeThermalState?, at time: Date?, generation: UInt64) -> Bool {
+        guard generation == sleepGeneration, !sleeping else { return false }
+        if let time, let wakeBoundary, time < wakeBoundary { return false }
+        if let time, let lastSample, time <= lastSample { return false }
+        accept(state, at: time)
+        return true
+    }
+
     public mutating func observe(_ state: NativeThermalState?, at time: Date?) {
+        observe(state, at: time, generation: sleepGeneration)
+    }
+
+    private mutating func accept(_ state: NativeThermalState?, at time: Date?) {
         guard let time else { invalidate(); return }
         if let lastSample, time <= lastSample { return }
         lastSample = time

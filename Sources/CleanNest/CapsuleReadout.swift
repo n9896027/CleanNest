@@ -31,16 +31,23 @@ final class CapsuleReadoutModel: ObservableObject {
     private var thermal = CapsuleThermalState()
     private var pending = false
     private var sleeping = false
+    private var windowSleeping = false
+    private var systemSleeping = false
+    var sleepGeneration: UInt64 { thermal.sleepGeneration }
     private var sample: NativeMonitorSample?
     private weak var store: AppStore?
 
     init(_ store: AppStore) {
         self.store = store
+        store.monitorSleeping.sink { [weak self] asleep in
+            self?.systemSleeping = asleep
+            self?.syncSleep()
+        }.store(in: &subscriptions)
         store.nativeMonitorSamplePublisher.sink { [weak self] sample in
             guard let self, !self.sleeping else { return }
-            if let sample, let last = self.thermal.lastSample, sample.sampledAt <= last { return }
+            guard self.thermal.observe(sample?.thermalState, at: sample?.sampledAt,
+                                       generation: self.sleepGeneration) else { return }
             self.sample = sample
-            self.thermal.observe(sample?.thermalState, at: sample?.sampledAt)
             self.schedule()
         }.store(in: &subscriptions)
         Publishers.CombineLatest4(store.$thermalEscortActive, store.$thermalAutopilotEnabled,
@@ -51,13 +58,16 @@ final class CapsuleReadoutModel: ObservableObject {
     }
 
     func updateSleep(_ state: MotionEnvironment) {
-        let next = state.systemAsleep || state.screenAsleep
+        windowSleeping = state.systemAsleep || state.screenAsleep
+        syncSleep()
+    }
+
+    private func syncSleep() {
+        let next = windowSleeping || systemSleeping
         guard next != sleeping else { return }
         sleeping = next
-        if sleeping {
-            thermal.invalidate()
-            sample = nil
-        }
+        thermal.setSleeping(next)
+        if sleeping { sample = nil }
         schedule()
     }
 

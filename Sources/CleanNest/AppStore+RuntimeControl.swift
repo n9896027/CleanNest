@@ -890,7 +890,7 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let completedRecord = await completeCleanupExecution(executionRecord, outcomes: outcomes)
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
@@ -898,7 +898,13 @@ extension AppStore {
 
         trashingBrokenLaunchAgents = false
         selectedBrokenLaunchAgentIDs.removeAll()
-        lastLaunchAgentCleanupExecutionID = completedRecord.id
+        lastLaunchAgentCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            launchAgentCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效用户启动项")
+            launchAgentCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效用户 LaunchAgent 移入废纸篓，可在执行账本中恢复。", movedCount)
@@ -1015,14 +1021,20 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let completedRecord = await completeCleanupExecution(executionRecord, outcomes: outcomes)
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
 
         trashingBrokenSymlinks = false
         selectedBrokenSymlinkIDs.removeAll()
-        lastBrokenSymlinkCleanupExecutionID = completedRecord.id
+        lastBrokenSymlinkCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            brokenSymlinkCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效快捷方式")
+            brokenSymlinkCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效快捷方式移入废纸篓，可在执行账本中恢复。", movedCount)

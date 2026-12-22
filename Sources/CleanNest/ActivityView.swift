@@ -574,13 +574,15 @@ struct ActivityView: View {
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try store.exportActivities(to: url)
-            exportMessage = "已写入你选择的位置；JSON 可能包含操作项目名称，请在公开分享前检查。"
-            exportFailed = false
-        } catch {
-            exportMessage = error.localizedDescription
-            exportFailed = true
+        Task {
+            do {
+                try await store.exportActivities(to: url)
+                exportMessage = "已写入你选择的位置；JSON 可能包含操作项目名称，请在公开分享前检查。"
+                exportFailed = false
+            } catch {
+                exportMessage = error.localizedDescription
+                exportFailed = true
+            }
         }
     }
 }

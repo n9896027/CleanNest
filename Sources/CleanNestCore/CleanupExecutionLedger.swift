@@ -395,10 +395,16 @@ public struct CleanupExecutionLedgerLoadResult: Equatable, Sendable {
 
 public enum CleanupExecutionLedgerPersistence {
     public static func load(from url: URL) throws -> CleanupExecutionLedgerLoadResult {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return CleanupExecutionLedgerLoadResult(snapshot: .init(), diagnostic: nil)
-        }
         do {
+            var info = stat()
+            if url.path.withCString({ Darwin.lstat($0, &info) }) != 0 {
+                let code = errno
+                if code == ENOENT {
+                    return CleanupExecutionLedgerLoadResult(snapshot: .init(), diagnostic: nil)
+                }
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else { throw CocoaError(.fileReadUnknown) }
             let data = try Data(contentsOf: url, options: [.mappedIfSafe])
             let snapshot = try JSONDecoder().decode(CleanupExecutionLedgerSnapshot.self, from: data)
             guard snapshot.schemaVersion == CleanupExecutionLedgerSnapshot.schemaVersion else {

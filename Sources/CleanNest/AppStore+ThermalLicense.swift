@@ -52,7 +52,7 @@ extension AppStore {
         let configuration = menuBarConfiguration
         Task { [weak self] in
             guard let self else { return }
-            let probed = await self.nativeSystemMonitor.sample(configuration: configuration)
+            guard let probed = await self.sampleForCurrentWake(configuration) else { return }
             guard self.nativeMonitorSample?.fanCount == nil else { return }
             self.nativeMonitorSample = probed
             if let count = probed.fanCount {

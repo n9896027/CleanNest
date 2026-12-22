@@ -404,7 +404,7 @@ extension AppStore {
 
         phase = .executing("正在把所选内容移到废纸篓…")
         let outcomes = await makeCleanupTrashService().trashCleanupCandidates(selected)
-        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: outcomes)
         let succeededPaths = Set(completed.items.filter { $0.status == .movedToTrash }.map {
             $0.sourceURL.standardizedFileURL.path
         })
@@ -448,7 +448,6 @@ extension AppStore {
             scheduleWidgetSnapshotSync()
         }
 
-        let ledgerPersisted = lastCleanupLedgerPersisted
         let cleanupBatchReceipt = ExecutionBatchReceipt(
             from: completed,
             ledgerPersisted: ledgerPersisted
@@ -551,9 +550,9 @@ extension AppStore {
         }
         guard let execution = await beginCleanupExecution(candidates: partition.eligibleCandidates) else { return }
         let outcomes = await makeCleanupTrashService().trashCleanupCandidates(partition.eligibleCandidates)
-        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: outcomes)
         cleanupSkippedCount = 0
-        lastExecutionBatchReceipt = ExecutionBatchReceipt(from: completed, ledgerPersisted: lastCleanupLedgerPersisted)
+        lastExecutionBatchReceipt = ExecutionBatchReceipt(from: completed, ledgerPersisted: ledgerPersisted)
         let ledgerItem = completed.items[0]
 
         cleanupReviewItems = CleanupReviewItem.reconciling(
@@ -562,6 +561,10 @@ extension AppStore {
             outcomes: outcomes
         )
         guard ledgerItem.status == .movedToTrash else {
+            guard ledgerPersisted else {
+                warnUnrecordedCleanup(completed, title: "单项复核清理")
+                return
+            }
             phase = .failed(ledgerItem.errorDescription ?? "单项复核仍未通过，文件未移动")
             lastTechnicalDetail = ledgerItem.technicalDescription
                 ?? CNL10n.format("%@: %@", candidate.url.path, ledgerItem.errorDescription ?? "未知错误")
@@ -592,6 +595,10 @@ extension AppStore {
             recomputeSpaceSavingAdvisorReport()
         } else {
             scheduleWidgetSnapshotSync()
+        }
+        guard ledgerPersisted else {
+            warnUnrecordedCleanup(completed, title: "单项复核清理")
+            return
         }
         phase = .success("复核通过，已把 1 项移到废纸篓")
         lastTechnicalDetail = CNL10n.format("执行 %@；路径、身份、活跃和废纸篓结果均已复核。", execution.id)

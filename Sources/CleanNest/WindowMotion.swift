@@ -3,6 +3,34 @@ import CleanNestCore
 import SwiftUI
 import os
 
+/// One clock per window, retained across retargets and hand-offs.
+struct MotionFrameClock {
+    private(set) var lastSubmission: Double?
+
+    func delay(now: Double, fps: Int) -> Double {
+        guard let lastSubmission else { return 0 }
+        return max(0, lastSubmission + 1 / Double(max(1, fps)) - now)
+    }
+
+    mutating func submit(now: Double, fps: Int, deadline: Double) -> Bool {
+        let interval = 1 / Double(max(1, fps))
+        guard delay(now: now, fps: fps) == 0, now + interval <= deadline else { return false }
+        lastSubmission = now
+        return true
+    }
+
+    mutating func finish(now: Double) { lastSubmission = now }
+}
+
+struct MotionFrameCost {
+    private(set) var milliseconds = 0.0
+    mutating func add(_ value: Double) { milliseconds += value }
+    mutating func finish(paint: Double) -> Double {
+        defer { milliseconds = 0 }
+        return milliseconds + paint
+    }
+}
+
 /// Weak window keys and weak clients. Only mounted clients retain the observation.
 @MainActor
 final class WindowMotion {
@@ -14,6 +42,7 @@ final class WindowMotion {
     private weak var window: NSWindow?
     private var environment = MotionEnvironment()
     private var breaker = MotionCircuitBreaker()
+    private var clock = MotionFrameClock()
     private var frames: Task<Void, Never>?
     private var cutoff: Task<Void, Never>?
     private var interval: OSSignpostIntervalState?
@@ -102,6 +131,8 @@ final class WindowMotion {
 
     func detach(_ host: MotionHost) { stop(host); clients.remove(host) }
 
+    func isPlaying(_ host: MotionHost) -> Bool { Self.playing === host }
+
     func stop(_ host: MotionHost) {
         guard Self.playing === host else { return }
         frames?.cancel()
@@ -114,11 +145,15 @@ final class WindowMotion {
             Self.signposter.endInterval("Burst", interval, "overrun \(self.breaker.tripped)")
             self.interval = nil
         }
+        clock.finish(now: ProcessInfo.processInfo.systemUptime)
         host.progress = 1
     }
 
     func play(_ host: MotionHost) {
         guard let window, host.eligible, !breaker.tripped else { stop(host); return }
+        // The latest target is already staged on the layer. Reuse the scheduled
+        // submission and the original cutoff, including when events outrun vsync.
+        if Self.playing === host, breaker.deadline != nil { return }
         let firstDeadline = breaker.deadline
         if let old = Self.playing, old !== host {
             guard old.unit.priority <= host.unit.priority else { return }
@@ -136,7 +171,9 @@ final class WindowMotion {
         }
         frames?.cancel()
         cutoff?.cancel()
-        host.progress = 0
+        let now = ProcessInfo.processInfo.systemUptime
+        if clock.submit(now: now, fps: fps, deadline: end) { host.progress = 0 }
+        let initialDelay = clock.delay(now: now, fps: fps)
         cutoff = Task { [weak self, weak host] in
             do { try await Task.sleep(for: .seconds(max(0, end - ProcessInfo.processInfo.systemUptime))) }
             catch { return }
@@ -144,21 +181,32 @@ final class WindowMotion {
             self.stop(host)
         }
         frames = Task { [weak self, weak host] in
+            var delay = initialDelay
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(1 / Double(fps))) } catch { return }
+                do { try await Task.sleep(for: .seconds(max(0.0001, delay))) } catch { return }
                 guard let self, let host, self.breaker.generation == token else { return }
+                let now = ProcessInfo.processInfo.systemUptime
                 let p = self.breaker.progress(for: token)
                 guard p < 1, host.eligible else { self.stop(host); return }
-                host.progress = p
+                if now + 1 / Double(fps) > end { return } // reserve the terminal slot
+                if self.clock.submit(now: now, fps: fps, deadline: end) { host.progress = p }
+                delay = self.clock.delay(now: now, fps: fps)
             }
         }
     }
 
+    func prepare(_ host: MotionHost, milliseconds: Double) {
+        host.frameCost.add(milliseconds)
+        breaker.record(milliseconds: host.frameCost.milliseconds)
+        if breaker.tripped, Self.playing?.owner === self, let current = Self.playing { stop(current) }
+    }
+
     func measured(_ host: MotionHost, milliseconds: Double) {
-        guard Self.playing === host else { return }
-        countRender(host.unit, milliseconds)
-        breaker.record(milliseconds: milliseconds)
-        if breaker.tripped { stop(host) }
+        // The cutoff releases playing before AppKit draws the terminal frame.
+        let total = host.frameCost.finish(paint: milliseconds)
+        countRender(host.unit, total)
+        breaker.record(milliseconds: total)
+        if breaker.tripped, Self.playing?.owner === self, let current = Self.playing { stop(current) }
     }
 }
 
@@ -166,6 +214,7 @@ final class WindowMotion {
 class MotionHost: NSView {
     fileprivate var owner: WindowMotion?
     var unit = MotionUnit.global
+    fileprivate var frameCost = MotionFrameCost()
     var enabled = true, reduce = false
     var progress = 1.0 { didSet { needsDisplay = true } }
     var lifecycle: ((Notification.Name) -> Void)?
@@ -197,7 +246,14 @@ class MotionHost: NSView {
     deinit { if let clipToken { NotificationCenter.default.removeObserver(clipToken) } }
     override func viewDidHide() { super.viewDidHide(); recheck() }
     override func viewDidUnhide() { super.viewDidUnhide(); recheck() }
-    override func layout() { super.layout(); recheck() }
+    override func layout() {
+        let start = CACurrentMediaTime()
+        super.layout()
+        recheck()
+        if unit.maxFPS > 0 && (progress < 1 || needsDisplay) {
+            owner?.prepare(self, milliseconds: (CACurrentMediaTime() - start) * 1000)
+        }
+    }
     func recheck() {
         var state = owner?.state(self) ?? MotionEnvironment()
         if owner == nil { state.closed = true }
@@ -238,7 +294,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
             let start = CACurrentMediaTime()
             context.clear(dirtyRect)
             model.paint(context, bounds.size, from ?? model.value, model.value, progress)
-            if progress < 1 { owner?.measured(self, milliseconds: (CACurrentMediaTime() - start) * 1000) }
+            owner?.measured(self, milliseconds: (CACurrentMediaTime() - start) * 1000)
         }
     }
 
@@ -248,6 +304,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
         return layer
     }
     func updateNSView(_ host: Layer, context: Context) {
+        let start = CACurrentMediaTime()
         if host.unit != unit {
             host.owner?.stop(host)
             host.from = nil
@@ -259,14 +316,21 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
         host.recheck()
         let previous = host.model
         host.model = self
-        guard let old = previous?.value, old != value else { return }
+        guard let old = previous?.value, old != value else {
+            if host.progress < 1 || host.needsDisplay || previous == nil {
+                host.owner?.prepare(host, milliseconds: (CACurrentMediaTime() - start) * 1000)
+            }
+            return
+        }
+        defer { host.owner?.prepare(host, milliseconds: (CACurrentMediaTime() - start) * 1000) }
         host.from = mix(host.from ?? old, old, host.progress)
         if animate(old, value, host.bounds.size, host.window?.backingScaleFactor ?? 1) {
             host.owner?.play(host)
+            if host.owner?.isPlaying(host) != true { host.needsDisplay = true }
         } else {
             host.owner?.stop(host)
+            host.needsDisplay = true
         }
-        host.needsDisplay = true
     }
     static func dismantleNSView(_ host: Layer, coordinator: ()) { host.owner?.detach(host) }
 }
@@ -300,27 +364,5 @@ extension View {
 struct StaticBusyIndicator: View {
     var body: some View {
         Image(systemName: "hourglass").accessibilityLabel(CNL10n.string("处理中"))
-    }
-}
-
-struct BusinessClock<Content: View>: View {
-    @State private var ticking = false
-    let enabled: Bool
-    @ViewBuilder let content: (Date?) -> Content
-
-    var body: some View {
-        Group {
-            if enabled && ticking {
-                TimelineView(.periodic(from: .now, by: 1)) { time in content(time.date) }
-            } else {
-                content(nil)
-            }
-        }
-        .background {
-            MotionSurface(enabled: enabled) { state in
-                let active = MotionCircuitBreaker.decide(state, changed: true, expired: false, tripped: false) == .burst
-                DispatchQueue.main.async { if ticking != active { ticking = active } }
-            }
-        }
     }
 }

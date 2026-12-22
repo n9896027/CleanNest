@@ -1189,24 +1189,31 @@ private struct AgentArchiveSuggestionsSheet: View {
                 Text(CleanNestFormatting.bytes(artifact.previewBytes))
                     .font(.headline)
                     .monospacedDigit()
-                Button("显示位置") {
-                    revealInFinder(artifact)
-                }
-                .controlSize(.small)
-                .disabled(firstExistingPath(for: artifact) == nil)
-                .accessibilityHint("在 Finder 中显示该分组的第一个已验证位置")
+                ExistingArtifactButton(paths: artifact.sourcePaths)
+                    .controlSize(.small)
+                    .accessibilityHint("在 Finder 中显示该分组的第一个已验证位置")
             }
         }
         .padding(.vertical, 12)
     }
 
-    private func firstExistingPath(for artifact: AgentWorkspaceArtifact) -> String? {
-        artifact.sourcePaths.first { FileManager.default.fileExists(atPath: $0) }
-    }
+}
 
-    private func revealInFinder(_ artifact: AgentWorkspaceArtifact) {
-        guard let path = firstExistingPath(for: artifact) else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+private struct ExistingArtifactButton: View {
+    let paths: [String]
+    @State private var found: String?
+
+    var body: some View {
+        Button("显示位置") {
+            guard let found, paths.contains(found) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found, isDirectory: false)])
+        }
+        .disabled(found.map(paths.contains) != true)
+        .task(id: paths) {
+            found = nil
+            let result = await PathPresence.first(in: paths)
+            if !Task.isCancelled { found = result }
+        }
     }
 }
 
@@ -1323,7 +1330,6 @@ private struct AgentWorkspaceCandidateGroupRow: View {
                     }
                 }
                 .padding(.leading, 31)
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -1537,7 +1543,6 @@ private struct AgentWorkspaceRecoveryConfirmation: View {
                         confirmationStep(4, "完成后对比 APFS 可用空间；结果可能小于候选体积，甚至因压缩率低而不增加。")
                     }
                     .padding(.top, 12)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .padding(14)
@@ -1801,13 +1806,7 @@ private struct XcodeSimRuntimeHandoffSheet: View {
     let entry: NativeDeveloperStorageEntry
     @State private var launchFeedback: String?
 
-    private var xcodeURL: URL? {
-        let candidate = URL(fileURLWithPath: "/Applications/Xcode.app", isDirectory: true)
-        if FileManager.default.fileExists(atPath: candidate.path) {
-            return candidate
-        }
-        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode")
-    }
+    @State private var xcodeURL: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -1898,6 +1897,12 @@ private struct XcodeSimRuntimeHandoffSheet: View {
         }
         .padding(24)
         .frame(width: 580)
+        .task {
+            let path = await PathPresence.first(in: ["/Applications/Xcode.app"])
+            guard !Task.isCancelled else { return }
+            xcodeURL = path.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode")
+        }
     }
 }
 
@@ -2334,7 +2339,7 @@ private func pathSummary(_ paths: [String]) -> String {
 }
 
 private func abbreviatedHomePath(_ path: String) -> String {
-    let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+    let home = NSHomeDirectory()
     if path == home { return "~" }
     if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
     let components = URL(fileURLWithPath: path).pathComponents

@@ -84,10 +84,7 @@ struct ThermalPowerPanel: View {
                 AlignedThermalChart(model: chart) { window in
                     store.selectThermalSeriesWindow(window)
                 }
-                ThermalControlStrip(
-                    sample: sample,
-                    ticks: animates
-                )
+                ThermalControlStrip(sample: sample)
             }
         }
         .padding(.top, 4)

@@ -1,5 +1,6 @@
 import Foundation
 import CleanNestCore
+import CleanNestMutation
 
 struct LedgerPresence: Equatable, Sendable {
     var items: [String: CleanupExecutionTrashPresence] = [:]
@@ -33,18 +34,19 @@ actor CleanupLedgerWorker {
         self.probe = probe
     }
 
-    func read(reload: Bool = false) -> LedgerRevision {
-        if !loaded || (reload && saved) {
-            do {
-                let result = try CleanupExecutionLedgerPersistence.load(from: location())
-                snapshot = result.snapshot
-                diagnostic = result.diagnostic
-                loaded = result.diagnostic == nil
-            } catch {
-                loaded = false
-                diagnostic = CNL10n.format("执行账本无法读取；不会据此恢复任何文件：%@", error.localizedDescription)
-            }
+    private func transact(_ change: CleanupLedgerTransactions.Change) -> Int {
+        let result = CleanupLedgerTransactions.shared.transact(change, at: location())
+        snapshot = result.snapshot
+        saved = result.saved
+        loaded = result.saved
+        diagnostic = result.diagnostic.map {
+            CNL10n.format("执行账本未能持久化；请保留技术详情，不要仅依赖恢复入口：%@", $0)
         }
+        return result.removed
+    }
+
+    func read(reload: Bool = false) -> LedgerRevision {
+        if !loaded || reload { _ = transact(.read) }
         return revision()
     }
 
@@ -69,30 +71,10 @@ actor CleanupLedgerWorker {
                               diagnostic: diagnostic, saved: loaded && saved)
     }
 
-    private func persist() -> LedgerRevision {
-        do {
-            try CleanupExecutionLedgerPersistence.save(snapshot, to: location())
-            if !saved { diagnostic = nil }
-            saved = true
-        } catch {
-            saved = false
-            diagnostic = CNL10n.format("执行账本未能持久化；请保留技术详情，不要仅依赖恢复入口：%@", error.localizedDescription)
-        }
-        return revision()
-    }
-
     func begin(_ candidates: [CleanupCandidate]) -> (CleanupExecutionRecord?, LedgerRevision) {
-        if !loaded { _ = read() }
-        guard loaded else { return (nil, revision()) }
         let record = CleanupExecutionRecord(candidates: candidates, freeBytesBefore: AppStore.diskCapacity()?.free)
-        let prior = snapshot
-        snapshot.insert(record)
-        let result = persist()
-        guard result.saved else {
-            snapshot = prior
-            return (nil, revision())
-        }
-        return (record, result)
+        _ = transact(.begin(record))
+        return (saved ? record : nil, revision())
     }
 
     func complete(_ record: CleanupExecutionRecord, outcomes: [TrashOutcome]) -> (CleanupExecutionRecord, LedgerRevision) {
@@ -103,21 +85,19 @@ actor CleanupLedgerWorker {
     }
 
     func update(_ record: CleanupExecutionRecord) -> LedgerRevision {
-        guard loaded else { return revision() }
-        snapshot.update(record)
-        return persist()
+        let previous = snapshot.records.first { $0.id == record.id }
+        _ = transact(.update(record, replacing: previous))
+        return revision()
     }
 
     func dismiss(_ id: String) -> LedgerRevision {
-        guard loaded else { return revision() }
-        snapshot.remove(recordID: id)
-        return persist()
+        _ = transact(.dismiss(id))
+        return revision()
     }
 
     func prune() -> (Int, LedgerRevision) {
-        guard loaded else { return (0, revision()) }
-        let n = snapshot.pruneCompletedWithoutRestorableItems()
-        return (n, n > 0 ? persist() : revision())
+        let removed = transact(.prune)
+        return (removed, revision())
     }
 
     func reconcile(_ id: String) -> LedgerRevision {

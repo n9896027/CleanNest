@@ -29,13 +29,28 @@ extension AppStore {
         return record
     }
 
-    func completeCleanupExecution(_ record: CleanupExecutionRecord, outcomes: [TrashOutcome]) async -> CleanupExecutionRecord {
+    func completeCleanupExecution(_ record: CleanupExecutionRecord, outcomes: [TrashOutcome]) async -> (CleanupExecutionRecord, saved: Bool) {
         let (completed, result) = await ledgerWorker.complete(record, outcomes: outcomes)
         publishLedger(result)
-        lastCleanupLedgerPersisted = result.saved
         ledgerWriteInFlight = false
         refreshDiskCapacity()
-        return completed
+        return (completed, result.saved)
+    }
+
+    @discardableResult
+    func warnUnrecordedCleanup(_ record: CleanupExecutionRecord, title: String) -> String {
+        let count = record.items.filter { $0.status == .movedToTrash }.count
+        let message = CNL10n.format(
+            "共计划 %d 项，已将 %d 项（%@）移入废纸篓，另有 %d 项未成功；且恢复账本未能保存，请直接前往废纸篓核对。",
+            record.items.count, count, CleanNestFormatting.bytes(record.movedBytes), record.items.count - count)
+        phase = .warning(message)
+        lastTechnicalDetail = cleanupExecutionLedgerDiagnostic ?? message
+        addActivity(title: title, detail: message, outcome: .partial, affectedItems: count,
+                    bytes: record.movedBytes, category: .cleanup,
+                    cleanupResult: CleanupActivityResult(candidateBytes: record.candidateBytes,
+                        trashedBytes: record.movedBytes, apfsFreeBytesDelta: record.immediateAPFSFreeBytesDelta),
+                    executionID: nil)
+        return message
     }
 
     func refreshCleanupExecutionLedgerPresence() {
@@ -106,7 +121,7 @@ extension AppStore {
                 affectedItems: 1,
                 bytes: item.candidateAllocatedBytes,
                 category: .other,
-                executionID: record.id
+                executionID: result.saved ? record.id : nil
             )
         } else {
             phase = .failed(updated.errorDescription ?? "未能恢复项目")
@@ -168,7 +183,7 @@ extension AppStore {
                 affectedItems: restoredCount,
                 bytes: restoredBytes,
                 category: .other,
-                executionID: record.id
+                executionID: result.saved ? record.id : nil
             )
         } else {
             phase = .failed(CNL10n.format("已恢复 %d 项，%d 项未能恢复", restoredCount, failedCount))
@@ -179,7 +194,7 @@ extension AppStore {
                 affectedItems: restoredCount,
                 bytes: restoredBytes,
                 category: .other,
-                executionID: record.id
+                executionID: result.saved ? record.id : nil
             )
         }
         if restoredCount > 0 {

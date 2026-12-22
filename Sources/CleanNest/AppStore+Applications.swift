@@ -155,7 +155,7 @@ extension AppStore {
 
         phase = .executing("正在把所选孤立残留移到废纸篓…")
         let outcomes = await trashService.trashCleanupCandidates(candidates)
-        let completed = await completeCleanupExecution(execution, outcomes: outcomes)
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: outcomes)
 
         let succeededPaths = Set(
             completed.items
@@ -174,7 +174,12 @@ extension AppStore {
 
         orphanedLeftovers.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }
         selectedOrphanedLeftoverIDs.subtract(selected.map(\.id))
-        lastOrphanedCleanupExecutionID = succeededPaths.isEmpty ? nil : execution.id
+        lastOrphanedCleanupExecutionID = !ledgerPersisted || succeededPaths.isEmpty ? nil : execution.id
+        guard ledgerPersisted else {
+            orphanedLeftoversMessage = warnUnrecordedCleanup(completed, title: "清理孤立应用残留")
+            orphanedLeftoversMessageIsWarning = true
+            return
+        }
 
         if failedItems.isEmpty {
             phase = .success(CNL10n.format("已把 %d 项孤立残留移到废纸篓", succeededPaths.count))

@@ -2747,7 +2747,6 @@ private struct DiskLedgerListRow: View {
 
             if isExpanded, perspective != .directory {
                 memberLedger
-                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(.horizontal, 6)
