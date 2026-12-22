@@ -60,13 +60,6 @@ public enum JSONValue: Codable, Equatable, Sendable {
     }
 }
 
-private struct MCPRequest: Decodable {
-    let jsonrpc: String
-    let id: JSONValue?
-    let method: String
-    let params: JSONValue?
-}
-
 private struct MCPActivityRecord: Codable {
     let id: UUID
     let date: Date
@@ -80,7 +73,7 @@ private struct MCPActivityRecord: Codable {
 public actor ReadOnlyMCPServer {
     public static let modernProtocolVersion = "2026-07-28"
     public static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"]
-    public static let maximumMessageBytes = 1_048_576
+    public static let maximumMessageBytes = MCPBoundedLineBuffer.maximumLineBytes
 
     public typealias AgentProcessTreeProvider = @Sendable () async -> AgentProcessTopologySnapshot
     public typealias ListeningPortsProvider = @Sendable () async -> LocalPortRadarSnapshot
@@ -198,33 +191,34 @@ public actor ReadOnlyMCPServer {
             return encode(error(id: .null, code: -32600, message: "Request exceeds 1 MiB limit"))
         }
 
-        let request: MCPRequest
-        do {
-            request = try JSONDecoder().decode(MCPRequest.self, from: data)
-        } catch {
-            return encode(self.error(id: .null, code: -32700, message: "Parse error"))
+        guard let input = MCPRequestValidation.decode(data) else {
+            return encode(error(id: .null, code: -32700, message: "Parse error"))
         }
-        guard request.jsonrpc == "2.0", !request.method.isEmpty else {
-            return encode(error(id: request.id ?? .null, code: -32600, message: "Invalid Request"))
+        guard let request = input.objectValue,
+              request["jsonrpc"] == .string("2.0"),
+              let method = request["method"]?.stringValue, !method.isEmpty,
+              Set(["jsonrpc", "id", "method", "params"]).isSuperset(of: request.keys) else {
+            return encode(error(id: .null, code: -32600, message: "Invalid Request"))
+        }
+        // Notifications never dispatch a tool or change negotiation state.
+        guard let id = request["id"] else { return nil }
+        guard MCPRequestValidation.validID(id), !method.hasPrefix("notifications/") else {
+            return encode(error(id: .null, code: -32600, message: "Invalid Request"))
+        }
+        guard let params = (request["params"] ?? .object([:])).objectValue,
+              MCPRequestValidation.validParams(params, method: method) else {
+            return encode(error(id: id, code: -32602, message: "Invalid params"))
         }
 
-        if request.method == "notifications/initialized" || request.method == "notifications/cancelled" {
-            return nil
-        }
-        if request.id == nil {
-            return nil
-        }
-        let id = request.id ?? .null
-
-        switch request.method {
+        switch method {
         case "server/discover":
             return encode(success(id: id, result: discoverResult(), modern: true))
 
         case "initialize":
-            let requested = request.params?.objectValue?["protocolVersion"]?.stringValue
-            let selected = Self.legacyProtocolVersions.contains(requested ?? "")
-                ? requested!
-                : Self.legacyProtocolVersions[0]
+            guard let selected = params["protocolVersion"]?.stringValue,
+                  Self.legacyProtocolVersions.contains(selected) else {
+                return encode(error(id: id, code: -32602, message: "Unsupported protocol version"))
+            }
             negotiatedLegacyVersion = selected
             let result: JSONValue = .object([
                 "protocolVersion": .string(selected),
@@ -235,13 +229,13 @@ public actor ReadOnlyMCPServer {
             return encode(success(id: id, result: result, modern: false))
 
         case "ping":
-            guard let modern = requestEra(request) else {
+            guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
             return encode(success(id: id, result: .object([:]), modern: modern))
 
         case "tools/list":
-            guard let modern = requestEra(request) else {
+            guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
             var result: [String: JSONValue] = ["tools": .array(Self.tools)]
@@ -253,22 +247,25 @@ public actor ReadOnlyMCPServer {
             return encode(success(id: id, result: .object(result), modern: modern))
 
         case "tools/call":
-            guard let modern = requestEra(request) else {
+            guard let modern = requestEra(params) else {
                 return encode(notInitialized(id: id))
             }
-            guard let params = request.params?.objectValue,
-                  let name = params["name"]?.stringValue else {
-                return encode(error(id: id, code: -32602, message: "tools/call requires a tool name"))
+            guard let name = params["name"]?.stringValue,
+                  let tool = Self.toolDescriptors.first(where: { $0.name == name }) else {
+                return encode(error(id: id, code: -32602, message: "Missing or unknown tool name"))
             }
             let arguments = params["arguments"]?.objectValue ?? [:]
-            guard Self.toolNames.contains(name) else {
-                return encode(error(id: id, code: -32602, message: "Unknown tool: \(name)"))
+            guard MCPRequestValidation.accepts(arguments, for: tool) else {
+                let result = toolErrorResult("Invalid tool arguments", modern: modern)
+                return encode(success(id: id, result: result, modern: modern))
             }
             do {
                 let output = try await call(name: name, arguments: arguments)
                 return encode(success(id: id, result: toolResult(output, modern: modern), modern: modern))
             } catch {
-                let safeMessage = Self.sanitize(error.localizedDescription, maximumLength: 500)
+                // Only messages defined here are safe to expose. Foundation errors
+                // may include local paths, database details or decoder context.
+                let safeMessage = (error as? MCPDataError)?.errorDescription ?? "Local data unavailable"
                 return encode(
                     success(
                         id: id,
@@ -283,19 +280,18 @@ public actor ReadOnlyMCPServer {
         }
     }
 
-    private func requestEra(_ request: MCPRequest) -> Bool? {
-        let version = request.params?.objectValue?["_meta"]?
-            .objectValue?["io.modelcontextprotocol/protocolVersion"]?.stringValue
-        if let version {
-            return version == Self.modernProtocolVersion ? true : nil
+    private func requestEra(_ params: [String: JSONValue]) -> Bool? {
+        if params["_meta"]?.objectValue?["io.modelcontextprotocol/protocolVersion"] != nil {
+            return true // validated by MCPRequestValidation
         }
         return negotiatedLegacyVersion == nil ? nil : false
     }
 
     private func call(name: String, arguments: [String: JSONValue]) async throws -> JSONValue {
+        // Only schema-validated arguments reach this dispatch table.
+        let requestedLimit = arguments["limit"]?.numberValue.flatMap(Int.init(exactly:))
         switch name {
         case "cleannest.server_status":
-            try rejectUnknown(arguments, allowed: [])
             return .object([
                 "server": .string("CleanNest read-only MCP"),
                 "version": .string(CleanNestVersion.current),
@@ -314,22 +310,19 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.latest_snapshot":
-            try rejectUnknown(arguments, allowed: [])
             guard let sample = try await metrics.latest() else {
                 throw MCPDataError.unavailable("CleanNest 尚未保存系统指标。")
             }
             return Self.metricObject(sample)
 
         case "cleannest.metric_history":
-            try rejectUnknown(arguments, allowed: ["range", "limit"])
             let rawRange = arguments["range"]?.stringValue ?? MetricHistoryRange.day.rawValue
             guard let range = MetricHistoryRange(rawValue: rawRange) else {
                 throw MCPDataError.invalidArgument("range 只能是 hour、day、week 或 month。")
             }
-            let requestedLimit = try integer(arguments["limit"], default: range.maximumSamples, range: 1...2_000)
             let samples = try await metrics.samples(
                 since: Date().addingTimeInterval(-range.duration),
-                limit: requestedLimit
+                limit: requestedLimit ?? range.maximumSamples
             )
             return .object([
                 "range": .string(range.rawValue),
@@ -338,8 +331,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.top_processes":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 10, range: 1...20)
+            let limit = requestedLimit ?? 10
             let inspector = processInspector
             let processes = await Task.detached(priority: .utility) {
                 inspector.topProcesses(limit: limit)
@@ -360,8 +352,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.disk_evidence":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 16, range: 1...32)
+            let limit = requestedLimit ?? 16
             guard let report = try DiskEvidencePersistence.load(from: evidenceURL) else {
                 throw MCPDataError.unavailable("请先在 CleanNest 中完成一次磁盘分析。")
             }
@@ -382,8 +373,7 @@ public actor ReadOnlyMCPServer {
             return encoded
 
         case "cleannest.cleanup_preview":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 32, range: 1...64)
+            let limit = requestedLimit ?? 32
             guard let snapshot = try CleanupPreviewPersistence.load(from: cleanupURL) else {
                 throw MCPDataError.unavailable("请先在 CleanNest 中完成一次清理候选扫描。")
             }
@@ -395,8 +385,7 @@ public actor ReadOnlyMCPServer {
             return try Self.encodedJSONValue(trimmed)
 
         case "cleannest.activity_log":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 20, range: 1...50)
+            let limit = requestedLimit ?? 20
             guard FileManager.default.fileExists(atPath: activityURL.path) else {
                 return .object(["activities": .array([])])
             }
@@ -422,8 +411,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.local_models":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 16, range: 1...32)
+            let limit = requestedLimit ?? 16
             let home = homeDirectory
             let persisted = try LocalModelLedgerPersistence.load(from: localModelLedgerURL)
             let runtimeSnapshot = await localModelRuntimeProvider()
@@ -472,8 +460,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.system_data_summary":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 15, range: 1...40)
+            let limit = requestedLimit ?? 15
             let home = homeDirectory
             let persisted = try SystemDataReportPersistence.load(from: systemDataURL, homeDirectory: home)
             let report: SystemDataReport
@@ -511,9 +498,8 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.agent_process_tree":
-            try rejectUnknown(arguments, allowed: ["limit", "orphans_only"])
-            let limit = try integer(arguments["limit"], default: 40, range: 1...100)
-            let orphansOnly = try boolean(arguments["orphans_only"], default: false)
+            let limit = requestedLimit ?? 40
+            let orphansOnly = arguments["orphans_only"]?.boolValue ?? false
             let snapshot = await agentProcessTreeProvider()
             let filteredNodes = orphansOnly ? snapshot.orphanedCandidates : snapshot.nodes
             return .object([
@@ -554,16 +540,10 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.listening_ports":
-            try rejectUnknown(arguments, allowed: ["port", "worktrees_only", "lan_only", "limit"])
-            let portFilter: Int?
-            if let rawPort = arguments["port"] {
-                portFilter = try integer(rawPort, default: 1, range: 1...65_535)
-            } else {
-                portFilter = nil
-            }
-            let worktreesOnly = try boolean(arguments["worktrees_only"], default: false)
-            let lanOnly = try boolean(arguments["lan_only"], default: false)
-            let limit = try integer(arguments["limit"], default: 50, range: 1...100)
+            let portFilter = arguments["port"]?.numberValue.flatMap(Int.init(exactly:))
+            let worktreesOnly = arguments["worktrees_only"]?.boolValue ?? false
+            let lanOnly = arguments["lan_only"]?.boolValue ?? false
+            let limit = requestedLimit ?? 50
             let rawSnapshot = await listeningPortsProvider()
             let snapshot = rawSnapshot.redactedForExternalExport(homeDirectory: homeDirectory)
             let filteredEntries = snapshot.entries.filter { entry in
@@ -635,7 +615,6 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.memory_sandbox":
-            try rejectUnknown(arguments, allowed: [])
             let snapshot = await memorySandboxProvider()
             let telemetry = await liveThermalTelemetry()
             return .object([
@@ -679,8 +658,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.dev_doctor":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 30, range: 1...100)
+            let limit = requestedLimit ?? 30
             let report = await devDoctorProvider()
             let battery = report.hardwareLongevity.battery
             let storage = report.hardwareLongevity.storage
@@ -800,8 +778,7 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.container_simulator_audit":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 12, range: 1...25)
+            let limit = requestedLimit ?? 12
             let raw = await containerSimulatorProvider()
             let snapshot = raw.redactedForExternalExport(homeDirectory: homeDirectory)
             let docker = snapshot.dockerDaemon
@@ -884,20 +861,17 @@ public actor ReadOnlyMCPServer {
             ])
 
         case "cleannest.space_advisor_report":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 25, range: 1...50)
+            let limit = requestedLimit ?? 25
             let report = await spaceAdvisorProvider()
             return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).advisorJSON(report, limit: limit)
 
         case "cleannest.ade_context_tax":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 20, range: 1...50)
+            let limit = requestedLimit ?? 20
             let report = await adeContextTaxProvider()
             return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).adeContextTaxJSON(report, limit: limit)
 
         case "cleannest.ci_workflow_audit":
-            try rejectUnknown(arguments, allowed: ["limit"])
-            let limit = try integer(arguments["limit"], default: 20, range: 1...50)
+            let limit = requestedLimit ?? 20
             let report = await ciWorkflowAuditProvider()
             return CleanNestADEJSONEncoder(homeDirectory: homeDirectory).ciWorkflowAuditJSON(report, limit: limit)
 
@@ -938,40 +912,6 @@ public actor ReadOnlyMCPServer {
             ),
             series
         )
-    }
-
-    private func rejectUnknown(_ arguments: [String: JSONValue], allowed: Set<String>) throws {
-        let unknown = Set(arguments.keys).subtracting(allowed)
-        if let first = unknown.sorted().first {
-            throw MCPDataError.invalidArgument(CoreText.format("不支持参数 %@。", "\(first)"))
-        }
-    }
-
-    private func boolean(
-        _ value: JSONValue?,
-        default fallback: Bool
-    ) throws -> Bool {
-        guard let value else { return fallback }
-        guard let flag = value.boolValue else {
-            throw MCPDataError.invalidArgument("布尔参数必须是 true 或 false。")
-        }
-        return flag
-    }
-
-    private func integer(
-        _ value: JSONValue?,
-        default fallback: Int,
-        range: ClosedRange<Int>
-    ) throws -> Int {
-        guard let value else { return fallback }
-        guard let number = value.numberValue,
-              number.isFinite,
-              number.rounded() == number,
-              let integer = Int(exactly: number),
-              range.contains(integer) else {
-            throw MCPDataError.invalidArgument(CoreText.format("整数参数必须位于 %@...%@。", "\(range.lowerBound)", "\(range.upperBound)"))
-        }
-        return integer
     }
 
     private func redact(_ value: String, maximumLength: Int) -> String {
@@ -1091,7 +1031,12 @@ public actor ReadOnlyMCPServer {
     private func encode(_ value: JSONValue) -> Data? {
         Self.iso8601Lock.lock()
         defer { Self.iso8601Lock.unlock() }
-        return try? Self.compactEncoder.encode(value)
+        do {
+            return try Self.compactEncoder.encode(value)
+        } catch {
+            let failure = self.error(id: value.objectValue?["id"] ?? .null, code: -32603, message: "Internal error")
+            return try? Self.compactEncoder.encode(failure)
+        }
     }
 
     private static func metricObject(_ sample: MetricSample) -> JSONValue {

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CleanNestCore
 
@@ -5,25 +6,39 @@ import CleanNestCore
 struct CleanNestMCPMain {
     static func main() async {
         let server = ReadOnlyMCPServer()
-        let input = FileHandle.standardInput
         var buffer = MCPBoundedLineBuffer()
+        var bytes = [UInt8](repeating: 0, count: 65_536)
+        signal(SIGPIPE, SIG_IGN)
 
-        while let chunk = try? input.read(upToCount: 65_536), !chunk.isEmpty {
-            buffer.append(chunk)
-            await processBufferedLines(from: &buffer, using: server)
+        // FileHandle.read(upToCount:) can wait for the entire count on a pipe.
+        // A stdio client waits for our reply before writing its next request.
+        do {
+            while true {
+                let count = Darwin.read(STDIN_FILENO, &bytes, bytes.count)
+                if count < 0 {
+                    if errno == EINTR { continue }
+                    return
+                }
+                if count == 0 { break }
+                buffer.append(Data(bytes.prefix(count)))
+                try await processBufferedLines(from: &buffer, using: server)
+            }
+            buffer.finish()
+            try await processBufferedLines(from: &buffer, using: server)
+        } catch {
+            // The client has closed its response pipe.
+            return
         }
-        buffer.finish()
-        await processBufferedLines(from: &buffer, using: server)
     }
 
     private static func processBufferedLines(
         from buffer: inout MCPBoundedLineBuffer,
         using server: ReadOnlyMCPServer
-    ) async {
+    ) async throws {
         while let line = buffer.nextLine() {
-            if let response = await server.response(to: line) {
-                FileHandle.standardOutput.write(response)
-                FileHandle.standardOutput.write(Data([0x0A]))
+            if var response = await server.response(to: line) {
+                response.append(0x0A)
+                try FileHandle.standardOutput.write(contentsOf: response)
             }
         }
     }
