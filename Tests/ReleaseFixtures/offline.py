@@ -45,7 +45,12 @@ case "$tool" in
     # Model each command separately. A second echo after grep -q has
     # matched the first can race a closed pipe under set -o pipefail.
     case "$1" in
-      find-identity) printf '"%s"\n' "$CLEANNEST_CODESIGN_IDENTITY" ;;
+      find-identity)
+        printf '"%s"\n' "${FIXTURE_IDENTITY-$CLEANNEST_CODESIGN_IDENTITY}"
+        # Exceed the pipe buffer after a match so a short-reading grep
+        # reliably breaks the producer under pipefail.
+        if [[ ${LONG_IDENTITY_LIST-} == 1 ]]; then printf '%262144s\n' ''; fi
+        exit "${IDENTITY_EXIT:-0}" ;;
       find-certificate) printf 'SHA-1 hash\n' ;;
       *) exit 1 ;;
     esac ;;
@@ -227,7 +232,10 @@ class Fixture:
 
     def gates(self):
         rows = self.assets()
-        self.run(BUILD)
+        self.run(BUILD, LONG_IDENTITY_LIST="1")
+        for fault in (dict(FIXTURE_IDENTITY="Developer ID Application: Other"), dict(IDENTITY_EXIT="1")):
+            out = self.run(BUILD, ok=False, **fault)
+            check("没有找到 App 签名身份" in out, out)
         self.run(BUILD, BAD_SUM="1", ok=False)
         for fault in ("relocatable", "strict", "mode"):
             self.run(BUILD, BAD_COMPONENT=fault, ok=False)
