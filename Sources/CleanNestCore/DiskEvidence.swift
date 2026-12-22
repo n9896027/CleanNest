@@ -183,7 +183,7 @@ public enum DiskCleanupDecisionEngine {
             actionText = (
                 "应在所属 App 内管理",
                 "直接处理可能让应用丢失登录状态、数据库、模型、离线内容或同步状态。",
-                entry.likelyOwner.map { "优先打开 \($0) 的存储、下载或缓存设置。" }
+                entry.likelyOwner.map { CoreText.format("优先打开 %@ 的存储、下载或缓存设置。", "\($0)") }
                     ?? "优先在所属 App 的存储、下载或缓存设置中管理。"
             )
         case .keep:
@@ -274,16 +274,16 @@ public enum DiskCleanupDecisionEngine {
 
     private static func evidenceSignals(for entry: DiskEvidenceEntry) -> [String] {
         var signals = [
-            "本机目录规则：\(entry.category.rawValue)",
-            "动作边界：\(entry.cleanupBoundary.rawValue)；最低风险：\(entry.minimumRisk.rawValue)",
-            "观察到 \(entry.observedFileCount) 个文件，共 \(entry.observedBytes) 字节"
+            CoreText.format("本机目录规则：%@", "\(entry.category.rawValue)"),
+            CoreText.format("动作边界：%@；最低风险：%@", "\(entry.cleanupBoundary.rawValue)", "\(entry.minimumRisk.rawValue)"),
+            CoreText.format("观察到 %@ 个文件，共 %@ 字节", "\(entry.observedFileCount)", "\(entry.observedBytes)")
         ]
-        if let owner = entry.likelyOwner { signals.append("可能所属：\(owner)") }
+        if let owner = entry.likelyOwner { signals.append(CoreText.format("可能所属：%@", "\(owner)")) }
         if let topType = entry.typeDistribution.first {
-            signals.append("主要文件类型：\(topType.kind.rawValue)，\(topType.fileCount) 个")
+            signals.append(CoreText.format("主要文件类型：%@，%@ 个", "\(topType.kind.rawValue)", "\(topType.fileCount)"))
         }
         if let growth = entry.growthBytes, growth != 0 {
-            signals.append(growth > 0 ? "较上次增加 \(growth) 字节" : "较上次减少 \(abs(growth)) 字节")
+            signals.append(growth > 0 ? CoreText.format("较上次增加 %@ 字节", "\(growth)") : CoreText.format("较上次减少 %@ 字节", "\(abs(growth))"))
         }
         if entry.scanWasLimited {
             signals.append("抽样达到安全上限，结论不代表目录内全部文件")
@@ -604,7 +604,7 @@ public struct DiskEvidenceIndexer: Sendable {
                 return path == root || path.hasPrefix(root + "/")
             }) {
                 return (location.purpose, location.owner,
-                        "由 \(location.owner) 在下载、安装依赖时保存；不是你的项目源代码。",
+                        CoreText.format("由 %@ 在下载、安装依赖时保存；不是你的项目源代码。", "\(location.owner)"),
                         location.impact)
             }
         }
@@ -615,14 +615,14 @@ public struct DiskEvidenceIndexer: Sendable {
             return (
                 "应用或工具为了加快后续访问而保留的可重建数据。",
                 owner,
-                owner.map { "通常由 \($0) 在使用或下载过程中产生。" } ?? "通常由对应应用或开发工具在运行时产生。",
+                owner.map { CoreText.format("通常由 %@ 在使用或下载过程中产生。", "\($0)") } ?? "通常由对应应用或开发工具在运行时产生。",
                 "移除后通常会重新生成或重新下载，代价是下一次启动或安装更慢。"
             )
         case .logs:
             return (
                 "应用和系统记录的运行、诊断或错误日志。",
                 owner,
-                owner.map { "通常由 \($0) 的运行或诊断过程产生。" } ?? "通常由应用或系统诊断过程产生。",
+                owner.map { CoreText.format("通常由 %@ 的运行或诊断过程产生。", "\($0)") } ?? "通常由应用或系统诊断过程产生。",
                 "新日志会继续生成，但旧日志在排查问题时可能不可替代。"
             )
         case .developerArtifacts:
@@ -650,14 +650,14 @@ public struct DiskEvidenceIndexer: Sendable {
             return (
                 "应用沙盒中的设置、数据库、缓存和用户数据混合内容。",
                 owner,
-                owner.map { "由沙盒应用 \($0) 管理。" } ?? "由对应沙盒应用管理。",
+                owner.map { CoreText.format("由沙盒应用 %@ 管理。", "\($0)") } ?? "由对应沙盒应用管理。",
                 "其中部分数据不可重建，应在所属 App 内管理，不能整体清理。"
             )
         case .appSupportData:
             return (
                 "应用运行所需的支持文件，可能同时包含数据库、模型、资源与缓存。",
                 owner,
-                owner.map { "通常由 \($0) 安装或运行时创建。" } ?? "通常由对应应用安装或运行时创建。",
+                owner.map { CoreText.format("通常由 %@ 安装或运行时创建。", "\($0)") } ?? "通常由对应应用安装或运行时创建。",
                 "是否可重建取决于所属应用；当前目录只供继续检查。"
             )
         case .cloudDocuments:

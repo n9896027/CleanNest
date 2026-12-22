@@ -159,7 +159,7 @@ public enum HardwareLongevityProbe {
         guard status == KERN_SUCCESS,
               let properties = unmanagedProperties?.takeRetainedValue() as? [String: Any] else {
             return unreadableBatterySnapshot(
-                sourceDetail: "IOKit AppleSmartBattery 属性字典读取失败（kern_return=\(status)）。"
+                sourceDetail: CoreText.format("IOKit AppleSmartBattery 属性字典读取失败（kern_return=%@）。", "\(status)")
             )
         }
         return parseBatteryProperties(properties)
@@ -288,7 +288,7 @@ public enum HardwareLongevityProbe {
                 cycles
             )
         } else if let cycles = cycleCount {
-            detail = "IOKit AppleSmartBattery（循环 \(cycles) 次，未读取到完整容量标定字段）"
+            detail = CoreText.format("IOKit AppleSmartBattery（循环 %@ 次，未读取到完整容量标定字段）", "\(cycles)")
         } else {
             detail = "IOKit AppleSmartBattery（已读取实时电源注册表）"
         }
@@ -363,7 +363,7 @@ public enum HardwareLongevityProbe {
             if blockStats != nil {
                 parts.append("IOBlockStorageDriver")
             }
-            detail = "IOKit 只读探针（\(parts.joined(separator: " + "))）"
+            detail = CoreText.format("IOKit 只读探针（%@）", "\(parts.joined(separator: " + "))")
         } else {
             detail = "IOKit 未检测到可读 NVMe 控制器或块设备统计。"
         }
@@ -416,9 +416,9 @@ public enum HardwareLongevityProbe {
 
         let detail: String
         if let used = percentageUsed {
-            detail = "diskutil S.M.A.R.T.（状态：\(status.displayName)，控制器报告已用寿命 \(used)%）"
+            detail = CoreText.format("diskutil S.M.A.R.T.（状态：%@，控制器报告已用寿命 %@%%）", "\(status.displayName)", "\(used)")
         } else {
-            detail = "diskutil S.M.A.R.T.（状态：\(status.displayName)，控制器未公开磨损百分比）"
+            detail = CoreText.format("diskutil S.M.A.R.T.（状态：%@，控制器未公开磨损百分比）", "\(status.displayName)")
         }
 
         return StorageLongevitySnapshot(

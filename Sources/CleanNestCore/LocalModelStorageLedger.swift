@@ -454,7 +454,7 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
             ) {
                 reasons.append(LocalModelStorageLockReason(
                     kind: .runningRuntime,
-                    detail: "\(runtime.platform.displayName) 正在使用（\(matched.displayIdentifier)）"
+                    detail: CoreText.format("%@ 正在使用（%@）", "\(runtime.platform.displayName)", "\(matched.displayIdentifier)")
                 ))
             } else if entry.source == .ollama,
                       runtime.platform == .ollama,
@@ -1434,7 +1434,7 @@ public struct LocalModelStorageInspector: Sendable {
             ) {
                 reasons.append(LocalModelStorageLockReason(
                     kind: .runningRuntime,
-                    detail: "\(runtime.platform.displayName) 正在使用（\(matchedDescriptor.displayIdentifier)）"
+                    detail: CoreText.format("%@ 正在使用（%@）", "\(runtime.platform.displayName)", "\(matchedDescriptor.displayIdentifier)")
                 ))
             } else if source == .ollama,
                       runtime.platform == .ollama,
@@ -1485,7 +1485,7 @@ public struct LocalModelStorageInspector: Sendable {
                     }) {
                         reasons.append(LocalModelStorageLockReason(
                             kind: .configurationReference,
-                            detail: "被配置引用（\(redact(reference.configurationURL.path, home: home))）"
+                            detail: CoreText.format("被配置引用（%@）", "\(redact(reference.configurationURL.path, home: home))")
                         ))
                         break
                     }
@@ -1496,7 +1496,7 @@ public struct LocalModelStorageInspector: Sendable {
                     || (ollamaTag != nil && Self.ollamaIdentifiersMatch(ollamaTag!, reference.rawValue)) {
                     reasons.append(LocalModelStorageLockReason(
                         kind: .configurationReference,
-                        detail: "被配置引用（\(redact(reference.configurationURL.path, home: home))）"
+                        detail: CoreText.format("被配置引用（%@）", "\(redact(reference.configurationURL.path, home: home))")
                     ))
                     break
                 }

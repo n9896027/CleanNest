@@ -237,7 +237,7 @@ public enum GitHubReleaseParsingError: LocalizedError, Equatable, Sendable {
         case .unpublishedRelease:
             return "GitHub 返回的不是正式公开版本。"
         case .invalidVersionTag(let tag):
-            return "GitHub 版本标签格式无法识别：\(tag)"
+            return CoreText.format("GitHub 版本标签格式无法识别：%@", "\(tag)")
         case .untrustedReleaseURL:
             return "GitHub 返回的下载页面不属于 CleanNest 官方仓库。"
         case .invalidInstallerPackage:
@@ -674,7 +674,7 @@ public enum AppUpdatePackageVerificationError: LocalizedError, Equatable, Sendab
         case .invalidFile:
             return "下载结果不是可读取的普通安装包文件。"
         case .sizeMismatch(let expected, let actual):
-            return "安装包大小不匹配：预期 \(expected) 字节，实际 \(actual) 字节。"
+            return CoreText.format("安装包大小不匹配：预期 %@ 字节，实际 %@ 字节。", "\(expected)", "\(actual)")
         case .digestMismatch:
             return "安装包 SHA-256 与 GitHub Release 摘要不一致。"
         }

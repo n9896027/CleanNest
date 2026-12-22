@@ -535,7 +535,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                         .gitWorktree,
                         executable: executable,
                         scope: scope,
-                        summary: "Git worktree 预演在 \(repoURL.lastPathComponent) 上失败",
+                        summary: CoreText.format("Git worktree 预演在 %@ 上失败", "\(repoURL.lastPathComponent)"),
                         result: dryRun.exitCode == 0 ? list : dryRun,
                         risk: "任一目标仓库预演失败时停止整批开放。"
                     )
@@ -569,15 +569,15 @@ public struct NativeDeveloperStorageInspector: Sendable {
 
         let preview = Self.boundedText(previewChunks.joined(separator: "\n"))
         let repoSummary = targetRepos.count == 1
-            ? "Git 报告 \(totalWorktrees) 个工作树"
-            : "已扫描 \(targetRepos.count) 个仓库 · 共 \(totalWorktrees) 个工作树（含 \(linkedAgentWorktrees) 个独立分支工作树）"
+            ? CoreText.format("Git 报告 %@ 个工作树", "\(totalWorktrees)")
+            : CoreText.format("已扫描 %@ 个仓库 · 共 %@ 个工作树（含 %@ 个独立分支工作树）", "\(targetRepos.count)", "\(totalWorktrees)", "\(linkedAgentWorktrees)")
         let detailText: String
         if prunableRepos.isEmpty {
             detailText = linkedAgentWorktrees > 0
                 ? "没有失效管理记录；仍存在的独立工作树受活跃与未提交状态保护，不会被自动删除。"
                 : "没有达到 prune 条件的失效管理记录。"
         } else {
-            detailText = "已在 \(prunableRepos.count) 个仓库中生成失效 worktree 记录的删除预演。"
+            detailText = CoreText.format("已在 %@ 个仓库中生成失效 worktree 记录的删除预演。", "\(prunableRepos.count)")
         }
 
         return NativeDeveloperStorageEntry(
@@ -627,8 +627,8 @@ public struct NativeDeveloperStorageInspector: Sendable {
             let summaryText: String
             if canClean {
                 summaryText = parsed.summaryLine.map {
-                    "预演可移除 \(parsed.candidateCount) 项旧包与源码缓存（\($0)）"
-                } ?? "预演发现 \(parsed.candidateCount) 项可回收旧版本与下载缓存"
+                    CoreText.format("预演可移除 %@ 项旧包与源码缓存（%@）", "\(parsed.candidateCount)", "\($0)")
+                } ?? CoreText.format("预演发现 %@ 项可回收旧版本与下载缓存", "\(parsed.candidateCount)")
             } else {
                 summaryText = "当前没有过期旧版本或悬空安装包缓存"
             }
@@ -707,7 +707,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 state: .ready,
                 executablePath: executable.path,
                 scopePath: cachePath.isEmpty ? nil : cachePath,
-                summary: formattedSizeText.isEmpty ? "uv 缓存目录已读取" : "uv 报告缓存占用 \(formattedSizeText)",
+                summary: formattedSizeText.isEmpty ? "uv 缓存目录已读取" : CoreText.format("uv 报告缓存占用 %@", "\(formattedSizeText)"),
                 detail: cacheExists
                     ? "uv cache prune 只移除不再被任何虚拟环境引用的悬空构建与归档对象，不传 --force。"
                     : "默认缓存目录当前为空或尚未创建。",
@@ -773,7 +773,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 ? FileTree.metrics(of: URL(fileURLWithPath: storePath, isDirectory: true), maximumEntries: 60_000, stayOnFileSystem: true).allocatedBytes
                 : 0
             let summaryText = exists
-                ? "pnpm 共享仓库当前分配 \(CleanNestFormatting.bytes(allocatedBytes))"
+                ? CoreText.format("pnpm 共享仓库当前分配 %@", "\(CleanNestFormatting.bytes(allocatedBytes))")
                 : "pnpm 共享仓库目录尚未生成"
             return NativeDeveloperStorageEntry(
                 tool: .pnpm,
@@ -838,14 +838,14 @@ public struct NativeDeveloperStorageInspector: Sendable {
             }
 
             let sizeNote = parsed.estimatedDataBytes > 0
-                ? "（数据目录约 \(CleanNestFormatting.bytes(parsed.estimatedDataBytes))）"
+                ? CoreText.format("（数据目录约 %@）", "\(CleanNestFormatting.bytes(parsed.estimatedDataBytes))")
                 : ""
             if !parsed.canSafelyDeleteUnavailable {
                 return NativeDeveloperStorageEntry(
                     tool: .xcodeSimulator,
                     state: .unavailable,
                     executablePath: executable.path,
-                    summary: "发现 \(parsed.deviceCount) 台不可用模拟器，但仍有设备未处于 Shutdown 状态",
+                    summary: CoreText.format("发现 %@ 台不可用模拟器，但仍有设备未处于 Shutdown 状态", "\(parsed.deviceCount)"),
                     detail: "请先关闭模拟器进程后再重新检查；CleanNest 不在设备运行中执行删除。",
                     preview: Self.boundedText(parsed.previewLines.joined(separator: "\n")),
                     supportsNativeCleanup: false,
@@ -857,7 +857,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
                 tool: .xcodeSimulator,
                 state: .ready,
                 executablePath: executable.path,
-                summary: "发现 \(parsed.deviceCount) 台已关机的不可用模拟器\(sizeNote)",
+                summary: CoreText.format("发现 %@ 台已关机的不可用模拟器%@", "\(parsed.deviceCount)", "\(sizeNote)"),
                 detail: "全部被当前 Xcode SDK 标记为 unavailable；可用模拟器不在清理范围内。",
                 preview: Self.boundedText(parsed.previewLines.joined(separator: "\n")),
                 supportsNativeCleanup: true,
@@ -941,8 +941,8 @@ public struct NativeDeveloperStorageInspector: Sendable {
             }
 
             let summary = audit.deletableCount > 0
-                ? "已发现 \(audit.runtimes.count) 个模拟器运行时（共 \(CleanNestFormatting.bytes(audit.totalBytes))，其中 \(audit.deletableCount) 个可在 Xcode 移除 · \(CleanNestFormatting.bytes(audit.deletableBytes))）"
-                : "已发现 \(audit.runtimes.count) 个模拟器运行时（共 \(CleanNestFormatting.bytes(audit.totalBytes))）"
+                ? CoreText.format("已发现 %@ 个模拟器运行时（共 %@，其中 %@ 个可在 Xcode 移除 · %@）", "\(audit.runtimes.count)", "\(CleanNestFormatting.bytes(audit.totalBytes))", "\(audit.deletableCount)", "\(CleanNestFormatting.bytes(audit.deletableBytes))")
+                : CoreText.format("已发现 %@ 个模拟器运行时（共 %@）", "\(audit.runtimes.count)", "\(CleanNestFormatting.bytes(audit.totalBytes))")
             return NativeDeveloperStorageEntry(
                 tool: .xcodeSimRuntime,
                 state: .ready,
@@ -994,13 +994,13 @@ public struct NativeDeveloperStorageInspector: Sendable {
                     let vmBytes = FileManager.default.fileExists(atPath: vmRoot.path)
                         ? FileTree.metrics(of: vmRoot, maximumEntries: 1_000, stayOnFileSystem: true).allocatedBytes
                         : 0
-                    let vmNote = vmBytes > 0 ? "（虚拟磁盘约 \(CleanNestFormatting.bytes(vmBytes))）" : ""
+                    let vmNote = vmBytes > 0 ? CoreText.format("（虚拟磁盘约 %@）", "\(CleanNestFormatting.bytes(vmBytes))") : ""
                     return NativeDeveloperStorageEntry(
                         tool: .docker,
                         state: .unavailable,
                         executablePath: executable.path,
                         scopePath: vmBytes > 0 ? vmRoot.path : nil,
-                        summary: "Docker Desktop 当前未启动\(vmNote)",
+                        summary: CoreText.format("Docker Desktop 当前未启动%@", "\(vmNote)"),
                         detail: "未连接到本机 Docker 守护进程；启动 Docker Desktop 后可读取镜像、容器与构建缓存明细。",
                         supportsNativeCleanup: false,
                         cleanupRisk: "Docker system prune 没有 dry-run；只显示 df，不开放一键执行。"
@@ -1300,7 +1300,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
             tool: tool,
             state: .notInstalled,
             executablePath: nil,
-            summary: "本机没有发现 \(tool.displayName) CLI",
+            summary: CoreText.format("本机没有发现 %@ CLI", "\(tool.displayName)"),
             detail: "CleanNest 不会为了此功能自动安装命令行工具。",
             supportsNativeCleanup: false,
             cleanupRisk: "没有可验证的原生接口时保持只读。"
@@ -1322,7 +1322,7 @@ public struct NativeDeveloperStorageInspector: Sendable {
             executablePath: executable.path,
             scopePath: scope?.path,
             summary: summary,
-            detail: detail.isEmpty ? "原生命令退出状态 \(result.exitCode)。" : Self.boundedText(detail),
+            detail: detail.isEmpty ? CoreText.format("原生命令退出状态 %@。", "\(result.exitCode)") : Self.boundedText(detail),
             supportsNativeCleanup: false,
             cleanupRisk: risk
         )

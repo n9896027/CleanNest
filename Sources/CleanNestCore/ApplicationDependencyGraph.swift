@@ -470,7 +470,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
             codeSignature: signature,
             registration: registration,
             nodes: sorted,
-            diagnostic: "确认 \(mutableCount) 个可在 App 本体进入废纸篓后单独处理的项目；另有 \(readOnlyCount) 个只读证据。"
+            diagnostic: CoreText.format("确认 %@ 个可在 App 本体进入废纸篓后单独处理的项目；另有 %@ 个只读证据。", "\(mutableCount)", "\(readOnlyCount)")
         )
     }
 
@@ -484,7 +484,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
             allocatedBytes: application.allocatedBytes,
             evidence: [
                 application.bundleIdentifier.map { "Bundle ID：\($0)" } ?? "Bundle ID 不可用",
-                application.fileIdentity.map { "稳定身份：设备 \($0.deviceID) · 文件 \($0.fileID)" }
+                application.fileIdentity.map { CoreText.format("稳定身份：设备 %@ · 文件 %@", "\($0.deviceID)", "\($0.fileID)") }
                     ?? "稳定身份不可用"
             ],
             identity: try? ApplicationDependencyIdentity.capture(at: application.url)
@@ -572,13 +572,13 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                 let evidenceLines: [String]
                 if hasSiblingCopy {
                     evidenceLines = [
-                        "检测到同 Bundle ID 的其他已安装副本（\(siblingNames)），共享目录保持只读保护",
-                        "位置：~/\(root.relativePath)"
+                        CoreText.format("检测到同 Bundle ID 的其他已安装副本（%@），共享目录保持只读保护", "\(siblingNames)"),
+                        CoreText.format("位置：~/%@", "\(root.relativePath)")
                     ]
                 } else if isExact {
-                    evidenceLines = ["Bundle ID 精确匹配：\(identifier)", "位置：~/\(root.relativePath)"]
+                    evidenceLines = [CoreText.format("Bundle ID 精确匹配：%@", "\(identifier)"), CoreText.format("位置：~/%@", "\(root.relativePath)")]
                 } else {
-                    evidenceLines = ["只匹配 Bundle ID 命名空间：\(identifier).*", "可能属于辅助 App，无法证明时保持只读"]
+                    evidenceLines = [CoreText.format("只匹配 Bundle ID 命名空间：%@.*", "\(identifier)"), "可能属于辅助 App，无法证明时保持只读"]
                 }
                 guard let node = makeNode(
                     at: child,
@@ -607,7 +607,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                 kind: .sharedContainer,
                 ownership: .sharedGroup,
                 action: .readOnly,
-                evidence: ["代码签名声明共享组：\(child.lastPathComponent)", "可能同时被同一开发者的其他 App 使用"]
+                evidence: [CoreText.format("代码签名声明共享组：%@", "\(child.lastPathComponent)"), "可能同时被同一开发者的其他 App 使用"]
             )
         }
     }
@@ -641,7 +641,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                 let keepAlive = (plist["KeepAlive"] as? Bool) == true || plist["KeepAlive"] is [String: Any]
                 let kind = defaultKind == .userLaunchAgent && keepAlive ? .userDaemon : defaultKind
                 let evidence = [
-                    labelEvidence ? "launchd 标签与 Bundle ID 匹配：\(label)" : nil,
+                    labelEvidence ? CoreText.format("launchd 标签与 Bundle ID 匹配：%@", "\(label)") : nil,
                     pathEvidence ? "启动程序位于 App 包内" : nil,
                     keepAlive ? "KeepAlive 会在退出后尝试重启" : nil
                 ].compactMap { $0 }
@@ -712,7 +712,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                     kind: .unverifiedItem,
                     ownership: .unverified,
                     action: .readOnly,
-                    evidence: ["名称近似：\(application.name)", "没有 Bundle ID、签名或注册元数据证明归属"]
+                    evidence: [CoreText.format("名称近似：%@", "\(application.name)"), "没有 Bundle ID、签名或注册元数据证明归属"]
                 ) else { continue }
                 result.append(node)
                 if result.count >= 12 { return result }
@@ -756,7 +756,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
                 signingIdentifier: nil,
                 teamIdentifier: nil,
                 applicationGroups: [],
-                diagnostic: "无法读取代码签名（状态 \(creation)）。"
+                diagnostic: CoreText.format("无法读取代码签名（状态 %@）。", "\(creation)")
             )
         }
 
@@ -791,7 +791,7 @@ public struct ApplicationDependencyGraphBuilder: Sendable {
             applicationGroups: groups,
             diagnostic: validation == errSecSuccess
                 ? "macOS 代码签名校验通过。"
-                : "macOS 代码签名校验状态：\(validation)。"
+                : CoreText.format("macOS 代码签名校验状态：%@。", "\(validation)")
         )
     }
 

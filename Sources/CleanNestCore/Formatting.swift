@@ -59,9 +59,9 @@ public enum CleanNestFormatting {
         let interval = max(0, now.timeIntervalSince(date))
         let days = Int(interval / 86_400)
         if days == 0 { return "今天" }
-        if days < 30 { return "\(days) 天前" }
-        if days < 365 { return "\(days / 30) 个月前" }
-        return "\(days / 365) 年前"
+        if days < 30 { return CoreText.format("%@ 天前", "\(days)") }
+        if days < 365 { return CoreText.format("%@ 个月前", "\(days / 30)") }
+        return CoreText.format("%@ 年前", "\(days / 365)")
     }
 
     /// Formats a past timestamp using locale-aware past-tense phrasing

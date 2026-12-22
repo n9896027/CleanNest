@@ -923,12 +923,12 @@ public actor IncidentFlightRecorder {
         case .memoryPressureEscalation:
             let levelText = pressure == .critical ? "严重" : "警告"
             if swapUsedBytes > 0 {
-                return "内存压力升至\(levelText) · Swap \(CleanNestFormatting.memoryBytes(swapUsedBytes))"
+                return CoreText.format("内存压力升至%@ · Swap %@", "\(levelText)", "\(CleanNestFormatting.memoryBytes(swapUsedBytes))")
             }
-            return "内存压力升至\(levelText)"
+            return CoreText.format("内存压力升至%@", "\(levelText)")
         case .swapSpike:
             let delta = swapDelta5MinBytes ?? 0
-            return "5 分钟内 Swap 净增 +\(CleanNestFormatting.memoryBytes(delta))（当前 \(CleanNestFormatting.memoryBytes(swapUsedBytes))）"
+            return CoreText.format("5 分钟内 Swap 净增 +%@（当前 %@）", "\(CleanNestFormatting.memoryBytes(delta))", "\(CleanNestFormatting.memoryBytes(swapUsedBytes))")
         case .thermalEscalation:
             if let cpuTemperatureCelsius {
                 if thermalState == .nominal || thermalState == .unknown {
@@ -943,7 +943,7 @@ public actor IncidentFlightRecorder {
                     thermalState.displayName
                 )
             }
-            return "系统热状态：\(thermalState.displayName)"
+            return CoreText.format("系统热状态：%@", "\(thermalState.displayName)")
         }
     }
 

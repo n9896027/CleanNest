@@ -253,7 +253,7 @@ public struct ScannerWorker: Sendable {
                 requestID: request.requestID,
                 operation: .agentWorkspace,
                 stage: .agentWorkspaceMetadata,
-                currentName: "\(request.ruleCatalog.providers.count) 个 Agent 适配器"
+                currentName: CoreText.format("%@ 个 Agent 适配器", "\(request.ruleCatalog.providers.count)")
             )
         )
         let result = try await agentWorkspaceScanner.scan(

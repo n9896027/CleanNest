@@ -507,9 +507,9 @@ public struct OrphanedLeftoverScanner: Sendable {
 
                     let inactiveDays = max(minimumAgeDays, Int(elapsed / 86_400))
                     let evidence = [
-                        "精确反向 DNS：\(bundleID)",
+                        CoreText.format("精确反向 DNS：%@", "\(bundleID)"),
                         "LaunchServices、已安装与嵌套组件、运行进程及 LaunchAgents 均未匹配",
-                        "\(inactiveDays) 天未修改（≥ \(minimumAgeDays) 天）"
+                        CoreText.format("%@ 天未修改（≥ %@ 天）", "\(inactiveDays)", "\(minimumAgeDays)")
                     ]
                     rawItems.append(
                         OrphanedLeftoverItem(

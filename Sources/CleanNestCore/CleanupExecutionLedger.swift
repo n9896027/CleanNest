@@ -411,7 +411,7 @@ public enum CleanupExecutionLedgerPersistence {
         } catch {
             return CleanupExecutionLedgerLoadResult(
                 snapshot: .init(),
-                diagnostic: "执行账本已损坏或无法解码；为避免错误恢复，本次不加载其中记录。\(error.localizedDescription)"
+                diagnostic: CoreText.format("执行账本已损坏或无法解码；为避免错误恢复，本次不加载其中记录。%@", "\(error.localizedDescription)")
             )
         }
     }
@@ -447,7 +447,7 @@ public enum CleanupRestoreError: LocalizedError, Equatable, Sendable {
         case .trashIdentityChanged: return "废纸篓项目的身份已变化，已停止恢复。"
         case .unsafeRestoreSource: return "原位置不在允许的清理范围内，或父目录不安全，已停止恢复。"
         case .sourceAlreadyExists: return "原位置已经存在同名项目；不会覆盖，已停止恢复。"
-        case .moveFailed(let message): return "系统未能恢复项目：\(message)"
+        case .moveFailed(let message): return CoreText.format("系统未能恢复项目：%@", "\(message)")
         case .resultIndeterminate: return "恢复后的最终位置或身份无法确认，请手动核对；不会记录为成功。"
         }
     }

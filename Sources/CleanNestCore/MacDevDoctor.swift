@@ -1132,7 +1132,7 @@ public struct MacDevDoctorScanner: Sendable {
                 runAtLoad: false,
                 keepAlive: false,
                 signingTeamID: nil,
-                detail: "Plist 文件为空或超过 \(maximumFileBytes / 1024) KB 安全读取上限，保持只读。",
+                detail: CoreText.format("Plist 文件为空或超过 %@ KB 安全读取上限，保持只读。", "\(maximumFileBytes / 1024)"),
                 fileIdentity: fileIdentity
             )
         }
@@ -1156,7 +1156,7 @@ public struct MacDevDoctorScanner: Sendable {
                 runAtLoad: false,
                 keepAlive: false,
                 signingTeamID: nil,
-                detail: "Plist 文件为空或超过 \(maximumFileBytes / 1024) KB 安全读取上限，保持只读。",
+                detail: CoreText.format("Plist 文件为空或超过 %@ KB 安全读取上限，保持只读。", "\(maximumFileBytes / 1024)"),
                 fileIdentity: fileIdentity
             )
         case .failure:
@@ -1404,8 +1404,8 @@ public struct MacDevDoctorScanner: Sendable {
                 hostIsAppleSilicon: hostIsAppleSilicon
             )
             let detail = suspicious
-                ? "\(cleanCommand) 当前命中的 \(activePath) 遮蔽了更优工具链路径 \(shadowedPaths.joined(separator: "、"))。"
-                : "\(cleanCommand) 在 PATH 中存在 \(matchedPaths.count) 个可执行版本，当前生效：\(activePath)。"
+                ? CoreText.format("%@ 当前命中的 %@ 遮蔽了更优工具链路径 %@。", "\(cleanCommand)", "\(activePath)", "\(shadowedPaths.joined(separator: "、"))")
+                : CoreText.format("%@ 在 PATH 中存在 %@ 个可执行版本，当前生效：%@。", "\(cleanCommand)", "\(matchedPaths.count)", "\(activePath)")
 
             findings.append(
                 PathShadowFinding(
@@ -1561,29 +1561,29 @@ public struct MacDevDoctorScanner: Sendable {
         let suspiciousShadows = toolchain.commandShadows.filter(\.isSuspiciousOrder)
         if !suspiciousShadows.isEmpty {
             let names = suspiciousShadows.map(\.command).joined(separator: "、")
-            items.append("工具 \(names) 当前默认命中了老版本路径，如果 AI 运行报错可让它帮你切回新版。")
+            items.append(CoreText.format("工具 %@ 当前默认命中了老版本路径，如果 AI 运行报错可让它帮你切回新版。", "\(names)"))
         }
         if !toolchain.brokenSymlinks.isEmpty {
-            items.append("发现 \(toolchain.brokenSymlinks.count) 个指向已删软件的残留快捷链接（平时不影响使用），可在访达查看或执行 brew cleanup 顺手清理。")
+            items.append(CoreText.format("发现 %@ 个指向已删软件的残留快捷链接（平时不影响使用），可在访达查看或执行 brew cleanup 顺手清理。", "\(toolchain.brokenSymlinks.count)"))
         }
         let orphanedUserCount = launchAgents.filter(\.canSafelyMoveToTrash).count
         if orphanedUserCount > 0 {
-            items.append("发现 \(orphanedUserCount) 个软件卸载后忘删的开机自启残留项，可在 CleanNest 开机自启列表中勾选后移入废纸篓（清空前随时能放回）。")
+            items.append(CoreText.format("发现 %@ 个软件卸载后忘删的开机自启残留项，可在 CleanNest 开机自启列表中勾选后移入废纸篓（清空前随时能放回）。", "\(orphanedUserCount)"))
         }
         let orphanedSystemCount = launchAgents.filter {
             $0.scope == .systemAgent && $0.status == .orphanedBrokenPlist
         }.count
         if orphanedSystemCount > 0 {
-            items.append("系统目录里有 \(orphanedSystemCount) 个旧软件留下的开机自启项（已设为只读保护，不影响日常使用）。")
+            items.append(CoreText.format("系统目录里有 %@ 个旧软件留下的开机自启项（已设为只读保护，不影响日常使用）。", "\(orphanedSystemCount)"))
         }
         if architecture.hostIsAppleSilicon {
             let thirdParty = architecture.thirdPartyRosettaProcesses
             let systemBuiltins = architecture.systemBuiltinRosettaProcesses
             if !thirdParty.isEmpty {
                 let names = thirdParty.prefix(3).map(\.name).joined(separator: "、")
-                items.append("当前有 \(thirdParty.count) 个第三方程序正靠兼容模式转译运行（\(names)），换成苹果芯片新版会更省电流畅。")
+                items.append(CoreText.format("当前有 %@ 个第三方程序正靠兼容模式转译运行（%@），换成苹果芯片新版会更省电流畅。", "\(thirdParty.count)", "\(names)"))
             } else if !systemBuiltins.isEmpty {
-                items.append("检测到 \(systemBuiltins.count) 个 macOS 系统内置转译服务正在运行。它们不是需要更换的第三方软件，不计入健康分。")
+                items.append(CoreText.format("检测到 %@ 个 macOS 系统内置转译服务正在运行。它们不是需要更换的第三方软件，不计入健康分。", "\(systemBuiltins.count)"))
             }
         }
         return items

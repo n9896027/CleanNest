@@ -453,7 +453,7 @@ public enum SpaceSavingAdvisor {
             return "清理项目文件夹里膨胀的 Playwright 测试与构建快照缓存"
         }
         let labels = ordered.map(\.shortLabel).joined(separator: " / ")
-        return "清理项目文件夹里膨胀的 \(labels) 纯编译缓存"
+        return CoreText.format("清理项目文件夹里膨胀的 %@ 纯编译缓存", "\(labels)")
     }
 
     public static func evaluate(
@@ -557,10 +557,10 @@ public enum SpaceSavingAdvisor {
                     kind: .reviewDownloadsAndArchives(count: reviewCleanup.count),
                     title: "下载目录旧安装包、归档与重复文件",
                     allocatedBytes: reviewCleanupBytes,
-                    statusTag: "\(reviewCleanup.count) 个待确认大文件",
+                    statusTag: CoreText.format("%@ 个待确认大文件", "\(reviewCleanup.count)"),
                     isActiveOrLocked: false,
                     whatIsIt: "以前下载软件留下的安装包（.dmg / .pkg / .zip）、历史打包归档或重复文件。",
-                    memoryClue: sampleNames.isEmpty ? "位于下载目录与开发归档中" : "体积最大项：\(sampleNames.joined(separator: "、"))",
+                    memoryClue: sampleNames.isEmpty ? "位于下载目录与开发归档中" : CoreText.format("体积最大项：%@", "\(sampleNames.joined(separator: "、"))"),
                     deletionImpact: "软件装好后安装包即可删除；建议打开清单扫一眼再移入废纸篓。",
                     primaryActionTitle: "打开清单勾选清理"
                 )
@@ -666,25 +666,25 @@ public enum SpaceSavingAdvisor {
                     guard let lastUsed = rt.lastUsedAt else { return "无最近启动记录" }
                     let days = max(0, Int(now.timeIntervalSince(lastUsed) / 86_400))
                     let dateStr = shortDateFormatter.string(from: lastUsed)
-                    return days == 0 ? "今天刚使用过（\(dateStr)）" : "上次使用 \(days) 天前（\(dateStr)）"
+                    return days == 0 ? CoreText.format("今天刚使用过（%@）", "\(dateStr)") : CoreText.format("上次使用 %@ 天前（%@）", "\(days)", "\(dateStr)")
                 }()
 
                 let deviceClue: String
                 if !bootedNames.isEmpty {
-                    deviceClue = "关联虚拟手机「\(bootedNames.joined(separator: "、"))」（当前正在后台运行） · \(lastUsedClue)"
+                    deviceClue = CoreText.format("关联虚拟手机「%@」（当前正在后台运行） · %@", "\(bootedNames.joined(separator: "、"))", "\(lastUsedClue)")
                 } else if !notableNames.isEmpty {
-                    deviceClue = "曾用于虚拟设备「\(notableNames.joined(separator: "、"))」 · \(lastUsedClue)"
+                    deviceClue = CoreText.format("曾用于虚拟设备「%@」 · %@", "\(notableNames.joined(separator: "、"))", "\(lastUsedClue)")
                 } else {
                     deviceClue = lastUsedClue
                 }
 
                 let statusTag = bootedNames.isEmpty
                     ? "当前未运行 · 可直接移除"
-                    : "后台运行中：\(bootedNames.joined(separator: "、"))"
+                    : CoreText.format("后台运行中：%@", "\(bootedNames.joined(separator: "、"))")
 
                 let primaryBtn = bootedNames.isEmpty
-                    ? "一键移除 \(rt.name)（省 \(CleanNestFormatting.bytes(rt.sizeBytes))）"
-                    : "关停并移除 \(rt.name)（省 \(CleanNestFormatting.bytes(rt.sizeBytes))）"
+                    ? CoreText.format("一键移除 %@（省 %@）", "\(rt.name)", "\(CleanNestFormatting.bytes(rt.sizeBytes))")
+                    : CoreText.format("关停并移除 %@（省 %@）", "\(rt.name)", "\(CleanNestFormatting.bytes(rt.sizeBytes))")
                 let secondaryBtn = bootedNames.isEmpty ? nil : "仅关停后台虚拟手机"
 
                 heavyDecisions.append(
@@ -696,7 +696,7 @@ public enum SpaceSavingAdvisor {
                             displayName: rt.name,
                             bootedDeviceNames: bootedNames
                         ),
-                        title: "Xcode 虚拟手机系统（\(rt.name)）",
+                        title: CoreText.format("Xcode 虚拟手机系统（%@）", "\(rt.name)"),
                         allocatedBytes: rt.sizeBytes,
                         statusTag: statusTag,
                         isActiveOrLocked: !bootedNames.isEmpty,
@@ -739,10 +739,10 @@ public enum SpaceSavingAdvisor {
                     let dateStr = shortDateFormatter.string(from: mod)
                     if let idleDays {
                         return idleDays == 0
-                            ? "今天有变动（\(dateStr)）"
-                            : "最后变动于 \(idleDays) 天前（\(dateStr)）"
+                            ? CoreText.format("今天有变动（%@）", "\(dateStr)")
+                            : CoreText.format("最后变动于 %@ 天前（%@）", "\(idleDays)", "\(dateStr)")
                     }
-                    return "最后变动日期 \(dateStr)"
+                    return CoreText.format("最后变动日期 %@", "\(dateStr)")
                 }()
                 let clueParts = ([timeClue] + disk.forensicClues).filter { !$0.isEmpty }
                 let statusTag: String = {
@@ -750,18 +750,18 @@ public enum SpaceSavingAdvisor {
                         return "正在运行 · 已保护虚拟盘"
                     }
                     if let idleDays, idleDays >= 7 {
-                        return "已闲置 \(idleDays) 天 · 当前未运行"
+                        return CoreText.format("已闲置 %@ 天 · 当前未运行", "\(idleDays)")
                     }
                     return "当前未运行"
                 }()
 
                 let deletionImpact: String = effectiveRunning
-                    ? "\(disk.engine.displayName) 目前正在运行中，为保护你正在跑的服务不会动它；如果以后彻底不用了，先退出 \(disk.engine.displayName) 再来移入废纸篓即可。"
-                    : "如果几个月前那个测试项目里的本地临时数据已经不用了，直接移入废纸篓就行。放进废纸篓不等于彻底删掉——在清空废纸篓前随时能一键放回原处；以后重开 \(disk.engine.displayName) 它也会自动新建干净虚拟盘。"
+                    ? CoreText.format("%@ 目前正在运行中，为保护你正在跑的服务不会动它；如果以后彻底不用了，先退出 %@ 再来移入废纸篓即可。", "\(disk.engine.displayName)", "\(disk.engine.displayName)")
+                    : CoreText.format("如果几个月前那个测试项目里的本地临时数据已经不用了，直接移入废纸篓就行。放进废纸篓不等于彻底删掉——在清空废纸篓前随时能一键放回原处；以后重开 %@ 它也会自动新建干净虚拟盘。", "\(disk.engine.displayName)")
 
                 let primaryBtn = effectiveRunning
                     ? "正在运行 · 查看内部缓存"
-                    : "不再使用 · 移入废纸篓（省 \(CleanNestFormatting.bytes(disk.allocatedBytes))）"
+                    : CoreText.format("不再使用 · 移入废纸篓（省 %@）", "\(CleanNestFormatting.bytes(disk.allocatedBytes))")
 
                 heavyDecisions.append(
                     SpaceSavingHeavyDecisionItem(
@@ -771,7 +771,7 @@ public enum SpaceSavingAdvisor {
                             path: disk.path,
                             isRunning: effectiveRunning
                         ),
-                        title: "\(disk.engine.displayName) 容器虚拟硬盘",
+                        title: CoreText.format("%@ 容器虚拟硬盘", "\(disk.engine.displayName)"),
                         allocatedBytes: disk.allocatedBytes,
                         statusTag: statusTag,
                         isActiveOrLocked: effectiveRunning,
@@ -868,9 +868,9 @@ public enum SpaceSavingAdvisor {
                                     id: artifact.id,
                                     provider: agent.provider,
                                     kind: .virtualMachines,
-                                    title: "\(agent.provider.displayName) 隔离沙盒虚拟机",
-                                    whatIsIt: "以前让 \(agent.provider.displayName) 自动操控电脑或跑隔离代码时，它自己在后台下载的一套独立运行环境。",
-                                    deletionImpact: "移入废纸篓后，\(agent.provider.displayName) 照常登录和聊天；万一以后又用到电脑操控沙盒，它会自动重新下载。",
+                                    title: CoreText.format("%@ 隔离沙盒虚拟机", "\(agent.provider.displayName)"),
+                                    whatIsIt: CoreText.format("以前让 %@ 自动操控电脑或跑隔离代码时，它自己在后台下载的一套独立运行环境。", "\(agent.provider.displayName)"),
+                                    deletionImpact: CoreText.format("移入废纸篓后，%@ 照常登录和聊天；万一以后又用到电脑操控沙盒，它会自动重新下载。", "\(agent.provider.displayName)"),
                                     allocatedBytes: artifact.allocatedBytes,
                                     sourcePaths: artifact.sourcePaths,
                                     idleDays: idleDays,
@@ -1037,11 +1037,11 @@ public enum SpaceSavingAdvisor {
                        entry.source != .ollama,
                        entry.exclusiveBytes >= 1_000_000_000 {
                         let timeClue: String = {
-                            guard let mod = entry.modifiedAt else { return "位于 \(entry.displayLocation)" }
+                            guard let mod = entry.modifiedAt else { return CoreText.format("位于 %@", "\(entry.displayLocation)") }
                             let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
                             let dStr = shortDateFormatter.string(from: mod)
-                            let idleStr = days == 0 ? "今天刚变动（\(dStr)）" : "最后变动于 \(days) 天前（\(dStr)）"
-                            return "存放于 \(entry.displayLocation) · \(idleStr)"
+                            let idleStr = days == 0 ? CoreText.format("今天刚变动（%@）", "\(dStr)") : CoreText.format("最后变动于 %@ 天前（%@）", "\(days)", "\(dStr)")
+                            return CoreText.format("存放于 %@ · %@", "\(entry.displayLocation)", "\(idleStr)")
                         }()
                         heavyDecisions.append(
                             SpaceSavingHeavyDecisionItem(
@@ -1052,14 +1052,14 @@ public enum SpaceSavingAdvisor {
                                     path: locPath,
                                     source: entry.source
                                 ),
-                                title: "本地离线大模型：\(entry.displayName)",
+                                title: CoreText.format("本地离线大模型：%@", "\(entry.displayName)"),
                                 allocatedBytes: entry.exclusiveBytes,
-                                statusTag: "当前未运行 · \(entry.source.displayName)",
+                                statusTag: CoreText.format("当前未运行 · %@", "\(entry.source.displayName)"),
                                 isActiveOrLocked: false,
                                 whatIsIt: "以前测试在电脑本地离线跑 AI 时下载到隐藏文件夹里的完整模型文件——你平时用 Claude / Cursor / Codex / ChatGPT 等云端 AI 根本不会用到它。",
                                 memoryClue: timeClue,
-                                deletionImpact: "如果不跑这个本地离线模型，移入废纸篓完全不影响任何云端 AI 助手和项目代码；清倒废纸篓后即可腾出 \(CleanNestFormatting.bytes(entry.exclusiveBytes))。",
-                                primaryActionTitle: "移入废纸篓（省 \(CleanNestFormatting.bytes(entry.exclusiveBytes))）",
+                                deletionImpact: CoreText.format("如果不跑这个本地离线模型，移入废纸篓完全不影响任何云端 AI 助手和项目代码；清倒废纸篓后即可腾出 %@。", "\(CleanNestFormatting.bytes(entry.exclusiveBytes))"),
+                                primaryActionTitle: CoreText.format("移入废纸篓（省 %@）", "\(CleanNestFormatting.bytes(entry.exclusiveBytes))"),
                                 secondaryActionTitle: "打开模型列表"
                             )
                         )
@@ -1077,10 +1077,10 @@ public enum SpaceSavingAdvisor {
                             kind: .dormantLocalModels(count: remainingGroupedModels.count, topModelNames: topNames),
                             title: "闲置的本地开源大模型权重",
                             allocatedBytes: groupedBytes,
-                            statusTag: "\(remainingGroupedModels.count) 个模型当前未运行",
+                            statusTag: CoreText.format("%@ 个模型当前未运行", "\(remainingGroupedModels.count)"),
                             isActiveOrLocked: false,
                             whatIsIt: "以前通过 Ollama、Hugging Face 或 LM Studio 下载到电脑本地运行的大模型文件（跟云端 ChatGPT / Claude 网页或 API 完全无关）。",
-                            memoryClue: "占用最大模型：\(topNames.joined(separator: "、"))",
+                            memoryClue: CoreText.format("占用最大模型：%@", "\(topNames.joined(separator: "、"))"),
                             deletionImpact: "如果你现在主要用云端 AI 助手，删掉本地大模型完全不影响日常工作；以后想跑本地模型随时能重下。",
                             primaryActionTitle: "打开模型列表按需移除"
                         )
@@ -1108,7 +1108,7 @@ public enum SpaceSavingAdvisor {
                 }
                 let dateRange: String = {
                     if let oldest = group.oldestModifiedAt, let newest = group.latestModifiedAt {
-                        return "\(shortDateFormatter.string(from: oldest)) 至 \(shortDateFormatter.string(from: newest))"
+                        return CoreText.format("%@ 至 %@", "\(shortDateFormatter.string(from: oldest))", "\(shortDateFormatter.string(from: newest))")
                     }
                     return "系统临时目录历史遗留"
                 }()
@@ -1116,8 +1116,8 @@ public enum SpaceSavingAdvisor {
                     SpaceSavingSafeTrapHighlight(
                         id: "trap-clone-\(group.id)",
                         kind: .codeSignClones(group),
-                        title: "\(group.appDisplayName) 临时签名克隆死副本（\(group.staleCloneCount) 份）",
-                        subtitle: "之前 AI 自动调浏览器或软件后台更新时，macOS 在系统临时目录卡出的完整冗余拷贝（\(dateRange)）；清掉 100% 不影响书签、插件与登录态。",
+                        title: CoreText.format("%@ 临时签名克隆死副本（%@ 份）", "\(group.appDisplayName)", "\(group.staleCloneCount)"),
+                        subtitle: CoreText.format("之前 AI 自动调浏览器或软件后台更新时，macOS 在系统临时目录卡出的完整冗余拷贝（%@）；清掉 100%% 不影响书签、插件与登录态。", "\(dateRange)"),
                         allocatedBytes: group.reclaimableBytes,
                         revealPath: group.containerPath
                     )
@@ -1153,14 +1153,14 @@ public enum SpaceSavingAdvisor {
                     guard let mod = cache.lastModifiedAt else { return "" }
                     let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
                     let dStr = shortDateFormatter.string(from: mod)
-                    return days == 0 ? "（\(dStr)）" : "（已静置 \(days) 天，\(dStr)）"
+                    return days == 0 ? "（\(dStr)）" : CoreText.format("（已静置 %@ 天，%@）", "\(days)", "\(dStr)")
                 }()
                 safeTrapHighlights.append(
                     SpaceSavingSafeTrapHighlight(
                         id: "trap-build-cache-\(cache.id)",
                         kind: .projectBuildCache(cache),
-                        title: "项目「\(cache.projectName)」的纯编译缓存（\(cache.kind.shortLabel)）",
-                        subtitle: "打包工具自动攒下的纯临时构建缓存\(modClue)；100% 不含项目代码、Git 提交或业务数据，随时可自动重建。",
+                        title: CoreText.format("项目「%@」的纯编译缓存（%@）", "\(cache.projectName)", "\(cache.kind.shortLabel)"),
+                        subtitle: CoreText.format("打包工具自动攒下的纯临时构建缓存%@；100%% 不含项目代码、Git 提交或业务数据，随时可自动重建。", "\(modClue)"),
                         allocatedBytes: cache.allocatedBytes,
                         revealPath: cache.cachePath
                     )
@@ -1205,11 +1205,11 @@ public enum SpaceSavingAdvisor {
 
                 for item in appSupportItems {
                     let idleClue: String = {
-                        guard let mod = item.lastModifiedAt else { return "位于 ~/Library/Application Support/\(item.folderName)" }
+                        guard let mod = item.lastModifiedAt else { return CoreText.format("位于 ~/Library/Application Support/%@", "\(item.folderName)") }
                         let days = max(0, Int(now.timeIntervalSince(mod) / 86_400))
                         let dStr = shortDateFormatter.string(from: mod)
-                        let idleStr = days == 0 ? "今天有变动（\(dStr)）" : "最后变动于 \(days) 天前（\(dStr)）"
-                        return "隐藏目录 ~/Library/Application Support/\(item.folderName) · \(idleStr)"
+                        let idleStr = days == 0 ? CoreText.format("今天有变动（%@）", "\(dStr)") : CoreText.format("最后变动于 %@ 天前（%@）", "\(days)", "\(dStr)")
+                        return CoreText.format("隐藏目录 ~/Library/Application Support/%@ · %@", "\(item.folderName)", "\(idleStr)")
                     }()
 
                     let titlePrefix = item.isConfirmedUninstalled ? "卸载残留数据包" : "大型应用内部数据包"
@@ -1218,7 +1218,7 @@ public enum SpaceSavingAdvisor {
                         ? "以前安装大型游戏或启动器时，它偷偷下载在系统隐藏目录（Application Support）里的本体资源包；就算早就把应用程序图标删了，这包数据依然占着硬盘。"
                         : "这款软件存放在系统隐藏目录（Application Support）里的超大数据包（如游戏资源或离线素材）。"
                     let impactText = item.isConfirmedUninstalled
-                        ? "如果不玩这款游戏或不再使用该软件，可在 CleanNest 中把它移入废纸篓；清空废纸篓后立刻腾出 \(CleanNestFormatting.bytes(item.allocatedBytes))。"
+                        ? CoreText.format("如果不玩这款游戏或不再使用该软件，可在 CleanNest 中把它移入废纸篓；清空废纸篓后立刻腾出 %@。", "\(CleanNestFormatting.bytes(item.allocatedBytes))")
                         : "请先确认是否还需要里面的本地资源；如已不再需要，可先退出软件再移入废纸篓（清空前随时能放回）。"
 
                     heavyDecisions.append(
@@ -1232,7 +1232,7 @@ public enum SpaceSavingAdvisor {
                             whatIsIt: whatText,
                             memoryClue: idleClue,
                             deletionImpact: impactText,
-                            primaryActionTitle: "不再使用 · 移入废纸篓（省 \(CleanNestFormatting.bytes(item.allocatedBytes))）"
+                            primaryActionTitle: CoreText.format("不再使用 · 移入废纸篓（省 %@）", "\(CleanNestFormatting.bytes(item.allocatedBytes))")
                         )
                     )
                 }
@@ -1277,7 +1277,7 @@ public enum SpaceSavingAdvisor {
                     kind: .largeApplications(count: largeApps.count, topAppNames: topAppNames),
                     title: "1 GB 以上大型应用程序",
                     allocatedBytes: largeAppsBytes,
-                    statusTag: "共 \(largeApps.count) 款大型软件",
+                    statusTag: CoreText.format("共 %@ 款大型软件", "\(largeApps.count)"),
                     isActiveOrLocked: false,
                     whatIsIt: "安装在应用程序目录中体积超过 1 GB 的大型工具、创意软件或游戏。",
                     memoryClue: topAppNames.joined(separator: " · "),
@@ -1328,7 +1328,7 @@ public enum SpaceSavingAdvisor {
                         kind: .extraSystemData(count: extraItems.count),
                         title: "其他隐藏系统数据大项（手机备份 / 语言包仓库）",
                         allocatedBytes: extraBytes,
-                        statusTag: "\(extraItems.count) 个隐藏大目录",
+                        statusTag: CoreText.format("%@ 个隐藏大目录", "\(extraItems.count)"),
                         isActiveOrLocked: false,
                         whatIsIt: "包含 Finder 旧手机整机备份或 Rust Cargo / Java Gradle / Android SDK 等开发依赖库。",
                         memoryClue: clueNames.joined(separator: " · "),

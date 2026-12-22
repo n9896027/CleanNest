@@ -943,7 +943,7 @@ public actor ReadOnlyMCPServer {
     private func rejectUnknown(_ arguments: [String: JSONValue], allowed: Set<String>) throws {
         let unknown = Set(arguments.keys).subtracting(allowed)
         if let first = unknown.sorted().first {
-            throw MCPDataError.invalidArgument("不支持参数 \(first)。")
+            throw MCPDataError.invalidArgument(CoreText.format("不支持参数 %@。", "\(first)"))
         }
     }
 
@@ -969,7 +969,7 @@ public actor ReadOnlyMCPServer {
               number.rounded() == number,
               let integer = Int(exactly: number),
               range.contains(integer) else {
-            throw MCPDataError.invalidArgument("整数参数必须位于 \(range.lowerBound)...\(range.upperBound)。")
+            throw MCPDataError.invalidArgument(CoreText.format("整数参数必须位于 %@...%@。", "\(range.lowerBound)", "\(range.upperBound)"))
         }
         return integer
     }

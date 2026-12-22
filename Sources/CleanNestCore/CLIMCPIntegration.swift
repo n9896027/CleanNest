@@ -173,17 +173,17 @@ public enum CLIMCPIntegrationError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingBundledExecutable(let path):
-            return "未找到随 App 内置的可执行文件：\(path)"
+            return CoreText.format("未找到随 App 内置的可执行文件：%@", "\(path)")
         case .conflictingTargetExists(let detail):
             return detail
         case .malformedExistingConfiguration(let detail):
             return detail
         case .configurationChangedSincePreview(let path):
-            return "配置文件在预览后已被外部修改（\(path)）；为保护现有设置，已中止写入，请重新预览。"
+            return CoreText.format("配置文件在预览后已被外部修改（%@）；为保护现有设置，已中止写入，请重新预览。", "\(path)")
         case .backupFailed(let detail):
-            return "写入前创建原配置备份失败：\(detail)"
+            return CoreText.format("写入前创建原配置备份失败：%@", "\(detail)")
         case .writeFailed(let detail):
-            return "写入失败：\(detail)"
+            return CoreText.format("写入失败：%@", "\(detail)")
         }
     }
 }
@@ -264,7 +264,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
             }
             return .conflictNonCleanNest(
                 symlinkPath: symlinkPath,
-                detail: "~/.local/bin/cleannest 当前指向其他程序（\(resolvedDestination)），失败关闭不覆盖。"
+                detail: CoreText.format("~/.local/bin/cleannest 当前指向其他程序（%@），失败关闭不覆盖。", "\(resolvedDestination)")
             )
         }
 
@@ -478,12 +478,12 @@ public struct CLIMCPIntegrationInspector: Sendable {
                     guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
                           let dict = obj as? [String: Any] else {
                         throw CLIMCPIntegrationError.malformedExistingConfiguration(
-                            "\(client.relativeConfigDisplayPath) 不是有效的 JSON 对象，已中止预览。"
+                            CoreText.format("%@ 不是有效的 JSON 对象，已中止预览。", "\(client.relativeConfigDisplayPath)")
                         )
                     }
                     if let rawServers = dict["mcpServers"], !(rawServers is [String: Any]) {
                         throw CLIMCPIntegrationError.malformedExistingConfiguration(
-                            "\(client.relativeConfigDisplayPath) 中的 mcpServers 不是对象，已中止预览。"
+                            CoreText.format("%@ 中的 mcpServers 不是对象，已中止预览。", "\(client.relativeConfigDisplayPath)")
                         )
                     }
                     let servers = (dict["mcpServers"] as? [String: Any]) ?? [:]
@@ -495,12 +495,12 @@ public struct CLIMCPIntegrationInspector: Sendable {
                     guard let obj = try? JSONSerialization.jsonObject(with: data, options: []),
                           let dict = obj as? [String: Any] else {
                         throw CLIMCPIntegrationError.malformedExistingConfiguration(
-                            "\(client.relativeConfigDisplayPath) 含 JSONC 注释或非标准 JSON，为保护你的原注释已中止自动改写。"
+                            CoreText.format("%@ 含 JSONC 注释或非标准 JSON，为保护你的原注释已中止自动改写。", "\(client.relativeConfigDisplayPath)")
                         )
                     }
                     if let rawServers = dict["context_servers"], !(rawServers is [String: Any]) {
                         throw CLIMCPIntegrationError.malformedExistingConfiguration(
-                            "\(client.relativeConfigDisplayPath) 中的 context_servers 不是对象，已中止预览。"
+                            CoreText.format("%@ 中的 context_servers 不是对象，已中止预览。", "\(client.relativeConfigDisplayPath)")
                         )
                     }
                     let servers = (dict["context_servers"] as? [String: Any]) ?? [:]
@@ -556,7 +556,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
                 if let start = cleannestStart, cleannestEnd == nil {
                     if header.hasPrefix("mcp_servers.cleannest.") {
                         return .failure(.malformedExistingConfiguration(
-                            "检测到自定义子表 [\(header)]，为避免破坏手动高级配置，请手动编辑 ~/.codex/config.toml。"
+                            CoreText.format("检测到自定义子表 [%@]，为避免破坏手动高级配置，请手动编辑 ~/.codex/config.toml。", "\(header)")
                         ))
                     }
                     cleannestEnd = idx
@@ -626,7 +626,7 @@ public struct CLIMCPIntegrationInspector: Sendable {
     ) -> String {
         let siblingSummary = siblingNames.isEmpty
             ? "无其他 MCP 条目"
-            : "保留既有 \(siblingNames.count) 项（\(siblingNames.joined(separator: ", ")) · 内容已脱敏不读取凭据）"
+            : CoreText.format("保留既有 %@ 项（%@ · 内容已脱敏不读取凭据）", "\(siblingNames.count)", "\(siblingNames.joined(separator: ", "))")
         switch (client, action) {
         case (.codex, .installOrUpdate):
             return """

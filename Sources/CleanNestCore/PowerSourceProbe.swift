@@ -56,7 +56,7 @@ public enum PowerSourceProbe {
                 availability: .unreadable,
                 level: nil,
                 status: "电池读取失败",
-                detail: "系统电源工具未能启动：\(error.localizedDescription)。这不是完全磁盘访问权限问题。"
+                detail: CoreText.format("系统电源工具未能启动：%@。这不是完全磁盘访问权限问题。", "\(error.localizedDescription)")
             )
         }
     }
@@ -73,8 +73,8 @@ public enum PowerSourceProbe {
                 level: nil,
                 status: "电池读取失败",
                 detail: detail.isEmpty
-                    ? "系统电源工具返回状态 \(exitCode)。这通常不是文件访问权限问题。"
-                    : "系统电源工具返回：\(String(detail.prefix(240)))"
+                    ? CoreText.format("系统电源工具返回状态 %@。这通常不是文件访问权限问题。", "\(exitCode)")
+                    : CoreText.format("系统电源工具返回：%@", "\(String(detail.prefix(240)))")
             )
         }
 
@@ -109,7 +109,7 @@ public enum PowerSourceProbe {
             availability: .present,
             level: level,
             status: status,
-            detail: level.map { "系统电源接口检测到内置电池，当前电量 \(Int($0.rounded()))%。" }
+            detail: level.map { CoreText.format("系统电源接口检测到内置电池，当前电量 %@%%。", "\(Int($0.rounded()))") }
                 ?? "系统电源接口检测到内置电池，但本次没有读到电量百分比。"
         )
     }

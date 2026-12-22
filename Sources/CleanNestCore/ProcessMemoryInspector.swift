@@ -540,7 +540,7 @@ public struct ProcessMemoryInspector: Sendable {
                 return .failed("当前用户没有权限结束这个进程。")
             default:
                 let detail = String(cString: strerror(errno))
-                return .failed("结束进程失败：\(detail)")
+                return .failed(CoreText.format("结束进程失败：%@", "\(detail)"))
             }
         }
 
@@ -777,7 +777,7 @@ public struct ProcessMemoryInspector: Sendable {
         if let resolved = resolveProcessName(reportedName: name, executablePath: executablePath) {
             return resolved
         }
-        return "进程 \(pid)"
+        return CoreText.format("进程 %@", "\(pid)")
     }
 
     private struct ApplicationInfo {
@@ -847,25 +847,25 @@ public struct ProcessMemoryInspector: Sendable {
             if application.isHelper {
                 let helperPurpose: String
                 if loweredName.contains("renderer)") {
-                    helperPurpose = "“\(application.name)”的界面渲染辅助进程（Renderer）。"
+                    helperPurpose = CoreText.format("“%@”的界面渲染辅助进程（Renderer）。", "\(application.name)")
                 } else if loweredName.contains("(gpu)") {
-                    helperPurpose = "“\(application.name)”的图形与硬件加速辅助进程（GPU）。"
+                    helperPurpose = CoreText.format("“%@”的图形与硬件加速辅助进程（GPU）。", "\(application.name)")
                 } else if loweredName.contains("(plugin)") || loweredName.contains("(utility)") || loweredName.contains("(network)") {
-                    helperPurpose = "“\(application.name)”的扩展或网络辅助进程。"
+                    helperPurpose = CoreText.format("“%@”的扩展或网络辅助进程。", "\(application.name)")
                 } else {
-                    helperPurpose = "“\(application.name)”的辅助进程；未读取命令行参数，无法确认更具体的职责。"
+                    helperPurpose = CoreText.format("“%@”的辅助进程；未读取命令行参数，无法确认更具体的职责。", "\(application.name)")
                 }
                 return (
                     helperPurpose,
                     protectionReason == nil
-                        ? "结束后“\(application.name)”的相关功能可能中断，应用也可能自动重新启动它。"
+                        ? CoreText.format("结束后“%@”的相关功能可能中断，应用也可能自动重新启动它。", "\(application.name)")
                         : "受保护，不提供结束操作。"
                 )
             }
             return (
-                "“\(application.name)”的应用进程。",
+                CoreText.format("“%@”的应用进程。", "\(application.name)"),
                 protectionReason == nil
-                    ? "结束后“\(application.name)”会关闭，未保存内容可能丢失。"
+                    ? CoreText.format("结束后“%@”会关闭，未保存内容可能丢失。", "\(application.name)")
                     : "受保护，不提供结束操作。"
             )
         }

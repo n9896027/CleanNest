@@ -89,7 +89,7 @@ public enum UnifiedHistoryAggregator {
         if let exact = cleanupRecords.first(where: { $0.id == recordID }) {
             return .linkedToCleanupRecord(recordID: exact.id)
         }
-        return .notRecordedInLedger(reason: "未在恢复账本中找到编号为 \(recordID) 的记录（可能已被移除或归档）。")
+        return .notRecordedInLedger(reason: CoreText.format("未在恢复账本中找到编号为 %@ 的记录（可能已被移除或归档）。", "\(recordID)"))
     }
 
     public static func aggregate(
@@ -114,7 +114,7 @@ public enum UnifiedHistoryAggregator {
                     source: .cleanupLedger,
                     timestamp: record.completedAt ?? record.startedAt,
                     title: "清理执行记录",
-                    summary: "计划 \(receipt.totalPlannedCount) 项，成功移入废纸篓 \(receipt.succeededCount) 项。",
+                    summary: CoreText.format("计划 %@ 项，成功移入废纸篓 %@ 项。", "\(receipt.totalPlannedCount)", "\(receipt.succeededCount)"),
                     batchStatus: receipt.status,
                     affectedItemCount: receipt.totalPlannedCount,
                     movedOrEstimatedBytes: record.movedBytes,
