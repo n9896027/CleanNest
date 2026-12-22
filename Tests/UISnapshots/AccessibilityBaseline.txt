@@ -1,0 +1,16 @@
+Sources/CleanNest/CleanupExecutionLedgerCard.swift:447 Button help only
+Sources/CleanNest/ContainerSimulatorView.swift:335 Button help only
+Sources/CleanNest/DiskAnalyzeView.swift:57 Menu no name resolved
+Sources/CleanNest/FeatureSearchView.swift:102 Button no name resolved
+Sources/CleanNest/HaloComponents.swift:114 Button no name resolved
+Sources/CleanNest/LocalPortRadarView.swift:240 Button no name resolved
+Sources/CleanNest/ProCockpitView.swift:358 Button no name resolved
+Sources/CleanNest/ProCockpitView.swift:743 Button no name resolved
+Sources/CleanNest/ProModelVaultLensView.swift:250 Canvas verify equivalent data summary
+Sources/CleanNest/SettingsView.swift:503 Picker empty title
+Sources/CleanNest/SettingsView.swift:519 Picker empty title
+Sources/CleanNest/SettingsView.swift:535 Picker empty title
+Sources/CleanNest/SettingsView.swift:548 Picker empty title
+Sources/CleanNest/SettingsView.swift:562 Picker empty title
+Sources/CleanNest/SettingsView.swift:575 Picker empty title
+Sources/CleanNest/SettingsView.swift:642 Picker empty title
