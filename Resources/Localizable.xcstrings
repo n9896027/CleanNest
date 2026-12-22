@@ -14983,6 +14983,22 @@
         }
       }
     },
+    "仍然退出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Anyway"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然結束"
+          }
+        }
+      }
+    },
     "仍要创建备份并处理": {
       "localizations": {
         "en": {
@@ -42815,6 +42831,38 @@
         }
       }
     },
+    "当前有正在执行的任务，确认现在退出 CleanNest 吗？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task is currently running. Quit CleanNest now?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前有正在執行的任務，確定現在結束 CleanNest 嗎？"
+          }
+        }
+      }
+    },
+    "当前有正在执行的清理、卸载、恢复或系统维护任务，请等待完成后再打开安装器。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cleanup, uninstall, restore, or system maintenance task is currently running. Wait for it to finish before opening the installer."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前有正在執行的清理、解除安裝、還原或系統維護任務，請等待完成後再開啟安裝程式。"
+          }
+        }
+      }
+    },
     "当前有界扫描未继续深入。相同设置下重扫不会扩大扫描范围。": {
       "localizations": {
         "en": {
@@ -58721,6 +58769,22 @@
         }
       }
     },
+    "查看更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Update"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視更新"
+          }
+        }
+      }
+    },
     "查看最大文件夹": {
       "localizations": {
         "en": {
@@ -59924,6 +59988,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "偵測到模型正在推論佔用，已保護"
+          }
+        }
+      }
+    },
+    "检测到清理、卸载、恢复或系统维护任务尚未完成。立即退出可能中断正在执行的操作。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cleanup, uninstall, restore, or system maintenance task is still in progress. Quitting now may interrupt the active operation."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到清理、解除安裝、還原或系統維護任務尚未完成。立即結束可能會中斷正在執行的操作。"
           }
         }
       }
@@ -68636,6 +68716,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "點擊按鈕一鍵查清 Docker / OrbStack / 蘋果容器佔了多少空間，以及有沒有舊的虛擬 iPhone 系統包可以刪。"
+          }
+        }
+      }
+    },
+    "点击查看版本说明并打开更新安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to review release notes and install the update"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點按檢視版本說明並開啟更新安裝"
           }
         }
       }

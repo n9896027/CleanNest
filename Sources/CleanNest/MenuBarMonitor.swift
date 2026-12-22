@@ -1924,6 +1924,12 @@ struct MenuBarMonitorPopover: View {
 
                 Divider()
 
+                if let availableUpdate = store.menuBarAvailableUpdateRelease {
+                    menuBarUpdateBanner(release: availableUpdate)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                }
+
                 if let sample = liveSample ?? store.nativeMonitorSample {
                     ThermalMenuBarPill(sample: sample) {
                         onClosePopover()
@@ -2039,6 +2045,43 @@ struct MenuBarMonitorPopover: View {
         }
         .frame(width: 400, height: 560)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
+    }
+
+    private func menuBarUpdateBanner(release: GitHubReleaseInfo) -> some View {
+        Button {
+            onClosePopover()
+            store.openUpdateCheckerFromMenuBar()
+        } label: {
+            HStack(spacing: 10) {
+                CNIconTile(symbol: "arrow.down.circle.fill", tint: CNTheme.accent, size: 28)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(CNL10n.format("发现新版本 %@", release.tagName))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(CNL10n.string("点击查看版本说明并打开更新安装"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(CNL10n.string("查看更新"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(CNTheme.accentStrong)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(CNTheme.accent.opacity(0.12), in: Capsule())
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(CNTheme.accent.opacity(0.22), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var localModelQuickCard: some View {

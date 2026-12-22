@@ -841,13 +841,14 @@ struct ThermalHostProbe: NSViewRepresentable {
 
     func updateNSView(_ nsView: ProbeView, context: Context) {
         nsView.onChange = onChange
-        nsView.schedulePublish()
+        nsView.schedulePublishIfStateChanged()
     }
 
     final class ProbeView: NSView {
         var onChange: ((Bool, Bool) -> Void)?
         private var tokens: [NSObjectProtocol] = []
         private var publishScheduled = false
+        private var lastPublishedState: (visible: Bool, occlusion: Bool)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -856,13 +857,15 @@ struct ThermalHostProbe: NSViewRepresentable {
             }
             tokens.removeAll()
             if let window {
-                let names: [Notification.Name] = [
+                let windowNotificationNames: [Notification.Name] = [
                     NSWindow.didChangeOcclusionStateNotification,
                     NSWindow.didBecomeKeyNotification,
                     NSWindow.didResignKeyNotification,
+                    NSWindow.didMiniaturizeNotification,
+                    NSWindow.didDeminiaturizeNotification,
                     NSWindow.willCloseNotification
                 ]
-                for name in names {
+                for name in windowNotificationNames {
                     tokens.append(NotificationCenter.default.addObserver(
                         forName: name,
                         object: window,
@@ -872,7 +875,58 @@ struct ThermalHostProbe: NSViewRepresentable {
                     })
                 }
             }
+            let appNotificationNames: [Notification.Name] = [
+                NSApplication.didHideNotification,
+                NSApplication.didUnhideNotification
+            ]
+            for name in appNotificationNames {
+                tokens.append(NotificationCenter.default.addObserver(
+                    forName: name,
+                    object: NSApp,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.schedulePublish()
+                })
+            }
             schedulePublish()
+        }
+
+        override func viewDidHide() {
+            super.viewDidHide()
+            schedulePublish()
+        }
+
+        override func viewDidUnhide() {
+            super.viewDidUnhide()
+            schedulePublish()
+        }
+
+        func currentVisibilityState() -> (visible: Bool, occlusion: Bool) {
+            let visible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor
+            let occlusion = visible && (window?.occlusionState.contains(.visible) == true)
+            return (visible, occlusion)
+        }
+
+        func schedulePublishIfStateChanged() {
+            let current = currentVisibilityState()
+            if let last = lastPublishedState,
+               last.visible == current.visible,
+               last.occlusion == current.occlusion {
+                return
+            }
+            schedulePublish()
+        }
+
+        @discardableResult
+        func publishIfNeeded(visible: Bool, occlusion: Bool) -> Bool {
+            if let last = lastPublishedState,
+               last.visible == visible,
+               last.occlusion == occlusion {
+                return false
+            }
+            lastPublishedState = (visible, occlusion)
+            onChange?(visible, occlusion)
+            return true
         }
 
         func schedulePublish() {
@@ -881,9 +935,8 @@ struct ThermalHostProbe: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.publishScheduled = false
-                let visible = self.window?.isVisible == true
-                let occlusion = self.window?.occlusionState.contains(.visible) == true
-                self.onChange?(visible, occlusion)
+                let current = self.currentVisibilityState()
+                self.publishIfNeeded(visible: current.visible, occlusion: current.occlusion)
             }
         }
 

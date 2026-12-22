@@ -252,9 +252,13 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var proFloatingHUDController: ProFloatingHUDController?
     private var workspaceNotificationsConnected = false
+    private var sigtermSource: DispatchSourceSignal?
+    private var terminationRequestedBySignal = false
+    private var systemIsPoweringOff = false
 
     func connect(store: AppStore) {
         connectedStore = store
+        installSIGTERMHandlerIfNeeded()
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
@@ -288,11 +292,42 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
                 name: NSWorkspace.didWakeNotification,
                 object: nil
             )
+            notifications.addObserver(
+                self,
+                selector: #selector(workspaceWillPowerOff(_:)),
+                name: NSWorkspace.willPowerOffNotification,
+                object: nil
+            )
             workspaceNotificationsConnected = true
         }
     }
 
+    private func installSIGTERMHandlerIfNeeded() {
+        guard sigtermSource == nil else { return }
+        Darwin.signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            Task { @MainActor in
+                self?.handleSIGTERM()
+            }
+        }
+        source.resume()
+        sigtermSource = source
+    }
+
+    private func handleSIGTERM() {
+        terminationRequestedBySignal = true
+        connectedStore?.shutdownForTermination()
+        desktopWidgetHUDController?.disconnect()
+        proFloatingHUDController?.disconnect()
+        NSApp.terminate(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            Darwin.exit(0)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installSIGTERMHandlerIfNeeded()
         guard !CleanNestLaunchContext.menuBarOnly else {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async { [weak self] in
@@ -325,13 +360,47 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let store = connectedStore else {
+            return .terminateNow
+        }
+        if terminationRequestedBySignal
+            || systemIsPoweringOff
+            || store.demoMode
+            || CleanNestLaunchContext.isSnapshotOrDemoRun
+            || store.appUpdateDownloadState.isInstallerOpened
+            || !store.hasActiveDestructiveOrWriteOperation {
+            store.shutdownForTermination()
+            return .terminateNow
+        }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = CNL10n.string("当前有正在执行的任务，确认现在退出 CleanNest 吗？")
+        alert.informativeText = CNL10n.string("检测到清理、卸载、恢复或系统维护任务尚未完成。立即退出可能中断正在执行的操作。")
+        alert.addButton(withTitle: CNL10n.string("继续等待"))
+        alert.addButton(withTitle: CNL10n.string("仍然退出"))
+        let response = alert.runModal()
+        if response == .alertSecondButtonReturn {
+            store.shutdownForTermination()
+            return .terminateNow
+        }
+        return .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        sigtermSource?.cancel()
+        sigtermSource = nil
         desktopWidgetHUDController?.disconnect()
         proFloatingHUDController?.disconnect()
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.removeObserver(self)
         workspaceNotificationsConnected = false
         onWillTerminate?()
+    }
+
+    @objc private func workspaceWillPowerOff(_ notification: Notification) {
+        systemIsPoweringOff = true
     }
 
     @objc private func workspaceWillSleep(_ notification: Notification) {

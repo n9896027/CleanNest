@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-22
+
+> 桌面悬浮遥测胶囊低 CPU 热修与更新安装后自动退旧启新闭环版：彻底切断 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环并异步缓存活跃本地模型描述符；同时在保留公证 `.pkg` 分发的前提下落地「更新安装后自动优雅退旧、刷新温控守护并按原形态降权启新」闭环，补齐 15 类活跃写操作防打断互斥门禁、同语义版本 Build 号比较、残留 `.pkg` 自动清理与 `--menubar-only` 菜单栏静默更新提示入口。全套 5 份清单与内部版本源统一为 `0.18.1`（Build `82`）。
+
+### Fixed
+
+- **切断悬浮遥测胶囊 HUD 主线程 100%+ CPU 自激重绘死循环（P0）**：
+  - 为 `TelemetrySurfaceVisibilityCoordinator.setVisibility(_:for:)` 与 `AppStore.updateTelemetrySurfaceVisibility(_:for:)` 增加严格判等短路，并移除 `AppStore.telemetryVisibilityCoordinator` 上无 SwiftUI 视图直接订阅的冗余 `@Published`，状态未变时触发 `0` 次 `objectWillChange`；
+  - `ThermalHostProbe.ProbeView` 缓存最近已发布的 `(visible, occlusion)` 状态，状态未变时不重复回调且 `updateNSView` 不再在每次父视图重绘时无条件排队调度；
+  - 将 `activeLocalModelDescriptors` 移出 `View.body` 主线程同步触盘路径，改为 `AppStore` 内存缓存并随 `localModelRuntimeSnapshot` 在后台异步计算、判等去重后回写主线程。实机开启悬浮胶囊（`layer=3`，`312×60`）静置 18 秒采样累计 CPU 仅 `0.28s`（均约 `1.56%`），3 秒 `sample` 主线程 `99.96%` 空闲于 `mach_msg2_trap`，热路径符号命中全部归零。
+
+### Added
+
+- **更新安装后自动退旧启新与应用侧安全门禁**：
+  - 在 `AppStore` 聚合 15 类活跃写操作/破坏性任务为 `hasActiveDestructiveOrWriteOperation`（排除更新器自身与常驻只读/稳态配置防误拦）：打开安装器前自动拦截并展示三语提示，通过门禁后先刷盘关键状态再写入 `0600` `O_NOFOLLOW` 短效 `relaunch-intent.json`（30 分钟 TTL，打开失败立即清理）；
+  - `CleanNestAppDelegate` 补齐 `SIGTERM` `DispatchSourceSignal` 优雅退出与 `applicationShouldTerminate(_:)` 活跃写操作确认护栏，配合幂等 `shutdownForTermination()` 归还 SMC 温控并保存历史状态；
+  - `AppUpdatePolicy` 支持同语义版本下的 Build 号比较（缺 Build 时 100% 向后兼容）；启动或检查更新处于最新态时自动安全清理 `~/Library/Caches/CleanNest/Updates/` 下的已安装/过期 `.pkg` 与过期信标；
+  - 为 `--menubar-only` 静默常驻模式在菜单栏弹出面板顶部新增轻量三语新版本横幅，解决主窗未挂载时自动更新弹窗被吞的问题。
+- **锁定 `/Applications` 防重定位与安全 `preinstall`/`postinstall` 脚本**：
+  - `scripts/build-installer.sh` 接入 `scripts/installer/component.plist`（锁定 `BundleIsRelocatable=false`、`BundleHasStrictIdentifier=true`、`BundleOverwriteAction=upgrade`）与 `0755` 的 `preinstall`/`postinstall` 脚本，并内建 `pkgutil --expand` 结构自检；
+  - `preinstall` 精确匹配 `/Applications/CleanNest.app/Contents/MacOS/CleanNest` PID 与原运行形态（窗口 / `--menubar-only`）并经 `SIGTERM` 有界等待优雅退出；`postinstall` 刷新运行中的 `CleanNestThermalHelper`，仅在安装前旧进程正在运行或降权以控制台用户身份（不以 `root` 解引用用户目录、原生 `plutil` 校验防 CLT/TCC 弹窗）核验到有效 TTL 信标时，通过 `launchctl asuser` + `sudo -n -u` 降权按原形态启新；首次命令行安装（如 `brew install --cask`）静默不弹窗。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误**；全量 XCTest **935 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 通过；三语严格源码审计 **5,460** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`、英文 `0` 汉字泄漏）。本地 ad-hoc `./build.sh release`、`verify_thermal_helper_layout`、`Helpers/cleannest version --json`（`0.18.1` / `82` / `read_only: true`）、`MacOS/CleanNest --version`（退出码 `64` / `stdout` `0` B）与无签名 `.pkg` `pkgutil --expand`（`relocatable="false"`、`Scripts/{preinstall,postinstall}` `0755` 字节一致）全部通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **33.9 MiB（34,737 KB）**、峰值 **38.3 MiB（39,169 KB）**（`< 50 MiB`）；实机开启悬浮胶囊 HUD 静置 18 秒均 CPU `1.56%`、主线程 `99.96%` 休眠且 `SIGTERM` `0.4s` 内优雅退出。详见 `docs/VERIFICATION-0.18.1.md`。
+
 ## [0.18.0] - 2026-12-21
 
 > 架构收敛、Pro 工作台上移整合与四大分析引擎版：将主窗口 18 个分散入口收敛为 **6 工作区 / 13 个可路由页面**（首页 → 常驻 **Pro 工作台 `⌘6`** → 空间 → 运行 → 系统 → 底部 **6 分区设置 `⌘,`**），在 100% 保留旧路由、快捷键与快照兼容的基础上完成三大高频任务合页、子页面扁平化、跨页交互与自然公开命名统一，并在 Pro 工作台整合温控管理与 **模型装载预算、多助手并发排查、持续负载对比、同卷空间计划** 四大确定性新能力。全套 5 份清单与内部版本源统一为 `0.18.0`（Build `81`）。

@@ -184,4 +184,135 @@ public final class AppUpdateCacheDirectory: Sendable {
         try handle.write(contentsOf: JSONEncoder().encode(metadata))
         try handle.close()
     }
+
+    public var relaunchIntentURL: URL {
+        url.appendingPathComponent(AppUpdateRelaunchIntent.fileName, isDirectory: false)
+    }
+
+    /// Atomically writes `relaunch-intent.json` inside the validated `0700` Updates directory
+    /// using an `O_NOFOLLOW | O_EXCL` `0600` temporary file promoted via `renameat`.
+    public func writeRelaunchIntent(_ intent: AppUpdateRelaunchIntent) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let payload = try encoder.encode(intent)
+        guard payload.count <= 4096 else { throw Self.unavailable }
+
+        let tempFile = url.appendingPathComponent(
+            "\(AppUpdateRelaunchIntent.fileName).tmp.\(UUID().uuidString)",
+            isDirectory: false
+        )
+        let targetFile = relaunchIntentURL
+        do {
+            let handle = try openFile(tempFile, flags: O_WRONLY | O_CREAT | O_EXCL, offset: 0)
+            do {
+                try handle.write(contentsOf: payload)
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+            let tempName = try name(tempFile)
+            let targetName = try name(targetFile)
+            guard renameat(directory, tempName, directory, targetName) == 0 else {
+                throw Self.unavailable
+            }
+            // Verify promoted target is a regular 0600 file owned by current user.
+            try openFile(targetFile).close()
+        } catch {
+            try? remove(tempFile)
+            throw error
+        }
+    }
+
+    public func readRelaunchIntent() -> AppUpdateRelaunchIntent? {
+        guard let handle = try? openFile(relaunchIntentURL) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 4097), data.count <= 4096 else { return nil }
+        return try? JSONDecoder().decode(AppUpdateRelaunchIntent.self, from: data)
+    }
+
+    public func removeRelaunchIntent() throws {
+        try remove(relaunchIntentURL)
+    }
+
+    /// Safely removes stale update packages and expired relaunch beacons using fd-anchored
+    /// `fstatat(..., AT_SYMLINK_NOFOLLOW)` and `unlinkat`, never dereferencing symlinks.
+    @discardableResult
+    public func cleanupStaleArtifacts(
+        keepingPackageFileName: String? = nil,
+        removeExpiredIntentOnly: Bool = true,
+        nowEpoch: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> AppUpdateCacheCleanupResult {
+        let fd = openat(directory, ".", Self.flags)
+        guard fd >= 0 else { throw Self.unavailable }
+        guard let stream = fdopendir(fd) else {
+            close(fd)
+            throw Self.unavailable
+        }
+        defer { closedir(stream) }
+
+        var removedPackages: [String] = []
+        var removedStaleIntent = false
+
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                guard errno == 0 else { throw Self.unavailable }
+                break
+            }
+            let filename = withUnsafeBytes(of: entry.pointee.d_name) {
+                String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
+            }
+            guard !filename.isEmpty, filename != ".", filename != ".." else { continue }
+
+            var info = stat()
+            guard fstatat(directory, filename, &info, AT_SYMLINK_NOFOLLOW) == 0,
+                  info.st_mode & S_IFMT == S_IFREG,
+                  info.st_uid == geteuid(),
+                  info.st_nlink == 1 else {
+                continue
+            }
+
+            if filename == AppUpdateRelaunchIntent.fileName {
+                let shouldRemove: Bool
+                if !removeExpiredIntentOnly {
+                    shouldRemove = true
+                } else if let intent = readRelaunchIntent() {
+                    shouldRemove = !intent.isValid(at: nowEpoch)
+                } else {
+                    shouldRemove = true
+                }
+                if shouldRemove, unlinkat(directory, filename, 0) == 0 {
+                    removedStaleIntent = true
+                }
+                continue
+            }
+
+            if filename.hasPrefix("\(AppUpdateRelaunchIntent.fileName).tmp.") {
+                _ = unlinkat(directory, filename, 0)
+                continue
+            }
+
+            let isPackageArtifact = filename.hasSuffix(".pkg")
+                || filename.hasSuffix(".pkg.part")
+                || filename.hasSuffix(".pkg.part.meta.json")
+            guard isPackageArtifact else { continue }
+
+            if let keepingPackageFileName,
+               filename == keepingPackageFileName
+                || filename == "\(keepingPackageFileName).part"
+                || filename == "\(keepingPackageFileName).part.meta.json" {
+                continue
+            }
+
+            if unlinkat(directory, filename, 0) == 0 {
+                removedPackages.append(filename)
+            }
+        }
+
+        return AppUpdateCacheCleanupResult(
+            removedPackageFiles: removedPackages.sorted(),
+            removedStaleIntent: removedStaleIntent
+        )
+    }
 }

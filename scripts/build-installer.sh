@@ -152,11 +152,34 @@ xcrun stapler validate "$APP_PATH"
 # after Apple's ticket has been stapled to the final bundle.
 spctl --assess --type execute --verbose=2 "$APP_PATH"
 
-step "3/6 生成 Distribution 安装包（安装到 /Applications）"
+step "3/6 生成 Distribution 安装包（锁定 /Applications 且附带退旧启新脚本）"
+COMPONENT_PLIST="$PROJECT_DIR/scripts/installer/component.plist"
+INSTALLER_SCRIPTS_SRC="$PROJECT_DIR/scripts/installer/scripts"
+[[ -f "$COMPONENT_PLIST" ]] || fail "缺少组件清单：$COMPONENT_PLIST"
+[[ -f "$INSTALLER_SCRIPTS_SRC/preinstall" && -f "$INSTALLER_SCRIPTS_SRC/postinstall" ]] \
+    || fail "缺少安装包脚本：$INSTALLER_SCRIPTS_SRC/{preinstall,postinstall}"
+sh -n "$INSTALLER_SCRIPTS_SRC/preinstall" || fail "preinstall 语法检查失败"
+sh -n "$INSTALLER_SCRIPTS_SRC/postinstall" || fail "postinstall 语法检查失败"
+
 COMPONENT_PKG="$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER-component.pkg"
+PKG_STAGE_DIR="$(mktemp -d "$OUT_DIR/pkg-stage.XXXXXX")"
+cleanup_pkg_stage() {
+    rm -rf -- "${PKG_STAGE_DIR:-}" "${DMG_STAGE:-}"
+}
+trap cleanup_pkg_stage EXIT
+PKG_ROOT="$PKG_STAGE_DIR/root"
+PKG_SCRIPTS="$PKG_STAGE_DIR/scripts"
+PKG_EXPAND="$PKG_STAGE_DIR/expanded"
+mkdir -p "$PKG_ROOT" "$PKG_SCRIPTS"
+ditto "$APP_PATH" "$PKG_ROOT/CleanNest.app"
+install -m 0755 "$INSTALLER_SCRIPTS_SRC/preinstall" "$PKG_SCRIPTS/preinstall"
+install -m 0755 "$INSTALLER_SCRIPTS_SRC/postinstall" "$PKG_SCRIPTS/postinstall"
+
 rm -f -- "$COMPONENT_PKG"
 pkgbuild \
-    --component "$APP_PATH" \
+    --root "$PKG_ROOT" \
+    --component-plist "$COMPONENT_PLIST" \
+    --scripts "$PKG_SCRIPTS" \
     --install-location "/Applications" \
     --identifier "$PKG_IDENTIFIER" \
     --version "$VERSION" \
@@ -170,6 +193,15 @@ productbuild \
 LC_ALL=C pkgutil --check-signature "$PKG_PATH" | python3 -I scripts/release_checks.py leaf \
     || fail "安装包签名叶证书不符合预期"
 pkgutil --payload-files "$PKG_PATH" >/dev/null
+pkgutil --expand "$PKG_PATH" "$PKG_EXPAND"
+EXPANDED_COMPONENT_DIRS=("$PKG_EXPAND"/*.pkg)
+[[ -d "${EXPANDED_COMPONENT_DIRS[0]}" ]] \
+    || fail "安装包展开后缺少组件目录"
+grep -Fq 'relocatable="false"' "${EXPANDED_COMPONENT_DIRS[0]}/PackageInfo" \
+    || fail "安装包 PackageInfo 未锁定 relocatable=\"false\""
+[[ -x "${EXPANDED_COMPONENT_DIRS[0]}/Scripts/preinstall" && -x "${EXPANDED_COMPONENT_DIRS[0]}/Scripts/postinstall" ]] \
+    || fail "安装包缺少可执行 Scripts/{preinstall,postinstall}"
+rm -rf -- "$PKG_STAGE_DIR"
 rm -f -- "$COMPONENT_PKG"
 
 step "4/6 公证并装订安装包"
@@ -193,7 +225,6 @@ if [[ "$MAKE_DMG" == "1" ]]; then
     step "6/6 生成并公证 DMG 载体"
     DMG_PATH="$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER.dmg"
     DMG_STAGE="$(mktemp -d "$OUT_DIR/dmg-stage.XXXXXX")"
-    trap 'rm -rf -- "$DMG_STAGE"' EXIT
     cp "$PKG_PATH" "$DMG_STAGE/"
     hdiutil create -volname "CleanNest $VERSION" -srcfolder "$DMG_STAGE" \
         -ov -format UDZO "$DMG_PATH"

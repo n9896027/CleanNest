@@ -45,6 +45,11 @@ enum AppUpdateDownloadState: Equatable {
         }
     }
 
+    var isInstallerOpened: Bool {
+        if case .installerOpened = self { return true }
+        return false
+    }
+
     var package: AppUpdatePackage? {
         switch self {
         case .idle:
