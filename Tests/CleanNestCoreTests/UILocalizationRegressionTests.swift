@@ -5,7 +5,10 @@ final class UILocalizationRegressionTests: XCTestCase {
     private struct Catalog: Decodable {
         struct Entry: Decodable {
             struct Translation: Decodable {
-                struct Unit: Decodable { let value: String }
+                struct Unit: Decodable {
+                    let state: String
+                    let value: String
+                }
                 let stringUnit: Unit
             }
             let localizations: [String: Translation]
@@ -14,11 +17,15 @@ final class UILocalizationRegressionTests: XCTestCase {
         let strings: [String: Entry]
     }
 
-    private func translations() throws -> [(key: String, values: [String: String])] {
+    private func loadCatalog() throws -> Catalog {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/Localizable.xcstrings")
-        let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url))
+        return try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url))
+    }
+
+    private func translations() throws -> [(key: String, values: [String: String])] {
+        let catalog = try loadCatalog()
         XCTAssertEqual(catalog.sourceLanguage, "zh-Hans")
         XCTAssertGreaterThan(catalog.strings.count, 6000)
         return try catalog.strings.map { key, entry in
@@ -30,6 +37,44 @@ final class UILocalizationRegressionTests: XCTestCase {
                 XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(lang) \(key)")
             }
             return (key, values)
+        }
+    }
+
+    func testExplicitTranslatedUnitsBeforeExporterFallback() throws {
+        let catalog = try loadCatalog()
+        for (key, entry) in catalog.strings {
+            for lang in ["en", "zh-Hans", "zh-Hant"] {
+                let unit = try XCTUnwrap(entry.localizations[lang]?.stringUnit, "\(lang) \(key)")
+                XCTAssertEqual(unit.state, "translated", "\(lang) \(key)")
+                XCTAssertFalse(unit.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(lang) \(key)")
+            }
+        }
+    }
+
+    func testHiddenMenuBarPickerTitlesHaveDistinctAccessibleNames() throws {
+        let catalog = try loadCatalog()
+        let keys = ["组合方式", "排版", "磁盘读数", "刷新频率", "温度单位", "网络口径", "选择网络接口"]
+        for lang in ["en", "zh-Hans", "zh-Hant"] {
+            let titles = try keys.map { key in
+                try XCTUnwrap(catalog.strings[key]?.localizations[lang]?.stringUnit.value)
+            }
+            XCTAssertEqual(Set(titles).count, keys.count, lang)
+        }
+    }
+
+    func testUpdateBannerPreservesTagAndBuildAndDistinguishesInstallReadiness() throws {
+        let catalog = try loadCatalog()
+        for lang in ["en", "zh-Hans", "zh-Hant"] {
+            func localized(_ key: String) throws -> String {
+                try XCTUnwrap(catalog.strings[key]?.localizations[lang]?.stringUnit.value, "\(lang) \(key)")
+            }
+            let version = String(format: try localized("%@（构建 %@）"), "v0.18.1", "82")
+            let title = String(format: try localized("发现新版本 %@"), version)
+            XCTAssertTrue(title.contains("v0.18.1") && title.contains("82"), title)
+            XCTAssertFalse(title.contains("%@"), title)
+            let copy = try ["查看版本说明和更新选项", "安装包已验证，可以安装", "查看更新"].map(localized)
+            XCTAssertEqual(Set(copy).count, 3, lang)
+            XCTAssertFalse((copy + [title]).contains { $0.contains("\n") }, lang)
         }
     }
 

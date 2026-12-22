@@ -2059,7 +2059,7 @@ struct MenuBarMonitorPopover: View {
             onClosePopover()
             store.openUpdateCheckerFromMenuBar()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(CNTheme.accentStrong)
@@ -2067,21 +2067,23 @@ struct MenuBarMonitorPopover: View {
                     Text(CNL10n.format("发现新版本 %@", release.updateDisplayVersion))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text(updateBannerDetail)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Text(CNL10n.string("查看更新"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(CNTheme.accentStrong)
-                    .padding(.horizontal, 8)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background(CNTheme.accent.opacity(0.12), in: Capsule())
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(

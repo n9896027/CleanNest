@@ -416,4 +416,95 @@ final class InstallerScriptsSandboxTests: XCTestCase {
         XCTAssertTrue(events.contains("LAUNCHCTL kill SIGTERM system/com.zone.cleannest.thermal-helper"))
         XCTAssertFalse(events.contains("OPEN "))
     }
+
+    // Exercise the real Swift writer together with the unmodified shell reader.
+    private func seedMenuIntent(_ sandbox: SandboxHarness, age: Int64 = 100) throws -> URL {
+        let cache = try AppUpdateCacheDirectory(sandbox.updatesDir)
+        try cache.writeRelaunchIntent(.init(
+            targetVersion: "0.18.1", targetBuild: "82", createdAtEpoch: 1_800_000_100 - age,
+            launchMode: .menubarOnly
+        ))
+        return cache.relaunchIntentURL
+    }
+
+    private func assertIgnoredIntent(_ sandbox: SandboxHarness, _ intent: URL) throws {
+        let before = try Data(contentsOf: intent)
+        XCTAssertEqual(try runScript(postinstallURL, harness: sandbox).status, 0)
+        XCTAssertFalse(try readEvents(sandbox).contains("OPEN "))
+        XCTAssertEqual(try Data(contentsOf: intent), before)
+    }
+
+    func testBeaconExpiresExactlyAtSwiftTTLBoundary() throws {
+        let sandbox = try makeSandbox()
+        let ttl = Int64(AppUpdateRelaunchIntent.maximumTTLSeconds)
+        try assertIgnoredIntent(sandbox, seedMenuIntent(sandbox, age: ttl))
+        let valid = try seedMenuIntent(sandbox, age: ttl - 1)
+        XCTAssertEqual(try runScript(postinstallURL, harness: sandbox).status, 0)
+        XCTAssertTrue(try readEvents(sandbox).contains("OPEN -a \(sandbox.appBundle.path) --args --menubar-only"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: valid.path))
+    }
+
+    func testPostinstallDoesNotReplayConsumedMenuIntent() throws {
+        let sandbox = try makeSandbox()
+        _ = try seedMenuIntent(sandbox)
+        for _ in 0..<2 {
+            XCTAssertEqual(try runScript(postinstallURL, harness: sandbox).status, 0)
+        }
+        let launches = try readEvents(sandbox).split(separator: "\n").filter { $0.hasPrefix("OPEN ") }
+        XCTAssertEqual(launches.map(String.init), ["OPEN -a \(sandbox.appBundle.path) --args --menubar-only"])
+    }
+
+    func testMismatchedBeaconRetainsOldWindowMode() throws {
+        let sandbox = try makeSandbox()
+        try running(sandbox)
+        let cache = try AppUpdateCacheDirectory(sandbox.updatesDir)
+        let later = AppUpdateRelaunchIntent(targetVersion: "0.18.1", targetBuild: "83",
+                                            createdAtEpoch: 1_800_000_000, launchMode: .menubarOnly)
+        try cache.writeRelaunchIntent(later)
+        XCTAssertEqual(try runScript(preinstallURL, harness: sandbox).status, 0)
+        XCTAssertEqual(try runScript(postinstallURL, harness: sandbox).status, 0)
+        XCTAssertTrue(try readEvents(sandbox).contains("OPEN -a \(sandbox.appBundle.path)\n"))
+        XCTAssertEqual(cache.readRelaunchIntent(), later)
+    }
+
+    func testPostinstallLeavesSharedBeaconUntouched() throws {
+        let sandbox = try makeSandbox()
+        let intent = try seedMenuIntent(sandbox)
+        try FileManager.default.linkItem(at: intent, to: sandbox.root.appendingPathComponent("other.json"))
+        try assertIgnoredIntent(sandbox, intent)
+    }
+
+    func testPostinstallRequiresPrivateBeaconAndUpdatesDirectory() throws {
+        for directory in [false, true] {
+            let sandbox = try makeSandbox()
+            let intent = try seedMenuIntent(sandbox)
+            try FileManager.default.setAttributes([.posixPermissions: directory ? 0o755 : 0o644],
+                ofItemAtPath: directory ? sandbox.updatesDir.path : intent.path)
+            try assertIgnoredIntent(sandbox, intent)
+        }
+    }
+
+    func testConsoleSwitchAfterQuitDoesNotRestorePreviousUsersSession() throws {
+        let sandbox = try makeSandbox()
+        try running(sandbox)
+        XCTAssertEqual(try runScript(preinstallURL, harness: sandbox).status, 0)
+        XCTAssertEqual(try runScript(postinstallURL, harness: sandbox, extraEnv: ["CONSOLE": "501 another"]).status, 0)
+        let events = try readEvents(sandbox)
+        XCTAssertTrue(events.contains("QUIT 6200"))
+        XCTAssertFalse(events.contains("OPEN "))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.stateDir.path))
+    }
+
+    func testSimilarExecutableAndOtherAccountAreNotUpgradeTargets() throws {
+        let sandbox = try makeSandbox()
+        let rows = """
+        6111 501 \(sandbox.appExecPath)Preview
+        6222 502 \(sandbox.appExecPath) --menubar-only
+        """
+        try Data(rows.utf8).write(to: sandbox.root.appendingPathComponent("ps.txt"))
+        XCTAssertEqual(try runScript(preinstallURL, harness: sandbox).status, 0)
+        XCTAssertEqual(try runScript(postinstallURL, harness: sandbox).status, 0)
+        let events = try readEvents(sandbox)
+        for event in ["QUIT ", "KILL ", "OPEN "] { XCTAssertFalse(events.contains(event), events) }
+    }
 }

@@ -414,4 +414,112 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
         store.shutdownForTermination()
         XCTAssertTrue(store.hasShutdownForTermination)
     }
+
+    // An update can share the installed semantic version but carry a different build.
+    private func promptRelease(build: String?) -> GitHubReleaseInfo {
+        GitHubReleaseInfo(version: SemanticVersion(parsing: "0.18.1")!, build: build, tagName: "v0.18.1",
+                          title: "Fixture", notes: "", pageURL: URL(string: "https://example.invalid/release")!,
+                          publishedAt: nil)
+    }
+
+    func testPromptIdentityAndBannerDistinguishSameTagHotfixes() {
+        let current = promptRelease(build: "82")
+        let later = promptRelease(build: "83")
+        XCTAssertNotEqual(current.updatePromptID, later.updatePromptID)
+        XCTAssertNotEqual(current.updateDisplayVersion, later.updateDisplayVersion)
+        XCTAssertTrue(later.updateDisplayVersion.contains(later.tagName))
+        XCTAssertTrue(later.updateDisplayVersion.contains("83"))
+    }
+
+    func testLegacyPromptOmitsUnknownBuildFromBothIdentityAndDisplay() {
+        for build in [nil, "", "  ", "unavailable"] {
+            let release = promptRelease(build: build)
+            XCTAssertEqual(release.updateDisplayVersion, release.tagName)
+            XCTAssertEqual(release.updatePromptID, release.tagName)
+        }
+    }
+
+    @MainActor
+    func testMenuBannerDisappearsWhenUpdateIsNoLongerAvailable() {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: true)
+        let tag = "0.18.1"
+        let release = promptRelease(build: "83")
+        let inactive: [AppUpdateState] = [
+            .idle, .checking(currentVersion: tag), .noPublishedRelease(currentVersion: tag),
+            .upToDate(currentVersion: tag, release: release), .localVersionAhead(currentVersion: tag, release: release),
+            .failed(currentVersion: tag, message: "offline")
+        ]
+        for state in inactive {
+            store.appUpdateState = .updateAvailable(currentVersion: tag, release: release)
+            XCTAssertEqual(store.menuBarAvailableUpdateRelease, release)
+            store.appUpdateState = state
+            XCTAssertNil(store.menuBarAvailableUpdateRelease)
+        }
+    }
+
+    func testCleanupRemovesAllInstalledPartialDownloadCompanionsIdempotently() throws {
+        let (_, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let names = ["", "ABCDEF0123456789-"].flatMap { prefix in
+            ["", ".part", ".part.meta.json"].map { prefix + "CleanNest-0.18.1-82.pkg" + $0 }
+        }
+        for name in names { try Data().write(to: updates.appendingPathComponent(name)) }
+        let result = try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "82")
+        XCTAssertEqual(result.removedPackageFiles, names.sorted())
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: updates.path).isEmpty)
+        XCTAssertFalse(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "82").removedAnything)
+    }
+
+    func testCleanupPreservesUnrecognizedNamesAndSharedFiles() throws {
+        let (_, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let name = "CleanNest-0.18.1-82.pkg"
+        let names = [name, "backup-\(name)", "1234-\(name)", "\(name).json", "\(name).part.bak"]
+        for file in names { try Data([1]).write(to: updates.appendingPathComponent(file)) }
+        let fm = FileManager.default
+        try fm.linkItem(at: updates.appendingPathComponent(name), to: updates.appendingPathComponent("another"))
+        XCTAssertFalse(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "82").removedAnything)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: updates.path).sorted(), (names + ["another"]).sorted())
+    }
+
+    func testCleanupDoesNotGuessEqualVersionBuildWhenLocalMetadataIsInvalid() throws {
+        let (_, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let file = updates.appendingPathComponent("CleanNest-0.18.1-81.pkg")
+        try Data([1]).write(to: file)
+        for build in [nil, "82beta", "-1", "８２", String(repeating: "9", count: 32)] {
+            XCTAssertFalse(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: build).removedAnything)
+        }
+        XCTAssertEqual(try Data(contentsOf: file), Data([1]))
+        XCTAssertEqual(try cache.cleanupStaleArtifacts(localVersion: "0.18.2", localBuild: nil).removedPackageFiles,
+                       [file.lastPathComponent])
+    }
+
+    func testCacheRejectsUpdatesDirectoryReplacementBeforeCleanup() throws {
+        let (root, updates, cache) = try makeIsolatedUpdateCacheDirectory()
+        let fm = FileManager.default
+        let old = root.appendingPathComponent("original")
+        let name = "CleanNest-0.18.1-81.pkg"
+        try Data([1]).write(to: updates.appendingPathComponent(name))
+        try fm.moveItem(at: updates, to: old)
+        try fm.createDirectory(at: updates, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try Data([2]).write(to: updates.appendingPathComponent(name))
+        XCTAssertThrowsError(try cache.cleanupStaleArtifacts(localVersion: "0.18.1", localBuild: "82"))
+        XCTAssertEqual(try Data(contentsOf: old.appendingPathComponent(name)), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: updates.appendingPathComponent(name)), Data([2]))
+    }
+
+    func testRejectedIntentDoesNotReplacePendingMenuRelaunch() throws {
+        let (_, _, cache) = try makeIsolatedUpdateCacheDirectory()
+        let pending = AppUpdateRelaunchIntent(targetVersion: "0.18.1", targetBuild: "83", launchMode: .menubarOnly)
+        try cache.writeRelaunchIntent(pending)
+        let invalid: [AppUpdateRelaunchIntent] = [
+            .init(schemaVersion: 2, targetVersion: "0.18.1", launchMode: .window),
+            .init(targetVersion: "0.18.1-beta", launchMode: .window),
+            .init(targetVersion: "0.18.1", targetBuild: "82x", launchMode: .window),
+            .init(targetVersion: "0.18.1", ttlSeconds: 1801, launchMode: .window),
+            .init(targetVersion: "0.18.1", launchMode: .window, sourcePID: 0)
+        ]
+        for intent in invalid {
+            XCTAssertThrowsError(try cache.writeRelaunchIntent(intent))
+            XCTAssertEqual(cache.readRelaunchIntent(), pending)
+        }
+    }
 }
