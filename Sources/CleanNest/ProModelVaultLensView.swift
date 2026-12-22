@@ -340,10 +340,7 @@ struct ProModelVaultLensView: View {
                 .onTapGesture { location in
                     let dist = hypot(location.x - center.x, location.y - center.y)
                     if dist <= innerHoleRadius {
-                        if !drillStack.isEmpty {
-                            drillStack.removeLast()
-                            selectedNodeID = drillStack.last?.id
-                        }
+                        returnToParent()
                         return
                     }
                     if let hit = hitTestSlice(
@@ -354,16 +351,23 @@ struct ProModelVaultLensView: View {
                         ring2Outer: ring2Outer + 6,
                         slices: slices
                     ) {
-                        if selectedNodeID == hit.node.id && hit.node.isDirectory && !hit.node.children.isEmpty {
-                            if animates {
-                                staticUpdate {
-                                    drillStack.append(hit.node)
-                                }
-                            } else {
-                                drillStack.append(hit.node)
-                            }
-                        } else {
-                            selectedNodeID = hit.node.id
+                        activateSlice(hit.node)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
+                .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", centerTitle, centerPrimary, slices.count))
+                .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
+                .accessibilityActions {
+                    if !drillStack.isEmpty {
+                        Button(CNL10n.string("返回上级目录")) { returnToParent() }
+                    }
+                    ForEach(slices) { slice in
+                        let node = slice.node
+                        let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
+                        Button(CNL10n.format("检视 %@，%@", node.name, size)) {
+                            hoveredNodeID = nil
+                            activateSlice(node)
                         }
                     }
                 }
@@ -387,6 +391,24 @@ struct ProModelVaultLensView: View {
                 .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
+        }
+    }
+
+    private func returnToParent() {
+        guard !drillStack.isEmpty else { return }
+        drillStack.removeLast()
+        selectedNodeID = drillStack.last?.id
+    }
+
+    private func activateSlice(_ node: SpaceLensNode) {
+        if selectedNodeID == node.id && node.isDirectory && !node.children.isEmpty {
+            if animates {
+                staticUpdate { drillStack.append(node) }
+            } else {
+                drillStack.append(node)
+            }
+        } else {
+            selectedNodeID = node.id
         }
     }
 

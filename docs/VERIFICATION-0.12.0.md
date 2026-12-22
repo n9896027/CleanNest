@@ -133,7 +133,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift build -c release 
 - 打开文件表、移动实现和 APFS 命令执行器均可注入；自动化 APFS 测试不读取或删除真实快照，也不运行 purge。
 - 稀疏文件夹具只在隔离目录中 seek 到大 offset 后写入 1 字节，分别验证逻辑大小和分配块。
 - 活跃 holder 只持有测试文件，验收后停止；未自动结束其他进程，未永久删除文件。
-- 早期未加隔离回收器时，`CFFIXED_USER_HOME` 能重定向 Foundation Home，但 `FileManager.trashItem` 仍将 Batch 测试目录移到了真实 `/Users/zone/.Trash/CleanNest-UI-P0-Batch`。App 因未获得预期目标而报告“NSWorkspace 没有返回废纸篓目标”，没有伪报成功。
+- 早期未加隔离回收器时，`CFFIXED_USER_HOME` 能重定向 Foundation Home，但 `FileManager.trashItem` 仍将 Batch 测试目录移到了真实 `~/.Trash/CleanNest-UI-P0-Batch`。App 因未获得预期目标而报告“NSWorkspace 没有返回废纸篓目标”，没有伪报成功。
 - 随后已按上述精确同名路径收回该测试目录，未触碰真实废纸篓中的其他项目。
 - 为避免再次发生，`SafeFileOperations.swift` 在 `#if DEBUG` 内增加 `CLEANNEST_UI_TEST_SAFE_RECYCLER` 隔离回收路径：环境值必须与 Foundation Home 完全一致，源路径必须位于测试 Home，测试 `.Trash` 必须是非符号链接目录，目标不得重名。Release 不编译此分支，仍走原来的 `FileManager.trashItem`。
 

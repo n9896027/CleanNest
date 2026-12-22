@@ -547,64 +547,56 @@ extension AppStore {
         return FullDiskAccessProbeResult.classifyProbeResults(errorCodes)
     }
 
-    /// Aggregates all active destructive or mutating operations that must not be interrupted
-    /// silently by an installer handoff or accidental quit. Excludes updater state itself
-    /// (to avoid self-deadlock) and steady-state passive monitors or saved thermal curves.
+    // A sleeping hourly autopilot Task is a scheduler. Its mutating pass owns
+    // the write flag, including while cancellation is unwinding. An empty Turbo
+    // journal has no apps to restore. Updater bookkeeping never blocks itself.
     var activeDestructiveOrWriteOperationReasons: [String] {
         var reasons: [String] = []
-        if ledgerWriteInFlight { reasons.append("ledgerWrite") }
-        if case .executing = phase {
-            reasons.append("cleanupOrExecution")
-        }
+        if ledgerWriteInFlight { reasons.append(CNL10n.string("清理记录写入")) }
+        if case .executing = phase { reasons.append(CNL10n.string("清理与执行")) }
         if cleanupRestoringItemID != nil || cleanupRestoringRecordID != nil {
-            reasons.append("cleanupRestore")
+            reasons.append(CNL10n.string("恢复清理项目"))
         }
-        if ejectingMountedInstallerID != nil {
-            reasons.append("ejectMountedInstaller")
+        if ejectingMountedInstallerID != nil { reasons.append(CNL10n.string("推出安装磁盘")) }
+        if proIsExecutingAction { reasons.append(CNL10n.string("Pro 操作")) }
+        if proTurboJournal?.terminatedApps.isEmpty == false {
+            reasons.append(CNL10n.string("待恢复的 Turbo 会话"))
         }
-        if proIsExecutingAction || proAutopilotBackgroundPassExecuting {
-            reasons.append("proAction")
-        }
-        if spaceAdvisorIsExecutingAction {
-            reasons.append("spaceAdvisorAction")
-        }
-        if localModelStorageActionID != nil
-            || stoppingExternalLocalModelRuntimeID != nil
-            || localAIServiceState == .starting
-            || localAIServiceState == .stopping {
-            reasons.append("localModelAction")
+        if proAutopilotBackgroundPassExecuting { reasons.append(CNL10n.string("后台自动清理")) }
+        if spaceAdvisorIsExecutingAction { reasons.append(CNL10n.string("空间优化")) }
+        if localModelStorageActionID != nil || stoppingExternalLocalModelRuntimeID != nil
+            || localAIServiceState == .starting || localAIServiceState == .stopping {
+            reasons.append(CNL10n.string("本地模型操作"))
         }
         if let session = applicationUninstallSession, session.completedAt == nil {
-            reasons.append("applicationUninstall")
+            reasons.append(CNL10n.string("卸载应用"))
         }
         if containerSimulatorRunningAction != nil || containerSimulatorIsRunningTargetedAction {
-            reasons.append("containerSimulatorAction")
+            reasons.append(CNL10n.string("容器与模拟器清理"))
         }
         if agentWorkspaceState.recoveryPhase.isBusy || nativeDeveloperStorageActionTool != nil {
-            reasons.append("agentWorkspaceOrDevStorage")
+            reasons.append(CNL10n.string("工作区恢复或开发工具清理"))
         }
-        switch maintenanceStage {
-        case .executing, .verifying:
-            reasons.append("systemMaintenance")
-        default:
-            if maintenanceIsBusy || maintenanceTokenLock.activeToken != nil {
-                reasons.append("systemMaintenance")
-            }
+        if maintenanceIsBusy || maintenanceTokenLock.activeToken != nil {
+            reasons.append(CNL10n.string("系统维护"))
         }
-        if orphanProcessReapIsRunning
-            || terminatingMemoryProcessID != nil
-            || trashingBrokenLaunchAgents
-            || trashingBrokenSymlinks {
-            reasons.append("processOrArtifactCleanup")
+        if orphanProcessReapIsRunning || terminatingMemoryProcessID != nil
+            || trashingBrokenLaunchAgents || trashingBrokenSymlinks {
+            reasons.append(CNL10n.string("结束进程或清理失效项目"))
         }
-        if thermalControlInFlight {
-            reasons.append("thermalControlWrite")
+        if thermalControlInFlight || thermalCoordinator.hasActiveControl
+            || thermalAutopilotEnabled || thermalManualPercent != nil {
+            reasons.append(CNL10n.string("风扇温控接管"))
         }
         return reasons
     }
 
     var hasActiveDestructiveOrWriteOperation: Bool {
         !activeDestructiveOrWriteOperationReasons.isEmpty
+    }
+
+    var activeOperationDescription: String {
+        activeDestructiveOrWriteOperationReasons.joined(separator: " · ")
     }
 
     func shutdownLocalAI() {

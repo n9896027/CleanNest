@@ -108,6 +108,7 @@ struct FeatureSearchView: View {
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("清除搜索"))
                 }
                 Button {
                     dismiss()

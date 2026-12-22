@@ -47,13 +47,13 @@ final class LocalModelRuntimeDiscoveryTests: XCTestCase {
     }
 
     func testProcessParserUsesFullArgvPathWhenPSCommIsTruncated() throws {
-        let output = "54748 501 123 Fri Sep 11 13:33:33 2026 /Users/zone/.mlx /Users/zone/.mlx-serve/bin/mlx-serve --serve --port 11234"
+        let output = "54748 501 123 Fri Sep 11 13:33:33 2026 /Users/demo/.mlx /Users/demo/.mlx-serve/bin/mlx-serve --serve --port 11234"
         let record = try XCTUnwrap(LocalModelRuntimeDiscovery.parseProcessList(output)[54_748])
 
-        XCTAssertEqual(record.snapshot.commandName, "/Users/zone/.mlx")
+        XCTAssertEqual(record.snapshot.commandName, "/Users/demo/.mlx")
         XCTAssertEqual(
             record.snapshot.executablePath,
-            "/Users/zone/.mlx-serve/bin/mlx-serve"
+            "/Users/demo/.mlx-serve/bin/mlx-serve"
         )
         XCTAssertEqual(record.platform, .mlxServe)
     }

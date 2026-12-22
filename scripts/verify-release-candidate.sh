@@ -160,6 +160,8 @@ if [[ "$require_distribution" == "1" ]]; then
   [[ -f "$pkg_source" ]]
   LC_ALL=C pkgutil --check-signature "$pkg_source" | python3 -I scripts/release_checks.py leaf
   python3 -I scripts/release_checks.py sums "$project_dir/build/installer/SHA256SUMS" "${pkg_source:t}" CleanNestAgentRules.zip >/dev/null
+  pkgutil --expand "$pkg_source" "$snapshot/expanded"
+  python3 -I scripts/release_checks.py installer "$snapshot/expanded" "$version" "$build_number"
   xcrun stapler validate "$pkg_source"
   pkg_notarization="stapled"
   spctl --assess --type install --verbose=2 "$pkg_source"

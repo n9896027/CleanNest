@@ -2047,32 +2047,43 @@ struct MenuBarMonitorPopover: View {
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 
+    private var updateBannerDetail: String {
+        if case .readyToInstall = store.appUpdateDownloadState {
+            return CNL10n.string("安装包已验证，可以安装")
+        }
+        return CNL10n.string("查看版本说明和更新选项")
+    }
+
     private func menuBarUpdateBanner(release: GitHubReleaseInfo) -> some View {
         Button {
             onClosePopover()
             store.openUpdateCheckerFromMenuBar()
         } label: {
-            HStack(spacing: 10) {
-                CNIconTile(symbol: "arrow.down.circle.fill", tint: CNTheme.accent, size: 28)
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(CNTheme.accentStrong)
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text(CNL10n.format("发现新版本 %@", release.tagName))
+                    Text(CNL10n.format("发现新版本 %@", release.updateDisplayVersion))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(CNL10n.string("点击查看版本说明并打开更新安装"))
+                        .lineLimit(2)
+                    Text(updateBannerDetail)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Text(CNL10n.string("查看更新"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(CNTheme.accentStrong)
-                    .padding(.horizontal, 8)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background(CNTheme.accent.opacity(0.12), in: Capsule())
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(

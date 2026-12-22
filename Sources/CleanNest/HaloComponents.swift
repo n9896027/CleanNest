@@ -214,8 +214,10 @@ struct CNHaloToggleStyle: ToggleStyle {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityValue(CNL10n.string(isOn ? "已开启" : "已关闭"))
+        .accessibilityRepresentation {
+            // Preserve the caller’s label, live state and native switch action.
+            Toggle(configuration).toggleStyle(.switch)
+        }
     }
 }
 

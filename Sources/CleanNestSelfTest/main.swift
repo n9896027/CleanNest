@@ -720,13 +720,13 @@ func runEvolutionMemoryTests() throws {
     try check(memory.ruleProposal(for: candidate)?.state == .pending, "成功清理应只生成待审核规则")
     try check(memory.events.first?.title == "已撤销清理偏好", "撤销清理偏好没有留下可审计记录")
     memory.recordModelFeedback(
-        modelID: "/Users/private-selftest/models/Qwen-27B",
+        modelID: "/Users/example/models/Qwen-27B",
         displayName: "Qwen 27B",
         helpful: true,
         scope: "清理建议"
     )
     memory.recordModelFeedback(
-        modelID: "/Users/private-selftest/models/Qwen-27B",
+        modelID: "/Users/example/models/Qwen-27B",
         displayName: "Qwen 27B",
         helpful: false,
         scope: "磁盘解读"
@@ -737,7 +737,7 @@ func runEvolutionMemoryTests() throws {
     try EvolutionMemoryPersistence.save(memory, to: memoryURL)
     let persistedText = try String(contentsOf: memoryURL, encoding: .utf8)
     try check(!persistedText.contains(root.path), "本机学习文件泄露了清理项完整路径")
-    try check(!persistedText.contains("/Users/private-selftest"), "本机学习文件泄露了模型完整路径")
+    try check(!persistedText.contains("/Users/example"), "本机学习文件泄露了模型完整路径")
 
     let loaded = try EvolutionMemoryPersistence.load(from: memoryURL)
     try check(loaded.cleanupPreference(for: candidate) == nil, "未审核规则不应在持久化后自动生效")
@@ -946,7 +946,7 @@ do {
     try runAppUpdatePolicyTests()
     try runV05BoundaryTests()
 
-    let privateHome = URL(fileURLWithPath: "/Users/private-selftest", isDirectory: true)
+    let privateHome = URL(fileURLWithPath: "/Users/example", isDirectory: true)
 
     let homePrivacy = DiskPrivacyPolicy.assessTraversal(root: privateHome, homeDirectory: privateHome)
     try check(

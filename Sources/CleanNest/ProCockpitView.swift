@@ -363,6 +363,7 @@ struct ProCockpitView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("关闭激活提示"))
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
@@ -748,6 +749,7 @@ struct ProCockpitView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.string("关闭操作消息"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)

@@ -98,7 +98,7 @@ final class CLIMCPIntegrationTests: XCTestCase {
         let cursorURL = ManagedMCPClientKind.cursor.configFileURL(homeDirectory: tempHome)
         try FileManager.default.createDirectory(at: cursorURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        let sentinelSecret = "sk-test-never-show-in-preview-99182"
+        let sentinelSecret = "sk-test-example-0000"
         let existingJSON = """
         {
           "theme": "obsidian",

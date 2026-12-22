@@ -132,6 +132,7 @@ else:
 
 payload = {
     "tag_name": f"v{version}",
+    "build": build,
     "name": f"CleanNest v{version}",
     "body": body,
     "html_url": f"https://github.com/n9896027/CleanNest/releases/tag/v{version}",

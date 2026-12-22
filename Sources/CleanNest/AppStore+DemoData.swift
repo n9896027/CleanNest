@@ -9,6 +9,8 @@ import CleanNestMutation
 
 @MainActor
 extension AppStore {
+    static let demoHome = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+
     func seedDemoAgentWorkspace(home: URL) {
         let now = Date()
         func candidate(
@@ -426,7 +428,7 @@ extension AppStore {
         let demoThermalMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_THERMAL"]
         let demoFanless = demoThermalMode == "fanless"
         let demoProThermal = demoThermalMode == "pro"
-        let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+        let home = Self.demoHome
         diskRoot = Self.startupDiskRoot
         fullDiskAccessProbeResult = .accessible
         fullDiskAccessProbeCompletedAt = Date()

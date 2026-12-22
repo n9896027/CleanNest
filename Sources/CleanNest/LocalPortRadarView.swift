@@ -245,6 +245,7 @@ struct LocalPortRadarView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
             }
         }
         .padding(.horizontal, 12)

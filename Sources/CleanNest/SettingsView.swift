@@ -522,6 +522,7 @@ struct SettingsView: View {
                             Text("独立分项").tag(MenuBarGroupingMode.individual)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("组合方式"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -538,6 +539,7 @@ struct SettingsView: View {
                             Text("展开文字").tag(MenuBarPresentationMode.separate)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("排版"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -554,6 +556,7 @@ struct SettingsView: View {
                             Text("已用比例").tag(MenuBarDiskDisplayMode.usedPercent)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("磁盘读数"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -568,6 +571,7 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("刷新频率"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -581,6 +585,7 @@ struct SettingsView: View {
                             Text("华氏 °F").tag(MenuBarTemperatureUnit.fahrenheit)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("温度单位"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -595,6 +600,7 @@ struct SettingsView: View {
                             Text("手动指定").tag(MenuBarNetworkMode.specific)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("网络口径"))
                     }
                 }
                 .disabled(!store.menuBarConfiguration.isEnabled)
@@ -669,6 +675,7 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("选择网络接口"))
                         .frame(width: 180)
                     }
                     .padding(12)
@@ -2241,7 +2248,7 @@ struct SettingsView: View {
         case .noPublishedRelease:
             return CNL10n.string("GitHub 目前尚未发布正式版本。")
         case .updateAvailable(_, let release):
-            return CNL10n.format("可更新到 %@。", release.tagName)
+            return CNL10n.format("可更新到 %@。", release.updateDisplayVersion)
         case .upToDate:
             return CNL10n.string("当前已是最新正式版本。")
         case .localVersionAhead:

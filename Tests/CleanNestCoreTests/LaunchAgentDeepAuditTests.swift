@@ -7,6 +7,9 @@ import XCTest
 
 final class LaunchAgentDeepAuditTests: XCTestCase {
     private var tempRoot: URL!
+    // The DEBUG reader hook is process-wide. Background inventory scans may
+    // read unrelated plists while the auditor is suspended at an await.
+    @TaskLocal private static var observingAudit = false
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -974,6 +977,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         )
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { _ in
+            guard Self.observingAudit else { return }
             let taskToCancel: Task<LaunchAgentDeepAuditReport, Never>? = midCancelState.withLock { state in
                 guard let task = state.task, !state.didCancel else { return nil }
                 state.didCancel = true
@@ -985,7 +989,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         #endif
 
         let midLoopTask = Task<LaunchAgentDeepAuditReport, Never> {
-            await gatedAuditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+            await Self.$observingAudit.withValue(true) {
+                await gatedAuditor.audit(entries: midCancelEntries, supervisors: nil, modelLedger: nil)
+            }
         }
         midCancelState.withLock { $0.task = midLoopTask }
         readyContinuation.yield(())
@@ -1481,6 +1487,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { text in
+            guard Self.observingAudit else { return }
             captured.withLock { $0.append(text) }
         }
         defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
@@ -1541,7 +1548,9 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             serviceRowsProvider: { [] }
         )
 
-        let report = await auditor.audit(entries: [deniedEntry], supervisors: supervisors, modelLedger: ledger)
+        let report = await Self.$observingAudit.withValue(true) {
+            await auditor.audit(entries: [deniedEntry], supervisors: supervisors, modelLedger: ledger)
+        }
 
         // Rule 2 MUST skip denied plist completely
         XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
@@ -1560,7 +1569,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
     func testP2_1Rule2TwoStageZeroUnexpectedMaterialization() async throws {
         let userAgents = try makeUserAgentsDir()
 
-        let canaryEnvSecret = "CANARY_ENV_SECRET_44d9"
+        let envCanary = "CANARY_ENV_SECRET_44d9"
         let canaryUnscheduledArg1 = "--secret=CANARY_UNSCHEDULED_ARG1_44d9"
         let canaryNonInterpreterArg1 = "--api-key=CANARY_NON_INTERPRETER_ARG1_44d9"
         let canaryArg2Secret = "--token=CANARY_ARG2_SECRET_44d9"
@@ -1576,7 +1585,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.unscheduled-canary",
                 "ProgramArguments": ["/bin/sh", canaryUnscheduledArg1, canaryArg2Secret],
                 "RunAtLoad": false,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: unscheduledPlist
         )
@@ -1589,7 +1598,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.non-interpreter-canary",
                 "ProgramArguments": [customBinary.path, canaryNonInterpreterArg1, canaryArg2Secret],
                 "StartInterval": 120,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: nonInterpreterPlist
         )
@@ -1602,7 +1611,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
                 "Label": "com.example.interpreter-canary",
                 "ProgramArguments": ["/bin/sh", "-c", canaryArg2Secret],
                 "StartInterval": 120,
-                "EnvironmentVariables": ["API_SECRET": canaryEnvSecret]
+                "EnvironmentVariables": ["API_SECRET": envCanary]
             ],
             to: interpreterPlist
         )
@@ -1624,6 +1633,7 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
         let captured = OSAllocatedUnfairLock<[String]>(initialState: [])
         #if DEBUG
         LaunchdPlistAllowlistReader.materializationObserver = { text in
+            guard Self.observingAudit else { return }
             captured.withLock { $0.append(text) }
         }
         defer { LaunchdPlistAllowlistReader.materializationObserver = nil }
@@ -1634,14 +1644,16 @@ final class LaunchAgentDeepAuditTests: XCTestCase {
             userLaunchAgentsDirectory: userAgents,
             serviceRowsProvider: { [] }
         )
-        let report = await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+        let report = await Self.$observingAudit.withValue(true) {
+            await auditor.audit(entries: entries, supervisors: nil, modelLedger: nil)
+        }
         XCTAssertTrue(report.findings.filter { $0.kind == .danglingScheduledJob }.isEmpty)
 
         #if DEBUG
         let materialized = captured.withLock { $0 }
         XCTAssertFalse(materialized.isEmpty, "Allowlisted fields must be observed")
         for text in materialized {
-            XCTAssertFalse(text.contains(canaryEnvSecret), "Leaked env secret: \(text)")
+            XCTAssertFalse(text.contains(envCanary), "Leaked env secret: \(text)")
             XCTAssertFalse(text.contains(canaryUnscheduledArg1), "Unscheduled plist entered stage 2: \(text)")
             XCTAssertFalse(text.contains(canaryNonInterpreterArg1), "Non-interpreter entered stage 2: \(text)")
             XCTAssertFalse(text.contains(canaryArg2Secret), "Leaked argv[2] secret: \(text)")
