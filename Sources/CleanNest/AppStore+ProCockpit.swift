@@ -47,7 +47,10 @@ extension AppStore {
         guard !hasShutdownForTermination, !Task.isCancelled else { return }
         proLicenseOverview = overview
         applyProOverviewToThermalLabelsIfNeeded(overview)
-        Task { await refreshProLedgers() }
+        proLedgerTask?.cancel()
+        proLedgerTask = Task { [weak self] in
+            await self?.refreshProLedgers()
+        }
         let persistedSnapshot = AutomationPolicySnapshot(
             diskPolicy: DiskCleanupAutomationPolicy(
                 enabled: overview.isProUnlocked && proAutopilotEnabled,

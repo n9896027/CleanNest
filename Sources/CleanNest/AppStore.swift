@@ -445,6 +445,20 @@ final class AppStore: ObservableObject {
     @Published var lastSuccessfulAppUpdateCheckAt: Date?
     @Published var nextAppUpdateAttemptAt: Date?
     @Published var appUpdateNotice: String?
+    @Published var skippedAppUpdateVersionTag: String?
+    @Published var appUpdateRemindLaterUntil: Date?
+    @Published var appUpdateRemindLaterVersionTag: String?
+    var lastCheckedLocalAppVersion: String?
+    var pendingDeferredUpdatePromptRelease: GitHubReleaseInfo?
+    var lastDeliveredUpdateNotificationID: String?
+    var onRequestUpdateHandoffTermination: (() -> Void)?
+    var activeWriteLockCacheDirectoryOverride: URL?
+    var lastSyncedActiveWriteLockSummary: String?
+    var activeWriteLockObserver: AnyCancellable?
+    var bootstrapTask: Task<Void, Never>?
+    var restoreVerifiedAppUpdateTask: Task<Void, Never>?
+    var proLedgerTask: Task<Void, Never>?
+    var periodicAppUpdateCheckTask: Task<Void, Never>?
 
     // MARK: - 0.13.0 Runtime Control Plane State
     var topologyGeneration: UInt64 = 0
@@ -751,7 +765,11 @@ final class AppStore: ObservableObject {
     var hasLoadedDiskManualDecisions = false
     var hasLoadedAgentWorkspaceRecoveryRecords = false
 
-    init(settings: UserDefaults = .standard, demoModeOverride: Bool? = nil) {
+    init(
+        settings: UserDefaults = .standard,
+        demoModeOverride: Bool? = nil,
+        startBackgroundTasks: Bool = true
+    ) {
         self.settings = settings
         let isDemo = demoModeOverride ?? (ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1")
         demoMode = isDemo
@@ -888,9 +906,13 @@ final class AppStore: ObservableObject {
         lastAppUpdateCheckAt = settings.object(forKey: "lastAppUpdateCheckAt") as? Date
         lastSuccessfulAppUpdateCheckAt = settings.object(forKey: "lastSuccessfulAppUpdateCheckAt") as? Date
         nextAppUpdateAttemptAt = settings.object(forKey: "nextAppUpdateAttemptAt") as? Date
+        skippedAppUpdateVersionTag = settings.string(forKey: "skippedAppUpdateVersionTag")
+        appUpdateRemindLaterUntil = settings.object(forKey: "appUpdateRemindLaterUntil") as? Date
+        appUpdateRemindLaterVersionTag = settings.string(forKey: "appUpdateRemindLaterVersionTag")
+        lastCheckedLocalAppVersion = settings.string(forKey: "lastCheckedLocalAppVersion")
         if demoMode { automaticallyChecksForUpdates = false }
-        if !demoMode {
-            Task { [weak self] in
+        if !demoMode && startBackgroundTasks {
+            restoreVerifiedAppUpdateTask = Task { [weak self] in
                 await self?.restoreVerifiedAppUpdatePackage()
             }
         }
@@ -932,13 +954,26 @@ final class AppStore: ObservableObject {
             hasLoadedEvolutionMemory = true
             hasLoadedDiskManualDecisions = true
             hasLoadedAgentWorkspaceRecoveryRecords = true
-        } else {
+        } else if startBackgroundTasks {
             loadWorkspaceRoots(settings.stringArray(forKey: "optedInWorkspaceRoots") ?? [])
             startHistoryLoad()
             loadCleanupExecutionLedger()
             refreshDiskCapacity()
         }
-        Task { await bootstrap() }
+        if !demoMode {
+            activeWriteLockObserver = objectWillChange
+                .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
+                .sink { [weak self] _ in
+                    guard let self, !self.hasShutdownForTermination else { return }
+                    self.syncActiveWriteOperationLock()
+                    self.presentDeferredUpdatePromptIfIdle()
+                }
+        }
+        if startBackgroundTasks {
+            bootstrapTask = Task { [weak self] in
+                await self?.bootstrap()
+            }
+        }
     }
 
     var selectedCleanupCandidates: [CleanupCandidate] {

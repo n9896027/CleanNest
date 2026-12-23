@@ -597,24 +597,96 @@ public enum AppUpdatePolicy {
 
 public enum AppUpdateAutomaticCheckPolicy {
     public static let interval: TimeInterval = 24 * 60 * 60
+    public static let startupDelaySeconds: TimeInterval = 15
+    public static let launchDebounceInterval: TimeInterval = 5 * 60
 
     public static func shouldCheck(
         isEnabled: Bool,
         lastAttemptAt: Date?,
         lastSuccessfulAt: Date? = nil,
         nextAllowedAttemptAt: Date? = nil,
+        lastCheckedLocalVersion: String? = nil,
+        currentLocalVersion: String? = nil,
         now: Date = Date()
     ) -> Bool {
         guard isEnabled else { return false }
         if let nextAllowedAttemptAt, now < nextAllowedAttemptAt { return false }
+        // If the running app version changed since the last check (e.g. right after
+        // upgrading), allow a fresh check without waiting 24 hours.
+        if let lastCheckedLocalVersion,
+           let currentLocalVersion,
+           !lastCheckedLocalVersion.isEmpty,
+           !currentLocalVersion.isEmpty,
+           lastCheckedLocalVersion != currentLocalVersion {
+            return true
+        }
         // Success, not a transient offline attempt, starts the normal 24-hour
         // cadence. Once any success timestamp exists, attempts and expired retry
         // deadlines never replace that reference. Legacy settings without a
         // success timestamp retain their previous last-attempt fallback.
-        let reference = lastSuccessfulAt ?? (nextAllowedAttemptAt == nil ? lastAttemptAt : nil)
-        guard let reference else { return true }
-        return now.timeIntervalSince(reference) >= interval
-            || now.timeIntervalSince(reference) < 0
+        if let lastSuccessfulAt {
+            let elapsed = now.timeIntervalSince(lastSuccessfulAt)
+            return elapsed >= interval || elapsed < 0
+        }
+        if nextAllowedAttemptAt == nil, let lastAttemptAt {
+            let elapsed = now.timeIntervalSince(lastAttemptAt)
+            if elapsed >= 0 && elapsed < launchDebounceInterval {
+                return false
+            }
+            return elapsed >= interval || elapsed < 0
+        }
+        return true
+    }
+}
+
+public enum AppUpdatePresentationSurface: Equatable, Sendable {
+    case mainWindow
+    case desktopWidgets
+    case menuBarOnly
+}
+
+public enum AppUpdatePromptDecision: Equatable, Sendable {
+    case presentWindow
+    case presentMenuBarBannerAndNotification
+    case deferUntilIdle
+    case suppressSkippedVersion
+    case suppressRemindLaterCooldown
+    case suppressAlreadyPrompted
+}
+
+public enum AppUpdatePromptPolicy {
+    public static let remindLaterInterval: TimeInterval = 24 * 60 * 60
+
+    public static func decision(
+        releasePromptID: String,
+        surface: AppUpdatePresentationSurface,
+        hasActiveWriteOperation: Bool,
+        skippedVersionID: String?,
+        remindLaterUntil: Date?,
+        remindLaterVersionID: String?,
+        alreadyPromptedVersionID: String?,
+        now: Date = Date()
+    ) -> AppUpdatePromptDecision {
+        if skippedVersionID == releasePromptID {
+            return .suppressSkippedVersion
+        }
+        if let remindLaterUntil,
+           now < remindLaterUntil,
+           remindLaterVersionID == nil || remindLaterVersionID == releasePromptID {
+            return .suppressRemindLaterCooldown
+        }
+        if alreadyPromptedVersionID == releasePromptID {
+            return .suppressAlreadyPrompted
+        }
+        switch surface {
+        case .menuBarOnly:
+            return .presentMenuBarBannerAndNotification
+        case .mainWindow, .desktopWidgets:
+            if hasActiveWriteOperation {
+                return .deferUntilIdle
+            }
+            return .presentWindow
+        }
     }
 }
 

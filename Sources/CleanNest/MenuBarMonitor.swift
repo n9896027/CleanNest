@@ -2043,56 +2043,83 @@ struct MenuBarMonitorPopover: View {
                 .padding(14)
             }
         }
-        .frame(width: 400, height: 560)
+        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 632 : 560)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 
     private var updateBannerDetail: String {
+        let current = AppMetadata.shortVersion.map { "v\($0)" } ?? ""
         if case .readyToInstall = store.appUpdateDownloadState {
-            return CNL10n.string("安装包已验证，可以安装")
+            return CNL10n.string("安装包已验签就绪，点击退出并打开安装器")
+        }
+        if case .updateAvailable(_, let release) = store.appUpdateState, !current.isEmpty {
+            return CNL10n.format("%@ → %@ · 查看更新亮点或立即升级", current, release.tagName)
         }
         return CNL10n.string("查看版本说明和更新选项")
     }
 
+    @Environment(\.colorScheme) private var popoverColorScheme
+
+    private var updateTitaniumTint: Color {
+        popoverColorScheme == .dark
+            ? Color(red: 0.898, green: 0.725, blue: 0.412)
+            : Color(red: 0.584, green: 0.384, blue: 0.125)
+    }
+
+    private var updateTitaniumButtonText: Color {
+        popoverColorScheme == .dark
+            ? Color(red: 0.075, green: 0.071, blue: 0.063)
+            : Color(red: 0.996, green: 0.992, blue: 0.984)
+    }
+
     private func menuBarUpdateBanner(release: GitHubReleaseInfo) -> some View {
-        Button {
-            onClosePopover()
-            store.openUpdateCheckerFromMenuBar()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.down.circle")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(CNTheme.accentStrong)
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(CNL10n.format("发现新版本 %@", release.updateDisplayVersion))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                    Text(updateBannerDetail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+        HStack(spacing: 8) {
+            Button {
+                onClosePopover()
+                store.openUpdateCheckerFromMenuBar(startDownloadIfIdle: false)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(updateTitaniumTint)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(CNL10n.format("发现新版本 %@", release.updateDisplayVersion))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(updateBannerDetail)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Text(CNL10n.string("查看更新"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CNTheme.accentStrong)
-                    .fixedSize()
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(CNTheme.accent.opacity(0.12), in: Capsule())
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(CNTheme.accent.opacity(0.22), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .buttonStyle(.plain)
+
+            Button {
+                onClosePopover()
+                store.openUpdateCheckerFromMenuBar(startDownloadIfIdle: release.installerPackage != nil)
+            } label: {
+                Text(CNL10n.string(release.installerPackage != nil ? "立即更新" : "查看更新"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(updateTitaniumButtonText)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(updateTitaniumTint, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.string(release.installerPackage != nil ? "立即更新" : "查看更新"))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(updateTitaniumTint.opacity(popoverColorScheme == .dark ? 0.14 : 0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(updateTitaniumTint.opacity(0.36), lineWidth: 1)
+        )
     }
 
     private var localModelQuickCard: some View {

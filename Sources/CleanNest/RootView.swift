@@ -104,11 +104,6 @@ struct RootView: View {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
                 .cnModalAppearance(store.appearancePreference)
         }
-        .sheet(isPresented: $store.showingUpdateChecker) {
-            UpdateCheckView()
-                .environmentObject(store)
-                .cnModalAppearance(store.appearancePreference)
-        }
         .task(id: activeSelection) {
             await store.activatePage(activeSelection)
         }
