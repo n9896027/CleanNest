@@ -375,6 +375,7 @@ final class StorageSlimmingTests: XCTestCase {
         let cards = SpaceSavingAdvisor.prescriptions(for: artifacts)
         XCTAssertEqual(cards.map(\.tool), [.cargo, .uv, .pnpm])
         XCTAssertTrue(cards[0].snippet.contains("target-dir"))
+        XCTAssertTrue(cards[0].snippet.contains("~/.cache/cargo-target"))
         XCTAssertEqual(cards[1].snippet, "link-mode = \"clone\"")
         XCTAssertEqual(cards[2].snippet, "package-import-method = clone-or-copy")
         XCTAssertTrue(cards.allSatisfy { $0.worktreeCount == 3 && $0.potentialAvoidedBytes == 2048 })
@@ -419,6 +420,35 @@ final class StorageSlimmingTests: XCTestCase {
         let stage = StorageSlimmingReport(regularCaches: candidates, artifacts: [], models: .empty, revisions: [version]).stage
         XCTAssertEqual(stage.allocatedBytes, 90)
         XCTAssertEqual(stage.reclaimableBytes, 90)
+    }
+
+    func testApplicationCacheParentDoesNotSwallowDedicatedChildRules() async throws {
+        let cacheRoot = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        try fm.createDirectory(at: cacheRoot, withIntermediateDirectories: true)
+        try file("Homebrew/downloads/archive.tar", in: cacheRoot, data: Data(repeating: 7, count: 32_768))
+        try file("OtherApp/old.cache", in: cacheRoot, data: Data(repeating: 8, count: 16_384))
+        for path in [cacheRoot, cacheRoot.appendingPathComponent("Homebrew"), cacheRoot.appendingPathComponent("Homebrew/downloads"), cacheRoot.appendingPathComponent("OtherApp")] {
+            try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-40 * 86_400)], ofItemAtPath: path.path)
+        }
+        let result = await CleanupScanner(homeDirectory: home).scanWithEvidence(includeApplicationCaches: true)
+        let paths = Set(result.candidates.map { $0.url.standardizedFileURL.path })
+        XCTAssertFalse(paths.contains(cacheRoot.path))
+        XCTAssertFalse(paths.contains(cacheRoot.appendingPathComponent("Homebrew").path))
+        XCTAssertTrue(paths.contains(cacheRoot.appendingPathComponent("Homebrew/downloads").path))
+        XCTAssertTrue(paths.contains(cacheRoot.appendingPathComponent("OtherApp").path))
+    }
+
+    func testRegularCacheParentAndChildCandidatesKeepOnlySpecificDescendants() {
+        let cacheRoot = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        let homebrew = cacheRoot.appendingPathComponent("Homebrew", isDirectory: true)
+        let downloads = homebrew.appendingPathComponent("downloads", isDirectory: true)
+        let candidates = [cacheRoot, homebrew, downloads].map {
+            CleanupCandidate(name: "cache", url: $0, kind: .appCache, allocatedBytes: 20,
+                             modifiedAt: nil, isRecommended: true, detail: "")
+        }
+        let stage = StorageSlimmingReport(regularCaches: candidates, artifacts: [], models: .empty, revisions: []).stage
+        XCTAssertEqual(stage.allocatedBytes, 20)
+        XCTAssertEqual(stage.reclaimableBytes, 20)
     }
 
     private func tool(_ name: String, on server: ReadOnlyMCPServer) async throws -> [String: JSONValue] {

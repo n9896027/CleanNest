@@ -61,21 +61,11 @@ struct InstrumentPanel: View {
         dark ? Color(red: 0.83, green: 0.80, blue: 0.74) : Color(red: 0.32, green: 0.29, blue: 0.24)
     }
 
-    private func stageReadings() -> [InstrumentScene.Reading] {
-        guard style == .relief, !rows.isEmpty else { return rows.map(\.reading) }
-        var result = rows.map(\.reading)
-        let seed = result
-        while result.count < 4 {
-            let source = seed[result.count % seed.count]
-            result.append(.init(amount: max(1, source.amount * 0.22), finish: source.finish,
-                                protectedFraction: source.protectedFraction))
-        }
-        return result
-    }
-
     var body: some View {
-        let scene = InstrumentScene(style: style, dark: dark, readings: stageReadings(),
-                                    selected: selected, parallax: angle, generation: generation)
+        let displayRows = Array(rows.prefix(4))
+        let scene = InstrumentScene(style: style, dark: dark, readings: displayRows.map(\.reading),
+                                    selected: selected, parallax: angle, generation: generation,
+                                    labelCount: displayRows.count)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
                 Image(systemName: style == .storage ? "square.3.layers.3d" : "cpu")
@@ -99,19 +89,19 @@ struct InstrumentPanel: View {
                     .overlay { hitRegions(scene) }
                     .frame(minWidth: 155, maxWidth: .infinity)
                 VStack(spacing: 0) {
-                    ForEach(rows.indices, id: \.self) { i in
+                    ForEach(displayRows.indices, id: \.self) { i in
                         Group {
                             if let route {
-                                Button { route(i) } label: { label(rows[i], i) }
+                                Button { route(i) } label: { label(displayRows[i], i) }
                                     .buttonStyle(.plain)
                                     .focused($focused, equals: i)
-                                    .accessibilityLabel(rows[i].spoken)
+                                    .accessibilityLabel(displayRows[i].spoken)
                             } else {
-                                label(rows[i], i)
+                                label(displayRows[i], i)
                                     .focusable()
                                     .focused($focused, equals: i)
                                     .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel(rows[i].spoken)
+                                    .accessibilityLabel(displayRows[i].spoken)
                             }
                         }
                         .frame(maxHeight: .infinity)
@@ -121,7 +111,7 @@ struct InstrumentPanel: View {
                 .padding(.vertical, 28)
                 .frame(minWidth: 210, idealWidth: 320, maxWidth: 428)
             }
-            .frame(height: style == .storage ? 344 : 310)
+            .frame(height: style == .storage ? 270 : 300)
             .padding(.horizontal, 16)
         }
         .foregroundStyle(ink)
@@ -144,7 +134,8 @@ struct InstrumentPanel: View {
     private func hitRegions(_ scene: InstrumentScene) -> some View {
         GeometryReader { proxy in
             let bounds = CGRect(origin: .zero, size: proxy.size)
-            let order = InstrumentMesh(size: bounds.size, scene: scene).plates.reversed().map(\.index)
+            let order = InstrumentMesh(size: bounds.size, scene: scene).plates.reversed()
+                .map(\.index).filter { $0 < scene.labelCount }
             let find: (CGPoint) -> Int? = { point in
                 order.first { PlateRegion(scene: scene, index: $0).path(in: bounds).contains(point) }
             }

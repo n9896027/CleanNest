@@ -63,10 +63,9 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 
 ## v0.19.0 (Build 83)
 
-This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+CleanNest adds a native storage stage, model protection review, worktree build-cache evidence, and read-only space-saving prescription cards.
 
-Final local verification executed 1,151 XCTest tests with 2 skipped and 0 failures.
-
+The final local verification ran 1,153 XCTest tests, with 2 conditionally skipped and 0 failures.
 ## What's New in v0.18.1 (Build 82)
 
 **`v0.18.1` (Build 82)** eliminates the `v0.18.0` floating telemetry capsule HUD main-thread CPU redraw loop and delivers a complete graceful upgrade relaunch closure for notarized `.pkg` installs (15-category write-operation exit guard, build-number update comparison, stale `.pkg` cleanup, and silent `--menubar-only` update entry). Locally, all **935 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **5,460-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.18.1 verification record](docs/VERIFICATION-0.18.1.md)):

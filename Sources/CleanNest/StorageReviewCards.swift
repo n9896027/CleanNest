@@ -121,21 +121,39 @@ struct ModelReliefView: View {
     let ledger: LocalModelStorageLedgerSnapshot
     @State private var showEvidence = false
 
+    private func labels() -> [InstrumentLabel] {
+        var strata: [(title: String, bytes: Int64, detail: String, shield: Bool, finish: InstrumentScene.Finish)] = ledger.entries.prefix(4).map { entry in
+            (entry.displayName, entry.exclusiveBytes + entry.sharedBytes,
+             entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("独占空间"),
+             entry.shield == .inUse, entry.shield == .inUse ? .bronze : .titanium)
+        }
+        if let review = ledger.cacheReview {
+            for item in review.orphanedHubBlobs where strata.count < 4 {
+                strata.append((CNL10n.string("孤立模型分片"), item.allocatedBytes,
+                               CNL10n.string("待复核 · 已纳入去重账本"), false, .bronze))
+            }
+            for item in review.retiredKVDirectories where strata.count < 4 {
+                strata.append((CNL10n.string("旧版 KV 缓存"), item.allocatedBytes,
+                               CNL10n.string("待复核 · 已纳入去重账本"), false, .bronze))
+            }
+        }
+        return strata.prefix(4).map { item in
+            InstrumentLabel(title: item.title, value: CleanNestFormatting.bytes(item.bytes),
+                            detail: item.detail,
+                            reading: .init(amount: Double(item.bytes), finish: item.finish,
+                                           protectedFraction: item.shield ? 1 : 0),
+                            shield: item.shield)
+        }
+    }
+
     var body: some View {
         if ledger.totalPhysicalBytes > 0 {
             let review = ledger.cacheReview
             let occupied = CleanNestFormatting.bytes(ledger.totalPhysicalBytes)
-            let labels = ledger.entries.prefix(4).map { entry in
-                InstrumentLabel(title: entry.displayName, value: CleanNestFormatting.bytes(entry.exclusiveBytes),
-                                detail: entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("独占空间"),
-                                reading: .init(amount: Double(entry.exclusiveBytes),
-                                               finish: entry.shield == .inUse ? .bronze : .titanium,
-                                               protectedFraction: entry.shield == .inUse ? 1 : 0),
-                                shield: entry.shield == .inUse)
-            }
+            let modelLabels = labels()
             VStack(alignment: .leading, spacing: 12) {
-                if !labels.isEmpty {
-                    InstrumentPanel(title: CNL10n.format("模型去重占用 %@", occupied), style: .relief, rows: labels)
+                if !modelLabels.isEmpty {
+                    InstrumentPanel(title: CNL10n.format("模型去重占用 %@", occupied), style: .relief, rows: modelLabels)
                 }
                 if let review {
                     let blobs = review.orphanedHubBlobs

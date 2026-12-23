@@ -75,6 +75,20 @@ struct InstrumentScene: Equatable, Sendable {
     var parallax: Double = 0
     var lifts: [Double] = []
     var generation = 0
+    let labelCount: Int
+
+    init(style: Style, dark: Bool, readings: [Reading], selected: Int? = nil,
+         parallax: Double = 0, lifts: [Double] = [], generation: Int = 0,
+         labelCount: Int? = nil) {
+        self.style = style
+        self.dark = dark
+        self.readings = readings
+        self.selected = selected
+        self.parallax = parallax
+        self.lifts = lifts
+        self.generation = generation
+        self.labelCount = min(readings.count, max(0, labelCount ?? readings.count))
+    }
 
     func lift(_ index: Int) -> Double {
         if lifts.indices.contains(index) { return lifts[index] }
@@ -150,9 +164,10 @@ struct InstrumentMesh: Sendable {
         let h = size.height.isFinite ? max(0, size.height) : 0
         width = w
         let count = min(4, scene.readings.count)
-        let rowHeight = max(0, h - 56) / Double(max(1, count))
-        pitch = rowHeight
-        let scale = max(0.01, min((w - 42) / 250, h / 290, 1.28))
+        let geometryHeight = scene.style == .storage ? max(0, h - 72) : max(0, h - 56)
+        let rowHeight = geometryHeight / Double(max(1, count))
+        pitch = max(0, h - 56) / Double(max(1, scene.labelCount))
+        let scale = max(0.01, min((w - 42) / 250, h / 290, 1.28) * 0.84)
         let amounts = InstrumentCamera.normalized(scene.readings.map(\.amount))
         let origin = w * 0.56
         assemblyCenterX = origin
@@ -169,7 +184,7 @@ struct InstrumentMesh: Sendable {
                 x = 0
                 depth = 56
                 thickness = 5 + fraction * 10
-                mid = 28 + (Double(i) + 0.5) * rowHeight
+                mid = 24 + (Double(i) + 0.5) * rowHeight
             case .silicon:
                 x = (Double(i) - Double(count - 1) / 2) * 3
                 depth = 52
@@ -181,9 +196,17 @@ struct InstrumentMesh: Sendable {
                 thickness = 10 + fraction * 16
                 mid = h * 0.73 - Double(i) * 22
             }
-            let camera = InstrumentCamera(center: CGPoint(x: origin, y: mid - lift),
+            var screenMid = mid
+            var xOffset = 0.0
+            var depthOffset = 0.0
+            if scene.style == .storage, let selected = scene.selected {
+                if i < selected { screenMid -= 10 }
+                else if i > selected { screenMid += 10 }
+                else { xOffset = 8; depthOffset = -8 }
+            }
+            let camera = InstrumentCamera(center: CGPoint(x: origin + xOffset, y: screenMid - lift),
                                           scale: scale, tilt: 21, parallax: scene.parallax)
-            let position = Point(x, 0, 0)
+            let position = Point(x + xOffset, 0, depthOffset)
             objects.append(Plate(index: i, camera: camera,
                                  halfWidth: scene.style == .storage ? 108 + fraction * 13 : (scene.style == .silicon ? 76 + fraction * 8 : 92 + fraction * 10),
                                  halfDepth: depth, thickness: thickness, center: position))
@@ -254,6 +277,7 @@ enum InstrumentOptics {
         }
         if scene.style == .silicon { airflow(c, size, mesh, scene) }
         for plate in mesh.plates {
+            guard plate.index < scene.labelCount else { continue }
             let index = plate.index
             let dot = plate.anchor
             let port = CGPoint(x: mesh.width - 1, y: 28 + (Double(index) + 0.5) * mesh.pitch)
@@ -365,20 +389,33 @@ enum InstrumentOptics {
     }
 
     private static func plinth(_ c: CGContext, _ size: CGSize, _ mesh: InstrumentMesh, _ scene: InstrumentScene) {
-        let width = scene.style == .storage ? min(250, size.width * 0.62) : min(205, size.width * 0.52)
-        let rect = CGRect(x: mesh.assemblyCenterX - width / 2, y: size.height * 0.84,
-                         width: width, height: 12)
-        let shape = CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil)
+        guard let lowest = mesh.plates.max(by: { $0.camera.center.y < $1.camera.center.y }) else { return }
+        let widthFactor = scene.style == .storage ? 1.08 : 1.20
+        let halfWidth = lowest.halfWidth * widthFactor
+        let halfDepth = lowest.halfDepth + 8
+        let y = -lowest.thickness - 9
+        let corners = [
+            lowest.point(-halfWidth, y, -halfDepth),
+            lowest.point(halfWidth, y, -halfDepth),
+            lowest.point(halfWidth, y, halfDepth),
+            lowest.point(-halfWidth, y, halfDepth)
+        ]
+        let shape = path(corners)
+        let shadowCorners = corners.map { CGPoint(x: $0.x + 2, y: $0.y + 5) }
+        let shadow = path(shadowCorners)
         c.saveGState()
         c.setFillColor(color(scene.dark ? 0x0D0D0C : 0xD4C5A8, 0.20))
-        c.fill(rect.offsetBy(dx: 0, dy: 4))
+        c.addPath(shadow)
+        c.fillPath()
         c.addPath(shape)
         c.setFillColor(color(scene.dark ? 0x292722 : 0xB89A70, 0.88))
         c.fillPath()
         stroke(c, shape, color(scene.dark ? 0xD4B483 : 0x765838, 0.78), 0.8)
         let spine = CGMutablePath()
-        spine.move(to: CGPoint(x: mesh.assemblyCenterX, y: rect.minY - 4))
-        spine.addLine(to: CGPoint(x: mesh.assemblyCenterX, y: rect.maxY + 2))
+        let spineTop = lowest.point(0, y - 1, -halfDepth + 3)
+        let spineBottom = lowest.point(0, y - 1, halfDepth - 3)
+        spine.move(to: spineTop)
+        spine.addLine(to: spineBottom)
         stroke(c, spine, color(scene.dark ? 0xD4B483 : 0x765838, 0.62), 0.6)
         c.restoreGState()
     }

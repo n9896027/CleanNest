@@ -47,10 +47,9 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.19.0 (Build 83)
 
-This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+CleanNest incorpora una etapa de almacenamiento nativa, revisión de protección de modelos, evidencias de cachés de compilación de los árboles de trabajo y tarjetas de recomendaciones de ahorro de espacio en modo de solo lectura.
 
-Final local verification executed 1,151 XCTest tests with 2 skipped and 0 failures.
-
+La verificación local final ejecutó 1.153 pruebas XCTest, con 2 omitidas por condición y 0 fallos.
 ## Novedades de v0.18.1 (Build 82)
 
 **La versión v0.18.1 (Build 82)** corrige el bucle de redibujado de CPU en el hilo principal del HUD flotante de telemetría de `v0.18.0` e incorpora el ciclo completo de cierre seguro y relanzamiento automático tras actualizar con `.pkg` notarizado (bloqueo de 15 categorías de escritura activa, comparación por número de build, limpieza de `.pkg` obsoletos y aviso silencioso en barra de menús para `--menubar-only`). Supera localmente **935 pruebas XCTest** (`0` fallos, `2` omitidas por condición), `CleanNestSelfTest` y la auditoría trilingüe estricta de **5,460 claves** (`0` faltantes / `0` por revisar) ([CHANGELOG.md](CHANGELOG.md) / [verificación 0.18.1](docs/VERIFICATION-0.18.1.md)):

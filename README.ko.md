@@ -47,10 +47,9 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.19.0 (Build 83)
 
-This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+CleanNest에 네이티브 저장소 계층, 모델 보호 검토, 작업 트리 빌드 캐시 근거 표시, 읽기 전용 공간 절약 제안 카드를 추가했습니다.
 
-Final local verification executed 1,151 XCTest tests with 2 skipped and 0 failures.
-
+최종 로컬 검증에서는 XCTest 1,153개를 실행했으며 조건부 건너뜀 2개, 실패 0개였습니다.
 ## v0.18.1(Build 82) 주요 업데이트
 
 **v0.18.1(Build 82)**은 `v0.18.0` 데스크톱 플로팅 텔레메트리 캡슐 HUD의 메인 스레드 CPU 재그리기 루프를 해결하고, 공증된 `.pkg` 업데이트 후 안전한 자동 종료·재시작 흐름(15개 활성 쓰기 작업 차단 가드, 빌드 번호 비교, 잔여 `.pkg` 자동 정리, `--menubar-only` 메뉴 막대 업데이트 알림)을 제공합니다. 로컬에서 **935개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **5,460개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.18.1 검증 기록](docs/VERIFICATION-0.18.1.md)):

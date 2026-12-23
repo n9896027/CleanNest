@@ -25,7 +25,7 @@ struct RootView: View {
             } else {
             HStack(spacing: 0) {
                 SidebarView(onOpenSearch: { showingFeatureSearch = true })
-                    .frame(width: 232)
+                    .frame(width: 238)
 
                 ZStack(alignment: .bottom) {
                     AppCanvas()
@@ -362,7 +362,7 @@ private struct SidebarView: View {
                 .padding(.bottom, 10)
 
             sidebarBottomBar
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 14)
         }
     }
@@ -450,7 +450,7 @@ private struct SidebarView: View {
             return CNL10n.string("温控托管中 · 可一键交还")
         }
         if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
-            return CNL10n.format("完整计划约 %@", CleanNestFormatting.bytes(plan.estimatedTotalReclaimableBytes))
+            return CNL10n.format("完整计划约 %@", CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes))
         }
         if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
             return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))
@@ -627,7 +627,7 @@ private struct SidebarView: View {
     }
 
     private var sidebarBottomBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button {
                 store.selectWorkspace(.settings)
             } label: {
@@ -640,7 +640,8 @@ private struct SidebarView: View {
                         .foregroundStyle(activeWorkspace == .settings ? .primary : .secondary)
                 }
                 .padding(.vertical, 5)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
+                .fixedSize(horizontal: true, vertical: false)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -663,9 +664,10 @@ private struct SidebarView: View {
                     Text(CNL10n.string(store.appearancePreference.displayName))
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8.5)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .cnLiquidGlassCapsule(interactive: true)
             }
@@ -676,6 +678,7 @@ private struct SidebarView: View {
             Text(AppMetadata.shortVersion.map { "v\($0)" } ?? "dev")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 

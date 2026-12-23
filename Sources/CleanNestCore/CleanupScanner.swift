@@ -280,6 +280,11 @@ public struct CleanupScanner: Sendable {
             var skippedUnsafeRoots = 0
             var reachedFileLimit = false
             var issues: [CleanupScanIssue] = []
+            let libraryCaches = homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
+                .standardizedFileURL.path
+            let dedicatedCacheRoots = rules
+                .filter { $0.kind != .appCache && $0.root.standardizedFileURL.path.hasPrefix(libraryCaches + "/") }
+                .map { $0.root.standardizedFileURL.path }
             func recordIssue(_ url: URL, _ reason: CleanupScanSkipReason) {
                 guard issues.count < CleanupScanIssue.maximumPerScanner else { return }
                 issues.append(CleanupScanIssue(url: url, reason: reason))
@@ -308,6 +313,14 @@ public struct CleanupScanner: Sendable {
                 }
                 for child in children.prefix(rule.maximumChildren) {
                     guard !Task.isCancelled else { break ruleLoop }
+                    if rule.kind == .appCache {
+                        let childPath = child.standardizedFileURL.path
+                        if dedicatedCacheRoots.contains(where: { dedicated in
+                            childPath == dedicated || childPath.hasPrefix(dedicated + "/") || dedicated.hasPrefix(childPath + "/")
+                        }) {
+                            continue
+                        }
+                    }
                     examinedItemCount += 1
                     guard let values = try? child.resourceValues(forKeys: [
                         .isSymbolicLinkKey,

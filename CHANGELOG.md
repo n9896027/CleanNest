@@ -12,7 +12,7 @@
 
 ### Verification
 
-- Local Build 83 verification executed **1,151 XCTest tests**, with **2 skipped** and **0 failures**. `CleanNestSelfTest` passed, both strict localization audits reported **6,952 catalog entries per language** with `source_static_missing=0` and `source_dynamic_requires_review=0`, and the strict UI matrix rendered **300 cases** and **2,514 key frames** with **0 HSV-positive renders**, **0 render errors**, **0 text risks**, and **0 static findings**.
+- Local Build 83 verification executed **1,153 XCTest tests**, with **2 skipped** and **0 failures**. `CleanNestSelfTest` passed, both strict localization audits reported **6,955 catalog entries per language** with `source_static_missing=0` and `source_dynamic_requires_review=0`, and the strict UI matrix rendered **300 cases** and **2,514 key frames** with **0 HSV-positive renders**, **0 render errors**, **0 text risks**, and **0 static findings**.
 - The 60-second quiet-window measurements were **0.1337% CPU / 20.6259 MiB peak** for menu bar, **0.1393% CPU / 32.3604 MiB peak** for desktop three-card, and **0.0960% CPU / 15.7665 MiB peak** for the floating capsule.
 
 

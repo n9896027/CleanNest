@@ -82,7 +82,7 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 18) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
@@ -100,7 +100,7 @@ struct OverviewView: View {
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(.horizontal, 38)
-            .padding(.vertical, 28)
+            .padding(.vertical, 20)
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)

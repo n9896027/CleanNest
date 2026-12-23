@@ -29,7 +29,7 @@ public extension SpaceSavingAdvisor {
                                potentialAvoidedBytes: max(0, total - (sizes.max() ?? 0))))
         }
         suggest(.cargo, kinds: ["target"], configuration: "~/.cargo/config.toml",
-                snippet: "[build]\ntarget-dir = \".cache/cargo-target\"",
+                snippet: "[build]\ntarget-dir = \"~/.cache/cargo-target\"",
                 guidance: CoreText.format("共享构建目录可复用兼容的 Rust 依赖，同时构建可能需要等待。"))
         suggest(.uv, kinds: ["__pycache__", ".pytest_cache", ".venv", "venv"], configuration: "uv.toml",
                 snippet: "link-mode = \"clone\"",
@@ -81,12 +81,20 @@ public struct SpatialStorageStageSnapshot: Codable, Equatable, Sendable {
             IdleStorageProbe.systemPath(url.standardizedFileURL.path)
         }
         let specialized = Set(artifacts.map { normalized($0.directory) } + revisions.map { normalized($0.directory) })
-        var counted = Set<String>()
-        let regular = regularCaches.filter { candidate in
+        var seenRegularPaths = Set<String>()
+        let regularCandidates = regularCaches.filter { candidate in
             guard [.developer, .appCache, .logs, .packageManager].contains(candidate.kind) else { return false }
             let path = normalized(candidate.url)
-            return counted.insert(path).inserted && !specialized.contains { scoped in
+            guard seenRegularPaths.insert(path).inserted else { return false }
+            return !specialized.contains { scoped in
                 path == scoped || path.hasPrefix(scoped + "/") || scoped.hasPrefix(path + "/")
+            }
+        }
+        let regular = regularCandidates.filter { candidate in
+            let path = normalized(candidate.url)
+            return !regularCandidates.contains { other in
+                let otherPath = normalized(other.url)
+                return otherPath != path && otherPath.hasPrefix(path + "/")
             }
         }
         for tier in [SpaceSavingTier.safeRebuildable, .reviewableAssets] {
