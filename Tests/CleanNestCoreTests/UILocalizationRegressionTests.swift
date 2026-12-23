@@ -69,9 +69,9 @@ final class UILocalizationRegressionTests: XCTestCase {
             func localized(_ key: String) throws -> String {
                 try XCTUnwrap(catalog.strings[key]?.localizations[lang]?.stringUnit.value, "\(lang) \(key)")
             }
-            let version = String(format: try localized("%@（构建 %@）"), "v0.18.1", "82")
+            let version = String(format: try localized("%@（构建 %@）"), "v0.19.0", "83")
             let title = String(format: try localized("发现新版本 %@"), version)
-            XCTAssertTrue(title.contains("v0.18.1") && title.contains("82"), title)
+            XCTAssertTrue(title.contains("v0.19.0") && title.contains("83"), title)
             XCTAssertFalse(title.contains("%@"), title)
             let copy = try ["查看版本说明和更新选项", "安装包已验证，可以安装", "查看更新"].map(localized)
             XCTAssertEqual(Set(copy).count, 3, lang)

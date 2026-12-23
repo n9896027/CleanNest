@@ -205,17 +205,31 @@ public struct AgentWorktreeSlimmer: Sendable {
 
     private static func isProtected(_ url: URL, in owner: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
+        let ext = url.pathExtension.lowercased()
         if name == ".env" || name.hasPrefix(".env.") ||
-            [".gitignore", ".gitmodules", ".npmrc", "auth.json"].contains(name) {
+            [".npmrc", "auth.json", ".gitmodules"].contains(name) ||
+            ["pem", "key", "p12", "pfx"].contains(ext) {
             return true
         }
-        // Packages installed into dependency trees ship their own manifests
-        // and sources. Always protect loose files at the top of such trees.
-        if ["node_modules", ".venv", "venv"].contains(owner.lastPathComponent),
-           url.deletingLastPathComponent().path != owner.path { return false }
+
+        // Git separately vetoes tracked and unignored paths. Only exempt compiler
+        // output and known metadata inside deterministic cache trees.
+        let kind = owner.lastPathComponent
+        if kind != "dist" && kind != "out" {
+            if url.deletingLastPathComponent().path != owner.path { return false }
+            switch (kind, name) {
+            case (_, ".gitignore"), (".pytest_cache", "readme.md"),
+                 ("node_modules", ".modules.yaml"), ("node_modules", ".package-lock.json"),
+                 ("node_modules", ".yarn-integrity"), (".build", "debug.yaml"),
+                 (".build", "release.yaml"), (".next", "package.json"):
+                return false
+            default: break
+            }
+        }
+
         return ["rs", "swift", "py", "go", "c", "cpp", "h", "m", "java", "kt", "ts", "tsx", "jsx",
-                "sh", "zsh", "rb", "php", "lua", "md", "txt", "toml", "ini", "conf", "yaml", "yml", "plist",
-                "pem", "key"].contains(url.pathExtension.lowercased())
-            || ["config.json", "package.json", "cargo.lock", "package.resolved", "makefile", "dockerfile"].contains(name)
+                "sh", "zsh", "rb", "php", "lua", "md", "txt", "toml", "ini", "conf", "yaml", "yml", "plist"].contains(ext)
+            || [".gitignore", ".package-lock.json", ".yarn-integrity", "config.json", "package.json",
+                "cargo.lock", "package.resolved", "makefile", "dockerfile"].contains(name)
     }
 }

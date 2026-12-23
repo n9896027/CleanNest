@@ -588,9 +588,7 @@ public struct CleanNestCLIRunner: Sendable {
                 )
                 guard case let .succeeded(data, _) = result else { return [] }
                 return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-                    .filter { $0.contains("model") || $0.contains(" -m ") || $0.contains(".gguf") || $0.contains("MLX/")
-                        || $0.contains("ollama run ") || $0.contains("vllm serve ") }
-                    .map(String.init)
+                    .map(String.init).filter(LocalModelReferences.mayReferenceModel)
             }
         )
 

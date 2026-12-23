@@ -173,8 +173,6 @@ private struct ProFloatingCapsuleHUDView: View {
                             .foregroundStyle(alarm ? CNTheme.warning : CNTheme.accent)
                     }
 
-
-
                     metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
                     dividerBar
                     metricChip(

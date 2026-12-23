@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "Tests/UISnapshots"
 LANGUAGES = ("zh-Hans", "en", "zh-Hant")
 PAGES = "overview cleanup disk applications containers processes ports models assistants status doctor activity settings pro"
-COMPONENTS = "budget contention load volume hud-idle hud-escort hud-critical"
+COMPONENTS = "budget contention load volume hud-idle hud-escort hud-critical wafer-lifted silicon-rig model-relief storage-review"
 VARIANTS = ("light/900", "light/1440", "dark/900", "dark/1440")
 CASES = set("/".join(parts) for parts in itertools.product(
     (PAGES + " " + COMPONENTS).split(), LANGUAGES, VARIANTS))

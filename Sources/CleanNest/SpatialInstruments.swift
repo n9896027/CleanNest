@@ -165,7 +165,7 @@ struct InstrumentPanel: View {
                             .accessibilityHidden(true)
                     }
                     Text(row.title)
-                    .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Text(row.value)
@@ -205,12 +205,14 @@ struct StorageWaferStage: View {
             let bytes = layers.reduce(Int64(0)) { $0 + $1.allocatedBytes }
             let safe = layers.reduce(Int64(0)) { $0 + $1.reclaimableBytes }
             let protected = layers.reduce(Int64(0)) { $0 + $1.protectedBytes }
-            let description = category == .localModels || protected > 0
-                ? CNL10n.format("使用中 %@", CleanNestFormatting.bytes(protected))
-                : CNL10n.format("可回收 %@", CleanNestFormatting.bytes(safe))
+            var details = [String]()
+            if category != .localModels { details.append(CNL10n.format("可回收 %@", CleanNestFormatting.bytes(safe))) }
+            if category == .localModels || protected > 0 {
+                details.append(CNL10n.format("使用中 %@", CleanNestFormatting.bytes(protected)))
+            }
             let ratio = bytes == 0 ? 0 : Double(protected) / Double(bytes)
             return .init(title: names[index], value: stage == nil ? "—" : CleanNestFormatting.bytes(bytes),
-                         detail: stage == nil ? CNL10n.string("等待扫描") : description,
+                         detail: stage == nil ? CNL10n.string("等待扫描") : details.joined(separator: " · "),
                          reading: .init(amount: Double(bytes), finish: safe > 0 ? .emerald : .titanium,
                                         protectedFraction: ratio), shield: protected > 0)
         }

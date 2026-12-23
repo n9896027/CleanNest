@@ -98,7 +98,23 @@ struct LocalModelReferences {
         }
     }
 
+    static func mayReferenceModel(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        return ["model", " -m ", "-m=", "--hf-", ".gguf", ".safetensors", "mlx", "ollama run", "vllm serve"]
+            .contains { lower.contains($0) }
+    }
+
     private mutating func add(_ tokens: [String]) {
+        if let shell = tokens.first?.split(separator: "/").last, ["sh", "bash", "zsh"].contains(shell),
+           let option = tokens.firstIndex(where: { $0 == "-c" || $0 == "-lc" }),
+           tokens.indices.contains(option + 1) {
+            // Inspect one quoted command only. No shell expansion or execution.
+            collect(ActiveLocalModelMatcher.tokenizeShellArguments(tokens[option + 1]))
+        }
+        collect(tokens)
+    }
+
+    private mutating func collect(_ tokens: [String]) {
         let flags = ["-m", "--model", "--model-id", "--model-path", "--model-name", "--hf-path", "--hf-repo", "--default-model"]
         let executable = tokens.first?.split(separator: "/").last
         for (i, token) in tokens.enumerated() {

@@ -263,10 +263,11 @@ enum InstrumentOptics {
 
         // Only front-facing strips contribute to the side wall. One joined
         // silhouette avoids hairline seams at the rounded corners.
-        let visible = top.indices.filter { top[$0].x > top[($0 + 1) % top.count].x }
-        if let first = visible.first, let last = visible.last {
-            let range = first...min(last + 1, top.count - 1)
-            let wall = path(Array(top[range]) + bottom[range].reversed())
+        if let right = top.indices.max(by: { top[$0].x < top[$1].x }),
+           let left = top.indices.min(by: { top[$0].x < top[$1].x }), right != left {
+            // The visible arc can wrap through the first corner sample.
+            let arc = (right...(left < right ? left + top.count : left)).map { $0 % top.count }
+            let wall = path(arc.map { top[$0] } + arc.reversed().map { bottom[$0] })
             c.saveGState()
             c.addPath(wall)
             c.clip()

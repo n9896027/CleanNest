@@ -1168,8 +1168,6 @@ struct DesktopWidgetHUDCardSurface: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .shadow(.inner(color: .white.opacity(0.96), radius: 1.0, x: 0, y: 1.8))
-                    .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.68).opacity(0.22), radius: 2.5, x: 0, y: -1.5))
                 )
                 if !reduceTransparency {
                     shape.fill(
@@ -1505,7 +1503,12 @@ struct DesktopWidgetHUDCardSurface: View {
                 .foregroundStyle(tertiaryTextColor)
             Spacer()
             HStack(spacing: 4) {
-                CNAkoyaPearlOrb(diameter: 7, isEnergized: true)
+                // A graded dot keeps the small panel free of offscreen shadow passes.
+                Circle()
+                    .fill(LinearGradient(colors: [Color.white, kind.tint], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(Circle().strokeBorder(kind.tint.opacity(0.55), lineWidth: 0.6))
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
                 Text(CNL10n.string("CleanNest · 只读"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(tertiaryTextColor)
@@ -1596,7 +1599,6 @@ private struct DesktopWidgetMemoryBar: View {
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.18), radius: 2, x: 0, y: 1.2))
                         )
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.6))
                 }

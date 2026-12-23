@@ -82,6 +82,44 @@ final class StorageSlimmingTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy { !$0.directory.pathComponents.contains(".git") })
     }
 
+    func testGeneratedMetadataAndCompilerOutputKeepCacheEvidence() async throws {
+        let caches = ["target", ".build", "node_modules", ".next", ".pytest_cache", ".venv"]
+        for index in 1...3 {
+            let tree = root.deletingLastPathComponent().appendingPathComponent("item.\(index)", isDirectory: true)
+            try await checkout(tree, caches: caches)
+            for path in [
+                ".build/debug.yaml", ".build/release.yaml", ".build/arm/DerivedSources/test_entry_point.swift",
+                ".build/arm/Entitlements.plist", ".build/arm/Generated-Swift.h", ".build/arm/target-graph.txt",
+                "node_modules/.modules.yaml", "node_modules/.package-lock.json", "node_modules/.yarn-integrity",
+                ".venv/.gitignore", ".pytest_cache/.gitignore", ".pytest_cache/README.md",
+                ".next/package.json", ".next/types/app.ts", "target/debug/build/pkg/out/gen.rs"
+            ] { try file(path, in: tree) }
+        }
+        let artifacts = await scan()
+        XCTAssertEqual(artifacts.count, caches.count * 3)
+        XCTAssertEqual(Set(artifacts.map(\.kind)), Set(caches))
+        XCTAssertEqual(SpaceSavingAdvisor.prescriptions(for: artifacts).map(\.tool), [.cargo, .uv, .pnpm])
+    }
+
+    func testSensitiveNestedFilesBlockEachOwningCache() async throws {
+        let caches = ["target", ".build", "node_modules", ".next", ".venv", ".pytest_cache", ".turbo", "venv", "out", "dist"]
+        let names = [".env", ".env.test", "server.key", "auth.json", ".npmrc", ".gitmodules", "local.pem",
+                     "archive.p12", "archive.pfx", "config.json"]
+        try await checkout(root, caches: caches)
+        for (kind, name) in zip(caches, names) { try file("\(kind)/generated/nested/\(name)", in: root) }
+        let artifacts = await scan()
+        XCTAssertTrue(artifacts.isEmpty)
+    }
+
+    func testLooseSourcesAndNestedReleaseDocumentsStayProtected() async throws {
+        try await checkout(root, caches: ["target", ".build", ".next", "dist", "out"])
+        for path in ["target/main.rs", ".build/manual.swift", ".next/custom.yaml", "dist/site/README.md", "out/app/index.ts"] {
+            try file(path, in: root)
+        }
+        let artifacts = await scan()
+        XCTAssertTrue(artifacts.isEmpty)
+    }
+
     func testIndexBuildAndOpenFileLocksFailClosed() async throws {
         try await checkout(root)
         for lock in [".git/index.lock", "target/build.lock", ".build/.lock", "target/debug/.cargo-lock"] {
@@ -231,6 +269,30 @@ final class StorageSlimmingTests: XCTestCase {
         XCTAssertEqual(ledger.cacheReview?.orphanedHubBlobs.count, 1)
     }
 
+    func testShellLaunchAgentAndFilteredCommandsProtectReferences() throws {
+        try file("models--org--speech/blobs/data", in: hub)
+        try file("models--org--text/blobs/data", in: hub)
+        let plist = try PropertyListSerialization.data(fromPropertyList: [
+            "ProgramArguments": ["/bin/zsh", "-lc", "exec mlx_lm.server --hf-repo 'org/speech'"]
+        ], format: .binary, options: 0)
+        try file("Library/LaunchAgents/service.plist", in: home, data: plist)
+        let commands = ["/bin/sh -c 'server --hf-repo org/text'", "unrelated task"]
+            .filter(LocalModelReferences.mayReferenceModel)
+        XCTAssertEqual(commands.count, 1)
+        let resident = inspect()
+        XCTAssertEqual(resident.entries.filter { $0.shield == .inUse }.map(\.displayName), ["org/speech"])
+        let active = inspect(commands: commands)
+        XCTAssertEqual(active.entries.filter { $0.shield == .inUse }.count, 2)
+    }
+
+    func testLiveCommandFilterIsCaseInsensitive() {
+        for line in ["client --MODEL item", "tool -M here", "tool -M=here", "tool --HF-repo here",
+                     "tool item.GGUF", "tool item.SAFETENSORS", "MLX_lm.server", "Ollama RUN x", "vLLM serve x"] {
+            XCTAssertTrue(LocalModelReferences.mayReferenceModel(line), line)
+        }
+        XCTAssertFalse(LocalModelReferences.mayReferenceModel("editor README.md"))
+    }
+
     func testSharedInUsePhysicalBytesAndPlistPathWithSpaces() throws {
         let first = hub.appendingPathComponent("models--org--a b")
         let second = hub.appendingPathComponent("models--org--other")
@@ -345,6 +407,18 @@ final class StorageSlimmingTests: XCTestCase {
         XCTAssertEqual(stage.layers.reduce(0) { $0 + $1.allocatedBytes }, stage.allocatedBytes)
         XCTAssertTrue(stage.layers.allSatisfy { $0.reclaimableBytes + $0.protectedBytes <= $0.allocatedBytes })
         XCTAssertEqual(stage.layers.first { $0.category == .localModels }?.destination, .localModels)
+    }
+
+    func testToolchainParentsAndDescendantsAreNotCountedAsRegularCaches() {
+        let version = ToolchainRevision(directory: browsers.appendingPathComponent("chromium-10"), family: "chromium",
+                                        revision: 10, allocatedBytes: 70, disposition: .recommended)
+        let candidates = [browsers, browsers.deletingLastPathComponent(), version.directory,
+                          version.directory.appendingPathComponent("bin"), browsers.appendingPathComponent("chromium-100")]
+            .map { CleanupCandidate(name: "cache", url: $0, kind: .appCache, allocatedBytes: 20,
+                                    modifiedAt: nil, isRecommended: true, detail: "") }
+        let stage = StorageSlimmingReport(regularCaches: candidates, artifacts: [], models: .empty, revisions: [version]).stage
+        XCTAssertEqual(stage.allocatedBytes, 90)
+        XCTAssertEqual(stage.reclaimableBytes, 90)
     }
 
     private func tool(_ name: String, on server: ReadOnlyMCPServer) async throws -> [String: JSONValue] {

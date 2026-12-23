@@ -77,11 +77,17 @@ public struct SpatialStorageStageSnapshot: Codable, Equatable, Sendable {
                                 reclaimableBytes: tier == .safeRebuildable ? bytes : 0,
                                 protectedBytes: min(bytes, protected), prescriptionCount: cards, destination: destination))
         }
-        let specialized = Set(artifacts.map(\.directory.path) + revisions.map(\.directory.path))
+        func normalized(_ url: URL) -> String {
+            IdleStorageProbe.systemPath(url.standardizedFileURL.path)
+        }
+        let specialized = Set(artifacts.map { normalized($0.directory) } + revisions.map { normalized($0.directory) })
         var counted = Set<String>()
-        let regular = regularCaches.filter {
-            [.developer, .appCache, .logs, .packageManager].contains($0.kind)
-                && !specialized.contains($0.url.path) && counted.insert($0.url.path).inserted
+        let regular = regularCaches.filter { candidate in
+            guard [.developer, .appCache, .logs, .packageManager].contains(candidate.kind) else { return false }
+            let path = normalized(candidate.url)
+            return counted.insert(path).inserted && !specialized.contains { scoped in
+                path == scoped || path.hasPrefix(scoped + "/") || scoped.hasPrefix(path + "/")
+            }
         }
         for tier in [SpaceSavingTier.safeRebuildable, .reviewableAssets] {
             let bytes = regular.filter { $0.isRecommended == (tier == .safeRebuildable) }
