@@ -49,6 +49,17 @@ final class InstrumentProjectionTests: XCTestCase {
         XCTAssertLessThan(rowZero, rowThree)
     }
 
+    func testPlateAnchorsRunTopToBottomForEveryStage() {
+        for style in [InstrumentScene.Style.storage, .silicon, .relief] {
+            let active = InstrumentScene(style: style, dark: false,
+                                         readings: (1...4).map { .init(amount: Double($0), finish: .titanium) })
+            let mesh = InstrumentMesh(size: size, scene: active)
+            let first = mesh.plates.first { $0.index == 0 }!
+            let last = mesh.plates.first { $0.index == active.labelCount - 1 }!
+            XCTAssertLessThan(first.anchor.y, last.anchor.y, "\(style) stage rows must run top to bottom")
+        }
+    }
+
     func testSingularAndNonfiniteInputsStayFinite() {
         for value in [0, Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, 1350, 9000] {
             let projected = camera.project(.init(value, value, value))

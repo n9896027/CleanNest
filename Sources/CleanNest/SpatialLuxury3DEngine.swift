@@ -189,12 +189,12 @@ struct InstrumentMesh: Sendable {
                 x = (Double(i) - Double(count - 1) / 2) * 3
                 depth = 52
                 thickness = 13 + fraction * 10
-                mid = h * 0.70 - Double(i) * 20
+                mid = h * 0.70 - Double(count - 1 - i) * 20
             case .relief:
                 x = (Double(i) - Double(count - 1) / 2) * 7
                 depth = 48
                 thickness = 10 + fraction * 16
-                mid = h * 0.73 - Double(i) * 22
+                mid = h * 0.73 - Double(count - 1 - i) * 22
             }
             var screenMid = mid
             var xOffset = 0.0
@@ -408,15 +408,15 @@ enum InstrumentOptics {
         c.addPath(shadow)
         c.fillPath()
         c.addPath(shape)
-        c.setFillColor(color(scene.dark ? 0x292722 : 0xB89A70, 0.88))
+        c.setFillColor(color(scene.dark ? 0x292722 : 0xC8A97E, scene.dark ? 0.88 : 0.14))
         c.fillPath()
-        stroke(c, shape, color(scene.dark ? 0xD4B483 : 0x765838, 0.78), 0.8)
+        stroke(c, shape, color(scene.dark ? 0xD4B483 : 0xC8A97E, 0.78), 0.8)
         let spine = CGMutablePath()
         let spineTop = lowest.point(0, y - 1, -halfDepth + 3)
         let spineBottom = lowest.point(0, y - 1, halfDepth - 3)
         spine.move(to: spineTop)
         spine.addLine(to: spineBottom)
-        stroke(c, spine, color(scene.dark ? 0xD4B483 : 0x765838, 0.62), 0.6)
+        stroke(c, spine, color(scene.dark ? 0xD4B483 : 0xC8A97E, 0.62), 0.6)
         c.restoreGState()
     }
 

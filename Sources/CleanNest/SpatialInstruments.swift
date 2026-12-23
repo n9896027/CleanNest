@@ -88,7 +88,7 @@ struct InstrumentPanel: View {
                     .accessibilityHidden(true)
                     .overlay { hitRegions(scene) }
                     .frame(minWidth: 155, maxWidth: .infinity)
-                VStack(spacing: 0) {
+                VStack(spacing: 6) {
                     ForEach(displayRows.indices, id: \.self) { i in
                         Group {
                             if let route {
@@ -108,7 +108,7 @@ struct InstrumentPanel: View {
                         .onHover { active in inspect(i, active: active) }
                     }
                 }
-                .padding(.vertical, 28)
+                .padding(.vertical, 22)
                 .frame(minWidth: 210, idealWidth: 320, maxWidth: 428)
             }
             .frame(height: style == .storage ? 270 : 300)

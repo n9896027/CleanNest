@@ -43,19 +43,13 @@ struct StorageReviewCards: View {
                     SurfaceCard(title: CNL10n.string("减少重复写入"), symbol: "doc.on.doc", tint: CNTheme.mint) {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(report.prescriptions, id: \.tool) { card in
-                                HStack {
+                                HStack(spacing: 8) {
                                     Text(card.tool == .cargo ? "Cargo" : card.tool.rawValue)
                                         .font(.headline)
-                                    Text(card.configuration).font(.system(.callout, design: .monospaced))
-                                    Spacer()
-                                    Text(CNL10n.format("预计最多减少 %@", CleanNestFormatting.bytes(card.potentialAvoidedBytes)))
-                                        .monospacedDigit().font(.callout)
-                                }
-                                Text(card.guidance).font(.callout).fixedSize(horizontal: false, vertical: true)
-                                HStack {
-                                    Text(card.snippet).font(.system(size: 12, design: .monospaced))
-                                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                    Spacer()
+                                    Text(card.configuration)
+                                        .font(.system(.callout, design: .monospaced))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
                                     Button {
                                         let board = NSPasteboard.general
                                         board.clearContents()
@@ -66,8 +60,20 @@ struct StorageReviewCards: View {
                                         Label(copied == card.tool ? CNL10n.string("已复制") : CNL10n.string("复制配置"),
                                               systemImage: copied == card.tool ? "checkmark" : "doc.on.doc")
                                     }
+                                    .buttonStyle(.borderless)
+                                    .fixedSize()
                                     .accessibilityLabel(CNL10n.format("复制 %@ 配置", card.tool.rawValue))
+                                    Spacer(minLength: 4)
+                                    Text(CNL10n.format("预计最多减少 %@", CleanNestFormatting.bytes(card.potentialAvoidedBytes)))
+                                        .monospacedDigit().font(.callout).fixedSize()
                                 }
+                                Text(card.guidance).font(.callout).fixedSize(horizontal: false, vertical: true)
+                                Text(card.snippet)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.72)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(10).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
                             }
                             if copyFailed { Text(CNL10n.string("复制失败，请手动选择配置片段。")) }

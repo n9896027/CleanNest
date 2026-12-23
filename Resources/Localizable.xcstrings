@@ -45329,19 +45329,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full plan ~%@"
+            "value": "Memory plan ~%@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "完整计划约 %@"
+            "value": "内存方案约 %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "完整計畫約 %@"
+            "value": "記憶體方案約 %@"
           }
         }
       }
