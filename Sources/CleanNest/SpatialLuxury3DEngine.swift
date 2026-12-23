@@ -279,14 +279,14 @@ enum InstrumentOptics {
         }
         if scene.style == .silicon { airflow(c, size, mesh, scene) }
         let leaderPlates = mesh.plates.filter { $0.index < scene.labelCount }
-        let maxAnchorX = leaderPlates.map(\.anchor.x).max() ?? 0
+        let maxAnchorX = Double(leaderPlates.map(\.anchor.x).max() ?? 0)
         let portX = mesh.width - 1
         let channelStart = maxAnchorX + 12
         let channelEnd = portX - 12
         let channelSpan = max(0, channelEnd - channelStart)
         let channelCount = max(1, leaderPlates.count)
         let channelOrder = leaderPlates.sorted { $0.index < $1.index }
-        let channels = Dictionary(uniqueKeysWithValues: channelOrder.enumerated().map { offset, plate in
+        let channels: [Int: Double] = Dictionary(uniqueKeysWithValues: channelOrder.enumerated().map { offset, plate in
             let fraction = Double(offset + 1) / Double(channelCount + 1)
             return (plate.index, channelStart + channelSpan * fraction)
         })
