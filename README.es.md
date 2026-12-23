@@ -49,7 +49,7 @@ brew install --cask n9896027/tap/cleannest
 
 CleanNest incorpora una etapa de almacenamiento nativa, revisión de protección de modelos, evidencias de cachés de compilación de los árboles de trabajo y tarjetas de recomendaciones de ahorro de espacio en modo de solo lectura.
 
-La verificación local final ejecutó 1.154 pruebas XCTest, con 2 omitidas por condición y 0 fallos.
+La verificación local final ejecutó 1.155 pruebas XCTest, con 2 omitidas por condición y 0 fallos.
 
 ## Novedades de v0.18.1 (Build 82)
 

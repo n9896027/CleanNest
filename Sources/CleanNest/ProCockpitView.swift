@@ -173,6 +173,13 @@ struct ProCockpitView: View {
     }
 
     private var liveOpportunitySubtitle: String {
+        if store.demoMode {
+            if let stage = store.spaceAdvisorReport?.storageSlimming?.stage,
+               stage.reclaimableBytes > 0 {
+                return CNL10n.format("空间计划约 %@", CleanNestFormatting.bytes(stage.reclaimableBytes))
+            }
+            return CNL10n.string("演示数据")
+        }
         if store.proTurboJournal != nil {
             return CNL10n.string("当前有进行中的加速会话，可随时重新打开已退出应用或交还系统温控。")
         }

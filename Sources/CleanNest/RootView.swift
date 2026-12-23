@@ -426,9 +426,6 @@ private struct SidebarView: View {
             }
             return nil
         case .pro:
-            if store.demoMode {
-                return (CNL10n.string("演示数据"), CNTheme.warning)
-            }
             if store.proTurboJournal != nil || store.thermalEscortActive {
                 return (CNL10n.string("运行中"), CNTheme.success)
             }
@@ -687,6 +684,7 @@ private struct SidebarView: View {
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: true, vertical: false)
+                .padding(.trailing, 4)
         }
     }
 

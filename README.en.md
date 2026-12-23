@@ -65,7 +65,7 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 
 CleanNest adds a native storage stage, model protection review, worktree build-cache evidence, and read-only space-saving prescription cards.
 
-The final local verification ran 1,154 XCTest tests, with 2 conditionally skipped and 0 failures.
+The final local verification ran 1,155 XCTest tests, with 2 conditionally skipped and 0 failures.
 
 ## What's New in v0.18.1 (Build 82)
 

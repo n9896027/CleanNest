@@ -153,7 +153,10 @@ struct InstrumentMesh: Sendable {
             return samples
         }()
 
-        var anchor: CGPoint { point(halfWidth - 2, -1, -halfDepth + 12) }
+        /// Leader dots sit on the exposed right/front bevel midpoint. Keeping
+        /// the dot on the sidewall avoids placing a lower row inside the top
+        /// face of the slab above it.
+        var anchor: CGPoint { point(halfWidth - 2, -thickness * 0.5, halfDepth * 0.62) }
     }
 
     let plates: [Plate]
@@ -439,8 +442,11 @@ enum InstrumentOptics {
         for row in 0..<3 {
             let y = -35.0 + 16 * Double(row)
             let ribbon = CGMutablePath()
-            let points = (0...20).map { i -> CGPoint in
-                let x = -110.0 + Double(i) * 11
+            // Keep the cooling ribbons beneath the baseplate. Their right
+            // tails stop before the cooling leader dot and horizontal HUD
+            // segment so the thermal callout remains unobstructed.
+            let points = (0...14).map { i -> CGPoint in
+                let x = -110.0 + Double(i) * 10
                 return camera.project(.init(x, y + 4 * sin(x / 38), -54)).point
             }
             ribbon.move(to: points[0])

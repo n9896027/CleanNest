@@ -60,6 +60,41 @@ final class InstrumentProjectionTests: XCTestCase {
         }
     }
 
+    func testPlateAnchorsAvoidUpperSilhouettesAndKeepReadableSpacing() {
+        func contains(_ point: CGPoint, _ polygon: [CGPoint]) -> Bool {
+            guard polygon.count > 2 else { return false }
+            var inside = false
+            var previous = polygon[polygon.count - 1]
+            for current in polygon {
+                let crosses = (current.y > point.y) != (previous.y > point.y)
+                if crosses {
+                    let edgeX = (previous.x - current.x) * (point.y - current.y) /
+                        (previous.y - current.y) + current.x
+                    if point.x < edgeX { inside.toggle() }
+                }
+                previous = current
+            }
+            return inside
+        }
+
+        for style in [InstrumentScene.Style.storage, .silicon, .relief] {
+            let active = InstrumentScene(style: style, dark: false,
+                                         readings: (1...4).map { .init(amount: Double($0), finish: .titanium) })
+            let mesh = InstrumentMesh(size: size, scene: active)
+            let byIndex = mesh.plates.sorted { $0.index < $1.index }
+            for (index, plate) in byIndex.enumerated() {
+                for upper in byIndex.prefix(index) {
+                    let silhouette = upper.outline() + upper.outline(drop: upper.thickness).reversed()
+                    XCTAssertFalse(contains(plate.anchor, silhouette), "\(style) anchor \(plate.index) intersects upper \(upper.index)")
+                }
+                if let next = byIndex.dropFirst(index + 1).first {
+                    XCTAssertGreaterThanOrEqual(next.anchor.y - plate.anchor.y, 14,
+                                                "\(style) anchors need vertical separation")
+                }
+            }
+        }
+    }
+
     func testSingularAndNonfiniteInputsStayFinite() {
         for value in [0, Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, 1350, 9000] {
             let projected = camera.project(.init(value, value, value))
