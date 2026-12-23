@@ -1901,6 +1901,9 @@ internal enum ReadOnlyGitSubprocess {
             let envStrings = [
                 "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
                 "LC_ALL=C",
+                "GIT_CONFIG_GLOBAL=/dev/null",
+                "GIT_CONFIG_NOSYSTEM=1",
+                "GIT_NO_LAZY_FETCH=1",
                 "GIT_TERMINAL_PROMPT=0",
                 "GIT_OPTIONAL_LOCKS=0"
             ]
