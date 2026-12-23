@@ -1,6 +1,160 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "语音模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech model"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音模型"
+          }
+        }
+      }
+    },
+    "模型正在使用或已配置为常驻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model in use or configured to stay loaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型正在使用或已配置为常驻"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型使用中或已設定為常駐"
+          }
+        }
+      }
+    },
+    "桌面应用内置语音模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in speech model for a desktop app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面应用内置语音模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面應用程式內建的語音模型"
+          }
+        }
+      }
+    },
+    "快照引用不完整，已暂停孤立文件建议": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapshot references are incomplete. Orphan file suggestions are paused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照引用不完整，已暂停孤立文件建议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照參照不完整，已暫停孤立檔案建議"
+          }
+        }
+      }
+    },
+    "共享构建目录可复用兼容的 Rust 依赖，同时构建可能需要等待。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share a build directory to reuse compatible Rust dependencies. Concurrent builds may need to wait."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享构建目录可复用兼容的 Rust 依赖，同时构建可能需要等待。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用建置目錄可重複使用相容的 Rust 相依套件，同時建置時可能需要等待。"
+          }
+        }
+      }
+    },
+    "在同一 APFS 卷上克隆依赖，减少多个 Python 环境的重复写入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clone dependencies on the same APFS volume to reduce duplicate writes across Python environments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在同一 APFS 卷上克隆依赖，减少多个 Python 环境的重复写入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在同一 APFS 卷宗上複製相依套件，減少多個 Python 環境的重複寫入。"
+          }
+        }
+      }
+    },
+    "优先从同一 APFS 卷的存储区克隆依赖，不支持时复制。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clone dependencies from the store on the same APFS volume. Fall back to copying when cloning is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优先从同一 APFS 卷的存储区克隆依赖，不支持时复制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "優先從同一 APFS 卷宗的儲存區製作相依套件的複本，不支援時改用一般複製。"
+          }
+        }
+      }
+    },
     "%@（构建 %@）": {
       "localizations": {
         "en": {
@@ -68744,6 +68898,12 @@
             "value": "The legacy rule installation could not be verified. Please confirm and reinstall the rule bundle."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认旧版规则包的安装记录。请重新确认并安装规则包。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -105462,6 +105622,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The rule bundle is committed and visible, but syncing the parent directory failed. Restart the app to load the rules. Error: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则包已提交并可见，但父目录同步失败。请重新启动应用以加载规则。错误：%@"
           }
         },
         "zh-Hant": {

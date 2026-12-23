@@ -538,9 +538,8 @@ public struct CleanNestCLIRunner: Sendable {
         )
     }
 
-    /// Optional overrides for non-model host-wide scanners invoked by `captureLiveAdvisor`.
-    /// Production callers use `.live` (all `nil`), keeping default scanners unchanged while
-    /// allowing tests to isolate live local-model wiring from unrelated host filesystem scans.
+    /// Production callers use .live. Tests can supply activity evidence without
+    /// consulting the host process table or unrelated filesystem locations.
     public struct LiveAdvisorHostScannerOverrides: Sendable {
         public let volumeProvider: (@Sendable () async -> DiskVolumeSnapshot?)?
         public let cleanupProvider: (@Sendable (URL) async -> [CleanupCandidate])?
@@ -549,6 +548,9 @@ public struct CleanNestCLIRunner: Sendable {
         public let agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)?
         public let applicationsProvider: (@Sendable () async -> [InstalledApplication])?
         public let systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)?
+        public let openFiles: StorageOpenFileProbe
+        public let modelCommands: @Sendable () async -> [String]
+        public let repositoryRoots: [URL]
         public let hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)?
 
         public init(
@@ -559,6 +561,9 @@ public struct CleanNestCLIRunner: Sendable {
             agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)? = nil,
             applicationsProvider: (@Sendable () async -> [InstalledApplication])? = nil,
             systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)? = nil,
+            openFiles: @escaping StorageOpenFileProbe = { nil },
+            modelCommands: @escaping @Sendable () async -> [String] = { [] },
+            repositoryRoots: [URL] = [],
             hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)? = nil
         ) {
             self.volumeProvider = volumeProvider
@@ -568,10 +573,26 @@ public struct CleanNestCLIRunner: Sendable {
             self.agentProvider = agentProvider
             self.applicationsProvider = applicationsProvider
             self.systemDataProvider = systemDataProvider
+            self.openFiles = openFiles
+            self.modelCommands = modelCommands
+            self.repositoryRoots = repositoryRoots
             self.hiddenTrapsProvider = hiddenTrapsProvider
         }
 
-        public static let live = LiveAdvisorHostScannerOverrides()
+        public static let live = LiveAdvisorHostScannerOverrides(
+            openFiles: { await IdleStorageProbe.openPaths() },
+            modelCommands: {
+                let result = await ReadOnlyGitSubprocess.run(
+                    executablePath: "/bin/ps", arguments: ["-ww", "-U", String(getuid()), "-o", "command="],
+                    timeout: 2, maximumStdoutBytes: 4 * 1_048_576
+                )
+                guard case let .succeeded(data, _) = result else { return [] }
+                return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+                    .filter { $0.contains("model") || $0.contains(" -m ") || $0.contains(".gguf") || $0.contains("MLX/")
+                        || $0.contains("ollama run ") || $0.contains("vllm serve ") }
+                    .map(String.init)
+            }
+        )
 
         public static let emptyHostScans = LiveAdvisorHostScannerOverrides(
             volumeProvider: { nil },
@@ -581,6 +602,7 @@ public struct CleanNestCLIRunner: Sendable {
             agentProvider: { _ in nil },
             applicationsProvider: { [] },
             systemDataProvider: { _, _ in nil },
+            openFiles: { [] },
             hiddenTrapsProvider: { _ in nil }
         )
     }
@@ -689,11 +711,21 @@ public struct CleanNestCLIRunner: Sendable {
             }.value
         }()
 
+        async let openFileTask = hostScannerOverrides.openFiles()
+        async let commandsTask = hostScannerOverrides.modelCommands()
         let runtimeSnapshot = await runtimeSnapshotTask
+        let openPaths = await openFileTask
+        async let artifactsTask = AgentWorktreeSlimmer(
+            homeDirectory: stdHome, repositoryRoots: hostScannerOverrides.repositoryRoots, openFileProbe: { openPaths }
+        ).scan()
+        async let revisionsTask = ToolchainCacheSlimmer(homeDirectory: stdHome, openFileProbe: { openPaths }).scan()
+        let commands = await commandsTask
         async let modelsTask = Task.detached(priority: .utility) {
             LocalModelStorageInspector().inspect(
                 homeDirectory: stdHome,
-                runtimeSnapshot: runtimeSnapshot
+                runtimeSnapshot: runtimeSnapshot,
+                processCommands: commands,
+                openFilePaths: openPaths ?? []
             )
         }.value
 
@@ -706,6 +738,9 @@ public struct CleanNestCLIRunner: Sendable {
         let applications = await appsTask
         let systemData = await systemDataTask
         let hiddenTraps = await trapsTask
+        let slimming = await StorageSlimmingReport(
+            regularCaches: cleanupCandidates, artifacts: artifactsTask, models: modelLedger, revisions: revisionsTask
+        )
 
         return SpaceSavingAdvisor.evaluate(
             volume: volume,
@@ -719,7 +754,8 @@ public struct CleanNestCLIRunner: Sendable {
             diskReport: nil,
             hiddenTraps: hiddenTraps,
             activeLocalModelRuntimeSnapshot: runtimeSnapshot,
-            homeDirectory: stdHome
+            homeDirectory: stdHome,
+            storageSlimming: slimming
         )
     }
 
@@ -1823,9 +1859,9 @@ public struct CleanNestADEJSONEncoder: Sendable {
         let recsArr: [JSONValue] = report.recommendations.prefix(clampedLimit).map { rec -> JSONValue in
             let contextVal: JSONValue = rec.contextLabel.map { .string(redact($0)) } ?? .null
             return .object([
-                "id": .string(rec.id),
+                "id": .string(redact(rec.id)),
                 "tier": .string(rec.tier.rawValue),
-                "badge": .string(rec.badge),
+                "badge": .string(redact(rec.badge)),
                 "title": .string(redact(rec.title)),
                 "context": contextVal,
                 "summary": .string(redact(rec.summary)),
@@ -1867,6 +1903,9 @@ public struct CleanNestADEJSONEncoder: Sendable {
             "safe_trap_highlights": .array(trapsArr),
             "heavy_decisions": .array(heavyArr)
         ]
+        if let report = report.storageSlimming {
+            payload["storage_slimming"] = storageJSON(report, limit: clampedLimit)
+        }
         if report.isFastSummary {
             payload["scan_mode"] = .string("fast")
         }
@@ -2112,7 +2151,7 @@ public struct CleanNestADEJSONEncoder: Sendable {
         ])
     }
 
-    private func redact(_ value: String) -> String {
+    func redact(_ value: String) -> String {
         var text = value
         for variant in homeRedactionVariants() {
             text = text.replacingOccurrences(of: variant, with: "~")

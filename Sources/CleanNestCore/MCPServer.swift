@@ -102,6 +102,8 @@ public actor ReadOnlyMCPServer {
     private let devDoctorProvider: DevDoctorProvider
     private let containerSimulatorProvider: ContainerSimulatorProvider
     private let spaceAdvisorProvider: SpaceAdvisorProvider
+    private let modelCommands: @Sendable () async -> [String]
+    private let openFiles: StorageOpenFileProbe
     private let localModelRuntimeProvider: LocalModelRuntimeProvider
     private let adeContextTaxProvider: ADEContextTaxProvider
     private let ciWorkflowAuditProvider: CIWorkflowAuditProvider
@@ -165,6 +167,8 @@ public actor ReadOnlyMCPServer {
         let resolvedLocalModelRuntimeProvider: LocalModelRuntimeProvider = localModelRuntimeProvider ?? {
             await LocalModelRuntimeDiscovery().discover()
         }
+        self.modelCommands = liveAdvisorHostOverrides.modelCommands
+        self.openFiles = liveAdvisorHostOverrides.openFiles
         self.localModelRuntimeProvider = resolvedLocalModelRuntimeProvider
         self.spaceAdvisorProvider = spaceAdvisorProvider ?? {
             await CleanNestCLIRunner.captureLiveAdvisor(
@@ -424,15 +428,21 @@ public actor ReadOnlyMCPServer {
                 )
                 runtimeCorrelation = "persisted_snapshot_live_runtime"
             } else {
+                let commands = await modelCommands()
+                let openPaths = await openFiles()
                 ledger = await Task.detached(priority: .utility) {
                     LocalModelStorageInspector().inspect(
                         homeDirectory: home,
-                        runtimeSnapshot: runtimeSnapshot
+                        runtimeSnapshot: runtimeSnapshot,
+                        processCommands: commands,
+                        openFilePaths: openPaths ?? []
                     )
                 }.value
                 runtimeCorrelation = "live_bounded_scan"
             }
             return .object([
+                "read_only": .bool(true),
+                "cache_review": CleanNestADEJSONEncoder(homeDirectory: home).modelReviewJSON(ledger, limit: limit),
                 "captured_at": .string(Self.iso8601(ledger.capturedAt)),
                 "source": .string(persisted == nil ? "live_bounded_scan" : "persisted_snapshot"),
                 "runtime_correlation": .string(runtimeCorrelation),
@@ -447,12 +457,14 @@ public actor ReadOnlyMCPServer {
                         "id": .string(redact(entry.id, maximumLength: 200)),
                         "platform": .string(entry.source.rawValue),
                         "format": .string(entry.format.rawValue),
-                        "display_name": .string(Self.sanitize(entry.displayName, maximumLength: 180)),
+                        "display_name": .string(redact(entry.displayName, maximumLength: 180)),
                         "display_location": .string(redact(entry.displayLocation, maximumLength: 240)),
                         "logical_bytes": .number(Double(entry.logicalBytes)),
                         "exclusive_bytes": .number(Double(entry.exclusiveBytes)),
                         "shared_bytes": .number(Double(entry.sharedBytes)),
-                        "quantization": entry.quantization.map { .string(Self.sanitize($0, maximumLength: 40)) } ?? .null,
+                        "quantization": entry.quantization.map { .string(redact($0, maximumLength: 40)) } ?? .null,
+                        "family_key": .string(redact(entry.familyKey, maximumLength: 180)),
+                        "shield": entry.shield.map { .string($0.rawValue) } ?? .null,
                         "locked": .bool(entry.isLocked),
                         "lock_reasons": .array(entry.lockReasons.map { .string(redact($0.detail, maximumLength: 200)) })
                     ])

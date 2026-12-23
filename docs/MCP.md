@@ -46,6 +46,18 @@ MCP 只使用标准输入/输出：每行一个 JSON-RPC 消息，标准输出�
 
 所有工具都声明 `readOnlyHint=true`、`destructiveHint=false`、`idempotentHint=true`、`openWorldHint=false`。输入 schema 禁止额外参数，消息最大 1 MiB，列表和历史查询都有数量上限。`ade_context_tax` 和 `ci_workflow_audit` 只返回计数、哈希前缀、枚举码与脱敏路径，Token 数为基于字节的估算值（`ascii_div4_plus_non_ascii_scalars`）而非精确 tokenizer 输出；高频 Orca 自动化 `--precheck` 空跑检测仅在主 App 与 `cleannest ade` CLI 提供，不在 MCP 内（MCP 进程绝不拉起 Orca CLI）。
 
+### 存储分析结果
+
+`cleannest.space_advisor_report` 与完整的 `cleannest advisor --json` 共用可选字段 `storage_slimming`。快速模式跳过目录扫描，不返回此字段。现有工具的输入参数和清理计划不变。
+
+- `artifacts` 展示空闲工作树里由项目清单识别、受 Git 忽略规则覆盖的构建目录。近期写入、锁或打开文件会阻止推荐。无法核实活动状态时也会跳过。`dist` 和 `out` 只供复核，虚拟环境仅供估算。
+- `toolchains` 对每种组件按数字修订号排序，默认保留最新版。仅 `disposition=recommended` 的旧版本计入可回收空间。
+- `models` 包含模型族 `family_key` 及保护标记 `shield`。运行中、常驻或内置模型标记为 `in_use`。`cache_review` 列出重复模型族、未被快照引用的 Hugging Face 文件和至少 30 天未写入且未发现关联的 KV 缓存目录。重复模型族仅表示名称相近，不能证明文件内容相同。以上结果只供复核。
+- `prescriptions` 提供 Cargo、uv 和 pnpm 的配置片段。`potential_avoided_bytes` 是各工作树同类占用扣除最大一份后的估计上限。实际节省取决于依赖版本和卷的兼容性。工具不会写入配置文件。
+- `stage` 与各 `layers` 给出 `allocated_bytes`、`reclaimable_bytes`、`protected_bytes` 和 `prescription_count`。各层还提供分类 `category`、风险级别 `tier` 和导航目标 `destination`。列表截断前计算汇总，仅覆盖扫描到的空间。该视图与既有 `summary` 存在重叠，不能相加。
+
+`cleannest.local_models` 同样返回 `family_key`、`shield` 和 `read_only=true`。仅实时扫描附带 `cache_review`，读取持久化快照时该字段为 `null`。原有 `orphan_blob_count` 和 `orphan_blob_bytes` 仍只统计 Ollama 数据。
+
 ## 协议兼容
 
 服务支持 MCP `2026-07-28` 的 `server/discover` 和逐请求版本元数据，同时兼容仍采用 `initialize` 的 `2025-11-25`、`2025-06-18` 与 `2025-03-26` 客户端。旧版客户端在 `initialize.params` 中提供受支持的 `protocolVersion`、对象 `capabilities` 和含非空字符串 `name`、`version` 的 `clientInfo`，随后发送无 ID 的 `notifications/initialized`。新版客户端在每次请求的 `params._meta` 中提供 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`。无 ID 的通知不返回响应，也不调用工具。
