@@ -21,7 +21,7 @@ struct InstrumentLabel: Equatable {
         }
         return .init(title: CNL10n.string("散热与功耗"), value: number(temperature, "%.1f °C"),
                      detail: number(watts, "%.1f W") + "  ·  " + number(rpm, "%.0f RPM"),
-                     reading: .init(amount: 0, finish: (temperature ?? 0) >= 90 ? .brick : .bronze))
+                     reading: .init(amount: 0, finish: (temperature ?? 0) >= 90 ? .brick : .emerald))
     }
 }
 

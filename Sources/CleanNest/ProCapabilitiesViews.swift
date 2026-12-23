@@ -598,7 +598,7 @@ struct MemoryThermalRig: View {
         let rpm = point == nil ? sample?.fanRPM : point?.observedRPM
         let rows: [InstrumentLabel] = [
             .init(title: CNL10n.string("安全装载余量"), value: InstrumentLabel.gib(headroom), detail: "",
-                  reading: .init(amount: Double(headroom ?? 0), finish: .emerald)),
+                  reading: .init(amount: Double(headroom ?? 0), finish: .titanium)),
             .init(title: CNL10n.string("常驻模型内存"), value: InstrumentLabel.gib(memory?.localModelRuntimeBytes), detail: "",
                   reading: .init(amount: Double(memory?.localModelRuntimeBytes ?? 0), finish: .titanium)),
             .init(title: CNL10n.string("助手与工具内存"), value: InstrumentLabel.gib(memory?.agentAndMCPBytes), detail: "",

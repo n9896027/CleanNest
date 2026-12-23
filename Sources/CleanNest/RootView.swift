@@ -426,6 +426,9 @@ private struct SidebarView: View {
             }
             return nil
         case .pro:
+            if store.demoMode {
+                return (CNL10n.string("演示数据"), CNTheme.warning)
+            }
             if store.proTurboJournal != nil || store.thermalEscortActive {
                 return (CNL10n.string("运行中"), CNTheme.success)
             }
@@ -443,6 +446,11 @@ private struct SidebarView: View {
     }
 
     private var proSidebarOpportunityHint: String {
+        if store.demoMode,
+           let stage = store.spaceAdvisorReport?.storageSlimming?.stage,
+           stage.reclaimableBytes > 0 {
+            return CNL10n.format("空间计划约 %@", CleanNestFormatting.bytes(stage.reclaimableBytes))
+        }
         if store.proTurboJournal != nil {
             return CNL10n.string("会话进行中 · 可恢复应用")
         }
@@ -450,7 +458,7 @@ private struct SidebarView: View {
             return CNL10n.string("温控托管中 · 可一键交还")
         }
         if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
-            return CNL10n.format("完整计划约 %@", CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes))
+            return CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes))
         }
         if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
             return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))

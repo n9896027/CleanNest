@@ -208,6 +208,11 @@ struct ProCockpitView: View {
                         eyebrow: "CleanNest Pro · 100% 离线本地引擎"
                     ) {
                         HStack(spacing: 8) {
+                            if store.demoMode {
+                                Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled")
+                                    .font(.callout)
+                                    .fixedSize()
+                            }
                             if store.proIsExecutingAction || store.proModelVaultIsScanning {
                                 StaticBusyIndicator().controlSize(.small)
                             }

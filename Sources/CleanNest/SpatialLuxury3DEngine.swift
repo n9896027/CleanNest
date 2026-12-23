@@ -48,8 +48,10 @@ struct InstrumentCamera: Equatable, Sendable {
         return .init(point: CGPoint(x: x, y: y), depth: depth)
     }
 
-    static func leader(from dot: CGPoint, to port: CGPoint, offset: Double = 15) -> [CGPoint] {
-        let joint = max(dot.x, port.x - offset)
+    static func leader(from dot: CGPoint, to port: CGPoint, offset: Double = 15,
+                       jointX: Double? = nil) -> [CGPoint] {
+        let requested = jointX ?? (port.x - offset)
+        let joint = min(max(requested, min(dot.x, port.x)), max(dot.x, port.x))
         return [dot, CGPoint(x: joint, y: dot.y), CGPoint(x: joint, y: port.y), port]
     }
 
@@ -211,12 +213,9 @@ struct InstrumentMesh: Sendable {
                                  halfWidth: scene.style == .storage ? 108 + fraction * 13 : (scene.style == .silicon ? 76 + fraction * 8 : 92 + fraction * 10),
                                  halfDepth: depth, thickness: thickness, center: position))
         }
-        // Parallel storage plates are separated in screen space. Paint the
-        // lower ones first. For columns, compare camera-space depth at the base.
-        plates = objects.sorted { a, b in
-            if scene.style == .storage { return a.index > b.index }
-            return a.camera.project(Point(a.center.x, 0, 0)).depth < b.camera.project(Point(b.center.x, 0, 0)).depth
-        }
+        // Every stage uses the same screen-row ordering. Paint the lower slabs
+        // first so the upper slab's front bevel remains visible.
+        plates = objects.sorted { a, b in a.index > b.index }
     }
 }
 
@@ -276,14 +275,25 @@ enum InstrumentOptics {
             draw(c, plate, metal, scene.style, scene.dark, inspected, sweep, reading.protectedFraction)
         }
         if scene.style == .silicon { airflow(c, size, mesh, scene) }
-        for plate in mesh.plates {
-            guard plate.index < scene.labelCount else { continue }
+        let leaderPlates = mesh.plates.filter { $0.index < scene.labelCount }
+        let maxAnchorX = leaderPlates.map(\.anchor.x).max() ?? 0
+        let portX = mesh.width - 1
+        let channelStart = maxAnchorX + 12
+        let channelEnd = portX - 12
+        let channelSpan = max(0, channelEnd - channelStart)
+        let channelCount = max(1, leaderPlates.count)
+        let channelOrder = leaderPlates.sorted { $0.index < $1.index }
+        let channels = Dictionary(uniqueKeysWithValues: channelOrder.enumerated().map { offset, plate in
+            let fraction = Double(offset + 1) / Double(channelCount + 1)
+            return (plate.index, channelStart + channelSpan * fraction)
+        })
+        for plate in leaderPlates {
             let index = plate.index
             let dot = plate.anchor
-            let port = CGPoint(x: mesh.width - 1, y: 28 + (Double(index) + 0.5) * mesh.pitch)
+            let port = CGPoint(x: portX, y: 28 + (Double(index) + 0.5) * mesh.pitch)
             let selected = scene.selected == index
             let ink = color(scene.dark ? 0xF3D69B : 0x634B2C, selected ? 1 : 0.70)
-            let line = InstrumentCamera.leader(from: dot, to: port, offset: 10 + 5 * Double(index))
+            let line = InstrumentCamera.leader(from: dot, to: port, jointX: channels[index])
             stroke(c, path(line, close: false), ink, selected ? 1.35 : 0.75)
             c.setFillColor(ink)
             c.fillEllipse(in: CGRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5))
@@ -421,9 +431,10 @@ enum InstrumentOptics {
     }
 
     private static func airflow(_ c: CGContext, _ size: CGSize, _ mesh: InstrumentMesh, _ scene: InstrumentScene) {
-        guard let first = mesh.plates.first else { return }
-        let camera = first.camera
-        let heat = scene.readings.last?.finish == .brick
+        guard let bottomIndex = scene.readings.indices.last,
+              let bottom = mesh.plates.first(where: { $0.index == bottomIndex }) else { return }
+        let camera = bottom.camera
+        let heat = scene.readings[bottomIndex].finish == .brick
         let ink = heat ? 0xCA5D42 : (scene.dark ? 0x8DE7C1 : 0x176B59)
         for row in 0..<3 {
             let y = -35.0 + 16 * Double(row)

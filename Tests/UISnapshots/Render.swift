@@ -206,6 +206,21 @@ struct Suite {
                 let label = CNL10n.format("复制 %@ 配置", card.tool.rawValue)
                 row.check(controls.contains { $0.name == label }, "missing copy action for \(card.tool.rawValue)")
                 row.check(allText.contains(card.snippet), "missing snippet for \(card.tool.rawValue)")
+                if card.snippet.contains("\n") {
+                    let snippetNode = tree.first { $0.role == "AXStaticText" && $0.value == card.snippet }
+                    row.check(snippetNode != nil, "missing multiline snippet for \(card.tool.rawValue)")
+                    if let snippetNode {
+                        row.geometry(snippetNode.frame, "multiline snippet", in: box)
+                        row.check(snippetNode.frame.height >= 26, "multiline snippet height \(snippetNode.frame.height)")
+                        row.check(box.contains(snippetNode.frame), "multiline snippet clipped")
+                    }
+                }
+                let pathNode = tree.first { $0.role == "AXStaticText" && $0.value == card.configuration }
+                row.check(pathNode != nil, "missing configuration path for \(card.tool.rawValue)")
+                if let pathNode {
+                    row.geometry(pathNode.frame, "configuration path", in: box)
+                    row.check(box.contains(pathNode.frame), "configuration path clipped")
+                }
             }
         } else if hud {
             let panel = CGRect(x: box.midX - 222, y: box.midY - 32, width: 444, height: 64)

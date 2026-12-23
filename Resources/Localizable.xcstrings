@@ -45324,24 +45324,24 @@
         }
       }
     },
-    "完整计划约 %@": {
+    "空间计划约 %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory plan ~%@"
+            "value": "Space plan ~%@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内存方案约 %@"
+            "value": "空间计划约 %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "記憶體方案約 %@"
+            "value": "空間計畫約 %@"
           }
         }
       }

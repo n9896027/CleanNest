@@ -82,15 +82,17 @@ final class InstrumentProjectionTests: XCTestCase {
     }
 
     func testStackPaintsFromBottomToTop() {
-        XCTAssertEqual(InstrumentMesh(size: size, scene: scene).plates.map(\.index), [3, 2, 1, 0])
+        for style in [InstrumentScene.Style.storage, .silicon, .relief] {
+            let active = InstrumentScene(style: style, dark: false, readings: scene.readings)
+            XCTAssertEqual(InstrumentMesh(size: size, scene: active).plates.map(\.index), [3, 2, 1, 0])
+        }
     }
 
-    func testColumnsSortedByBaseDepth() {
-        let columns = InstrumentScene(style: .silicon, dark: true, readings: scene.readings.reversed())
-        let depths = InstrumentMesh(size: size, scene: columns).plates.map {
-            $0.camera.project(.init($0.center.x, 0, 0)).depth
-        }
-        XCTAssertEqual(depths, depths.sorted())
+    func testColumnsKeepDepthStableForHitTesting() {
+        let columns = InstrumentScene(style: .silicon, dark: true, readings: scene.readings)
+        let mesh = InstrumentMesh(size: size, scene: columns)
+        XCTAssertEqual(mesh.plates.map(\.index), [3, 2, 1, 0])
+        XCTAssertEqual(Set(mesh.plates.map(\.index)), Set(0..<4))
     }
 
     func testLiftIsBoundedAndReachesExactEndpoint() {
