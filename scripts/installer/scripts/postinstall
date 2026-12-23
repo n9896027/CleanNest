@@ -2,49 +2,77 @@
 set -eu
 . "${0%/*}/common.sh"
 [ "${3:-/}" = / ] || exit 0
+configure_install_paths "${2:-/Applications}" || exit 0
 
 cleanup_state() {
     if secure_state_dir; then
         "$RM" -f "$STATE_FILE" || true
-        "$ROOT/bin/rmdir" "$STATE_DIR" 2>/dev/null || true
+        "$RMDIR" "$STATE_DIR" 2>/dev/null || true
     fi
 }
 trap cleanup_state EXIT
 
-# Signal the registered service rather than a PID that might have been reused.
-helper=system/com.zone.cleannest.thermal-helper
-helper_pid() {
-    "$LAUNCHCTL" print "$helper" 2>/dev/null |
-        "$AWK" '/^[[:space:]]*pid = [1-9][0-9]*[[:space:]]*$/ {print $3; exit}'
-}
-previous=$(helper_pid)
-if is_digits "$previous"; then
-    "$LAUNCHCTL" kill SIGTERM "$helper" || log "Could not request thermal handback"
-    attempts=0
-    while [ "$(helper_pid)" = "$previous" ]; do
-        if [ "$attempts" -ge 25 ]; then
-            log "Thermal helper still running. Skipping automatic relaunch."
-            exit 0
+log "Context: self_uid=$SELF_UID target=$APP_BUNDLE cli=${COMMAND_LINE_INSTALL:-0}"
+
+# Signal the registered system thermal helper when running in system domain (or sandbox).
+if [ "$IS_USER_DOMAIN" != 1 ]; then
+    helper=system/com.zone.cleannest.thermal-helper
+    helper_pid() {
+        "$LAUNCHCTL" print "$helper" 2>/dev/null |
+            "$AWK" '/^[[:space:]]*pid = [1-9][0-9]*[[:space:]]*$/ {print $3; exit}'
+    }
+    previous=$(helper_pid)
+    if is_digits "$previous"; then
+        log "Refreshing running thermal helper pid=$previous."
+        kill_out=$("$LAUNCHCTL" kill SIGTERM "$helper" 2>&1) && kill_rc=0 || kill_rc=$?
+        if [ "$kill_rc" != 0 ]; then
+            log "Could not request thermal handback (exit=$kill_rc output=${kill_out:-<empty>})."
         fi
-        "$SLEEP" 0.2
-        attempts=$((attempts + 1))
-    done
+        attempts=0
+        while [ "$(helper_pid)" = "$previous" ]; do
+            if [ "$attempts" -ge 25 ]; then
+                log "Thermal helper pid=$previous still running after timeout. Skipping automatic relaunch."
+                exit 0
+            fi
+            "$SLEEP" 0.2
+            attempts=$((attempts + 1))
+        done
+        log "Thermal helper pid=$previous exited cleanly."
+    fi
+else
+    log "User-domain install: skipping system thermal helper refresh."
 fi
 
-console_session || exit 0
-[ -d "$APP_BUNDLE" ] && [ ! -L "$APP_BUNDLE" ] || exit 0
+console_session || {
+    log "No active console GUI session; skipping automatic relaunch."
+    exit 0
+}
+[ -d "$APP_BUNDLE" ] && [ ! -L "$APP_BUNDLE" ] || {
+    log "Installed app bundle missing or symlink: $APP_BUNDLE; skipping relaunch."
+    exit 0
+}
+
 mode=
 if secure_state_dir && [ -f "$STATE_FILE" ] && [ ! -L "$STATE_FILE" ] &&
     [ "$("$STAT" -f '%u:%Lp:%l' "$STATE_FILE")" = "$SELF_UID:600:1" ]; then
     read -r uid user mode old_pids < "$STATE_FILE" || exit 0
-    [ "$uid" = "$CONSOLE_UID" ] && [ "$user" = "$CONSOLE_USER" ] || exit 0
-    [ -n "$old_pids" ] && wait_for_exit $old_pids || exit 0
+    if [ "$uid" != "$CONSOLE_UID" ] || [ "$user" != "$CONSOLE_USER" ]; then
+        log "Console user changed after preinstall ($user/$uid -> $CONSOLE_USER/$CONSOLE_UID); skipping relaunch."
+        exit 0
+    fi
+    if [ -n "$old_pids" ]; then
+        if ! wait_for_exit $old_pids; then
+            log "Previous CleanNest PID(s) still alive ($old_pids); skipping relaunch."
+            exit 0
+        fi
+    fi
+    log "Loaded preinstall state: mode=$mode old_pids=$old_pids"
 fi
 
-# sudo -H resolves the account's actual home. Do all cache reads and removal
-# after dropping privileges. Only a fixed enum is accepted by the parent.
-inspect_intent() {
-    "$SUDO" -n -H -u "$CONSOLE_USER" "$SH" -eu -c '
+# Resolve cache reads and consumption strictly as the console user (no sudo -n).
+# Only a fixed enum ("menubarOnly" or "window") is accepted by the parent.
+consume_intent() {
+    run_as_console_user "$SH" -eu -c '
         expected_uid=$1
         stat=$2
         plutil=$3
@@ -86,18 +114,31 @@ inspect_intent() {
         "$rm" -f "$file"
         printf "%s" "$mode"
     ' _ "$CONSOLE_UID" "$STAT" "$PLUTIL" "$("$DATE" +%s)" "$RM" \
-        "$APP_BUNDLE/Contents/Info.plist" "$ROOT/bin/dd" 2>/dev/null
+        "$APP_BUNDLE/Contents/Info.plist" "$DD" 2>/dev/null
 }
 
-if intent=$(inspect_intent); then
-    case "$intent" in menubarOnly|window) mode=$intent ;; esac
+if intent=$(consume_intent); then
+    case "$intent" in
+        menubarOnly|window)
+            mode=$intent
+            log "Consumed fresh relaunch-intent.json: launchMode=$mode"
+            ;;
+    esac
 fi
 
 case "$mode" in
     menubarOnly) set -- --args --menubar-only ;;
     window) set -- ;;
-    *) exit 0 ;;
+    *)
+        log "No prior running session or fresh relaunch intent; not launching GUI."
+        exit 0
+        ;;
 esac
-"$LAUNCHCTL" asuser "$CONSOLE_UID" "$SUDO" -n -u "$CONSOLE_USER" \
-    "$OPEN" -a "$APP_BUNDLE" "$@" || log "Automatic relaunch failed"
+
+open_out=$(run_in_console_gui "$OPEN" -a "$APP_BUNDLE" "$@" 2>&1) && open_rc=0 || open_rc=$?
+if [ "$open_rc" != 0 ]; then
+    log "Automatic relaunch failed (mode=$mode exit=$open_rc output=${open_out:-<empty>})."
+else
+    log "Automatic relaunch succeeded (mode=$mode bundle=$APP_BUNDLE)."
+fi
 exit 0

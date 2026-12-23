@@ -49,7 +49,7 @@ final class InstallerScriptsSandboxTests: XCTestCase {
         let log = root.appendingPathComponent("events.log")
         try Data().write(to: log)
         for tool in ["bin/sh", "bin/rm", "bin/rmdir", "bin/mkdir", "bin/mv", "bin/dd",
-                     "usr/bin/awk", "usr/bin/plutil", "usr/bin/mktemp"] {
+                     "usr/bin/awk", "usr/bin/plutil", "usr/bin/mktemp", "usr/bin/env"] {
             try fm.createSymbolicLink(atPath: root.appendingPathComponent(tool).path,
                                       withDestinationPath: "/" + tool)
         }
@@ -68,6 +68,7 @@ final class InstallerScriptsSandboxTests: XCTestCase {
                     exec /usr/bin/stat "$@"
                 fi ;;
             id) echo 501 ;;
+            dscl) echo "NFSHomeDirectory: $PWD/UserHome" ;;
             date) echo 1800000100 ;;
             pgrep)
                 [ "$*" = "-x -u 501 CleanNest" ] || exit 2
@@ -77,8 +78,14 @@ final class InstallerScriptsSandboxTests: XCTestCase {
                 /usr/bin/awk -v pid="$3" '$1 == pid { sub(/^[0-9]+ [0-9]+ /, ""); print }' ps.txt ;;
             kill)
                 echo "KILL $*" >> events.log
-                [ "$1" = -0 ] || exit 99
-                [ ! -e "exited.$2" ] ;;
+                case "$1" in
+                    -0) [ ! -e "exited.$2" ] ;;
+                    -TERM)
+                        [ -e sticky_term ] || echo "$2" > exiting ;;
+                    -KILL)
+                        : > "exited.$2" ;;
+                    *) exit 99 ;;
+                esac ;;
             sleep)
                 echo WAIT >> events.log
                 if [ -e exiting ]; then /bin/mv exiting "exited.$(/bin/cat exiting)"; fi ;;
@@ -95,24 +102,30 @@ final class InstallerScriptsSandboxTests: XCTestCase {
                     "asuser 501") shift 2; exec "$@" ;;
                     *) exit 1 ;;
                 esac ;;
-            sudo)
-                [ "$1" = -n ]; shift
-                if [ "$1" = -H ]; then export HOME="$PWD/UserHome"; shift; fi
-                [ "$1" = -u ] && [ "$2" = desktop ] || exit 1
-                shift 2
-                echo "SUDO desktop $1" >> events.log
+            su)
+                [ "$1" = -m ] && [ "$2" = desktop ] && [ "$3" = -c ] && [ "$5" = _ ] || exit 1
+                shift 5
+                export HOME="$PWD/UserHome"
+                echo "SU desktop $1" >> events.log
                 exec "$@" ;;
             osascript)
-                [ "$1 $2 $3" = "-l JavaScript -e" ]
-                case "$4" in *NSRunningApplication*app.terminate*) ;; *) exit 1 ;; esac
-                echo "QUIT $5" >> events.log
-                [ -e sticky ] || echo "$5" > exiting ;;
+                if [ "$1" = -l ] && [ "$2" = JavaScript ] && [ "$3" = -e ]; then
+                    case "$4" in *NSRunningApplication*app.terminate*) ;; *) exit 1 ;; esac
+                    echo "QUIT $5" >> events.log
+                    if [ ! -e sticky ] && [ ! -e sticky_jxa ]; then
+                        echo "$5" > exiting
+                    fi
+                elif [ "$1" = -e ]; then
+                    echo "NOTIFY $3" >> events.log
+                else
+                    exit 1
+                fi ;;
             open) echo "OPEN $*" >> events.log ;;
             *) exit 127 ;;
         esac
         """#
-        for name in ["usr/bin/stat", "usr/bin/id", "usr/bin/pgrep", "bin/ps", "bin/kill", "bin/sleep",
-                     "bin/launchctl", "usr/bin/sudo", "usr/bin/open", "usr/bin/osascript", "bin/date"] {
+        for name in ["usr/bin/stat", "usr/bin/id", "usr/bin/dscl", "usr/bin/pgrep", "bin/ps", "bin/kill",
+                     "bin/sleep", "bin/launchctl", "usr/bin/su", "usr/bin/open", "usr/bin/osascript", "bin/date"] {
             let url = root.appendingPathComponent(name)
             try stub.write(to: url, atomically: true, encoding: .utf8)
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
@@ -199,7 +212,8 @@ final class InstallerScriptsSandboxTests: XCTestCase {
         let events = try readEvents(harness)
         XCTAssertTrue(events.contains("QUIT 4100"), events)
         XCTAssertTrue(events.contains("KILL -0 4100\nWAIT\nKILL -0 4100"), events)
-        XCTAssertTrue(events.contains("LAUNCHCTL asuser 501\nSUDO desktop "), events)
+        XCTAssertTrue(events.contains("LAUNCHCTL asuser 501\nSU desktop "), events)
+        XCTAssertFalse(events.contains("SUDO "), events)
         XCTAssertFalse(events.contains("KILL -TERM"), events)
         XCTAssertFalse(events.contains("4200"), "Must not touch non-/Applications process: \(events)")
         XCTAssertTrue(events.contains("LAUNCHCTL kill SIGTERM system/com.zone.cleannest.thermal-helper"), events)
@@ -323,13 +337,73 @@ final class InstallerScriptsSandboxTests: XCTestCase {
         let sandbox = try makeSandbox()
         try running(sandbox)
         try Data().write(to: sandbox.root.appendingPathComponent("sticky"))
+        try Data().write(to: sandbox.root.appendingPathComponent("sticky_term"))
         let result = try runScript(preinstallURL, harness: sandbox)
         XCTAssertNotEqual(result.status, 0)
         XCTAssertTrue(result.stderr.contains("timeout"))
         let events = try readEvents(sandbox)
-        XCTAssertEqual(events.components(separatedBy: "WAIT").count - 1, 50)
-        XCTAssertFalse(events.contains("KILL -TERM"))
+        XCTAssertTrue(events.contains("KILL -TERM 6200"), events)
+        XCTAssertFalse(events.contains("KILL -KILL"), "Direct install without relaunch-intent must never SIGKILL: \(events)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.stateDir.appendingPathComponent("state").path))
+    }
+
+    func testModalSheetBlockedAppKitQuitEscalatesToSIGTERMAndExitsGracefully() throws {
+        let sandbox = try makeSandbox()
+        try running(sandbox)
+        // Simulate v0.18.1 blocked by UpdateCheckView modal sheet on AppKit quit,
+        // while responding cleanly to kernel-level SIGTERM.
+        try Data().write(to: sandbox.root.appendingPathComponent("sticky_jxa"))
+        let pre = try runScript(preinstallURL, harness: sandbox)
+        XCTAssertEqual(pre.status, 0, pre.stderr)
+        XCTAssertTrue(pre.stderr.contains("escalating to SIGTERM"), pre.stderr)
+        let post = try runScript(postinstallURL, harness: sandbox)
+        XCTAssertEqual(post.status, 0, post.stderr)
+
+        let events = try readEvents(sandbox)
+        XCTAssertTrue(events.contains("QUIT 6200"), events)
+        XCTAssertTrue(events.contains("KILL -TERM 6200"), events)
+        XCTAssertFalse(events.contains("KILL -KILL"), events)
+        XCTAssertTrue(events.contains("OPEN -a \(sandbox.appBundle.path)\n"), events)
+    }
+
+    func testLegacyV0190RelaunchIntentBlockedOnSIGTERMEscalatesToTargetedSIGKILL() throws {
+        let sandbox = try makeSandbox()
+        try running(sandbox)
+        try writeBeacon("""
+        {"schemaVersion":1,"targetVersion":"0.18.1","targetBuild":"82","createdAtEpoch":1800000000,"ttlSeconds":1800,"launchMode":"window","sourcePID":6200}
+        """, in: sandbox)
+        try Data().write(to: sandbox.root.appendingPathComponent("sticky_jxa"))
+        try Data().write(to: sandbox.root.appendingPathComponent("sticky_term"))
+
+        let pre = try runScript(preinstallURL, harness: sandbox)
+        XCTAssertEqual(pre.status, 0, pre.stderr)
+        XCTAssertTrue(pre.stderr.contains("sending SIGKILL"), pre.stderr)
+        let post = try runScript(postinstallURL, harness: sandbox)
+        XCTAssertEqual(post.status, 0, post.stderr)
+
+        let events = try readEvents(sandbox)
+        XCTAssertTrue(events.contains("KILL -TERM 6200"), events)
+        XCTAssertTrue(events.contains("KILL -KILL 6200"), events)
+        XCTAssertTrue(events.contains("OPEN -a \(sandbox.appBundle.path)\n"), events)
+    }
+
+    func testActiveWriteOperationLockBlocksPreinstallWithoutSendingSIGTERM() throws {
+        let sandbox = try makeSandbox()
+        try running(sandbox)
+        let lockURL = sandbox.updatesDir.appendingPathComponent("active-write-lock.json")
+        try """
+        {"schemaVersion":1,"pid":6200,"createdAtEpoch":1800000000,"ttlSeconds":900,"operationSummary":"清理与执行"}
+        """.write(to: lockURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lockURL.path)
+
+        let pre = try runScript(preinstallURL, harness: sandbox)
+        XCTAssertNotEqual(pre.status, 0)
+        XCTAssertTrue(pre.stderr.contains("Active write operation lock detected"), pre.stderr)
+        XCTAssertTrue(pre.stderr.contains("清理与执行"), pre.stderr)
+        let events = try readEvents(sandbox)
+        XCTAssertFalse(events.contains("QUIT 6200"), events)
+        XCTAssertFalse(events.contains("KILL -TERM"), events)
+        XCTAssertFalse(events.contains("KILL -KILL"), events)
     }
 
     func testNoGUIOrUnsuitableConsoleNeverQuitsOrOpens() throws {

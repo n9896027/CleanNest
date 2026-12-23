@@ -4,46 +4,132 @@ set -eu
 
 # Never act on the boot volume when packaging for another target disk.
 [ "${3:-/}" = / ] || exit 0
+configure_install_paths "${2:-/Applications}" || exit 1
+
 if [ ! -d "$STATE_DIR" ]; then
-    "$ROOT/bin/mkdir" -m 0700 "$STATE_DIR"
+    "$MKDIR" -m 0700 "$STATE_DIR"
 fi
-secure_state_dir || { log "Unsafe state directory"; exit 1; }
+secure_state_dir || { log "Unsafe state directory: $STATE_DIR"; exit 1; }
 "$RM" -f "$STATE_FILE"
-console_session || exit 0
+console_session || {
+    log "No active console GUI session (uid=$SELF_UID); skipping preinstall quit."
+    exit 0
+}
+
+log "Context: self_uid=$SELF_UID console_uid=$CONSOLE_UID console_user=$CONSOLE_USER target=$APP_BUNDLE cli=${COMMAND_LINE_INSTALL:-0}"
 
 candidates=$("$PGREP" -x -u "$CONSOLE_UID" CleanNest) || {
     status=$?
-    [ "$status" = 1 ] && exit 0
-    log "Could not inspect running applications"
+    [ "$status" = 1 ] && {
+        log "No running CleanNest process found for uid=$CONSOLE_UID."
+        exit 0
+    }
+    log "Could not inspect running CleanNest processes (pgrep exit=$status)."
     exit 1
 }
+
 old_pids=
 mode=menubarOnly
 for pid in $candidates; do
-    is_digits "$pid" && [ "$pid" -gt 1 ] || exit 1
+    is_digits "$pid" && [ "$pid" -gt 1 ] || {
+        log "Invalid candidate PID: $pid"
+        exit 1
+    }
     if ! command_line=$("$PS" -ww -p "$pid" -o command=); then
-        "$KILL" -0 "$pid" 2>/dev/null && exit 1
+        "$KILL" -0 "$pid" 2>/dev/null && {
+            log "Could not read command line for live PID $pid."
+            exit 1
+        }
         continue
     fi
     case "$command_line" in
         "$APP_EXEC"|"$APP_EXEC "*) ;;
-        *) continue ;;
+        *)
+            log "Ignoring unrelated CleanNest process pid=$pid cmd=$command_line"
+            continue
+            ;;
     esac
     case " $command_line " in
         *" --menubar-only "*) ;;
         *) mode=window ;;
     esac
+    log "Matched target CleanNest process pid=$pid mode=$mode cmd=$command_line"
     old_pids="${old_pids:+$old_pids }$pid"
 done
-[ -n "$old_pids" ] || exit 0
+[ -n "$old_pids" ] || {
+    log "No running CleanNest process matches $APP_EXEC."
+    exit 0
+}
 
-# Ask AppKit to quit the exact process. A bundle-ID-only AppleScript could
-# launch another copy in a race. NSRunningApplication.terminate() is async
-# and allows applicationShouldTerminate to defer or veto the request.
-if [ "${COMMAND_LINE_INSTALL:-0}" != 1 ]; then
+pid_in_list() {
+    needle=$1
+    shift
+    for candidate in "$@"; do
+        [ "$candidate" = "$needle" ] && return 0
+    done
+    return 1
+}
+
+intent_pid=
+intent_mode=
+if intent_info=$(inspect_relaunch_intent_readonly); then
+    intent_pid=${intent_info%% *}
+    intent_mode=${intent_info#* }
+    if is_digits "$intent_pid" && pid_in_list "$intent_pid" $old_pids; then
+        log "Detected fresh relaunch-intent.json matching live sourcePID=$intent_pid launchMode=$intent_mode."
+    else
+        log "Detected fresh relaunch-intent.json (sourcePID=$intent_pid launchMode=$intent_mode), not matching current live PIDs ($old_pids)."
+        intent_pid=
+    fi
+else
+    log "No fresh relaunch-intent.json found (direct package install or external launcher)."
+fi
+
+if lock_info=$(inspect_active_write_lock); then
+    lock_pid=${lock_info%% *}
+    lock_summary=${lock_info#* }
+    if is_digits "$lock_pid" && pid_in_list "$lock_pid" $old_pids && "$KILL" -0 "$lock_pid" 2>/dev/null; then
+        log "Active write operation lock detected (pid=$lock_pid, operation=$lock_summary); refusing to terminate CleanNest."
+        notify_console_user_guidance \
+            "CleanNest 正在执行任务" \
+            "CleanNest 正在执行维护或清理任务（$lock_summary），请等待完成并退出后再重试安装。"
+        exit 1
+    else
+        log "Ignoring stale active-write-lock.json (pid=$lock_pid not among live target PIDs)."
+    fi
+fi
+
+# CLI callers (such as Homebrew) may initiate quit before invoking installer.
+# Give a caller-driven quit a short head start when no relaunch-intent matches,
+# then fall through to graceful SIGTERM if the process is still live and unlocked.
+if [ "${COMMAND_LINE_INSTALL:-0}" = 1 ] && [ -z "$intent_pid" ]; then
+    log "COMMAND_LINE_INSTALL=1: waiting briefly for caller-initiated quit of PID(s): $old_pids"
+    if wait_for_exit_limit 15 $old_pids; then
+        log "Caller-initiated quit completed cleanly for PID(s): $old_pids."
+    else
+        remaining_pids=
+        for pid in $old_pids; do
+            if "$KILL" -0 "$pid" 2>/dev/null; then
+                remaining_pids="${remaining_pids:+$remaining_pids }$pid"
+            fi
+        done
+        if [ -n "$remaining_pids" ]; then
+            log "Process(es) still alive after CLI wait ($remaining_pids); sending SIGTERM."
+            for pid in $remaining_pids; do
+                kill_out=$("$KILL" -TERM "$pid" 2>&1) && kill_rc=0 || kill_rc=$?
+                log "Sent SIGTERM pid=$pid exit=$kill_rc output=${kill_out:-<ok>}"
+            done
+        fi
+        if ! wait_for_exit_limit 30 $old_pids; then
+            log "CleanNest still running after CLI SIGTERM timeout (PIDs: $old_pids). Finish active work, quit and retry."
+            exit 1
+        fi
+    fi
+else
+    # Step 1: Fast AppKit terminate attempt (<= 1.6s). Captures output to install.log
+    # and never stalls the upgrade if a modal sheet or AppleEvent restriction blocks it.
     for pid in $old_pids; do
-        "$LAUNCHCTL" asuser "$CONSOLE_UID" "$SUDO" -n -u "$CONSOLE_USER" \
-            "$OSASCRIPT" -l JavaScript -e '
+        jxa_out=$(run_in_console_gui "$OSASCRIPT" -l JavaScript -e '
             ObjC.import("AppKit")
             function run(argv) {
                 const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]))
@@ -52,18 +138,60 @@ if [ "${COMMAND_LINE_INSTALL:-0}" != 1 ]; then
                     return app.terminate
                 }
                 return false
-            }' "$pid" "$APP_EXEC" >/dev/null || log "Quit request failed for PID $pid"
+            }' "$pid" "$APP_EXEC" 2>&1) && jxa_rc=0 || jxa_rc=$?
+        log "AppKit terminate request pid=$pid exit=$jxa_rc output=${jxa_out:-<empty>}"
     done
+
+    if ! wait_for_exit_limit 8 $old_pids; then
+        # Step 2: Kernel-level SIGTERM triggers CleanNest's native graceful shutdown
+        # (including v0.18.1's shutdownForTermination + 1s exit fallback and v0.19.1+'s
+        # sheet-dismissing shutdown), bypassing modal-sheet AppleEvent blocks.
+        remaining_pids=
+        for pid in $old_pids; do
+            if "$KILL" -0 "$pid" 2>/dev/null; then
+                remaining_pids="${remaining_pids:+$remaining_pids }$pid"
+            fi
+        done
+        if [ -n "$remaining_pids" ]; then
+            log "Process(es) still alive after 1.6s AppKit quit ($remaining_pids); escalating to SIGTERM."
+            for pid in $remaining_pids; do
+                kill_out=$("$KILL" -TERM "$pid" 2>&1) && kill_rc=0 || kill_rc=$?
+                log "Sent SIGTERM pid=$pid exit=$kill_rc output=${kill_out:-<ok>}"
+            done
+        fi
+
+        if ! wait_for_exit_limit 30 $old_pids; then
+            # Step 3: Legacy compatibility fallback ONLY when a fresh relaunch-intent.json
+            # proves the exact live process already passed CleanNest's 15-category write-op
+            # guard, flushed persistent state, and launched this installer (e.g. v0.19.0
+            # blocked by an open UpdateCheckView modal sheet on SIGTERM).
+            still_alive=
+            for pid in $old_pids; do
+                if "$KILL" -0 "$pid" 2>/dev/null; then
+                    still_alive="${still_alive:+$still_alive }$pid"
+                fi
+            done
+            if [ -n "$intent_pid" ] && [ "$still_alive" = "$intent_pid" ]; then
+                log "Verified relaunch-intent sourcePID=$intent_pid remains blocked after SIGTERM (likely legacy modal sheet); sending SIGKILL."
+                kill_out=$("$KILL" -KILL "$intent_pid" 2>&1) && kill_rc=0 || kill_rc=$?
+                log "Sent SIGKILL pid=$intent_pid exit=$kill_rc output=${kill_out:-<ok>}"
+                if ! wait_for_exit_limit 10 $old_pids; then
+                    log "CleanNest PID $intent_pid still alive after SIGKILL timeout. Quit CleanNest and retry."
+                    exit 1
+                fi
+            else
+                log "CleanNest still running after timeout (alive=$still_alive). Finish active work, quit and retry."
+                notify_console_user_guidance \
+                    "无法自动退出 CleanNest" \
+                    "CleanNest 仍在运行且未能自动退出，请先完成当前任务并退出 CleanNest，然后重新运行安装包。"
+                exit 1
+            fi
+        fi
+    fi
 fi
 
-# CLI callers (including Homebrew) own the quit request. In both modes wait
-# for an in-progress shutdown, refusing replacement if the app is still live.
-if ! wait_for_exit $old_pids; then
-    log "CleanNest still running after timeout. Finish active work, quit and retry."
-    exit 1
-fi
-
-tmp=$("$ROOT/usr/bin/mktemp" "$STATE_DIR/state.tmp.XXXXXX")
+log "All target CleanNest processes exited cleanly ($old_pids). Recording relaunch state mode=$mode."
+tmp=$("$MKTEMP" "$STATE_DIR/state.tmp.XXXXXX")
 trap '"$RM" -f "$tmp"' EXIT
 printf '%s %s %s %s\n' "$CONSOLE_UID" "$CONSOLE_USER" "$mode" "$old_pids" > "$tmp"
-"$ROOT/bin/mv" -f "$tmp" "$STATE_FILE"
+"$MV" -f "$tmp" "$STATE_FILE"

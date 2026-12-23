@@ -423,6 +423,8 @@ extension AppStore {
         systemDataState.cancel()
         automaticAppUpdateCheckTask?.cancel()
         automaticAppUpdateCheckTask = nil
+        periodicAppUpdateCheckTask?.cancel()
+        periodicAppUpdateCheckTask = nil
         if appUpdateCheckIsAutomatic {
             appUpdateCheckID = UUID()
             appUpdateCheckIsAutomatic = false
@@ -506,6 +508,7 @@ extension AppStore {
     func applicationDidBecomeActive() async {
         applicationIsActive = true
         scheduleAutomaticAppUpdateCheck()
+        presentDeferredUpdatePromptIfIdle()
         if selection == .agentWorkspace, activeLifecyclePage == .agentWorkspace {
             startAgentWorkspaceMonitoring()
         }
@@ -604,9 +607,53 @@ extension AppStore {
         localAIProcessOwned = false
     }
 
+    func syncActiveWriteOperationLock() {
+        guard !demoMode else { return }
+        let summary = hasActiveDestructiveOrWriteOperation ? activeOperationDescription : nil
+        guard summary != lastSyncedActiveWriteLockSummary else { return }
+        lastSyncedActiveWriteLockSummary = summary
+        let overrideURL = activeWriteLockCacheDirectoryOverride
+        if let summary {
+            let lock = AppUpdateActiveWriteLock(operationSummary: summary)
+            if let overrideURL {
+                if let cache = try? AppUpdateCacheDirectory(overrideURL) {
+                    try? cache.writeActiveWriteLock(lock)
+                }
+            } else if let cache = try? AppUpdateCacheDirectory.prepare() {
+                try? cache.writeActiveWriteLock(lock)
+            }
+        } else {
+            clearActiveWriteOperationLock()
+        }
+    }
+
+    func clearActiveWriteOperationLock() {
+        lastSyncedActiveWriteLockSummary = nil
+        guard !demoMode else { return }
+        if let overrideURL = activeWriteLockCacheDirectoryOverride {
+            if let cache = try? AppUpdateCacheDirectory(overrideURL) {
+                try? cache.removeActiveWriteLock()
+            }
+        } else if let cache = AppUpdateCacheDirectory.existing() {
+            try? cache.removeActiveWriteLock()
+        }
+    }
+
     func shutdownForTermination() {
         guard !hasShutdownForTermination else { return }
         hasShutdownForTermination = true
+        activeWriteLockObserver?.cancel()
+        activeWriteLockObserver = nil
+        clearActiveWriteOperationLock()
+        bootstrapTask?.cancel()
+        bootstrapTask = nil
+        restoreVerifiedAppUpdateTask?.cancel()
+        restoreVerifiedAppUpdateTask = nil
+        proLedgerTask?.cancel()
+        proLedgerTask = nil
+        periodicAppUpdateCheckTask?.cancel()
+        periodicAppUpdateCheckTask = nil
+        pendingDeferredUpdatePromptRelease = nil
         workspaceValidationTask?.cancel()
         thermalExpiryTask?.cancel()
         thermalExpiryTask = nil
