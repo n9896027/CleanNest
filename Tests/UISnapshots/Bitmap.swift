@@ -18,12 +18,13 @@ struct Bitmap {
     }
 
     static func purple(_ r: Int, _ g: Int, _ b: Int) -> Bool {
-        // In [240,315], green is minimal. On the blue side H=240+60*(R-G)/delta,
+        // In [260,310], green is minimal. On the blue side H=240+60*(R-G)/delta,
         // on the red side H=360-60*(B-G)/delta. Avoid floating point at both endpoints.
         guard g <= r, g <= b else { return false }
         let peak = max(r, b)
         // V >= 0.16 excludes near-black charcoal. S must be strictly above 0.25.
-        return peak * 100 >= 16 * 255 && (peak - g) * 4 > peak && (b - g) * 4 >= (r - g) * 3
+        return peak * 100 >= 16 * 255 && (peak - g) * 4 > peak &&
+            (r - g) * 3 >= (b - g) && (b - g) * 6 >= (r - g) * 5
     }
 
     func scan() -> (count: Int, first: String, peak: Int, mean: Double) {

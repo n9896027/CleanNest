@@ -120,7 +120,7 @@ def compare(rows, issues, strict, known=None, baseline=None):
             failures.append(f"{key} missing or out-of-bounds geometry")
         if page in PAGES.split() and not (4.5 <= row.get("contrast", 0) <= 21):
             failures.append(f"{key} insufficient heading contrast")
-        # Bitmap.scan applies H ∈ [240°, 315°], S > 0.25 and V >= 0.16 per sample.
+        # Bitmap.scan applies H ∈ [260°, 310°], S > 0.25 and V >= 0.16 per sample.
         if not (0 <= hits <= probes and (math.ceil(255 * 0.16) <= row["peak"] <= 255
                                         if hits else row["peak"] == 0)):
             failures.append(f"{key} inconsistent HSV result")
