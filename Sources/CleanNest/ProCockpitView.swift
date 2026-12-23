@@ -205,6 +205,85 @@ struct ProCockpitView: View {
         return CNL10n.string("查看可用功能：模型装载预算、性能与温控、模型空间、自动管理与团队策略。")
     }
 
+    @ViewBuilder
+    private var proHeaderStatusActions: some View {
+        HStack(spacing: 8) {
+            if store.demoMode {
+                Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled")
+                    .font(.callout)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            if store.proIsExecutingAction || store.proModelVaultIsScanning {
+                StaticBusyIndicator().controlSize(.small)
+            }
+            if store.thermalEscortActive {
+                Button {
+                    _ = store.handBackThermalControl()
+                } label: {
+                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var proHeaderManagementActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                staticUpdate {
+                    showingLicenseDrawer.toggle()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+
+            Button {
+                Task { await store.refreshProCockpit() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(CNL10n.string("刷新遥测"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+            .disabled(store.proIsExecutingAction)
+        }
+    }
+
+    private var proHeaderActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                proHeaderStatusActions
+                proHeaderManagementActions
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                proHeaderStatusActions
+                proHeaderManagementActions
+            }
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -214,54 +293,7 @@ struct ProCockpitView: View {
                         subtitle: liveOpportunitySubtitle,
                         eyebrow: "CleanNest Pro · 100% 离线本地引擎"
                     ) {
-                        HStack(spacing: 8) {
-                            if store.demoMode {
-                                Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled")
-                                    .font(.callout)
-                                    .fixedSize()
-                            }
-                            if store.proIsExecutingAction || store.proModelVaultIsScanning {
-                                StaticBusyIndicator().controlSize(.small)
-                            }
-                            if store.thermalEscortActive {
-                                Button {
-                                    _ = store.handBackThermalControl()
-                                } label: {
-                                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                            Button {
-                                staticUpdate {
-                                    showingLicenseDrawer.toggle()
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-
-                            Button {
-                                Task { await store.refreshProCockpit() }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string("刷新遥测"))
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(store.proIsExecutingAction)
-                        }
+                        proHeaderActions
                     }
 
                     if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {

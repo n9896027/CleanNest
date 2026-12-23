@@ -10,7 +10,7 @@ The candidate includes a read-only storage stage snapshot with allocated, reclai
 
 The final command transcript records the exact XCTest totals, the self-test result, the two strict localization audits, the strict UI matrix, and arm64 and x86_64 Release builds. The UI matrix uses isolated demonstration data and exports two-times PNGs outside the repository. Manual keyboard, VoiceOver, thermal hardware, and multi-hour residency review remain separate from these automated checks.
 
-The final automated run executed 1,155 tests with 2 skipped and 0 failures. `CleanNestSelfTest` passed all checks. Both localization audits reported 6,955 catalog entries per language, with 0 static misses and 0 dynamic reviews. The strict UI matrix rendered 300 cases and 2,562 key frames with 168 title contrast checks, 0 HSV-positive renders, 0 render errors, 0 text risks, and 0 static findings. Release builds completed for arm64 and x86_64.
+The final automated run executed 1,155 tests with 2 skipped and 0 failures. `CleanNestSelfTest` passed all checks. Both localization audits reported 6,955 catalog entries per language, with 0 static misses and 0 dynamic reviews. The strict UI matrix rendered 300 cases and 2,586 key frames with 168 title contrast checks, 0 HSV-positive renders, 0 render errors, 0 text risks, and 0 static findings. Release builds completed for arm64 and x86_64.
 
 ## Motion and low-power behavior
 

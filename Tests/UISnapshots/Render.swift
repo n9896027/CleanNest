@@ -163,6 +163,21 @@ struct Suite {
             row.check(controls.contains {
                 $0.role == "AXCheckBox" && $0.name == CNL10n.string("桌面遥测胶囊")
             }, "missing native switch or forwarded label")
+            let headerNames = Set([
+                CNL10n.string("许可状态"),
+                CNL10n.string("管理许可"),
+                CNL10n.string("刷新遥测")
+            ])
+            let headerActions = controls.filter {
+                $0.role == "AXButton" && headerNames.contains($0.name)
+            }
+            row.check(headerActions.count == 2, "missing Pro header actions")
+            for action in headerActions {
+                row.geometry(action.frame, "Pro header action", in: box)
+                row.check(box.contains(action.frame), "Pro header action clipped")
+                row.check(!action.name.contains("…") && !action.name.contains("..."),
+                          "Pro header action truncated")
+            }
         }
         for button in controls where box.intersects(button.frame) &&
             button.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

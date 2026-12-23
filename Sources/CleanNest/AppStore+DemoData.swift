@@ -268,7 +268,7 @@ extension AppStore {
             AgentDependencyNode(id: "app:kimi", provider: .kimi, kind: .application, title: "Kimi", detail: "com.moonshot.kimichat", state: .detected),
             AgentDependencyNode(id: "app:workbuddy", provider: .workBuddy, kind: .application, title: "WorkBuddy", detail: "com.workbuddy.workbuddy", state: .detected),
             AgentDependencyNode(id: "supervisor:openclaw", provider: .openClaw, kind: .supervisor, title: "ai.openclaw.gateway", detail: "用户 launchd 服务", state: .running),
-            AgentDependencyNode(id: "model:qwen", provider: nil, kind: .localModel, title: "Qwen3.8-27B-Uncensored-8bit", detail: "oMLX", state: .running)
+            AgentDependencyNode(id: "model:qwen", provider: nil, kind: .localModel, title: "Qwen3-32B-Instruct-8bit", detail: "oMLX", state: .running)
         ]
         agentDependencyGraph = AgentDependencyGraphSnapshot(
             capturedAt: now,
@@ -386,13 +386,13 @@ extension AppStore {
                     id: "mlx:demo-qwen",
                     source: .mlxDirectory,
                     format: .safetensors,
-                    displayName: "Qwen3.8-27B-Uncensored-8bit",
-                    displayLocation: "~/Models/MLX/Qwen3.8-27B-Uncensored-8bit",
+                    displayName: "Qwen3-32B-Instruct-8bit",
+                    displayLocation: "~/Models/MLX/Qwen3-32B-Instruct-8bit",
                     logicalBytes: 28_400_000_000,
                     exclusiveBytes: 28_400_000_000,
                     quantization: "8-bit",
                     modifiedAt: now.addingTimeInterval(-86_400 * 5),
-                    lockReasons: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）")],
+                    lockReasons: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "oMLX 正在使用（Qwen3-32B-Instruct-8bit）")],
                     canRemoveWithOllamaCLI: false
                 ),
                 LocalModelStorageEntry(
@@ -1189,7 +1189,7 @@ extension AppStore {
             ],
             largeFiles: [
                 DiskEntry(name: "Docker.raw", url: home.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"), bytes: 31_600_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 12)),
-                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3.8-27B-Uncensored-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
+                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3-32B-Instruct-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
                 DiskEntry(name: "Xcode_16_Beta.xip", url: home.appendingPathComponent("Downloads/Xcode_16_Beta.xip"), bytes: 8_420_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 145)),
                 DiskEntry(name: "Archive_2024_Media.zip", url: home.appendingPathComponent("Documents/Archive_2024_Media.zip"), bytes: 3_150_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 420))
             ],

@@ -299,7 +299,11 @@ enum InstrumentOptics {
             let line = InstrumentCamera.leader(from: dot, to: port, jointX: channels[index])
             stroke(c, path(line, close: false), ink, selected ? 1.35 : 0.75)
             c.setFillColor(ink)
-            c.fillEllipse(in: CGRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5))
+            let dotRect = CGRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5)
+            c.fillEllipse(in: dotRect)
+            c.setStrokeColor(color(scene.dark ? 0x34271A : 0x4B3623, 0.95))
+            c.setLineWidth(0.65)
+            c.strokeEllipse(in: dotRect)
             c.fillEllipse(in: CGRect(x: port.x - 2, y: port.y - 2, width: 4, height: 4))
         }
     }

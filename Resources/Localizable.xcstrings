@@ -16022,24 +16022,24 @@
         }
       }
     },
-    "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）": {
+    "oMLX 正在使用（Qwen3-32B-Instruct-8bit）": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In use by oMLX (Qwen3.8-27B-Uncensored-8bit)"
+            "value": "In use by oMLX (Qwen3-32B-Instruct-8bit)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）"
+            "value": "oMLX 正在使用（Qwen3-32B-Instruct-8bit）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）"
+            "value": "oMLX 正在使用（Qwen3-32B-Instruct-8bit）"
           }
         }
       }
