@@ -23,12 +23,14 @@ public enum LocalModelStorageFormat: String, CaseIterable, Codable, Hashable, Se
     case ollamaManifest
     case safetensors
     case gguf
+    case speech
 
     public var displayName: String {
         switch self {
         case .ollamaManifest: return "Ollama 清单与分层"
         case .safetensors: return "Safetensors / MLX"
         case .gguf: return "GGUF"
+        case .speech: return CoreText.format("语音模型")
         }
     }
 }
@@ -350,6 +352,7 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
     public let issues: [LocalModelStorageIssue]
     public let ollamaGraphIsComplete: Bool
     public let totalPhysicalBytes: Int64
+    public let cacheReview: LocalModelCacheReview?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -358,7 +361,8 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
         orphanBlobs: [LocalModelOrphanBlob] = [],
         issues: [LocalModelStorageIssue] = [],
         ollamaGraphIsComplete: Bool = true,
-        totalPhysicalBytes: Int64
+        totalPhysicalBytes: Int64,
+        cacheReview: LocalModelCacheReview? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.capturedAt = capturedAt
@@ -366,6 +370,7 @@ public struct LocalModelStorageLedgerSnapshot: Codable, Equatable, Sendable {
         self.orphanBlobs = ollamaGraphIsComplete ? orphanBlobs : []
         self.issues = issues
         self.ollamaGraphIsComplete = ollamaGraphIsComplete
+        self.cacheReview = cacheReview
         self.totalPhysicalBytes = max(0, totalPhysicalBytes)
     }
 
@@ -513,9 +518,12 @@ public enum LocalModelLedgerPersistence {
 /// all scanned roots and resolves Ollama manifest-to-blob sharing without mutating
 /// or touching any model file.
 public struct LocalModelStorageInspector: Sendable {
-    private struct FileIdentityKey: Hashable {
-        let deviceID: Int32
-        let inode: UInt64
+    private typealias FileIdentityKey = StorageFileID
+
+    private struct Inventory {
+        var bytes: [StorageFileID: Int64] = [:]
+        var membership: [String: Set<StorageFileID>] = [:]
+        var hubOrphans: [StorageFileID: LocalModelCacheReview.Item] = [:]
     }
 
     private struct PhysicalFileRecord {
@@ -658,7 +666,12 @@ public struct LocalModelStorageInspector: Sendable {
         configuredModelPath: String = "",
         configuredServiceModelID: String = "",
         additionalMLXPaths: [String] = [],
-        configurationRoots customConfigurationRoots: [URL]? = nil
+        configurationRoots customConfigurationRoots: [URL]? = nil,
+        processCommands: [String] = [],
+        openFilePaths: [String] = [],
+        kvCacheRoot: URL? = nil,
+        associatedKVHashes: Set<String> = [],
+        now: Date = Date()
     ) -> LocalModelStorageLedgerSnapshot {
         let home = homeDirectory.standardizedFileURL
         guard let homeStat = Self.lstatInfo(at: home.path),
@@ -678,7 +691,7 @@ public struct LocalModelStorageInspector: Sendable {
             customRoots: customConfigurationRoots
         )
 
-        var globalPhysicalFiles: [FileIdentityKey: Int64] = [:]
+        var inventory = Inventory()
         var entries: [LocalModelStorageEntry] = []
         var orphanBlobs: [LocalModelOrphanBlob] = []
         var issues: [LocalModelStorageIssue] = []
@@ -692,7 +705,7 @@ public struct LocalModelStorageInspector: Sendable {
             configuredServiceModelID: configuredServiceModelID,
             configReports: configReports,
             visitedEntries: &visitedEntries,
-            globalPhysicalFiles: &globalPhysicalFiles,
+            inventory: &inventory,
             issues: &issues
         )
         entries.append(contentsOf: ollamaOutcome.entries)
@@ -706,7 +719,7 @@ public struct LocalModelStorageInspector: Sendable {
             configuredServiceModelID: configuredServiceModelID,
             configReports: configReports,
             visitedEntries: &visitedEntries,
-            globalPhysicalFiles: &globalPhysicalFiles,
+            inventory: &inventory,
             issues: &issues
         )
         entries.append(contentsOf: hfEntries)
@@ -719,7 +732,7 @@ public struct LocalModelStorageInspector: Sendable {
             configuredServiceModelID: configuredServiceModelID,
             configReports: configReports,
             visitedEntries: &visitedEntries,
-            globalPhysicalFiles: &globalPhysicalFiles,
+            inventory: &inventory,
             issues: &issues
         )
         entries.append(contentsOf: lmStudioEntries)
@@ -733,11 +746,44 @@ public struct LocalModelStorageInspector: Sendable {
             configuredServiceModelID: configuredServiceModelID,
             configReports: configReports,
             visitedEntries: &visitedEntries,
-            globalPhysicalFiles: &globalPhysicalFiles,
+            inventory: &inventory,
             issues: &issues
         )
         entries.append(contentsOf: mlxEntries)
 
+        entries += speechModels(home: home, inventory: &inventory)
+        var references = LocalModelReferences(home: home, commands: processCommands)
+        references.arguments += openFilePaths.filter { $0.contains("/kv-cache/") }
+        let openWeights = openFilePaths.filter {
+            $0.contains("/models--") || $0.hasSuffix(".gguf") || $0.hasSuffix(".safetensors")
+        }
+        var protectedIDs = Set<StorageFileID>()
+        for index in entries.indices {
+            let entry = entries[index]
+            let open = entry.locationPath.map { path in
+                IdleStorageProbe.containsOpenFile(openWeights, under: URL(fileURLWithPath: path, isDirectory: true))
+            } ?? false
+            if entry.shield == nil, open || references.matches(entry, home: home) {
+                entries[index] = entry.replacingLockReasons(entry.lockReasons + [
+                    .init(kind: .configurationReference, detail: CoreText.format("模型正在使用或已配置为常驻"))
+                ])
+            }
+            if entries[index].shield != nil {
+                protectedIDs.formUnion(inventory.membership[entry.id] ?? [])
+            }
+        }
+        let retired = retiredKV(
+            root: kvCacheRoot ?? home.appendingPathComponent(".mlx-serve/kv-cache", isDirectory: true),
+            associated: associatedKVHashes, references: references, now: now, inventory: &inventory
+        )
+        let orphans = inventory.hubOrphans.compactMap { id, item in
+            protectedIDs.contains(id) ? nil : item
+        }.sorted { $0.displayLocation < $1.displayLocation }
+        let review = LocalModelCacheReview(
+            orphanedHubBlobs: orphans, retiredKVDirectories: retired,
+            duplicateFamilies: LocalModelCacheReview.families(entries),
+            protectedBytes: protectedIDs.reduce(0) { $0 + (inventory.bytes[$1] ?? 0) }
+        )
         let sortedEntries = entries.sorted { lhs, rhs in
             if lhs.logicalBytes != rhs.logicalBytes {
                 return lhs.logicalBytes > rhs.logicalBytes
@@ -745,17 +791,83 @@ public struct LocalModelStorageInspector: Sendable {
             if lhs.exclusiveBytes != rhs.exclusiveBytes {
                 return lhs.exclusiveBytes > rhs.exclusiveBytes
             }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+            let order = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
         }
 
-        let totalPhysical = globalPhysicalFiles.values.reduce(0, +)
+        let totalPhysical = inventory.bytes.values.reduce(0, +)
         return LocalModelStorageLedgerSnapshot(
             entries: sortedEntries,
             orphanBlobs: orphanBlobs.sorted { $0.allocatedBytes > $1.allocatedBytes },
             issues: issues,
             ollamaGraphIsComplete: ollamaOutcome.isComplete,
-            totalPhysicalBytes: totalPhysical
+            totalPhysicalBytes: totalPhysical,
+            cacheReview: review
         )
+    }
+
+    private func speechModels(home: URL, inventory: inout Inventory) -> [LocalModelStorageEntry] {
+        let root = home.appendingPathComponent("Library/Application Support/orca/speech-models", isDirectory: true)
+        guard IdleStorageProbe.validRoot(root) else { return [] }
+        var groups: [String: Set<StorageFileID>] = [:]
+        var remaining = maximumVisitedEntries
+        _ = IdleStorageProbe.walk(root, remaining: &remaining) { url, info in
+            if info.st_mode & S_IFMT == S_IFREG,
+               let name = url.path.dropFirst(root.path.count + 1).split(separator: "/").first {
+                let id = StorageFileID(info)
+                groups[String(name), default: []].insert(id)
+                inventory.bytes[id] = Int64(info.st_blocks) * 512
+            }
+            return .descend
+        }
+        return groups.keys.sorted().compactMap { name in
+            guard let files = groups[name], !name.hasPrefix(".") else { return nil }
+            let path = root.appendingPathComponent(name, isDirectory: false).path
+            let id = "speech:\(name)"
+            inventory.membership[id] = files
+            let size = files.reduce(Int64(0)) { $0 + (inventory.bytes[$1] ?? 0) }
+            return LocalModelStorageEntry(
+                id: id, source: .mlxDirectory, format: .speech,
+                displayName: name, displayLocation: redact(path, home: home), locationPath: path,
+                logicalBytes: size, exclusiveBytes: size,
+                lockReasons: [.init(kind: .configurationReference, detail: CoreText.format("桌面应用内置语音模型"))],
+                canRemoveWithOllamaCLI: false
+            )
+        }
+    }
+
+    private func retiredKV(
+        root: URL, associated: Set<String>, references: LocalModelReferences,
+        now: Date, inventory: inout Inventory
+    ) -> [LocalModelCacheReview.Item] {
+        guard IdleStorageProbe.validRoot(root),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return [] }
+        let cutoff = now.addingTimeInterval(-30 * 86400)
+        var remaining = maximumVisitedEntries
+        var results: [LocalModelCacheReview.Item] = []
+        for name in names.sorted() where (8...128).contains(name.count) && name.allSatisfy(\.isHexDigit) {
+            let directory = root.appendingPathComponent(name, isDirectory: true)
+            guard let base = IdleStorageProbe.info(directory), base.st_mode & S_IFMT == S_IFDIR,
+                  IdleStorageProbe.modified(base) <= cutoff, !associated.contains(name),
+                  !IdleStorageProbe.containsOpenFile(references.arguments, under: directory) else { continue }
+            var files: [StorageFileID: Int64] = [:]
+            let complete = IdleStorageProbe.walk(directory, remaining: &remaining) { url, info in
+                guard IdleStorageProbe.modified(info) <= cutoff,
+                      !IdleStorageProbe.isBuildLock(url.lastPathComponent) else { return .stop }
+                switch info.st_mode & S_IFMT {
+                case S_IFDIR: return .descend
+                case S_IFREG:
+                    guard info.st_nlink == 1 else { return .stop }
+                    files[StorageFileID(info)] = Int64(info.st_blocks) * 512
+                    return .skip
+                default: return .stop
+                }
+            }
+            guard complete, !files.isEmpty else { continue }
+            inventory.bytes.merge(files) { first, _ in first }
+            results.append(.init(displayLocation: "kv-cache/\(name)", allocatedBytes: files.values.reduce(0, +)))
+        }
+        return results
     }
 
     private func loadConfigurationReports(
@@ -793,7 +905,7 @@ public struct LocalModelStorageInspector: Sendable {
         configuredServiceModelID: String,
         configReports: [ModelConfigurationReferenceReport],
         visitedEntries: inout Int,
-        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        inventory: inout Inventory,
         issues: inout [LocalModelStorageIssue]
     ) -> (entries: [LocalModelStorageEntry], orphanBlobs: [LocalModelOrphanBlob], isComplete: Bool) {
         let modelsRoot = home.appendingPathComponent(".ollama/models", isDirectory: true)
@@ -843,7 +955,7 @@ public struct LocalModelStorageInspector: Sendable {
                         continue
                     }
                     blobsByName[child.lastPathComponent] = record
-                    globalPhysicalFiles[record.identity] = record.allocatedBytes
+                    inventory.bytes[record.identity] = record.allocatedBytes
                 }
             } else {
                 issues.append(LocalModelStorageIssue(
@@ -884,7 +996,7 @@ public struct LocalModelStorageInspector: Sendable {
                     graphComplete = false
                     continue
                 }
-                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                inventory.bytes[record.identity] = record.allocatedBytes
                 guard record.logicalBytes <= Int64(maximumManifestBytes),
                       let data = try? Data(contentsOf: fileURL, options: [.mappedIfSafe]) else {
                     issues.append(LocalModelStorageIssue(
@@ -908,6 +1020,7 @@ public struct LocalModelStorageInspector: Sendable {
                     graphComplete = false
                     continue
                 }
+                inventory.membership["ollama:\(parsed.tag)", default: []].insert(record.identity)
                 parsedManifests.append(parsed)
             }
         }
@@ -926,6 +1039,9 @@ public struct LocalModelStorageInspector: Sendable {
             var physicalPresent: Int64 = 0
             var sharedCount = 0
             for blobName in uniqueBlobs {
+                if let id = blobsByName[blobName]?.identity {
+                    inventory.membership["ollama:\(manifest.tag)", default: []].insert(id)
+                }
                 let bytes = blobsByName[blobName]?.allocatedBytes ?? 0
                 physicalPresent += bytes
                 if (blobReferenceCounts[blobName] ?? 0) > 1 {
@@ -1007,7 +1123,7 @@ public struct LocalModelStorageInspector: Sendable {
         configuredServiceModelID: String,
         configReports: [ModelConfigurationReferenceReport],
         visitedEntries: inout Int,
-        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        inventory: inout Inventory,
         issues: inout [LocalModelStorageIssue]
     ) -> [LocalModelStorageEntry] {
         switch verifySafeSubdirectory(
@@ -1041,24 +1157,26 @@ public struct LocalModelStorageInspector: Sendable {
                   info.st_dev == homeDevice else {
                 continue
             }
-            var repoComplete = true
-            let files = collectRegularFiles(
-                under: repoURL,
-                home: home,
-                expectedDevice: homeDevice,
-                maximumDepth: 6,
-                visitedEntries: &visitedEntries,
-                isComplete: &repoComplete,
-                issues: &issues,
-                allowInternalSymlinks: true
-            )
+            var remaining = max(0, maximumVisitedEntries - visitedEntries)
+            let graph = HuggingFaceSnapshotGraph(root: repoURL, remaining: &remaining)
+            visitedEntries = maximumVisitedEntries - remaining
             var repoInodes: [FileIdentityKey: Int64] = [:]
             var latestModified: Date?
-            var sawGGUF = false
-            for fileURL in files {
-                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
+            var complete = graph.complete
+            var sawGGUF = graph.hasGGUF
+            var unreferenced: [StorageFileID: LocalModelCacheReview.Item] = [:]
+            for name in graph.files.keys.sorted() {
+                let fileURL = repoURL.appendingPathComponent(name, isDirectory: false)
+                guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice),
+                      record.identity == graph.files[name] else { complete = false; continue }
                 repoInodes[record.identity] = record.allocatedBytes
-                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                inventory.bytes[record.identity] = record.allocatedBytes
+                if name.hasPrefix("blobs/"), !graph.referenced.contains(record.identity),
+                   !name.hasSuffix(".incomplete"), IdleStorageProbe.info(fileURL)?.st_nlink == 1 {
+                    unreferenced[record.identity] = .init(
+                        displayLocation: redact(fileURL.path, home: home), allocatedBytes: record.allocatedBytes
+                    )
+                }
                 if fileURL.pathExtension.lowercased() == "gguf" { sawGGUF = true }
                 if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
                     latestModified = mod
@@ -1066,11 +1184,11 @@ public struct LocalModelStorageInspector: Sendable {
             }
             let repoBytes = repoInodes.values.reduce(0, +)
             guard repoBytes > 0 else { continue }
-
+            inventory.membership["hf:\(folderName)"] = Set(repoInodes.keys)
             let repoAlias = Self.huggingFaceAlias(fromFolderName: folderName)
-            let snapshotPaths = Self.huggingFaceSnapshotPaths(repoURL: repoURL)
-            let quantization = Self.detectQuantization(in: snapshotPaths.first.map { URL(fileURLWithPath: $0) } ?? repoURL)
-            let locks = lockReasons(
+            let snapshotPaths = graph.snapshots
+            let quantization = graph.configuration.flatMap(Self.detectQuantization)
+            var locks = lockReasons(
                 source: .huggingFace,
                 displayName: repoAlias,
                 ollamaTag: nil,
@@ -1082,6 +1200,13 @@ public struct LocalModelStorageInspector: Sendable {
                 configReports: configReports,
                 home: home
             )
+            if complete {
+                inventory.hubOrphans.merge(unreferenced) { first, _ in first }
+            } else {
+                let detail = CoreText.format("快照引用不完整，已暂停孤立文件建议")
+                issues.append(.init(displayLocation: redact(repoURL.path, home: home), message: detail))
+                locks.append(.init(kind: .incompleteReferenceGraph, detail: detail))
+            }
             results.append(LocalModelStorageEntry(
                 id: "hf:\(folderName)",
                 source: .huggingFace,
@@ -1109,7 +1234,7 @@ public struct LocalModelStorageInspector: Sendable {
         configuredServiceModelID: String,
         configReports: [ModelConfigurationReferenceReport],
         visitedEntries: inout Int,
-        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        inventory: inout Inventory,
         issues: inout [LocalModelStorageIssue]
     ) -> [LocalModelStorageEntry] {
         switch verifySafeSubdirectory(
@@ -1149,7 +1274,7 @@ public struct LocalModelStorageInspector: Sendable {
             for fileURL in ggufFiles {
                 guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
                 dirInodes[record.identity] = record.allocatedBytes
-                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                inventory.bytes[record.identity] = record.allocatedBytes
                 if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
                     latestModified = mod
                 }
@@ -1185,6 +1310,7 @@ public struct LocalModelStorageInspector: Sendable {
                 configReports: configReports,
                 home: home
             )
+            inventory.membership["lmstudio:\(relative)"] = Set(dirInodes.keys)
             results.append(LocalModelStorageEntry(
                 id: "lmstudio:\(relative)",
                 source: .lmStudio,
@@ -1212,7 +1338,7 @@ public struct LocalModelStorageInspector: Sendable {
         configuredServiceModelID: String,
         configReports: [ModelConfigurationReferenceReport],
         visitedEntries: inout Int,
-        globalPhysicalFiles: inout [FileIdentityKey: Int64],
+        inventory: inout Inventory,
         issues: inout [LocalModelStorageIssue]
     ) -> [LocalModelStorageEntry] {
         let roots = [
@@ -1260,7 +1386,7 @@ public struct LocalModelStorageInspector: Sendable {
             for fileURL in files {
                 guard let record = Self.regularFileRecord(at: fileURL, expectedDevice: homeDevice) else { continue }
                 dirInodes[record.identity] = record.allocatedBytes
-                globalPhysicalFiles[record.identity] = record.allocatedBytes
+                inventory.bytes[record.identity] = record.allocatedBytes
                 if let mod = record.modifiedAt, latestModified == nil || mod > latestModified! {
                     latestModified = mod
                 }
@@ -1280,6 +1406,7 @@ public struct LocalModelStorageInspector: Sendable {
                 configReports: configReports,
                 home: home
             )
+            inventory.membership["mlx:\(descriptor.canonicalPath)"] = Set(dirInodes.keys)
             results.append(LocalModelStorageEntry(
                 id: "mlx:\(descriptor.canonicalPath)",
                 source: .mlxDirectory,
@@ -1363,8 +1490,8 @@ public struct LocalModelStorageInspector: Sendable {
                     }
                 }
                 let physicalBytes = dirInodes.values.reduce(0, +)
-                guard physicalBytes >= 100_000_000 else { continue }
-                for (k, v) in dirInodes { globalPhysicalFiles[k] = v }
+                guard physicalBytes >= 100_000_000 || modelDisplayName.lowercased().contains("whisper") else { continue }
+                for (k, v) in dirInodes { inventory.bytes[k] = v }
                 capturedCanonicalPaths.insert(canonical)
                 let locks = lockReasons(
                     source: .mlxDirectory,
@@ -1378,6 +1505,7 @@ public struct LocalModelStorageInspector: Sendable {
                     configReports: configReports,
                     home: home
                 )
+                inventory.membership["mlx:\(canonical)"] = Set(dirInodes.keys)
                 results.append(LocalModelStorageEntry(
                     id: "mlx:\(canonical)",
                     source: .mlxDirectory,
@@ -1541,8 +1669,7 @@ public struct LocalModelStorageInspector: Sendable {
         maximumDepth: Int,
         visitedEntries: inout Int,
         isComplete: inout Bool,
-        issues: inout [LocalModelStorageIssue],
-        allowInternalSymlinks: Bool = false
+        issues: inout [LocalModelStorageIssue]
     ) -> [URL] {
         var files: [URL] = []
         var queue: [(url: URL, depth: Int)] = [(root, 0)]
@@ -1585,13 +1712,11 @@ public struct LocalModelStorageInspector: Sendable {
                 }
                 let mode = info.st_mode & S_IFMT
                 if mode == S_IFLNK {
-                    if !allowInternalSymlinks {
-                        isComplete = false
-                        issues.append(LocalModelStorageIssue(
-                            displayLocation: redact(child.path, home: home),
-                            message: "跳过符号链接条目。"
-                        ))
-                    }
+                    isComplete = false
+                    issues.append(LocalModelStorageIssue(
+                        displayLocation: redact(child.path, home: home),
+                        message: "跳过符号链接条目。"
+                    ))
                     continue
                 }
                 if mode == S_IFREG {
@@ -1653,7 +1778,7 @@ public struct LocalModelStorageInspector: Sendable {
         let modifiedSeconds = Double(info.st_mtimespec.tv_sec)
             + (Double(info.st_mtimespec.tv_nsec) / 1_000_000_000)
         return PhysicalFileRecord(
-            identity: FileIdentityKey(deviceID: info.st_dev, inode: info.st_ino),
+            identity: StorageFileID(info),
             allocatedBytes: allocatedBytes,
             logicalBytes: logicalBytes,
             modifiedAt: Date(timeIntervalSince1970: modifiedSeconds)
@@ -1788,18 +1913,7 @@ public struct LocalModelStorageInspector: Sendable {
         return parts.count >= 2 ? parts.joined(separator: "/") : raw
     }
 
-    private static func huggingFaceSnapshotPaths(repoURL: URL) -> [String] {
-        let snapshotsURL = repoURL.appendingPathComponent("snapshots", isDirectory: true)
-        let children = (try? FileManager.default.contentsOfDirectory(
-            at: snapshotsURL,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        return children.map { $0.standardizedFileURL.path }.sorted()
-    }
-
-    private static func detectQuantization(in directory: URL) -> String? {
-        let configURL = directory.appendingPathComponent("config.json", isDirectory: false)
+    private static func detectQuantization(at configURL: URL) -> String? {
         guard let size = try? configURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size > 0, size <= 2 * 1_048_576,
               let data = try? Data(contentsOf: configURL),
