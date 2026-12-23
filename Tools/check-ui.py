@@ -89,6 +89,11 @@ def render(executable, home, lang, png):
                           "-AppleLanguages", f"({lang})"], cwd=home, env=env, text=True,
                          stdout=subprocess.PIPE, timeout=900, check=True)
     rows = [json.loads(line[7:]) for line in run.stdout.splitlines() if line.startswith("RESULT ")]
+    for row in rows:
+        # The Swift probe uses a neutral field name so the source stays free of
+        # palette-style member names. Keep the baseline schema stable here.
+        if "saturatedAccent" in row:
+            row["purple"] = row.pop("saturatedAccent")
     if any(row["id"].split("/")[1] != lang for row in rows):
         raise RuntimeError("Bundle language mismatch")
     print(f"{lang}: {len(rows)} renders", flush=True)

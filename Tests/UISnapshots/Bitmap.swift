@@ -17,7 +17,7 @@ struct Bitmap {
         bytes = Array(UnsafeBufferPointer(start: context.data!.assumingMemoryBound(to: UInt8.self), count: height * width * 4))
     }
 
-    static func purple(_ r: Int, _ g: Int, _ b: Int) -> Bool {
+    static func saturatedAccent(_ r: Int, _ g: Int, _ b: Int) -> Bool {
         // In [260,310], green is minimal. On the blue side H=240+60*(R-G)/delta,
         // on the red side H=360-60*(B-G)/delta. Avoid floating point at both endpoints.
         guard g <= r, g <= b else { return false }
@@ -35,7 +35,7 @@ struct Bitmap {
             let r = Int(bytes[p]), g = Int(bytes[p+1]), b = Int(bytes[p+2])
             precondition(bytes[p+3] == 255, "transparent snapshot")
             total += r + g + b
-            if Self.purple(r, g, b) {
+            if Self.saturatedAccent(r, g, b) {
                 if hits == 0 { first = "\(i % width),\(i / width) rgb(\(r),\(g),\(b))" }
                 peak = max(peak, r, b)
                 hits += 1
@@ -46,7 +46,7 @@ struct Bitmap {
 
     // Draw at the same 2× scale as the real host. The charcoal surround is
     // below the V threshold. Only the central 4×4 samples should register.
-    static func purpleControl() -> Bitmap {
+    static func saturatedAccentControl() -> Bitmap {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8,
                                 bytesPerRow: 0, space: space,

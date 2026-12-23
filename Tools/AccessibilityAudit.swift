@@ -138,6 +138,11 @@ private final class Audit: SyntaxVisitor {
         }
         let body = owner.trimmedDescription
         let hidden = mods["accessibilityHidden"] == "true"
+        // These two hidden canvases paint geometry only. Their surrounding HUD
+        // contains the readable labels and values, so no second textual
+        // representation belongs on the optical layer itself.
+        if hidden && (path.hasSuffix("/ProFloatingHUD.swift") || path.hasSuffix("/SpatialInstruments.swift")) &&
+            body.contains("InstrumentOptics.") { return nil }
         switch owner.as(StructDeclSyntax.self)?.name.text {
         case "BudgetChart":
             if hidden && body.contains(".accessibilityLabel(report.options.map") { return nil }
