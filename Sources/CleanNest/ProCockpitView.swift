@@ -265,6 +265,7 @@ struct ProCockpitView: View {
 
                     switch store.selectedProSection {
                     case .turboAndTelemetry:
+                        MemoryThermalRig()
                         ProTurboAndTelemetryView()
                     case .modelVaultLens:
                         ProModelVaultLensView()

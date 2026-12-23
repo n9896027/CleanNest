@@ -416,7 +416,13 @@ extension AppStore {
             orphanBlobs: [],
             issues: [],
             ollamaGraphIsComplete: true,
-            totalPhysicalBytes: 33_120_000_000
+            totalPhysicalBytes: 33_120_000_000,
+            cacheReview: .init(
+                orphanedHubBlobs: [.init(displayLocation: "blobs/ab/42/…", allocatedBytes: 120_000_000)],
+                retiredKVDirectories: [.init(displayLocation: "kv-cache/4b617d31", allocatedBytes: 80_000_000)],
+                duplicateFamilies: [.init(key: "Speech", locations: ["~/Library/Application Support/Audio", "~/Models/Audio"])],
+                protectedBytes: 28_400_000_000
+            )
         )
     }
 
@@ -2168,6 +2174,22 @@ extension AppStore {
                 diagnostic: "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。"
             )
         )
+        let workspaces = ["Atlas", "Beacon", "Echo"].map { home.appendingPathComponent($0, isDirectory: true) }
+        worktreeArtifacts = [
+            ("target", 0, 5_400_000_000), ("node_modules", 0, 880_000_000),
+            ("dist", 0, 130_000_000), ("target", 1, 4_600_000_000),
+            ("out", 1, 94_000_000), ("node_modules", 1, 720_000_000),
+            (".venv", 0, 480_000_000), (".venv", 1, 380_000_000), ("target", 2, 3_200_000_000)
+        ].map { kind, i, bytes in
+            WorktreeArtifact(worktree: workspaces[i], directory: workspaces[i].appendingPathComponent(kind, isDirectory: true),
+                             allocatedBytes: Int64(bytes))
+        }
+        toolchainRevisions = [1255, 1234, 1228].map { version in
+            ToolchainRevision(directory: home.appendingPathComponent("chromium-\(version)", isDirectory: true),
+                              family: "chromium", revision: version, allocatedBytes: 380_000_000,
+                              disposition: version == 1255 ? .keepLatest : .recommended)
+        }
+        storageScanCompleted = true
         recomputeSpaceSavingAdvisorReport()
         seedDemoProCockpit(home: home, now: now)
     }

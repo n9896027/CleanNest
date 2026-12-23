@@ -7,6 +7,12 @@ public struct WorktreeArtifact: Codable, Equatable, Sendable {
     public let worktree: URL
     public let directory: URL
     public let allocatedBytes: Int64
+    public init(worktree: URL, directory: URL, allocatedBytes: Int64) {
+        self.worktree = worktree
+        self.directory = directory
+        self.allocatedBytes = max(0, allocatedBytes)
+    }
+
     public var kind: String { directory.lastPathComponent }
     public var tier: SpaceSavingTier {
         switch kind {

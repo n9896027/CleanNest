@@ -110,6 +110,9 @@ struct DiskAnalyzeView: View {
                     )
                 } else {
                 pathBar
+                if let entries = store.diskReport?.entries, !entries.isEmpty {
+                    DiskReliefView(entries: Array(entries.prefix(4)))
+                }
 
                 if store.diskScanProgress != nil || store.diskEvidenceProgress != nil {
                     diskProgressCard

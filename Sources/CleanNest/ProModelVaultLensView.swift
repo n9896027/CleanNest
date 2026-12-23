@@ -68,7 +68,7 @@ struct ProModelVaultLensView: View {
             Color(red: 0.220, green: 0.741, blue: 0.973), // Glacial Cyan
             Color(red: 0.204, green: 0.827, blue: 0.600), // Emerald Teal
             Color(red: 0.961, green: 0.647, blue: 0.145), // Warm Amber
-            Color(red: 0.545, green: 0.655, blue: 0.98), // Amethyst Violet
+            Color(cgColor: InstrumentOptics.color(0xD4B483)),
             Color(red: 0.984, green: 0.443, blue: 0.522), // Coral Rose
             Color(red: 0.376, green: 0.647, blue: 0.980)  // Cobalt Blue
         ]
@@ -76,7 +76,7 @@ struct ProModelVaultLensView: View {
             Color(red: 0.133, green: 0.475, blue: 0.659), // Deep Celadon
             Color(red: 0.114, green: 0.541, blue: 0.420), // Jade Green
             Color(red: 0.769, green: 0.471, blue: 0.071), // Kiln Amber
-            Color(red: 0.357, green: 0.431, blue: 0.816), // Iris Violet
+            Color(cgColor: InstrumentOptics.color(0x8E7452)),
             Color(red: 0.784, green: 0.290, blue: 0.369), // Cinnabar Rose
             Color(red: 0.231, green: 0.435, blue: 0.831)  // Ultramarine
         ]
@@ -144,6 +144,11 @@ struct ProModelVaultLensView: View {
                 }
 
                 if let report, !report.rootNodes.isEmpty {
+                    InstrumentPanel(title: CNL10n.string("目录占用分布"), style: .relief,
+                                    rows: currentChildren.prefix(4).map { node in
+                        .init(title: node.name, value: CleanNestFormatting.bytes(node.totalPhysicalBytes),
+                              detail: "", reading: .init(amount: Double(node.totalPhysicalBytes), finish: .titanium))
+                    })
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 20) {
                             radialLensStage(report: report)

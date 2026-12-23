@@ -85,13 +85,32 @@ extension AppStore {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    func openWorktreeReview() {
+        agentWorkspaceState.showingNativeTools = false
+        worktreeReviewExpanded = true
+        selection = .agentWorkspace
+    }
+
+    private func scanIdleStorage() async {
+        let roots = optedInWorkspaceRoots
+        let paths = await IdleStorageProbe.openPaths()
+        guard !Task.isCancelled else { return }
+        async let builds = AgentWorktreeSlimmer(repositoryRoots: roots, openFileProbe: { paths }).scan()
+        async let versions = ToolchainCacheSlimmer(openFileProbe: { paths }).scan()
+        let result = await (builds, versions)
+        guard !Task.isCancelled, !hasShutdownForTermination else { return }
+        (worktreeArtifacts, toolchainRevisions) = result
+        storageScanCompleted = true
+    }
+
     func recomputeSpaceSavingAdvisorReport() {
         let request = UUID()
         advisorRevision = request
         let root = Self.startupDiskRoot
         let systemData = systemDataState.report
         let evaluate: @Sendable () -> SpaceSavingAdvisorReport = {
-            [diskVolumeSnapshot, demoMode, localModelStorageLedger, cleanupCandidates, containerSimulatorSnapshot,
+            [worktreeArtifacts, toolchainRevisions, storageScanCompleted, diskVolumeSnapshot, demoMode,
+             localModelStorageLedger, cleanupCandidates, containerSimulatorSnapshot,
              nativeDeveloperStorageSnapshot, agentWorkspaceSnapshot, applications, diskReport,
              hiddenSpaceTrapSnapshot, cleanupProtectedHotArtifacts, localModelRuntimeSnapshot] in
             let home = FileManager.default.homeDirectoryForCurrentUser
@@ -116,7 +135,11 @@ extension AppStore {
                 hiddenTraps: hiddenSpaceTrapSnapshot,
                 protectedHotArtifacts: cleanupProtectedHotArtifacts,
                 activeLocalModelRuntimeSnapshot: demoMode ? nil : localModelRuntimeSnapshot,
-                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+                homeDirectory: home,
+                storageSlimming: storageScanCompleted ? StorageSlimmingReport(
+                    regularCaches: cleanupCandidates, artifacts: worktreeArtifacts,
+                    models: localModelStorageLedger, revisions: toolchainRevisions
+                ) : nil
             )
         }
         if demoMode {
@@ -194,6 +217,7 @@ extension AppStore {
             // Step 6/7: AI Agent Workspaces
             self.spaceAdvisorStageText = CNL10n.string("正在分析各款 AI 助手缓存、旧日志与沙盒占用…")
             await self.refreshAgentWorkspace()
+            await self.scanIdleStorage()
             self.spaceAdvisorCompletedSteps = 6
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }

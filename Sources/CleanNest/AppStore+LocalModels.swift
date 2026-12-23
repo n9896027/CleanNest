@@ -190,20 +190,24 @@ extension AppStore {
         let configuredModelID = localAIServiceModelID
         let recentPaths = settings.stringArray(forKey: "recentLocalAIModelPaths") ?? []
         let snapshot = await Task.detached(priority: .utility) {
-            inspector.inspect(
+            let host = CleanNestCLIRunner.LiveAdvisorHostScannerOverrides.live
+            async let commands = host.modelCommands()
+            async let paths = host.openFiles()
+            return await inspector.inspect(
                 homeDirectory: home,
                 runtimeSnapshot: runtimeSnapshot,
                 configuredModelPath: configuredPath,
                 configuredServiceModelID: configuredModelID,
-                additionalMLXPaths: [configuredPath] + recentPaths
+                additionalMLXPaths: [configuredPath] + recentPaths,
+                processCommands: commands, openFilePaths: paths ?? []
             )
         }.value
         localModelStorageLedger = snapshot
         localModelStorageLedgerIsRefreshing = false
-        try? LocalModelLedgerPersistence.save(
-            snapshot,
-            to: CleanNestDataPaths.localModelLedgerSnapshot()
-        )
+        if storageScanCompleted { recomputeSpaceSavingAdvisorReport() }
+        await Task.detached(priority: .utility) {
+            try? LocalModelLedgerPersistence.save(snapshot, to: CleanNestDataPaths.localModelLedgerSnapshot())
+        }.value
     }
 
     func removeOllamaModelFromLedger(_ requestedEntry: LocalModelStorageEntry) async {

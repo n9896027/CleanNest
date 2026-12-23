@@ -56,6 +56,10 @@ struct SpaceSavingAdvisorCard: View {
                     trashPendingBanner(report.trashEvidence)
                 }
 
+                if let storage = report.storageSlimming {
+                    StorageReviewCards(report: storage, includeAdvice: true)
+                }
+
                 safeOneClickHero(report)
 
                 if let dormantRecommendation = report.recommendations.first(where: { $0.id == "project-artifacts-dormant" }) {

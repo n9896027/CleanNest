@@ -48,8 +48,8 @@ struct InstrumentCamera: Equatable, Sendable {
         return .init(point: CGPoint(x: x, y: y), depth: depth)
     }
 
-    static func leader(from dot: CGPoint, to port: CGPoint) -> [CGPoint] {
-        let joint = max(dot.x, port.x - 15)
+    static func leader(from dot: CGPoint, to port: CGPoint, offset: Double = 15) -> [CGPoint] {
+        let joint = max(dot.x, port.x - offset)
         return [dot, CGPoint(x: joint, y: dot.y), CGPoint(x: joint, y: port.y), port]
     }
 
@@ -86,6 +86,10 @@ struct InstrumentScene: Equatable, Sendable {
         func blend(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
         var result = new
         result.lifts = new.readings.indices.map { blend(old.lift($0), new.lift($0)) }
+        if new.style == .storage, old.generation != new.generation, new.selected == nil,
+           let largest = new.readings.indices.max(by: { new.readings[$0].amount < new.readings[$1].amount }) {
+            result.lifts[largest] = max(result.lifts[largest], 8 * sin(.pi * progress))
+        }
         result.parallax = blend(old.parallax, new.parallax)
         for i in new.readings.indices {
             result.readings[i].amount = blend(old.readings[i].amount, new.readings[i].amount)
@@ -234,7 +238,7 @@ enum InstrumentOptics {
             let port = CGPoint(x: mesh.width - 1, y: 28 + (Double(index) + 0.5) * mesh.pitch)
             let selected = scene.selected == index
             let ink = color(scene.dark ? 0xF3D69B : 0x634B2C, selected ? 1 : 0.70)
-            let line = InstrumentCamera.leader(from: dot, to: port)
+            let line = InstrumentCamera.leader(from: dot, to: port, offset: 10 + 5 * Double(index))
             stroke(c, path(line, close: false), ink, selected ? 1.35 : 0.75)
             c.setFillColor(ink)
             c.fillEllipse(in: CGRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5))
@@ -338,6 +342,14 @@ enum InstrumentOptics {
                 if i == 0 { plane.move(to: v) } else { plane.addLine(to: v) }
             }
             stroke(c, plane, color(ink, 0.82), 1)
+            for i in (0...16).reversed() {
+                let x = -123.0 + Double(i) * 15.5
+                plane.addLine(to: camera.project(.init(x, y + 6 * sin(x / 47), -16)).point)
+            }
+            plane.closeSubpath()
+            c.addPath(plane)
+            c.setFillColor(color(ink, 0.11))
+            c.fillPath()
         }
     }
 

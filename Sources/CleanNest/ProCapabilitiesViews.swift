@@ -121,6 +121,13 @@ struct ProModelLoadBudgetCard: View {
 
                 Divider()
 
+                InstrumentPanel(title: CNL10n.string("方案可用内存"), style: .relief, rows: report.options.prefix(4).map { option in
+                    .init(title: CNL10n.string(option.titleKey),
+                          value: InstrumentLabel.gib(option.projectedAvailableBytes),
+                          detail: CNL10n.format("预计需要 %@", InstrumentLabel.gib(option.estimatedRequiredMaxBytes)),
+                          reading: .init(amount: Double(option.projectedAvailableBytes ?? 0),
+                                         finish: option.feasibility == .likelyFits ? .emerald : .bronze))
+                }, generation: report.input.contextLengthTokens)
                 BudgetChart(report: report)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                     ForEach(report.options) { option in
@@ -301,6 +308,14 @@ struct ProMultiAssistantConcurrencyCard: View {
                     .controlSize(.small)
                 }
 
+                if !current.attributedSessions.isEmpty {
+                    InstrumentPanel(title: CNL10n.string("并行会话内存"), style: .relief,
+                                    rows: current.attributedSessions.prefix(4).map { session in
+                        .init(title: session.hostName, value: InstrumentLabel.gib(session.privateMemoryBytes),
+                              detail: session.worktreeLabel ?? "",
+                              reading: .init(amount: Double(session.privateMemoryBytes), finish: .titanium))
+                    })
+                }
                 ContentionChart(history: history)
                     .onChange(of: current.generation, initial: true) { _, _ in history.append(current) }
                     .onDisappear { history.release() }
@@ -377,6 +392,9 @@ struct ProSustainedLoadComparisonCard: View {
                     .controlSize(.small)
                 }
 
+                if let window = candidateWindow ?? baselineWindow, let point = window.samples.last {
+                    MemoryThermalRig(point: point, windowLabel: window.label)
+                }
                 LoadChart(baseline: baselineWindow, candidate: candidateWindow, fanless: store.thermalFanless)
                 if let baselineWindow, let candidateWindow {
                     let result = SustainedLoadComparator.compare(
@@ -563,5 +581,32 @@ struct ProSameVolumeSpacePlanCard: View {
                 }
             }
         }
+    }
+}
+
+struct MemoryThermalRig: View {
+    @EnvironmentObject private var store: AppStore
+    var point: SustainedLoadSamplePoint?
+    var windowLabel: String?
+
+    var body: some View {
+        let memory = store.unifiedMemorySandbox
+        let headroom = store.proTurboPlan?.currentSafeHeadroomBytes ?? memory?.safeModelHeadroomBytes
+        let sample = store.nativeMonitorSample
+        let temperature = point == nil ? sample?.temperatureCelsius : point?.temperatureCelsius
+        let watts = point == nil ? sample?.powerFlow.systemLoadWatts : point?.watts
+        let rpm = point == nil ? sample?.fanRPM : point?.observedRPM
+        let rows: [InstrumentLabel] = [
+            .init(title: CNL10n.string("安全装载余量"), value: InstrumentLabel.gib(headroom), detail: "",
+                  reading: .init(amount: Double(headroom ?? 0), finish: .emerald)),
+            .init(title: CNL10n.string("常驻模型内存"), value: InstrumentLabel.gib(memory?.localModelRuntimeBytes), detail: "",
+                  reading: .init(amount: Double(memory?.localModelRuntimeBytes ?? 0), finish: .titanium)),
+            .init(title: CNL10n.string("助手与工具内存"), value: InstrumentLabel.gib(memory?.agentAndMCPBytes), detail: "",
+                  reading: .init(amount: Double(memory?.agentAndMCPBytes ?? 0), finish: .titanium)),
+            .thermal(temperature, watts, rpm)
+        ]
+        InstrumentPanel(title: windowLabel.map { CNL10n.format("窗口末次采样 · %@", $0) }
+            ?? CNL10n.string("统一内存与散热"), style: .silicon, rows: rows,
+            generation: point?.timestamp.hashValue ?? 0)
     }
 }

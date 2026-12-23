@@ -42,6 +42,8 @@ struct LocalModelsView: View {
                     }
                 }
 
+                ModelReliefView(ledger: store.localModelStorageLedger)
+
                 runtimeSignalDeck
 
                 if phase == .runningUnverified {
@@ -1629,7 +1631,7 @@ struct LocalModelsView: View {
                     }
                     StatusPill(
                         text: entry.isLocked
-                            ? "已锁定保护"
+                            ? (entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("已锁定保护"))
                             : ((entry.canRemoveWithOllamaCLI || entry.canRemoveWithHuggingFaceCLI) ? "闲置·可移除" : "由所属工具管理"),
                         symbol: entry.isLocked ? "lock.fill" : nil,
                         style: entry.isLocked ? .warning : ((entry.canRemoveWithOllamaCLI || entry.canRemoveWithHuggingFaceCLI) ? .success : .neutral)

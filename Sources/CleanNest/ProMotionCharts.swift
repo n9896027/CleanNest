@@ -258,7 +258,7 @@ struct LoadChart: View {
                                 y: y + (row.high > row.low ? 44 * (row.high-point.y)/(row.high-row.low) : 22))
                     }
                     ctx.saveGState()
-                    ctx.clip(to: CGRect(x: 0, y: y-5, width: size.width * MotionCircuitBreaker.damped(progress*240/row.duration), height: 54))
+                    ctx.clip(to: CGRect(x: 0, y: y-5, width: size.width * MotionCircuitBreaker.damped(progress*220/row.duration), height: 54))
                     ctx.setLineWidth(1.6)
                     for s in 0..<2 {
                         let ink: NSColor = s == 0 ? .secondaryLabelColor : .systemTeal

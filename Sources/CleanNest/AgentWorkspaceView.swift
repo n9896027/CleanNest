@@ -22,6 +22,10 @@ struct AgentWorkspaceView: View {
                     headerActions
                 }
 
+                DisclosureGroup(CNL10n.string("工作树构建缓存"), isExpanded: $store.worktreeReviewExpanded) {
+                    StorageReviewCards(report: store.spaceAdvisorReport?.storageSlimming, includeAdvice: false)
+                }
+
                 if case .failed(let message) = store.agentWorkspacePhase {
                     InlineBanner(
                         title: "Agent 工作区扫描没有完成",

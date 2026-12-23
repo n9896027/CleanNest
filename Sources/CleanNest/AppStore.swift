@@ -271,6 +271,10 @@ final class AppStore: ObservableObject {
     @Published var waitingForFullDiskAccessReturn = false
     @Published var diskPrivacyBlockMessage: String?
     @Published var hiddenSpaceTrapSnapshot: HiddenSpaceTrapSnapshot?
+    var worktreeArtifacts: [WorktreeArtifact] = []
+    var toolchainRevisions: [ToolchainRevision] = []
+    var storageScanCompleted = false
+    @Published var worktreeReviewExpanded = false
     @Published var spaceAdvisorReport: SpaceSavingAdvisorReport?
     @Published var spaceAdvisorIsRunning = false
     @Published var spaceAdvisorStageText: String = ""

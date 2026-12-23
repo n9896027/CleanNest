@@ -89,6 +89,8 @@ struct OverviewView: View {
                     urgentPriorityTopBanner(urgentEvent)
                 }
 
+                StorageWaferStage()
+
                 sculpturalFocalPair
                     .motionMark(.overview, value: motionSummary) { old, new in
                         new.shouldAnimate(from: old)

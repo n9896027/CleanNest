@@ -11,6 +11,14 @@ public struct ToolchainRevision: Codable, Equatable, Sendable {
     public let revision: Int
     public let allocatedBytes: Int64
     public let disposition: Disposition
+    public init(directory: URL, family: String, revision: Int, allocatedBytes: Int64, disposition: Disposition) {
+        self.directory = directory
+        self.family = family
+        self.revision = revision
+        self.allocatedBytes = max(0, allocatedBytes)
+        self.disposition = disposition
+    }
+
     public var tier: SpaceSavingTier { disposition == .recommended ? .safeRebuildable : .accountingDisclosure }
 }
 

@@ -173,7 +173,7 @@ private struct ProFloatingCapsuleHUDView: View {
                             .foregroundStyle(alarm ? CNTheme.warning : CNTheme.accent)
                     }
 
-                    .motionMark(.hud, value: snapshot.mode, when: CapsuleThermalState.Mode.isEscortTransition)
+
 
                     metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
                     dividerBar
@@ -231,16 +231,19 @@ private struct ProFloatingCapsuleHUDView: View {
             Capsule()
                 .fill(
                     isDark
-                        ? Color(red: 0.055, green: 0.067, blue: 0.098).opacity(0.94)
+                        ? Color(red: 0.106, green: 0.102, blue: 0.094).opacity(0.94)
                         : Color(red: 0.992, green: 0.988, blue: 0.980).opacity(0.96)
                 )
         }
         .overlay {
-            Capsule()
-                .strokeBorder(
-                    CNTheme.hairline,
-                    lineWidth: isDark ? 1.15 : 1.25
-                )
+            MotionCanvas(unit: .hud, value: snapshot.mode,
+                         animate: { a, b, _, _ in CapsuleThermalState.Mode.isEscortTransition(a, b) }) {
+                context, size, _, _, progress in
+                InstrumentOptics.rim(context, size, dark: isDark, progress: progress)
+            }
+            .id(isDark)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .padding(8)
         .background {

@@ -27,17 +27,35 @@ public struct LocalModelCacheReview: Codable, Equatable, Sendable {
     public struct Item: Codable, Equatable, Sendable {
         public let displayLocation: String
         public let allocatedBytes: Int64
+
+        public init(displayLocation: String, allocatedBytes: Int64) {
+            self.displayLocation = displayLocation
+            self.allocatedBytes = max(0, allocatedBytes)
+        }
     }
 
     public struct DuplicateFamily: Codable, Equatable, Sendable {
         public let key: String
         public let locations: [String]
+
+        public init(key: String, locations: [String]) {
+            self.key = key
+            self.locations = locations
+        }
     }
 
     public let orphanedHubBlobs: [Item]
     public let retiredKVDirectories: [Item]
     public let duplicateFamilies: [DuplicateFamily]
     public let protectedBytes: Int64
+
+    public init(orphanedHubBlobs: [Item], retiredKVDirectories: [Item],
+                duplicateFamilies: [DuplicateFamily], protectedBytes: Int64) {
+        self.orphanedHubBlobs = orphanedHubBlobs
+        self.retiredKVDirectories = retiredKVDirectories
+        self.duplicateFamilies = duplicateFamilies
+        self.protectedBytes = max(0, protectedBytes)
+    }
 
     static func families(_ entries: [LocalModelStorageEntry]) -> [DuplicateFamily] {
         Dictionary(grouping: entries, by: \.familyKey).compactMap { key, members in

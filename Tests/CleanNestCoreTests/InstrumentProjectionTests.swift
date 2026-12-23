@@ -125,4 +125,40 @@ final class InstrumentProjectionTests: XCTestCase {
             XCTAssertNil(breaker.deadline)
         }
     }
+
+    func testCompletedScanHighlightsLargestLayerOnlyDuringTransition() {
+        var fresh = scene
+        fresh.generation = 2
+        let midpoint = InstrumentScene.mix(scene, fresh, 0.5)
+        XCTAssertEqual(midpoint.lift(3), 8)
+        XCTAssertEqual(midpoint.lift(1), 0)
+        XCTAssertEqual(InstrumentScene.mix(scene, fresh, 1), fresh)
+    }
+
+    func testSpokenReadingIncludesUnitsAndProtection() {
+        let label = InstrumentLabel(title: "Storage", value: "1 GiB", detail: "In-Use",
+                                    reading: .init(amount: 1, finish: .bronze), shield: true)
+        XCTAssertEqual(label.spoken, "Storage, 1 GiB, In-Use")
+        XCTAssertEqual(InstrumentLabel.gib(1_610_612_736), "1.50 GiB")
+        XCTAssertEqual(InstrumentLabel.gib(nil), "—")
+    }
+
+    func testThermalReadingHasSeparateUnits() {
+        let reading = InstrumentLabel.thermal(90, 23.4, 2100)
+        XCTAssertTrue(reading.spoken.hasSuffix("90.0 °C, 23.4 W  ·  2100 RPM"))
+        XCTAssertEqual(reading.reading.finish, .brick)
+    }
+
+    func testMissingSensorsDoNotReportZero() {
+        let reading = InstrumentLabel.thermal(nil, .nan, .infinity)
+        XCTAssertEqual(reading.value, "—")
+        XCTAssertEqual(reading.detail, "—  ·  —")
+    }
+
+    @MainActor
+    func testEmptyStageHasFourAccessibleDestinations() {
+        let rows = StorageWaferStage.rows(nil)
+        XCTAssertEqual(Set(rows.map(\.spoken)).count, 4)
+        XCTAssertTrue(rows.allSatisfy { $0.value == "—" && !$0.detail.isEmpty })
+    }
 }
