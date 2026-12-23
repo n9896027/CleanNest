@@ -368,7 +368,7 @@ struct OverviewView: View {
                             .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
                     )
                     .shadow(
-                        color: (colorScheme == .dark ? CNTheme.haloCyan : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        color: (colorScheme == .dark ? CNTheme.haloCyan : Color(red: 0.82, green: 0.63, blue: 0.40)).opacity(0.35),
                         radius: 4
                     )
 
