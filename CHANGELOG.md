@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-23
+
+### Fixed
+
+- **Installer upgrade lifecycle (`PKInstallErrorDomain Code=112`)**:
+  - Removed fragile `sudo -n` assumptions from installer `preinstall` and `postinstall` scripts, using native console-session user switching and full `[CleanNest preinstall]` / `[CleanNest postinstall]` logging directly into `/var/log/install.log`.
+  - Added layered graceful quit handling in `preinstall` (short AppKit terminate attempt followed by kernel-level `SIGTERM`, plus targeted fallback only when a verified `relaunch-intent.json` matches the live source PID and no active write lock is present) so running older versions—including sessions with an open update modal sheet—exit reliably during upgrade.
+  - Added short-lived `active-write-lock.json` coordination between the app and `preinstall` so direct `.pkg` upgrades refuse to interrupt active cleanup, uninstall, recovery, or maintenance work and display a clear user-facing notice.
+  - Updated the in-app installer handoff flow to verify the signed package, flush persistent state, open macOS Installer, and gracefully quit the running session automatically after a confirmed launch (`Quit & Open Installer`), while preserving manual `⌘Q` write-operation confirmation guards and dismissing any attached sheets during `SIGTERM` shutdown.
+- **Test preference domain isolation**:
+  - Replaced persistent `UserDefaults(suiteName:)` test suites with strictly in-memory defaults and proper `AppStore` teardown so running `swift test` and offscreen UI snapshot probes creates zero residual preference domains under `~/Library/Preferences/`.
+
+### Added
+
+- **Mainstream automatic update prompts across all launch modes**:
+  - Enabled automatic update manifest checks by default when unset (every 24 hours with a 15-second startup delay and cross-version refresh; silent on transient network errors; never auto-downloads or auto-installs).
+  - Replaced the main-window modal `.sheet` updater with a lightweight standalone, lazily allocated update window (`AppUpdateWindowController`, released on close, `0 fps` idle) showing current-to-target version transition, scrollable release highlights, inline download/SHA-256/Developer ID Installer/Gatekeeper verification status, and standard **Update Now**, **Remind Me Later** (24-hour cooldown), and **Skip This Version** actions.
+  - Covered main-window, desktop-widget, and `--menubar-only` sessions uniformly: desktop-widget sessions show the standalone prompt when idle (deferring during active write operations), while `--menubar-only` sessions surface a prominent menu bar update banner plus native system notification without prematurely suppressing future prompts.
+
+### Verification
+
+- Local Build 84 verification executed **1,163 XCTest tests** (`0` failures, `2` skipped) with **0 added `defaults domains`**, `CleanNestSelfTest` passed, dual-path strict localization audits reported **6,974 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`), and `Tools/check-ui.py --strict` passed **300 renders / 2,586 key frames** with **0 HSV-positive renders**, **0 render errors**, **0 text risks**, and **0 static accessibility findings**.
+- Universal 2 (`arm64` + `x86_64`) signed and notarized `--menubar-only` 60-second quiet-window physical footprint peaked at **32.91 MiB** (`33,697 KB`, end `32.00 MiB`, slope `-51.8 MB/h`, strictly `< 50 MiB`).
+
 ## [0.19.0] - 2026-12-23
 
 - Added a native perspective storage stage with orthogonal readouts, bounded interactive lift, brushed-metal optical shading, model protection, worktree cache review, versioned toolchain recommendations, and read-only source-prevention guidance.
