@@ -369,6 +369,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
     public let heavyDecisions: [SpaceSavingHeavyDecisionItem]
     public let trashEvidence: TrashPendingSpaceEvidence
     public let protectedHotArtifactsSummary: ProtectedHotArtifactsSummary?
+    public let storageSlimming: StorageSlimmingReport?
     /// True when `cleannest advisor --fast` skipped deep directory walks.
     public let isFastSummary: Bool
 
@@ -388,6 +389,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         heavyDecisions: [SpaceSavingHeavyDecisionItem] = [],
         trashEvidence: TrashPendingSpaceEvidence = TrashPendingSpaceEvidence(),
         protectedHotArtifactsSummary: ProtectedHotArtifactsSummary? = nil,
+        storageSlimming: StorageSlimmingReport? = nil,
         isFastSummary: Bool = false
     ) {
         self.generatedAt = generatedAt
@@ -405,6 +407,7 @@ public struct SpaceSavingAdvisorReport: Codable, Equatable, Sendable {
         self.heavyDecisions = heavyDecisions
         self.trashEvidence = trashEvidence
         self.protectedHotArtifactsSummary = protectedHotArtifactsSummary
+        self.storageSlimming = storageSlimming
         self.isFastSummary = isFastSummary
     }
 
@@ -472,6 +475,7 @@ public enum SpaceSavingAdvisor {
         activeLocalModels: [ActiveLocalModelDescriptor] = [],
         homeDirectory: URL? = nil,
         now: Date = Date(),
+        storageSlimming: StorageSlimmingReport? = nil,
         isFastSummary: Bool = false
     ) -> SpaceSavingAdvisorReport {
         var recommendations: [SpaceSavingRecommendation] = []
@@ -1465,6 +1469,7 @@ public enum SpaceSavingAdvisor {
             heavyDecisions: heavyDecisions,
             trashEvidence: hiddenTraps?.trashEvidence ?? TrashPendingSpaceEvidence(),
             protectedHotArtifactsSummary: protectedHotArtifactsSummary,
+            storageSlimming: storageSlimming,
             isFastSummary: isFastSummary
         )
     }
