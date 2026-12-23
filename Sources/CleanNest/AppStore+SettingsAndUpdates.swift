@@ -3,6 +3,7 @@ import Combine
 import Darwin
 import Foundation
 import ServiceManagement
+@preconcurrency import UserNotifications
 import CleanNestCore
 import CleanNestMutation
 
@@ -50,30 +51,148 @@ extension AppStore {
 
     var menuBarAvailableUpdateRelease: GitHubReleaseInfo? {
         if case .updateAvailable(_, let release) = appUpdateState {
+            guard skippedAppUpdateVersionTag != release.updatePromptID else { return nil }
             return release
         }
         return nil
     }
 
+    var currentUpdatePresentationSurface: AppUpdatePresentationSurface {
+        if isMainWindowVisible {
+            return .mainWindow
+        }
+        let hasVisibleDesktopCards = desktopWidgetsEnabled
+            && (desktopWidgetShowMemoryCard || desktopWidgetShowStorageCard || desktopWidgetShowGuardCard)
+        if hasVisibleDesktopCards {
+            return .desktopWidgets
+        }
+        return .menuBarOnly
+    }
+
     var resolvedUpdateRelaunchMode: AppUpdateRelaunchMode {
-        // Showing the update sheet temporarily mounts the main window.
         CleanNestLaunchContext.menuBarOnly || !isMainWindowVisible ? .menubarOnly : .window
     }
 
-    func openUpdateCheckerFromMenuBar() {
-        showMainWindow(selection: selection ?? .overview)
+    func openUpdateCheckerFromMenuBar(startDownloadIfIdle: Bool = false) {
         showingUpdateChecker = true
+        if startDownloadIfIdle,
+           case .updateAvailable(_, let release) = appUpdateState,
+           release.installerPackage != nil,
+           case .idle = appUpdateDownloadState {
+            downloadAndPrepareUpdate()
+        }
     }
 
     func presentUpdateChecker() {
-        if !isMainWindowVisible {
-            showMainWindow(selection: selection ?? .overview)
-        }
         showingUpdateChecker = true
-        // Reopening a sheet is not a new network request. Existing Release and
+        // Reopening the window is not a new network request. Existing Release and
         // verified-package state stays visible until the user explicitly checks.
         guard case .idle = appUpdateState else { return }
         Task { await checkForUpdates() }
+    }
+
+    func remindLaterForAvailableUpdate(now: Date = Date()) {
+        if case .updateAvailable(_, let release) = appUpdateState {
+            let until = now.addingTimeInterval(AppUpdatePromptPolicy.remindLaterInterval)
+            appUpdateRemindLaterUntil = until
+            appUpdateRemindLaterVersionTag = release.updatePromptID
+            if !demoMode {
+                settings.set(until, forKey: "appUpdateRemindLaterUntil")
+                settings.set(release.updatePromptID, forKey: "appUpdateRemindLaterVersionTag")
+            }
+        }
+        pendingDeferredUpdatePromptRelease = nil
+        showingUpdateChecker = false
+    }
+
+    func skipAvailableUpdateVersion() {
+        if case .updateAvailable(_, let release) = appUpdateState {
+            skippedAppUpdateVersionTag = release.updatePromptID
+            if !demoMode {
+                settings.set(release.updatePromptID, forKey: "skippedAppUpdateVersionTag")
+            }
+        }
+        pendingDeferredUpdatePromptRelease = nil
+        showingUpdateChecker = false
+    }
+
+    func markAutomaticUpdatePromptPresented(for release: GitHubReleaseInfo) {
+        guard !demoMode else { return }
+        settings.set(release.updatePromptID, forKey: "lastAutomaticUpdatePromptTag")
+    }
+
+    func evaluateAutomaticUpdatePrompt(for release: GitHubReleaseInfo, now: Date = Date()) {
+        let decision = AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID,
+            surface: currentUpdatePresentationSurface,
+            hasActiveWriteOperation: hasActiveDestructiveOrWriteOperation,
+            skippedVersionID: skippedAppUpdateVersionTag,
+            remindLaterUntil: appUpdateRemindLaterUntil,
+            remindLaterVersionID: appUpdateRemindLaterVersionTag,
+            alreadyPromptedVersionID: settings.string(forKey: "lastAutomaticUpdatePromptTag"),
+            now: now
+        )
+        switch decision {
+        case .presentWindow:
+            pendingDeferredUpdatePromptRelease = nil
+            showingUpdateChecker = true
+        case .deferUntilIdle:
+            pendingDeferredUpdatePromptRelease = release
+        case .presentMenuBarBannerAndNotification:
+            // Do not record lastAutomaticUpdatePromptTag before the user actually
+            // sees the prompt window; keep the menu bar banner and deliver a system
+            // notification so the update is never silently swallowed.
+            pendingDeferredUpdatePromptRelease = release
+            deliverMenuBarUpdateNotification(for: release)
+        case .suppressSkippedVersion, .suppressRemindLaterCooldown, .suppressAlreadyPrompted:
+            pendingDeferredUpdatePromptRelease = nil
+        }
+    }
+
+    func presentDeferredUpdatePromptIfIdle(now: Date = Date()) {
+        guard let release = pendingDeferredUpdatePromptRelease,
+              !showingUpdateChecker,
+              !hasActiveDestructiveOrWriteOperation else { return }
+        guard currentUpdatePresentationSurface != .menuBarOnly else { return }
+        evaluateAutomaticUpdatePrompt(for: release, now: now)
+    }
+
+    private func deliverMenuBarUpdateNotification(for release: GitHubReleaseInfo) {
+        guard !demoMode,
+              Bundle.main.bundleURL.pathExtension == "app",
+              lastDeliveredUpdateNotificationID != release.updatePromptID else { return }
+        lastDeliveredUpdateNotificationID = release.updatePromptID
+        let center = UNUserNotificationCenter.current()
+        let currentVersion = AppMetadata.shortVersion ?? ""
+        let targetDisplay = release.updateDisplayVersion
+        center.getNotificationSettings { settings in
+            let post = {
+                let content = UNMutableNotificationContent()
+                content.title = CNL10n.format("CleanNest 发现新版本 %@", targetDisplay)
+                if !currentVersion.isEmpty {
+                    content.body = CNL10n.format("当前版本 v%@ → %@，点击查看更新亮点并安装。", currentVersion, targetDisplay)
+                } else {
+                    content.body = CNL10n.string("点击查看更新亮点并安装。")
+                }
+                content.sound = .default
+                let request = UNNotificationRequest(
+                    identifier: "com.zone.cleannest.update.\(release.updatePromptID)",
+                    content: content,
+                    trigger: nil
+                )
+                center.add(request, withCompletionHandler: nil)
+            }
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                post()
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted { post() }
+                }
+            default:
+                break
+            }
+        }
     }
 
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
@@ -82,6 +201,8 @@ extension AppStore {
         guard enabled else {
             automaticAppUpdateCheckTask?.cancel()
             automaticAppUpdateCheckTask = nil
+            periodicAppUpdateCheckTask?.cancel()
+            periodicAppUpdateCheckTask = nil
             if appUpdateCheckIsAutomatic {
                 appUpdateCheckID = UUID()
                 appUpdateCheckIsAutomatic = false
@@ -148,21 +269,20 @@ extension AppStore {
             case .updateAvailable:
                 appUpdateState = .updateAvailable(currentVersion: currentVersion, release: release)
                 reconcileVerifiedPackage(with: release)
-                if automatic,
-                   isMainWindowVisible,
-                   settings.string(forKey: "lastAutomaticUpdatePromptTag") != release.updatePromptID {
-                    settings.set(release.updatePromptID, forKey: "lastAutomaticUpdatePromptTag")
-                    showingUpdateChecker = true
+                if automatic {
+                    evaluateAutomaticUpdatePrompt(for: release)
                 }
             case .upToDate:
                 appUpdateState = .upToDate(currentVersion: currentVersion, release: release)
+                pendingDeferredUpdatePromptRelease = nil
                 clearStaleUpdatePackagesAfterUpToDate()
             case .localVersionAhead:
                 appUpdateState = .localVersionAhead(currentVersion: currentVersion, release: release)
+                pendingDeferredUpdatePromptRelease = nil
                 clearStaleUpdatePackagesAfterUpToDate()
             }
             lastSuccessfulAppUpdateState = appUpdateState
-            markAppUpdateCheckSucceeded(at: Date())
+            markAppUpdateCheckSucceeded(at: Date(), localVersion: currentVersion)
         } catch {
             guard appUpdateCheckID == checkID else { return }
             var message = localizedAppUpdateError(error)
@@ -175,9 +295,12 @@ extension AppStore {
                 settings.set(activeGitHubCooldown, forKey: "nextAppUpdateAttemptAt")
                 message = AppUpdateClientError.rateLimited(retryAt: activeGitHubCooldown).localizedDescription
             }
-            // A transient query failure never invalidates the last known Release
-            // or the separately persisted, verified download.
-            if let lastSuccessfulAppUpdateState {
+            // A transient automatic query failure stays silent and never invalidates
+            // the last known Release or the separately persisted, verified download.
+            if automatic {
+                appUpdateState = lastSuccessfulAppUpdateState ?? .idle
+                appUpdateNotice = nil
+            } else if let lastSuccessfulAppUpdateState {
                 appUpdateState = lastSuccessfulAppUpdateState
                 appUpdateNotice = message
             } else {
@@ -375,6 +498,7 @@ extension AppStore {
                     packageURL: candidate.url,
                     package: candidate.package
                 )
+                self.onRequestUpdateHandoffTermination?()
             } catch {
                 guard self.appUpdateDownloadID == openID else { return }
                 let integrityFailure = error is AppUpdateCachedPackageError
@@ -415,16 +539,19 @@ extension AppStore {
     }
 
     func scheduleAutomaticAppUpdateCheck() {
-        guard automaticallyChecksForUpdates, !demoMode,
-              automaticAppUpdateCheckTask == nil, !appUpdateState.isChecking,
+        guard automaticallyChecksForUpdates, !demoMode, !hasShutdownForTermination else { return }
+        ensurePeriodicAppUpdateCheckLoop()
+        guard automaticAppUpdateCheckTask == nil, !appUpdateState.isChecking,
               AppUpdateAutomaticCheckPolicy.shouldCheck(
                 isEnabled: automaticallyChecksForUpdates,
                 lastAttemptAt: lastAppUpdateCheckAt,
                 lastSuccessfulAt: lastSuccessfulAppUpdateCheckAt,
-                nextAllowedAttemptAt: nextAppUpdateAttemptAt
+                nextAllowedAttemptAt: nextAppUpdateAttemptAt,
+                lastCheckedLocalVersion: lastCheckedLocalAppVersion,
+                currentLocalVersion: AppMetadata.shortVersion
               ) else { return }
 
-        let startupDelay = hasScheduledInitialAppUpdateCheck ? 0 : 15
+        let startupDelay = hasScheduledInitialAppUpdateCheck ? 0 : Int(AppUpdateAutomaticCheckPolicy.startupDelaySeconds)
         hasScheduledInitialAppUpdateCheck = true
         automaticAppUpdateCheckTask = Task { [weak self] in
             guard let self else { return }
@@ -436,7 +563,7 @@ extension AppStore {
                     return
                 }
             }
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, !self.hasShutdownForTermination else {
                 self.automaticAppUpdateCheckTask = nil
                 return
             }
@@ -445,11 +572,38 @@ extension AppStore {
         }
     }
 
-    func markAppUpdateCheckSucceeded(at date: Date) {
+    private func ensurePeriodicAppUpdateCheckLoop() {
+        guard periodicAppUpdateCheckTask == nil, automaticallyChecksForUpdates, !demoMode else { return }
+        let cadenceSeconds = Int(AppUpdateAutomaticCheckPolicy.interval)
+        periodicAppUpdateCheckTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(cadenceSeconds))
+                } catch {
+                    break
+                }
+                guard let self, !Task.isCancelled, !self.hasShutdownForTermination else { break }
+                if self.automaticallyChecksForUpdates {
+                    self.scheduleAutomaticAppUpdateCheck()
+                } else {
+                    break
+                }
+            }
+            await MainActor.run { [weak self] in
+                self?.periodicAppUpdateCheckTask = nil
+            }
+        }
+    }
+
+    func markAppUpdateCheckSucceeded(at date: Date, localVersion: String? = AppMetadata.shortVersion) {
         lastSuccessfulAppUpdateCheckAt = date
         nextAppUpdateAttemptAt = nil
         settings.set(date, forKey: "lastSuccessfulAppUpdateCheckAt")
         settings.removeObject(forKey: "nextAppUpdateAttemptAt")
+        if let localVersion, !localVersion.isEmpty {
+            lastCheckedLocalAppVersion = localVersion
+            settings.set(localVersion, forKey: "lastCheckedLocalAppVersion")
+        }
     }
 
     func reconcileVerifiedPackage(with release: GitHubReleaseInfo) {
@@ -631,7 +785,13 @@ extension AppStore {
             "menuBarMonitorConfiguration",
             "automaticallyChecksForUpdates",
             "lastAppUpdateCheckAt",
+            "lastSuccessfulAppUpdateCheckAt",
+            "nextAppUpdateAttemptAt",
             "lastAutomaticUpdatePromptTag",
+            "skippedAppUpdateVersionTag",
+            "appUpdateRemindLaterUntil",
+            "appUpdateRemindLaterVersionTag",
+            "lastCheckedLocalAppVersion",
             "desktopWidgetsEnabled",
             "desktopWidgetShowMemoryCard",
             "desktopWidgetShowStorageCard",
@@ -715,6 +875,14 @@ extension AppStore {
         appUpdateCheckID = UUID()
         appUpdateState = .idle
         lastAppUpdateCheckAt = nil
+        lastSuccessfulAppUpdateCheckAt = nil
+        nextAppUpdateAttemptAt = nil
+        skippedAppUpdateVersionTag = nil
+        appUpdateRemindLaterUntil = nil
+        appUpdateRemindLaterVersionTag = nil
+        lastCheckedLocalAppVersion = nil
+        pendingDeferredUpdatePromptRelease = nil
+        lastDeliveredUpdateNotificationID = nil
         invalidateAppUpdateDownload(removeFile: true)
         setAutomaticallyChecksForUpdates(true)
         invalidateCleanupAI()

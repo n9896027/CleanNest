@@ -6,14 +6,23 @@ import CryptoKit
 import XCTest
 
 final class ProductionWiringIntegrationTests: XCTestCase {
-    private var isolatedSuites: [String] = []
+    private var isolatedStores: [AppStore] = []
     private var tempDirectories: [URL] = []
 
     override func tearDown() {
-        for suite in isolatedSuites {
-            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        let storesToStop = isolatedStores
+        isolatedStores.removeAll()
+        if !storesToStop.isEmpty {
+            let group = DispatchGroup()
+            group.enter()
+            Task { @MainActor in
+                for store in storesToStop {
+                    store.shutdownForTermination()
+                }
+                group.leave()
+            }
+            _ = group.wait(timeout: .now() + 2)
         }
-        isolatedSuites.removeAll()
         for dir in tempDirectories {
             try? FileManager.default.removeItem(at: dir)
         }
@@ -22,11 +31,14 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     }
 
     private func makeIsolatedDefaults() -> UserDefaults {
-        let suite = "com.cleannest.tests.wiring.\(UUID().uuidString)"
-        isolatedSuites.append(suite)
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return defaults
+        InMemoryTestDefaults()
+    }
+
+    @MainActor
+    private func makeStore(settings: UserDefaults, demoModeOverride: Bool) -> AppStore {
+        let store = AppStore(settings: settings, demoModeOverride: demoModeOverride, startBackgroundTasks: false)
+        isolatedStores.append(store)
+        return store
     }
 
     private func makeTempDirectory() throws -> URL {
@@ -80,7 +92,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     @MainActor
     func testAppStoreAutopilotCheckNowIsStrictlyZeroMutationPreview() async {
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: true)
+        let store = makeStore(settings: defaults, demoModeOverride: true)
         store.thermalLicenseTierKey = "创始专业版"
         store.syncProLicenseOverviewFromThermalState()
 
@@ -287,7 +299,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     @MainActor
     func testAppStoreDraftIsolationTeamStagingAndLicenseRevocation() {
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = makeStore(settings: defaults, demoModeOverride: false)
         store.proLicenseOverview = ProLicenseOverview(tier: .unlicensed, seats: 0, maskedLicenseID: nil, issuedAt: nil)
         store.proAutopilotDraftController.handleLicenseTransition(isProUnlocked: false, tier: .unlicensed)
 
@@ -516,7 +528,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     @MainActor
     func testHistoryScanSuppressionCapsuleOcclusionAndResetDisablesAutopilot() async {
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = makeStore(settings: defaults, demoModeOverride: false)
 
         // History suppression skips automatic page scan once and resets itself.
         store.suppressNextAutomaticScanForHistory = true
@@ -624,7 +636,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
         XCTAssertEqual(previewResult.mode, .dryRunAlert)
 
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = makeStore(settings: defaults, demoModeOverride: false)
         store.proLicenseOverview = ProLicenseOverview(
             tier: .foundingPro,
             seats: 1,
@@ -662,7 +674,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     func testFrozenConfirmationPlansRejectMissingPlanAndPostPrepareTampering() async throws {
         let tempDir = try makeTempDirectory()
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = makeStore(settings: defaults, demoModeOverride: false)
         let now = Date()
 
         // A. Cleanup entry: missing frozen plan fails closed, and tampering selection after prepare fails closed.
@@ -811,7 +823,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
     @MainActor
     func testUnlicensedAutopilotBadgeRemainsInactiveAndLeavingPageDiscardsDraft() {
         let defaults = makeIsolatedDefaults()
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = makeStore(settings: defaults, demoModeOverride: false)
         store.proLicenseOverview = ProLicenseOverview(
             tier: .unlicensed,
             seats: 0,

@@ -68,7 +68,7 @@ security find-certificate -a -c "Developer ID Installer" -Z 2>/dev/null | grep -
 for tool in notarytool stapler; do xcrun --find "$tool" >/dev/null 2>&1 || fail "缺少 xcrun $tool"; done
 for tool in pkgbuild productbuild pkgutil spctl hdiutil ditto jq; do command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"; done
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
-    || fail "notarytool 凭证 profile「$NOTARY_PROFILE」不可用，请先运行 xcrun notarytool store-credentials"
+    || fail "notarytool 凭证 profile「${NOTARY_PROFILE}」不可用，请先运行 xcrun notarytool store-credentials"
 
 if pgrep -fl "$APP_PATH/Contents/MacOS/CleanNest" >/dev/null 2>&1; then
     fail "CleanNest 正在运行，请先完全退出（build.sh 会拒绝替换运行中的 bundle）"

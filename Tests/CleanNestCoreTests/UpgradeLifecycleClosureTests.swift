@@ -8,13 +8,25 @@ import XCTest
 
 final class UpgradeLifecycleClosureTests: XCTestCase {
     private func makeIsolatedDefaults() -> UserDefaults {
-        let suiteName = "com.zone.cleannest.upgrade-closure.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
+        InMemoryTestDefaults()
+    }
+
+    @MainActor
+    private func makeIsolatedStore(
+        defaults: UserDefaults? = nil,
+        demoModeOverride: Bool = false
+    ) -> AppStore {
+        let store = AppStore(
+            settings: defaults ?? makeIsolatedDefaults(),
+            demoModeOverride: demoModeOverride,
+            startBackgroundTasks: false
+        )
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
+            Task { @MainActor in
+                store.shutdownForTermination()
+            }
         }
-        return defaults
+        return store
     }
 
     private func makeIsolatedUpdateCacheDirectory() throws -> (root: URL, updatesURL: URL, cacheDir: AppUpdateCacheDirectory) {
@@ -203,7 +215,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
 
     @MainActor
     func testDeferredInstallerDoesNotBypassQuitConfirmationDuringWrite() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("CleanNest.pkg")
         let package = AppUpdatePackage(
             name: url.lastPathComponent, downloadURL: url, byteCount: 1024,
@@ -227,7 +239,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
 
     @MainActor
     func testActiveDestructiveOrWriteOperationGuardCoversMutationsWithoutBlockingIdleOrSteadyState() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
 
         // Fresh idle state must never block.
         XCTAssertFalse(store.hasActiveDestructiveOrWriteOperation)
@@ -314,7 +326,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
             sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
             version: "0.18.1", build: "83"
         )
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         let verified = try VerifiedAppUpdatePackage(
             releaseVersion: "0.18.1", releaseBuild: "83", package: package, fileURL: file,
             trust: AppUpdateInstallerTrustEvidence(teamIdentifier: "NC33STD88A")
@@ -383,7 +395,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
 
     @MainActor
     func testMenuBarAvailableUpdateReleaseAndRelaunchModeResolution() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         store.isMainWindowVisible = false
         XCTAssertEqual(store.resolvedUpdateRelaunchMode, .menubarOnly)
         XCTAssertNil(store.menuBarAvailableUpdateRelease)
@@ -406,7 +418,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
 
     @MainActor
     func testShutdownForTerminationIsIdempotent() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         XCTAssertFalse(store.hasShutdownForTermination)
         store.shutdownForTermination()
         XCTAssertTrue(store.hasShutdownForTermination)
@@ -441,7 +453,7 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
 
     @MainActor
     func testMenuBannerDisappearsWhenUpdateIsNoLongerAvailable() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: true)
+        let store = makeIsolatedStore(demoModeOverride: true)
         let tag = "0.18.1"
         let release = promptRelease(build: "83")
         let inactive: [AppUpdateState] = [
@@ -521,5 +533,200 @@ final class UpgradeLifecycleClosureTests: XCTestCase {
             XCTAssertThrowsError(try cache.writeRelaunchIntent(intent))
             XCTAssertEqual(cache.readRelaunchIntent(), pending)
         }
+    }
+
+    // MARK: - 6. v0.19.1 Auto-Update Defaults, Prompt Policy, Write Lock & Termination Safety
+
+    @MainActor
+    func testAutomaticCheckDefaultsEnabledWhenUnsetAndRespectsExplicitFalse() {
+        let defaults = makeIsolatedDefaults()
+        XCTAssertNil(defaults.object(forKey: "automaticallyChecksForUpdates"))
+        let defaultStore = makeIsolatedStore(defaults: defaults)
+        XCTAssertTrue(defaultStore.automaticallyChecksForUpdates)
+
+        defaultStore.setAutomaticallyChecksForUpdates(false)
+        XCTAssertFalse(defaultStore.automaticallyChecksForUpdates)
+        XCTAssertEqual(defaults.object(forKey: "automaticallyChecksForUpdates") as? Bool, false)
+
+        let reloaded = makeIsolatedStore(defaults: defaults)
+        XCTAssertFalse(reloaded.automaticallyChecksForUpdates)
+    }
+
+    func testAutomaticCheckPolicySupportsVersionChangeAndDebounce() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let twoMinutesAgo = now.addingTimeInterval(-120)
+        let oneHourAgo = now.addingTimeInterval(-3600)
+        let twentyFiveHoursAgo = now.addingTimeInterval(-25 * 3600)
+
+        // Rapid restart debounce when no success yet.
+        XCTAssertFalse(AppUpdateAutomaticCheckPolicy.shouldCheck(
+            isEnabled: true,
+            lastAttemptAt: twoMinutesAgo,
+            lastSuccessfulAt: nil,
+            now: now
+        ))
+        // Cross-version upgrade forces a fresh check even inside 24h window.
+        XCTAssertTrue(AppUpdateAutomaticCheckPolicy.shouldCheck(
+            isEnabled: true,
+            lastAttemptAt: oneHourAgo,
+            lastSuccessfulAt: oneHourAgo,
+            lastCheckedLocalVersion: "0.18.1",
+            currentLocalVersion: "0.19.1",
+            now: now
+        ))
+        // Same version inside 24h does not re-check.
+        XCTAssertFalse(AppUpdateAutomaticCheckPolicy.shouldCheck(
+            isEnabled: true,
+            lastAttemptAt: oneHourAgo,
+            lastSuccessfulAt: oneHourAgo,
+            lastCheckedLocalVersion: "0.19.1",
+            currentLocalVersion: "0.19.1",
+            now: now
+        ))
+        // After 24h, checks again.
+        XCTAssertTrue(AppUpdateAutomaticCheckPolicy.shouldCheck(
+            isEnabled: true,
+            lastAttemptAt: twentyFiveHoursAgo,
+            lastSuccessfulAt: twentyFiveHoursAgo,
+            lastCheckedLocalVersion: "0.19.1",
+            currentLocalVersion: "0.19.1",
+            now: now
+        ))
+    }
+
+    @MainActor
+    func testUpdatePromptPolicyCoversAllThreeSurfacesRemindLaterSkipAndDeferral() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let release = promptRelease(build: "84")
+        let nextRelease = promptRelease(build: "85")
+
+        // Main window & desktop widgets present window when idle, defer when busy.
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: nil, remindLaterUntil: nil, remindLaterVersionID: nil,
+            alreadyPromptedVersionID: nil, now: now
+        ), .presentWindow)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .desktopWidgets, hasActiveWriteOperation: false,
+            skippedVersionID: nil, remindLaterUntil: nil, remindLaterVersionID: nil,
+            alreadyPromptedVersionID: nil, now: now
+        ), .presentWindow)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .desktopWidgets, hasActiveWriteOperation: true,
+            skippedVersionID: nil, remindLaterUntil: nil, remindLaterVersionID: nil,
+            alreadyPromptedVersionID: nil, now: now
+        ), .deferUntilIdle)
+
+        // Menu-bar-only presents banner + notification and never swallows prompt tag.
+        let defaults = makeIsolatedDefaults()
+        let store = makeIsolatedStore(defaults: defaults)
+        store.isMainWindowVisible = false
+        store.desktopWidgetsEnabled = false
+        store.appUpdateState = .updateAvailable(currentVersion: "0.18.1", release: release)
+        store.evaluateAutomaticUpdatePrompt(for: release, now: now)
+        XCTAssertFalse(store.showingUpdateChecker)
+        XCTAssertNil(defaults.string(forKey: "lastAutomaticUpdatePromptTag"))
+        XCTAssertEqual(store.pendingDeferredUpdatePromptRelease, release)
+
+        // Switching to desktop widget surface consumes deferred prompt.
+        store.desktopWidgetsEnabled = true
+        store.presentDeferredUpdatePromptIfIdle(now: now)
+        XCTAssertTrue(store.showingUpdateChecker)
+
+        // Remind Later suppresses same version for 24h, but allows a newer version immediately.
+        store.remindLaterForAvailableUpdate(now: now)
+        XCTAssertFalse(store.showingUpdateChecker)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: store.skippedAppUpdateVersionTag,
+            remindLaterUntil: store.appUpdateRemindLaterUntil,
+            remindLaterVersionID: store.appUpdateRemindLaterVersionTag,
+            alreadyPromptedVersionID: nil, now: now.addingTimeInterval(3600)
+        ), .suppressRemindLaterCooldown)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: store.skippedAppUpdateVersionTag,
+            remindLaterUntil: store.appUpdateRemindLaterUntil,
+            remindLaterVersionID: store.appUpdateRemindLaterVersionTag,
+            alreadyPromptedVersionID: nil, now: now.addingTimeInterval(24 * 3600 + 1)
+        ), .presentWindow)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: nextRelease.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: store.skippedAppUpdateVersionTag,
+            remindLaterUntil: store.appUpdateRemindLaterUntil,
+            remindLaterVersionID: store.appUpdateRemindLaterVersionTag,
+            alreadyPromptedVersionID: nil, now: now.addingTimeInterval(60)
+        ), .presentWindow)
+
+        // Skip This Version suppresses banner and prompt for that version only.
+        store.skipAvailableUpdateVersion()
+        XCTAssertNil(store.menuBarAvailableUpdateRelease)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: release.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: store.skippedAppUpdateVersionTag,
+            remindLaterUntil: nil, remindLaterVersionID: nil,
+            alreadyPromptedVersionID: nil, now: now
+        ), .suppressSkippedVersion)
+        XCTAssertEqual(AppUpdatePromptPolicy.decision(
+            releasePromptID: nextRelease.updatePromptID, surface: .mainWindow, hasActiveWriteOperation: false,
+            skippedVersionID: store.skippedAppUpdateVersionTag,
+            remindLaterUntil: nil, remindLaterVersionID: nil,
+            alreadyPromptedVersionID: nil, now: now
+        ), .presentWindow)
+    }
+
+    @MainActor
+    func testActiveWriteLockLifecycleSyncAndStaleCleanup() throws {
+        let (_, updatesURL, cache) = try makeIsolatedUpdateCacheDirectory()
+        let store = makeIsolatedStore()
+        store.activeWriteLockCacheDirectoryOverride = updatesURL
+
+        store.phase = .executing("Cleaning")
+        store.syncActiveWriteOperationLock()
+        let lock = try XCTUnwrap(cache.readActiveWriteLock())
+        XCTAssertEqual(lock.pid, ProcessInfo.processInfo.processIdentifier)
+        XCTAssertTrue(lock.isValid())
+
+        // Clearing operation removes lock immediately.
+        store.phase = .idle
+        store.syncActiveWriteOperationLock()
+        XCTAssertNil(cache.readActiveWriteLock())
+
+        // Shutdown also clears any active lock immediately.
+        store.phase = .executing("Cleaning")
+        store.syncActiveWriteOperationLock()
+        XCTAssertNotNil(cache.readActiveWriteLock())
+        store.shutdownForTermination()
+        XCTAssertNil(cache.readActiveWriteLock())
+
+        // Stale expired lock is removed by cleanupStaleArtifacts.
+        let expiredLock = AppUpdateActiveWriteLock(
+            pid: ProcessInfo.processInfo.processIdentifier,
+            createdAtEpoch: 1_700_000_000,
+            ttlSeconds: 60,
+            operationSummary: "Old task"
+        )
+        try cache.writeActiveWriteLock(expiredLock)
+        let cleanup = try cache.cleanupStaleArtifacts(localVersion: "0.19.1", localBuild: "84", nowEpoch: 1_800_000_000)
+        XCTAssertTrue(cleanup.removedStaleWriteLock)
+        XCTAssertNil(cache.readActiveWriteLock())
+    }
+
+    @MainActor
+    func testUpdateHandoffFlagOnlyExemptsImmediateHandoffNotManualQuit() {
+        let store = makeIsolatedStore()
+        store.phase = .executing("Cleaning")
+        XCTAssertTrue(CleanNestAppDelegate.requiresTerminationConfirmation(
+            store: store, systemIsPoweringOff: false,
+            terminationRequestedBySignal: false, terminationRequestedByUpdateHandoff: false
+        ))
+        XCTAssertFalse(CleanNestAppDelegate.requiresTerminationConfirmation(
+            store: store, systemIsPoweringOff: false,
+            terminationRequestedBySignal: true, terminationRequestedByUpdateHandoff: false
+        ))
+        XCTAssertFalse(CleanNestAppDelegate.requiresTerminationConfirmation(
+            store: store, systemIsPoweringOff: false,
+            terminationRequestedBySignal: false, terminationRequestedByUpdateHandoff: true
+        ))
     }
 }

@@ -214,8 +214,11 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var localModelMenuBarController: LocalModelMenuBarController?
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var proFloatingHUDController: ProFloatingHUDController?
+    private var appUpdateWindowController: AppUpdateWindowController?
     private var workspaceNotificationsConnected = false
     private var sigtermSource: DispatchSourceSignal?
+    private var terminationRequestedBySignal = false
+    private var terminationRequestedByUpdateHandoff = false
     private var finishingTermination = false
     private var flushedForTermination = false
     private var systemIsPoweringOff = false
@@ -223,6 +226,9 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     func connect(store: AppStore) {
         connectedStore = store
         installSIGTERMHandlerIfNeeded()
+        store.onRequestUpdateHandoffTermination = { [weak self] in
+            self?.scheduleUpdateHandoffTermination()
+        }
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
@@ -237,10 +243,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
             if proFloatingHUDController == nil {
                 proFloatingHUDController = ProFloatingHUDController()
             }
+            if appUpdateWindowController == nil {
+                appUpdateWindowController = AppUpdateWindowController()
+            }
             menuBarMonitorController?.connect(store: store)
             localModelMenuBarController?.connect(store: store)
             desktopWidgetHUDController?.connect(store: store)
             proFloatingHUDController?.connect(store: store)
+            appUpdateWindowController?.connect(store: store)
         }
         if !workspaceNotificationsConnected {
             let notifications = NSWorkspace.shared.notificationCenter
@@ -274,13 +284,51 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         Darwin.signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
-            // Do not tear down a live write before the AppKit delegate can veto it.
             guard let self, !self.finishingTermination,
                   self.connectedStore?.hasActiveDestructiveOrWriteOperation != true else { return }
-            NSApp.terminate(nil)
+            self.terminationRequestedBySignal = true
+            self.initiateGracefulForcedExit()
         }
         source.resume()
         sigtermSource = source
+    }
+
+    private func scheduleUpdateHandoffTermination() {
+        guard !finishingTermination,
+              connectedStore?.hasActiveDestructiveOrWriteOperation != true else { return }
+        terminationRequestedByUpdateHandoff = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, !self.finishingTermination else { return }
+            guard self.connectedStore?.hasActiveDestructiveOrWriteOperation != true else {
+                self.terminationRequestedByUpdateHandoff = false
+                return
+            }
+            self.initiateGracefulForcedExit()
+        }
+    }
+
+    private func dismissBlockingSheetsAndAuxiliaryWindows() {
+        appUpdateWindowController?.disconnect()
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+                sheet.orderOut(nil)
+            }
+        }
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
+    }
+
+    private func initiateGracefulForcedExit() {
+        dismissBlockingSheetsAndAuxiliaryWindows()
+        connectedStore?.shutdownForTermination()
+        NSApp.terminate(nil)
+        // Bounded safety net in case an AppKit sheet or modal loop still delays termination.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            self?.connectedStore?.shutdownForTermination()
+            Darwin.exit(0)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -319,9 +367,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     // Opening Installer doesn't mean preinstall has started. A later ⌘Q is still a manual quit.
     static func requiresTerminationConfirmation(
-        store: AppStore, systemIsPoweringOff: Bool
+        store: AppStore,
+        systemIsPoweringOff: Bool,
+        terminationRequestedBySignal: Bool = false,
+        terminationRequestedByUpdateHandoff: Bool = false
     ) -> Bool {
         !systemIsPoweringOff
+            && !terminationRequestedBySignal
+            && !terminationRequestedByUpdateHandoff
             && !store.demoMode && !CleanNestLaunchContext.isSnapshotOrDemoRun
             && store.hasActiveDestructiveOrWriteOperation
     }
@@ -331,7 +384,12 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         }
         if finishingTermination { return .terminateLater }
-        if !Self.requiresTerminationConfirmation(store: store, systemIsPoweringOff: systemIsPoweringOff) {
+        if !Self.requiresTerminationConfirmation(
+            store: store,
+            systemIsPoweringOff: systemIsPoweringOff,
+            terminationRequestedBySignal: terminationRequestedBySignal,
+            terminationRequestedByUpdateHandoff: terminationRequestedByUpdateHandoff
+        ) {
             return finishTermination(store, sender: sender)
         }
 
@@ -362,6 +420,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         sigtermSource?.cancel()
         sigtermSource = nil
+        appUpdateWindowController?.disconnect()
         desktopWidgetHUDController?.disconnect()
         proFloatingHUDController?.disconnect()
         let notifications = NSWorkspace.shared.notificationCenter

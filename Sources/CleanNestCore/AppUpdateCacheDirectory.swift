@@ -194,6 +194,56 @@ public final class AppUpdateCacheDirectory: Sendable {
         url.appendingPathComponent(AppUpdateRelaunchIntent.fileName, isDirectory: false)
     }
 
+    public var activeWriteLockURL: URL {
+        url.appendingPathComponent(AppUpdateActiveWriteLock.fileName, isDirectory: false)
+    }
+
+    /// Atomically writes `active-write-lock.json` inside the validated `0700` Updates directory
+    /// using an `O_NOFOLLOW | O_EXCL` `0600` temporary file promoted via `renameat`.
+    public func writeActiveWriteLock(_ lock: AppUpdateActiveWriteLock) throws {
+        guard lock.isValid(at: lock.createdAtEpoch) else { throw Self.unavailable }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let payload = try encoder.encode(lock)
+        guard payload.count <= 4096 else { throw Self.unavailable }
+
+        let tempFile = url.appendingPathComponent(
+            "\(AppUpdateActiveWriteLock.fileName).tmp.\(UUID().uuidString)",
+            isDirectory: false
+        )
+        let targetFile = activeWriteLockURL
+        do {
+            let handle = try openFile(tempFile, flags: O_WRONLY | O_CREAT | O_EXCL, offset: 0)
+            do {
+                try handle.write(contentsOf: payload)
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+            let tempName = try name(tempFile)
+            let targetName = try name(targetFile)
+            guard renameat(directory, tempName, directory, targetName) == 0 else {
+                throw Self.unavailable
+            }
+            try openFile(targetFile).close()
+        } catch {
+            try? remove(tempFile)
+            throw error
+        }
+    }
+
+    public func readActiveWriteLock() -> AppUpdateActiveWriteLock? {
+        guard let handle = try? openFile(activeWriteLockURL) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 4097), data.count <= 4096 else { return nil }
+        return try? JSONDecoder().decode(AppUpdateActiveWriteLock.self, from: data)
+    }
+
+    public func removeActiveWriteLock() throws {
+        try remove(activeWriteLockURL)
+    }
+
     /// Atomically writes `relaunch-intent.json` inside the validated `0700` Updates directory
     /// using an `O_NOFOLLOW | O_EXCL` `0600` temporary file promoted via `renameat`.
     public func writeRelaunchIntent(_ intent: AppUpdateRelaunchIntent) throws {
@@ -271,6 +321,7 @@ public final class AppUpdateCacheDirectory: Sendable {
 
         var removedPackages: [String] = []
         var removedStaleIntent = false
+        var removedStaleWriteLock = false
 
         while true {
             errno = 0
@@ -305,6 +356,21 @@ public final class AppUpdateCacheDirectory: Sendable {
                 continue
             }
 
+            if filename == AppUpdateActiveWriteLock.fileName {
+                let shouldRemove: Bool
+                if let lock = readActiveWriteLock() {
+                    let ownerAlive = lock.pid > 1 && (kill(lock.pid, 0) == 0 || errno == EPERM)
+                    shouldRemove = !lock.isValid(at: nowEpoch) || !ownerAlive
+                } else {
+                    shouldRemove = true
+                }
+                if shouldRemove {
+                    try removeActiveWriteLock()
+                    removedStaleWriteLock = true
+                }
+                continue
+            }
+
             guard let match = artifact.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
                   let version = Range(match.range(at: 1), in: filename),
                   let build = Range(match.range(at: 2), in: filename),
@@ -317,7 +383,8 @@ public final class AppUpdateCacheDirectory: Sendable {
 
         return AppUpdateCacheCleanupResult(
             removedPackageFiles: removedPackages.sorted(),
-            removedStaleIntent: removedStaleIntent
+            removedStaleIntent: removedStaleIntent,
+            removedStaleWriteLock: removedStaleWriteLock
         )
     }
 }

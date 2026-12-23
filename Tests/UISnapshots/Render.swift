@@ -265,10 +265,43 @@ struct Suite {
         fflush(stdout)
     }
 
+    private final class ProbeInMemoryDefaults: UserDefaults, @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [String: Any] = [:]
+        override init?(suiteName suitename: String?) { super.init(suiteName: nil) }
+        convenience init() { self.init(suiteName: nil)! }
+        override func object(forKey defaultName: String) -> Any? {
+            lock.lock(); defer { lock.unlock() }; return storage[defaultName]
+        }
+        override func set(_ value: Any?, forKey defaultName: String) {
+            lock.lock(); defer { lock.unlock() }
+            if let value { storage[defaultName] = value } else { storage.removeValue(forKey: defaultName) }
+        }
+        override func removeObject(forKey defaultName: String) {
+            lock.lock(); defer { lock.unlock() }; storage.removeValue(forKey: defaultName)
+        }
+        override func bool(forKey defaultName: String) -> Bool {
+            (object(forKey: defaultName) as? Bool) ?? (object(forKey: defaultName) as? NSNumber)?.boolValue ?? false
+        }
+        override func integer(forKey defaultName: String) -> Int {
+            (object(forKey: defaultName) as? Int) ?? (object(forKey: defaultName) as? NSNumber)?.intValue ?? 0
+        }
+        override func double(forKey defaultName: String) -> Double {
+            (object(forKey: defaultName) as? Double) ?? (object(forKey: defaultName) as? NSNumber)?.doubleValue ?? 0
+        }
+        override func string(forKey defaultName: String) -> String? { object(forKey: defaultName) as? String }
+        override func data(forKey defaultName: String) -> Data? { object(forKey: defaultName) as? Data }
+        override func stringArray(forKey defaultName: String) -> [String]? { object(forKey: defaultName) as? [String] }
+        override func removePersistentDomain(forName domainName: String) {
+            lock.lock(); defer { lock.unlock() }; storage.removeAll()
+        }
+        override func synchronize() -> Bool { true }
+    }
+
     func run() throws {
         func fixture() -> AppStore {
-            let defaults = UserDefaults(suiteName: "Probe.\(UUID())")!
-            let store = AppStore(settings: defaults, demoModeOverride: true)
+            let defaults = ProbeInMemoryDefaults()
+            let store = AppStore(settings: defaults, demoModeOverride: true, startBackgroundTasks: false)
             store.suppressNextAutomaticScanForHistory = true
             store.appearancePreference = dark ? .dark : .light
             precondition(store.demoMode && store.systemSnapshot != nil && !store.cleanupCandidates.isEmpty)
