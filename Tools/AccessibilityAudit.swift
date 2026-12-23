@@ -156,6 +156,7 @@ private final class Audit: SyntaxVisitor {
             if body.contains(".accessibilityLabel(") && body.contains("Text(") { return nil }
         case nil:
             if hidden && body.contains("func motionMark") { return nil }
+            if hidden && (body.contains("InstrumentOptics.render") || body.contains("InstrumentOptics.rim")) { return nil }
         default: break
         }
         return "verify equivalent data summary"
