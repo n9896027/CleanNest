@@ -61,12 +61,14 @@ final class BNRemediationTests: XCTestCase {
         let root = try fixture()
         let file = root.appendingPathComponent("file")
         try Data([1]).write(to: file)
-        let suiteName = "CleanNest.BN.Tests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = InMemoryTestDefaults()
         defaults.set(false, forKey: "automaticallyChecksForUpdates")
         defaults.set(false, forKey: "localModelMenuBarEnabled")
-        let store = AppStore(settings: defaults, demoModeOverride: false)
+        let store = AppStore(settings: defaults, demoModeOverride: false, startBackgroundTasks: false)
+        defer {
+            store.shutdownForTermination()
+        }
+        store.startHistoryLoad()
         await store.historyLoadTask?.value
         store.enqueueAlertSave(destination: file.appendingPathComponent("alerts.json"))
         let saved = root.appendingPathComponent("alerts.json")

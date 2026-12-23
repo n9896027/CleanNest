@@ -5,13 +5,18 @@ import XCTest
 
 final class FloatingHUDPerformanceRegressionTests: XCTestCase {
     private func makeIsolatedDefaults() -> UserDefaults {
-        let suiteName = "com.zone.cleannest.hud-perf.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
+        InMemoryTestDefaults()
+    }
+
+    @MainActor
+    private func makeIsolatedStore() -> AppStore {
+        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false, startBackgroundTasks: false)
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
+            Task { @MainActor in
+                store.shutdownForTermination()
+            }
         }
-        return defaults
+        return store
     }
 
     func testTelemetryVisibilityCoordinatorShortCircuitsIdenticalStates() {
@@ -28,7 +33,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testRepeatedUpdateTelemetrySurfaceVisibilityEmitsZeroObjectWillChange() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         var changeCount = 0
         let cancellable = store.objectWillChange.sink { _ in
             changeCount += 1
@@ -89,7 +94,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testActiveLocalModelDescriptorsAsyncPrecomputeAndEqualityDedup() async throws {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         let runtime = LocalModelRuntimeInstance(
             id: "ollama-test",
             platform: .ollama,
@@ -149,7 +154,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testThermalContextsReadOnlyThePublishedCacheWhilePathResolutionIsPending() async throws {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let target = root.appendingPathComponent("model.gguf")
         let alias = root.appendingPathComponent("current.gguf")
@@ -188,7 +193,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testImmediateRefreshWaitsAcrossSuccessiveReplacementsForLatestGeneration() async {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         store.cachedActiveLocalModelDescriptors = [.init(modelID: "old")]
         let latest = [ActiveLocalModelDescriptor(modelID: "latest")]
         // Each predecessor finishes only after installing its successor, just like a
@@ -213,7 +218,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testImmediateRefreshRejectsCancelledGenerationInsteadOfReturningOldCache() async {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         store.cachedActiveLocalModelDescriptors = [.init(modelID: "old")]
         let pending = Task { @MainActor in await Task.yield() }
         store.activeLocalModelDescriptorsRefreshTask = pending
@@ -224,7 +229,7 @@ final class FloatingHUDPerformanceRegressionTests: XCTestCase {
 
     @MainActor
     func testEnablingCapsuleWaitsForUnoccludedWindowAndClosingReleasesSampling() {
-        let store = AppStore(settings: makeIsolatedDefaults(), demoModeOverride: false)
+        let store = makeIsolatedStore()
         store.isMainWindowVisible = false
         store.proLicenseOverview = ProLicenseOverview(tier: .foundingPro, seats: 1, maskedLicenseID: nil)
         store.setProFloatingHUDEnabled(true)
