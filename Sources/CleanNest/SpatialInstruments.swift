@@ -61,8 +61,20 @@ struct InstrumentPanel: View {
         dark ? Color(red: 0.83, green: 0.80, blue: 0.74) : Color(red: 0.32, green: 0.29, blue: 0.24)
     }
 
+    private func stageReadings() -> [InstrumentScene.Reading] {
+        guard style == .relief, !rows.isEmpty else { return rows.map(\.reading) }
+        var result = rows.map(\.reading)
+        let seed = result
+        while result.count < 4 {
+            let source = seed[result.count % seed.count]
+            result.append(.init(amount: max(1, source.amount * 0.22), finish: source.finish,
+                                protectedFraction: source.protectedFraction))
+        }
+        return result
+    }
+
     var body: some View {
-        let scene = InstrumentScene(style: style, dark: dark, readings: rows.map(\.reading),
+        let scene = InstrumentScene(style: style, dark: dark, readings: stageReadings(),
                                     selected: selected, parallax: angle, generation: generation)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {

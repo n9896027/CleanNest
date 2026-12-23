@@ -1094,23 +1094,12 @@ struct DesktopWidgetHUDCardSurface: View {
             ? Color(red: 0.031, green: 0.039, blue: 0.063).opacity(0.65)
             : Color.white.opacity(0.85)
         shape.fill(shadowFill)
-            .shadow(
-                color: isDark
-                    ? Color.black.opacity(0.46)
-                    : Color(red: 0.26, green: 0.23, blue: 0.20).opacity(0.14),
-                radius: 7.5,
-                y: 3
-            )
         if isHovering && !reduceTransparency {
             shape.fill(shadowFill)
-                .shadow(
-                    color: isDark
-                        ? CNTheme.haloCyan.opacity(0.22)
-                        : Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22),
-                    radius: 7,
-                    x: 2,
-                    y: 1
-                )
+                .overlay(shape.strokeBorder(
+                    isDark ? CNTheme.haloCyan.opacity(0.22) : Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22),
+                    lineWidth: 1.0
+                ))
         }
     }
 

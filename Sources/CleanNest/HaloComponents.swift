@@ -30,15 +30,20 @@ struct CNAkoyaPearlOrb: View {
                             endRadius: diameter * 0.68
                         )
                     )
-                    .shadow(
-                        color: isEnergized ? CNTheme.haloCyan.opacity(0.50) : .clear,
-                        radius: diameter * 0.35
-                    )
-                    .shadow(
-                        color: isEnergized ? CNTheme.haloCyan.opacity(0.42) : Color.black.opacity(0.55),
-                        radius: diameter * 0.42,
-                        y: isEnergized ? 0 : 2
-                    )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        (isEnergized ? CNTheme.haloCyan : Color.black).opacity(isEnergized ? 0.18 : 0.12),
+                                        .clear
+                                    ],
+                                    center: .center,
+                                    startRadius: diameter * 0.18,
+                                    endRadius: diameter * 0.66
+                                )
+                            )
+                    }
             } else {
                 // Multi-layered South Sea / Akoya Mother-of-Pearl Sphere
                 Circle()
@@ -55,9 +60,17 @@ struct CNAkoyaPearlOrb: View {
                             startRadius: 0,
                             endRadius: diameter * 0.65
                         )
-                        .shadow(.inner(color: .white, radius: max(1, diameter * 0.08), x: diameter * 0.06, y: diameter * 0.06))
-                        .shadow(.inner(color: Color(red: 0.63, green: 0.72, blue: 0.83).opacity(0.52), radius: max(1.5, diameter * 0.14), x: -diameter * 0.07, y: -diameter * 0.09))
                     )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.24), .clear, Color(red: 0.42, green: 0.52, blue: 0.62).opacity(0.18)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
                     .overlay {
                         // Sharp upper-left window pinpoint reflection
                         Circle()
@@ -71,17 +84,20 @@ struct CNAkoyaPearlOrb: View {
                             )
                     }
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 0.8))
-                    .shadow(
-                        color: isEnergized
-                            ? Color(red: 0.92, green: 0.69, blue: 0.78).opacity(0.45)
-                            : .clear,
-                        radius: diameter * 0.34
-                    )
-                    .shadow(
-                        color: Color(red: 0.30, green: 0.26, blue: 0.23).opacity(0.24),
-                        radius: diameter * 0.26,
-                        y: diameter * 0.12
-                    )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        (isEnergized ? Color(red: 0.92, green: 0.69, blue: 0.78) : Color(red: 0.30, green: 0.26, blue: 0.23)).opacity(0.16),
+                                        .clear
+                                    ],
+                                    center: UnitPoint(x: 0.58, y: 0.62),
+                                    startRadius: diameter * 0.20,
+                                    endRadius: diameter * 0.66
+                                )
+                            )
+                    }
             }
 
             if let symbol {
@@ -359,8 +375,6 @@ struct CNPrismActionButton: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 2.0))
-                        .shadow(.inner(color: Color(red: 0.7, green: 0.73, blue: 0.8).opacity(0.30), radius: 2.5, x: 0, y: -2.0))
                     )
                 // Curved Specular Glaze Highlight
                 Capsule()
@@ -403,9 +417,18 @@ struct CNPrismActionButton: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .shadow(.inner(color: Color(red: 0.38, green: 0.34, blue: 0.30).opacity(0.18), radius: 3, x: 0, y: 1.8))
-                    .shadow(.inner(color: .white, radius: 0.8, x: 0, y: -1.0))
                 )
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.78), Color(red: 0.38, green: 0.34, blue: 0.30).opacity(0.22)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
+                }
         }
     }
 }
@@ -522,12 +545,10 @@ struct CNSpectrumAllocationBar: View {
                                     }
                                 }
                                 .clipShape(candShape)
-                                .shadow(
-                                    color: isDark
-                                        ? CNTheme.haloCyan.opacity(0.45)
-                                        : Color(red: 0.66, green: 0.85, blue: 0.8).opacity(0.38),
-                                    radius: 7
-                                )
+                                .overlay(candShape.strokeBorder(
+                                    isDark ? CNTheme.haloCyan.opacity(0.52) : Color(red: 0.66, green: 0.85, blue: 0.8).opacity(0.48),
+                                    lineWidth: 0.7
+                                ))
                                 .frame(width: candWidth, height: fillHeight)
                         }
                     }

@@ -77,7 +77,10 @@ struct InstrumentScene: Equatable, Sendable {
     var generation = 0
 
     func lift(_ index: Int) -> Double {
-        lifts.indices.contains(index) ? lifts[index] : (selected == index ? 9 : 0)
+        if lifts.indices.contains(index) { return lifts[index] }
+        guard let selected else { return 0 }
+        if selected == index { return 20 }
+        return abs(selected - index) == 1 ? 6 : 0
     }
 
     static func mix(_ old: Self, _ new: Self, _ progress: Double) -> Self {
@@ -88,7 +91,7 @@ struct InstrumentScene: Equatable, Sendable {
         result.lifts = new.readings.indices.map { blend(old.lift($0), new.lift($0)) }
         if new.style == .storage, old.generation != new.generation, new.selected == nil,
            let largest = new.readings.indices.max(by: { new.readings[$0].amount < new.readings[$1].amount }) {
-            result.lifts[largest] = max(result.lifts[largest], 8 * sin(.pi * progress))
+            result.lifts[largest] = max(result.lifts[largest], 12 * sin(.pi * progress))
         }
         result.parallax = blend(old.parallax, new.parallax)
         for i in new.readings.indices {
@@ -140,6 +143,7 @@ struct InstrumentMesh: Sendable {
     let plates: [Plate]
     let width: Double
     let pitch: Double
+    let assemblyCenterX: Double
 
     init(size: CGSize, scene: InstrumentScene) {
         let w = size.width.isFinite ? max(0, size.width) : 0
@@ -148,23 +152,40 @@ struct InstrumentMesh: Sendable {
         let count = min(4, scene.readings.count)
         let rowHeight = max(0, h - 56) / Double(max(1, count))
         pitch = rowHeight
-        let scale = max(0.01, min((w - 46) / 285, h / 295, 1.18))
+        let scale = max(0.01, min((w - 42) / 250, h / 290, 1.28))
         let amounts = InstrumentCamera.normalized(scene.readings.map(\.amount))
-        let origin = w * 0.46
+        let origin = w * 0.56
+        assemblyCenterX = origin
         var objects: [Plate] = []
         for i in 0..<count {
             let lift = scene.lift(i)
             let fraction = amounts[i]
-            let column = scene.style != .storage
-            let x = column ? (Double(i) - Double(count - 1) / 2) * 61 : 0
-            let depth = column ? 46.0 : 56.0
-            let thickness = column ? 9 + fraction * 96 : 5 + fraction * 10
-            let mid = column ? h * 0.68 : 28 + (Double(i) + 0.5) * rowHeight
+            let depth: Double
+            let thickness: Double
+            let mid: Double
+            let x: Double
+            switch scene.style {
+            case .storage:
+                x = 0
+                depth = 56
+                thickness = 5 + fraction * 10
+                mid = 28 + (Double(i) + 0.5) * rowHeight
+            case .silicon:
+                x = (Double(i) - Double(count - 1) / 2) * 3
+                depth = 52
+                thickness = 13 + fraction * 10
+                mid = h * 0.70 - Double(i) * 20
+            case .relief:
+                x = (Double(i) - Double(count - 1) / 2) * 7
+                depth = 48
+                thickness = 10 + fraction * 16
+                mid = h * 0.73 - Double(i) * 22
+            }
             let camera = InstrumentCamera(center: CGPoint(x: origin, y: mid - lift),
                                           scale: scale, tilt: 21, parallax: scene.parallax)
-            let position = Point(x, column ? thickness : 0, 0)
+            let position = Point(x, 0, 0)
             objects.append(Plate(index: i, camera: camera,
-                                 halfWidth: column ? 26 : 108 + fraction * 13,
+                                 halfWidth: scene.style == .storage ? 108 + fraction * 13 : (scene.style == .silicon ? 76 + fraction * 8 : 92 + fraction * 10),
                                  halfDepth: depth, thickness: thickness, center: position))
         }
         // Parallel storage plates are separated in screen space. Paint the
@@ -223,7 +244,7 @@ enum InstrumentOptics {
         defer { c.restoreGState() }
         c.setLineJoin(.round)
         c.setLineCap(.round)
-        scaleMarks(c, size, scene.dark)
+        plinth(c, size, mesh, scene)
         for plate in mesh.plates {
             let reading = scene.readings[plate.index]
             let metal = finish(reading.finish, dark: scene.dark)
@@ -273,12 +294,6 @@ enum InstrumentOptics {
             c.clip()
             gradient(c, [color(metal[2]), color(metal[0]), color(metal[2]), color(metal[1]), color(metal[2])],
                      from: CGPoint(x: box.minX, y: 0), to: CGPoint(x: box.maxX, y: 0))
-            if style != .storage {
-                for n in stride(from: 6.0, to: plate.thickness, by: 8) {
-                    stroke(c, path(plate.outline(drop: n)), color(0x150F06, 0.48), 1.2)
-                    stroke(c, path(plate.outline(drop: n + 1.4)), color(edge, 0.62), 0.6)
-                }
-            }
             c.restoreGState()
             stroke(c, wall, color(metal[2], 0.8), 0.6)
         }
@@ -289,11 +304,23 @@ enum InstrumentOptics {
         let right = CGPoint(x: box.maxX, y: box.minY)
         gradient(c, [color(metal[0]), color(metal[1]), color(metal[0]), color(metal[1])], from: left, to: right)
         let grain = CGMutablePath()
-        for i in stride(from: -56.0, through: 56, by: 3.5) {
+        for i in stride(from: -56.0, through: 56, by: style == .storage ? 5.0 : 9.0) {
             grain.move(to: plate.point(-plate.halfWidth, 0, i))
             grain.addLine(to: plate.point(plate.halfWidth, 0, i))
         }
         stroke(c, grain, color(edge, 0.23), 0.5)
+        if style == .storage {
+            let grid = CGMutablePath()
+            for i in stride(from: -plate.halfWidth + 18, through: plate.halfWidth - 18, by: 22) {
+                grid.move(to: plate.point(i, 0.3, -plate.halfDepth + 9))
+                grid.addLine(to: plate.point(i, 0.3, plate.halfDepth - 9))
+            }
+            for i in stride(from: -plate.halfDepth + 10, through: plate.halfDepth - 10, by: 18) {
+                grid.move(to: plate.point(-plate.halfWidth + 10, 0.3, i))
+                grid.addLine(to: plate.point(plate.halfWidth - 10, 0.3, i))
+            }
+            stroke(c, grid, color(edge, 0.16), 0.45)
+        }
         if shield > 0 {
             let w = plate.halfWidth, d = plate.halfDepth
             let split = w * (1 - 2 * min(1, shield))
@@ -308,6 +335,24 @@ enum InstrumentOptics {
             c.addPath(die)
             c.fillPath()
             stroke(c, die, color(edge), 0.7)
+            for x in [-plate.halfWidth * 0.42, plate.halfWidth * 0.42] {
+                c.setFillColor(color(edge, 0.78))
+                c.fillEllipse(in: CGRect(x: plate.point(x, 0.6, -plate.halfDepth * 0.28).x - 1.6,
+                                         y: plate.point(x, 0.6, -plate.halfDepth * 0.28).y - 1.6,
+                                         width: 3.2, height: 3.2))
+            }
+        } else if style == .relief, shield > 0 {
+            stroke(c, face, color(0xD99A53, 0.95), 1.8)
+            let center = plate.point(0, 0.8, 0)
+            let emblem = CGMutablePath()
+            emblem.move(to: CGPoint(x: center.x, y: center.y - 8))
+            emblem.addLine(to: CGPoint(x: center.x + 7, y: center.y - 4))
+            emblem.addLine(to: CGPoint(x: center.x + 5, y: center.y + 5))
+            emblem.addLine(to: CGPoint(x: center.x, y: center.y + 9))
+            emblem.addLine(to: CGPoint(x: center.x - 5, y: center.y + 5))
+            emblem.addLine(to: CGPoint(x: center.x - 7, y: center.y - 4))
+            emblem.closeSubpath()
+            stroke(c, emblem, color(0xF1CA89, 0.95), 1.0)
         }
         if sweep < 1 {
             let x = box.minX - 28 + (box.width + 56) * sweep
@@ -319,14 +364,23 @@ enum InstrumentOptics {
         stroke(c, path(plate.outline(inset: 3)), color(metal[2], 0.54), 0.55)
     }
 
-    private static func scaleMarks(_ c: CGContext, _ size: CGSize, _ dark: Bool) {
-        let marks = CGMutablePath()
-        for i in 0...32 {
-            let y = 14 + (size.height - 28) * Double(i) / 32
-            marks.move(to: CGPoint(x: 2, y: y))
-            marks.addLine(to: CGPoint(x: i % 4 == 0 ? 11 : 5, y: y))
-        }
-        stroke(c, marks, color(dark ? 0xDFCCAC : 0x282620, 0.42), 0.65)
+    private static func plinth(_ c: CGContext, _ size: CGSize, _ mesh: InstrumentMesh, _ scene: InstrumentScene) {
+        let width = scene.style == .storage ? min(250, size.width * 0.62) : min(205, size.width * 0.52)
+        let rect = CGRect(x: mesh.assemblyCenterX - width / 2, y: size.height * 0.84,
+                         width: width, height: 12)
+        let shape = CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil)
+        c.saveGState()
+        c.setFillColor(color(scene.dark ? 0x0D0D0C : 0xD4C5A8, 0.20))
+        c.fill(rect.offsetBy(dx: 0, dy: 4))
+        c.addPath(shape)
+        c.setFillColor(color(scene.dark ? 0x292722 : 0xB89A70, 0.88))
+        c.fillPath()
+        stroke(c, shape, color(scene.dark ? 0xD4B483 : 0x765838, 0.78), 0.8)
+        let spine = CGMutablePath()
+        spine.move(to: CGPoint(x: mesh.assemblyCenterX, y: rect.minY - 4))
+        spine.addLine(to: CGPoint(x: mesh.assemblyCenterX, y: rect.maxY + 2))
+        stroke(c, spine, color(scene.dark ? 0xD4B483 : 0x765838, 0.62), 0.6)
+        c.restoreGState()
     }
 
     private static func airflow(_ c: CGContext, _ size: CGSize, _ mesh: InstrumentMesh, _ scene: InstrumentScene) {
@@ -335,22 +389,16 @@ enum InstrumentOptics {
         let heat = scene.readings.last?.finish == .brick
         let ink = heat ? 0xCA5D42 : (scene.dark ? 0x8DE7C1 : 0x176B59)
         for row in 0..<3 {
-            let y = 120.0 + 8 * Double(row)
-            let plane = CGMutablePath()
-            for i in 0...16 {
-                let x = -123.0 + Double(i) * 15.5
-                let v = camera.project(.init(x, y + 6 * sin(x / 47), 8)).point
-                if i == 0 { plane.move(to: v) } else { plane.addLine(to: v) }
+            let y = -35.0 + 16 * Double(row)
+            let ribbon = CGMutablePath()
+            let points = (0...20).map { i -> CGPoint in
+                let x = -110.0 + Double(i) * 11
+                return camera.project(.init(x, y + 4 * sin(x / 38), -54)).point
             }
-            stroke(c, plane, color(ink, 0.82), 1)
-            for i in (0...16).reversed() {
-                let x = -123.0 + Double(i) * 15.5
-                plane.addLine(to: camera.project(.init(x, y + 6 * sin(x / 47), -16)).point)
-            }
-            plane.closeSubpath()
-            c.addPath(plane)
-            c.setFillColor(color(ink, 0.11))
-            c.fillPath()
+            ribbon.move(to: points[0])
+            for point in points.dropFirst() { ribbon.addLine(to: point) }
+            stroke(c, ribbon, color(ink, 0.84), 2.5)
+            stroke(c, ribbon, color(0xE9FFF5, 0.46), 0.7)
         }
     }
 

@@ -38,6 +38,17 @@ final class InstrumentProjectionTests: XCTestCase {
         XCTAssertLessThan(camera.project(.init(0, 14, 0)).point.y, camera.center.y)
     }
 
+    func testTopDownScreenOrderingAndRows() {
+        let top = camera.project(.init(0, 0, 0)).point
+        let bottom = camera.project(.init(0, -10, 0)).point
+        XCTAssertGreaterThan(bottom.y, top.y)
+
+        let mesh = InstrumentMesh(size: size, scene: scene)
+        let rowZero = mesh.plates.first { $0.index == 0 }!.camera.center.y
+        let rowThree = mesh.plates.first { $0.index == 3 }!.camera.center.y
+        XCTAssertLessThan(rowZero, rowThree)
+    }
+
     func testSingularAndNonfiniteInputsStayFinite() {
         for value in [0, Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, 1350, 9000] {
             let projected = camera.project(.init(value, value, value))
@@ -75,7 +86,7 @@ final class InstrumentProjectionTests: XCTestCase {
         var target = scene
         target.selected = 2
         XCTAssertEqual(InstrumentScene.mix(scene, target, 0).lift(2), 0)
-        XCTAssertTrue((6...12).contains(InstrumentScene.mix(scene, target, 0.5).lift(2)))
+        XCTAssertTrue((10...20).contains(InstrumentScene.mix(scene, target, 0.5).lift(2)))
         XCTAssertEqual(InstrumentScene.mix(scene, target, 1), target)
     }
 
@@ -130,7 +141,7 @@ final class InstrumentProjectionTests: XCTestCase {
         var fresh = scene
         fresh.generation = 2
         let midpoint = InstrumentScene.mix(scene, fresh, 0.5)
-        XCTAssertEqual(midpoint.lift(3), 8)
+        XCTAssertEqual(midpoint.lift(3), 12)
         XCTAssertEqual(midpoint.lift(1), 0)
         XCTAssertEqual(InstrumentScene.mix(scene, fresh, 1), fresh)
     }

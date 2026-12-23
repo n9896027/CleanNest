@@ -65,6 +65,8 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 
 This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
 
+Final local verification executed 1,151 XCTest tests with 2 skipped and 0 failures.
+
 ## v0.18.1（Build 82）更新重点
 
 **`v0.18.1`（Build 82）** 彻底修复 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环与同步触盘问题，并落地公证 `.pkg` 更新安装后自动退旧启新闭环（含 15 类写操作防打断互斥门禁、Build 号升级判定、残留 `.pkg` 清理与 `--menubar-only` 菜单栏静默更新提示）。本机 **935 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **5,460 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md)：

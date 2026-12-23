@@ -49,6 +49,8 @@ brew install --cask n9896027/tap/cleannest
 
 This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
 
+Final local verification executed 1,151 XCTest tests with 2 skipped and 0 failures.
+
 ## v0.18.1（Build 82）更新重點
 
 **`v0.18.1`（Build 82）** 徹底修復 `v0.18.0` 桌面懸浮遙測膠囊 HUD 主執行緒自激重繪死循環與同步觸碟問題，並落地公證 `.pkg` 更新安裝後自動退舊啟新閉環（含 15 類寫入操作防打斷互斥門禁、Build 號升級判定、殘留 `.pkg` 清理與 `--menubar-only` 選單列靜默更新提示）。本機 **935 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **5,460 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.18.1 驗證記錄](docs/VERIFICATION-0.18.1.md)：

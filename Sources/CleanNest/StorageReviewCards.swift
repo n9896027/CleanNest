@@ -129,7 +129,8 @@ struct ModelReliefView: View {
                 InstrumentLabel(title: entry.displayName, value: CleanNestFormatting.bytes(entry.exclusiveBytes),
                                 detail: entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("独占空间"),
                                 reading: .init(amount: Double(entry.exclusiveBytes),
-                                               finish: entry.shield == .inUse ? .bronze : .titanium),
+                                               finish: entry.shield == .inUse ? .bronze : .titanium,
+                                               protectedFraction: entry.shield == .inUse ? 1 : 0),
                                 shield: entry.shield == .inUse)
             }
             VStack(alignment: .leading, spacing: 12) {

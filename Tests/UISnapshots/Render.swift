@@ -244,6 +244,45 @@ struct Suite {
             precondition(store.demoMode && store.systemSnapshot != nil && !store.cleanupCandidates.isEmpty)
             return store
         }
+        if ProcessInfo.processInfo.environment["CLEANNEST_WINDOW_EXPORT"] == "1" {
+            let store = fixture()
+            let report = store.spaceAdvisorReport?.storageSlimming
+            let ledger = store.localModelStorageLedger
+            let modelHeading = CNL10n.format("模型去重占用 %@", CleanNestFormatting.bytes(ledger.totalPhysicalBytes))
+            func showcase(_ title: String, _ content: some View, margin: CGFloat = 42) -> AnyView {
+                AnyView(VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(title).font(.system(size: 24, weight: .semibold))
+                        Spacer()
+                        Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled").font(.callout)
+                    }
+                    content
+                }.frame(width: size.width - margin * 2))
+            }
+            if !dark {
+                store.selection = .overview
+                try render("overview", AnyView(RootView()),
+                           [CNL10n.string("总览"), CNL10n.string("存储分层")], store: store)
+                store.selection = .proCockpit
+                try render("pro", AnyView(RootView()),
+                           [CNL10n.string("Pro 工作台"), CNL10n.string("统一内存与散热")], store: store)
+                let cards = HStack(alignment: .top, spacing: 12) {
+                    StorageReviewCards(report: report, includeAdvice: false).frame(maxWidth: .infinity)
+                    StorageReviewCards(report: report, includeAdvice: true, includeInventory: false).frame(maxWidth: .infinity)
+                }
+                try render("storage-review", showcase(CNL10n.string("存储分层"), cards),
+                           [CNL10n.string("存储分层"), CNL10n.string("安全可回收"), CNL10n.string("手动复核"),
+                            CNL10n.string("保留最新版"), CNL10n.string("减少重复写入")], store: store)
+            } else {
+                try render("wafer-lifted", showcase(CNL10n.string("总览"), StorageWaferStage(inspected: 1)),
+                           [CNL10n.string("存储分层"), CNL10n.string("工作树构建缓存")], store: store)
+                try render("silicon-rig", showcase(CNL10n.string("Pro 工作台"), MemoryThermalRig()),
+                           [CNL10n.string("统一内存与散热"), "GiB", "°C", "RPM", " W"], store: store)
+                try render("model-relief", showcase(CNL10n.string("本地模型"), ModelReliefView(ledger: ledger)),
+                           [modelHeading, CNL10n.string("使用中保护")], store: store)
+            }
+            return
+        }
         for (name, item, title) in pages {
             try autoreleasepool {
                 let store = fixture()
@@ -328,10 +367,17 @@ struct Probe {
         probe.geometry(unit.offsetBy(dx: 0.5, dy: 0), "overflow", in: unit)
         probe.geometry(unit.offsetBy(dx: .nan, dy: 0), "nonfinite", in: unit)
         precondition(probe.errors.count == 3)
-        for dark in [false, true] {
-            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            for size in [CGSize(width: 900, height: 668), CGSize(width: 1440, height: 900)] {
-                try Suite(language: language, dark: dark, size: size).run()
+        if ProcessInfo.processInfo.environment["CLEANNEST_WINDOW_EXPORT"] == "1" {
+            for dark in [false, true] {
+                NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                try Suite(language: language, dark: dark, size: CGSize(width: 900, height: 550)).run()
+            }
+        } else {
+            for dark in [false, true] {
+                NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                for size in [CGSize(width: 900, height: 668), CGSize(width: 1440, height: 900)] {
+                    try Suite(language: language, dark: dark, size: size).run()
+                }
             }
         }
     }
