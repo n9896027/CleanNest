@@ -3,11 +3,6 @@ import Foundation
 
 // MARK: - Autopilot & Export Contracts
 
-public enum ProAutopilotMode: String, Codable, Equatable, Sendable {
-    case dryRunAlert = "dry_run_alert"
-    case trashColdBuildCaches = "trash_cold_build_caches"
-}
-
 public struct ProAutopilotPassInput: Sendable {
     public let mode: ProAutopilotMode
     public let diskFreePercent: Double
@@ -15,6 +10,11 @@ public struct ProAutopilotPassInput: Sendable {
     public let policy: ProTeamPolicyPack
     public let coldBuildCacheCandidates: [CleanupCandidate]
     public let orphanCandidates: [AgentProcessNode]
+    /// When true, forces a zero-mutation preview regardless of `mode` or disk threshold.
+    public let previewOnly: Bool
+    /// Explicit confirmation for unattended orphan process exit. Fail-closed: defaults to `nil`
+    /// (treated as `false`), never inferred from disk threshold or single toggle alone.
+    public let orphanExitExplicitlyConfirmed: Bool?
 
     public init(
         mode: ProAutopilotMode,
@@ -22,7 +22,9 @@ public struct ProAutopilotPassInput: Sendable {
         diskFreeBytesBefore: Int64,
         policy: ProTeamPolicyPack,
         coldBuildCacheCandidates: [CleanupCandidate] = [],
-        orphanCandidates: [AgentProcessNode] = []
+        orphanCandidates: [AgentProcessNode] = [],
+        previewOnly: Bool = false,
+        orphanExitExplicitlyConfirmed: Bool? = nil
     ) {
         self.mode = mode
         self.diskFreePercent = diskFreePercent.isFinite ? min(100, max(0, diskFreePercent)) : 0
@@ -30,6 +32,8 @@ public struct ProAutopilotPassInput: Sendable {
         self.policy = policy
         self.coldBuildCacheCandidates = coldBuildCacheCandidates
         self.orphanCandidates = orphanCandidates
+        self.previewOnly = previewOnly
+        self.orphanExitExplicitlyConfirmed = orphanExitExplicitlyConfirmed
     }
 }
 
@@ -38,11 +42,13 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
     public let mode: ProAutopilotMode
     public let triggeredByDiskThreshold: Bool
     public let evaluatedColdCacheCount: Int
+    public let evaluatedOrphanCount: Int
     public let trashedColdCacheCount: Int
     public let trashedBytes: Int64
     public let reapedOrphanCount: Int
     public let executionRecord: CleanupExecutionRecord?
     public let ledgerRecordPersisted: Bool
+    public let ledgerWriteFailed: Bool
     public let summary: String
 
     public init(
@@ -50,22 +56,26 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
         mode: ProAutopilotMode,
         triggeredByDiskThreshold: Bool,
         evaluatedColdCacheCount: Int,
+        evaluatedOrphanCount: Int = 0,
         trashedColdCacheCount: Int,
         trashedBytes: Int64,
         reapedOrphanCount: Int,
         executionRecord: CleanupExecutionRecord?,
         ledgerRecordPersisted: Bool,
+        ledgerWriteFailed: Bool = false,
         summary: String
     ) {
         self.ranAt = ranAt
         self.mode = mode
         self.triggeredByDiskThreshold = triggeredByDiskThreshold
         self.evaluatedColdCacheCount = max(0, evaluatedColdCacheCount)
+        self.evaluatedOrphanCount = max(0, evaluatedOrphanCount)
         self.trashedColdCacheCount = max(0, trashedColdCacheCount)
         self.trashedBytes = max(0, trashedBytes)
         self.reapedOrphanCount = max(0, reapedOrphanCount)
         self.executionRecord = executionRecord
         self.ledgerRecordPersisted = ledgerRecordPersisted
+        self.ledgerWriteFailed = ledgerWriteFailed
         self.summary = summary
     }
 }
@@ -128,7 +138,6 @@ public struct ProAutopilotAndPolicyService: Sendable {
         try input.policy.validate()
 
         let timestamp = now()
-        let triggered = input.diskFreePercent <= Double(input.policy.diskFreeThresholdPercent)
         let minimumAgeSeconds = TimeInterval(input.policy.coldBuildCacheRetentionDays) * 86_400
 
         // Only allow strictly whitelisted cold build-cache candidate kinds past retention threshold.
@@ -138,15 +147,39 @@ public struct ProAutopilotAndPolicyService: Sendable {
             return timestamp.timeIntervalSince(modifiedAt) >= minimumAgeSeconds
         }
 
-        if input.mode == .dryRunAlert {
+        let eligibleOrphans = input.orphanCandidates.filter {
+            $0.disposition == .orphanedCandidate && $0.role != .agentHost
+        }
+
+        let diskPolicy = DiskCleanupAutomationPolicy(
+            enabled: true,
+            mode: input.mode,
+            diskFreeThresholdPercent: input.policy.diskFreeThresholdPercent,
+            coldBuildCacheRetentionDays: input.policy.coldBuildCacheRetentionDays
+        )
+        let processPolicy = BackgroundProcessAutomationPolicy(
+            gentleOrphanExitAuthorized: input.policy.orphanAgentAutoReapEnabled,
+            userExplicitlyConfirmedAutoExit: input.orphanExitExplicitlyConfirmed ?? false
+        )
+        let decision = AutopilotDecisionMatrix.evaluate(
+            diskFreePercent: input.diskFreePercent,
+            diskPolicy: diskPolicy,
+            processPolicy: processPolicy,
+            eligibleColdCacheCount: eligibleColdCaches.count,
+            eligibleOrphanCount: eligibleOrphans.count,
+            previewOnly: input.previewOnly
+        )
+        let triggered = decision.diskPolicyTriggered
+
+        if decision.isPreviewOnly {
             let potentialBytes = eligibleColdCaches.reduce(Int64(0)) { $0 + max(0, $1.allocatedBytes) }
             let summary = triggered
-                ? "自动巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(input.orphanCandidates.count) 个孤儿进程候选（仅提醒，未改动文件）。"
-                : "自动巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%（仅提醒，未改动文件）。"
+                ? "自动巡航告警：当前磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 低于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleColdCaches.count) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(potentialBytes))）与 \(eligibleOrphans.count) 个孤儿进程候选（仅预演提醒，未改动文件或进程）。"
+                : "自动巡航正常：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，发现 \(eligibleOrphans.count) 个孤儿进程候选（仅预演提醒，未改动文件或进程）。"
 
             let runSummary = ProAutopilotRunSummary(
                 ranAt: timestamp,
-                mode: input.mode.rawValue,
+                mode: input.previewOnly ? ProAutopilotMode.dryRunAlert.rawValue : input.mode.rawValue,
                 diskFreePercent: input.diskFreePercent,
                 trashedItemCount: 0,
                 trashedBytes: 0,
@@ -162,9 +195,10 @@ public struct ProAutopilotAndPolicyService: Sendable {
 
             return ProAutopilotPassResult(
                 ranAt: timestamp,
-                mode: input.mode,
+                mode: input.previewOnly ? .dryRunAlert : input.mode,
                 triggeredByDiskThreshold: triggered,
                 evaluatedColdCacheCount: eligibleColdCaches.count,
+                evaluatedOrphanCount: eligibleOrphans.count,
                 trashedColdCacheCount: 0,
                 trashedBytes: 0,
                 reapedOrphanCount: 0,
@@ -178,57 +212,64 @@ public struct ProAutopilotAndPolicyService: Sendable {
         // and persist a full CleanupExecutionRecord to the execution ledger.
         var executionRecord: CleanupExecutionRecord?
         var ledgerPersisted = false
+        var preflightFailed = false
         var trashedCount = 0
         var trashedBytes: Int64 = 0
 
-        if triggered && !eligibleColdCaches.isEmpty {
+        if decision.willTrashColdCaches {
             let pendingRecord = CleanupExecutionRecord(
                 candidates: eligibleColdCaches,
                 freeBytesBefore: input.diskFreeBytesBefore,
                 now: timestamp
             )
-            let outcomes = await trashService.trashCleanupCandidates(eligibleColdCaches)
-            let freeAfter = Self.currentFreeBytes(at: trashDirectory) ?? input.diskFreeBytesBefore
-            let finalRecord = pendingRecord.applying(
-                outcomes: outcomes,
-                trashDirectory: trashDirectory,
-                freeBytesAfter: freeAfter,
-                now: now()
-            )
-            executionRecord = finalRecord
+            let transactions = CleanupLedgerTransactions.shared
+            if transactions.transact(.begin(pendingRecord), at: cleanupLedgerURL).saved {
+                let outcomes = await trashService.trashCleanupCandidates(eligibleColdCaches)
+                let freeAfter = Self.currentFreeBytes(at: trashDirectory) ?? input.diskFreeBytesBefore
+                let finalRecord = pendingRecord.applying(
+                    outcomes: outcomes,
+                    trashDirectory: trashDirectory,
+                    freeBytesAfter: freeAfter,
+                    now: now()
+                )
+                executionRecord = finalRecord
 
-            let movedItems = finalRecord.items.filter { $0.status == .movedToTrash }
-            trashedCount = movedItems.count
-            trashedBytes = movedItems.reduce(Int64(0)) { $0 + $1.candidateAllocatedBytes }
-
-            // Persist to CleanupExecutionLedger so users can inspect or one-click restore from Trash.
-            var ledgerSnapshot = (try? CleanupExecutionLedgerPersistence.load(from: cleanupLedgerURL))?.snapshot
-                ?? CleanupExecutionLedgerSnapshot()
-            ledgerSnapshot.insert(finalRecord)
-            do {
-                try CleanupExecutionLedgerPersistence.save(ledgerSnapshot, to: cleanupLedgerURL)
-                ledgerPersisted = true
-            } catch {
-                ledgerPersisted = false
+                let movedItems = finalRecord.items.filter { $0.status == .movedToTrash }
+                trashedCount = movedItems.count
+                trashedBytes = movedItems.reduce(Int64(0)) { $0 + $1.candidateAllocatedBytes }
+                ledgerPersisted = transactions.transact(.update(finalRecord, replacing: pendingRecord), at: cleanupLedgerURL).saved
+            } else {
+                preflightFailed = true
             }
         }
 
-        // Optional gentle orphan reaping when policy authorizes it.
+        // Optional gentle orphan reaping when process policy independently authorizes it.
         var reapedOrphans = 0
-        if input.policy.orphanAgentAutoReapEnabled && !input.orphanCandidates.isEmpty {
+        if !preflightFailed && decision.willExitOrphanProcesses {
             let batch = orphanReaper.reap(
-                nodes: input.orphanCandidates,
-                allowForceKill: false,
+                nodes: eligibleOrphans,
+                allowForceKill: decision.allowForceKill,
                 now: now
             )
             reapedOrphans = batch.terminatedCount
         }
 
         let summary: String
-        if !triggered && reapedOrphans == 0 {
-            summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓。"
+        if preflightFailed {
+            summary = "恢复账本写入失败，未移动任何文件，也未退出后台进程。"
+        } else if trashedCount == 0 && reapedOrphans == 0 {
+            if !triggered {
+                summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓，未退出后台进程。"
+            } else {
+                summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 已达策略阈值，但没有符合条件的可移动缓存，也未退出后台进程。"
+            }
+        } else if trashedCount > 0 {
+            let ledgerNote = ledgerPersisted
+                ? "并已记入可恢复账本"
+                : "（注意：恢复账本写入失败，无法承诺一键原地还原，请直接前往废纸篓核对）"
+            summary = "自动巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓\(ledgerNote)，温和收割孤儿进程 \(reapedOrphans) 个。"
         } else {
-            summary = "自动巡航完成：已将 \(trashedCount) 处超期冷构建缓存（约 \(CleanNestFormatting.bytes(trashedBytes))）安全移入废纸篓并记入可恢复账本，温和收割孤儿进程 \(reapedOrphans) 个。"
+            summary = "自动巡航完成：未移动任何缓存文件，温和收割孤儿进程 \(reapedOrphans) 个。"
         }
 
         let runSummary = ProAutopilotRunSummary(
@@ -238,7 +279,8 @@ public struct ProAutopilotAndPolicyService: Sendable {
             trashedItemCount: trashedCount,
             trashedBytes: trashedBytes,
             reapedOrphanCount: reapedOrphans,
-            summary: summary
+            summary: summary,
+            executionRecordID: (trashedCount > 0 && ledgerPersisted) ? executionRecord?.id : nil
         )
         _ = try? valueLedgerStore.recordAutopilotPass(
             summary: runSummary,
@@ -252,11 +294,13 @@ public struct ProAutopilotAndPolicyService: Sendable {
             mode: input.mode,
             triggeredByDiskThreshold: triggered,
             evaluatedColdCacheCount: eligibleColdCaches.count,
+            evaluatedOrphanCount: eligibleOrphans.count,
             trashedColdCacheCount: trashedCount,
             trashedBytes: trashedBytes,
             reapedOrphanCount: reapedOrphans,
             executionRecord: executionRecord,
             ledgerRecordPersisted: ledgerPersisted,
+            ledgerWriteFailed: preflightFailed || (executionRecord != nil && !ledgerPersisted),
             summary: summary
         )
     }

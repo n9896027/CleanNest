@@ -259,7 +259,7 @@ public enum LocalModelStartReadiness: Equatable, Sendable {
         case .configurationMissing(let detail), .unsupportedExecutable(let detail):
             return detail
         case .portOccupied(let runtime):
-            return "\(runtime.primaryAddress ?? "配置端口") 已由 \(runtime.process?.commandName ?? runtime.platform.displayName) 使用。"
+            return CoreText.format("%@ 已由 %@ 使用。", (runtime.primaryAddress ?? "配置端口"), "\(runtime.process?.commandName ?? runtime.platform.displayName)")
         case .busy:
             return "另一项模型操作仍在进行。"
         }
@@ -355,7 +355,7 @@ public enum LocalModelRuntimeTransitionDetector {
                     kind: .processReplaced,
                     runtimeID: replacement.id,
                     title: "模型服务出现新进程",
-                    detail: "\(old.platform.displayName) 从 PID \(old.process?.pid ?? 0) 变为 PID \(replacement.process?.pid ?? 0)；\(replacement.supervisor == nil ? "可能由平台自身重新启动" : "已关联自动拉起守护")。"
+                    detail: CoreText.format("%@ 从 PID %@ 变为 PID %@；%@。", "\(old.platform.displayName)", "\(old.process?.pid ?? 0)", "\(replacement.process?.pid ?? 0)", (replacement.supervisor == nil ? "可能由平台自身重新启动" : "已关联自动拉起守护"))
                 ))
                 continue
             }
@@ -365,7 +365,7 @@ public enum LocalModelRuntimeTransitionDetector {
                 kind: .disappeared,
                 runtimeID: old.id,
                 title: "模型服务已离开",
-                detail: "\(old.platform.displayName) · PID \(old.process?.pid ?? 0) 当前不再监听。"
+                detail: CoreText.format("%@ · PID %@ 当前不再监听。", "\(old.platform.displayName)", "\(old.process?.pid ?? 0)")
             ))
         }
 
@@ -378,7 +378,7 @@ public enum LocalModelRuntimeTransitionDetector {
                         kind: .modelChanged,
                         runtimeID: new.id,
                         title: "服务模型列表已变化",
-                        detail: "\(new.platform.displayName) 现在列出 \(new.modelIDs.count) 个模型短 ID。"
+                        detail: CoreText.format("%@ 现在列出 %@ 个模型短 ID。", "\(new.platform.displayName)", "\(new.modelIDs.count)")
                     ))
                 }
                 continue
@@ -388,7 +388,7 @@ public enum LocalModelRuntimeTransitionDetector {
                 kind: .appeared,
                 runtimeID: new.id,
                 title: "发现模型服务",
-                detail: "\(new.platform.displayName) · PID \(new.process?.pid ?? 0) · \(new.primaryAddress ?? "地址未确认")。"
+                detail: CoreText.format("%@ · PID %@ · %@。", "\(new.platform.displayName)", "\(new.process?.pid ?? 0)", (new.primaryAddress ?? "地址未确认"))
             ))
         }
         return transitions

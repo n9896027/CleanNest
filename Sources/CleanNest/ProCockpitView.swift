@@ -106,7 +106,7 @@ struct CNProSegmentedControl<Option: Hashable>: View {
                 }()
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    staticUpdate {
                         selection = item.value
                     }
                 } label: {
@@ -161,6 +161,7 @@ struct ProCockpitView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var credentialDraft = ""
+    @State private var showingLicenseDrawer = false
     @FocusState private var activationFieldFocused: Bool
 
     private var isUnlocked: Bool {
@@ -171,26 +172,64 @@ struct ProCockpitView: View {
         colorScheme == .dark ? Color.white.opacity(0.64) : Color(red: 0.36, green: 0.37, blue: 0.40)
     }
 
+    private var liveOpportunitySubtitle: String {
+        if store.proTurboJournal != nil {
+            return CNL10n.string("当前有进行中的加速会话，可随时重新打开已退出应用或交还系统温控。")
+        }
+        if store.thermalEscortActive {
+            return CNL10n.string("温控托管运行中；恢复系统默认温控无需依赖许可。")
+        }
+        if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
+            return CNL10n.format(
+                "本机实况：完整计划预计可腾退 %@（已选 %@）；先预演对比再确认执行。",
+                CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes),
+                CleanNestFormatting.memoryBytes(store.selectedProTurboEstimatedReclaimBytes)
+            )
+        }
+        if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
+            return CNL10n.format(
+                "本机实况：检测到同卷重复权重预计可共享 %@。",
+                CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes)
+            )
+        }
+        if store.effectiveOrphanMCPCount > 0 {
+            return CNL10n.format("本机实况：当前仅检测到 %d 个后台残留进程可复核。", store.effectiveOrphanMCPCount)
+        }
+        return CNL10n.string("查看可用功能：模型装载预算、性能与温控、模型空间、自动管理与团队策略。")
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     PageHeader(
-                        title: "Pro 驾驶舱",
-                        subtitle: "面向本地 AI 与高负载 Mac 工作站的算力腾退、无损去重、无人巡航与脱敏战绩中枢。",
+                        title: "Pro 工作台",
+                        subtitle: liveOpportunitySubtitle,
                         eyebrow: "CleanNest Pro · 100% 离线本地引擎"
                     ) {
                         HStack(spacing: 8) {
                             if store.proIsExecutingAction || store.proModelVaultIsScanning {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
+                            }
+                            if store.thermalEscortActive {
+                                Button {
+                                    _ = store.handBackThermalControl()
+                                } label: {
+                                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
                             Button {
-                                store.openSettings(.thermal)
+                                staticUpdate {
+                                    showingLicenseDrawer.toggle()
+                                }
                             } label: {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "slider.horizontal.3")
+                                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
                                         .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string("温控与许可"))
+                                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
                                         .font(.system(size: 12, weight: .medium))
                                 }
                             }
@@ -213,8 +252,10 @@ struct ProCockpitView: View {
                         }
                     }
 
-                    licenseAndLedgerBanner
-                        .id("pro-license-banner")
+                    if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {
+                        licenseAndLedgerBanner
+                            .id("pro-license-banner")
+                    }
 
                     if let message = store.proActionMessage, !message.isEmpty {
                         proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
@@ -237,6 +278,13 @@ struct ProCockpitView: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 20)
             }
+            .background {
+                MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
+                              && store.selectedProSection == .turboAndTelemetry) { state in
+                    store.updateTelemetrySurfaceVisibility(state.visibility, for: .mainWindowProWorkbench,
+                                                           sampling: state.allowsSampling)
+                }
+            }
             .onAppear {
                 scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }
@@ -247,7 +295,8 @@ struct ProCockpitView: View {
                 scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }
             .onChange(of: store.proActivationFocusRequestID) { _, _ in
-                withAnimation(.easeInOut(duration: 0.25)) {
+                showingLicenseDrawer = true
+                staticUpdate {
                     proxy.scrollTo("pro-license-banner", anchor: .top)
                 }
                 activationFieldFocused = true
@@ -314,6 +363,7 @@ struct ProCockpitView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("关闭激活提示"))
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
@@ -429,16 +479,14 @@ struct ProCockpitView: View {
             store.proTurboPlan?.estimatedTotalReclaimableBytes ?? 0
         )
         let dedupBytes = store.proModelVaultReport?.totalEstimatedCoWReclaimableBytes ?? 0
-        let bwText: String = {
-            if let bw = store.proBandwidthSnapshot {
-                return String(format: "%.1f GB/s", bw.totalGBps)
-            }
-            if let chip = SiliconBandwidthCalculator.currentChipBrand(),
-               let peak = SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: chip) {
-                return String(format: "%.0f GB/s", peak)
-            }
-            return "—"
-        }()
+        let theoreticalPeak: Double? = SiliconBandwidthCalculator.currentChipBrand().flatMap {
+            SiliconBandwidthCalculator.theoreticalPeakBandwidthGBps(forChipBrand: $0)
+        }
+        let bwReading = HardwareMetricFallbackResolver.resolveBandwidthHeadline(
+            liveBandwidthGBps: store.proBandwidthSnapshot?.totalGBps,
+            theoreticalPeakBandwidthGBps: theoreticalPeak,
+            sampledAt: store.proBandwidthSnapshot?.capturedAt
+        )
 
         return HStack(spacing: 8) {
             ledgerStatChip(
@@ -452,9 +500,9 @@ struct ProCockpitView: View {
                 tint: CNTheme.success
             )
             ledgerStatChip(
-                labelKey: "实时内存带宽",
-                value: bwText,
-                tint: CNTheme.violet
+                labelKey: bwReading.labelKey,
+                value: bwReading.formattedValue,
+                tint: CNTheme.mint
             )
         }
     }
@@ -568,7 +616,7 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: "热护航稳频时长",
                 value: steadyText,
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
         }
     }
@@ -599,7 +647,7 @@ struct ProCockpitView: View {
         if store.activateOfflineLicense(trimmed) {
             credentialDraft = ""
             store.clearProActivationHint()
-            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 驾驶舱全部执行能力已原地解锁。")
+            store.proActionMessage = CNL10n.string("离线 CN1. 凭证验签通过，Pro 工作台全部执行能力已原地解锁。")
             store.proActionMessageIsWarning = false
             activationFieldFocused = false
         } else {
@@ -615,7 +663,7 @@ struct ProCockpitView: View {
             ForEach(ProCockpitSection.allCases) { section in
                 let isSelected = store.selectedProSection == section
                 Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                    staticUpdate {
                         store.selectedProSection = section
                     }
                     if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
@@ -701,6 +749,7 @@ struct ProCockpitView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.string("关闭操作消息"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -720,6 +769,9 @@ struct ProCockpitView: View {
 private struct ProTurboAndTelemetryView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showAllOrphanCandidates = false
+    @State private var showAllBackgroundApps = false
+    @State private var showingAdvancedThermalCurve = false
 
     private var plan: LLMTurboPlan? { store.proTurboPlan }
 
@@ -743,7 +795,13 @@ private struct ProTurboAndTelemetryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            ProModelLoadBudgetCard()
+
             turboUpgradeCard
+
+            integratedThermalControlCard
+                .id("thermal-control")
+
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     bandwidthAndHUDCard
@@ -754,6 +812,72 @@ private struct ProTurboAndTelemetryView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     bandwidthAndHUDCard
                     wiredVRAMGuardCard
+                }
+            }
+
+            ProMultiAssistantConcurrencyCard()
+            ProSustainedLoadComparisonCard()
+        }
+        .onAppear {
+            store.probeThermalHardwareIfNeeded()
+        }
+    }
+
+    /// Unified Thermal & Power surface consolidated directly into Pro Workbench › Performance & Cooling.
+    /// Fanless Macs display read-only power/temperature guidance without pushing fan speed controls.
+    private var integratedThermalControlCard: some View {
+        let sample = store.nativeMonitorSample
+        let tempText = sample?.temperatureCelsius.map { String(format: "%.1f°C", $0) } ?? "—"
+        let wattsText = sample?.powerFlow.systemLoadWatts.map { String(format: "%.1f W", $0) } ?? "—"
+        let isFanless = store.thermalFanless
+
+        return SurfaceCard(
+            title: "热功耗实时状态与温控",
+            symbol: "fan",
+            prominence: .standard,
+            tint: store.thermalEscortActive ? CNTheme.warning : CNTheme.cyan
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("温度 / 整机功耗")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: "\(tempText) · \(wattsText)")
+                            .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    }
+                    Divider().frame(height: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SMC 调速资格")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(CNL10n.string(isFanless ? "无风扇只读机型" : store.thermalHelperStatusKey))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(isFanless ? .secondary : CNTheme.accent)
+                    }
+                    Spacer()
+                    Button("一键交还系统控制") {
+                        _ = store.handBackThermalControl()
+                    }
+                    .cnGlassButton()
+                    .controlSize(.small)
+                }
+
+                if isFanless {
+                    InlineBanner(
+                        title: "当前为无风扇 Mac（仅只读功耗与降负载建议）",
+                        detail: "无风扇设备不推送风扇调速；若持续推理温度偏高，建议通过上方「模型装载预算」降低并发或缩短上下文。",
+                        kind: .info
+                    )
+                } else {
+                    CNDetailSection(
+                        title: "高级风扇曲线与温控 Helper 设置",
+                        summary: store.thermalEscortActive ? "温控托管中 · 可编辑曲线或交还系统" : "按需展开自定义温控曲线、租期与 Helper 管理",
+                        symbol: "slider.horizontal.3",
+                        isExpanded: $showingAdvancedThermalCurve
+                    ) {
+                        ThermalSettingsSection(store: store)
+                    }
                 }
             }
         }
@@ -786,9 +910,10 @@ private struct ProTurboAndTelemetryView: View {
                             Spacer()
                             HStack(spacing: 8) {
                                 Text(CNL10n.format(
-                                    "当前 %@（%@）· 腾退 +%@",
+                                    "当前 %@（%@）· 全部候选 %@ · 本次选择 +%@",
                                     CleanNestFormatting.memoryBytes(currentHeadroom),
                                     currentTierName,
+                                    CleanNestFormatting.memoryBytes(plan?.estimatedTotalReclaimableBytes ?? 0),
                                     CleanNestFormatting.memoryBytes(selectedBytes)
                                 ))
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
@@ -887,6 +1012,26 @@ private struct ProTurboAndTelemetryView: View {
             ) {
                 Task { await store.executeLLMTurbo() }
             }
+
+            Button(CNL10n.string("选中建议项")) {
+                store.selectSuggestedProTurboTargets()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(
+                store.proIsExecutingAction
+                    || (store.proSuggestedOrphanIDs.isEmpty && store.proSuggestedBackgroundAppIDs.isEmpty)
+            )
+
+            Button(CNL10n.string("清空选择")) {
+                store.clearProTurboSelection()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .disabled(
+                store.proIsExecutingAction
+                    || (store.proSelectedOrphanIDs.isEmpty && store.proSelectedBackgroundAppIDs.isEmpty)
+            )
 
             if let journal = store.proTurboJournal, !journal.terminatedApps.isEmpty {
                 Button {
@@ -995,15 +1140,12 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
+                let visibleOrphans = showAllOrphanCandidates ? orphans : Array(orphans.prefix(6))
                 VStack(spacing: 5) {
-                    ForEach(orphans.prefix(6)) { node in
+                    ForEach(visibleOrphans) { node in
                         let checked = store.proSelectedOrphanIDs.contains(node.id)
                         Button {
-                            if checked {
-                                store.proSelectedOrphanIDs.remove(node.id)
-                            } else {
-                                store.proSelectedOrphanIDs.insert(node.id)
-                            }
+                            store.toggleProTurboOrphan(id: node.id)
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
@@ -1030,6 +1172,17 @@ private struct ProTurboAndTelemetryView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if orphans.count > 6 {
+                        Button(
+                            showAllOrphanCandidates
+                                ? CNL10n.string("收起部分候选")
+                                : CNL10n.format("展开全部 %d 项", orphans.count)
+                        ) {
+                            showAllOrphanCandidates.toggle()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5))
+                    }
                 }
             }
         }
@@ -1055,15 +1208,12 @@ private struct ProTurboAndTelemetryView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
             } else {
+                let visibleApps = showAllBackgroundApps ? apps : Array(apps.prefix(6))
                 VStack(spacing: 5) {
-                    ForEach(apps.prefix(6)) { app in
+                    ForEach(visibleApps) { app in
                         let checked = store.proSelectedBackgroundAppIDs.contains(app.id)
                         Button {
-                            if checked {
-                                store.proSelectedBackgroundAppIDs.remove(app.id)
-                            } else {
-                                store.proSelectedBackgroundAppIDs.insert(app.id)
-                            }
+                            store.toggleProTurboBackgroundApp(id: app.id)
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
@@ -1091,6 +1241,17 @@ private struct ProTurboAndTelemetryView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if apps.count > 6 {
+                        Button(
+                            showAllBackgroundApps
+                                ? CNL10n.string("收起部分候选")
+                                : CNL10n.format("展开全部 %d 项", apps.count)
+                        ) {
+                            showAllBackgroundApps.toggle()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5))
+                    }
                 }
             }
         }
@@ -1113,7 +1274,7 @@ private struct ProTurboAndTelemetryView: View {
                 if let bw {
                     HStack(spacing: 10) {
                         bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
-                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.violet)
+                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.mint)
                         bwStatBox(labelKey: "实时总计", value: String(format: "%.1f GB/s", bw.totalGBps), tint: CNTheme.accent)
                     }
 
@@ -1135,7 +1296,7 @@ private struct ProTurboAndTelemetryView: View {
                                     Capsule()
                                         .fill(
                                             LinearGradient(
-                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.violet],
+                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.mint],
                                                 startPoint: .leading,
                                                 endPoint: .trailing
                                             )
@@ -1249,7 +1410,7 @@ private struct ProTurboAndTelemetryView: View {
         return SurfaceCard(
             title: "内核 Wired VRAM 防砖护栏（只读）",
             symbol: "memorychip",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {

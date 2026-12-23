@@ -983,9 +983,9 @@ public struct HiddenSpaceTrapScanner: Sendable {
         let segments = folderName.split(separator: ".").map(String.init)
         if segments.count >= 3, let first = segments.first?.lowercased(), reverseDNSTLDs.contains(first) {
             let meaningful = segments.dropFirst().joined(separator: " · ")
-            return "\(meaningful) 应用数据 (\(folderName))"
+            return CoreText.format("%@ 应用数据 (%@)", "\(meaningful)", "\(folderName)")
         }
-        return "\(folderName) 应用数据"
+        return CoreText.format("%@ 应用数据", "\(folderName)")
     }
 
     // MARK: - Low-level Safe POSIX & FTS Helpers

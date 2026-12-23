@@ -799,17 +799,17 @@ public struct ContainerSimulatorAuditor: Sendable {
         case .appleContainer:
             let containerNames = visibleSubdirectoryNames(at: root.appendingPathComponent("containers", isDirectory: true))
             if !containerNames.isEmpty {
-                clues.append("容器目录：\(containerNames.joined(separator: "、"))")
+                clues.append(CoreText.format("容器目录：%@", "\(containerNames.joined(separator: "、"))"))
             }
             let volumeNames = visibleSubdirectoryNames(at: root.appendingPathComponent("volumes", isDirectory: true))
             if volumeNames.isEmpty {
                 clues.append("无独立持久化数据卷")
             } else {
-                clues.append("含数据卷：\(volumeNames.joined(separator: "、"))")
+                clues.append(CoreText.format("含数据卷：%@", "\(volumeNames.joined(separator: "、"))"))
             }
         case .dockerDesktop:
             if let largestFileName, !largestFileName.isEmpty {
-                clues.append("虚拟磁盘文件：\(largestFileName)")
+                clues.append(CoreText.format("虚拟磁盘文件：%@", "\(largestFileName)"))
             }
         case .colima, .lima:
             let profiles = visibleSubdirectoryNames(
@@ -817,14 +817,14 @@ public struct ContainerSimulatorAuditor: Sendable {
                 excluding: ["_caches", "_networks", "_config", " caches", "networks"]
             )
             if !profiles.isEmpty {
-                clues.append("实例名称：\(profiles.joined(separator: "、"))")
+                clues.append(CoreText.format("实例名称：%@", "\(profiles.joined(separator: "、"))"))
             }
         case .orbStack, .podmanMachine:
             let machines = visibleSubdirectoryNames(at: root)
             if !machines.isEmpty {
-                clues.append("环境目录：\(machines.joined(separator: "、"))")
+                clues.append(CoreText.format("环境目录：%@", "\(machines.joined(separator: "、"))"))
             } else if let largestFileName, !largestFileName.isEmpty {
-                clues.append("磁盘镜像：\(largestFileName)")
+                clues.append(CoreText.format("磁盘镜像：%@", "\(largestFileName)"))
             }
         }
         return clues

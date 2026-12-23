@@ -1,0 +1,103 @@
+#!/bin/sh
+set -eu
+. "${0%/*}/common.sh"
+[ "${3:-/}" = / ] || exit 0
+
+cleanup_state() {
+    if secure_state_dir; then
+        "$RM" -f "$STATE_FILE" || true
+        "$ROOT/bin/rmdir" "$STATE_DIR" 2>/dev/null || true
+    fi
+}
+trap cleanup_state EXIT
+
+# Signal the registered service rather than a PID that might have been reused.
+helper=system/com.zone.cleannest.thermal-helper
+helper_pid() {
+    "$LAUNCHCTL" print "$helper" 2>/dev/null |
+        "$AWK" '/^[[:space:]]*pid = [1-9][0-9]*[[:space:]]*$/ {print $3; exit}'
+}
+previous=$(helper_pid)
+if is_digits "$previous"; then
+    "$LAUNCHCTL" kill SIGTERM "$helper" || log "Could not request thermal handback"
+    attempts=0
+    while [ "$(helper_pid)" = "$previous" ]; do
+        if [ "$attempts" -ge 25 ]; then
+            log "Thermal helper still running. Skipping automatic relaunch."
+            exit 0
+        fi
+        "$SLEEP" 0.2
+        attempts=$((attempts + 1))
+    done
+fi
+
+console_session || exit 0
+[ -d "$APP_BUNDLE" ] && [ ! -L "$APP_BUNDLE" ] || exit 0
+mode=
+if secure_state_dir && [ -f "$STATE_FILE" ] && [ ! -L "$STATE_FILE" ] &&
+    [ "$("$STAT" -f '%u:%Lp:%l' "$STATE_FILE")" = "$SELF_UID:600:1" ]; then
+    read -r uid user mode old_pids < "$STATE_FILE" || exit 0
+    [ "$uid" = "$CONSOLE_UID" ] && [ "$user" = "$CONSOLE_USER" ] || exit 0
+    [ -n "$old_pids" ] && wait_for_exit $old_pids || exit 0
+fi
+
+# sudo -H resolves the account's actual home. Do all cache reads and removal
+# after dropping privileges. Only a fixed enum is accepted by the parent.
+inspect_intent() {
+    "$SUDO" -n -H -u "$CONSOLE_USER" "$SH" -eu -c '
+        expected_uid=$1
+        stat=$2
+        plutil=$3
+        now=$4
+        rm=$5
+        info=$6
+        dd=$7
+        case "$HOME" in /*) ;; *) exit 1 ;; esac
+        base="$HOME/Library/Caches/CleanNest"
+        updates="$base/Updates"
+        for dir in "$HOME" "$HOME/Library" "$HOME/Library/Caches" "$base" "$updates"; do
+            [ -d "$dir" ] && [ ! -L "$dir" ] || exit 1
+        done
+        [ "$("$stat" -f "%u:%Lp" "$updates")" = "$expected_uid:700" ] || exit 1
+        file="$updates/relaunch-intent.json"
+        [ -f "$file" ] && [ ! -L "$file" ] || exit 1
+        [ "$("$stat" -f "%u:%Lp:%l" "$file")" = "$expected_uid:600:1" ] || exit 1
+        [ "$("$stat" -f "%z" "$file")" -le 4096 ] || exit 1
+        json=$("$dd" if="$file" bs=4097 count=1 2>/dev/null)
+        case "$json" in "{"*"}") ;; *) exit 1 ;; esac
+        extract() { printf "%s" "$json" | "$plutil" -extract "$1" raw -expect "$2" -o - -; }
+        [ "$(extract schemaVersion integer)" = 1 ] || exit 1
+        created=$(extract createdAtEpoch integer)
+        ttl=$(extract ttlSeconds integer)
+        pid=$(extract sourcePID integer)
+        [ "$pid" -gt 0 ] && [ "$pid" -le 2147483647 ] || exit 1
+        [ "$ttl" -gt 0 ] && [ "$ttl" -le 1800 ] || exit 1
+        [ "$created" -gt 0 ] && [ "$created" -le "$now" ] && [ "$((now - created))" -lt "$ttl" ] || exit 1
+        version=$(extract targetVersion string)
+        installed=$("$plutil" -extract CFBundleShortVersionString raw -expect string -o - "$info")
+        [ -n "$version" ] && [ "$version" = "$installed" ] || exit 1
+        if printf "%s" "$json" | "$plutil" -type targetBuild - >/dev/null 2>&1; then
+            build=$(extract targetBuild string)
+            case "$build" in ""|*[!0-9]*) exit 1 ;; esac
+            [ "$build" = "$("$plutil" -extract CFBundleVersion raw -expect string -o - "$info")" ] || exit 1
+        fi
+        mode=$(extract launchMode string)
+        case "$mode" in menubarOnly|window) ;; *) exit 1 ;; esac
+        "$rm" -f "$file"
+        printf "%s" "$mode"
+    ' _ "$CONSOLE_UID" "$STAT" "$PLUTIL" "$("$DATE" +%s)" "$RM" \
+        "$APP_BUNDLE/Contents/Info.plist" "$ROOT/bin/dd" 2>/dev/null
+}
+
+if intent=$(inspect_intent); then
+    case "$intent" in menubarOnly|window) mode=$intent ;; esac
+fi
+
+case "$mode" in
+    menubarOnly) set -- --args --menubar-only ;;
+    window) set -- ;;
+    *) exit 0 ;;
+esac
+"$LAUNCHCTL" asuser "$CONSOLE_UID" "$SUDO" -n -u "$CONSOLE_USER" \
+    "$OPEN" -a "$APP_BUNDLE" "$@" || log "Automatic relaunch failed"
+exit 0

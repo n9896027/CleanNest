@@ -1096,8 +1096,8 @@ public struct ProjectArtifactScanner: Sendable {
                                         tierReasons: classification.reasons
                                     )
                                     var detailParts = [
-                                        "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
-                                        "源码 \(inactiveDays) 天未变动"
+                                        CoreText.format("%@ 构建产物（匹配 %@）", "\(match.rule.ecosystem.rawValue)", "\(match.manifestFilename)"),
+                                        CoreText.format("源码 %@ 天未变动", "\(inactiveDays)")
                                     ]
                                     if gitInfo.isWorktree {
                                         detailParts.append("Git Worktree")

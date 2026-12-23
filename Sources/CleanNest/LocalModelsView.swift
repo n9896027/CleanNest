@@ -24,13 +24,13 @@ struct LocalModelsView: View {
                     subtitle: "管理下载到这台电脑离线运行的开源大模型（如 Ollama / LM Studio）。平时用的云端 Claude / ChatGPT 网页不在这里，删掉本地模型不影响云端 AI。"
                 ) {
                     HStack(spacing: 9) {
-                        Toggle("菜单栏状态", isOn: Binding(
-                            get: { store.localModelMenuBarEnabled },
-                            set: { store.setLocalModelMenuBarEnabled($0) }
-                        ))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .accessibilityLabel(CNL10n.string("菜单栏状态"))
+                        Button {
+                            store.openSettings(.menuBar)
+                        } label: {
+                            Label("菜单栏设置…", systemImage: "menubar.rectangle")
+                        }
+                        .cnGlassButton()
+                        .help("独立状态栏图标开关位于「设置 › 菜单栏与桌面」；关闭图标不会停止正在运行的模型服务。")
 
                         CNCeramicActionButton(
                             title: "重新发现",
@@ -110,7 +110,7 @@ struct LocalModelsView: View {
         }
         .background {
             Button("聚焦搜索") {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                staticUpdate {
                     scrollProxy.scrollTo("local-model-storage-section", anchor: .top)
                 }
                 DispatchQueue.main.async {
@@ -869,7 +869,7 @@ struct LocalModelsView: View {
     }
 
     private var runtimeTransitionCard: some View {
-        SurfaceCard(title: "运行诊断", symbol: "waveform.path.ecg.rectangle", tint: CNTheme.violet) {
+        SurfaceCard(title: "运行诊断", symbol: "waveform.path.ecg.rectangle", tint: CNTheme.mint) {
             VStack(alignment: .leading, spacing: 10) {
                 if store.localModelRuntimeTransitions.isEmpty {
                     Label("本次运行还没有服务启停、PID 替换、模型切换或唤醒复核事件。", systemImage: "checkmark.circle")
@@ -879,7 +879,7 @@ struct LocalModelsView: View {
                     ForEach(Array(store.localModelRuntimeTransitions.prefix(8))) { transition in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: transitionSymbol(transition.kind))
-                                .foregroundStyle(transition.kind == .startFailed ? CNTheme.warning : CNTheme.violet)
+                                .foregroundStyle(transition.kind == .startFailed ? CNTheme.warning : CNTheme.mint)
                                 .frame(width: 18)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 7) {
@@ -941,7 +941,7 @@ struct LocalModelsView: View {
             title: "启动配置",
             symbol: "play.square.stack",
             prominence: .prominent,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 15) {
                 Text("当前没有确认到健康模型服务。你可以启动已经在设置中选定的模型；CleanNest 只会保存结构化路径和端口，不执行拼接的终端命令。")
@@ -988,7 +988,7 @@ struct LocalModelsView: View {
         SurfaceCard(
             title: "最小推理测速",
             symbol: "gauge.with.dots.needle.67percent",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 12) {
@@ -1001,7 +1001,7 @@ struct LocalModelsView: View {
                     }
                     Spacer(minLength: 10)
                     if store.localAIBenchmarkPhase.isRunning {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     }
                     Button(store.localAIBenchmarkResult == nil ? "运行最小测速" : "重新测速") {
                         Task { await store.runLocalAIBenchmark() }
@@ -1088,7 +1088,7 @@ struct LocalModelsView: View {
     }
 
     private var platformCoverage: some View {
-        SurfaceCard(title: "平台覆盖", symbol: "square.stack.3d.up", tint: CNTheme.violet) {
+        SurfaceCard(title: "平台覆盖", symbol: "square.stack.3d.up", tint: CNTheme.mint) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("多类本地运行时共享同一套证据门；除进程与 API 外，还会识别 launchd 守护、自动重启和登录启动状态。")
                     .font(.caption)
@@ -1235,7 +1235,7 @@ struct LocalModelsView: View {
                         Task { await store.refreshLocalModelStorageLedger() }
                     } label: {
                         if store.localModelStorageLedgerIsRefreshing {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         } else {
                             Label("刷新账本", systemImage: "arrow.clockwise")
                         }
@@ -1264,7 +1264,7 @@ struct LocalModelsView: View {
 
                 if store.localModelStorageLedgerIsRefreshing && ledger.entries.isEmpty {
                     HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text("正在核对本机 Ollama、Hugging Face、LM Studio 与 MLX 权重…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1386,7 +1386,7 @@ struct LocalModelsView: View {
         storageSearchText = requested
         storageSourceFilter = .all
         storageVisibleLimit = 24
-        withAnimation(.easeInOut(duration: 0.18)) {
+        staticUpdate {
             scrollProxy.scrollTo("local-model-storage-section", anchor: .top)
         }
         DispatchQueue.main.async {
@@ -1594,7 +1594,7 @@ struct LocalModelsView: View {
                     partialBlobTrashCandidate = blob
                 } label: {
                     if isBusy {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     } else {
                         Text("移到废纸篓…")
                     }
@@ -1665,7 +1665,7 @@ struct LocalModelsView: View {
                         Task { await store.previewHuggingFaceModelRemoval(entry) }
                     } label: {
                         if store.localModelStorageActionID == entry.id && store.isPreviewingHuggingFaceRemoval {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         } else {
                             Text("预演移除…")
                         }

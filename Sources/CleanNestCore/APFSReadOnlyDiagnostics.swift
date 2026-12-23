@@ -346,7 +346,7 @@ public struct APFSReadOnlyDiagnostics: Sendable {
                 usedBytes: used
             ))
             if name == nil || used == nil {
-                diagnostics.append("卷 \(identifier) 的名称、容量或已用量未能完整解析，缺失项保持未知。")
+                diagnostics.append(CoreText.format("卷 %@ 的名称、容量或已用量未能完整解析，缺失项保持未知。", "\(identifier)"))
             }
         }
 

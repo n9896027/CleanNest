@@ -133,6 +133,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        store?.modelPopoverVisible = false
         popover.contentViewController = nil
     }
 
@@ -154,6 +155,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
                 .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        store.modelPopoverVisible = popover.isShown
         popover.contentViewController?.view.window?.makeKey()
     }
 
@@ -384,7 +386,7 @@ private struct LocalModelMenuBarPopover: View {
                     Button {
                         store.showMainWindow(selection: .models)
                     } label: {
-                        Label("打开运行中心", systemImage: "rectangle.stack.badge.play")
+                        Label("打开本地模型", systemImage: "rectangle.stack.badge.play")
                     }
                     .buttonStyle(.borderedProminent)
 
@@ -403,7 +405,7 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("停用守护…", systemImage: "arrow.triangle.2.circlepath")
                         }
-                        .help("打开运行中心，查看自动重启风险并停用精确守护服务")
+                        .help("打开本地模型，查看自动重启风险并停用精确守护服务")
                     } else if runtime?.supervisor?.canEnable == true {
                         Button {
                             store.showMainWindow(selection: .models)
@@ -416,7 +418,7 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("管理/关闭…", systemImage: "exclamationmark.shield")
                         }
-                        .help("打开运行中心，查看风险并确认关闭外部服务")
+                        .help("打开本地模型，查看风险并确认关闭外部服务")
                     } else if store.localModelRuntimeSnapshot.healthyInstances.isEmpty,
                               store.configuredLocalModelCanStart {
                         Button {

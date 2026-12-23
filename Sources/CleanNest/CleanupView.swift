@@ -5,6 +5,8 @@ struct CleanupView: View {
     @EnvironmentObject private var store: AppStore
     @FocusState private var searchFieldFocused: Bool
     @State private var searchText = ""
+    @State private var frozenDetail = ""
+    @State private var frozenCount = 0
     @State private var confirmingTrash = false
     @State private var confirmingMountedInstallerEject = false
     @State private var mountedInstallerPendingEject: MountedInstallerVolume?
@@ -38,7 +40,7 @@ struct CleanupView: View {
     }
 
     private var activeRestorableItemCount: Int {
-        store.cleanupExecutionLedger.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+        store.cleanupExecutionLedger.records.reduce(0) { $0 + (store.ledgerPresence[$1.id]?.restorable.count ?? 0) }
     }
 
     private var hasActiveExecutionLedgerAttention: Bool {
@@ -170,41 +172,52 @@ struct CleanupView: View {
                             title: "清理空间",
                             subtitle: pageSubtitle
                         ) {
-                            HStack(spacing: 8) {
-                                Button {
-                                    store.selection = .spaceAdvisor
-                                    if store.spaceAdvisorReport == nil, !store.spaceAdvisorIsRunning, !store.isWorking {
-                                        Task { await store.runSpaceSavingAdvisorScan() }
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    Button("选中建议项") {
+                                        store.selectedCleanupIDs = Set(store.cleanupCandidates.filter {
+                                            $0.isRecommended && $0.isSelectableInCleanupUI
+                                        }.map(\.id))
                                     }
-                                } label: {
-                                    Label("深度省空间推荐", systemImage: "sparkles.rectangle.stack")
-                                }
-                                .cnGlassButton()
-
-                                Button("推荐项") {
-                                    store.selectedCleanupIDs = Set(store.cleanupCandidates.filter {
-                                        $0.isRecommended && $0.isSelectableInCleanupUI
-                                    }.map(\.id))
-                                }
-                                .cnGlassButton()
-                                .disabled(store.cleanupCandidates.isEmpty)
-                                if store.cleanupScanIsActive {
-                                    Button("取消", role: .cancel) {
-                                        store.cancelCleanupScan()
+                                    .cnGlassButton()
+                                    .disabled(store.cleanupCandidates.isEmpty)
+                                    if store.cleanupScanIsActive {
+                                        Button("取消", role: .cancel) {
+                                            store.cancelCleanupScan()
+                                        }
+                                        .cnGlassButton(prominent: true)
+                                    } else {
+                                        CNCeramicActionButton(
+                                            title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
+                                            symbol: "arrow.clockwise",
+                                            disabled: store.isWorking
+                                        ) {
+                                            Task { await store.scanCleanup() }
+                                        }
                                     }
-                                    .cnGlassButton(prominent: true)
-                                } else {
-                                    CNCeramicActionButton(
-                                        title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
-                                        symbol: "arrow.clockwise",
-                                        disabled: store.isWorking
-                                    ) {
-                                        Task { await store.scanCleanup() }
+                                }
+                                // Narrow window retains a single primary action to prevent button wrapping clutter.
+                                Group {
+                                    if store.cleanupScanIsActive {
+                                        Button("取消", role: .cancel) {
+                                            store.cancelCleanupScan()
+                                        }
+                                        .cnGlassButton(prominent: true)
+                                    } else {
+                                        CNCeramicActionButton(
+                                            title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
+                                            symbol: "arrow.clockwise",
+                                            disabled: store.isWorking
+                                        ) {
+                                            Task { await store.scanCleanup() }
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        CleanupProgressStrip()
+                        CleanupResultLine()
                         if let warning = scanCoverageWarning {
                             InlineBanner(
                                 title: warning.title,
@@ -213,7 +226,7 @@ struct CleanupView: View {
                                 actionTitle: "查看扫描诊断",
                                 action: {
                                     showingScanDiagnostics = true
-                                    withAnimation {
+                                    staticUpdate {
                                         proxy.scrollTo("cleanup-scan-diagnostics", anchor: .top)
                                     }
                                 }
@@ -272,7 +285,25 @@ struct CleanupView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 10) {
-                            cleanupSearchField
+                            HStack(spacing: 8) {
+                                cleanupSearchField
+                                if isFilteringCandidates {
+                                    Button("清空筛选") {
+                                        searchText = ""
+                                        store.cleanupFilterColdCachesOnly = false
+                                    }
+                                    .cnGlassButton()
+                                    .controlSize(.small)
+                                    .help(CNL10n.string("只重置筛选条件，保留已勾选项目"))
+                                }
+                                if store.selectedCleanupCount > 0 {
+                                    Button("清空选择") {
+                                        store.clearCleanupSelection()
+                                    }
+                                    .controlSize(.small)
+                                    .help(CNL10n.string("只清空当前勾选，保留筛选条件"))
+                                }
+                            }
                             if hasProjectArtifactCandidates || store.cleanupFilterColdCachesOnly {
                                 CNSegmentedFilterBar(
                                     items: [
@@ -332,32 +363,69 @@ struct CleanupView: View {
                                 store.cleanupFilterColdCachesOnly = false
                             }
                         } else {
-                            VStack(spacing: 12) {
-                                ForEach(groups, id: \.0) { kind, items in
-                                    CleanupGroup(
-                                        kind: kind,
-                                        candidates: items,
-                                        isFiltering: isFilteringCandidates,
-                                        initialExpandedOverride: store.snapshotFocusedCleanupKind.map { $0 == kind },
-                                        onShowCandidateDetails: { detailCandidate = $0 },
-                                        onFocusCandidate: { focusedPreviewCandidate = $0 },
-                                        onQuickLookCandidate: { candidate in
-                                            focusedPreviewCandidate = candidate
-                                            QuickLookPreviewController.shared.togglePreview(
-                                                url: candidate.url,
-                                                title: candidate.name,
-                                                ownerID: previewOwnerID
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 14) {
+                                    VStack(spacing: 12) {
+                                        ForEach(groups, id: \.0) { kind, items in
+                                            CleanupGroup(
+                                                kind: kind,
+                                                candidates: items,
+                                                isFiltering: isFilteringCandidates,
+                                                initialExpandedOverride: store.snapshotFocusedCleanupKind.map { $0 == kind },
+                                                onShowCandidateDetails: { detailCandidate = $0 },
+                                                onFocusCandidate: { focusedPreviewCandidate = $0 },
+                                                onQuickLookCandidate: { candidate in
+                                                    focusedPreviewCandidate = candidate
+                                                    QuickLookPreviewController.shared.togglePreview(
+                                                        url: candidate.url,
+                                                        title: candidate.name,
+                                                        ownerID: previewOwnerID
+                                                    )
+                                                },
+                                                onQuickLookURL: { url, title in
+                                                    QuickLookPreviewController.shared.togglePreview(
+                                                        url: url,
+                                                        title: title,
+                                                        ownerID: previewOwnerID
+                                                    )
+                                                }
                                             )
-                                        },
-                                        onQuickLookURL: { url, title in
-                                            QuickLookPreviewController.shared.togglePreview(
-                                                url: url,
-                                                title: title,
-                                                ownerID: previewOwnerID
-                                            )
+                                            .id("cleanup-group-\(kind.rawValue)")
                                         }
-                                    )
-                                    .id("cleanup-group-\(kind.rawValue)")
+                                    }
+                                    .frame(minWidth: 520, maxWidth: .infinity)
+
+                                    cleanupInspectorSidebar
+                                        .frame(width: 280)
+                                }
+
+                                VStack(spacing: 12) {
+                                    ForEach(groups, id: \.0) { kind, items in
+                                        CleanupGroup(
+                                            kind: kind,
+                                            candidates: items,
+                                            isFiltering: isFilteringCandidates,
+                                            initialExpandedOverride: store.snapshotFocusedCleanupKind.map { $0 == kind },
+                                            onShowCandidateDetails: { detailCandidate = $0 },
+                                            onFocusCandidate: { focusedPreviewCandidate = $0 },
+                                            onQuickLookCandidate: { candidate in
+                                                focusedPreviewCandidate = candidate
+                                                QuickLookPreviewController.shared.togglePreview(
+                                                    url: candidate.url,
+                                                    title: candidate.name,
+                                                    ownerID: previewOwnerID
+                                                )
+                                            },
+                                            onQuickLookURL: { url, title in
+                                                QuickLookPreviewController.shared.togglePreview(
+                                                    url: url,
+                                                    title: title,
+                                                    ownerID: previewOwnerID
+                                                )
+                                            }
+                                        )
+                                        .id("cleanup-group-\(kind.rawValue)")
+                                    }
                                 }
                             }
                         }
@@ -403,10 +471,11 @@ struct CleanupView: View {
                             .id("cleanup-scan-diagnostics")
                         }
                     }
-                    .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                     .padding(CNTheme.pagePadding)
                     .padding(.bottom, store.cleanupCandidates.isEmpty ? 0 : 112)
                 }
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .onAppear {
                     store.refreshCleanupExecutionLedgerPresence()
                     if let target = store.requestedSnapshotScrollTarget {
@@ -419,7 +488,7 @@ struct CleanupView: View {
                     }
                     if let requested = store.requestedCleanupLedgerRecordID {
                         showingExecutionLedger = true
-                        withAnimation {
+                        staticUpdate {
                             proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                         }
                         DispatchQueue.main.async {
@@ -433,7 +502,7 @@ struct CleanupView: View {
                     guard let requested else { return }
                     store.refreshCleanupExecutionLedgerPresence()
                     showingExecutionLedger = true
-                    withAnimation {
+                    staticUpdate {
                         proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                     }
                     DispatchQueue.main.async {
@@ -450,17 +519,29 @@ struct CleanupView: View {
                     summary: basket,
                     disabled: basket.selectedCount == 0 || store.isWorking,
                     onClear: { store.clearCleanupSelection() },
-                    onReview: { confirmingTrash = true }
+                    onReview: {
+                        if let plan = store.prepareCleanupConfirmationPlan() {
+                            frozenCount = plan.targets.count
+                            frozenDetail = confirmationDetail
+                            if let expiry = plan.expiresAt {
+                                frozenDetail += "\n" + CNL10n.format("确认有效至 %@", expiry.formatted(date: .omitted, time: .standard))
+                            }
+                            confirmingTrash = true
+                        }
+                    }
                 )
+                .motionMark(.confirm, value: store.selectedCleanupIDs)
             }
         }
-        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(describing: store.selectedCleanupCount)), isPresented: $confirmingTrash) {
-            Button("返回检查", role: .cancel) { }
+        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(frozenCount)), isPresented: $confirmingTrash) {
+            Button("返回检查", role: .cancel) {
+                store.cancelCleanupConfirmationPlan()
+            }
             Button("移到废纸篓") {
                 Task { await store.trashSelectedCleanup() }
             }
         } message: {
-            Text(confirmationDetail)
+            Text(frozenDetail)
         }
         .confirmationDialog(
             mountedInstallerPendingEject.map {
@@ -500,6 +581,83 @@ struct CleanupView: View {
         )
         .onDisappear {
             QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
+        }
+    }
+
+    private var cleanupInspectorSidebar: some View {
+        let inspected = focusedPreviewCandidate
+            ?? store.cleanupCandidates.first(where: { store.selectedCleanupIDs.contains($0.id) })
+            ?? store.cleanupCandidates.first
+        return SurfaceCard(
+            title: "选择依据与恢复说明",
+            symbol: "sidebar.right",
+            prominence: .quiet,
+            tint: CNTheme.accent
+        ) {
+            if let candidate = inspected {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(candidate.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(2)
+                        Text(CleanNestFormatting.bytes(candidate.allocatedBytes))
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(CNTheme.accent)
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("选中依据")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Text(CNL10n.string(candidate.detail))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("保护与边界")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Text(candidate.isSelectableInCleanupUI
+                             ? CNL10n.string("可勾选处理；当前未受活跃保护限制。")
+                             : CNL10n.string("当前处于安全保护状态，需人工核对或保持保留。"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(candidate.isSelectableInCleanupUI ? .secondary : CNTheme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("恢复路径")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Text("移入废纸篓前会写入本机操作账本；清空废纸篓前可在「记录与恢复」中按身份放回原位。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if !store.cleanupProtectedHotArtifacts.isEmpty {
+                        Divider()
+                        Text(CNL10n.format("已自动保护 %d 个近期活跃项目构建目录，不加入勾选。", store.cleanupProtectedHotArtifacts.count))
+                            .font(.system(size: 11))
+                            .foregroundStyle(CNTheme.success)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Button("查看完整详情") {
+                        detailCandidate = candidate
+                    }
+                    .cnGlassButton()
+                    .controlSize(.small)
+                }
+            } else {
+                Text("点击任意候选项即可查看选中依据、保护原因与废纸篓恢复路径。")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -767,7 +925,7 @@ private struct CleanupReviewCard: View {
                                     Task { await store.retryCleanupReview(item) }
                                 } label: {
                                     if store.cleanupReviewRetryingID == item.id {
-                                        ProgressView().controlSize(.small)
+                                        StaticBusyIndicator().controlSize(.small)
                                     } else {
                                         Label("重试此项", systemImage: "arrow.clockwise")
                                     }
@@ -937,7 +1095,7 @@ private struct CleanupScanSessionCard: View {
                         value: session.completedAt.formatted(date: .omitted, time: .shortened),
                         detail: session.completedAt.formatted(date: .abbreviated, time: .omitted),
                         symbol: "clock.badge.checkmark",
-                        tint: CNTheme.violet
+                        tint: CNTheme.mint
                     )
                 }
 
@@ -1146,7 +1304,7 @@ private struct MountedInstallerVolumesCard: View {
                 onEject(volume)
             } label: {
                 if ejectingID == volume.id {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                 } else {
                     Label("推出…", systemImage: "eject")
                 }
@@ -1403,7 +1561,7 @@ private struct CleanupGroup: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
-                                .background(CNTheme.violet.opacity(0.08), in: Capsule())
+                                .background(CNTheme.mint.opacity(0.08), in: Capsule())
                         }
                     }
                     .padding(.top, 9)
@@ -1691,102 +1849,67 @@ private struct CleanupRow: View {
                         case .unknown, nil: return "questionmark.circle"
                         }
                     }()
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
+                    let details = Group {
+                        StatusPill(
+                            text: ADELocalizedCopy.projectArtifactTierLabel(tier),
+                            symbol: tierPillSymbol,
+                            style: tierPillStyle
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                        StatusPill(
+                            text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
+                            symbol: "doc.text",
+                            style: .neutral
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    let history = Group {
+                        if let lastCommit = artifact.lastCommitAt {
+                            let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
                             StatusPill(
-                                text: ADELocalizedCopy.projectArtifactTierLabel(tier),
-                                symbol: tierPillSymbol,
-                                style: tierPillStyle
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                            StatusPill(
-                                text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
-                                symbol: "doc.text",
+                                text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
+                                symbol: "clock",
                                 style: .neutral
                             )
                             .fixedSize(horizontal: true, vertical: false)
-                            if let lastCommit = artifact.lastCommitAt {
-                                let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
-                                StatusPill(
-                                    text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
-                                    symbol: "clock",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            if artifact.isGitWorktree {
-                                StatusPill(
-                                    text: "Git Worktree",
-                                    symbol: "arrow.triangle.branch",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            if artifact.gitStatus == .dirty {
-                                StatusPill(
-                                    text: "Git 有未提交更改",
-                                    symbol: "exclamationmark.triangle",
-                                    style: .warning
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            } else if artifact.gitStatus == .clean {
-                                StatusPill(
-                                    text: "Git 工作区干净",
-                                    symbol: "checkmark.circle",
-                                    style: .success
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
+                        }
+                        if artifact.isGitWorktree {
+                            StatusPill(
+                                text: "Git Worktree",
+                                symbol: "arrow.triangle.branch",
+                                style: .neutral
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        if artifact.gitStatus == .dirty {
+                            StatusPill(
+                                text: "Git 有未提交更改",
+                                symbol: "exclamationmark.triangle",
+                                style: .warning
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        } else if artifact.gitStatus == .clean {
+                            StatusPill(
+                                text: "Git 工作区干净",
+                                symbol: "checkmark.circle",
+                                style: .success
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            details
+                            history
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                StatusPill(
-                                    text: ADELocalizedCopy.projectArtifactTierLabel(tier),
-                                    symbol: tierPillSymbol,
-                                    style: tierPillStyle
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                                StatusPill(
-                                    text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
-                                    symbol: "doc.text",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            HStack(spacing: 6) {
-                                if let lastCommit = artifact.lastCommitAt {
-                                    let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
-                                    StatusPill(
-                                        text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
-                                        symbol: "clock",
-                                        style: .neutral
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                                if artifact.isGitWorktree {
-                                    StatusPill(
-                                        text: "Git Worktree",
-                                        symbol: "arrow.triangle.branch",
-                                        style: .neutral
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                                if artifact.gitStatus == .dirty {
-                                    StatusPill(
-                                        text: "Git 有未提交更改",
-                                        symbol: "exclamationmark.triangle",
-                                        style: .warning
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                } else if artifact.gitStatus == .clean {
-                                    StatusPill(
-                                        text: "Git 工作区干净",
-                                        symbol: "checkmark.circle",
-                                        style: .success
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                            }
+                            HStack(spacing: 6) { details }
+                            HStack(spacing: 6) { history }
+                        }
+                        // Even the Git status row can exceed the available width in English.
+                        VStack(alignment: .leading, spacing: 4) {
+                            details
+                            history
                         }
                     }
                     .padding(.top, 1)
@@ -1896,14 +2019,14 @@ private struct CleanupRow: View {
             .help("在 Finder 中显示")
 
             Menu {
-                learningMenuContent
+                candidateActionMenuContent
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .accessibilityLabel(CNL10n.string("查看或管理清理习惯"))
-            .help("查看或管理清理习惯")
+            .accessibilityLabel(CNL10n.string("更多操作"))
+            .help("更多操作（与右键菜单同源）")
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
@@ -1927,26 +2050,34 @@ private struct CleanupRow: View {
             }.value
         }
         .contextMenu {
-            if canQuickLook {
-                Button("快速查看", action: onQuickLook)
-            }
-            if let duplicate = candidate.duplicateEvidence {
-                Button("快速查看保留副本") {
-                    onQuickLookURL(duplicate.retainedURL, duplicate.retainedURL.lastPathComponent)
-                }
-            }
-            Button("查看详情", action: onShowDetails)
-            Divider()
-            Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
-            if candidate.isSelectableInCleanupUI {
-                Divider()
-                Button(store.selectedCleanupIDs.contains(candidate.id) ? "取消选择" : "选择") {
-                    store.toggleCleanup(candidate)
-                }
-            }
-            Divider()
-            learningMenuContent
+            candidateActionMenuContent
         }
+    }
+
+    @ViewBuilder
+    private var candidateActionMenuContent: some View {
+        if canQuickLook {
+            Button("快速查看", action: onQuickLook)
+        }
+        if let duplicate = candidate.duplicateEvidence {
+            Button("快速查看保留副本") {
+                onQuickLookURL(duplicate.retainedURL, duplicate.retainedURL.lastPathComponent)
+            }
+        }
+        Button("查看详情", action: onShowDetails)
+        Divider()
+        Button("在 Finder 中显示") { store.revealInFinder(candidate.url) }
+        if candidate.isSelectableInCleanupUI {
+            Divider()
+            Button(store.selectedCleanupIDs.contains(candidate.id) ? "取消选择" : "选择") {
+                store.toggleCleanup(candidate)
+            }
+        } else {
+            Divider()
+            Text("当前处于保护状态，不可勾选")
+        }
+        Divider()
+        learningMenuContent
     }
 
     @ViewBuilder
@@ -2369,7 +2500,7 @@ private struct LocalAIAdviceCard: View {
                 switch store.cleanupAIPhase {
                 case .analyzing:
                     HStack(spacing: 9) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text(CNL10n.format("%@ 正在判断体积最大的 %d 项…", store.localAIModelDisplayName, min(store.cleanupCandidates.count, CleanupAIRequestBuilder.maximumCandidates)))
                             .font(.subheadline)
                         Spacer()
@@ -2405,7 +2536,7 @@ private struct LocalAIAdviceCard: View {
             .buttonStyle(.borderedProminent)
             .disabled(store.cleanupAIPhase.isBusy)
         } else if store.localAIServiceState.isBusy {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
         }

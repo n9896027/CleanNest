@@ -1,0 +1,69 @@
+#!/bin/sh
+set -eu
+. "${0%/*}/common.sh"
+
+# Never act on the boot volume when packaging for another target disk.
+[ "${3:-/}" = / ] || exit 0
+if [ ! -d "$STATE_DIR" ]; then
+    "$ROOT/bin/mkdir" -m 0700 "$STATE_DIR"
+fi
+secure_state_dir || { log "Unsafe state directory"; exit 1; }
+"$RM" -f "$STATE_FILE"
+console_session || exit 0
+
+candidates=$("$PGREP" -x -u "$CONSOLE_UID" CleanNest) || {
+    status=$?
+    [ "$status" = 1 ] && exit 0
+    log "Could not inspect running applications"
+    exit 1
+}
+old_pids=
+mode=menubarOnly
+for pid in $candidates; do
+    is_digits "$pid" && [ "$pid" -gt 1 ] || exit 1
+    if ! command_line=$("$PS" -ww -p "$pid" -o command=); then
+        "$KILL" -0 "$pid" 2>/dev/null && exit 1
+        continue
+    fi
+    case "$command_line" in
+        "$APP_EXEC"|"$APP_EXEC "*) ;;
+        *) continue ;;
+    esac
+    case " $command_line " in
+        *" --menubar-only "*) ;;
+        *) mode=window ;;
+    esac
+    old_pids="${old_pids:+$old_pids }$pid"
+done
+[ -n "$old_pids" ] || exit 0
+
+# Ask AppKit to quit the exact process. A bundle-ID-only AppleScript could
+# launch another copy in a race. NSRunningApplication.terminate() is async
+# and allows applicationShouldTerminate to defer or veto the request.
+if [ "${COMMAND_LINE_INSTALL:-0}" != 1 ]; then
+    for pid in $old_pids; do
+        "$LAUNCHCTL" asuser "$CONSOLE_UID" "$SUDO" -n -u "$CONSOLE_USER" \
+            "$OSASCRIPT" -l JavaScript -e '
+            ObjC.import("AppKit")
+            function run(argv) {
+                const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]))
+                if (app && ObjC.unwrap(app.bundleIdentifier) === "com.zone.cleannest" &&
+                    ObjC.unwrap(app.executableURL.path) === argv[1]) {
+                    return app.terminate
+                }
+                return false
+            }' "$pid" "$APP_EXEC" >/dev/null || log "Quit request failed for PID $pid"
+    done
+fi
+
+# CLI callers (including Homebrew) own the quit request. In both modes wait
+# for an in-progress shutdown, refusing replacement if the app is still live.
+if ! wait_for_exit $old_pids; then
+    log "CleanNest still running after timeout. Finish active work, quit and retry."
+    exit 1
+fi
+
+tmp=$("$ROOT/usr/bin/mktemp" "$STATE_DIR/state.tmp.XXXXXX")
+trap '"$RM" -f "$tmp"' EXIT
+printf '%s %s %s %s\n' "$CONSOLE_UID" "$CONSOLE_USER" "$mode" "$old_pids" > "$tmp"
+"$ROOT/bin/mv" -f "$tmp" "$STATE_FILE"

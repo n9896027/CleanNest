@@ -507,18 +507,18 @@ public enum MemoryAnalyzer {
         ]
         if let compressed = snapshot.memoryCompressedBytes, compressed > 0 {
             notes.append(
-                "压缩内存约 \(CleanNestFormatting.bytes(compressed))：这是系统压缩暂时不用的数据，不是可以删除的文件缓存。"
+                CoreText.format("压缩内存约 %@：这是系统压缩暂时不用的数据，不是可以删除的文件缓存。", "\(CleanNestFormatting.bytes(compressed))")
             )
         }
         if let swapUsed = snapshot.memorySwapUsedBytes, swapUsed > 0 {
             notes.append(
-                "交换空间已使用 \(CleanNestFormatting.bytes(swapUsed))；单次看到已有占用不代表此刻仍在频繁交换，应结合压力状态和持续卡顿判断。"
+                CoreText.format("交换空间已使用 %@；单次看到已有占用不代表此刻仍在频繁交换，应结合压力状态和持续卡顿判断。", "\(CleanNestFormatting.bytes(swapUsed))")
             )
         }
         if let top = processes.first {
             let displayName = top.applicationName ?? top.name
             notes.append(
-                "本次单个内存足迹最高的是 \(displayName)，约 \(CleanNestFormatting.bytes(top.physicalFootprintBytes))；可刷新后观察是否持续增长。"
+                CoreText.format("本次单个内存足迹最高的是 %@，约 %@；可刷新后观察是否持续增长。", "\(displayName)", "\(CleanNestFormatting.bytes(top.physicalFootprintBytes))")
             )
         }
 

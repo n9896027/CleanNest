@@ -249,7 +249,7 @@ struct EvolutionView: View {
             title: "待你确认的习惯",
             symbol: "checklist",
             prominence: .prominent,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 InlineBanner(
@@ -572,7 +572,7 @@ struct EvolutionView: View {
         case .cleanupPreference: return CNTheme.accent
         case .successfulCleanup: return CNTheme.success
         case .modelFeedback: return CNTheme.warning
-        case .ruleProposal: return CNTheme.violet
+        case .ruleProposal: return CNTheme.mint
         case .ruleState: return CNTheme.cyan
         }
     }

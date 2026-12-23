@@ -108,6 +108,7 @@ struct FeatureSearchView: View {
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("清除搜索"))
                 }
                 Button {
                     dismiss()
@@ -147,7 +148,7 @@ struct FeatureSearchView: View {
                                 endPoint: .bottom
                             )
                             .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
-                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.80).opacity(0.24), radius: 2, x: 0, y: -1.5))
+                            .shadow(.inner(color: Color(red: 0.71, green: 0.74, blue: 0.8).opacity(0.24), radius: 2, x: 0, y: -1.5))
                         )
                 }
             }
@@ -156,11 +157,11 @@ struct FeatureSearchView: View {
                     .strokeBorder(
                         LinearGradient(
                             colors: isDark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.949, green: 0.647, blue: 0.600),
                                     Color.white,
-                                    Color(red: 0.725, green: 0.639, blue: 0.941),
+                                    Color(red: 0.639, green: 0.725, blue: 0.941),
                                     Color(red: 0.494, green: 0.788, blue: 0.886)
                                 ],
                             startPoint: .leading,
@@ -309,9 +310,15 @@ struct FeatureSearchView: View {
                 }
                 Spacer(minLength: 8)
                 if let badge = item.trailingBadge {
-                    Text(badge)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text(CNL10n.string(badge))
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(badge == "Pro" ? CNTheme.accent : .secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            (badge == "Pro" ? CNTheme.accent.opacity(0.12) : CNTheme.surfaceSubtle),
+                            in: Capsule()
+                        )
                 }
                 Image(systemName: "return")
                     .font(.system(size: 10, weight: .semibold))
@@ -361,6 +368,8 @@ struct FeatureSearchView: View {
     /// Strictly read-only navigation: never deletes, trashes, uninstalls, or starts/stops services.
     private func open(_ item: CommandPaletteItem) {
         switch item.target {
+        case .exactRoute(let route):
+            applyExactRoute(route)
         case .featurePage(let pageRaw, let settingsSection):
             guard let page = SidebarItem(rawValue: pageRaw) else { return }
             if let settingsSection {
@@ -384,5 +393,30 @@ struct FeatureSearchView: View {
             store.selection = .analyze
         }
         dismiss()
+    }
+
+    private func applyExactRoute(_ route: NavigationRoute) {
+        if case .scrollAnchor(let anchor) = route.focus {
+            store.requestedSnapshotScrollTarget = anchor
+        }
+        switch route.segment {
+        case .pro(let proSegment):
+            store.openProCockpit(section: ProCockpitSection(workbenchSegment: proSegment))
+        case .cleanup(let cleanupSegment):
+            store.openCleanupSpace(mode: cleanupSegment)
+        case .developerTools(let devSegment):
+            store.openDeveloperTools(mode: devSegment)
+        case .processesAndPorts(let ppSegment):
+            store.openProcessesAndPorts(mode: ppSegment)
+        case .healthAndRepair(let hrSegment):
+            store.openHealthAndRepair(mode: hrSegment)
+        case .disk(.systemData):
+            store.requestedShowSystemDataSheet = true
+            store.selection = .analyze
+        case .settings(let targetSettings):
+            store.openSettings(targetSettings.legacySettingsSection)
+        default:
+            store.selection = SidebarItem(surface: NavigationRouteResolver.legacySurface(for: route))
+        }
     }
 }

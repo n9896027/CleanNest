@@ -1138,32 +1138,32 @@ public struct DownloadMediaScanner: Sendable {
     ) -> CleanupCandidate? {
         let ext = record.url.pathExtension.lowercased()
         let ageDetail = ageDescription(record.modifiedAt, now: now)
-        let sourceDetail = "来自\(record.rootRole.displayName)"
+        let sourceDetail = CoreText.format("来自%@", "\(record.rootRole.displayName)")
         let kind: CleanupKind
         let detail: String
 
         switch ext {
         case "dmg", "pkg", "xip", "iso":
             kind = .installer
-            detail = "安装介质 · \(sourceDetail) · \(ageDetail) · 个人文件，默认不勾选"
+            detail = CoreText.format("安装介质 · %@ · %@ · 个人文件，默认不勾选", "\(sourceDetail)", "\(ageDetail)")
         case "zip":
             switch ZIPCentralDirectoryInspector.classify(record.url) {
             case .installerLike:
                 kind = .installer
-                detail = "ZIP 内含 App 或安装器；只读取了归档目录，未解压 · \(sourceDetail) · \(ageDetail)"
+                detail = CoreText.format("ZIP 内含 App 或安装器；只读取了归档目录，未解压 · %@ · %@", "\(sourceDetail)", "\(ageDetail)")
             case .generic:
                 guard record.rootRole == .downloads else { return nil }
                 kind = .archive
-                detail = "普通 ZIP 资料归档；不能仅凭扩展名判断可删除 · \(ageDetail)"
+                detail = CoreText.format("普通 ZIP 资料归档；不能仅凭扩展名判断可删除 · %@", "\(ageDetail)")
             case .unreadable:
                 guard record.rootRole == .downloads else { return nil }
                 kind = .archive
-                detail = "ZIP 目录无法读取，可能已损坏或加密；需要手动确认 · \(ageDetail)"
+                detail = CoreText.format("ZIP 目录无法读取，可能已损坏或加密；需要手动确认 · %@", "\(ageDetail)")
             }
         case "tar", "tgz", "gz", "bz2", "xz", "7z", "rar":
             guard record.rootRole == .downloads else { return nil }
             kind = .archive
-            detail = "下载的压缩归档；可能包含唯一资料，默认不勾选 · \(ageDetail)"
+            detail = CoreText.format("下载的压缩归档；可能包含唯一资料，默认不勾选 · %@", "\(ageDetail)")
         default:
             return nil
         }
@@ -1197,7 +1197,7 @@ public struct DownloadMediaScanner: Sendable {
                 allocatedBytes: record.allocatedBytes,
                 modifiedAt: record.modifiedAt,
                 isRecommended: false,
-                detail: "已按截图命名识别 · 来自\(record.rootRole.displayName) · 不受大图和时间门槛限制，默认不勾选",
+                detail: CoreText.format("已按截图命名识别 · 来自%@ · 不受大图和时间门槛限制，默认不勾选", "\(record.rootRole.displayName)"),
                 fileIdentity: record.identity
             )
         }
@@ -1233,7 +1233,7 @@ public struct DownloadMediaScanner: Sendable {
             allocatedBytes: record.allocatedBytes,
             modifiedAt: modifiedAt,
             isRecommended: false,
-            detail: "较大的\(label)文件 · 来自\(record.rootRole.displayName) · 仅供手动复核",
+            detail: CoreText.format("较大的%@文件 · 来自%@ · 仅供手动复核", "\(label)", "\(record.rootRole.displayName)"),
             fileIdentity: record.identity
         )
     }
@@ -1336,7 +1336,7 @@ public struct DownloadMediaScanner: Sendable {
                                 allocatedBytes: redundant.allocatedBytes,
                                 modifiedAt: redundant.modifiedAt,
                                 isRecommended: false,
-                                detail: "与“\(retained.url.lastPathComponent)”字节完全相同；保留该副本，执行前会重新核验 SHA-256",
+                                detail: CoreText.format("与“%@”字节完全相同；保留该副本，执行前会重新核验 SHA-256", "\(retained.url.lastPathComponent)"),
                                 fileIdentity: redundant.identity,
                                 duplicateEvidence: evidence
                             )
@@ -1361,7 +1361,7 @@ public struct DownloadMediaScanner: Sendable {
             allocatedBytes: existing.allocatedBytes,
             modifiedAt: existing.modifiedAt,
             isRecommended: false,
-            detail: "\(existing.detail) · 同时与保留副本字节完全相同",
+            detail: CoreText.format("%@ · 同时与保留副本字节完全相同", "\(existing.detail)"),
             fileIdentity: existing.fileIdentity,
             duplicateEvidence: duplicate.duplicateEvidence
         )
@@ -1398,6 +1398,6 @@ public struct DownloadMediaScanner: Sendable {
         guard let modifiedAt else { return "修改时间未知" }
         let days = max(0, Int(now.timeIntervalSince(modifiedAt) / 86_400))
         if days == 0 { return "今天修改" }
-        return "约 \(days) 天未修改"
+        return CoreText.format("约 %@ 天未修改", "\(days)")
     }
 }

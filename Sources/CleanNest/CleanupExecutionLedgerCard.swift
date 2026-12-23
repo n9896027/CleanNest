@@ -19,12 +19,12 @@ struct CleanupExecutionLedgerCard: View {
 
     private var prunableRecordCount: Int {
         snapshot.records.reduce(0) { partial, record in
-            partial + (record.isComplete && record.liveRestorableItems().isEmpty ? 1 : 0)
+            partial + (record.isComplete && (store.ledgerPresence[record.id]?.restorable ?? []).isEmpty ? 1 : 0)
         }
     }
 
     private var totalRestorableCount: Int {
-        snapshot.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+        snapshot.records.reduce(0) { $0 + (store.ledgerPresence[$1.id]?.restorable.count ?? 0) }
     }
 
     var body: some View {
@@ -71,7 +71,7 @@ struct CleanupExecutionLedgerCard: View {
                             record: record,
                             isExpanded: expandedRecordIDs.contains(record.id),
                             onToggleExpanded: {
-                                withAnimation(.easeInOut(duration: 0.16)) {
+                                staticUpdate {
                                     if expandedRecordIDs.contains(record.id) {
                                         expandedRecordIDs.remove(record.id)
                                     } else {
@@ -87,7 +87,7 @@ struct CleanupExecutionLedgerCard: View {
                     Button(showsAllRecords
                         ? "只显示最近 5 次"
                         : CNL10n.format("查看全部 %d 次执行记录", snapshot.records.count)) {
-                        withAnimation(.easeInOut(duration: 0.16)) {
+                        staticUpdate {
                             showsAllRecords.toggle()
                         }
                     }
@@ -143,7 +143,7 @@ struct CleanupExecutionLedgerCard: View {
             return
         }
         if expandedRecordIDs.isEmpty,
-           let firstActive = snapshot.records.first(where: { !$0.isComplete || !$0.liveRestorableItems().isEmpty }) {
+           let firstActive = snapshot.records.first(where: { !$0.isComplete || !(store.ledgerPresence[$0.id]?.restorable ?? []).isEmpty }) {
             expandedRecordIDs.insert(firstActive.id)
         }
     }
@@ -158,11 +158,11 @@ private struct CleanupExecutionRecordView: View {
     @State private var showsAllItems = false
 
     private var restorableItems: [CleanupExecutionItem] {
-        record.liveRestorableItems()
+        (store.ledgerPresence[record.id]?.restorable ?? [])
     }
 
     private var emptiedCount: Int {
-        record.liveEmptiedItemCount()
+        store.ledgerPresence[record.id]?.emptied ?? 0
     }
 
     private var restoredCount: Int {
@@ -170,7 +170,7 @@ private struct CleanupExecutionRecordView: View {
     }
 
     private var attentionCount: Int {
-        record.liveAttentionItemCount()
+        store.ledgerPresence[record.id]?.attention ?? 0
     }
 
     private var isRestoringBatch: Bool {
@@ -210,7 +210,15 @@ private struct CleanupExecutionRecordView: View {
 
     var body: some View {
         let status = recordStatusPill
+        let receipt = store.restoreReceipt.flatMap { $0.record == record.id ? $0 : nil }
         return VStack(alignment: .leading, spacing: 0) {
+            if let receipt {
+                Text(CNL10n.format("放回 %d 项 · 未放回 %d 项", receipt.restored, receipt.itemIDs.count - receipt.restored))
+                    .font(.caption.monospacedDigit())
+                if !receipt.saved {
+                    Text(CNL10n.string("放回结果未保存，请核对原位置和废纸篓。")).foregroundStyle(CNTheme.warning)
+                }
+            }
             Button(action: onToggleExpanded) {
                 HStack(spacing: 10) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -254,6 +262,7 @@ private struct CleanupExecutionRecordView: View {
                 .padding(11)
                 .contentShape(Rectangle())
             }
+            .motionMark(.restore, value: receipt?.id) { _, id in id != nil }
             .buttonStyle(.plain)
 
             if isExpanded {
@@ -266,7 +275,7 @@ private struct CleanupExecutionRecordView: View {
                                 Task { await store.restoreAllCleanupExecutionItems(recordID: record.id) }
                             } label: {
                                 if isRestoringBatch {
-                                    ProgressView().controlSize(.small)
+                                    StaticBusyIndicator().controlSize(.small)
                                 } else {
                                     Label(CNL10n.format("全部恢复（%d 项）", restorableItems.count), systemImage: "arrow.uturn.backward")
                                 }
@@ -289,7 +298,7 @@ private struct CleanupExecutionRecordView: View {
                         }
                         Spacer()
                         Button(showingReconciliationDetails ? "收起空间对账" : "空间对账详情") {
-                            withAnimation(.easeInOut(duration: 0.16)) {
+                            staticUpdate {
                                 showingReconciliationDetails.toggle()
                             }
                         }
@@ -329,7 +338,7 @@ private struct CleanupExecutionRecordView: View {
                         Button(showsAllItems
                             ? "收起项目列表"
                             : CNL10n.format("展开其余 %d 项", record.items.count - 12)) {
-                            withAnimation(.easeInOut(duration: 0.16)) {
+                            staticUpdate {
                                 showsAllItems.toggle()
                             }
                         }
@@ -413,7 +422,7 @@ private struct CleanupExecutionItemRow: View {
     let item: CleanupExecutionItem
 
     private var presence: CleanupExecutionTrashPresence {
-        item.liveTrashPresence()
+        store.ledgerPresence[recordID]?.items[item.id] ?? .notMoved
     }
 
     var body: some View {
@@ -443,6 +452,7 @@ private struct CleanupExecutionItemRow: View {
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                         .help("在废纸篓中显示")
+                        .accessibilityLabel(CNL10n.format("在废纸篓中显示 %@", item.name))
                     }
                     restoreButton
                 }
@@ -469,7 +479,7 @@ private struct CleanupExecutionItemRow: View {
             Task { await store.restoreCleanupExecutionItem(recordID: recordID, itemID: item.id) }
         } label: {
             if store.cleanupRestoringItemID == item.id {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
             } else {
                 Label("恢复原位置", systemImage: "arrow.uturn.backward")
             }

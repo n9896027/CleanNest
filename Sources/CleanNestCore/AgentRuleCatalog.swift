@@ -144,14 +144,14 @@ public enum AgentRuleCatalogError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .unsupportedSchema(let version): return "规则包 schema \(version) 不受支持。"
+        case .unsupportedSchema(let version): return CoreText.format("规则包 schema %@ 不受支持。", "\(version)")
         case .emptyRevision: return "规则包没有修订号。"
-        case .duplicateProvider(let provider): return "规则包重复定义了 \(provider)。"
-        case .missingProvider(let provider): return "规则包缺少 \(provider) 的安全边界。"
-        case .invalidPath(let path): return "规则路径无效：\(path)"
-        case .overlyBroadPath(let path): return "规则路径范围过宽：\(path)"
+        case .duplicateProvider(let provider): return CoreText.format("规则包重复定义了 %@。", "\(provider)")
+        case .missingProvider(let provider): return CoreText.format("规则包缺少 %@ 的安全边界。", "\(provider)")
+        case .invalidPath(let path): return CoreText.format("规则路径无效：%@", "\(path)")
+        case .overlyBroadPath(let path): return CoreText.format("规则路径范围过宽：%@", "\(path)")
         case .oversizedCatalog: return "规则包超出有界大小。"
-        case .emptyDetectionRule(let provider): return "\(provider) 没有任何可验证的检测证据。"
+        case .emptyDetectionRule(let provider): return CoreText.format("%@ 没有任何可验证的检测证据。", "\(provider)")
         }
     }
 }

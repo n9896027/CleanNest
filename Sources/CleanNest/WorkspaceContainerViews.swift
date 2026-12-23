@@ -9,12 +9,16 @@ struct WorkspaceDetailContainerView: View {
         activeItem.workspace
     }
 
+    private var canonicalActiveItem: SidebarItem {
+        activeItem.canonicalTabItem
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if activeWorkspace.subItems.count > 1 {
                 WorkspaceSubTabBar(
                     workspace: activeWorkspace,
-                    activeItem: activeItem
+                    activeItem: canonicalActiveItem
                 )
             }
             detailContent
@@ -27,30 +31,36 @@ struct WorkspaceDetailContainerView: View {
     @ViewBuilder
     private var detailContent: some View {
         switch activeWorkspace {
-        case .cockpit:
-            OverviewView()
-        case .runtime:
-            runtimeDetailContent
-        case .storage:
-            storageDetailContent
-        case .health:
-            healthDetailContent
-        case .ledger:
-            ledgerDetailContent
+        case .home:
+            homeDetailContent
         case .pro:
             ProCockpitView()
+        case .storage:
+            storageDetailContent
+        case .runtime:
+            runtimeDetailContent
+        case .system:
+            systemDetailContent
         case .settings:
             SettingsView()
         }
     }
 
     @ViewBuilder
+    private var homeDetailContent: some View {
+        switch canonicalActiveItem {
+        case .activity:
+            ActivityView()
+        default:
+            OverviewView()
+        }
+    }
+
+    @ViewBuilder
     private var runtimeDetailContent: some View {
-        switch activeItem {
+        switch canonicalActiveItem {
         case .runtimeProcesses:
-            RuntimeProcessTreeView()
-        case .portRadar:
-            LocalPortRadarView()
+            ProcessesAndPortsContainerView()
         case .agentWorkspace:
             AgentWorkspaceView(presentation: store.agentWorkspaceState)
         default:
@@ -60,13 +70,11 @@ struct WorkspaceDetailContainerView: View {
 
     @ViewBuilder
     private var storageDetailContent: some View {
-        switch activeItem {
+        switch canonicalActiveItem {
         case .cleanup:
-            CleanupView()
-        case .spaceAdvisor:
-            SpaceSavingAdvisorPageView()
+            CleanupSpaceContainerView()
         case .containersAndSimulators:
-            ContainerSimulatorView()
+            DeveloperToolsContainerView()
         case .applications:
             ApplicationsView()
         default:
@@ -75,26 +83,12 @@ struct WorkspaceDetailContainerView: View {
     }
 
     @ViewBuilder
-    private var healthDetailContent: some View {
-        switch activeItem {
+    private var systemDetailContent: some View {
+        switch canonicalActiveItem {
         case .devDoctor:
-            MacDevDoctorView()
-        case .status:
+            HealthAndRepairContainerView()
+        default:
             SystemStatusView()
-        default:
-            MaintenanceView()
-        }
-    }
-
-    @ViewBuilder
-    private var ledgerDetailContent: some View {
-        switch activeItem {
-        case .activity:
-            ActivityView()
-        case .evolution:
-            EvolutionView()
-        default:
-            DesktopWidgetsSettingsView()
         }
     }
 }
@@ -194,7 +188,7 @@ private struct WorkspaceSubTabBar: View {
         let isSelected = activeItem == item
         let badge = badgeText(for: item)
         return Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            staticUpdate {
                 store.selection = item
             }
         } label: {
@@ -260,42 +254,54 @@ private struct WorkspaceSubTabBar: View {
 
 struct DesktopWidgetsSettingsView: View {
     @EnvironmentObject private var store: AppStore
+    var embeddedInSettings: Bool = false
 
     private var previewSnapshot: CleanNestWidgetSnapshot {
         store.currentWidgetPreviewSnapshot()
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                PageHeader(
-                    title: "桌面小组件",
-                    subtitle: "零权限桌面轻卡片配置与 WidgetKit 脱敏快照源。",
-                    eyebrow: "账本与习惯 · 双轨小组件"
-                ) {
-                    HStack(spacing: 8) {
-                        if store.widgetSnapshotIsRefreshing {
-                            ProgressView().controlSize(.small)
-                        }
-                        CNCeramicActionButton(
-                            title: "立即刷新快照",
-                            symbol: "arrow.clockwise",
-                            disabled: store.isWorking || store.widgetSnapshotIsRefreshing
-                        ) {
-                            Task { await store.refreshWidgetSnapshotNow() }
-                        }
-                    }
-                }
-
+        if embeddedInSettings {
+            VStack(alignment: .leading, spacing: 16) {
                 hudConfigurationCard
                 liveCardPreviews
-                snapshotAndWidgetKitCard
+                snapshotAndWidgetKitCard.task { await inspectWidgetExtension() }
             }
-            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
-        }
-        .onAppear {
-            store.loadWidgetSnapshotIfNeeded()
+            .onAppear {
+                store.loadWidgetSnapshotIfNeeded()
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    PageHeader(
+                        title: "桌面卡片与系统小组件",
+                        subtitle: "零权限桌面卡片配置与 WidgetKit 脱敏快照源。",
+                        eyebrow: "设置 · 菜单栏与桌面"
+                    ) {
+                        HStack(spacing: 8) {
+                            if store.widgetSnapshotIsRefreshing {
+                                StaticBusyIndicator().controlSize(.small)
+                            }
+                            CNCeramicActionButton(
+                                title: "立即刷新快照",
+                                symbol: "arrow.clockwise",
+                                disabled: store.isWorking || store.widgetSnapshotIsRefreshing
+                            ) {
+                                Task { await store.refreshWidgetSnapshotNow() }
+                            }
+                        }
+                    }
+
+                    hudConfigurationCard
+                    liveCardPreviews
+                    snapshotAndWidgetKitCard.task { await inspectWidgetExtension() }
+                }
+                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                .padding(CNTheme.pagePadding)
+            }
+            .onAppear {
+                store.loadWidgetSnapshotIfNeeded()
+            }
         }
     }
 
@@ -318,7 +324,7 @@ struct DesktopWidgetsSettingsView: View {
                     }
                     Spacer(minLength: 12)
                     StatusPill(
-                        text: store.desktopWidgetsEnabled ? "配置已启用" : "未启用",
+                        text: store.desktopWidgetsEnabled ? "已开启" : "已暂停，保留卡片选择",
                         symbol: store.desktopWidgetsEnabled ? "checkmark.circle" : "pause.circle",
                         style: store.desktopWidgetsEnabled ? .success : .neutral
                     )
@@ -493,21 +499,28 @@ struct DesktopWidgetsSettingsView: View {
         )
     }
 
-    private var isWidgetKitExtensionEmbedded: Bool {
-        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
-        let appexURL = plugInsURL.appendingPathComponent("CleanNestWidgets.appex", isDirectory: true)
-        return FileManager.default.fileExists(atPath: appexURL.path)
+    @State private var widgetExtension: WidgetExtensionSnapshot?
+
+    private struct WidgetExtensionSnapshot: Sendable {
+        let embedded: Bool
+        let group: String?
+
+        nonisolated static func inspect() -> Self {
+            let url = Bundle.main.builtInPlugInsURL?.appendingPathComponent("CleanNestWidgets.appex", isDirectory: true)
+            let group = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Self(embedded: url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+                        group: group?.isEmpty == false ? group : nil)
+        }
     }
 
-    private var embeddedAppGroupID: String? {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let raw, !raw.isEmpty else { return nil }
-        return raw
+    private func inspectWidgetExtension() async {
+        let snapshot = await Task.detached(priority: .utility) { WidgetExtensionSnapshot.inspect() }.value
+        if !Task.isCancelled { widgetExtension = snapshot }
     }
 
     private var snapshotAndWidgetKitCard: some View {
-        let hasAppex = isWidgetKitExtensionEmbedded
+        let hasAppex = widgetExtension?.embedded == true
         return SurfaceCard(title: "快照账本与官方 WidgetKit 扩展", symbol: "doc.text.magnifyingglass", tint: CNTheme.accent) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
@@ -538,7 +551,7 @@ struct DesktopWidgetsSettingsView: View {
                         if hasAppex {
                             Text(CNL10n.format(
                                 "当前应用包已内嵌签名扩展%@，可直接在 macOS 桌面「编辑小组件」中添加 CleanNest。",
-                                embeddedAppGroupID.map { "（App Group: \($0)）" } ?? ""
+                                widgetExtension?.group.map { "（App Group: \($0)）" } ?? ""
                             ))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)

@@ -92,7 +92,7 @@ public struct ModelConfigurationReferenceReport: Codable, Equatable, Sendable {
         }
         let existing = references.filter { $0.status == .existingTarget || $0.status == .externalTarget }.count
         let missing = references.filter { $0.status == .missingTarget }.count
-        return "读取到 \(references.count) 条路径引用：\(existing) 条目标存在，\(missing) 条目标缺失；命中后保持复核。"
+        return CoreText.format("读取到 %@ 条路径引用：%@ 条目标存在，%@ 条目标缺失；命中后保持复核。", "\(references.count)", "\(existing)", "\(missing)")
     }
 }
 
@@ -217,7 +217,7 @@ public struct ModelConfigurationReferenceInspector: Sendable {
         }
 
         var errorDescription: String? {
-            line.map { "第 \($0) 行：\(message)" } ?? message
+            line.map { CoreText.format("第 %@ 行：%@", "\($0)", "\(message)") } ?? message
         }
     }
 

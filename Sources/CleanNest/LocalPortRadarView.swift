@@ -4,7 +4,6 @@ import CleanNestCore
 
 struct LocalPortRadarView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var searchQuery = ""
     @State private var copiedEntryID: String?
     @State private var hoveredEntryID: String?
 
@@ -14,7 +13,7 @@ struct LocalPortRadarView: View {
 
     private var filteredEntries: [ListeningPortEntry] {
         let base = snapshot.filteredEntries(by: store.localPortRadarFilter)
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = store.portRadarSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return base }
         return base.filter { entry in
             String(entry.port).contains(trimmed)
@@ -35,11 +34,11 @@ struct LocalPortRadarView: View {
                 PageHeader(
                     title: "本地预览端口与项目分支",
                     subtitle: "查清“3000 / 5173 / 8080 端口被占用了”到底是哪个 AI 项目分支在跑预览网页，顺便看看有没有不小心对同 Wi-Fi 开放。",
-                    eyebrow: "运行控制 · 本地预览服务一眼看清"
+                    eyebrow: "运行 · 进程与端口"
                 ) {
                     HStack(spacing: 8) {
                         if store.localPortRadarIsScanning {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         }
                         CNCeramicActionButton(
                             title: "刷新端口",
@@ -88,7 +87,7 @@ struct LocalPortRadarView: View {
                         if snapshot.entries.isEmpty {
                             Task { await store.refreshLocalPortRadar(force: true) }
                         } else {
-                            searchQuery = ""
+                            store.portRadarSearchQuery = ""
                             store.localPortRadarFilter = .all
                         }
                     }
@@ -120,7 +119,7 @@ struct LocalPortRadarView: View {
 
     private func applyRequestedPortSearchIfNeeded() {
         guard let requested = store.requestedPortRadarSearchQuery else { return }
-        searchQuery = requested
+        store.portRadarSearchQuery = requested
         store.localPortRadarFilter = .all
         store.requestedPortRadarSearchQuery = nil
     }
@@ -233,19 +232,20 @@ struct LocalPortRadarView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField("搜索端口、进程、仓库或分支…", text: $searchQuery)
+            TextField("搜索端口、进程、仓库或分支…", text: $store.portRadarSearchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .accessibilityLabel(CNL10n.string("搜索监听端口与 Worktree"))
-            if !searchQuery.isEmpty {
+            if !store.portRadarSearchQuery.isEmpty {
                 Button {
-                    searchQuery = ""
+                    store.portRadarSearchQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
             }
         }
         .padding(.horizontal, 12)
@@ -253,8 +253,39 @@ struct LocalPortRadarView: View {
         .cnLiquidGlassCapsule()
     }
 
-    /// Open warm-paper borderless port ledger (Scheme C — zero outer wireframe cage).
+    private var selectedPortEntry: ListeningPortEntry? {
+        if let id = store.selectedPortRadarEntryID,
+           let matched = filteredEntries.first(where: { $0.id == id }) {
+            return matched
+        }
+        return filteredEntries.first
+    }
+
+    private func matchedProcessNode(for entry: ListeningPortEntry) -> AgentProcessNode? {
+        store.agentProcessTopology.nodes.first { $0.pid == entry.pid }
+    }
+
+    /// Open warm-paper borderless port ledger with side-by-side linked process/host/branch inspector.
     private var portLedgerContainer: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                portLedgerList
+                    .frame(minWidth: 460, maxWidth: .infinity)
+                if let entry = selectedPortEntry {
+                    portInspectorPanel(entry)
+                        .frame(width: 310)
+                }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                portLedgerList
+                if let entry = selectedPortEntry {
+                    portInspectorPanel(entry)
+                }
+            }
+        }
+    }
+
+    private var portLedgerList: some View {
         CNOpenPaperSection("当前监听端点") {
             Text(verbatim: "\(filteredEntries.count)")
                 .font(.system(size: 11.5, weight: .medium).monospacedDigit())
@@ -274,8 +305,111 @@ struct LocalPortRadarView: View {
         }
     }
 
+    private func portInspectorPanel(_ entry: ListeningPortEntry) -> some View {
+        let matchedNode = matchedProcessNode(for: entry)
+        return SurfaceCard(
+            title: CNL10n.format("端口 :%d 归属与风险", entry.port),
+            symbol: entry.isExposedToLAN ? "exclamationmark.triangle" : "point.3.connected.trianglepath.dotted",
+            prominence: .quiet,
+            tint: entry.isExposedToLAN ? CNTheme.warning : CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.processName)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(verbatim: "PID \(entry.pid) · \(entry.displayAddress)")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    inspectorMetaRow(
+                        label: "监听暴露",
+                        value: entry.isExposedToLAN ? CNL10n.string("同 Wi-Fi 可见（0.0.0.0）") : CNL10n.string("仅本机回环")
+                    )
+                    if let git = entry.gitAttribution {
+                        inspectorMetaRow(
+                            label: "项目与分支",
+                            value: [git.repoName, git.displayBranchLabel].compactMap { $0 }.joined(separator: " · ")
+                        )
+                        if let agent = git.agentHint {
+                            inspectorMetaRow(label: "推断助手", value: agent)
+                        }
+                    }
+                    if let matchedNode {
+                        inspectorMetaRow(
+                            label: "宿主归属",
+                            value: matchedNode.anchorHostName ?? CNL10n.string("独立或已失去宿主")
+                        )
+                    } else {
+                        inspectorMetaRow(
+                            label: "宿主归属",
+                            value: CNL10n.string("未归入 AI 孤儿候选（可定位系统进程组核对）")
+                        )
+                    }
+                    if let dir = entry.gitAttribution?.redactedRootPath ?? entry.redactedWorkingDirectory {
+                        inspectorMetaRow(label: "工作目录", value: dir)
+                    }
+                }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Button {
+                        store.openPortProcessForTermination(entry)
+                    } label: {
+                        Label("查看所属进程", systemImage: "arrow.up.right.square")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .cnGlassButton(prominent: true)
+                    .controlSize(.small)
+
+                    HStack(spacing: 8) {
+                        if let loopbackURL = entry.loopbackURLString {
+                            Button {
+                                copyLoopbackURL(loopbackURL, entryID: entry.id)
+                            } label: {
+                                Label(
+                                    copiedEntryID == entry.id ? "已复制" : "复制地址",
+                                    systemImage: copiedEntryID == entry.id ? "checkmark" : "doc.on.doc"
+                                )
+                            }
+                            .cnGlassButton()
+                            .controlSize(.small)
+                        }
+
+                        if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
+                            Button {
+                                store.revealInFinder(URL(fileURLWithPath: revealPath))
+                            } label: {
+                                Label("访达定位", systemImage: "folder")
+                            }
+                            .cnGlassButton()
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func inspectorMetaRow(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(CNL10n.string(label))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func portRow(_ entry: ListeningPortEntry) -> some View {
         let isHovered = hoveredEntryID == entry.id
+        let isSelected = selectedPortEntry?.id == entry.id
         return HStack(alignment: .center, spacing: 12) {
             // Column 1: Calibrated fixed-width port badge
             HStack(spacing: 0) {
@@ -322,7 +456,7 @@ struct LocalPortRadarView: View {
                         HStack(spacing: 4) {
                             Image(systemName: git.isWorktree ? "arrow.triangle.branch" : "folder")
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(git.isWorktree ? CNTheme.violet : CNTheme.cyan)
+                                .foregroundStyle(git.isWorktree ? CNTheme.mint : CNTheme.cyan)
                             Text(git.repoName)
                                 .font(.system(size: 10.5, weight: .medium))
                             if let branch = git.displayBranchLabel {
@@ -397,6 +531,7 @@ struct LocalPortRadarView: View {
                 }
 
                 Button {
+                    store.selectedPortRadarEntryID = entry.id
                     store.openPortProcessForTermination(entry)
                 } label: {
                     Image(systemName: "arrow.up.right.square")
@@ -404,32 +539,58 @@ struct LocalPortRadarView: View {
                 }
                 .cnGlassButton()
                 .controlSize(.small)
-                .help(CNL10n.string("进程退出确认…"))
-                .accessibilityLabel(CNL10n.string("进程退出确认…"))
+                .help(CNL10n.string("查看所属进程"))
+                .accessibilityLabel(CNL10n.string("查看所属进程"))
+
+                Menu {
+                    portRowMenuContent(entry)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(CNL10n.string("更多操作"))
+                .accessibilityLabel(CNL10n.string("更多操作"))
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(isHovered ? CNTheme.rowHover : Color.clear)
+        .background(
+            isSelected
+                ? CNTheme.accent.opacity(0.09)
+                : (isHovered ? CNTheme.rowHover : Color.clear)
+        )
         .contentShape(Rectangle())
+        .onTapGesture {
+            store.selectedPortRadarEntryID = entry.id
+        }
         .onHover { hovering in
             hoveredEntryID = hovering ? entry.id : (hoveredEntryID == entry.id ? nil : hoveredEntryID)
         }
         .contextMenu {
-            if let loopbackURL = entry.loopbackURLString {
-                Button(CNL10n.string("复制地址")) {
-                    copyLoopbackURL(loopbackURL, entryID: entry.id)
-                }
+            portRowMenuContent(entry)
+        }
+    }
+
+    @ViewBuilder
+    private func portRowMenuContent(_ entry: ListeningPortEntry) -> some View {
+        if let loopbackURL = entry.loopbackURLString {
+            Button(CNL10n.string("复制地址")) {
+                copyLoopbackURL(loopbackURL, entryID: entry.id)
             }
-            if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
-                Button("Finder") {
-                    store.revealInFinder(URL(fileURLWithPath: revealPath))
-                }
+        }
+        if let revealPath = entry.gitAttribution?.rootPath ?? entry.workingDirectory {
+            Button("在 Finder 中显示") {
+                store.revealInFinder(URL(fileURLWithPath: revealPath))
             }
-            Divider()
-            Button(CNL10n.string("进程退出确认…")) {
-                store.openPortProcessForTermination(entry)
-            }
+        }
+        Divider()
+        Button(CNL10n.string("查看所属进程")) {
+            store.selectedPortRadarEntryID = entry.id
+            store.openPortProcessForTermination(entry)
         }
     }
 

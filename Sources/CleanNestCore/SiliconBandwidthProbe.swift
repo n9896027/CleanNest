@@ -768,17 +768,17 @@ public enum WiredVRAMGuardProbe {
         let summary: String
         if isSystemDefault {
             riskLevel = .systemDefault
-            summary = "当前使用 macOS 默认动态 Wired VRAM 池（iogpu.wired_limit_mb=0）；如需为大模型提高上限，安全推荐值不超过 \(recommendedMB) MB，硬防砖上限为 \(maxSafeMB) MB。"
+            summary = CoreText.format("当前使用 macOS 默认动态 Wired VRAM 池（iogpu.wired_limit_mb=0）；如需为大模型提高上限，安全推荐值不超过 %@ MB，硬防砖上限为 %@ MB。", "\(recommendedMB)", "\(maxSafeMB)")
         } else if let currentMB = normalizedCurrent {
             if currentMB > maxSafeMB {
                 riskLevel = .criticalBrickRisk
-                summary = "当前 Wired VRAM 上限 \(currentMB) MB 已超出防砖护栏上限 \(maxSafeMB) MB（必须至少为内核与 WindowServer 保留 \(CleanNestFormatting.memoryBytes(minimumReserve))），存在严重卡死风险，建议立即下调或还原默认。"
+                summary = CoreText.format("当前 Wired VRAM 上限 %@ MB 已超出防砖护栏上限 %@ MB（必须至少为内核与 WindowServer 保留 %@），存在严重卡死风险，建议立即下调或还原默认。", "\(currentMB)", "\(maxSafeMB)", "\(CleanNestFormatting.memoryBytes(minimumReserve))")
             } else if currentMB > recommendedMB {
                 riskLevel = .elevated
-                summary = "当前 Wired VRAM 上限 \(currentMB) MB 高于保守推荐值 \(recommendedMB) MB，但仍处于硬防砖上限 \(maxSafeMB) MB 内；高负载下请留意内存压缩与交换。"
+                summary = CoreText.format("当前 Wired VRAM 上限 %@ MB 高于保守推荐值 %@ MB，但仍处于硬防砖上限 %@ MB 内；高负载下请留意内存压缩与交换。", "\(currentMB)", "\(recommendedMB)", "\(maxSafeMB)")
             } else {
                 riskLevel = .safe
-                summary = "当前 Wired VRAM 上限 \(currentMB) MB 位于安全护栏范围内（推荐值 \(recommendedMB) MB，硬上限 \(maxSafeMB) MB）。"
+                summary = CoreText.format("当前 Wired VRAM 上限 %@ MB 位于安全护栏范围内（推荐值 %@ MB，硬上限 %@ MB）。", "\(currentMB)", "\(recommendedMB)", "\(maxSafeMB)")
             }
         } else {
             riskLevel = .systemDefault

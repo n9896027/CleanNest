@@ -26,6 +26,7 @@ struct SystemStatusView: View {
     @State private var showsAllAlertEvents = false
     @State private var confirmingClearAlerts = false
     @State private var inspectedIncident: IncidentSnapshot? = nil
+    @State private var missingIncidentNotice: String? = nil
 
     init() {
         let envSubtab = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased()
@@ -61,7 +62,7 @@ struct SystemStatusView: View {
                                 Image(systemName: "sparkles.rectangle.stack")
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(CNTheme.accent)
-                                Text("一键省空间")
+                                Text("查看清理建议")
                                     .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(.primary)
                             }
@@ -107,6 +108,16 @@ struct SystemStatusView: View {
                     nativeRealtimeCard
                     systemDiskQuickAdvisorBanner
                 } else if selectedSection == "趋势与告警" {
+                    if let missingNotice = missingIncidentNotice {
+                        InlineBanner(
+                            title: "该告警时刻的异常快照已不存在",
+                            detail: missingNotice,
+                            kind: .info,
+                            actionTitle: "知道了"
+                        ) {
+                            missingIncidentNotice = nil
+                        }
+                    }
                     metricHistoryCard
                     systemAlertTimelineCard
                 } else if selectedSection == "内存进程",
@@ -153,7 +164,12 @@ struct SystemStatusView: View {
 
                     systemDiskQuickAdvisorBanner
 
-                    hardwareLongevityEntryCard
+                    HardwareLongevityCard(
+                        snapshot: store.hardwareLongevity,
+                        isRefreshing: store.hardwareLongevityIsRefreshing
+                    ) {
+                        Task { await store.refreshHardwareLongevity(force: true) }
+                    }
                 } else {
                     EmptyPanel(
                         symbol: "waveform.path.ecg",
@@ -171,6 +187,7 @@ struct SystemStatusView: View {
         .onAppear {
             realtimeSample = store.nativeMonitorSample
             applyRequestedProcessNavigationIfNeeded()
+            applyRequestedIncidentEventIfNeeded()
             syncPinnedProcessOrder(forceRefresh: true)
             store.setSystemStatusProcessTabVisible(selectedSection == "内存进程")
         }
@@ -201,6 +218,9 @@ struct SystemStatusView: View {
         }
         .onChange(of: store.requestedHighlightedProcessGroupID) { _, _ in
             applyRequestedProcessNavigationIfNeeded()
+        }
+        .onChange(of: store.requestedIncidentEventID) { _, _ in
+            applyRequestedIncidentEventIfNeeded()
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             switch selectedSection {
@@ -306,7 +326,7 @@ struct SystemStatusView: View {
                         ))
                         .font(.subheadline.weight(.semibold))
                     }
-                    Text("已联合检查系统缓存、容器与虚拟手机、AI 助手缓存、安装包、大模型与大软件，每项都写清了来历与能不能删。")
+                    Text("已联合检查系统缓存、容器与模拟器、AI 助手缓存、安装包、大模型与大软件，每项都写清了来历与能不能删。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -391,7 +411,7 @@ struct SystemStatusView: View {
                     }
                 } else if store.menuBarConfiguration.isEnabled {
                     HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text("正在等待第一个本机样本…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -654,6 +674,31 @@ struct SystemStatusView: View {
         }
     }
 
+    private func applyRequestedIncidentEventIfNeeded() {
+        guard let requestedID = store.requestedIncidentEventID else { return }
+        store.requestedIncidentEventID = nil
+        selectedSection = "趋势与告警"
+
+        guard let alert = store.systemAlertEvents.first(where: { $0.id == requestedID }) else {
+            missingIncidentNotice = CNL10n.string("原告警事件已过期或被清空；CleanNest 不会用当前实时进程冒充历史异常快照。")
+            return
+        }
+        // Match the closest captured incident snapshot within ±10 minutes of the alert timestamp.
+        let matched = store.incidentSnapshots.min { lhs, rhs in
+            abs(lhs.capturedAt.timeIntervalSince(alert.lastObservedAt))
+                < abs(rhs.capturedAt.timeIntervalSince(alert.lastObservedAt))
+        }
+        if let matched, abs(matched.capturedAt.timeIntervalSince(alert.lastObservedAt)) <= 600 {
+            missingIncidentNotice = nil
+            inspectedIncident = matched
+        } else {
+            missingIncidentNotice = CNL10n.format(
+                "事件发生于 %@，但当时未捕获快照或快照已按保留策略清理；不会使用当前实时进程充当历史现场。",
+                alert.lastObservedAt.formatted(date: .abbreviated, time: .standard)
+            )
+        }
+    }
+
     private func incidentsWithinChartRange(samples: [MetricSample]) -> [IncidentSnapshot] {
         guard let first = samples.map(\.sampledAt).min(),
               let last = samples.map(\.sampledAt).max() else {
@@ -863,7 +908,7 @@ struct SystemStatusView: View {
                         Button(showsAllAlertEvents
                             ? "收起至最近 8 条"
                             : CNL10n.format("显示全部 %d 条告警", filtered.count)) {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 showsAllAlertEvents.toggle()
                             }
                         }
@@ -1150,7 +1195,7 @@ struct SystemStatusView: View {
 
                     if allGroups.count > 10 {
                         Button(showsAllMemoryProcesses ? "只显示前 10 个 App" : CNL10n.format("显示全部 %@ 个 App", String(describing: allGroups.count))) {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 showsAllMemoryProcesses.toggle()
                             }
                         }
@@ -1211,7 +1256,7 @@ struct SystemStatusView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                staticUpdate {
                     if isExpanded {
                         expandedMemoryGroupIDs.remove(group.id)
                     } else {
@@ -1286,7 +1331,6 @@ struct SystemStatusView: View {
                         }
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(.vertical, 8)
@@ -1382,7 +1426,7 @@ struct SystemStatusView: View {
                 .help(CNL10n.string(reason))
         } else if isTerminating {
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
                 Text(requiresForce ? "正在强制结束…" : "正在请求退出…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1406,30 +1450,26 @@ struct SystemStatusView: View {
 
     @ViewBuilder
     private func memoryGroupIcon(_ group: MemoryApplicationGroup) -> some View {
-        if let appIcon = resolvedAppIcon(for: group) {
-            Image(nsImage: appIcon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 34, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        } else {
-            let isSystemLike = group.protectedProcessCount == group.processes.count
-                || group.displayName.hasPrefix("com.apple.")
-            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
-                .frame(width: 34, height: 34)
-                .background(
-                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+        ApplicationIconView(request: .path(group.applicationBundlePath)) { appIcon in
+            if let appIcon {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                let isSystemLike = group.protectedProcessCount == group.processes.count
+                    || group.displayName.hasPrefix("com.apple.")
+                Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(
+                        (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+            }
         }
-    }
-
-    private func resolvedAppIcon(for group: MemoryApplicationGroup) -> NSImage? {
-        guard let bundlePath = group.applicationBundlePath,
-              FileManager.default.fileExists(atPath: bundlePath) else { return nil }
-        return ApplicationIconCache.icon(forPath: bundlePath)
     }
 
     private func memoryMetric(_ title: String, bytes: Int64?, detail: String? = nil) -> some View {
@@ -1856,7 +1896,7 @@ struct MaintenanceView: View {
     private func maintenanceStageBanner(_ stageText: String) -> some View {
         SurfaceCard(prominence: .quiet, tint: CNTheme.accent) {
             HStack(spacing: 12) {
-                ProgressView()
+                StaticBusyIndicator()
                     .controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stageText)

@@ -53,11 +53,11 @@ struct RuntimeProcessTreeView: View {
                     PageHeader(
                         title: "AI 后台残留程序检查",
                         subtitle: "有时候关掉了 Cursor、Claude 或终端窗口，但它之前启动的浏览器自动化或辅助小工具还偷偷留在后台吃内存。这里只清理没人认领的残留程序。",
-                        eyebrow: "运行控制 · 释放被偷偷吃掉的内存"
+                        eyebrow: "运行 · 进程与端口"
                     ) {
                         HStack(spacing: 8) {
                             if store.agentProcessTopologyIsScanning {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                             }
                             CNCeramicActionButton(
                                 title: "重新扫描",
@@ -78,7 +78,9 @@ struct RuntimeProcessTreeView: View {
                             kind: store.orphanProcessReapMessageIsWarning ? .warning : .success,
                             actionTitle: store.pendingForceKillOrphanNodes.isEmpty ? nil : "强制关闭卡死程序…"
                         ) {
-                            showingForceKillConfirmation = true
+                            if store.prepareOrphanReapConfirmationPlan(forceKill: true) != nil {
+                                showingForceKillConfirmation = true
+                            }
                         }
                     }
 
@@ -149,7 +151,11 @@ struct RuntimeProcessTreeView: View {
                 orphanActionBar
             }
         }
-        .sheet(isPresented: $showingReapConfirmation) {
+        .sheet(isPresented: $showingReapConfirmation, onDismiss: {
+            if !store.orphanProcessReapIsRunning {
+                store.cancelOrphanReapConfirmationPlan()
+            }
+        }) {
             OrphanReapConfirmationSheet(
                 preview: store.orphanProcessReapPreview,
                 isRunning: store.orphanProcessReapIsRunning
@@ -166,7 +172,9 @@ struct RuntimeProcessTreeView: View {
             Button("确认强制结束", role: .destructive) {
                 Task { await store.forceKillPendingOrphanProcesses() }
             }
-            Button("取消", role: .cancel) {}
+            Button("取消", role: .cancel) {
+                store.cancelOrphanReapConfirmationPlan()
+            }
         } message: {
             Text(CNL10n.format(
                 "将再次核对 %d 个进程的四元组身份与孤儿条件后发送 SIGKILL；未保存状态可能丢失，但不会影响活跃宿主。",
@@ -555,7 +563,9 @@ struct RuntimeProcessTreeView: View {
             }
             Spacer()
             Button("回收选中孤儿进程…") {
-                showingReapConfirmation = true
+                if store.prepareOrphanReapConfirmationPlan(forceKill: false) != nil {
+                    showingReapConfirmation = true
+                }
             }
             .cnGlassButton(prominent: true)
             .tint(CNTheme.warning)

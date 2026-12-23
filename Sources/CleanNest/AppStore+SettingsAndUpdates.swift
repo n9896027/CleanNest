@@ -7,6 +7,16 @@ import CleanNestCore
 import CleanNestMutation
 
 
+extension GitHubReleaseInfo {
+    var updateDisplayVersion: String {
+        resolvedBuild.map { CNL10n.format("%@（构建 %@）", tagName, $0) } ?? tagName
+    }
+
+    var updatePromptID: String {
+        resolvedBuild.map { tagName + "#" + $0 } ?? tagName
+    }
+}
+
 @MainActor
 extension AppStore {
     func revealInFinder(_ url: URL) {
@@ -38,7 +48,27 @@ extension AppStore {
         // access state changes solely after a later probe succeeds.
     }
 
+    var menuBarAvailableUpdateRelease: GitHubReleaseInfo? {
+        if case .updateAvailable(_, let release) = appUpdateState {
+            return release
+        }
+        return nil
+    }
+
+    var resolvedUpdateRelaunchMode: AppUpdateRelaunchMode {
+        // Showing the update sheet temporarily mounts the main window.
+        CleanNestLaunchContext.menuBarOnly || !isMainWindowVisible ? .menubarOnly : .window
+    }
+
+    func openUpdateCheckerFromMenuBar() {
+        showMainWindow(selection: selection ?? .overview)
+        showingUpdateChecker = true
+    }
+
     func presentUpdateChecker() {
+        if !isMainWindowVisible {
+            showMainWindow(selection: selection ?? .overview)
+        }
         showingUpdateChecker = true
         // Reopening a sheet is not a new network request. Existing Release and
         // verified-package state stays visible until the user explicitly checks.
@@ -110,6 +140,7 @@ extension AppStore {
 
             let decision = try AppUpdatePolicy.decision(
                 localVersion: currentVersion,
+                localBuild: AppMetadata.build,
                 release: release
             )
             guard appUpdateCheckID == checkID else { return }
@@ -118,14 +149,17 @@ extension AppStore {
                 appUpdateState = .updateAvailable(currentVersion: currentVersion, release: release)
                 reconcileVerifiedPackage(with: release)
                 if automatic,
-                   settings.string(forKey: "lastAutomaticUpdatePromptTag") != release.tagName {
-                    settings.set(release.tagName, forKey: "lastAutomaticUpdatePromptTag")
+                   isMainWindowVisible,
+                   settings.string(forKey: "lastAutomaticUpdatePromptTag") != release.updatePromptID {
+                    settings.set(release.updatePromptID, forKey: "lastAutomaticUpdatePromptTag")
                     showingUpdateChecker = true
                 }
             case .upToDate:
                 appUpdateState = .upToDate(currentVersion: currentVersion, release: release)
+                clearStaleUpdatePackagesAfterUpToDate()
             case .localVersionAhead:
                 appUpdateState = .localVersionAhead(currentVersion: currentVersion, release: release)
+                clearStaleUpdatePackagesAfterUpToDate()
             }
             lastSuccessfulAppUpdateState = appUpdateState
             markAppUpdateCheckSucceeded(at: Date())
@@ -258,6 +292,13 @@ extension AppStore {
         }
     }
 
+    private func blockInstallerIfBusy(_ candidate: (url: URL, package: AppUpdatePackage)) -> Bool {
+        guard hasActiveDestructiveOrWriteOperation else { return false }
+        let message = CNL10n.format("请先完成或停止以下操作，再打开安装器：%@", activeOperationDescription)
+        appUpdateDownloadState = .failed(message: message, package: candidate.package, packageURL: candidate.url)
+        return true
+    }
+
     func openDownloadedUpdateInstaller() {
         guard !demoMode, !appUpdateInstallerOpenIsInFlight,
               !appUpdateDownloadState.isBusy else { return }
@@ -276,6 +317,8 @@ extension AppStore {
               verified.fileURL == candidate.url,
               verified.package.isSameAsset(as: candidate.package) else { return }
 
+        appUpdateNotice = nil
+        guard !blockInstallerIfBusy(candidate) else { return }
         appUpdateInstallerOpenIsInFlight = true
         appUpdateDownloadState = .verifying(packageURL: candidate.url, package: candidate.package)
         let openID = UUID()
@@ -291,9 +334,28 @@ extension AppStore {
                     try verified.revalidate()
                 }.value
                 try Task.checkCancellation()
+                await self.flushPersistentStateForUpgrade()
+                try Task.checkCancellation()
                 guard self.appUpdateDownloadID == openID else { return }
-                guard self.isExpectedUpdateCacheURL(candidate.url),
-                      try AppUpdateCachedFileIdentity.capture(at: candidate.url) == verified.fileIdentity else {
+                // A write may have started during validation or the ordered flush.
+                if self.blockInstallerIfBusy(candidate) {
+                    self.appUpdateInstallerOpenIsInFlight = false
+                    self.appUpdateDownloadTask = nil
+                    return
+                }
+                guard self.isExpectedUpdateCacheURL(candidate.url) else {
+                    throw AppUpdateCachedPackageError.missingOrChanged
+                }
+                let relaunchIntent = AppUpdateRelaunchIntent(
+                    targetVersion: verified.releaseVersion,
+                    targetBuild: verified.releaseBuild,
+                    launchMode: self.resolvedUpdateRelaunchMode
+                )
+                let cache = try AppUpdateCacheDirectory(candidate.url.deletingLastPathComponent())
+                try cache.writeRelaunchIntent(relaunchIntent)
+                var opened = false
+                defer { if !opened { try? cache.removeRelaunchIntent() } }
+                guard (try? cache.identity(candidate.url)) == verified.fileIdentity else {
                     throw AppUpdateCachedPackageError.missingOrChanged
                 }
                 // Launch Services accepts a URL, not the verified descriptor. Keep
@@ -308,6 +370,7 @@ extension AppStore {
                     self.appUpdateDownloadTask = nil
                     return
                 }
+                opened = true
                 self.appUpdateDownloadState = .installerOpened(
                     packageURL: candidate.url,
                     package: candidate.package
@@ -405,11 +468,41 @@ extension AppStore {
         }
     }
 
+    private func alreadyInstalled(_ package: VerifiedAppUpdatePackage) -> Bool {
+        guard let version = AppMetadata.shortVersion else { return false }
+        return AppUpdatePolicy.isInstalledVersionAtLeast(
+            localVersion: version, localBuild: AppMetadata.build,
+            targetVersion: package.releaseVersion, targetBuild: package.releaseBuild
+        )
+    }
+
+    private func cleanInstalledUpdateArtifacts() {
+        guard !demoMode else { return }
+        let version = AppMetadata.shortVersion
+        let build = AppMetadata.build
+        Task.detached(priority: .utility) {
+            guard let cache = AppUpdateCacheDirectory.existing() else { return }
+            _ = try? cache.cleanupStaleArtifacts(localVersion: version, localBuild: build)
+        }
+    }
+
+    func clearStaleUpdatePackagesAfterUpToDate() {
+        cleanInstalledUpdateArtifacts()
+        guard let verifiedAppUpdatePackage, alreadyInstalled(verifiedAppUpdatePackage) else { return }
+        self.verifiedAppUpdatePackage = nil
+        persistVerifiedAppUpdatePackage()
+        if !appUpdateDownloadState.isBusy { appUpdateDownloadState = .idle }
+    }
+
     func restoreVerifiedAppUpdatePackage() async {
-        guard let data = settings.data(forKey: "verifiedAppUpdatePackage"),
-              let cached = try? JSONDecoder().decode(VerifiedAppUpdatePackage.self, from: data) else {
+        cleanInstalledUpdateArtifacts()
+        guard let data = settings.data(forKey: "verifiedAppUpdatePackage") else { return }
+        guard let cached = try? JSONDecoder().decode(VerifiedAppUpdatePackage.self, from: data),
+              !alreadyInstalled(cached) else {
+            settings.removeObject(forKey: "verifiedAppUpdatePackage")
             return
         }
+        let request = appUpdateDownloadID
         guard isExpectedUpdateCacheURL(cached.fileURL) else {
             verifiedAppUpdatePackage = nil
             persistVerifiedAppUpdatePackage()
@@ -419,6 +512,7 @@ extension AppStore {
             try await Task.detached(priority: .utility) {
                 try cached.revalidate()
             }.value
+            guard request == appUpdateDownloadID, !hasShutdownForTermination else { return }
             verifiedAppUpdatePackage = cached
             if let release = appUpdateState.release, cached.matches(release: release) {
                 appUpdateDownloadState = .readyToInstall(
@@ -427,6 +521,7 @@ extension AppStore {
                 )
             }
         } catch {
+            guard request == appUpdateDownloadID, !hasShutdownForTermination else { return }
             if isExpectedUpdateCacheURL(cached.fileURL) {
                 try? AppUpdateCacheDirectory(cached.fileURL.deletingLastPathComponent()).remove(cached.fileURL)
             }
@@ -543,7 +638,15 @@ extension AppStore {
             "desktopWidgetShowGuardCard",
             "desktopWidgetAutoDimWhenCovered",
             "desktopWidgetLockPosition",
-            "appearancePreference"
+            "appearancePreference",
+            "proAutopilotEnabled",
+            "proAutopilotMode",
+            "proAutopilotDiskThresholdPercent",
+            "proAutopilotRetentionDays",
+            "proAutopilotOrphanReapEnabled",
+            "proAutopilotOrphanExitConfirmed",
+            "proAutopilotThermalPreset",
+            "proAutopilotADEDriftTolerance"
         ]
         for key in keys { settings.removeObject(forKey: key) }
         for kind in DesktopWidgetCardKind.allCases {
@@ -552,6 +655,22 @@ extension AppStore {
 
         appearancePreference = .light
         desktopWidgetsEnabled = false
+        proAutopilotBackgroundTask?.cancel()
+        proAutopilotBackgroundTask = nil
+        proAutopilotEnabled = false
+        proAutopilotMode = .dryRunAlert
+        proAutopilotDiskThresholdPercent = 15
+        proAutopilotRetentionDays = 14
+        proAutopilotOrphanReapEnabled = false
+        proAutopilotOrphanExitConfirmed = false
+        proAutopilotThermalPreset = .strong
+        proAutopilotADEDriftTolerance = 5
+        proAutopilotDraftController = AutomationPolicyDraftController(
+            effective: AutomationPolicySnapshot(),
+            isProUnlocked: proLicenseOverview.isProUnlocked,
+            licenseTier: proLicenseOverview.tier
+        )
+        syncProAutopilotBackgroundLoop()
         desktopWidgetShowMemoryCard = true
         desktopWidgetShowStorageCard = true
         desktopWidgetShowGuardCard = true
@@ -629,7 +748,7 @@ extension AppStore {
     func refreshCLIMCPIntegrationStatus() {
         if demoMode {
             cliSymlinkState = .linkedToCurrentApp(
-                symlinkPath: "/Users/demo/.local/bin/cleannest",
+                symlinkPath: Self.demoHome.appendingPathComponent(".local/bin/cleannest", isDirectory: false).path,
                 targetPath: "/Applications/CleanNest.app/Contents/Helpers/cleannest",
                 inPATH: true
             )
@@ -702,7 +821,7 @@ extension AppStore {
             pendingMCPConfigPreview = MCPConfigChangePreview(
                 client: client,
                 action: action,
-                configURL: URL(fileURLWithPath: "/Users/demo/mcp-demo.json"),
+                configURL: Self.demoHome.appendingPathComponent("mcp-demo.json", isDirectory: false),
                 configDisplayPath: client.relativeConfigDisplayPath,
                 targetExecutablePath: demoPath,
                 existingFilePresent: true,

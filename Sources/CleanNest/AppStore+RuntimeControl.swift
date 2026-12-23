@@ -11,7 +11,46 @@ extension AppStore {
     // MARK: - Primary Workspace Navigation
 
     func recordWorkspaceSubItem(_ item: SidebarItem) {
-        lastSubItemByWorkspace[item.workspace] = item
+        let canonical = item.canonicalTabItem
+        lastSubItemByWorkspace[canonical.workspace] = canonical
+        syncMergedMode(for: item)
+    }
+
+    func syncMergedMode(for item: SidebarItem) {
+        switch item {
+        case .spaceAdvisor:
+            if cleanupSpaceMode != .recommended {
+                cleanupSpaceMode = .recommended
+            }
+        case .evolution:
+            if cleanupSpaceMode != .preferences {
+                cleanupSpaceMode = .preferences
+            }
+        case .cleanup:
+            if cleanupSpaceMode != .allItems {
+                cleanupSpaceMode = .allItems
+            }
+        case .portRadar:
+            if processesAndPortsMode != .ports {
+                processesAndPortsMode = .ports
+            }
+        case .runtimeProcesses:
+            if processesAndPortsMode != .backgroundProcesses {
+                processesAndPortsMode = .backgroundProcesses
+            }
+        case .maintenance:
+            if healthAndRepairMode != .repair {
+                healthAndRepairMode = .repair
+            }
+        case .devDoctor:
+            if healthAndRepairMode != .healthCheck {
+                healthAndRepairMode = .healthCheck
+            }
+        case .desktopWidgets:
+            selectedSettingsSection = .menuBar
+        default:
+            break
+        }
     }
 
     func selectWorkspace(_ workspace: PrimaryWorkspace) {
@@ -27,16 +66,89 @@ extension AppStore {
         }
     }
 
+    func selectKeyboardShortcut(_ shortcut: NavigationKeyboardShortcut) {
+        var rememberedByTarget: [CleanNestTargetWorkspace: CleanNestRouteDestination] = [:]
+        for (workspace, item) in lastSubItemByWorkspace {
+            rememberedByTarget[workspace.targetWorkspace] = item.targetRoute.destination
+        }
+        let resolved = NavigationRouteResolver.resolve(
+            shortcut: shortcut,
+            rememberedDestinationByWorkspace: rememberedByTarget
+        )
+        let targetItem = SidebarItem(surface: NavigationRouteResolver.legacySurface(for: resolved))
+        if selection != targetItem {
+            selection = targetItem
+        }
+    }
+
+    func openCleanupSpace(mode: CleanupSpaceSegment) {
+        cleanupSpaceMode = mode
+        switch mode {
+        case .recommended:
+            selection = .spaceAdvisor
+        case .allItems:
+            selection = .cleanup
+        case .preferences:
+            selection = .evolution
+        }
+    }
+
+    func openProcessesAndPorts(mode: ProcessesAndPortsSegment) {
+        processesAndPortsMode = mode
+        selection = (mode == .ports) ? .portRadar : .runtimeProcesses
+    }
+
+    func openHealthAndRepair(mode: HealthAndRepairSegment) {
+        healthAndRepairMode = mode
+        selection = (mode == .repair) ? .maintenance : .devDoctor
+    }
+
+    func openDeveloperTools(mode: DeveloperToolsSegment = .containers) {
+        developerToolsMode = mode
+        selection = .containersAndSimulators
+    }
+
+    /// Unified history and recovery feed aggregating cleanup ledger, assistant recovery points,
+    /// system maintenance PID records, Pro autopilot runs, and activity summaries.
+    var unifiedHistoryRecords: [UnifiedHistoryRecord] {
+        let assistantPoints: [(id: String, title: String, createdAt: Date, bytes: Int64)] =
+            agentWorkspaceRecoveryRecords
+                .filter { $0.restoredAt == nil }
+                .map { record in
+                    let providerName = record.items.first?.candidate.provider.displayName ?? CNL10n.string("AI 助手")
+                    return (
+                        id: record.id.uuidString,
+                        title: CNL10n.format("%@ 恢复点", providerName),
+                        createdAt: record.createdAt,
+                        bytes: record.archiveAllocatedBytes > 0 ? record.archiveAllocatedBytes : record.originalAllocatedBytes
+                    )
+                }
+        return UnifiedHistoryAggregator.aggregate(
+            activities: activities,
+            cleanupRecords: cleanupExecutionLedger.records,
+            maintenanceRecords: maintenanceHistory,
+            autopilotRuns: proValueLedger.recentAutopilotRuns,
+            liveCounts: ledgerPresence.mapValues { $0.restorable.count },
+            assistantRecoveryPoints: assistantPoints
+        )
+    }
+
     func openPortRadar(searchQuery: String? = nil) {
         if let searchQuery, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             localPortRadarFilter = .all
             requestedPortRadarSearchQuery = searchQuery
         }
+        processesAndPortsMode = .ports
         showMainWindow(selection: .portRadar)
     }
 
     func openSystemStatusTrends() {
         requestedSystemStatusSection = "趋势与告警"
+        selection = .status
+    }
+
+    func openSystemStatusDeviceInfo() {
+        requestedSystemStatusSection = "设备信息"
         selection = .status
     }
 
@@ -124,16 +236,140 @@ extension AppStore {
         selectedOrphanProcessIDs.removeAll()
     }
 
+    func makeConfirmedOrphanProcessPlan(
+        for targets: [AgentProcessNode],
+        snapshotID: String = UUID().uuidString,
+        now: Date = Date()
+    ) -> ConfirmedExecutionPlan {
+        let descriptors = targets.map { node in
+            ExecutionTargetDescriptor(
+                id: node.id,
+                displayName: node.displayName,
+                sourceDomain: "runtime-processes",
+                path: node.executablePath,
+                consequence: .sessionInterruption,
+                estimatedBytes: 0,
+                recoveryPromise: "仅向已失去宿主的孤儿进程发送退出信号，无法自动恢复运行现场"
+            )
+        }
+        return ConfirmedExecutionPlan(
+            confirmedSnapshotID: snapshotID,
+            createdAt: now,
+            expiresAt: now.addingTimeInterval(300),
+            targets: descriptors,
+            protectedExclusions: [],
+            allowsMixedConsequences: false
+        )
+    }
+
+    func executeConfirmedOrphanProcessReap(
+        targets: [AgentProcessNode],
+        plan: ConfirmedExecutionPlan,
+        requestedTargetIDs: [String],
+        confirmed: Bool,
+        allowForceKill: Bool,
+        now: Date = Date()
+    ) async -> ExecutionBatchReceipt? {
+        guard !demoMode else {
+            orphanProcessReapMessage = CNL10n.string("演示模式不会向任何进程发送终止信号。")
+            orphanProcessReapMessageIsWarning = false
+            return nil
+        }
+        guard !orphanProcessReapIsRunning else { return nil }
+
+        let authorized: [ExecutionTargetDescriptor]
+        do {
+            authorized = try plan.authorizeExecution(
+                requestedTargetIDs: requestedTargetIDs,
+                confirmed: confirmed,
+                now: now
+            )
+        } catch {
+            orphanProcessReapMessage = error.localizedDescription
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(error.localizedDescription)
+            return nil
+        }
+        guard !authorized.isEmpty else {
+            return ExecutionBatchReceipt(planID: plan.id, items: [], ledgerPersisted: true)
+        }
+        let authorizedIDs = Set(authorized.map(\.id))
+        let scopedTargets = targets.filter { authorizedIDs.contains($0.id) }
+        guard scopedTargets.count == authorizedIDs.count else {
+            let guardError = ExecutionPlanGuardError.targetOutsideConfirmedSnapshot("orphan-mismatch")
+            orphanProcessReapMessage = guardError.localizedDescription
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(guardError.localizedDescription)
+            return nil
+        }
+        lastConfirmedExecutionPlan = plan
+
+        await executeOrphanProcessReap(targets: scopedTargets, allowForceKill: allowForceKill)
+        return lastExecutionBatchReceipt
+    }
+
+    @discardableResult
+    func prepareOrphanReapConfirmationPlan(forceKill: Bool, now: Date = Date()) -> ConfirmedExecutionPlan? {
+        let targets = forceKill ? pendingForceKillOrphanNodes : selectedOrphanProcessNodes
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return nil
+        }
+        let plan = makeConfirmedOrphanProcessPlan(for: targets, now: now)
+        pendingOrphanReapConfirmationPlan = plan
+        return plan
+    }
+
+    func cancelOrphanReapConfirmationPlan() {
+        pendingOrphanReapConfirmationPlan = nil
+    }
+
     func reapSelectedOrphanProcesses(allowForceKill: Bool = false) async {
         let targets = selectedOrphanProcessNodes
-        guard !targets.isEmpty else { return }
-        await executeOrphanProcessReap(targets: targets, allowForceKill: allowForceKill)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止进程退出，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
+        _ = await executeConfirmedOrphanProcessReap(
+            targets: targets,
+            plan: frozenPlan,
+            requestedTargetIDs: targets.map(\.id),
+            confirmed: true,
+            allowForceKill: allowForceKill
+        )
     }
 
     func forceKillPendingOrphanProcesses() async {
         let targets = pendingForceKillOrphanNodes
-        guard !targets.isEmpty else { return }
-        await executeOrphanProcessReap(targets: targets, allowForceKill: true)
+        guard !targets.isEmpty else {
+            pendingOrphanReapConfirmationPlan = nil
+            return
+        }
+        let frozenPlan = pendingOrphanReapConfirmationPlan
+        pendingOrphanReapConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少确认弹窗冻结快照，已中止强制结束，请重新打开确认面板复核。")
+            orphanProcessReapMessage = message
+            orphanProcessReapMessageIsWarning = true
+            phase = .failed(message)
+            return
+        }
+        _ = await executeConfirmedOrphanProcessReap(
+            targets: targets,
+            plan: frozenPlan,
+            requestedTargetIDs: targets.map(\.id),
+            confirmed: true,
+            allowForceKill: true
+        )
     }
 
     private func executeOrphanProcessReap(
@@ -178,7 +414,25 @@ extension AppStore {
         pendingForceKillOrphanNodes = allowForceKill ? [] : stillRunningNodes
 
         let reclaimedText = CleanNestFormatting.memoryBytes(batch.reclaimedFootprintBytes)
-        if batch.terminatedCount == batch.results.count {
+        let batchReceipt = ExecutionBatchReceipt(
+            items: batch.results.map { item in
+                let state: ExecutionItemState
+                switch item.outcome {
+                case .terminated: state = .succeeded
+                case .stillRunning: state = .indeterminate
+                case .identityChanged, .notOrphanedAnymore, .refused: state = .skipped
+                }
+                return ExecutionItemReceipt(
+                    targetID: item.node.id,
+                    displayName: item.node.displayName,
+                    consequence: .sessionInterruption,
+                    state: state,
+                    reason: item.detail
+                )
+            }
+        )
+        lastExecutionBatchReceipt = batchReceipt
+        if batchReceipt.status == .completed {
             let summary = CNL10n.format(
                 "已安全回收 %d 个孤儿进程，预计释放约 %@ 物理内存。",
                 batch.terminatedCount,
@@ -195,7 +449,7 @@ extension AppStore {
             )
             orphanProcessReapMessage = summary
             orphanProcessReapMessageIsWarning = true
-            phase = .success(summary)
+            phase = .warning(summary)
         } else {
             let summary = CNL10n.format(
                 "本次结束 %d 个进程，%d 个因身份变化、已非孤儿或安全规则被跳过。",
@@ -203,8 +457,15 @@ extension AppStore {
                 batch.results.count - batch.terminatedCount
             )
             orphanProcessReapMessage = summary
-            orphanProcessReapMessageIsWarning = batch.terminatedCount == 0
-            phase = batch.terminatedCount > 0 ? .success(summary) : .failed(summary)
+            orphanProcessReapMessageIsWarning = batchReceipt.status != .completed
+            switch batchReceipt.status {
+            case .completed:
+                phase = .success(summary)
+            case .partial, .needsVerification, .notExecuted:
+                phase = .warning(summary)
+            case .failed:
+                phase = .failed(summary)
+            }
         }
 
         lastTechnicalDetail = batch.results.map { item in
@@ -330,17 +591,42 @@ extension AppStore {
         }
     }
 
+    /// Check pressure, swap and temperature before a quiet tick can enumerate
+    /// processes or ports. A real incident still gets full attribution immediately.
+    func requiresGuardInspection(pressure: MemoryPressureLevel, swap: Int64, temperature: Double?,
+                                 thermal: NativeThermalState, sampledAt: Date,
+                                 now: ContinuousClock.Instant = .now) async -> Bool {
+        await guardInspection(pressure: pressure, swap: swap, temperature: temperature,
+                              thermal: thermal, sampledAt: sampledAt, now: now) != .none
+    }
+
+    enum GuardInspection { case none, summary, attribution }
+
+    func guardInspection(pressure: MemoryPressureLevel, swap: Int64, temperature: Double?,
+                         thermal: NativeThermalState, sampledAt: Date,
+                         now: ContinuousClock.Instant = .now) async -> GuardInspection {
+        guard quietMenuBar else { return .attribution }
+        let triggered = await incidentFlightRecorder.recordQuietSampleIfNoTrigger(
+            sampledAt: sampledAt, pressureLevel: pressure, swapUsedBytes: swap,
+            cpuTemperatureCelsius: temperature, thermalState: thermal, persistLoadIfNeeded: !demoMode
+        )
+        if triggered || !quietMenuBar { return .attribution }
+        guard menuBarConfiguration.isEnabled, now >= nextQuietGuardRefresh,
+              menuBarConfiguration.showRuntimeGuardBadge || (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+        else { return .none }
+        nextQuietGuardRefresh = now.advanced(by: .seconds(300))
+        return .summary
+    }
+
     /// Evaluates edge-triggered flight-recorder anomalies and updates the compact
     /// `< 4 KB` desktop widget snapshot on the 60-second monitoring tick (off MainActor).
     func evaluateIncidentFlightRecorderAndWidgetSnapshot(
         monitorSample: NativeMonitorSample?,
-        systemSnapshot: SystemSnapshot
+        systemSnapshot: SystemSnapshot,
+        backgroundTick: Bool
     ) async {
         guard !demoMode else { return }
 
-        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
-        let activeModelNames = activeLocalModelDisplayNames()
-        let retainedListeningPortCount = effectiveListeningPortCount
         let hasAppGroupMirror = widgetSnapshotStore.appGroupMirrorURL != nil
         let needsAppGroupWidgetRefresh = WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
             desktopWidgetsEnabled: desktopWidgetsEnabled,
@@ -348,6 +634,32 @@ extension AppStore {
             lastSnapshotAt: latestWidgetSnapshot?.generatedAt,
             now: systemSnapshot.sampledAt
         )
+        let quietTick = backgroundTick && quietMenuBar
+        if quietTick {
+            let inspect = await guardInspection(
+                pressure: systemSnapshot.memoryPressureLevel, swap: systemSnapshot.memorySwapUsedBytes ?? 0,
+                temperature: monitorSample?.temperatureCelsius, thermal: monitorSample?.thermalState ?? .unknown,
+                sampledAt: systemSnapshot.sampledAt
+            )
+            guard !Task.isCancelled, !hasShutdownForTermination else { return }
+            if inspect != .attribution {
+                if inspect == .summary && menuBarConfiguration.isEnabled {
+                    async let ports = localPortRadarScanner.scanListeningSummaryAsync(currentUserOnly: true)
+                    let topology = await agentProcessTopologyScanner.scan()
+                    let summary = await ports
+                    guard !Task.isCancelled, !hasShutdownForTermination else { return }
+                    runtimeGuardSummary.record(processTopology: topology)
+                    runtimeGuardSummary.record(portSummary: summary)
+                }
+                if desktopWidgetsEnabled || needsAppGroupWidgetRefresh {
+                    scheduleWidgetSnapshotSync()
+                }
+                return
+            }
+        }
+        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+        let activeModelNames = activeLocalModelDisplayNames()
+        let retainedListeningPortCount = effectiveListeningPortCount
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
                 || needsAppGroupWidgetRefresh
@@ -370,7 +682,7 @@ extension AppStore {
         }
         let orphanCount = effectiveOrphanMCPCount
         let agentPIDs = Set(latestTopologyNodes.map(\.pid))
-        let needsFullSandboxUpdate = desktopWidgetsEnabled
+        let needsFullSandboxUpdate = quietTick || desktopWidgetsEnabled
             || needsAppGroupWidgetRefresh
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil
@@ -619,13 +931,9 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenLaunchAgents = false; return }
 
-        let service = makeCleanupTrashService()
+        let service = await makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
         outcomes.reserveCapacity(targets.count)
         for entry in targets {
@@ -633,12 +941,7 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
@@ -646,7 +949,13 @@ extension AppStore {
 
         trashingBrokenLaunchAgents = false
         selectedBrokenLaunchAgentIDs.removeAll()
-        lastLaunchAgentCleanupExecutionID = completedRecord.id
+        lastLaunchAgentCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            launchAgentCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效用户启动项")
+            launchAgentCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效用户 LaunchAgent 移入废纸篓，可在执行账本中恢复。", movedCount)
@@ -753,13 +1062,9 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenSymlinks = false; return }
 
-        let service = makeCleanupTrashService()
+        let service = await makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
         outcomes.reserveCapacity(targets.count)
         for finding in targets {
@@ -767,19 +1072,20 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
 
         trashingBrokenSymlinks = false
         selectedBrokenSymlinkIDs.removeAll()
-        lastBrokenSymlinkCleanupExecutionID = completedRecord.id
+        lastBrokenSymlinkCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            brokenSymlinkCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效快捷方式")
+            brokenSymlinkCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效快捷方式移入废纸篓，可在执行账本中恢复。", movedCount)
@@ -864,7 +1170,20 @@ extension AppStore {
         guard !demoMode else { return }
         loadWidgetSnapshotIfNeeded()
         guard !widgetSnapshotIsRefreshing else { return }
-        if runtimeGuardSummary.isPortSampleStale(maxAge: 30) || latestWidgetSnapshot == nil {
+        if quietMenuBar {
+            // Get the independent guard summary once. A manual refresh and
+            // genuine incidents still request complete attribution.
+            if desktopWidgetShowGuardCard && runtimeGuardSummary.isOrphanSampleStale(maxAge: 60) {
+                async let ports = localPortRadarScanner.scanListeningSummaryAsync(currentUserOnly: true)
+                let topology = await agentProcessTopologyScanner.scan()
+                let summary = await ports
+                guard !Task.isCancelled, quietMenuBar, !hasShutdownForTermination else { return }
+                runtimeGuardSummary.record(processTopology: topology)
+                runtimeGuardSummary.record(portSummary: summary)
+            }
+            await loadIncidentSnapshotsIfNeeded()
+            scheduleWidgetSnapshotSync()
+        } else if runtimeGuardSummary.isPortSampleStale(maxAge: 30) || latestWidgetSnapshot == nil {
             await refreshWidgetSnapshotNow()
         }
     }
@@ -900,7 +1219,11 @@ extension AppStore {
                 }
             }
 
-            if self.runtimeGuardSummary.needsInitialPortProbe(activeSnapshot: self.localPortRadar) {
+            let guardVisible = self.menuBarConfiguration.isEnabled &&
+                (self.menuBarConfiguration.showRuntimeGuardBadge ||
+                 (self.desktopWidgetsEnabled && self.desktopWidgetShowGuardCard))
+            if (!self.quietMenuBar || guardVisible) &&
+                self.runtimeGuardSummary.needsInitialPortProbe(activeSnapshot: self.localPortRadar) {
                 let portScanner = self.localPortRadarScanner
                 let initialPortSummary = await portScanner.scanListeningSummaryAsync(currentUserOnly: true)
                 guard !Task.isCancelled else { return }
@@ -908,7 +1231,12 @@ extension AppStore {
             }
 
             let sandbox: UnifiedMemorySandboxSnapshot
-            if let existing = self.unifiedMemorySandbox {
+            if self.quietMenuBar {
+                guard let summary = await Task.detached(priority: .utility, operation: {
+                    Self.desktopMemorySummary()
+                }).value, !Task.isCancelled, !self.hasShutdownForTermination else { return }
+                sandbox = summary
+            } else if let existing = self.unifiedMemorySandbox {
                 sandbox = existing
             } else {
                 let modelPIDs = Set(self.localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
@@ -995,13 +1323,28 @@ extension AppStore {
         }
     }
 
+    // Only publish kernel totals to the compact widget. Never replace the
+    // detailed, process-attributed sandbox with a summary-only measurement.
+    nonisolated static func desktopMemorySummary() -> UnifiedMemorySandboxSnapshot? {
+        guard let vm = UnifiedMemorySandboxCalculator.vmMemoryBreakdown() else { return nil }
+        let probe = SystemMemoryProbe.sample()
+        return UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
+            wiredBytes: vm.wiredBytes, compressedBytes: vm.compressedBytes, processes: [],
+            swapUsedBytes: probe.swapUsedBytes ?? 0, swapTotalBytes: probe.swapTotalBytes ?? 0,
+            pressureLevel: probe.pressureLevel, systemUsedBytes: vm.systemUsedBytes,
+            unattributedAppBytes: vm.appMemoryBytes
+        )
+    }
+
     func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
         if let latestWidgetSnapshot {
-            let liveSandbox = unifiedMemorySandbox.map(WidgetMemorySandboxSummary.init(sandbox:))
+            let newer = unifiedMemorySandbox.flatMap { $0.capturedAt >= latestWidgetSnapshot.generatedAt ? $0 : nil }
+            let liveSandbox = newer.map(WidgetMemorySandboxSummary.init(sandbox:))
                 ?? latestWidgetSnapshot.memorySandbox
-            let liveHeadroom = unifiedMemorySandbox?.safeModelHeadroomBytes
+            let liveHeadroom = newer?.safeModelHeadroomBytes
                 ?? latestWidgetSnapshot.safeModelHeadroomBytes
-            let livePressure = unifiedMemorySandbox?.pressureLevel
+            let livePressure = newer?.pressureLevel
                 ?? latestWidgetSnapshot.pressureLevel
             let liveModels = activeLocalModelDisplayNames()
             let liveIncident = hasLoadedIncidentSnapshots

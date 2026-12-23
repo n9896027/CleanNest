@@ -11,8 +11,10 @@ import CleanNestMutation
 extension AppStore {
     func bootstrap() async {
         if demoMode { return }
+        await historyLoadTask?.value
+        guard !hasShutdownForTermination else { return }
         // Fast, zero-network, zero-XPC cold-start load of offline CN1 license & Pro value ledger (< 1 ms).
-        bootstrapProStateLightweight()
+        await bootstrapProStateLightweight()
         let ruleCatalogStore = agentRuleCatalogStore
         let operation = ruleCatalogStore.beginOperation()
         let loadedRuleState = await Task.detached(priority: .utility) {
@@ -21,6 +23,9 @@ extension AppStore {
         if ruleCatalogStore.isCurrent(operation) {
             agentWorkspaceState.applyLoadedRules(loadedRuleState)
         }
+        guard !hasShutdownForTermination else { return }
+        monitoringQuiet = quietMenuBar
+        monitoringStarted = true
         let workloads = AppLifecyclePolicy.bootstrapWorkloads(
             menuBarMonitoringEnabled: menuBarConfiguration.isEnabled,
             localModelMenuBarEnabled: localModelMenuBarEnabled
@@ -42,6 +47,11 @@ extension AppStore {
         if activeLifecyclePage != page {
             deactivatePage(activeLifecyclePage)
             activeLifecyclePage = page
+        }
+
+        if suppressNextAutomaticScanForHistory {
+            suppressNextAutomaticScanForHistory = false
+            return
         }
 
         let workloads = AppLifecyclePolicy.foregroundWorkloads(for: page.lifecycleSurface)
@@ -66,7 +76,11 @@ extension AppStore {
             if workloads.contains(.macDevDoctor) {
                 await refreshMacDevDoctor()
             }
+            if healthAndRepairMode == .repair {
+                await preflightAllMaintenanceIfNeeded()
+            }
         case .desktopWidgets:
+            selectedSettingsSection = .menuBar
             loadWidgetSnapshotIfNeeded()
             await loadIncidentSnapshotsIfNeeded()
             if unifiedMemorySandbox == nil || runtimeGuardSummary.portSampledAt == nil {
@@ -75,9 +89,10 @@ extension AppStore {
         case .maintenance:
             await preflightAllMaintenanceIfNeeded()
         case .activity:
-            break
+            refreshCleanupExecutionLedgerPresence()
+            await prepareAgentRecoveryRecords()
         case .cleanup, .spaceAdvisor:
-            ensureEvolutionMemoryLoaded()
+            await prepareEvolutionMemory()
             refreshCleanupExecutionLedgerPresence()
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
@@ -86,12 +101,16 @@ extension AppStore {
             if workloads.contains(.containerSimulatorAudit) {
                 await refreshContainerSimulatorGovernance()
             }
+            if developerToolsMode == .toolCaches, nativeDeveloperStorageSnapshot == nil {
+                await refreshNativeDeveloperStorage()
+            }
         case .applications:
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
             }
         case .disk:
-            ensureDiskManualDecisionsLoaded()
+            refreshDiskPresentation()
+            await ensureDiskManualDecisionsLoaded()
             if workloads.contains(.fullDiskAccessProbe) {
                 await refreshFullDiskAccessProbe()
             }
@@ -100,6 +119,11 @@ extension AppStore {
             systemStatusReleaseTask = nil
             await loadIncidentSnapshotsIfNeeded()
             guard !Task.isCancelled else { return }
+            if storeNeedsHardwareLongevityRefresh {
+                Task { [weak self] in
+                    await self?.refreshHardwareLongevity()
+                }
+            }
             if workloads.contains(.metricHistory) {
                 await refreshMetricHistory()
             }
@@ -110,7 +134,7 @@ extension AppStore {
         case .agentWorkspace:
             agentWorkspaceReleaseTask?.cancel()
             agentWorkspaceReleaseTask = nil
-            ensureAgentWorkspaceRecoveryRecordsLoaded()
+            await prepareAgentRecoveryRecords()
             if workloads.contains(.agentWorkspaceScan), agentWorkspaceSnapshot == nil {
                 await refreshAgentWorkspace()
             }
@@ -140,7 +164,7 @@ extension AppStore {
             guard !Task.isCancelled else { return }
             if workloads.contains(.localAIProbe), localAIEnabled { await probeLocalAI() }
         case .learning:
-            ensureEvolutionMemoryLoaded()
+            await prepareEvolutionMemory()
         case .proCockpit:
             proCockpitReleaseTask?.cancel()
             proCockpitReleaseTask = nil
@@ -184,15 +208,26 @@ extension AppStore {
     }
 
     func openSettings(_ section: CleanNestSettingsSection) {
+        if section == .thermal {
+            refreshThermalSettings()
+            selectedProSection = .turboAndTelemetry
+            requestedSnapshotScrollTarget = "thermal-control"
+            selection = .proCockpit
+            return
+        }
         selectedSettingsSection = section
         selection = .settings
+    }
+
+    private var storeNeedsHardwareLongevityRefresh: Bool {
+        !demoMode && hardwareLongevity == nil && !hardwareLongevityIsRefreshing
     }
 
     func openAgentNativeTools() {
         pendingAgentWorkspaceDetailProvider = nil
         agentWorkspaceState.selectedProvider = nil
-        agentWorkspaceState.showingNativeTools = true
-        selection = .agentWorkspace
+        agentWorkspaceState.showingNativeTools = false
+        openDeveloperTools(mode: .toolCaches)
     }
 
     func openActivityDetail(_ id: UUID) {
@@ -315,7 +350,10 @@ extension AppStore {
         case .portRadar:
             schedulePortRadarRelease()
         case .proCockpit:
-            stopProBandwidthSampling()
+            if !proLicenseOverview.isProUnlocked {
+                discardProAutopilotDraft()
+            }
+            updateTelemetrySurfaceVisibility(.closedReleased, for: .mainWindowProWorkbench)
             scheduleProCockpitRelease()
         default:
             break
@@ -355,7 +393,24 @@ extension AppStore {
         }
     }
 
+    func setMonitorSleep(system: Bool? = nil, display: Bool? = nil) {
+        if (system == true && !systemSleeping) || (display == true && !displaySleeping) {
+            sleepGeneration &+= 1
+        }
+        if let system { systemSleeping = system }
+        if let display { displaySleeping = display }
+        let sleeping = systemSleeping || displaySleeping
+        guard monitorSleeping.value != sleeping else { return }
+        if !sleeping { wakeBoundary = Date() }
+        monitorSleeping.send(sleeping)
+        if sleeping { nativeMonitorSample = nil }
+        if !sleeping && monitoringStarted && !hasShutdownForTermination && menuBarConfiguration.isEnabled {
+            startNativeMonitoring()
+        }
+    }
+
     func systemWillSleep() {
+        setMonitorSleep(system: true)
         setMenuBarPopoverVisible(false)
         isSystemStatusProcessTabVisible = false
         syncLiveProcessSampling()
@@ -389,6 +444,7 @@ extension AppStore {
     }
 
     func systemDidWake() async {
+        setMonitorSleep(system: false)
         thermalCoordinator.noteWake()
         thermalSuspended = false
         let now = Date()
@@ -467,13 +523,6 @@ extension AppStore {
         await refreshFullDiskAccessProbe()
     }
 
-    func diskTraversalMayRequireFullDiskAccess(_ root: URL) -> Bool {
-        DiskPrivacyPolicy.assessTraversal(
-            root: root,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        ).mayRequireFullDiskAccess
-    }
-
     nonisolated static func performFullDiskAccessProbe(
         homeDirectory: URL
     ) -> FullDiskAccessProbeResult {
@@ -498,12 +547,69 @@ extension AppStore {
         return FullDiskAccessProbeResult.classifyProbeResults(errorCodes)
     }
 
+    // A sleeping hourly autopilot Task is a scheduler. Its mutating pass owns
+    // the write flag, including while cancellation is unwinding. An empty Turbo
+    // journal has no apps to restore. Updater bookkeeping never blocks itself.
+    var activeDestructiveOrWriteOperationReasons: [String] {
+        var reasons: [String] = []
+        if ledgerWriteInFlight { reasons.append(CNL10n.string("清理记录写入")) }
+        if case .executing = phase { reasons.append(CNL10n.string("清理与执行")) }
+        if cleanupRestoringItemID != nil || cleanupRestoringRecordID != nil {
+            reasons.append(CNL10n.string("恢复清理项目"))
+        }
+        if ejectingMountedInstallerID != nil { reasons.append(CNL10n.string("推出安装磁盘")) }
+        if proIsExecutingAction { reasons.append(CNL10n.string("Pro 操作")) }
+        if proTurboJournal?.terminatedApps.isEmpty == false {
+            reasons.append(CNL10n.string("待恢复的 Turbo 会话"))
+        }
+        if proAutopilotBackgroundPassExecuting { reasons.append(CNL10n.string("后台自动清理")) }
+        if spaceAdvisorIsExecutingAction { reasons.append(CNL10n.string("空间优化")) }
+        if localModelStorageActionID != nil || stoppingExternalLocalModelRuntimeID != nil
+            || localAIServiceState == .starting || localAIServiceState == .stopping {
+            reasons.append(CNL10n.string("本地模型操作"))
+        }
+        if let session = applicationUninstallSession, session.completedAt == nil {
+            reasons.append(CNL10n.string("卸载应用"))
+        }
+        if containerSimulatorRunningAction != nil || containerSimulatorIsRunningTargetedAction {
+            reasons.append(CNL10n.string("容器与模拟器清理"))
+        }
+        if agentWorkspaceState.recoveryPhase.isBusy || nativeDeveloperStorageActionTool != nil {
+            reasons.append(CNL10n.string("工作区恢复或开发工具清理"))
+        }
+        if maintenanceIsBusy || maintenanceTokenLock.activeToken != nil {
+            reasons.append(CNL10n.string("系统维护"))
+        }
+        if orphanProcessReapIsRunning || terminatingMemoryProcessID != nil
+            || trashingBrokenLaunchAgents || trashingBrokenSymlinks {
+            reasons.append(CNL10n.string("结束进程或清理失效项目"))
+        }
+        if thermalControlInFlight || thermalCoordinator.hasActiveControl
+            || thermalAutopilotEnabled || thermalManualPercent != nil {
+            reasons.append(CNL10n.string("风扇温控接管"))
+        }
+        return reasons
+    }
+
+    var hasActiveDestructiveOrWriteOperation: Bool {
+        !activeDestructiveOrWriteOperationReasons.isEmpty
+    }
+
+    var activeOperationDescription: String {
+        activeDestructiveOrWriteOperationReasons.joined(separator: " · ")
+    }
+
     func shutdownLocalAI() {
         localAIRuntime.stopOwnedProcess()
         localAIProcessOwned = false
     }
 
     func shutdownForTermination() {
+        guard !hasShutdownForTermination else { return }
+        hasShutdownForTermination = true
+        workspaceValidationTask?.cancel()
+        thermalExpiryTask?.cancel()
+        thermalExpiryTask = nil
         if thermalCoordinator.hasActiveControl || thermalAutopilotEnabled || thermalManualPercent != nil || thermalControlInFlight {
             handBackThermalControlForSleep()
         }
@@ -544,6 +650,8 @@ extension AppStore {
         proCockpitReleaseTask = nil
         proBandwidthSamplingTask?.cancel()
         proBandwidthSamplingTask = nil
+        activeLocalModelDescriptorsRefreshTask?.cancel()
+        activeLocalModelDescriptorsRefreshTask = nil
         proAutopilotBackgroundTask?.cancel()
         proAutopilotBackgroundTask = nil
         proModelVaultScanTask?.cancel()
@@ -561,10 +669,7 @@ extension AppStore {
         systemAlertPersistenceTask?.cancel()
         systemAlertPersistenceTask = nil
         if !demoMode {
-            try? SystemAlertTimelinePersistence.save(
-                systemAlertTimeline,
-                to: CleanNestDataPaths.systemAlertTimeline()
-            )
+            enqueueAlertSave()
             saveMaintenanceHistory()
         }
         fullDiskAccessProbeID = UUID()

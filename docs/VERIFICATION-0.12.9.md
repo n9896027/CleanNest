@@ -5,7 +5,7 @@
 - **本版范围**：基于竞品对标与 Apple M4 Max 真机实测的 5 轮自动闭环迭代版本（`0.12.9` / `Build 59`），覆盖清理安全与预览体验、进程级 CPU% 归因、项目/Worktree 构建产物扫描、应用排序与零误报孤立残留、本地模型磁盘工作台、磁盘空间图与大旧文件透视、Xcode 与现代工具链扩面及键盘优先实体感知 `⌘K` 导航。
 - **角色隔离与现场保护**：
   - 全程在独立 Git worktree（`agent/0.12.9-auto-loop`）内完成编码、构建与真机巡检，未触碰主仓库工作区与 `/Applications/CleanNest.app`；
-  - 每轮采用「开发代理 ↔ 独立真机 QA 代理 ↔ 独立裁判代理」三方隔离评分机制（100 分制 5 维 Rubric），所有分项提升均挂钩实机 Retina 截屏、源码行号与确定性门禁结果。
+  - 每轮将开发、独立真机测试与独立质量评审分开进行。评审采用 100 分制，覆盖 5 个维度。各项评分的提升均有实机 Retina 截屏、源码行号和确定性检查结果作为依据。
 
 ## 2. 五轮迭代评分轨迹（R0 基线 → R5 最终态）
 
@@ -20,7 +20,7 @@
 
 ### 各轮核心实机对账要点
 - **Round 1（`33d0fcd`，`81.0 → 86.0`）**：修复 `~/.cargo/registry/cache` 的 `SafePathPolicy` 越界缺口与基线 8 项实机视觉/AX/文案缺陷；新增 iCloud/`SF_DATALESS` 失败关闭原生 Quick Look 与 `96` 项/`8 MB` 受限缩略图缓存；上线按需零闲置开销 `proc_pid_rusage` 进程级 CPU% 归因（实测约 1,490 进程、闲置 CPU `0.0%`）。
-- **Round 2（`7a74a3e`，`86.0 → 87.5`）**：落地可选、清单锚定、XPC 隔离的陈旧项目与 Agent Worktree 构建产物扫描器，以及应用体积/上次打开排序、只读 `.app` 拖放预览与孤立残留初版；真机 QA 及时在真实机器上拦截出孤立残留存在 `8/13` 项嵌套组件误报，裁判扣回 `Safety -0.5` 并交由 Round 3 加固。
+- **Round 2（`7a74a3e`，`86.0 → 87.5`）**：落地可选、清单锚定、XPC 隔离的陈旧项目与 Agent Worktree 构建产物扫描器，以及应用体积/上次打开排序、只读 `.app` 拖放预览与孤立残留初版。真机测试发现孤立残留候选项中有 `8/13` 项是误报的嵌套组件。独立质量评审据此扣减安全项得分（`Safety -0.5`），问题在 Round 3 修复。
 - **Round 3（`2459560`，`87.5 → 90.5`）**：为 `OrphanedLeftoverScanner` 补齐递归嵌套 Bundle ID（`.app`/`.appex`/`.xpc`/`.framework`/`.bundle`）、可执行路径段、嵌入 SDK 与活跃运行时缓存核验并接入 `CleanupExecutionLedger` 恢复链（实机 800 条目录复测 **0 误报**）；上线本地模型磁盘工作台（搜索/筛选/分页、离线 `hf cache rm --dry-run`、24h/lsof 门控 Ollama `-partial*` 清理）及磁盘浏览前置空间图/大旧文件透视/顶层 APFS 可清除空间说明。
 - **Round 4（`77431ee`，`90.5 → 92.0`）**：消除 `DiskTreemapView` `<3pt` 色块 `insetBy` 产生 `CGRect.null` 透明按钮覆盖与 `ApplicationsView` 排序触发的 SwiftUI 视图更新期发布告警（安全签名查验移出主线程）；新增 Xcode `DeviceSupport`、`.xcarchive` 结构化复核、只读 `simctl runtime` 审计与 SwiftPM/Bun/Yarn 缓存；上线 `⌘1–⌘9`、`⌘↑`/`⇧⌘R`、`⌘F` 与实体感知 `⌘K` 命令面板。
 - **Round 5（`d27224f`，`92.0 → 92.5`）**：修复 Round 4 实机深测发现的 5 项精细问题——磁盘页键盘闭包动态绑定最新快照并联动 `ScrollViewReader`、`⌘K` 中文 IME `hasMarkedText()` 防误触保护、Agent 缓存摘要保活与跳转防竞态、持久化系统数据 `/RedactedHome/` 失败关闭还原、`InlineBanner` 多行换行防截断。

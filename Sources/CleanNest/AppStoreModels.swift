@@ -2,60 +2,53 @@ import Foundation
 import CleanNestCore
 
 enum PrimaryWorkspace: String, CaseIterable, Identifiable {
-    case cockpit = "驾驶舱"
-    case runtime = "运行控制"
-    case storage = "空间治理"
-    case health = "体检与状态"
-    case ledger = "账本与习惯"
-    case pro = "Pro 驾驶舱"
+    case home = "首页"
+    case pro = "Pro 工作台"
+    case storage = "空间"
+    case runtime = "运行"
+    case system = "系统"
     case settings = "设置"
 
     var id: String { rawValue }
     var displayName: String {
-        switch self {
-        case .ledger: return CNL10n.string("记录与习惯")
-        default: return CNL10n.string(rawValue)
-        }
+        CNL10n.string(rawValue)
     }
 
     var subtitle: String {
         switch self {
-        case .cockpit: return CNL10n.string("总览与电脑余量")
-        case .runtime: return CNL10n.string("后台残留、端口与 AI")
-        case .storage: return CNL10n.string("清理、省空间、虚拟盘与大文件")
-        case .health: return CNL10n.string("体检、状态与系统维护")
-        case .ledger: return CNL10n.string("操作记录与小组件")
-        case .pro: return CNL10n.string("算力腾退、无损去重、巡航与战绩卡")
-        case .settings: return CNL10n.string("偏好与连接设置")
+        case .home: return CNL10n.string("总览与记录恢复")
+        case .pro: return CNL10n.string("性能温控、模型空间与自动管理")
+        case .storage: return CNL10n.string("清理、磁盘、应用卸载与开发工具")
+        case .runtime: return CNL10n.string("进程与端口、本地模型与 AI 助手")
+        case .system: return CNL10n.string("系统状态、电脑体检与修复")
+        case .settings: return CNL10n.string("偏好、常驻与连接设置")
         }
     }
 
     var symbol: String {
         switch self {
-        case .cockpit: return "gauge.with.dots.needle.67percent"
-        case .runtime: return "cpu"
-        case .storage: return "internaldrive"
-        case .health: return "heart.text.square"
-        case .ledger: return "clock.arrow.circlepath"
+        case .home: return "gauge.with.dots.needle.67percent"
         case .pro: return "dial.high"
+        case .storage: return "internaldrive"
+        case .runtime: return "cpu"
+        case .system: return "heart.text.square"
         case .settings: return "gearshape"
         }
     }
 
+    /// Canonical routable pages displayed inside each workspace (13 destinations across 6 workspaces).
     var subItems: [SidebarItem] {
         switch self {
-        case .cockpit:
-            return [.overview]
-        case .runtime:
-            return [.runtimeProcesses, .portRadar, .models, .agentWorkspace]
-        case .storage:
-            return [.cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications]
-        case .health:
-            return [.devDoctor, .status, .maintenance]
-        case .ledger:
-            return [.activity, .evolution, .desktopWidgets]
+        case .home:
+            return [.overview, .activity]
         case .pro:
             return [.proCockpit]
+        case .storage:
+            return [.cleanup, .analyze, .applications, .containersAndSimulators]
+        case .runtime:
+            return [.runtimeProcesses, .models, .agentWorkspace]
+        case .system:
+            return [.status, .devDoctor]
         case .settings:
             return [.settings]
         }
@@ -65,18 +58,26 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
         subItems.first ?? .overview
     }
 
-    /// Top 6 primary workspaces mapped to ⌘1–⌘6.
+    /// Ordered sidebar primary workspaces (excluding bottom-pinned settings).
     static let primaryWorkspaces: [PrimaryWorkspace] = [
-        .cockpit,
-        .runtime,
+        .home,
+        .pro,
         .storage,
-        .health,
-        .ledger,
-        .pro
+        .runtime,
+        .system
     ]
 
+    /// Stable keyboard shortcut number decoupled from sidebar display ordering:
+    /// ⌘1 Overview (Home), ⌘2 Runtime, ⌘3 Storage, ⌘4 System, ⌘5 History & Recovery, ⌘6 Pro Workbench, ⌘, Settings.
     var shortcutNumber: Int? {
-        Self.primaryWorkspaces.firstIndex(of: self).map { $0 + 1 }
+        switch self {
+        case .home: return 1
+        case .runtime: return 2
+        case .storage: return 3
+        case .system: return 4
+        case .pro: return 6
+        case .settings: return nil
+        }
     }
 
     var shortcutHintText: String {
@@ -84,6 +85,28 @@ enum PrimaryWorkspace: String, CaseIterable, Identifiable {
             return "⌘\(number)"
         }
         return self == .settings ? "⌘," : ""
+    }
+
+    var targetWorkspace: CleanNestTargetWorkspace {
+        switch self {
+        case .home: return .home
+        case .pro: return .proWorkbench
+        case .storage: return .storage
+        case .runtime: return .runtime
+        case .system: return .system
+        case .settings: return .settings
+        }
+    }
+
+    init(targetWorkspace: CleanNestTargetWorkspace) {
+        switch targetWorkspace {
+        case .home: self = .home
+        case .proWorkbench: self = .pro
+        case .storage: self = .storage
+        case .runtime: self = .runtime
+        case .system: self = .system
+        case .settings: self = .settings
+        }
     }
 }
 
@@ -97,10 +120,10 @@ enum ProCockpitSection: String, CaseIterable, Identifiable {
 
     var titleKey: String {
         switch self {
-        case .turboAndTelemetry: return "算力腾退与遥测"
-        case .modelVaultLens: return "模型金库与透镜"
-        case .autopilotGuard: return "无人巡航与熔断"
-        case .rigCardAndPolicy: return "战绩名片与策略"
+        case .turboAndTelemetry: return "性能与温控"
+        case .modelVaultLens: return "模型空间"
+        case .autopilotGuard: return "自动管理"
+        case .rigCardAndPolicy: return "报告与团队"
         }
     }
 
@@ -109,7 +132,25 @@ enum ProCockpitSection: String, CaseIterable, Identifiable {
         case .turboAndTelemetry: return "speedometer"
         case .modelVaultLens: return "circle.hexagongrid"
         case .autopilotGuard: return "shield.checkered"
-        case .rigCardAndPolicy: return "rectangle.inset.filled.and.person.filled"
+        case .rigCardAndPolicy: return "doc.text.magnifyingglass"
+        }
+    }
+
+    var workbenchSegment: ProWorkbenchSegment {
+        switch self {
+        case .turboAndTelemetry: return .performanceAndCooling
+        case .modelVaultLens: return .modelStorage
+        case .autopilotGuard: return .automation
+        case .rigCardAndPolicy: return .reportsAndTeam
+        }
+    }
+
+    init(workbenchSegment: ProWorkbenchSegment) {
+        switch workbenchSegment {
+        case .performanceAndCooling: self = .turboAndTelemetry
+        case .modelStorage: self = .modelVaultLens
+        case .automation: self = .autopilotGuard
+        case .reportsAndTeam: self = .rigCardAndPolicy
         }
     }
 }
@@ -137,31 +178,50 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .runtimeProcesses: return CNL10n.string("AI 后台残留")
-        case .portRadar: return CNL10n.string("预览端口与分支")
-        case .containersAndSimulators: return CNL10n.string("容器与虚拟手机")
-        case .devDoctor: return CNL10n.string("电脑与环境体检")
-        case .agentWorkspace: return CNL10n.string("AI 助手工作区")
+        case .runtimeProcesses: return CNL10n.string("进程与端口")
+        case .portRadar: return CNL10n.string("端口与分支")
+        case .containersAndSimulators: return CNL10n.string("开发工具")
+        case .devDoctor: return CNL10n.string("体检与修复")
+        case .maintenance: return CNL10n.string("系统修复")
+        case .agentWorkspace: return CNL10n.string("AI 助手")
+        case .activity: return CNL10n.string("记录与恢复")
+        case .evolution: return CNL10n.string("清理偏好")
+        case .proCockpit: return CNL10n.string("Pro 工作台")
         default: return CNL10n.string(rawValue)
         }
     }
 
+    /// Maps all 18 legacy and canonical SidebarItems into the 6 target workspaces.
     var workspace: PrimaryWorkspace {
         switch self {
-        case .overview:
-            return .cockpit
-        case .runtimeProcesses, .portRadar, .models, .agentWorkspace:
-            return .runtime
-        case .cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications:
-            return .storage
-        case .devDoctor, .status, .maintenance:
-            return .health
-        case .activity, .evolution, .desktopWidgets:
-            return .ledger
+        case .overview, .activity:
+            return .home
         case .proCockpit:
             return .pro
-        case .settings:
+        case .cleanup, .spaceAdvisor, .evolution, .analyze, .applications, .containersAndSimulators:
+            return .storage
+        case .runtimeProcesses, .portRadar, .models, .agentWorkspace:
+            return .runtime
+        case .status, .devDoctor, .maintenance:
+            return .system
+        case .settings, .desktopWidgets:
             return .settings
+        }
+    }
+
+    /// Canonical sub-tab item represented by this route in the 13-destination navigation tree.
+    var canonicalTabItem: SidebarItem {
+        switch self {
+        case .spaceAdvisor, .evolution:
+            return .cleanup
+        case .portRadar:
+            return .runtimeProcesses
+        case .maintenance:
+            return .devDoctor
+        case .desktopWidgets:
+            return .settings
+        default:
+            return self
         }
     }
 
@@ -172,7 +232,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .portRadar: return "dot.radiowaves.left.and.right"
         case .cleanup: return "sparkles"
         case .spaceAdvisor: return "sparkles.rectangle.stack"
-        case .containersAndSimulators: return "shippingbox"
+        case .containersAndSimulators: return "wrench.and.screwdriver"
         case .applications: return "app.dashed"
         case .analyze: return "chart.pie"
         case .devDoctor: return "stethoscope"
@@ -180,7 +240,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .maintenance: return "wrench.and.screwdriver"
         case .agentWorkspace: return "folder.badge.gearshape"
         case .models: return "rectangle.stack.badge.play"
-        case .evolution: return "sparkles.rectangle.stack"
+        case .evolution: return "slider.horizontal.3"
         case .activity: return "clock.arrow.circlepath"
         case .desktopWidgets: return "rectangle.3.group"
         case .proCockpit: return "dial.high"
@@ -188,8 +248,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
-    static let spaceItems: [SidebarItem] = [.cleanup, .spaceAdvisor, .containersAndSimulators, .analyze, .applications]
-    static let workshopItems: [SidebarItem] = [.runtimeProcesses, .portRadar, .models, .agentWorkspace, .devDoctor, .status, .maintenance, .evolution]
+    static let spaceItems: [SidebarItem] = [.cleanup, .analyze, .applications, .containersAndSimulators]
+    static let workshopItems: [SidebarItem] = [.runtimeProcesses, .models, .agentWorkspace, .status, .devDoctor]
 
     var lifecycleSurface: CleanNestSurface {
         switch self {
@@ -211,6 +271,33 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .desktopWidgets: return .desktopWidgets
         case .proCockpit: return .proCockpit
         case .settings: return .settings
+        }
+    }
+
+    var targetRoute: NavigationRoute {
+        NavigationRouteResolver.resolve(legacySurface: lifecycleSurface)
+    }
+
+    init(surface: CleanNestSurface) {
+        switch surface {
+        case .overview: self = .overview
+        case .runtimeProcesses: self = .runtimeProcesses
+        case .portRadar: self = .portRadar
+        case .cleanup: self = .cleanup
+        case .spaceAdvisor: self = .spaceAdvisor
+        case .containersAndSimulators: self = .containersAndSimulators
+        case .applications: self = .applications
+        case .disk: self = .analyze
+        case .devDoctor: self = .devDoctor
+        case .systemStatus: self = .status
+        case .maintenance: self = .maintenance
+        case .agentWorkspace: self = .agentWorkspace
+        case .localModels: self = .models
+        case .learning: self = .evolution
+        case .activity: self = .activity
+        case .desktopWidgets: self = .desktopWidgets
+        case .proCockpit: self = .proCockpit
+        case .settings: self = .settings
         }
     }
 }

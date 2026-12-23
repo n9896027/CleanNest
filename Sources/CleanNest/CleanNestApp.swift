@@ -1,5 +1,6 @@
 import AppKit
 import CleanNestCore
+import Combine
 import Darwin
 import Quartz
 import SwiftUI
@@ -15,81 +16,21 @@ enum CleanNestLaunchContext {
 private struct MainWindowVisibilityObserver: NSViewRepresentable {
     let store: AppStore
 
-    final class Coordinator: NSObject {
-        weak var store: AppStore?
-        private weak var observedWindow: NSWindow?
-        private var tokens: [NSObjectProtocol] = []
+    // The launch placeholder needs lifecycle events only. No drawing layer or frame task.
+    func makeNSView(context: Context) -> MotionHost { MotionHost() }
 
-        init(store: AppStore) {
-            self.store = store
-        }
-
-        deinit {
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
+    func updateNSView(_ view: MotionHost, context: Context) {
+        view.lifecycle = { [weak store] name in
+            let show: Bool
+            switch name {
+            case NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification: show = false
+            case NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification: show = true
+            default: return
             }
-        }
-
-        @MainActor
-        func attach(to window: NSWindow?) {
-            guard let window, window !== observedWindow else { return }
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
+            Task { @MainActor [weak store] in
+                guard let store, !show || store.acceptsImplicitMainWindowPresentation else { return }
+                store.setMainWindowVisible(show)
             }
-            tokens.removeAll()
-            observedWindow = window
-
-            let center = NotificationCenter.default
-            let weakStore = store
-            tokens.append(
-                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        weakStore?.setMainWindowVisible(false)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didMiniaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        weakStore?.setMainWindowVisible(false)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
-                        weakStore.setMainWindowVisible(true)
-                    }
-                }
-            )
-            tokens.append(
-                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak weakStore] _ in
-                    Task { @MainActor in
-                        guard let weakStore, weakStore.acceptsImplicitMainWindowPresentation else { return }
-                        weakStore.setMainWindowVisible(true)
-                    }
-                }
-            )
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(store: store)
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        DispatchQueue.main.async {
-            context.coordinator.attach(to: view.window)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.store = store
-        DispatchQueue.main.async {
-            context.coordinator.attach(to: nsView.window)
         }
     }
 }
@@ -131,12 +72,34 @@ enum CleanNestEntryPoint {
     }
 }
 
+/// Keep scene layout and command availability independent of dashboard updates.
+/// RootView still observes the entire store while the main window is shown.
+final class CleanNestSceneState: ObservableObject {
+    let store: AppStore
+    let objectWillChange = ObservableObjectPublisher()
+    private var subscription: AnyCancellable?
+
+    @MainActor
+    init(store: AppStore) {
+        self.store = store
+        subscription = Publishers.CombineLatest4(
+            store.$isMainWindowVisible.removeDuplicates(),
+            store.$appearancePreference.removeDuplicates(),
+            store.$appUpdateState.map(\.isChecking).removeDuplicates(),
+            store.$phase.map(\.isBusy).removeDuplicates()
+        )
+        .dropFirst()
+        .sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+}
+
 struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
-    @StateObject private var store = AppStore()
+    @StateObject private var sceneState = CleanNestSceneState(store: AppStore())
 
     var body: some Scene {
+        let store = sceneState.store
         Window("CleanNest", id: "main") {
             Group {
                 if store.isMainWindowVisible {
@@ -252,9 +215,14 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
     private var desktopWidgetHUDController: DesktopWidgetHUDController?
     private var proFloatingHUDController: ProFloatingHUDController?
     private var workspaceNotificationsConnected = false
+    private var sigtermSource: DispatchSourceSignal?
+    private var finishingTermination = false
+    private var flushedForTermination = false
+    private var systemIsPoweringOff = false
 
     func connect(store: AppStore) {
         connectedStore = store
+        installSIGTERMHandlerIfNeeded()
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
@@ -288,11 +256,35 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
                 name: NSWorkspace.didWakeNotification,
                 object: nil
             )
+            notifications.addObserver(
+                self,
+                selector: #selector(workspaceWillPowerOff(_:)),
+                name: NSWorkspace.willPowerOffNotification,
+                object: nil
+            )
+            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+                notifications.addObserver(self, selector: #selector(screenSleepChanged(_:)), name: name, object: nil)
+            }
             workspaceNotificationsConnected = true
         }
     }
 
+    private func installSIGTERMHandlerIfNeeded() {
+        guard sigtermSource == nil else { return }
+        Darwin.signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            // Do not tear down a live write before the AppKit delegate can veto it.
+            guard let self, !self.finishingTermination,
+                  self.connectedStore?.hasActiveDestructiveOrWriteOperation != true else { return }
+            NSApp.terminate(nil)
+        }
+        source.resume()
+        sigtermSource = source
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installSIGTERMHandlerIfNeeded()
         guard !CleanNestLaunchContext.menuBarOnly else {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async { [weak self] in
@@ -325,13 +317,65 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    // Opening Installer doesn't mean preinstall has started. A later ⌘Q is still a manual quit.
+    static func requiresTerminationConfirmation(
+        store: AppStore, systemIsPoweringOff: Bool
+    ) -> Bool {
+        !systemIsPoweringOff
+            && !store.demoMode && !CleanNestLaunchContext.isSnapshotOrDemoRun
+            && store.hasActiveDestructiveOrWriteOperation
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !flushedForTermination, let store = connectedStore else {
+            return .terminateNow
+        }
+        if finishingTermination { return .terminateLater }
+        if !Self.requiresTerminationConfirmation(store: store, systemIsPoweringOff: systemIsPoweringOff) {
+            return finishTermination(store, sender: sender)
+        }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = CNL10n.string("当前有正在执行的任务，确认现在退出 CleanNest 吗？")
+        alert.informativeText = CNL10n.format("立即退出可能中断以下操作：%@", store.activeOperationDescription)
+        alert.addButton(withTitle: CNL10n.string("继续等待"))
+        alert.addButton(withTitle: CNL10n.string("仍然退出"))
+        let response = alert.runModal()
+        if response == .alertSecondButtonReturn {
+            return finishTermination(store, sender: sender)
+        }
+        return .terminateCancel
+    }
+
+    private func finishTermination(_ store: AppStore, sender: NSApplication) -> NSApplication.TerminateReply {
+        finishingTermination = true
+        store.shutdownForTermination()
+        let reply: @MainActor @Sendable () -> Void = { [weak self] in
+            self?.flushedForTermination = true
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        store.afterFinalReceiptWrite(reply)
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        sigtermSource?.cancel()
+        sigtermSource = nil
         desktopWidgetHUDController?.disconnect()
         proFloatingHUDController?.disconnect()
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.removeObserver(self)
         workspaceNotificationsConnected = false
         onWillTerminate?()
+    }
+
+    @objc private func workspaceWillPowerOff(_ notification: Notification) {
+        systemIsPoweringOff = true
+    }
+
+    @objc private func screenSleepChanged(_ notification: Notification) {
+        connectedStore?.setMonitorSleep(display: notification.name == NSWorkspace.screensDidSleepNotification)
     }
 
     @objc private func workspaceWillSleep(_ notification: Notification) {

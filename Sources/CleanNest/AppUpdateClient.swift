@@ -45,6 +45,11 @@ enum AppUpdateDownloadState: Equatable {
         }
     }
 
+    var isInstallerOpened: Bool {
+        if case .installerOpened = self { return true }
+        return false
+    }
+
     var package: AppUpdatePackage? {
         switch self {
         case .idle:
@@ -126,6 +131,7 @@ enum AppUpdateClientError: LocalizedError {
 }
 
 func localizedAppUpdateError(_ error: Error) -> String {
+    if error is AppUpdateCacheLocationError { return AppUpdateClientError.downloadCacheUnavailable.localizedDescription }
     if let parsingError = error as? GitHubReleaseParsingError {
         switch parsingError {
         case .responseTooLarge:

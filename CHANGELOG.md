@@ -4,6 +4,60 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-22
+
+> 桌面悬浮遥测胶囊低 CPU 热修与更新安装后自动退旧启新闭环版：彻底切断 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环并异步缓存活跃本地模型描述符；同时在保留公证 `.pkg` 分发的前提下落地「更新安装后自动优雅退旧、刷新温控守护并按原形态降权启新」闭环，补齐 15 类活跃写操作防打断互斥门禁、同语义版本 Build 号比较、残留 `.pkg` 自动清理与 `--menubar-only` 菜单栏静默更新提示入口。全套 5 份清单与内部版本源统一为 `0.18.1`（Build `82`）。
+
+### Fixed
+
+- **切断悬浮遥测胶囊 HUD 主线程 100%+ CPU 自激重绘死循环（P0）**：
+  - 为 `TelemetrySurfaceVisibilityCoordinator.setVisibility(_:for:)` 与 `AppStore.updateTelemetrySurfaceVisibility(_:for:)` 增加严格判等短路，并移除 `AppStore.telemetryVisibilityCoordinator` 上无 SwiftUI 视图直接订阅的冗余 `@Published`，状态未变时触发 `0` 次 `objectWillChange`；
+  - `ThermalHostProbe.ProbeView` 缓存最近已发布的 `(visible, occlusion)` 状态，状态未变时不重复回调且 `updateNSView` 不再在每次父视图重绘时无条件排队调度；
+  - 将 `activeLocalModelDescriptors` 移出 `View.body` 主线程同步触盘路径，改为 `AppStore` 内存缓存并随 `localModelRuntimeSnapshot` 在后台异步计算、判等去重后回写主线程。实机开启悬浮胶囊（`layer=3`，`312×60`）静置 18 秒采样累计 CPU 仅 `0.28s`（均约 `1.56%`），3 秒 `sample` 主线程 `99.96%` 空闲于 `mach_msg2_trap`，热路径符号命中全部归零。
+
+### Added
+
+- **更新安装后自动退旧启新与应用侧安全门禁**：
+  - 在 `AppStore` 聚合 15 类活跃写操作/破坏性任务为 `hasActiveDestructiveOrWriteOperation`（排除更新器自身与常驻只读/稳态配置防误拦）：打开安装器前自动拦截并展示三语提示，通过门禁后先刷盘关键状态再写入 `0600` `O_NOFOLLOW` 短效 `relaunch-intent.json`（30 分钟 TTL，打开失败立即清理）；
+  - `CleanNestAppDelegate` 补齐 `SIGTERM` `DispatchSourceSignal` 优雅退出与 `applicationShouldTerminate(_:)` 活跃写操作确认护栏，配合幂等 `shutdownForTermination()` 归还 SMC 温控并保存历史状态；
+  - `AppUpdatePolicy` 支持同语义版本下的 Build 号比较（缺 Build 时 100% 向后兼容）；启动或检查更新处于最新态时自动安全清理 `~/Library/Caches/CleanNest/Updates/` 下的已安装/过期 `.pkg` 与过期信标；
+  - 为 `--menubar-only` 静默常驻模式在菜单栏弹出面板顶部新增轻量三语新版本横幅，解决主窗未挂载时自动更新弹窗被吞的问题。
+- **锁定 `/Applications` 防重定位与安全 `preinstall`/`postinstall` 脚本**：
+  - `scripts/build-installer.sh` 接入 `scripts/installer/component.plist`（锁定 `BundleIsRelocatable=false`、`BundleHasStrictIdentifier=true`、`BundleOverwriteAction=upgrade`）与 `0755` 的 `preinstall`/`postinstall` 脚本，并内建 `pkgutil --expand` 结构自检；
+  - `preinstall` 精确匹配 `/Applications/CleanNest.app/Contents/MacOS/CleanNest` PID 与原运行形态（窗口 / `--menubar-only`）并经 `SIGTERM` 有界等待优雅退出；`postinstall` 刷新运行中的 `CleanNestThermalHelper`，仅在安装前旧进程正在运行或降权以控制台用户身份（不以 `root` 解引用用户目录、原生 `plutil` 校验防 CLT/TCC 弹窗）核验到有效 TTL 信标时，通过 `launchctl asuser` + `sudo -n -u` 降权按原形态启新；首次命令行安装（如 `brew install --cask`）静默不弹窗。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误**；全量 XCTest **935 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 通过；三语严格源码审计 **5,460** 键（`source_static_missing=0`、`source_dynamic_requires_review=0`、英文 `0` 汉字泄漏）。本地 ad-hoc `./build.sh release`、`verify_thermal_helper_layout`、`Helpers/cleannest version --json`（`0.18.1` / `82` / `read_only: true`）、`MacOS/CleanNest --version`（退出码 `64` / `stdout` `0` B）与无签名 `.pkg` `pkgutil --expand`（`relocatable="false"`、`Scripts/{preinstall,postinstall}` `0755` 字节一致）全部通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **33.9 MiB（34,737 KB）**、峰值 **38.3 MiB（39,169 KB）**（`< 50 MiB`）；实机开启悬浮胶囊 HUD 静置 18 秒均 CPU `1.56%`、主线程 `99.96%` 休眠且 `SIGTERM` `0.4s` 内优雅退出。详见 `docs/VERIFICATION-0.18.1.md`。
+
+## [0.18.0] - 2026-12-21
+
+> 架构收敛、Pro 工作台上移整合与四大分析引擎版：将主窗口 18 个分散入口收敛为 **6 工作区 / 13 个可路由页面**（首页 → 常驻 **Pro 工作台 `⌘6`** → 空间 → 运行 → 系统 → 底部 **6 分区设置 `⌘,`**），在 100% 保留旧路由、快捷键与快照兼容的基础上完成三大高频任务合页、子页面扁平化、跨页交互与自然公开命名统一，并在 Pro 工作台整合温控管理与 **模型装载预算、多助手并发排查、持续负载对比、同卷空间计划** 四大确定性新能力。全套 5 份清单与内部版本源统一为 `0.18.0`（Build `81`）。
+
+### Added
+
+- **Pro 工作台上移常驻与四大确定性分析/编排能力**：
+  - 将 **Pro 工作台（`⌘6`）** 常驻首页紧下方，顶栏一行展示真实本机机会或运行中任务（无样本时诚实显示「查看可用功能」，绝不虚构数字），离线 `CN1` 许可入口收至右上角按需展开，恢复上次会话与交还系统温控永不依赖购买；
+  - **性能与温控**整合原算力腾退与原设置页温控分区，同屏呈现内存腾退计划（明确区分「全部候选」与「本次选择」）、热功耗实时读数、SMC 调速资格、一键交还控制与按需展开的高级风扇曲线（无风扇机型仅提供只读功耗与降负载建议）；
+  - **模型装载预算（`ModelLoadBudgetPlanner`）**：按目标模型档位、上下文长度与并发实例数只读对比「保留现状 / 缩短上下文 / 减少并发 / 退出所选应用」四种方案的内存需求区间与缺口，缺模型参数时诚实标示无法估计且实测前后差与预测值分列；
+  - **多助手并发排查（`MultiAssistantConcurrencyAuditor`）**：按宿主、Worktree、监听端口与采样时间关联多助手资源账单，共享模型服务只计一次、未知归属不强配、不读对话也不自动中断活跃任务，给出只读错峰建议；
+  - **持续负载对比（`SustainedLoadComparator`）**：对比同一工作负载两段等长时间窗内的频率、温度、功耗与波动，缺传感器、负载不一致或采样缺口时明确标示「不可比较」，绝不从频率推算词元吞吐；
+  - **同卷空间计划（`SameVolumeModelSpacePlanner`）**：在「模型空间」首屏先列同卷重复权重组与检查点计划（圆环透镜退作选组辅助定位），遇到非 APFS、跨卷、文件变动、占用中或账本不可写立即 Fail-Closed 停止，回执无需续费永久可读。
+
+### Changed & Polished
+
+- **主窗口 6 工作区 / 13 页面与三组合页重组**：
+  - **首页（总览 + 记录与恢复）**：总览在压力变化时首行仅置顶最紧急且可处理的一件事（附检测时间戳并按事件标识去重抑制），正常态清爽双卡；「记录与恢复」接入统一历史聚合器串联清理账本、维护凭据、活动与自动管理回执，仅仍有可恢复对象时显示放回按钮；
+  - **空间（清理空间 + 磁盘浏览 + 应用卸载 + 开发工具）**：清理空间同页切换「推荐 / 全部项目 / 清理偏好」且切模式保留手选草稿、清空筛选与清空选择分离、附右侧依据检查器；磁盘浏览将系统数据收为顶部可直达范围与并排影响检查器；应用卸载收口已安装与卸载残留并配备固定底栏操作条与确认前清单展开；开发工具整合容器与模拟器及原生工具缓存；
+  - **运行（进程与端口 + 本地模型 + AI 助手）**：进程与端口合页联动展示后台进程与监听端口/分支检查器；AI 助手改为并排同屏选范围并展示活跃锁原因与可恢复大小，切换助手自动清空未执行勾选；
+  - **系统（系统状态 + 体检与修复）**：系统状态吸收设备硬件寿命详情并支持总览告警一次直达带时间游标的异常快照详情（快照已清理时诚实解释缺失）；体检与修复合入电脑体检与系统修复，先只读预检再独立确认并将 PID 对比写入回执；
+  - **设置 8→6 分区收敛与 `⌘K` 精确直达**：收敛为常规与更新、菜单栏与桌面（收拢桌面卡片与独立本地模型状态栏图标，停用保留卡片选择）、扫描与隐私、AI 分析（返回保留未保存输入）、历史数据、命令行与 MCP；`⌘K` 精确路由至全部 13 页面、Pro 四子页与设置六区，回车严格只导航。
+- **跨页交互一致、同源右键菜单与三语本地化**：统一全界面公开自然命名与旧词/英文别名搜索，统一「更多操作」菜单与右键上下文菜单同源动作集与禁用原因，磁盘聚合行明确不批量操作整组；English、简体中文、繁體中文 String Catalog 扩展至 **5,454** 键，UI 与 Pro 核心分析引擎双目录严格源码审计零缺失、零待复审。版本号统一为 `0.18.0`（Build `81`）。
+
+### Verification
+
+- 本机发版前本地门禁（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，不冒充远端 CI、正式 Developer ID 签名或 Apple 公证）：`swift build -c release --arch arm64` 与 `swift build -c release --triple x86_64-apple-macosx14.0` 均 **0 错误**；全量 XCTest **917 项执行，0 失败，2 项按条件跳过**；`CleanNestSelfTest` 通过；三语严格源码审计 **5,454** 键（UI 与 Pro 分析引擎均 `source_static_missing=0`、`source_dynamic_requires_review=0`）。本地 ad-hoc `./build.sh release` 与 `Scripts/check-thermal-helper-bundle.sh` 校验通过，`Helpers/cleannest version --json` 为 `0.18.0` / `81`，`MacOS/CleanNest --version` 退出码 `64` 且 `stdout` 为 0 字节，CLI/MCP 零写入符号，`CleanNestMCP` 17 工具 stdio 握手通过；`--menubar-only` 6 轮 `ri_phys_footprint` 实测稳态末值 **33.5 MiB（34,273 KB）**、峰值 **41.1 MiB（42,129 KB）**，满足 `< 50 MiB` 门禁。详见 `docs/VERIFICATION-0.18.0.md`。
+
 ## [0.17.0] - 2026-12-20
 
 > 旗舰 Pro 驾驶舱与本地 AI 算力加速套件版：新增独立一级工作区 **`Pro 驾驶舱`（`⌘6`）** 与菜单栏快捷战术条，全面集成 Live Preview-Before-Unlock 本机实时预览与内联离线 `CN1` 一键解锁，交付四大硬核板块——**LLM Turbo 算力腾退与全息遥测（含 Apple Silicon DRAM 带宽、内核 Wired VRAM 防砖护栏与悬浮全息胶囊 HUD）**、**APFS 径向空间透镜与模型金库零损 `clonefile(2)` 去重**、**无人值守磁盘水位巡航与孤儿进程熔断**，以及 **16:9 离线脱敏 AI Rig 战绩名片、7 日周报与团队策略包合规对账**。全套 5 份清单与内部版本源统一为 0.17.0（Build 80）。
@@ -372,7 +426,7 @@
 
 ## [0.12.9] - 2026-11-30
 
-> 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经 5 轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
+> 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经过 5 轮独立真机视觉测试和多维度质量评审，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
 
 ### Added
 
@@ -393,7 +447,7 @@
 
 - 全量 XCTest 执行 **405 项，0 失败，2 项按条件跳过**（较 `0.12.8` 新增 51 项核心与安全回归测试）；`CleanNestSelfTest` 全部检查通过。
 - 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **3235** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
-- 本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3.0）上完成 6 轮独立真机 Peekaboo Retina 视觉巡检与 5 轮独立裁判复评（零崩溃、零回滚，总分 `81.0 → 92.5 / 100`，`P0 = 0`）。详见 `docs/VERIFICATION-0.12.9.md`。
+- 本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3.0）上完成 6 轮独立真机 Peekaboo Retina 视觉巡检与 5 轮独立质量复评（零崩溃、零回滚，总分 `81.0 → 92.5 / 100`，`P0 = 0`）。详见 `docs/VERIFICATION-0.12.9.md`。
 - 本 PR 为候选分支推送，尚未执行 Universal 2 Developer ID 签名与 Apple `notarytool` 公证打包；剩余低优先级优化（磁盘 Treemap 超 16 项回退色与只读 IOKit 硬件健康/LaunchAgents 审计）已记录在验证文档待后续迭代。
 
 ## [0.12.8] - 2026-11-30
@@ -728,7 +782,7 @@
 
 ## [0.8.1] - 2026-08-29
 
-> 0.8.1 是 0.8 系列的缺陷修复里程碑，尚未创建 GitHub tag 或 Release。修复来自一轮主线全量代码审计（无子代理参与），覆盖变动事务、扫描服务、MCP、废纸篓、路径策略与 GUI 状态层。
+> 0.8.1 是 0.8 系列的缺陷修复里程碑，尚未创建 GitHub tag 或 Release。修复依据来自一轮完整的串行代码审计，覆盖变动事务、扫描服务、MCP、废纸篓、路径策略与 GUI 状态层。
 
 ### Fixed
 

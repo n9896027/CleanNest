@@ -15,46 +15,44 @@ enum SnapshotCapture {
         }
 
         let outputURL = URL(fileURLWithPath: requestedPath).standardizedFileURL
-        store.snapshotHostsMenuBarPopover = environment["CLEANNEST_SNAPSHOT_PAGE"]?.lowercased() == "menubar"
-        store.selection = snapshotPage(environment["CLEANNEST_SNAPSHOT_PAGE"])
-        if store.selection == .settings,
-           let rawSection = environment["CLEANNEST_SNAPSHOT_SETTINGS_SECTION"],
-           let parsedSection = CleanNestSettingsSection(rawValue: rawSection) {
+        let resolved = NavigationRouteResolver.resolveSnapshotParameters(
+            page: environment["CLEANNEST_SNAPSHOT_PAGE"],
+            settingsSection: environment["CLEANNEST_SNAPSHOT_SETTINGS_SECTION"],
+            proTab: environment["CLEANNEST_SNAPSHOT_PRO_TAB"],
+            agent: environment["CLEANNEST_SNAPSHOT_AGENT"],
+            subtab: environment["CLEANNEST_SNAPSHOT_SUBTAB"],
+            coldFilter: environment["CLEANNEST_SNAPSHOT_COLD_FILTER"] == "1",
+            cleanupTiers: environment["CLEANNEST_SNAPSHOT_CLEANUP_TIERS"] == "1",
+            scrollTo: environment["CLEANNEST_SNAPSHOT_SCROLL_TO"]
+        )
+        store.snapshotHostsMenuBarPopover = resolved.hostsMenuBarPopover
+        store.selection = SidebarItem(surface: resolved.legacySurface)
+        if let parsedSection = resolved.legacySettingsSection {
             store.selectedSettingsSection = parsedSection
         }
-        if store.selection == .proCockpit,
-           let rawProTab = environment["CLEANNEST_SNAPSHOT_PRO_TAB"]?.lowercased() {
-            if rawProTab == "report_policy" || rawProTab == "policy" || rawProTab == "weekly" {
-                store.selectedProSection = .rigCardAndPolicy
-                store.requestedSnapshotScrollTarget = "pro-weekly-report-and-policy"
-            } else if rawProTab == "vault_duplicates" || rawProTab == "model_vault_duplicates" || rawProTab == "duplicates" {
-                store.selectedProSection = .modelVaultLens
-                store.requestedSnapshotScrollTarget = "pro-model-vault-duplicates"
-            } else if let parsedTab = ProCockpitSection(rawValue: rawProTab) {
-                store.selectedProSection = parsedTab
-            }
+        if let proSegment = resolved.proSegment {
+            store.selectedProSection = ProCockpitSection(workbenchSegment: proSegment)
+        }
+        if resolved.route.destination == .developerTools,
+           case .developerTools(let devSegment) = resolved.route.segment {
+            store.selection = .containersAndSimulators
+            store.developerToolsMode = devSegment
         }
         if store.selection == .agentWorkspace {
-            if let rawProvider = environment["CLEANNEST_SNAPSHOT_AGENT"],
-               let provider = AgentWorkspaceProvider(rawValue: rawProvider) {
+            if let provider = resolved.agentProvider {
                 store.agentWorkspaceState.selectedProvider = provider
             }
-            if environment["CLEANNEST_SNAPSHOT_SUBTAB"]?.lowercased() == "nativetools" {
-                store.agentWorkspaceState.selectedProvider = nil
-                store.agentWorkspaceState.showingNativeTools = true
-            }
         }
-        if environment["CLEANNEST_SNAPSHOT_COLD_FILTER"] == "1" {
+        if resolved.coldCachesOnly {
             store.cleanupFilterColdCachesOnly = true
-        }
-        if environment["CLEANNEST_SNAPSHOT_PAGE"]?.lowercased() == "cleanup_tiers"
-            || environment["CLEANNEST_SNAPSHOT_CLEANUP_TIERS"] == "1" {
-            store.selection = .cleanup
+        } else if resolved.focusedCleanupKindRawValue != nil {
             store.cleanupFilterColdCachesOnly = false
-            store.snapshotFocusedCleanupKind = .projectArtifact
-            store.requestedSnapshotScrollTarget = "cleanup-group-\(CleanupKind.projectArtifact.rawValue)"
         }
-        if let scrollTarget = environment["CLEANNEST_SNAPSHOT_SCROLL_TO"], !scrollTarget.isEmpty {
+        if let kindRaw = resolved.focusedCleanupKindRawValue,
+           let kind = CleanupKind(rawValue: kindRaw) {
+            store.snapshotFocusedCleanupKind = kind
+        }
+        if let scrollTarget = resolved.scrollTarget, !scrollTarget.isEmpty {
             store.requestedSnapshotScrollTarget = scrollTarget
         }
 
@@ -134,29 +132,6 @@ enum SnapshotCapture {
             ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain })
             ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.contentView != nil })
             ?? NSApp.windows.first(where: \.isVisible)
-    }
-
-    private static func snapshotPage(_ rawValue: String?) -> SidebarItem {
-        switch rawValue?.lowercased() {
-        case "runtime", "processes", "orphans": return .runtimeProcesses
-        case "ports", "radar", "worktrees": return .portRadar
-        case "cleanup", "cleanup_tiers": return .cleanup
-        case "space", "advisor", "spaceadvisor": return .spaceAdvisor
-        case "containers", "simulators", "docker": return .containersAndSimulators
-        case "applications": return .applications
-        case "disk", "analyze": return .analyze
-        case "doctor", "devdoctor": return .devDoctor
-        case "status": return .status
-        case "maintenance": return .maintenance
-        case "models", "model": return .models
-        case "agents", "agent", "workspace": return .agentWorkspace
-        case "evolution", "learning": return .evolution
-        case "activity": return .activity
-        case "widgets", "desktopwidgets": return .desktopWidgets
-        case "pro", "procockpit", "pro_cockpit": return .proCockpit
-        case "settings": return .settings
-        default: return .overview
-        }
     }
 
     private static func snapshotSize(environment: [String: String]) -> NSSize {

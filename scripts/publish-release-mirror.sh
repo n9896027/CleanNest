@@ -85,6 +85,7 @@ github_url = f"{repo}{asset_path}"
 allowed_urls = {mirror_url, github_url}
 if (
     data.get("tag_name") != f"v{version}"
+    or ("build" in data and pkg_name != f"CleanNest-{version}-{data['build']}.pkg")
     or data.get("draft") is not False
     or data.get("prerelease") is not False
     or data.get("html_url") != f"{repo}/releases/tag/v{version}"

@@ -696,26 +696,30 @@ final class ProSuiteEngineTests: XCTestCase {
             username: "alice",
             hostNames: ["Alices-MacBook-Pro.local", "Alices-MacBook-Pro"]
         )
+        let username = "example.test"
+        let projectKey = "sk-proj-example-0000"
         let raw = """
         Host: Alices-MacBook-Pro.local (Alices-MacBook-Pro)
         Model: /Users/alice/.cache/huggingface/hub/models--demo/weights.gguf
-        OtherUser: /Users/bob.smith/Downloads/test.bin
+        OtherUser: /Users/\(username)/Downloads/test.bin
         LAN IPv4: 192.168.1.50 and 10.0.4.22
         LAN IPv6: fe80::1a2b:3c4d:5e6f:7890
         Bearer: Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc123def456.sig789xyz000
-        Key: sk-proj-supersecretkey1234567890
+        Key: \(projectKey)
         License: CN1.eyJ2IjoxLCJ0aWVyIjoiZm91bmRpbmdfcHJvIn0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         """
 
         let redacted = ProPrivacyRedactor.redact(raw, context: context)
 
         XCTAssertFalse(redacted.contains("/Users/alice"))
-        XCTAssertFalse(redacted.contains("/Users/bob.smith"))
+        XCTAssertFalse(redacted.contains(username))
+        XCTAssertTrue(redacted.contains("OtherUser: ~/Downloads/test.bin"))
         XCTAssertFalse(redacted.contains("Alices-MacBook-Pro"))
         XCTAssertFalse(redacted.contains("192.168.1.50"))
         XCTAssertFalse(redacted.contains("10.0.4.22"))
         XCTAssertFalse(redacted.contains("fe80::1a2b"))
-        XCTAssertFalse(redacted.contains("sk-proj-supersecretkey1234567890"))
+        XCTAssertFalse(redacted.contains(projectKey))
+        XCTAssertTrue(redacted.contains("Key: <redacted>"))
         XCTAssertFalse(redacted.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"))
         XCTAssertFalse(redacted.contains("CN1.eyJ2"))
         XCTAssertTrue(redacted.contains("~/.cache/huggingface/hub"))
@@ -1082,6 +1086,7 @@ final class ProSuiteEngineTests: XCTestCase {
         )
 
         let policy = SafePathPolicy(homeDirectory: root, optedInWorkspaceRoots: [workspaceRoot])
+        let cleanupLedgerURL = root.appendingPathComponent("cleanup-execution-ledger.json")
         let testTrashService = TrashService(
             policy: policy,
             applicationRecycler: { _ in nil },
@@ -1090,13 +1095,20 @@ final class ProSuiteEngineTests: XCTestCase {
                 AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "")
             },
             cleanupRecycler: { source in
+                // Check the durable preflight from inside the recycler, before any move.
+                let onDisk = try CleanupExecutionLedgerPersistence.load(from: cleanupLedgerURL)
+                XCTAssertNil(onDisk.diagnostic)
+                let pending = try XCTUnwrap(onDisk.snapshot.records.first)
+                XCTAssertNil(pending.completedAt)
+                let item = try XCTUnwrap(pending.items.first)
+                XCTAssertEqual(item.status, .pending)
+                XCTAssertEqual(item.sourceURL.standardizedFileURL.path, source.standardizedFileURL.path)
                 let dest = trashDir.appendingPathComponent("\(source.lastPathComponent)-\(UUID().uuidString)")
                 try FileManager.default.moveItem(at: source, to: dest)
                 return dest
             }
         )
 
-        let cleanupLedgerURL = root.appendingPathComponent("cleanup-execution-ledger.json")
         let valueLedgerStore = ProValueLedgerStore(fileURL: root.appendingPathComponent("pro-value-ledger.json"))
         let service = ProAutopilotAndPolicyService(
             licenseGate: gate,

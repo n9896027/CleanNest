@@ -175,6 +175,7 @@ public struct AppUpdatePackage: Equatable, Sendable {
 
 public struct GitHubReleaseInfo: Equatable, Sendable {
     public let version: SemanticVersion
+    public let build: String?
     public let tagName: String
     public let title: String
     public let notes: String
@@ -185,6 +186,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
 
     public init(
         version: SemanticVersion,
+        build: String? = nil,
         tagName: String,
         title: String,
         notes: String,
@@ -194,6 +196,7 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         source: AppUpdateSourceKind = .githubReleases
     ) {
         self.version = version
+        self.build = build
         self.tagName = tagName
         self.title = title
         self.notes = notes
@@ -201,6 +204,18 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
         self.publishedAt = publishedAt
         self.installerPackage = installerPackage
         self.source = source
+    }
+
+    /// Resolved numeric build identifier from top-level release metadata or the verified `.pkg` filename.
+    public var resolvedBuild: String? {
+        for raw in [build, installerPackage?.build] {
+            if let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !trimmed.isEmpty,
+               trimmed.allSatisfy(\.isNumber) {
+                return trimmed
+            }
+        }
+        return nil
     }
 }
 
@@ -222,7 +237,7 @@ public enum GitHubReleaseParsingError: LocalizedError, Equatable, Sendable {
         case .unpublishedRelease:
             return "GitHub 返回的不是正式公开版本。"
         case .invalidVersionTag(let tag):
-            return "GitHub 版本标签格式无法识别：\(tag)"
+            return CoreText.format("GitHub 版本标签格式无法识别：%@", "\(tag)")
         case .untrustedReleaseURL:
             return "GitHub 返回的下载页面不属于 CleanNest 官方仓库。"
         case .invalidInstallerPackage:
@@ -280,8 +295,18 @@ public enum GitHubReleaseParser {
             repository: repository
         )
 
+        let declaredBuild = response.build?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let declaredBuild {
+            guard let number = AppUpdatePolicy.parseBuildNumber(declaredBuild),
+                  package == nil || number == AppUpdatePolicy.parseBuildNumber(package?.build) else {
+                throw GitHubReleaseParsingError.invalidInstallerPackage
+            }
+        }
+        let resolvedBuild = declaredBuild ?? package?.build
+
         return GitHubReleaseInfo(
             version: version,
+            build: resolvedBuild,
             tagName: response.tagName,
             title: trimmedTitle.isEmpty ? response.tagName : trimmedTitle,
             notes: String(trimmedNotes.prefix(12_000)),
@@ -387,7 +412,7 @@ public enum GitHubReleaseParser {
         let matchingAssets = packageAssets.filter { asset in
             guard asset.name.hasPrefix(expectedPrefix), asset.name.hasSuffix(".pkg") else { return false }
             let build = asset.name.dropFirst(expectedPrefix.count).dropLast(4)
-            return !build.isEmpty && build.allSatisfy(\.isNumber)
+            return AppUpdatePolicy.parseBuildNumber(String(build)) != nil
         }
         guard packageAssets.count == 1, matchingAssets.count == 1,
               let asset = matchingAssets.first,
@@ -453,8 +478,30 @@ public enum GitHubReleaseParser {
         return package
     }
 
+    private struct FlexibleBuildValue: Decodable {
+        let stringValue: String
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let text = try? container.decode(String.self) {
+                stringValue = text
+            } else if let number = try? container.decode(Int.self) {
+                stringValue = String(number)
+            } else {
+                throw DecodingError.typeMismatch(
+                    String.self,
+                    DecodingError.Context(
+                        codingPath: decoder.codingPath,
+                        debugDescription: "Expected build number as String or Int"
+                    )
+                )
+            }
+        }
+    }
+
     private struct ReleaseResponse: Decodable {
         let tagName: String
+        let build: FlexibleBuildValue?
         let name: String?
         let body: String?
         let htmlURL: String
@@ -465,6 +512,7 @@ public enum GitHubReleaseParser {
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
+            case build
             case name
             case body
             case htmlURL = "html_url"
@@ -503,6 +551,7 @@ public enum AppUpdateDecision: Equatable, Sendable {
 public enum AppUpdatePolicy {
     public static func decision(
         localVersion rawLocalVersion: String,
+        localBuild rawLocalBuild: String? = nil,
         release: GitHubReleaseInfo
     ) throws -> AppUpdateDecision {
         guard let localVersion = SemanticVersion(parsing: rawLocalVersion) else {
@@ -510,7 +559,39 @@ public enum AppUpdatePolicy {
         }
         if localVersion < release.version { return .updateAvailable }
         if release.version < localVersion { return .localVersionAhead }
+
+        if let localBuild = parseBuildNumber(rawLocalBuild),
+           let remoteBuild = parseBuildNumber(release.resolvedBuild) {
+            if localBuild < remoteBuild { return .updateAvailable }
+            if remoteBuild < localBuild { return .localVersionAhead }
+        }
         return .upToDate
+    }
+
+    /// Returns true when the running version/build is already at or newer than a cached package target.
+    public static func isInstalledVersionAtLeast(
+        localVersion rawLocalVersion: String,
+        localBuild rawLocalBuild: String?,
+        targetVersion rawTargetVersion: String,
+        targetBuild rawTargetBuild: String?
+    ) -> Bool {
+        guard let localVersion = SemanticVersion(parsing: rawLocalVersion),
+              let targetVersion = SemanticVersion(parsing: rawTargetVersion) else {
+            return false
+        }
+        if localVersion > targetVersion { return true }
+        if localVersion < targetVersion { return false }
+        // Missing target build is a legacy version-only manifest. A named
+        // build needs positive evidence before deleting an equal-version file.
+        guard let rawTargetBuild else { return true }
+        guard let localBuild = parseBuildNumber(rawLocalBuild),
+              let targetBuild = parseBuildNumber(rawTargetBuild) else { return false }
+        return localBuild >= targetBuild
+    }
+
+    static func parseBuildNumber(_ raw: String?) -> Int? {
+        guard let raw, !raw.isEmpty, raw.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return Int(raw)
     }
 }
 
@@ -586,7 +667,7 @@ public enum AppUpdatePackageVerificationError: LocalizedError, Equatable, Sendab
         case .invalidFile:
             return "下载结果不是可读取的普通安装包文件。"
         case .sizeMismatch(let expected, let actual):
-            return "安装包大小不匹配：预期 \(expected) 字节，实际 \(actual) 字节。"
+            return CoreText.format("安装包大小不匹配：预期 %@ 字节，实际 %@ 字节。", "\(expected)", "\(actual)")
         case .digestMismatch:
             return "安装包 SHA-256 与 GitHub Release 摘要不一致。"
         }

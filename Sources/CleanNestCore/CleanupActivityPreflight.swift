@@ -7,9 +7,9 @@ public enum CleanupActivityError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .activeFile(path, processName, processID):
-            return "检测到 \(processName)（PID \(processID)）正在使用 \(path)。为避免清理活跃文件，该项目未移动；请关闭相关文件后重试。"
+            return CoreText.format("检测到 %@（PID %@）正在使用 %@。为避免清理活跃文件，该项目未移动；请关闭相关文件后重试。", "\(processName)", "\(processID)", "\(path)")
         case let .probeUnavailable(diagnostic):
-            return "无法确认当前打开文件状态，已停止清理，所选文件未移动。\(diagnostic)"
+            return CoreText.format("无法确认当前打开文件状态，已停止清理，所选文件未移动。%@", "\(diagnostic)")
         }
     }
 }
@@ -34,19 +34,19 @@ public enum ProjectArtifactPreflightError: LocalizedError, Equatable, Sendable {
         case .missingProjectArtifactEvidence:
             return "缺少项目构建产物证据，已拒绝清理，请重新扫描后再试。"
         case let .gitStatusChangedToDirty(projectRoot):
-            return "检测到项目 \(projectRoot.lastPathComponent) 在扫描后出现未提交的 Git 更改，已拒绝清理，请重新扫描。"
+            return CoreText.format("检测到项目 %@ 在扫描后出现未提交的 Git 更改，已拒绝清理，请重新扫描。", "\(projectRoot.lastPathComponent)")
         case let .gitStatusChanged(scanned, current):
-            return "检测到项目 Git 状态已变化（扫描时：\(scanned.rawValue)，当前：\(current.rawValue)），已拒绝清理，请重新扫描。"
+            return CoreText.format("检测到项目 Git 状态已变化（扫描时：%@，当前：%@），已拒绝清理，请重新扫描。", "\(scanned.rawValue)", "\(current.rawValue)")
         case let .gitActivityChanged(projectRoot, _, _):
-            return "检测到项目 \(projectRoot.lastPathComponent) 在扫描后出现新的 Git 提交或活动变化，已拒绝清理，请重新扫描。"
+            return CoreText.format("检测到项目 %@ 在扫描后出现新的 Git 提交或活动变化，已拒绝清理，请重新扫描。", "\(projectRoot.lastPathComponent)")
         case let .dormantPreconditionNoLongerMet(currentTier, _):
-            return "检测到该休眠缓存候选在执行前已不再满足休眠条件（当前分层：\(currentTier.rawValue)），已拒绝清理，请重新扫描。"
+            return CoreText.format("检测到该休眠缓存候选在执行前已不再满足休眠条件（当前分层：%@），已拒绝清理，请重新扫描。", "\(currentTier.rawValue)")
         case let .hotArtifactProtected(reasons):
             let reasonCodes = reasons.map(\.rawValue).joined(separator: ", ")
             if reasonCodes.isEmpty {
                 return "检测到该项目构建产物处于热保护状态，已拒绝清理，请重新扫描。"
             }
-            return "检测到该项目构建产物处于热保护状态（原因：\(reasonCodes)），已拒绝清理，请重新扫描。"
+            return CoreText.format("检测到该项目构建产物处于热保护状态（原因：%@），已拒绝清理，请重新扫描。", "\(reasonCodes)")
         }
     }
 }

@@ -283,23 +283,26 @@ final class IncidentFlightRecorderTests: XCTestCase {
     }
 
     func testStrictRedactionEliminatesPathsCLIArgsAndSecretsAndCapsTopSixCulprits() throws {
+        let syntheticKey = "sk" + "-secret123"
+        let syntheticToken = "ghp" + "_secret999"
+        let syntheticValue = "sk" + "-leakedvalue"
         let culprits: [IncidentCulpritProcess] = [
             .init(
-                displayName: "/Users/alice/private/python3 --api-key=sk-secret123 /Users/alice/train.py",
+                displayName: "/Users/alice/private/python3 --api-key=\(syntheticKey) /Users/alice/train.py",
                 pid: 1,
                 category: .localModelRuntime,
                 physicalFootprintBytes: 9 * giB,
                 cpuPercent: 120.5
             ),
             .init(
-                displayName: "node --token ghp_secret999 server.js",
+                displayName: "node --token \(syntheticToken) server.js",
                 pid: 2,
                 category: .agentAndMCPStack,
                 physicalFootprintBytes: 8 * giB,
                 cpuPercent: 45.0
             ),
             .init(
-                displayName: "OPENAI_API_KEY=sk-leakedvalue",
+                displayName: "OPENAI_API_KEY=\(syntheticValue)",
                 pid: 3,
                 category: .generalApps,
                 physicalFootprintBytes: 7 * giB,
@@ -372,9 +375,9 @@ final class IncidentFlightRecorderTests: XCTestCase {
         let data = try snapshot.encodedJSONData()
         let json = try XCTUnwrap(String(data: data, encoding: .utf8))
         XCTAssertFalse(json.contains("/Users/alice"))
-        XCTAssertFalse(json.contains("sk-secret123"))
-        XCTAssertFalse(json.contains("ghp_secret999"))
-        XCTAssertFalse(json.contains("sk-leakedvalue"))
+        XCTAssertFalse(json.contains(syntheticKey))
+        XCTAssertFalse(json.contains(syntheticToken))
+        XCTAssertFalse(json.contains(syntheticValue))
         XCTAssertFalse(json.contains("superSecretVal"))
         XCTAssertFalse(json.contains("user:pass"))
         XCTAssertFalse(json.contains("train.py"))

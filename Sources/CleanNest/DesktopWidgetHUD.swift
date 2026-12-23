@@ -46,7 +46,7 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
         switch self {
         case .memoryAndModels: return CNTheme.cyan
         case .spaceAndWorkspace: return CNTheme.mint
-        case .runtimeGuard: return CNTheme.violet
+        case .runtimeGuard: return CNTheme.mint
         }
     }
 
@@ -263,6 +263,33 @@ private final class DesktopWidgetPanel: NSPanel {
 // MARK: - Window-Server Occlusion Geometry Helper
 
 enum DesktopWidgetOcclusionProbe {
+    enum Refresh { case suspended, showUndimmed, sampleAndRecheck, sampleOnce }
+
+    // Only layer-zero windows contribute to visibleNormalWindowRects. Our
+    // desktop panels are below that layer, but moving a card changes its target.
+    static func affectsCoverage(level: NSWindow.Level, isCard: Bool, visible: Bool) -> Bool {
+        isCard || (level == .normal && visible)
+    }
+
+    static func refresh(
+        hasVisiblePanel: Bool, sleeping: Bool, autoDim: Bool, isRecheck: Bool
+    ) -> Refresh {
+        guard hasVisiblePanel, !sleeping else { return .suspended }
+        guard autoDim else { return .showUndimmed }
+        return isRecheck ? .sampleOnce : .sampleAndRecheck
+    }
+
+    static let recheckInterval: TimeInterval = 1.5
+
+    static func makeRecheckTimer(_ action: @escaping @MainActor () -> Void) -> Timer {
+        let timer = Timer(timeInterval: recheckInterval, repeats: false) { _ in
+            // Only installed on the main run loop.
+            MainActor.assumeIsolated { action() }
+        }
+        timer.tolerance = 0.4
+        return timer
+    }
+
     static func appKitRect(fromCGWindowBounds boundsDict: NSDictionary, primaryScreenHeight: CGFloat) -> NSRect? {
         DesktopWidgetOcclusionGeometry.appKitRect(
             fromCGWindowBounds: boundsDict,
@@ -313,38 +340,78 @@ enum DesktopWidgetOcclusionProbe {
     }
 }
 
+private extension CleanNestWidgetSnapshot {
+    var storageBarBytes: Int64 {
+        let sum = apfsAvailableBytes.addingReportingOverflow(reclaimableCandidateBytes)
+        return sum.overflow ? .max : sum.partialValue
+    }
+}
+
 @MainActor
 final class DesktopWidgetHUDViewModel: ObservableObject {
+    let kind: DesktopWidgetCardKind
     @Published private(set) var snapshot: CleanNestWidgetSnapshot
-    @Published private(set) var diskTotalBytes: Int64
-    @Published private(set) var isLocked: Bool
-    @Published private(set) var appearancePreference: AppAppearancePreference
+    private(set) var diskTotalBytes: Int64
+    private(set) var isLocked: Bool
+    private(set) var appearancePreference: AppAppearancePreference
 
-    init(
-        snapshot: CleanNestWidgetSnapshot,
-        diskTotalBytes: Int64,
-        isLocked: Bool,
-        appearancePreference: AppAppearancePreference
-    ) {
+    init(kind: DesktopWidgetCardKind, snapshot: CleanNestWidgetSnapshot, diskTotalBytes: Int64,
+         isLocked: Bool, appearancePreference: AppAppearancePreference) {
+        self.kind = kind
         self.snapshot = snapshot
         self.diskTotalBytes = diskTotalBytes
         self.isLocked = isLocked
         self.appearancePreference = appearancePreference
     }
 
-    func update(from store: AppStore) {
-        let nextSnapshot = store.currentWidgetPreviewSnapshot()
-        if snapshot != nextSnapshot {
-            snapshot = nextSnapshot
+    func update(snapshot next: CleanNestWidgetSnapshot, diskTotalBytes total: Int64,
+                isLocked locked: Bool, appearancePreference appearance: AppAppearancePreference) {
+        guard locked != isLocked || appearance != appearancePreference ||
+                !matchesDisplay(next, total: total) else { return }
+        diskTotalBytes = total
+        isLocked = locked
+        appearancePreference = appearance
+        // One publication per changed card, after its other drawing inputs agree.
+        snapshot = next
+    }
+
+    // Compare against the last rendered values, not the previous poll. Even a
+    // slow drift eventually crosses a text or bar boundary. Raw storage stays exact.
+    private func matchesDisplay(_ next: CleanNestWidgetSnapshot, total: Int64) -> Bool {
+        if next.generatedAt != snapshot.generatedAt,
+           next.generatedAt.formatted(date: .omitted, time: .shortened) !=
+            snapshot.generatedAt.formatted(date: .omitted, time: .shortened) { return false }
+        // The track is at most 284 pt wide. One bin is below a 2x pixel.
+        func bar(_ bytes: Int64, _ size: Int64) -> Double {
+            size > 0 ? (Double(bytes) / Double(size) * 1024).rounded() : 0
         }
-        if diskTotalBytes != store.diskTotalBytes {
-            diskTotalBytes = store.diskTotalBytes
-        }
-        if isLocked != store.desktopWidgetLockPosition {
-            isLocked = store.desktopWidgetLockPosition
-        }
-        if appearancePreference != store.appearancePreference {
-            appearancePreference = store.appearancePreference
+        switch kind {
+        case .memoryAndModels:
+            let a = snapshot.memorySandbox, b = next.memorySandbox
+            guard snapshot.activeLocalModelNames == next.activeLocalModelNames,
+                  a.highestComfortableTier == b.highestComfortableTier,
+                  CleanNestFormatting.percent(a.usedPercent) == CleanNestFormatting.percent(b.usedPercent),
+                  CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes) ==
+                    CleanNestFormatting.memoryBytes(next.safeModelHeadroomBytes) else { return false }
+            func segments(_ memory: WidgetMemorySandboxSummary) -> [Double] {
+                [memory.kernelWiredAndCompressedBytes, memory.localModelRuntimeBytes, memory.agentAndMCPBytes,
+                 memory.containersAndVMsBytes, memory.generalAppsBytes].map { bar($0, memory.totalPhysicalBytes) }
+            }
+            return segments(a) == segments(b)
+        case .spaceAndWorkspace:
+            let a = snapshot.apfsAvailableBytes, b = next.apfsAvailableBytes
+            let c = snapshot.reclaimableCandidateBytes, d = next.reclaimableCandidateBytes
+            let oldTotal = max(diskTotalBytes, snapshot.storageBarBytes)
+            let newTotal = max(total, next.storageBarBytes)
+            return (oldTotal > 0) == (newTotal > 0) && (a > 0) == (b > 0) && (c > 0) == (d > 0)
+                && CleanNestFormatting.bytes(a) == CleanNestFormatting.bytes(b)
+                && CleanNestFormatting.bytes(c) == CleanNestFormatting.bytes(d)
+                && bar(snapshot.storageBarBytes, oldTotal) == bar(next.storageBarBytes, newTotal)
+                && bar(c, oldTotal) == bar(d, newTotal)
+        case .runtimeGuard:
+            return snapshot.orphanMCPCount == next.orphanMCPCount
+                && snapshot.listeningPortCount == next.listeningPortCount
+                && snapshot.latestIncidentSummary == next.latestIncidentSummary
         }
     }
 }
@@ -354,15 +421,15 @@ final class DesktopWidgetHUDViewModel: ObservableObject {
 @MainActor
 final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     private weak var store: AppStore?
-    private var hudViewModel: DesktopWidgetHUDViewModel?
+    private var hudViewModels: [DesktopWidgetCardKind: DesktopWidgetHUDViewModel] = [:]
     private var panels: [DesktopWidgetCardKind: DesktopWidgetPanel] = [:]
     private var hoveredCards = Set<DesktopWidgetCardKind>()
     private var draggingCards = Set<DesktopWidgetCardKind>()
     private var cancellables = Set<AnyCancellable>()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var appObservers: [NSObjectProtocol] = []
-    private var occlusionTimer: Timer?
     private var isSystemSleeping = false
+    private var screensSleeping = false
     private var isRestoringFrames = false
     private var hasRequestedInitialHUDRefresh = false
 
@@ -370,14 +437,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         guard self.store !== store else { return }
         disconnect()
         self.store = store
-        let viewModel = DesktopWidgetHUDViewModel(
-            snapshot: store.currentWidgetPreviewSnapshot(),
-            diskTotalBytes: store.diskTotalBytes,
-            isLocked: store.desktopWidgetLockPosition,
-            appearancePreference: store.appearancePreference
-        )
-        self.hudViewModel = viewModel
-
         let visibilityStream = Publishers.CombineLatest4(
             store.$desktopWidgetsEnabled,
             store.$desktopWidgetShowMemoryCard,
@@ -394,14 +453,13 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] visibility, behavior in
                 if let store {
-                    self?.hudViewModel?.update(from: store)
+                    self?.updateViewModels(from: store)
                 }
                 self?.syncPanels(
                     enabled: visibility.0,
                     showMemory: visibility.1,
                     showStorage: visibility.2,
                     showGuard: visibility.3,
-                    autoDim: behavior.0,
                     locked: behavior.1,
                     appearancePreference: behavior.2
                 )
@@ -426,7 +484,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self, weak store] _, _ in
                 guard let self, let store, !self.panels.isEmpty else { return }
-                self.hudViewModel?.update(from: store)
+                self.updateViewModels(from: store)
             }
             .store(in: &cancellables)
 
@@ -443,7 +501,6 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
     func disconnect() {
         cancellables.removeAll()
-        stopOcclusionPollingTimer()
 
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
@@ -458,8 +515,9 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         appObservers.removeAll()
 
         closeAllPanels()
+        isSystemSleeping = false
+        screensSleeping = false
         hasRequestedInitialHUDRefresh = false
-        hudViewModel = nil
         store = nil
     }
 
@@ -474,29 +532,28 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         for name in wsNames {
             let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
+                    self?.updatePanelOpacity()
                 }
             }
             workspaceObservers.append(token)
         }
 
-        let sleepToken = wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.isSystemSleeping = true
-                self?.stopOcclusionPollingTimer()
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+                     NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    switch name {
+                    case NSWorkspace.willSleepNotification: self.isSystemSleeping = true
+                    case NSWorkspace.didWakeNotification: self.isSystemSleeping = false
+                    case NSWorkspace.screensDidSleepNotification: self.screensSleeping = true
+                    default: self.screensSleeping = false
+                    }
+                    self.updatePanelOpacity()
+                }
             }
+            workspaceObservers.append(token)
         }
-        workspaceObservers.append(sleepToken)
-
-        let wakeToken = wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.isSystemSleeping = false
-                self.syncOcclusionPollingTimer()
-                self.updatePanelOpacity(animated: false)
-            }
-        }
-        workspaceObservers.append(wakeToken)
 
         let appCenter = NotificationCenter.default
         let immediateNames: [NSNotification.Name] = [
@@ -506,9 +563,18 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             NSWindow.didResizeNotification
         ]
         for name in immediateNames {
-            let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            let token = appCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // Status-item layout can emit several moves per sensor update.
+                if let window = note.object as? NSWindow {
+                    let relevant = MainActor.assumeIsolated {
+                        DesktopWidgetOcclusionProbe.affectsCoverage(
+                            level: window.level, isCard: window is DesktopWidgetPanel, visible: window.isVisible
+                        )
+                    }
+                    guard relevant else { return }
+                }
                 Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
+                    self?.updatePanelOpacity()
                 }
             }
             appObservers.append(token)
@@ -518,7 +584,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         // when WindowServer geometry is sampled.
         let closeToken = appCenter.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-                self?.updatePanelOpacity(animated: true)
+                self?.updatePanelOpacity()
             }
         }
         appObservers.append(closeToken)
@@ -530,7 +596,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.clampAllPanelsToVisibleScreen()
-                self?.updatePanelOpacity(animated: false)
+                self?.updatePanelOpacity()
             }
         }
         appObservers.append(screenToken)
@@ -546,34 +612,21 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 for panel in self.panels.values {
                     panel.orderFrontRegardless()
                 }
-                self.updatePanelOpacity(animated: false)
+                self.updatePanelOpacity()
             }
         }
         appObservers.append(uiReloadToken)
     }
 
-    private func syncOcclusionPollingTimer() {
-        let shouldPoll = !isSystemSleeping
-            && !panels.isEmpty
-            && (store?.desktopWidgetAutoDimWhenCovered == true)
-        if shouldPoll {
-            guard occlusionTimer == nil else { return }
-            let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.updatePanelOpacity(animated: true)
-                }
-            }
-            timer.tolerance = 0.4
-            RunLoop.main.add(timer, forMode: .common)
-            occlusionTimer = timer
-        } else {
-            stopOcclusionPollingTimer()
-        }
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        // Full coverage stops sampling. AppKit reports the transition back to visible.
+        updatePanelOpacity()
     }
 
-    private func stopOcclusionPollingTimer() {
-        occlusionTimer?.invalidate()
-        occlusionTimer = nil
+    private var hasVisiblePanel: Bool {
+        panels.values.contains {
+            $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
+        }
     }
 
     private func syncPanels(
@@ -581,13 +634,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         showMemory: Bool,
         showStorage: Bool,
         showGuard: Bool,
-        autoDim: Bool,
         locked: Bool,
         appearancePreference: AppAppearancePreference
     ) {
         guard enabled, let store else {
             hasRequestedInitialHUDRefresh = false
-            stopOcclusionPollingTimer()
             closeAllPanels()
             return
         }
@@ -626,9 +677,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             }
         }
 
-        _ = autoDim
-        syncOcclusionPollingTimer()
-        updatePanelOpacity(animated: false)
+        updatePanelOpacity()
     }
 
     private func makePanel(
@@ -669,17 +718,11 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         }
         panel.appearance = store.appearancePreference.nsAppearance
 
-        let viewModel = hudViewModel ?? {
-            let created = DesktopWidgetHUDViewModel(
-                snapshot: store.currentWidgetPreviewSnapshot(),
-                diskTotalBytes: store.diskTotalBytes,
-                isLocked: store.desktopWidgetLockPosition,
-                appearancePreference: store.appearancePreference
-            )
-            hudViewModel = created
-            return created
-        }()
-        viewModel.update(from: store)
+        let viewModel = DesktopWidgetHUDViewModel(
+            kind: kind, snapshot: store.currentWidgetPreviewSnapshot(), diskTotalBytes: store.diskTotalBytes,
+            isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference
+        )
+        hudViewModels[kind] = viewModel
 
         let rootView = DesktopWidgetHUDCardView(
             viewModel: viewModel,
@@ -719,7 +762,17 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         return panel
     }
 
+    private func updateViewModels(from store: AppStore) {
+        guard !hudViewModels.isEmpty else { return }
+        let snapshot = store.currentWidgetPreviewSnapshot()
+        for model in hudViewModels.values {
+            model.update(snapshot: snapshot, diskTotalBytes: store.diskTotalBytes,
+                         isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference)
+        }
+    }
+
     private func removePanel(for kind: DesktopWidgetCardKind) {
+        hudViewModels.removeValue(forKey: kind)
         hoveredCards.remove(kind)
         draggingCards.remove(kind)
         guard let panel = panels.removeValue(forKey: kind) else { return }
@@ -743,7 +796,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         } else {
             hoveredCards.remove(kind)
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
     private func setDragging(_ isDragging: Bool, for kind: DesktopWidgetCardKind) {
@@ -764,12 +817,21 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 persistOrigin(settled, for: kind)
             }
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
-    private func updatePanelOpacity(animated: Bool) {
-        guard let store, !panels.isEmpty else { return }
+    private func updatePanelOpacity() {
+        guard let store else { return }
         let autoDim = store.desktopWidgetAutoDimWhenCovered
+        switch DesktopWidgetOcclusionProbe.refresh(
+            hasVisiblePanel: store.desktopWidgetsEnabled && hasVisiblePanel,
+            sleeping: isSystemSleeping || screensSleeping, autoDim: autoDim, isRecheck: true
+        ) {
+        case .suspended:
+            return
+        case .showUndimmed, .sampleAndRecheck, .sampleOnce:
+            break
+        }
         let ownPanelNumbers = Set(panels.values.map(\.windowNumber))
         let onScreenWindowRects: [NSRect] = autoDim
             ? DesktopWidgetOcclusionProbe.visibleNormalWindowRects(excludingWindowNumbers: ownPanelNumbers)
@@ -793,15 +855,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             if abs(panel.alphaValue - targetAlpha) < 0.01 {
                 continue
             }
-            if animated {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.18
-                    context.allowsImplicitAnimation = true
-                    panel.animator().alphaValue = targetAlpha
-                }
-            } else {
-                panel.alphaValue = targetAlpha
-            }
+            panel.alphaValue = targetAlpha
         }
     }
 
@@ -821,7 +875,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             let origin = defaultOrigin(for: kind, stackIndex: index, size: kind.panelSize)
             panel.setFrameOrigin(origin)
         }
-        updatePanelOpacity(animated: true)
+        updatePanelOpacity()
     }
 
     private func clampAllPanelsToVisibleScreen() {
@@ -1028,7 +1082,6 @@ struct DesktopWidgetHUDCardSurface: View {
                 onOpenDestination(kind.defaultDestination)
             }
         }
-        .animation(.easeOut(duration: 0.16), value: isHovering)
         .onHover { hovering in
             isHovering = hovering
             onHoverChanged?(hovering)
@@ -1184,7 +1237,7 @@ struct DesktopWidgetHUDCardSurface: View {
                     .fill(
                         LinearGradient(
                             colors: isDark
-                                ? [kind.tint.opacity(0.22), CNTheme.haloViolet.opacity(0.14)]
+                                ? [kind.tint.opacity(0.22), CNTheme.haloCyan.opacity(0.14)]
                                 : [Color.white.opacity(0.92), kind.tint.opacity(0.14)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -1304,7 +1357,7 @@ struct DesktopWidgetHUDCardSurface: View {
     }
 
     private var storageCardBody: some View {
-        let totalBytes = max(diskTotalBytes, snapshot.apfsAvailableBytes + snapshot.reclaimableCandidateBytes)
+        let totalBytes = max(diskTotalBytes, snapshot.storageBarBytes)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(
@@ -1325,14 +1378,14 @@ struct DesktopWidgetHUDCardSurface: View {
                     onOpenSpaceAdvisor()
                 } label: {
                     hudCapsuleBadge(
-                        text: snapshot.reclaimableCandidateBytes > 0
-                            ? CNL10n.string("一键省空间")
-                            : CNL10n.string("省空间诊断"),
+                        text: CNL10n.string("查看清理建议"),
                         tint: readableSuccessTint
                     )
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .help(CNL10n.string("打开清理空间复核建议，点击不会直接删除文件"))
+                .accessibilityLabel(CNL10n.string("查看清理建议"))
             }
 
             if totalBytes > 0 {

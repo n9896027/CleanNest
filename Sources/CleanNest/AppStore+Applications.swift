@@ -13,7 +13,7 @@ extension AppStore {
         guard !demoMode else { return }
         guard !isWorking else { return }
         phase = .scanning("正在读取已安装的 App…")
-        ApplicationIconCache.invalidate()
+        await ApplicationIconCache.shared.invalidate()
         applications = await applicationScanner.scan()
         applicationsHaveScanned = true
         phase = .idle
@@ -151,20 +151,11 @@ extension AppStore {
         guard !selected.isEmpty else { return }
 
         let candidates = selected.map(\.asCleanupCandidate)
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: candidates) else { return }
 
         phase = .executing("正在把所选孤立残留移到废纸篓…")
         let outcomes = await trashService.trashCleanupCandidates(candidates)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: outcomes,
-            freeBytesAfter: diskFreeBytes
-        )
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: outcomes)
 
         let succeededPaths = Set(
             completed.items
@@ -178,12 +169,17 @@ extension AppStore {
         let cleanupResult = CleanupActivityResult(
             candidateBytes: completed.candidateBytes,
             trashedBytes: movedBytes,
-            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta ?? 0
+            apfsFreeBytesDelta: completed.immediateAPFSFreeBytesDelta
         )
 
         orphanedLeftovers.removeAll { succeededPaths.contains($0.url.standardizedFileURL.path) }
         selectedOrphanedLeftoverIDs.subtract(selected.map(\.id))
-        lastOrphanedCleanupExecutionID = succeededPaths.isEmpty ? nil : execution.id
+        lastOrphanedCleanupExecutionID = !ledgerPersisted || succeededPaths.isEmpty ? nil : execution.id
+        guard ledgerPersisted else {
+            orphanedLeftoversMessage = warnUnrecordedCleanup(completed, title: "清理孤立应用残留")
+            orphanedLeftoversMessageIsWarning = true
+            return
+        }
 
         if failedItems.isEmpty {
             phase = .success(CNL10n.format("已把 %d 项孤立残留移到废纸篓", succeededPaths.count))
@@ -290,15 +286,140 @@ extension AppStore {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.terminate() }
     }
 
+    func buildConfirmedUninstallPlan(
+        application: InstalledApplication,
+        dependencyGraph: ApplicationDependencyGraph,
+        includeLeftovers: Bool,
+        selectedDependencyIDs: Set<String>,
+        now: Date = Date()
+    ) throws -> ConfirmedExecutionPlan {
+        var candidates: [AppUninstallOrderingGuard.UninstallCandidate] = [
+            .init(
+                id: application.id,
+                displayName: application.name,
+                path: application.url.standardizedFileURL.path,
+                role: .applicationBundle,
+                allocatedBytes: application.allocatedBytes
+            )
+        ]
+
+        let removableIDs = Set(dependencyGraph.separatelyRemovableNodes.map(\.id))
+        for node in dependencyGraph.nodes {
+            if removableIDs.contains(node.id) {
+                if includeLeftovers && selectedDependencyIDs.contains(node.id) {
+                    candidates.append(
+                        .init(
+                            id: node.id,
+                            displayName: node.name,
+                            path: node.url.standardizedFileURL.path,
+                            role: .privateRelatedFile,
+                            allocatedBytes: node.allocatedBytes
+                        )
+                    )
+                }
+            } else {
+                candidates.append(
+                    .init(
+                        id: node.id,
+                        displayName: node.name,
+                        path: node.url.standardizedFileURL.path,
+                        role: .sharedDependency,
+                        allocatedBytes: node.allocatedBytes
+                    )
+                )
+            }
+        }
+        return try AppUninstallOrderingGuard.buildOrderedPlan(
+            confirmedSnapshotID: "uninstall-\(application.id)",
+            candidates: candidates,
+            now: now
+        )
+    }
+
+    @discardableResult
+    func prepareUninstallConfirmationPlan(includeLeftovers: Bool, now: Date = Date()) -> ConfirmedExecutionPlan? {
+        guard let application = selectedApplication,
+              let dependencyGraph = selectedApplicationDependencyGraph,
+              dependencyGraph.applicationID == application.id else {
+            pendingUninstallConfirmationPlan = nil
+            return nil
+        }
+        do {
+            let plan = try buildConfirmedUninstallPlan(
+                application: application,
+                dependencyGraph: dependencyGraph,
+                includeLeftovers: includeLeftovers,
+                selectedDependencyIDs: selectedApplicationDependencyIDs,
+                now: now
+            )
+            pendingUninstallConfirmationPlan = plan
+            return plan
+        } catch {
+            pendingUninstallConfirmationPlan = nil
+            phase = .failed(error.localizedDescription)
+            lastTechnicalDetail = error.localizedDescription
+            return nil
+        }
+    }
+
+    func cancelUninstallConfirmationPlan() {
+        pendingUninstallConfirmationPlan = nil
+    }
+
     func uninstallSelectedApplication(includeLeftovers: Bool) async {
-        guard let application = selectedApplication else { return }
+        guard let application = selectedApplication else {
+            pendingUninstallConfirmationPlan = nil
+            return
+        }
         guard !demoMode else {
+            pendingUninstallConfirmationPlan = nil
             phase = .success("演示模式不会卸载 App")
             return
         }
         guard let dependencyGraph = selectedApplicationDependencyGraph,
               dependencyGraph.applicationID == application.id else {
+            pendingUninstallConfirmationPlan = nil
             phase = .failed("依赖检查尚未完成，请稍后再试")
+            return
+        }
+
+        // Fail-closed: authorize the live requested targets against the plan frozen when the alert opened.
+        let frozenPlan = pendingUninstallConfirmationPlan
+        pendingUninstallConfirmationPlan = nil
+        guard let frozenPlan else {
+            let message = CNL10n.string("缺少卸载确认冻结快照，已中止执行，请重新打开确认面板复核。")
+            phase = .failed(message)
+            lastTechnicalDetail = message
+            return
+        }
+
+        var currentRequestedIDs = [application.id]
+        if includeLeftovers {
+            let removable = dependencyGraph.separatelyRemovableNodes
+                .filter { selectedApplicationDependencyIDs.contains($0.id) }
+                .map(\.id)
+            currentRequestedIDs.append(contentsOf: removable)
+        }
+        // Also detect if any non-removable / foreign ID was injected into `selectedApplicationDependencyIDs`.
+        if includeLeftovers {
+            let removableSet = Set(dependencyGraph.separatelyRemovableNodes.map(\.id))
+            for selectedID in selectedApplicationDependencyIDs where !removableSet.contains(selectedID) {
+                currentRequestedIDs.append(selectedID)
+            }
+        }
+
+        do {
+            let authorized = try frozenPlan.authorizeExecution(
+                requestedTargetIDs: currentRequestedIDs,
+                confirmed: true
+            )
+            guard AppUninstallOrderingGuard.validateBundleFirstOrder(authorized) else {
+                throw ExecutionPlanGuardError.uninstallOrderingViolated
+            }
+            lastConfirmedExecutionPlan = frozenPlan
+        } catch {
+            phase = .failed(error.localizedDescription)
+            lastTechnicalDetail = error.localizedDescription
             return
         }
 

@@ -3,6 +3,8 @@ import XCTest
 import CleanNestCore
 
 final class MCPServerTests: XCTestCase {
+    private let orphanToken = "sk-test-example-0000"
+
     private static let expectedToolNames: Set<String> = [
         "cleannest.server_status",
         "cleannest.latest_snapshot",
@@ -135,8 +137,8 @@ final class MCPServerTests: XCTestCase {
     }
 
     func testVersionMatchesDistributionPropertyLists() throws {
-        XCTAssertEqual(CleanNestVersion.current, "0.17.0")
-        XCTAssertEqual(CleanNestVersion.build, "80")
+        XCTAssertEqual(CleanNestVersion.current, "0.18.1")
+        XCTAssertEqual(CleanNestVersion.build, "82")
 
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -335,7 +337,8 @@ final class MCPServerTests: XCTestCase {
         let orphanNode = try XCTUnwrap(orphanNodes.first?.objectValue)
         XCTAssertEqual(orphanNode["is_reapable_orphan"], .bool(true))
         let orphanCmd = try XCTUnwrap(orphanNode["redacted_command_summary"]?.stringValue)
-        XCTAssertFalse(orphanCmd.contains("sk-test-secret"))
+        XCTAssertFalse(orphanCmd.contains("sk-test-"))
+        XCTAssertTrue(orphanCmd.contains("--api-key=<redacted>"))
         XCTAssertFalse(orphanCmd.contains(root.path))
 
         // 11. cleannest.listening_ports (filters + home-path redaction)
@@ -543,7 +546,7 @@ final class MCPServerTests: XCTestCase {
             packageHint: "@playwright/mcp",
             redactedCommandSummary: CommandArgumentRedactor.sanitizedCommandSummary(
                 executablePath: root.appendingPathComponent(".local/bin/node").path,
-                arguments: ["node", root.appendingPathComponent("tools/mcp.js").path, "--api-key=sk-test-secret-123456789012345"],
+                arguments: ["node", root.appendingPathComponent("tools/mcp.js").path, "--api-key=\(orphanToken)"],
                 homeDirectory: root.path
             ),
             physicalFootprintBytes: 240 * 1_048_576,

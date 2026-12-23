@@ -6,7 +6,7 @@ extension MemorySandboxBucketKind {
         switch self {
         case .generalApps: return CNTheme.accent
         case .kernelWiredAndCompressed: return CNTheme.cyan
-        case .localModelRuntime: return CNTheme.violet
+        case .localModelRuntime: return CNTheme.mint
         case .agentAndMCPStack: return CNTheme.mint
         case .containersAndVMs: return CNTheme.warning
         case .freeAndReclaimable: return Color.secondary.opacity(0.24)
@@ -129,7 +129,7 @@ struct UnifiedMemorySandboxCard: View {
                     Spacer(minLength: 0)
                     if store.unifiedMemorySandboxIsRefreshing {
                         HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                             Text("正在查看当前内存还剩多少余量…")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)

@@ -9,6 +9,8 @@ import CleanNestMutation
 
 @MainActor
 extension AppStore {
+    static let demoHome = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+
     func seedDemoAgentWorkspace(home: URL) {
         let now = Date()
         func candidate(
@@ -426,7 +428,7 @@ extension AppStore {
         let demoThermalMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_THERMAL"]
         let demoFanless = demoThermalMode == "fanless"
         let demoProThermal = demoThermalMode == "pro"
-        let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+        let home = Self.demoHome
         diskRoot = Self.startupDiskRoot
         fullDiskAccessProbeResult = .accessible
         fullDiskAccessProbeCompletedAt = Date()
@@ -982,6 +984,9 @@ extension AppStore {
             instances: [demoRuntime],
             diagnostic: "演示模式：已确认 1 个本地模型服务。"
         )
+        // Seed the two synthetic model IDs before the first HUD subscription.
+        // The queued refresh then sees an equal cache and emits no change.
+        cachedActiveLocalModelDescriptors = ActiveLocalModelMatcher.descriptors(from: localModelRuntimeSnapshot)
         localModelDiscoveryPhase = .runningHealthy
         localModelRuntimeDiagnostic = localModelRuntimeSnapshot.diagnostic
         localModelRuntimeTransitions = [

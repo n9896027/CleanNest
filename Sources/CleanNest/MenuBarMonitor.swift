@@ -34,7 +34,7 @@ extension MenuBarMetric {
     var tint: Color {
         switch self {
         case .cpu: return CNTheme.accent
-        case .memory: return CNTheme.violet
+        case .memory: return CNTheme.mint
         case .temperature: return CNTheme.warning
         case .network: return CNTheme.cyan
         case .disk: return CNTheme.success
@@ -859,10 +859,10 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
                     guardAlertCount: guardAlertCount,
                     isDarkBar: isDarkBar
                 )
-                item.length = image.size.width + 2
-                button.title = ""
-                button.attributedTitle = NSAttributedString(string: "")
-                button.imagePosition = .imageOnly
+                let width = image.size.width + 2
+                if item.length != width { item.length = width }
+                if !button.title.isEmpty { button.title = "" }
+                if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
                 button.image = image
             }
         }
@@ -1724,7 +1724,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         menu.addItem(refreshItem)
 
         let proCockpitItem = NSMenuItem(
-            title: CNL10n.string("打开 Pro 驾驶舱"),
+            title: CNL10n.string("打开 Pro 工作台"),
             action: #selector(openProCockpitFromMenu),
             keyEquivalent: ""
         )
@@ -1924,6 +1924,12 @@ struct MenuBarMonitorPopover: View {
 
                 Divider()
 
+                if let availableUpdate = store.menuBarAvailableUpdateRelease {
+                    menuBarUpdateBanner(release: availableUpdate)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                }
+
                 if let sample = liveSample ?? store.nativeMonitorSample {
                     ThermalMenuBarPill(sample: sample) {
                         onClosePopover()
@@ -1956,7 +1962,7 @@ struct MenuBarMonitorPopover: View {
                                 if !hiddenMetrics.isEmpty {
                                     Divider().padding(.vertical, 6).padding(.horizontal, 8)
                                     Button {
-                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                        staticUpdate {
                                             showingOtherMetrics.toggle()
                                         }
                                     } label: {
@@ -1996,14 +2002,14 @@ struct MenuBarMonitorPopover: View {
                             }
                         }
                         .onChange(of: viewModel.focusTarget) { _, newTarget in
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            staticUpdate {
                                 scrollProxy.scrollTo(newTarget, anchor: .center)
                             }
                         }
                     }
                 } else {
                     VStack(spacing: 10) {
-                        ProgressView()
+                        StaticBusyIndicator()
                         Text("正在读取第一个本机样本…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2039,6 +2045,54 @@ struct MenuBarMonitorPopover: View {
         }
         .frame(width: 400, height: 560)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
+    }
+
+    private var updateBannerDetail: String {
+        if case .readyToInstall = store.appUpdateDownloadState {
+            return CNL10n.string("安装包已验证，可以安装")
+        }
+        return CNL10n.string("查看版本说明和更新选项")
+    }
+
+    private func menuBarUpdateBanner(release: GitHubReleaseInfo) -> some View {
+        Button {
+            onClosePopover()
+            store.openUpdateCheckerFromMenuBar()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(CNTheme.accentStrong)
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(CNL10n.format("发现新版本 %@", release.updateDisplayVersion))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                    Text(updateBannerDetail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(CNL10n.string("查看更新"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(CNTheme.accentStrong)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(CNTheme.accent.opacity(0.12), in: Capsule())
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(CNTheme.accent.opacity(0.22), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var localModelQuickCard: some View {
@@ -2193,7 +2247,7 @@ struct MenuBarMonitorPopover: View {
             if prioritizedPorts.isEmpty {
                 HStack(spacing: 8) {
                     if store.localPortRadarIsScanning {
-                        ProgressView().controlSize(.mini)
+                        StaticBusyIndicator().controlSize(.mini)
                         Text("正在读取本机监听端口…")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -2311,7 +2365,7 @@ struct MenuBarMonitorPopover: View {
 
             if store.topCPUApplicationGroups.isEmpty && store.topMemoryApplicationGroups.isEmpty {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.mini)
+                    StaticBusyIndicator().controlSize(.mini)
                     Text("正在采样进程 CPU 与内存…")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -2332,7 +2386,7 @@ struct MenuBarMonitorPopover: View {
                     topApplicationListCard(
                         title: "内存占用前 5",
                         symbol: "memorychip",
-                        tint: CNTheme.violet,
+                        tint: CNTheme.mint,
                         groups: store.topMemoryApplicationGroups,
                         sortMode: .memory
                     )
@@ -2434,24 +2488,25 @@ struct MenuBarMonitorPopover: View {
 
     @ViewBuilder
     private func popoverAppIcon(for group: MemoryApplicationGroup) -> some View {
-        if let bundlePath = group.applicationBundlePath,
-           FileManager.default.fileExists(atPath: bundlePath) {
-            Image(nsImage: ApplicationIconCache.icon(forPath: bundlePath))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 18, height: 18)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        } else {
-            let isSystemLike = group.protectedProcessCount == group.processes.count
-                || group.displayName.hasPrefix("com.apple.")
-            Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
-                .frame(width: 18, height: 18)
-                .background(
-                    (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                )
+        ApplicationIconView(request: .path(group.applicationBundlePath)) { appIcon in
+            if let appIcon {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                let isSystemLike = group.protectedProcessCount == group.processes.count
+                    || group.displayName.hasPrefix("com.apple.")
+                Image(systemName: isSystemLike ? "gearshape.2.fill" : "terminal.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isSystemLike ? Color.secondary : CNTheme.accent)
+                    .frame(width: 18, height: 18)
+                    .background(
+                        (isSystemLike ? Color.secondary : CNTheme.accent).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
         }
     }
 

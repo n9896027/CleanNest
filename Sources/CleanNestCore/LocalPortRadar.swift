@@ -42,7 +42,7 @@ public enum LocalPortBindingScope: Equatable, Hashable, Codable, Sendable {
         case .allInterfaces:
             return "所有网卡（局域网暴露）"
         case .specificInterface(let address):
-            return "指定网卡 \(address)"
+            return CoreText.format("指定网卡 %@", "\(address)")
         }
     }
 
@@ -368,7 +368,7 @@ public struct ListeningPortEntry: Identifiable, Equatable, Hashable, Codable, Se
         let cleanedProcessName = CleanNestText.stripControlCharacters(
             processName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(128)
         )
-        let safeProcessName = cleanedProcessName.isEmpty ? "进程 \(pid)" : cleanedProcessName
+        let safeProcessName = cleanedProcessName.isEmpty ? CoreText.format("进程 %@", "\(pid)") : cleanedProcessName
 
         self.id = "\(pid):\(port):\(addressFamily.rawValue):\(bindAddress)"
         self.port = port
@@ -515,11 +515,11 @@ public struct PortConflictGroup: Identifiable, Equatable, Hashable, Codable, Sen
         if let summary {
             self.summary = summary
         } else if multiWorktree {
-            self.summary = "端口 \(port) 同时被 \(pids.count) 个进程监听（涉及 \(distinctRoots.count) 个 Git 工作区）"
+            self.summary = CoreText.format("端口 %@ 同时被 %@ 个进程监听（涉及 %@ 个 Git 工作区）", "\(port)", "\(pids.count)", "\(distinctRoots.count)")
         } else if mixed {
-            self.summary = "端口 \(port) 同时存在回环与局域网监听（\(pids.count) 个进程）"
+            self.summary = CoreText.format("端口 %@ 同时存在回环与局域网监听（%@ 个进程）", "\(port)", "\(pids.count)")
         } else {
-            self.summary = "端口 \(port) 同时被 \(pids.count) 个进程监听"
+            self.summary = CoreText.format("端口 %@ 同时被 %@ 个进程监听", "\(port)", "\(pids.count)")
         }
     }
 
@@ -1433,7 +1433,7 @@ public struct LocalPortRadarScanner: Sendable {
         if let execBasename {
             return CleanNestText.stripControlCharacters(execBasename.prefix(128))
         }
-        return "进程 \(pid)"
+        return CoreText.format("进程 %@", "\(pid)")
     }
 
     private static func decodeFixedCString<T>(_ tuple: T) -> String? {
@@ -1456,15 +1456,15 @@ public struct LocalPortRadarScanner: Sendable {
         }
         let lanCount = entries.filter(\.isExposedToLAN).count
         let worktreeCount = entries.filter(\.isGitWorktree).count
-        var fragments: [String] = ["发现 \(entries.count) 条 TCP 监听"]
+        var fragments: [String] = [CoreText.format("发现 %@ 条 TCP 监听", "\(entries.count)")]
         if worktreeCount > 0 {
-            fragments.append("\(worktreeCount) 条来自 Git Worktree")
+            fragments.append(CoreText.format("%@ 条来自 Git Worktree", "\(worktreeCount)"))
         }
         if lanCount > 0 {
-            fragments.append("\(lanCount) 条暴露于局域网")
+            fragments.append(CoreText.format("%@ 条暴露于局域网", "\(lanCount)"))
         }
         if !conflicts.isEmpty {
-            fragments.append("\(conflicts.count) 个端口存在多进程共用")
+            fragments.append(CoreText.format("%@ 个端口存在多进程共用", "\(conflicts.count)"))
         }
         return fragments.joined(separator: "，") + "。"
     }

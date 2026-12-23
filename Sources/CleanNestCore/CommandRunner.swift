@@ -12,16 +12,16 @@ public enum CommandRunnerError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .executableMissing(let url):
-            return "找不到可执行文件：\(url.path)"
+            return CoreText.format("找不到可执行文件：%@", "\(url.path)")
         case .launchFailed(let detail):
-            return "无法启动任务：\(detail)"
+            return CoreText.format("无法启动任务：%@", "\(detail)")
         case .nonZeroExit(let result):
             let detail = result.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
-            return detail.isEmpty ? "任务退出码为 \(result.exitCode)" : detail
+            return detail.isEmpty ? CoreText.format("任务退出码为 %@", "\(result.exitCode)") : detail
         case .invalidTimeout(let timeout):
-            return "任务超时时间无效：\(timeout) 秒"
+            return CoreText.format("任务超时时间无效：%@ 秒", "\(timeout)")
         case .timedOut(let timeout):
-            return "任务超过 \(Self.formattedTimeout(timeout)) 秒，已停止"
+            return CoreText.format("任务超过 %@ 秒，已停止", "\(Self.formattedTimeout(timeout))")
         }
     }
 

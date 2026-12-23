@@ -130,8 +130,64 @@ struct ProAutopilotGuardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            autopilotStatusLeadCard
             autopilotPolicyCard
             recentRunsCard
+        }
+    }
+
+    private var autopilotStatusLeadCard: some View {
+        let lastRun = store.proValueLedger.recentAutopilotRuns.first
+        let nextActionText: String = {
+            if !store.proAutopilotEnabled {
+                return CNL10n.string("自动管理当前未启用；仅在手动点击预演时模拟检查，不会改动文件或退出进程。")
+            }
+            if store.proAutopilotMode == .dryRunAlert {
+                return CNL10n.string("按生效规则：下次检查仅提醒并生成预演摘要，不自动移动文件或退出进程。")
+            }
+            let orphanPart = store.proAutopilotOrphanReapEnabled && store.proAutopilotOrphanExitConfirmed
+                ? CNL10n.string("并按独立授权温和退出孤儿进程")
+                : CNL10n.string("且不自动退出后台进程")
+            return CNL10n.format(
+                "按生效规则：磁盘可用低于 %d%% 时移入废纸篓清理过期缓存，%@。",
+                store.proAutopilotDiskThresholdPercent,
+                orphanPart
+            )
+        }()
+
+        return SurfaceCard(
+            title: "上次结果与下次动作",
+            symbol: "shield.checkered",
+            prominence: .prominent,
+            tint: store.proAutopilotEnabled ? CNTheme.success : CNTheme.accent
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(lastRun.map { CNL10n.format("上次检查：%@ · %@", CleanNestFormatting.relativePastTime(from: $0.ranAt), localizedRunSummary($0.summary)) }
+                             ?? CNL10n.string("尚未运行过自动检查"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(nextActionText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        if store.proAutopilotEnabled {
+                            Button("立即停用", role: .destructive) {
+                                store.setProAutopilotEnabled(false)
+                            }
+                            .controlSize(.small)
+                        }
+                        Button("查看记录与恢复") {
+                            store.selection = .activity
+                        }
+                        .cnGlassButton()
+                        .controlSize(.small)
+                    }
+                }
+            }
         }
     }
 
@@ -197,26 +253,70 @@ struct ProAutopilotGuardView: View {
 
                 Rectangle().fill(CNTheme.divider).frame(height: 0.75)
 
-                // Orphan Agent Circuit Breaker Toggle
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"))
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 10)
-                    Toggle(
-                        CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"),
-                        isOn: Binding(
-                            get: { store.proAutopilotOrphanReapEnabled },
-                            set: { store.setProAutopilotOrphanReapEnabled($0) }
+                // Orphan Agent Circuit Breaker Toggle + Independent Confirmation
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(CNL10n.string("巡航仅向已失去宿主会话的无头 MCP 与浏览器进程执行温和退出，绝不强杀或触碰活跃编辑器。"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 10)
+                        Toggle(
+                            CNL10n.string("孤儿 Agent / 无头浏览器自动温和熔断"),
+                            isOn: Binding(
+                                get: { store.proAutopilotOrphanReapEnabled },
+                                set: { store.setProAutopilotOrphanReapEnabled($0) }
+                            )
                         )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(CNHaloToggleStyle())
+                        .labelsHidden()
+                        .toggleStyle(CNHaloToggleStyle())
+                    }
+
+                    if store.proAutopilotOrphanReapEnabled {
+                        HStack(alignment: .center, spacing: 10) {
+                            Text(CNL10n.string("独立确认：允许后台自动向孤儿进程发送温和退出信号（与磁盘水位无关）"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Toggle(
+                                CNL10n.string("独立确认自动退出孤儿进程"),
+                                isOn: Binding(
+                                    get: { store.proAutopilotOrphanExitConfirmed },
+                                    set: { store.setProAutopilotOrphanExitConfirmed($0) }
+                                )
+                            )
+                            .labelsHidden()
+                            .toggleStyle(CNHaloToggleStyle(width: 38, height: 21))
+                        }
+                    }
+                }
+
+                if store.proAutopilotDraftController.hasUnappliedDraftChanges {
+                    HStack(spacing: 8) {
+                        Text(CNL10n.string("当前有未生效的草稿更改（预览态不会自动改写已生效策略）"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(CNTheme.warning)
+                        Spacer(minLength: 6)
+                        Button(CNL10n.string("放弃草稿")) {
+                            store.discardProAutopilotDraft()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button(CNL10n.string("保存并应用")) {
+                            _ = store.confirmApplyProAutopilotDraft()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!store.proLicenseOverview.isProUnlocked)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 // Action Row + Reversible Trash Guarantee Callout
@@ -230,10 +330,24 @@ struct ProAutopilotGuardView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(CNL10n.string("查看恢复账本")) {
-                        store.selection = .cleanup
+                        store.selection = .activity
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    if store.proLicenseOverview.isProUnlocked,
+                       store.proAutopilotDraftController.pendingPreviewActionCount > 0 {
+                        Button(
+                            CNL10n.format(
+                                "确认执行（%d 项）",
+                                store.proAutopilotDraftController.pendingPreviewActionCount
+                            )
+                        ) {
+                            Task { await store.executeConfirmedProAutopilotPass() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(store.proIsExecutingAction)
+                    }
                     runCheckButton
                 }
                 .padding(.horizontal, 12)
@@ -253,9 +367,13 @@ struct ProAutopilotGuardView: View {
                     Text(CNL10n.string("启用低频小时级后台巡航"))
                         .font(.system(size: 14, weight: .semibold))
                     StatusPill(
-                        text: store.proAutopilotEnabled ? "守护运行中" : "手动巡检",
+                        text: store.isProAutopilotEffectivelyActive
+                            ? "守护运行中"
+                            : (store.proAutopilotDraftController.hasUnappliedDraftChanges ? "草稿待保存" : "手动巡检"),
                         symbol: nil,
-                        style: store.proAutopilotEnabled ? .success : .neutral,
+                        style: store.isProAutopilotEffectivelyActive
+                            ? .success
+                            : (store.proAutopilotDraftController.hasUnappliedDraftChanges ? .warning : .neutral),
                         showDot: false
                     )
                 }
@@ -279,7 +397,7 @@ struct ProAutopilotGuardView: View {
 
     private var runCheckButton: some View {
         CNProPrimaryActionButton(
-            title: store.proLicenseOverview.isProUnlocked ? "立即执行巡航检查" : "解锁并运行巡航检查",
+            title: store.proLicenseOverview.isProUnlocked ? "只读预演检查" : "解锁并运行巡航检查",
             symbol: "play.fill",
             disabled: store.proIsExecutingAction
         ) {
@@ -443,8 +561,6 @@ struct ProRigCardAndPolicyView: View {
     var body: some View {
         let output = weeklyOutput
         VStack(alignment: .leading, spacing: 14) {
-            rigCardSection(rigCard: output.rigCard)
-
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     weeklyReportCard(output: output)
@@ -458,6 +574,14 @@ struct ProRigCardAndPolicyView: View {
                 }
             }
             .id("pro-weekly-report-and-policy")
+
+            CNDetailSection(
+                title: "导出图片 · 16:9 离线脱敏摘要卡",
+                summary: "按需展开并导出高清 PNG，不占据报告首屏",
+                symbol: "photo"
+            ) {
+                rigCardSection(rigCard: output.rigCard)
+            }
         }
     }
 
@@ -468,7 +592,7 @@ struct ProRigCardAndPolicyView: View {
             title: "16:9 离线脱敏 AI Rig 战绩名片",
             symbol: "rectangle.inset.filled.and.person.filled",
             prominence: .standard,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 10) {
@@ -708,6 +832,37 @@ struct ProRigCardAndPolicyView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if let staged = store.proAutopilotDraftController.stagedTeamImport {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(CNL10n.format("待确认团队策略包：%@（%d 项差异）", staged.pack.policyName, staged.changes.count))
+                            .font(.system(size: 12, weight: .semibold))
+                        ForEach(staged.changes) { change in
+                            HStack(spacing: 6) {
+                                Text(verbatim: change.fieldName)
+                                    .font(.system(size: 11.5))
+                                Spacer()
+                                Text(verbatim: "\(change.currentValue) -> \(change.proposedValue)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(CNTheme.warning)
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            Button(CNL10n.string("取消导入")) {
+                                store.cancelStagedTeamPolicyImport()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            Button(CNL10n.string("确认应用团队策略")) {
+                                _ = store.confirmStagedTeamPolicyImport()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(10)
+                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
                 HStack(spacing: 8) {
                     Button(CNL10n.string("导出策略包 JSON")) {
                         store.exportProTeamPolicyPack()
@@ -793,7 +948,7 @@ struct ProAIRigCardCanvas: View {
     }
 
     private var violetAccent: Color {
-        isDark ? Color(red: 0.729, green: 0.533, blue: 0.988) : Color(red: 0.431, green: 0.357, blue: 0.816)
+        isDark ? Color(red: 0.533, green: 0.729, blue: 0.988) : Color(red: 0.357, green: 0.431, blue: 0.816)
     }
 
     private var tileFill: Color {
@@ -891,7 +1046,7 @@ struct ProAIRigCardCanvas: View {
 
             RadialGradient(
                 colors: isDark
-                    ? [Color(red: 0.65, green: 0.45, blue: 0.98).opacity(0.10), Color.clear]
+                    ? [Color(red: 0.45, green: 0.65, blue: 0.98).opacity(0.10), Color.clear]
                     : [Color(red: 0.95, green: 0.72, blue: 0.68).opacity(0.14), Color.clear],
                 center: .bottomLeading,
                 startRadius: 16,

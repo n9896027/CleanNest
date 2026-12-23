@@ -69,7 +69,14 @@ final class ProFloatingHUDController {
             self?.persistOrigin(newOrigin)
         }
 
+        let readout = CapsuleReadoutModel(store)
         let rootView = ProFloatingCapsuleHUDView(
+            model: readout,
+            onVisibilityChange: { [weak self, weak created, weak store] state in
+                guard let created, self?.panel === created, let store, store.proFloatingHUDEnabled else { return }
+                readout.updateSleep(state)
+                store.updateTelemetrySurfaceVisibility(state.visibility, for: .proFloatingCapsule, sampling: state.allowsSampling)
+            },
             onOpenCockpit: { [weak store] in
                 store?.openProCockpit(section: .turboAndTelemetry)
             },
@@ -77,16 +84,14 @@ final class ProFloatingHUDController {
                 store?.setProFloatingHUDEnabled(false)
             }
         )
-        .environmentObject(store)
-        .preferredColorScheme(appearance.preferredColorScheme)
 
         let hosting = NSHostingView(rootView: rootView)
         hosting.wantsLayer = true
         hosting.layer?.isOpaque = false
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         created.contentView = hosting
-        created.orderFrontRegardless()
         panel = created
+        created.orderFrontRegardless()
     }
 
     private func destroyPanel() {
@@ -95,6 +100,7 @@ final class ProFloatingHUDController {
             existing.orderOut(nil)
             existing.contentView = nil
             panel = nil
+            store?.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
         }
     }
 
@@ -134,62 +140,23 @@ private final class ProFloatingCapsulePanel: NSPanel {
     }
 }
 
+extension SurfaceVisibilityState {
+    static func floatingCapsule(windowVisible: Bool, occlusionVisible: Bool) -> Self {
+        guard windowVisible else { return .hidden }
+        return occlusionVisible ? .visibleUnoccluded : .occluded
+    }
+}
+
 private struct ProFloatingCapsuleHUDView: View {
-    @EnvironmentObject private var store: AppStore
+    @ObservedObject var model: CapsuleReadoutModel
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var liveSample: NativeMonitorSample?
-    @State private var windowVisible = false
-    @State private var occlusionVisible = false
+    let onVisibilityChange: (MotionEnvironment) -> Void
     let onOpenCockpit: () -> Void
     let onClose: () -> Void
 
-    private var sample: NativeMonitorSample? {
-        liveSample ?? store.nativeMonitorSample
-    }
-
-    private var animates: Bool {
-        ThermalMotionPolicy.shouldAnimate(
-            windowIsVisible: windowVisible,
-            occlusionContainsVisible: occlusionVisible,
-            reduceMotion: reduceMotion
-        )
-    }
-
-    private var wattsText: String {
-        if let watts = sample?.powerFlow.systemLoadWatts, watts.isFinite, watts >= 0 {
-            return String(format: "%.1f W", watts)
-        }
-        return "— W"
-    }
-
-    private var bandwidthOrPeakFreqText: String {
-        if let bw = store.proBandwidthSnapshot {
-            return String(format: "%.0f GB/s", bw.totalGBps)
-        }
-        if let freqs = sample?.clusterFrequencies {
-            let maxHz = freqs.clusters.compactMap(\.currentHertz).max()
-            if let maxHz, maxHz > 0 {
-                return String(format: "%.2f GHz", maxHz / 1_000_000_000.0)
-            }
-        }
-        if let temp = sample?.temperatureCelsius, temp.isFinite {
-            return String(format: "%.0f°C", temp)
-        }
-        return "—"
-    }
-
-    private var activeModelCount: Int {
-        store.activeLocalModelDescriptors.count
-    }
-
-    private var escortLabelKey: String {
-        if store.thermalEscortActive { return "强冷护航" }
-        if store.thermalAutopilotEnabled { return "热护航待命" }
-        return "系统温控"
-    }
-
     var body: some View {
+        let snapshot = model.value
+        let alarm = snapshot.mode.alarm
         let isDark = colorScheme == .dark
         HStack(spacing: 12) {
             Button(action: onOpenCockpit) {
@@ -197,44 +164,54 @@ private struct ProFloatingCapsuleHUDView: View {
                     ZStack {
                         Circle()
                             .fill(
-                                (store.thermalEscortActive ? CNTheme.warning : CNTheme.accent)
+                                (alarm ? CNTheme.warning : CNTheme.accent)
                                     .opacity(isDark ? 0.22 : 0.14)
                             )
                             .frame(width: 28, height: 28)
-                        Image(systemName: "bolt.shield.fill")
+                        Image(systemName: alarm ? "exclamationmark.triangle.fill" : (snapshot.mode == .escort ? "bolt.shield.fill" : "shield"))
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(isDark ? CNTheme.haloCyan : CNTheme.accent)
+                            .foregroundStyle(alarm ? CNTheme.warning : CNTheme.accent)
                     }
 
-                    metricChip(labelKey: "功耗", value: wattsText, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
+                    .motionMark(.hud, value: snapshot.mode, when: CapsuleThermalState.Mode.isEscortTransition)
+
+                    metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
                     dividerBar
                     metricChip(
-                        labelKey: store.proBandwidthSnapshot != nil ? "带宽" : "峰值频",
-                        value: bandwidthOrPeakFreqText,
+                        labelKey: snapshot.label,
+                        value: snapshot.secondary,
                         tint: isDark ? CNTheme.haloCyan : CNTheme.cyan
                     )
                     dividerBar
                     metricChip(
                         labelKey: "模型",
-                        value: "\(activeModelCount)",
-                        tint: isDark ? CNTheme.haloViolet : CNTheme.violet
+                        value: "\(snapshot.count)",
+                        tint: CNTheme.cyan
                     )
                     dividerBar
 
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(store.thermalEscortActive ? CNTheme.warning : CNTheme.success)
+                            .fill(alarm ? CNTheme.warning : CNTheme.success)
                             .frame(width: 6.5, height: 6.5)
-                        Text(CNL10n.string(escortLabelKey))
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(snapshot.title)
+                            if let time = snapshot.alarmTime {
+                                Text(time.formatted(date: .omitted, time: .standard)).monospacedDigit()
+                            }
+                        }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
+                    .accessibilityElement(children: .combine)
+
                 }
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(CNL10n.string("点击返回 Pro 驾驶舱"))
+            .help(CNL10n.string("点击返回 Pro 工作台"))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -261,24 +238,17 @@ private struct ProFloatingCapsuleHUDView: View {
         .overlay {
             Capsule()
                 .strokeBorder(
-                    CNTheme.thinFilmRimGradient(isDark: isDark, angleOffset: animates ? 18 : 0),
+                    CNTheme.hairline,
                     lineWidth: isDark ? 1.15 : 1.25
                 )
         }
-        .shadow(
-            color: isDark ? Color.black.opacity(0.55) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.16),
-            radius: 12,
-            y: 4
-        )
         .padding(8)
         .background {
-            ThermalHostProbe { visible, occlusion in
-                if windowVisible != visible { windowVisible = visible }
-                if occlusionVisible != occlusion { occlusionVisible = occlusion }
+            MotionSurface { state in
+                onVisibilityChange(state)
             }
         }
-        .onAppear { liveSample = store.nativeMonitorSample }
-        .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
+
     }
 
     private var dividerBar: some View {
@@ -288,7 +258,7 @@ private struct ProFloatingCapsuleHUDView: View {
     }
 
     private func metricChip(labelKey: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .trailing, spacing: 1) {
             Text(CNL10n.string(labelKey))
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -330,13 +300,13 @@ struct ProMenuBarTacticalStrip: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(CNTheme.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(CNL10n.string("解锁 Pro 驾驶舱"))
+                    Text(CNL10n.string("Pro 工作台 · 先预演再执行"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(
                         reclaimable > 0
-                            ? CNL10n.format("当前预计可腾退 %@ · 模型无损去重 · 无人巡航", CleanNestFormatting.memoryBytes(reclaimable))
-                            : CNL10n.string("算力腾退 · 模型无损去重 · 无人巡航")
+                            ? CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(reclaimable))
+                            : CNL10n.string("查看可用功能 · 性能与温控 · 模型空间")
                     )
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
@@ -411,7 +381,7 @@ struct ProMenuBarTacticalStrip: View {
                 store.openProCockpit()
             } label: {
                 HStack(spacing: 3) {
-                    Text(CNL10n.string("Pro 驾驶舱"))
+                    Text(CNL10n.string("Pro 工作台"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(CNTheme.accent)
                     Image(systemName: "arrow.up.forward")

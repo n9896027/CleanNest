@@ -185,7 +185,7 @@ struct SpaceSavingAdvisorCard: View {
     private var scanningProgressStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
+                StaticBusyIndicator().controlSize(.small)
                 Text(store.spaceAdvisorStageText.isEmpty
                      ? CNL10n.string("正在盘点本机空间占用…")
                      : store.spaceAdvisorStageText)
@@ -211,7 +211,7 @@ struct SpaceSavingAdvisorCard: View {
 
     private var executingProgressStrip: some View {
         HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
             Text(store.spaceAdvisorExecutionStageText.isEmpty
                  ? CNL10n.string("正在安全执行清理…")
                  : store.spaceAdvisorExecutionStageText)
@@ -442,11 +442,11 @@ struct SpaceSavingAdvisorCard: View {
                     .fill(
                         LinearGradient(
                             colors: isDark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.988, green: 0.776, blue: 0.831),
                                     Color.white,
-                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.796, green: 0.824, blue: 0.98),
                                     Color(red: 0.682, green: 0.898, blue: 0.961)
                                 ],
                             startPoint: .topLeading,
@@ -459,7 +459,7 @@ struct SpaceSavingAdvisorCard: View {
                             .strokeBorder(Color.white.opacity(isDark ? 0.35 : 0.95), lineWidth: 0.75)
                     )
                     .shadow(
-                        color: (isDark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        color: (isDark ? CNTheme.haloCyan : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
                         radius: 4
                     )
 
@@ -467,26 +467,35 @@ struct SpaceSavingAdvisorCard: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(CNTheme.accent)
 
-                if report.volumeAvailableBytes > 0 {
+                if report.volumeAvailableBytes > 0, plan.hasReversibleTrashWork {
+                    let projected = report.volumeTotalBytes > 0
+                        ? min(report.volumeTotalBytes, report.volumeAvailableBytes + plan.reversibleTrashSafeBytes)
+                        : (report.volumeAvailableBytes + plan.reversibleTrashSafeBytes)
                     Text(CNL10n.format(
                         "当前可用 %@ → 清倒废纸篓后预计可用 %@",
                         CleanNestFormatting.bytes(report.volumeAvailableBytes),
-                        CleanNestFormatting.bytes(report.projectedAvailableBytesAfterSafeCleanup)
+                        CleanNestFormatting.bytes(projected)
                     ))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 }
             }
 
-            Text(plan.totalSafeBytes > 0
-                 ? CleanNestFormatting.bytes(plan.totalSafeBytes)
-                 : (plan.hasExecutableWork ? CNL10n.string("可清理旧安装包缓存") : CNL10n.string("当前已很干净")))
+            Text(plan.hasReversibleTrashWork
+                 ? CleanNestFormatting.bytes(plan.reversibleTrashSafeBytes)
+                 : (plan.hasIrreversibleDeveloperToolWork
+                    ? CNL10n.string("需在开发工具页单独确认")
+                    : CNL10n.string("当前已很干净")))
                 .font(.system(size: 42, weight: .light))
                 .tracking(-1.5)
                 .monospacedDigit()
                 .foregroundStyle(.primary)
 
-            Text("100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。")
+            Text(plan.hasReversibleTrashWork
+                 ? CNL10n.string("100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。")
+                 : (plan.hasIrreversibleDeveloperToolWork
+                    ? CNL10n.string("当前无可移入废纸篓的普通缓存；容器构建缓存、失效模拟器或原生包管理命令属于不可逆回收，请前往对应工具页单独确认。")
+                    : CNL10n.string("100% 保留全部账号登录态、聊天记录、记忆配置、数据库与项目源码；仅把可自动重建的缓存、死副本与旧日志安全移入废纸篓。")))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -495,16 +504,29 @@ struct SpaceSavingAdvisorCard: View {
 
     @ViewBuilder
     private func safeHeroPrimaryAction(plan: SpaceSavingSafeCleanupPlan) -> some View {
-        if plan.hasExecutableWork {
+        if plan.hasReversibleTrashWork {
             CNPrismActionButton(
-                title: plan.totalSafeBytes > 0
-                    ? CNL10n.format("一键安全释放 %@", CleanNestFormatting.bytes(plan.totalSafeBytes))
-                    : CNL10n.string("一键清理旧包缓存"),
+                title: CNL10n.format("一键安全释放 %@", CleanNestFormatting.bytes(plan.reversibleTrashSafeBytes)),
                 badgeSymbol: "sparkles",
                 disabled: store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning,
                 isVerbatim: true
             ) {
                 store.requestSafeAllInOneCleanup()
+            }
+        } else if plan.hasIrreversibleDeveloperToolWork {
+            CNPrismActionButton(
+                title: plan.irreversibleDeveloperToolBytes > 0
+                    ? CNL10n.string("前往容器与模拟器确认")
+                    : CNL10n.string("前往开发工具单独清理"),
+                badgeSymbol: "wrench.and.screwdriver",
+                disabled: store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning,
+                isVerbatim: true
+            ) {
+                store.navigateToSpaceSavingDestination(
+                    plan.irreversibleDeveloperToolBytes > 0
+                        ? .containersAndSimulators
+                        : .developerNativeTools
+                )
             }
         } else {
             StatusPill(
@@ -529,15 +551,18 @@ struct SpaceSavingAdvisorCard: View {
         if plan.agentSafeCacheBytes > 0 {
             chips.append(CNL10n.format("AI 助手无损缓存 %@", CleanNestFormatting.bytes(plan.agentSafeCacheBytes)))
         }
-        if plan.dockerSafeBytes + plan.simulatorSafeBytes > 0 {
-            chips.append(CNL10n.format("容器与模拟器缓存 %@", CleanNestFormatting.bytes(plan.dockerSafeBytes + plan.simulatorSafeBytes)))
+        if plan.simulatorTrashableCacheBytes > 0 {
+            chips.append(CNL10n.format("模拟器废纸篓缓存 %@", CleanNestFormatting.bytes(plan.simulatorTrashableCacheBytes)))
         }
         if plan.orphanModelBlobBytes > 0 {
             chips.append(CNL10n.format("没下完的大模型碎片 %@", CleanNestFormatting.bytes(plan.orphanModelBlobBytes)))
         }
+        if plan.irreversibleDeveloperToolBytes > 0 {
+            chips.append(CNL10n.format("独立确认：容器与失效模拟器 %@", CleanNestFormatting.bytes(plan.irreversibleDeveloperToolBytes)))
+        }
         if !plan.readyNativeTools.isEmpty {
             let names = plan.readyNativeTools.map(\.displayName).joined(separator: "/")
-            chips.append(CNL10n.format("AI 配环境留下的旧安装包（%@）", names))
+            chips.append(CNL10n.format("独立确认：开发工具缓存（%@）", names))
         }
 
         return ScrollView(.horizontal, showsIndicators: false) {
@@ -1165,9 +1190,7 @@ struct SpaceAdvisorConfirmationSheet: View {
     private var headerSubtitle: String {
         switch confirmation {
         case .safeAllInOne(let plan):
-            return plan.totalSafeBytes > 0
-                ? CNL10n.format("预计处理约 %@", CleanNestFormatting.bytes(plan.totalSafeBytes))
-                : CNL10n.string("执行开发包管理器官方瘦身命令")
+            return CNL10n.format("预计移入废纸篓约 %@", CleanNestFormatting.bytes(plan.reversibleTrashSafeBytes))
         case .safeTrapHighlight(let item):
             return "\(item.title) · \(CleanNestFormatting.bytes(item.allocatedBytes))"
         case let .agentSafeCaches(bytes, _):
@@ -1223,10 +1246,10 @@ struct SpaceAdvisorConfirmationSheet: View {
                     CleanNestFormatting.bytes(plan.agentSafeCacheBytes)
                 ))
             }
-            if plan.dockerSafeBytes + plan.simulatorSafeBytes > 0 {
+            if plan.simulatorTrashableCacheBytes > 0 {
                 lines.append(CNL10n.format(
-                    "容器无用构建层与失效模拟器缓存（约 %@）→ 官方受控回收",
-                    CleanNestFormatting.bytes(plan.dockerSafeBytes + plan.simulatorSafeBytes)
+                    "Xcode 模拟器共享缓存（约 %@）→ 移入废纸篓",
+                    CleanNestFormatting.bytes(plan.simulatorTrashableCacheBytes)
                 ))
             }
             if plan.orphanModelBlobBytes > 0 {
@@ -1236,10 +1259,9 @@ struct SpaceAdvisorConfirmationSheet: View {
                     CleanNestFormatting.bytes(plan.orphanModelBlobBytes)
                 ))
             }
-            if !plan.readyNativeTools.isEmpty {
-                lines.append(CNL10n.format(
-                    "AI 配环境时留下的旧安装包备份（%@）→ 自动清理过期副本，不影响现有项目环境",
-                    plan.readyNativeTools.map(\.displayName).joined(separator: " / ")
+            if plan.hasIrreversibleDeveloperToolWork {
+                lines.append(CNL10n.string(
+                    "注：容器构建层、不可用模拟器与原生包管理命令不可移入废纸篓，不在本次一键范围内，可按需前往对应页面单独确认。"
                 ))
             }
             return lines

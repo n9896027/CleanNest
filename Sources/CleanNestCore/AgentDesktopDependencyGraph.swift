@@ -51,7 +51,7 @@ public extension ApplicationDependencyGraph {
                 action: removable ? .removeAfterApplication : .readOnly,
                 allocatedBytes: FileTree.allocatedSize(of: url),
                 evidence: [
-                    "已签名产品规则 \(product.id) 的精确路径",
+                    CoreText.format("已签名产品规则 %@ 的精确路径", "\(product.id)"),
                     removable ? "仅限已证实的可再生缓存或日志" : "应用数据可能包含历史、项目或凭据；保持只读"
                 ],
                 identity: identity,
@@ -65,7 +65,7 @@ public extension ApplicationDependencyGraph {
             codeSignature: codeSignature,
             registration: registration,
             nodes: expanded,
-            diagnostic: diagnostic + " 产品 \(product.displayName) 的私有数据只按精确证据处理。",
+            diagnostic: diagnostic + CoreText.format(" 产品 %@ 的私有数据只按精确证据处理。", "\(product.displayName)"),
             productID: product.id
         )
     }

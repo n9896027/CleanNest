@@ -39,7 +39,7 @@ public final class MLXOpenAIClient: @unchecked Sendable {
             let healthData = try await perform(healthRequest, maximumBytes: 16 * 1_024)
             let health = try JSONDecoder().decode(HealthResponse.self, from: healthData)
             guard LocalAIHealthStatus.isReady(health.status) else {
-                throw LocalAIError.serviceUnavailable("健康检查返回了未知状态：\(health.status)")
+                throw LocalAIError.serviceUnavailable(CoreText.format("健康检查返回了未知状态：%@", "\(health.status)"))
             }
 
             var modelsRequest = URLRequest(url: endpoint.modelsURL)
@@ -220,7 +220,7 @@ public final class MLXOpenAIClient: @unchecked Sendable {
         } catch let error as URLError {
             throw LocalAIError.serviceUnavailable(error.localizedDescription)
         } catch let error as DecodingError {
-            throw LocalAIError.invalidResponse("服务响应结构无法解析：\(error.localizedDescription)")
+            throw LocalAIError.invalidResponse(CoreText.format("服务响应结构无法解析：%@", "\(error.localizedDescription)"))
         } catch {
             throw LocalAIError.requestFailed(error.localizedDescription)
         }

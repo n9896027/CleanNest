@@ -59,9 +59,9 @@ public enum CleanNestFormatting {
         let interval = max(0, now.timeIntervalSince(date))
         let days = Int(interval / 86_400)
         if days == 0 { return "今天" }
-        if days < 30 { return "\(days) 天前" }
-        if days < 365 { return "\(days / 30) 个月前" }
-        return "\(days / 365) 年前"
+        if days < 30 { return CoreText.format("%@ 天前", "\(days)") }
+        if days < 365 { return CoreText.format("%@ 个月前", "\(days / 30)") }
+        return CoreText.format("%@ 年前", "\(days / 365)")
     }
 
     /// Formats a past timestamp using locale-aware past-tense phrasing
@@ -93,6 +93,6 @@ public enum CleanNestFormatting {
 /// 单一版本来源：App、扫描服务、登录项、命令行工具、小组件扩展、温控助手与 MCP 的用户可见版本号。
 /// 发版时同步更新此处与五份 Resources/*Info.plist。
 public enum CleanNestVersion {
-    public static let current = "0.17.0"
-    public static let build = "80"
+    public static let current = "0.18.1"
+    public static let build = "82"
 }
