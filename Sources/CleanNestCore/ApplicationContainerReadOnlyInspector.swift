@@ -91,7 +91,7 @@ public struct ApplicationContainerReadOnlyInspector: Sendable {
         }
         var evidence: [String] = []
         if bundleMatches {
-            evidence.append("容器位置与 Bundle ID 精确匹配：\(expectedBundleIdentifier)")
+            evidence.append(CoreText.format("容器位置与 Bundle ID 精确匹配：%@", "\(expectedBundleIdentifier)"))
         } else if groupMatches {
             evidence.append("容器来自 App 签名声明的共享组；可能仍被其他 App 使用")
         } else {
@@ -103,7 +103,7 @@ public struct ApplicationContainerReadOnlyInspector: Sendable {
         evidence.append(identityVerified
             ? "已记录容器目录稳定身份"
             : "容器身份不可确认，或是符号链接／非目录；保持只读")
-        evidence.append("退出状态：\(activityStatus.displayName)")
+        evidence.append(CoreText.format("退出状态：%@", "\(activityStatus.displayName)"))
         switch activityStatus {
         case .running:
             evidence.append("App 仍在运行；容器及其内容保持只读")

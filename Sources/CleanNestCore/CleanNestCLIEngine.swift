@@ -21,17 +21,18 @@ public enum CleanNestCLIParseError: LocalizedError, Equatable, Sendable {
     case unexpectedArgument(command: String, argument: String)
 
     public var errorDescription: String? {
+        // Keep the original values for typed callers, never echo untrusted argv.
         switch self {
-        case .unknownCommand(let command):
-            return "Unknown command '\(command)'. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands."
-        case .unknownFlag(let command, let flag):
-            return "Unknown option '\(flag)' for 'cleannest \(command)'. Run 'cleannest --help' for usage."
-        case .missingValue(let flag):
-            return "Option '\(flag)' requires a value."
-        case .invalidPort(let raw):
-            return "Invalid port '\(raw)'. Expected an integer between 1 and 65535."
-        case .unexpectedArgument(let command, let argument):
-            return "Unexpected argument '\(argument)' for 'cleannest \(command)'."
+        case .unknownCommand:
+            return CoreText.format("Unknown command. CleanNest CLI is strictly read-only. Run 'cleannest --help' for supported commands.")
+        case .unknownFlag:
+            return CoreText.format("Unknown or repeated option. Run 'cleannest --help' for usage.")
+        case .missingValue:
+            return CoreText.format("Option '--port' requires a value.")
+        case .invalidPort:
+            return CoreText.format("Invalid port. Expected an integer between 1 and 65535.")
+        case .unexpectedArgument:
+            return CoreText.format("Unexpected argument. Run 'cleannest --help' for usage.")
         }
     }
 }
@@ -59,179 +60,78 @@ public enum CleanNestCLIParser {
             return .help(topic: nil)
         }
 
-        let rest = Array(arguments.dropFirst())
-        switch first {
-        case "-h", "--help", "help":
+        let rest = arguments.dropFirst()
+        if ["-h", "--help", "help"].contains(first) {
+            if let topic = rest.first, !supportedVerbs.contains(topic) {
+                throw CleanNestCLIParseError.unknownCommand(topic)
+            }
+            if let extra = rest.dropFirst().first {
+                throw CleanNestCLIParseError.unexpectedArgument(command: "help", argument: extra)
+            }
             return .help(topic: rest.first)
+        }
 
-        case "-v", "--version", "version":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "version")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "version", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "version", argument: arg)
-                }
+        let verb = ["-v", "--version"].contains(first) ? "version" : first
+        guard supportedVerbs.contains(verb) else { throw CleanNestCLIParseError.unknownCommand(first) }
+
+        var flags = Set<String>()
+        var port: Int?
+        var iterator = rest.makeIterator()
+        while let arg = iterator.next() {
+            let flag: String
+            switch arg {
+            case "-h", "--help":
+                flag = "--help"
+            case "--json":
+                flag = arg
+            case "--fast" where verb == "advisor", "--dry-run" where verb == "scan":
+                flag = arg
+            case "--worktrees-only" where verb == "ports", "--lan-only" where verb == "ports":
+                flag = arg
+            case "--port" where verb == "ports":
+                guard let raw = iterator.next() else { throw CleanNestCLIParseError.missingValue(flag: arg) }
+                port = try parsePort(raw)
+                flag = arg
+            case _ where verb == "ports" && arg.hasPrefix("--port="):
+                port = try parsePort(String(arg.dropFirst("--port=".count)))
+                flag = "--port"
+            default:
+                if arg.hasPrefix("-") { throw CleanNestCLIParseError.unknownFlag(command: verb, flag: arg) }
+                throw CleanNestCLIParseError.unexpectedArgument(command: verb, argument: arg)
             }
-            return .version(json: json)
-
-        case "status":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "status")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "status", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "status", argument: arg)
-                }
+            guard flags.insert(flag).inserted else {
+                throw CleanNestCLIParseError.unknownFlag(command: verb, flag: flag)
             }
-            return .status(json: json)
+        }
 
+        // Validate the entire invocation, including anything after --help.
+        if flags.contains("--help") {
+            guard flags.count == 1 else {
+                throw CleanNestCLIParseError.unexpectedArgument(command: verb, argument: "--help")
+            }
+            return .help(topic: verb)
+        }
+        let json = flags.contains("--json")
+        switch verb {
+        case "version": return .version(json: json)
+        case "status": return .status(json: json)
         case "ports":
-            var port: Int?
-            var worktreesOnly = false
-            var lanOnly = false
-            var json = false
-            var index = 0
-            while index < rest.count {
-                let arg = rest[index]
-                switch arg {
-                case "--json":
-                    json = true
-                case "--worktrees-only":
-                    worktreesOnly = true
-                case "--lan-only":
-                    lanOnly = true
-                case "-h", "--help":
-                    return .help(topic: "ports")
-                case "--port":
-                    index += 1
-                    guard index < rest.count else {
-                        throw CleanNestCLIParseError.missingValue(flag: "--port")
-                    }
-                    port = try parsePort(rest[index])
-                default:
-                    if arg.hasPrefix("--port=") {
-                        let raw = String(arg.dropFirst("--port=".count))
-                        port = try parsePort(raw)
-                    } else if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "ports", flag: arg)
-                    } else {
-                        throw CleanNestCLIParseError.unexpectedArgument(command: "ports", argument: arg)
-                    }
-                }
-                index += 1
-            }
-            return .ports(port: port, worktreesOnly: worktreesOnly, lanOnly: lanOnly, json: json)
-
-        case "orphans":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "orphans")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "orphans", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "orphans", argument: arg)
-                }
-            }
-            return .orphans(json: json)
-
-        case "doctor":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "doctor")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "doctor", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "doctor", argument: arg)
-                }
-            }
-            return .doctor(json: json)
-
-        case "containers":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "containers")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "containers", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "containers", argument: arg)
-                }
-            }
-            return .containers(json: json)
-
-        case "advisor":
-            var json = false
-            var fast = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "--fast": fast = true
-                case "-h", "--help": return .help(topic: "advisor")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "advisor", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "advisor", argument: arg)
-                }
-            }
-            return .advisor(json: json, fast: fast)
-
-        case "ade":
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "ade")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "ade", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "ade", argument: arg)
-                }
-            }
-            return .ade(json: json)
-
-        case "scan":
-            var dryRun = false
-            var json = false
-            for arg in rest {
-                switch arg {
-                case "--dry-run": dryRun = true
-                case "--json": json = true
-                case "-h", "--help": return .help(topic: "scan")
-                default:
-                    if arg.hasPrefix("-") {
-                        throw CleanNestCLIParseError.unknownFlag(command: "scan", flag: arg)
-                    }
-                    throw CleanNestCLIParseError.unexpectedArgument(command: "scan", argument: arg)
-                }
-            }
-            return .scan(dryRun: dryRun, json: json)
-
-        default:
-            throw CleanNestCLIParseError.unknownCommand(first)
+            return .ports(
+                port: port, worktreesOnly: flags.contains("--worktrees-only"),
+                lanOnly: flags.contains("--lan-only"), json: json
+            )
+        case "orphans": return .orphans(json: json)
+        case "doctor": return .doctor(json: json)
+        case "containers": return .containers(json: json)
+        case "advisor": return .advisor(json: json, fast: flags.contains("--fast"))
+        case "ade": return .ade(json: json)
+        case "scan": return .scan(dryRun: flags.contains("--dry-run"), json: json)
+        default: throw CleanNestCLIParseError.unknownCommand(first)
         }
     }
 
     private static func parsePort(_ raw: String) throws -> Int {
-        guard let value = Int(raw), (1...65_535).contains(value) else {
+        guard raw.utf8.allSatisfy({ (48...57).contains($0) }), let value = Int(raw), (1...65_535).contains(value) else {
             throw CleanNestCLIParseError.invalidPort(raw)
         }
         return value
@@ -313,7 +213,8 @@ public enum CleanNestCLIParser {
 
             COMMANDS:
               status [--json]                                  Unified memory sandbox, sensors, APFS & local models
-              ports [--port <N>] [--worktrees-only] [--json]   Listening TCP ports & Git worktree attribution
+              ports [--port <N>] [--worktrees-only]            Listening TCP ports & Git worktree attribution
+                    [--lan-only] [--json]
               orphans [--json]                                 Orphaned MCP & Agent process topology audit
               doctor [--json]                                  Rosetta 2, LaunchAgents, PATH & hardware longevity
               containers [--json]                              Container virtual disks & Xcode Simulator audit
@@ -637,9 +538,8 @@ public struct CleanNestCLIRunner: Sendable {
         )
     }
 
-    /// Optional overrides for non-model host-wide scanners invoked by `captureLiveAdvisor`.
-    /// Production callers use `.live` (all `nil`), keeping default scanners unchanged while
-    /// allowing tests to isolate live local-model wiring from unrelated host filesystem scans.
+    /// Production callers use .live. Tests can supply activity evidence without
+    /// consulting the host process table or unrelated filesystem locations.
     public struct LiveAdvisorHostScannerOverrides: Sendable {
         public let volumeProvider: (@Sendable () async -> DiskVolumeSnapshot?)?
         public let cleanupProvider: (@Sendable (URL) async -> [CleanupCandidate])?
@@ -648,6 +548,9 @@ public struct CleanNestCLIRunner: Sendable {
         public let agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)?
         public let applicationsProvider: (@Sendable () async -> [InstalledApplication])?
         public let systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)?
+        public let openFiles: StorageOpenFileProbe
+        public let modelCommands: @Sendable () async -> [String]
+        public let repositoryRoots: [URL]
         public let hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)?
 
         public init(
@@ -658,6 +561,9 @@ public struct CleanNestCLIRunner: Sendable {
             agentProvider: (@Sendable (URL) async -> AgentWorkspaceSnapshot?)? = nil,
             applicationsProvider: (@Sendable () async -> [InstalledApplication])? = nil,
             systemDataProvider: (@Sendable (URL, URL) async -> SystemDataReport?)? = nil,
+            openFiles: @escaping StorageOpenFileProbe = { nil },
+            modelCommands: @escaping @Sendable () async -> [String] = { [] },
+            repositoryRoots: [URL] = [],
             hiddenTrapsProvider: (@Sendable (URL) async -> HiddenSpaceTrapSnapshot?)? = nil
         ) {
             self.volumeProvider = volumeProvider
@@ -667,10 +573,24 @@ public struct CleanNestCLIRunner: Sendable {
             self.agentProvider = agentProvider
             self.applicationsProvider = applicationsProvider
             self.systemDataProvider = systemDataProvider
+            self.openFiles = openFiles
+            self.modelCommands = modelCommands
+            self.repositoryRoots = repositoryRoots
             self.hiddenTrapsProvider = hiddenTrapsProvider
         }
 
-        public static let live = LiveAdvisorHostScannerOverrides()
+        public static let live = LiveAdvisorHostScannerOverrides(
+            openFiles: { await IdleStorageProbe.openPaths() },
+            modelCommands: {
+                let result = await ReadOnlyGitSubprocess.run(
+                    executablePath: "/bin/ps", arguments: ["-ww", "-U", String(getuid()), "-o", "command="],
+                    timeout: 2, maximumStdoutBytes: 4 * 1_048_576
+                )
+                guard case let .succeeded(data, _) = result else { return [] }
+                return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+                    .map(String.init).filter(LocalModelReferences.mayReferenceModel)
+            }
+        )
 
         public static let emptyHostScans = LiveAdvisorHostScannerOverrides(
             volumeProvider: { nil },
@@ -680,6 +600,7 @@ public struct CleanNestCLIRunner: Sendable {
             agentProvider: { _ in nil },
             applicationsProvider: { [] },
             systemDataProvider: { _, _ in nil },
+            openFiles: { [] },
             hiddenTrapsProvider: { _ in nil }
         )
     }
@@ -788,11 +709,21 @@ public struct CleanNestCLIRunner: Sendable {
             }.value
         }()
 
+        async let openFileTask = hostScannerOverrides.openFiles()
+        async let commandsTask = hostScannerOverrides.modelCommands()
         let runtimeSnapshot = await runtimeSnapshotTask
+        let openPaths = await openFileTask
+        async let artifactsTask = AgentWorktreeSlimmer(
+            homeDirectory: stdHome, repositoryRoots: hostScannerOverrides.repositoryRoots, openFileProbe: { openPaths }
+        ).scan()
+        async let revisionsTask = ToolchainCacheSlimmer(homeDirectory: stdHome, openFileProbe: { openPaths }).scan()
+        let commands = await commandsTask
         async let modelsTask = Task.detached(priority: .utility) {
             LocalModelStorageInspector().inspect(
                 homeDirectory: stdHome,
-                runtimeSnapshot: runtimeSnapshot
+                runtimeSnapshot: runtimeSnapshot,
+                processCommands: commands,
+                openFilePaths: openPaths ?? []
             )
         }.value
 
@@ -805,6 +736,9 @@ public struct CleanNestCLIRunner: Sendable {
         let applications = await appsTask
         let systemData = await systemDataTask
         let hiddenTraps = await trapsTask
+        let slimming = await StorageSlimmingReport(
+            regularCaches: cleanupCandidates, artifacts: artifactsTask, models: modelLedger, revisions: revisionsTask
+        )
 
         return SpaceSavingAdvisor.evaluate(
             volume: volume,
@@ -818,7 +752,8 @@ public struct CleanNestCLIRunner: Sendable {
             diskReport: nil,
             hiddenTraps: hiddenTraps,
             activeLocalModelRuntimeSnapshot: runtimeSnapshot,
-            homeDirectory: stdHome
+            homeDirectory: stdHome,
+            storageSlimming: slimming
         )
     }
 
@@ -839,13 +774,27 @@ public struct CleanNestCLIRunner: Sendable {
 
     // MARK: - JSON Builders (Redacted & Deterministic)
 
+    /// Volume, supervisor and model labels come from outside the CLI. Keep
+    /// ordinary labels and repository/model IDs, suppress paths and credentials.
+    private func statusLabel(_ value: String) -> String {
+        let sensitiveLabelPattern = #"(?:^|[\s:])\/|\/Users\/"#
+            + #"|\b(?:sk[-_]|hf_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)|\b(?:bearer|basic|token|password|secret|authorization|api[_-]?key)[\s:]"#
+        guard value.count <= 512, !value.hasPrefix("/"),
+              !value.contains("="), !value.contains("://"),
+              value.range(of: sensitiveLabelPattern, options: [.regularExpression, .caseInsensitive]) == nil,
+              value.rangeOfCharacter(from: .controlCharacters) == nil else {
+            return CommandArgumentRedactor.redactedPlaceholder
+        }
+        return redact(value)
+    }
+
     private func statusJSON(_ status: CleanNestCLIStatusSnapshot) -> JSONValue {
         let sandbox = status.memorySandbox
         let monitor = status.monitor
         let apfsValue: JSONValue
         if let volume = status.diskVolume {
             apfsValue = .object([
-                "volume_name": .string(volume.volumeName),
+                "volume_name": .string(statusLabel(volume.volumeName)),
                 "total_bytes": .number(Double(volume.totalBytes)),
                 "available_bytes": .number(Double(volume.availableBytes)),
                 "used_bytes": .number(Double(volume.usedBytes)),
@@ -930,10 +879,10 @@ public struct CleanNestCLIRunner: Sendable {
                         "platform": .string(instance.platform.rawValue),
                         "phase": .string(instance.phase.rawValue),
                         "exposure": .string(instance.exposure.rawValue),
-                        "default_model_id": instance.defaultModelID.map { .string(redact($0)) } ?? .null,
-                        "model_ids": .array(instance.modelIDs.map { .string(redact($0)) }),
+                        "default_model_id": instance.defaultModelID.map { .string(statusLabel($0)) } ?? .null,
+                        "model_ids": .array(instance.modelIDs.map { .string(statusLabel($0)) }),
                         "pid": instance.process.map { .number(Double($0.pid)) } ?? .null,
-                        "supervisor_label": instance.supervisor.map { .string($0.label) } ?? .null,
+                        "supervisor_label": instance.supervisor.map { .string(statusLabel($0.label)) } ?? .null,
                         "supervisor_disabled": instance.supervisor.map { .bool($0.isDisabled) } ?? .null,
                         "evidence": .array(instance.evidence.map { .string($0.rawValue) })
                     ])
@@ -1301,8 +1250,8 @@ public struct CleanNestCLIRunner: Sendable {
         let fanText: String
         if monitor.fanCount == 0 {
             fanText = "Fanless"
-        } else if let rpm = monitor.fanRPM {
-            fanText = "\(Int(rpm.rounded())) RPM"
+        } else if let rpm = monitor.fanRPM, let rounded = Int(exactly: rpm.rounded()) {
+            fanText = "\(rounded) RPM"
         } else {
             fanText = "N/A"
         }
@@ -1318,7 +1267,7 @@ public struct CleanNestCLIRunner: Sendable {
 
         if let volume = status.diskVolume {
             let purgeable = volume.reclaimableCapacityBytes.map { " (system purgeable est. \(CleanNestFormatting.bytes($0)))" } ?? ""
-            lines.append("APFS   : \(CleanNestFormatting.bytes(volume.availableBytes)) available / \(CleanNestFormatting.bytes(volume.totalBytes)) total on \(volume.volumeName)\(purgeable)")
+            lines.append("APFS   : \(CleanNestFormatting.bytes(volume.availableBytes)) available / \(CleanNestFormatting.bytes(volume.totalBytes)) total on \(statusLabel(volume.volumeName))\(purgeable)")
         } else if let free = monitor.diskFreeBytes {
             lines.append("APFS   : \(CleanNestFormatting.bytes(free)) available")
         }
@@ -1346,10 +1295,10 @@ public struct CleanNestCLIRunner: Sendable {
             lines.append("Local Models : \(running.count) running")
             for instance in running {
                 let modelsText = instance.modelIDs.isEmpty
-                    ? (instance.defaultModelID ?? "-")
-                    : instance.modelIDs.joined(separator: ", ")
+                    ? instance.defaultModelID.map(statusLabel) ?? "-"
+                    : instance.modelIDs.map(statusLabel).joined(separator: ", ")
                 let pidText = instance.process.map { "PID \($0.pid)" } ?? "-"
-                lines.append("  - \(instance.platform.rawValue) [\(instance.phase.rawValue), \(instance.exposure.rawValue), \(pidText)]: \(redact(modelsText))")
+                lines.append("  - \(instance.platform.rawValue) [\(instance.phase.rawValue), \(instance.exposure.rawValue), \(pidText)]: \(modelsText.prefix(512))")
             }
         }
         return lines.joined(separator: "\n") + "\n"
@@ -1908,9 +1857,9 @@ public struct CleanNestADEJSONEncoder: Sendable {
         let recsArr: [JSONValue] = report.recommendations.prefix(clampedLimit).map { rec -> JSONValue in
             let contextVal: JSONValue = rec.contextLabel.map { .string(redact($0)) } ?? .null
             return .object([
-                "id": .string(rec.id),
+                "id": .string(redact(rec.id)),
                 "tier": .string(rec.tier.rawValue),
-                "badge": .string(rec.badge),
+                "badge": .string(redact(rec.badge)),
                 "title": .string(redact(rec.title)),
                 "context": contextVal,
                 "summary": .string(redact(rec.summary)),
@@ -1952,6 +1901,9 @@ public struct CleanNestADEJSONEncoder: Sendable {
             "safe_trap_highlights": .array(trapsArr),
             "heavy_decisions": .array(heavyArr)
         ]
+        if let report = report.storageSlimming {
+            payload["storage_slimming"] = storageJSON(report, limit: clampedLimit)
+        }
         if report.isFastSummary {
             payload["scan_mode"] = .string("fast")
         }
@@ -2197,7 +2149,7 @@ public struct CleanNestADEJSONEncoder: Sendable {
         ])
     }
 
-    private func redact(_ value: String) -> String {
+    func redact(_ value: String) -> String {
         var text = value
         for variant in homeRedactionVariants() {
             text = text.replacingOccurrences(of: variant, with: "~")

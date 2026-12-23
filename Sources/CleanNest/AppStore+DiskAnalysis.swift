@@ -7,11 +7,35 @@ import CleanNestCore
 import CleanNestMutation
 
 
+struct DiskPresentation: Equatable {
+    let name: String
+    let requiresAccess: Bool
+    let protected: Bool
+}
+
 @MainActor
 extension AppStore {
+    func refreshDiskPresentation() {
+        let token = UUID()
+        diskPresentationID = token
+        diskPresentation = nil
+        let startup = Self.startupDiskRoot
+        Task { [diskRoot] in
+            let result = await Task.detached(priority: .utility) {
+                let home = FileManager.default.homeDirectoryForCurrentUser
+                let name = FileManager.default.displayName(atPath: startup.path).trimmingCharacters(in: .whitespacesAndNewlines)
+                return DiskPresentation(name: name.isEmpty ? "Macintosh HD" : name,
+                    requiresAccess: DiskPrivacyPolicy.assessTraversal(root: diskRoot, homeDirectory: home).mayRequireFullDiskAccess,
+                    protected: DiskPrivacyPolicy.isDirectlyProtectedTarget(root: diskRoot, homeDirectory: home))
+            }.value
+            guard token == diskPresentationID else { return }
+            diskPresentation = result
+        }
+    }
+
     func analyze(_ root: URL? = nil, deepRefresh: Bool = false) async {
         guard !demoMode else { return }
-        ensureDiskManualDecisionsLoaded()
+        await ensureDiskManualDecisionsLoaded()
         guard !isWorking, activeDiskScanTask == nil else { return }
         let target = (root ?? diskRoot).standardizedFileURL
         let task = Task { [weak self] in
@@ -41,7 +65,6 @@ extension AppStore {
     }
 
     func manualDiskDecision(for entry: DiskEvidenceEntry) -> DiskManualDecision? {
-        ensureDiskManualDecisionsLoaded()
         return diskManualDecisions.decision(for: entry)
     }
 
@@ -49,7 +72,7 @@ extension AppStore {
         DiskManualDecisionPolicy.canReviewForCleanup(entry)
     }
 
-    func diskOwnerApplicationURL(for entry: DiskEvidenceEntry) -> URL? {
+    func diskOwnerApplicationURL(for entry: DiskEvidenceEntry) async -> URL? {
         guard let identifier = entry.likelyOwner?.trimmingCharacters(in: .whitespacesAndNewlines),
               identifier.count <= 255,
               identifier.contains("."),
@@ -58,11 +81,11 @@ extension AppStore {
                   CharacterSet.alphanumerics.contains($0)
                       || $0 == "." || $0 == "-" || $0 == "_"
               }) else { return nil }
-        return ApplicationIconCache.applicationURL(forBundleIdentifier: identifier)
+        return await ApplicationIconCache.shared.applicationURL(forBundleIdentifier: identifier)
     }
 
-    func openDiskOwnerApplication(for entry: DiskEvidenceEntry) {
-        guard let url = diskOwnerApplicationURL(for: entry) else {
+    func openDiskOwnerApplication(for entry: DiskEvidenceEntry) async {
+        guard let url = await diskOwnerApplicationURL(for: entry) else {
             lastTechnicalDetail = "没有找到可由 Launch Services 精确确认的所属 App；当前项目继续保持只读。"
             return
         }
@@ -81,7 +104,13 @@ extension AppStore {
         _ decision: DiskManualDecision?,
         for entry: DiskEvidenceEntry
     ) {
-        ensureDiskManualDecisionsLoaded()
+        if !demoMode && !hasLoadedDiskManualDecisions {
+            Task {
+                await ensureDiskManualDecisionsLoaded()
+                setManualDiskDecision(decision, for: entry)
+            }
+            return
+        }
         do {
             var updated = diskManualDecisions
             try updated.set(decision, for: entry)
@@ -123,7 +152,7 @@ extension AppStore {
         diskScanCacheHitCount = 0
         diskScanScannedCount = 0
         diskScanElapsedSeconds = nil
-        diskVolumeSnapshot = DiskVolumeSnapshot.capture(for: target)
+        diskVolumeSnapshot = await Task.detached { DiskVolumeSnapshot.capture(for: target) }.value
         diskScanCoverage = nil
 
         if fullDiskAccessProbeCompletedAt == nil {
@@ -131,10 +160,9 @@ extension AppStore {
         }
 
         let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
-        let isDirectlyProtected = DiskPrivacyPolicy.isDirectlyProtectedTarget(
-            root: target,
-            homeDirectory: homeDirectory
-        )
+        let isDirectlyProtected = await Task.detached {
+            DiskPrivacyPolicy.isDirectlyProtectedTarget(root: target, homeDirectory: homeDirectory)
+        }.value
         guard !isDirectlyProtected || fullDiskAccessProbePassed else {
             diskPrivacyBlockMessage = CNL10n.format("已暂停进入受保护目录 %@：该目录本身属于 macOS 应用沙盒或隐私数据。点击右侧“开启完全磁盘访问”授权后即可分析，或切换到主目录 / 启动卷先行分析其余空间。", String(describing: target.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
@@ -169,17 +197,18 @@ extension AppStore {
         }
 
         do {
-            let cacheURL = CleanNestDataPaths.diskScanCache()
+            let (cacheResult, evidenceHistory) = await Task.detached(priority: .utility) {
+                (Result { try DiskScanCachePersistence.load(from: CleanNestDataPaths.diskScanCache()) },
+                 (try? DiskEvidenceHistoryPersistence.load(from: CleanNestDataPaths.diskEvidenceHistory())) ?? DiskEvidenceHistoryStore())
+            }.value
+            try Task.checkCancellation()
             let cache: DiskScanCacheStore
-            do {
-                cache = try DiskScanCachePersistence.load(from: cacheURL)
-            } catch {
+            switch cacheResult {
+            case .success(let loaded): cache = loaded
+            case .failure(let error):
                 cache = DiskScanCacheStore()
-                lastTechnicalDetail = CNL10n.format("磁盘增量索引无法读取，本次改为完整扫描：%@", String(describing: error.localizedDescription))
+                lastTechnicalDetail = CNL10n.format("磁盘增量索引无法读取，本次改为完整扫描：%@", error.localizedDescription)
             }
-            let historyURL = CleanNestDataPaths.diskEvidenceHistory()
-            var evidenceHistory = (try? DiskEvidenceHistoryPersistence.load(from: historyURL))
-                ?? DiskEvidenceHistoryStore()
             let previousHistorySnapshot = evidenceHistory.latestReliable(for: target)
             let previousEvidence = previousHistorySnapshot?.evidence
             let includeProtectedLocations = fullDiskAccessProbePassed
@@ -201,20 +230,24 @@ extension AppStore {
                 throw ScannerServiceClientError.invalidResponse
             }
             let outcome = response.outcome
-            try DiskScanCachePersistence.save(outcome.updatedCache, to: cacheURL)
-            try DiskEvidencePersistence.save(
-                response.evidence,
-                to: CleanNestDataPaths.diskEvidenceSnapshot()
-            )
-            evidenceHistory.append(
-                DiskEvidenceHistorySnapshot(
-                    evidence: response.evidence,
-                    coverage: outcome.coverage,
-                    classifiedBytes: outcome.report.totalBytes
-                ),
-                for: target
-            )
-            try DiskEvidenceHistoryPersistence.save(evidenceHistory, to: historyURL)
+            try await Task.detached(priority: .utility) {
+                var evidenceHistory = evidenceHistory
+                try DiskScanCachePersistence.save(outcome.updatedCache, to: CleanNestDataPaths.diskScanCache())
+                try DiskEvidencePersistence.save(
+                    response.evidence,
+                    to: CleanNestDataPaths.diskEvidenceSnapshot()
+                )
+                evidenceHistory.append(
+                    DiskEvidenceHistorySnapshot(
+                        evidence: response.evidence,
+                        coverage: outcome.coverage,
+                        classifiedBytes: outcome.report.totalBytes
+                    ),
+                    for: target
+                )
+                try DiskEvidenceHistoryPersistence.save(evidenceHistory, to: CleanNestDataPaths.diskEvidenceHistory())
+            }.value
+            try Task.checkCancellation()
             diskReport = outcome.report
             diskEvidenceReport = response.evidence
             diskPreviousEvidenceReport = previousEvidence
@@ -317,7 +350,7 @@ extension AppStore {
         }
     }
 
-    func clearDiskScanCache() {
+    func clearDiskScanCache() async {
         guard !demoMode else {
             diskScanCacheHitCount = 0
             diskScanScannedCount = 0
@@ -327,10 +360,10 @@ extension AppStore {
             return
         }
         do {
-            try DiskScanCachePersistence.save(
-                DiskScanCacheStore(),
-                to: CleanNestDataPaths.diskScanCache()
-            )
+            guard activeDiskScanTask == nil else { return }
+            try await Task.detached(priority: .utility) {
+                try DiskScanCachePersistence.save(DiskScanCacheStore(), to: CleanNestDataPaths.diskScanCache())
+            }.value
             diskScanCacheHitCount = 0
             diskScanScannedCount = 0
             diskScanElapsedSeconds = nil
@@ -353,8 +386,10 @@ extension AppStore {
               !diskAIPhase.isBusy else { return }
 
         let aiHomeDirectory = FileManager.default.homeDirectoryForCurrentUser
-        guard !DiskPrivacyPolicy.isDirectlyProtectedTarget(root: report.root, homeDirectory: aiHomeDirectory)
-            || fullDiskAccessProbePassed else {
+        let protected = await Task.detached {
+            DiskPrivacyPolicy.isDirectlyProtectedTarget(root: report.root, homeDirectory: aiHomeDirectory)
+        }.value
+        guard !protected || fullDiskAccessProbePassed else {
             diskPrivacyBlockMessage = CNL10n.format("CleanNest 已在 AI 深度采样前停止：%@ 属于受 macOS 保护的应用数据目录。访问测试通过前不会读取这些条目。", String(describing: report.root.path))
             lastTechnicalDetail = diskPrivacyBlockMessage ?? ""
             diskAIPhase = .idle
@@ -399,11 +434,11 @@ extension AppStore {
         diskAIPhase = .analyzing
 
         do {
-            let snapshot = try DiskAIRequestBuilder.makeSnapshot(
-                report: report,
-                childContexts: childContexts,
-                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-            )
+            let snapshot = try await Task.detached {
+                try DiskAIRequestBuilder.makeSnapshot(report: report, childContexts: childContexts,
+                                                      homeDirectory: aiHomeDirectory)
+            }.value
+            guard activeDiskAIRequestID == requestID, diskRevision == revision, !Task.isCancelled else { return }
             guard snapshot.sourceRootID == rootID else {
                 throw LocalAIError.invalidResponse("磁盘 AI 快照与当前目录不一致")
             }
@@ -448,22 +483,26 @@ extension AppStore {
         guard !Task.isCancelled else { return [:] }
         let root = report.root
         let mayReadProtectedAppData = fullDiskAccessProbePassed
-        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
-        let targets = Array(
-            report.entries
-                .filter {
-                    $0.isDirectory
-                        && $0.bytes > 0
-                        && Self.isAuthorizedDirectDiskChild($0.url, of: root)
-                        && (mayReadProtectedAppData
-                            || !DiskPrivacyPolicy.assessTraversal(
-                                root: $0.url,
-                                homeDirectory: homeDirectory
-                            ).mayRequireFullDiskAccess)
-                }
-                .sorted { $0.bytes > $1.bytes }
-                .prefix(DiskAIRequestBuilder.maximumDeepEntries)
-        )
+        let (homeDirectory, targets) = await Task.detached(priority: .utility) {
+            let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+            let targets = Array(
+                report.entries
+                    .filter {
+                        $0.isDirectory
+                            && $0.bytes > 0
+                            && Self.isAuthorizedDirectDiskChild($0.url, of: root)
+                            && (mayReadProtectedAppData
+                                || !DiskPrivacyPolicy.assessTraversal(
+                                    root: $0.url,
+                                    homeDirectory: homeDirectory
+                                ).mayRequireFullDiskAccess)
+                    }
+                    .sorted { $0.bytes > $1.bytes }
+                    .prefix(DiskAIRequestBuilder.maximumDeepEntries)
+            )
+            return (homeDirectory, targets)
+        }.value
+        guard !Task.isCancelled else { return [:] }
         guard !targets.isEmpty else { return [:] }
 
         let scan: @Sendable (DiskEntry) async -> (String, DiskAIChildContext?) = { entry in
@@ -537,32 +576,30 @@ extension AppStore {
         return resolvedChild != resolvedParent && resolvedChild.hasPrefix(resolvedParent + "/")
     }
 
-    func loadDiskManualDecisions() {
-        do {
-            diskManualDecisions = try DiskManualDecisionPersistence.load(
-                from: CleanNestDataPaths.diskManualDecisions()
-            )
-        } catch {
-            diskManualDecisions = DiskManualDecisionStore()
-            lastTechnicalDetail = CNL10n.format("手动清理决策无法读取，已使用空白记录：%@", String(describing: error.localizedDescription))
-        }
-        hasLoadedDiskManualDecisions = true
-    }
-
-    func ensureDiskManualDecisionsLoaded() {
+    func ensureDiskManualDecisionsLoaded() async {
         guard !demoMode, !hasLoadedDiskManualDecisions else { return }
-        loadDiskManualDecisions()
+        let result = await Task.detached(priority: .utility) {
+            Result { try DiskManualDecisionPersistence.load(from: CleanNestDataPaths.diskManualDecisions()) }
+        }.value
+        guard !hasLoadedDiskManualDecisions else { return }
+        hasLoadedDiskManualDecisions = true
+        switch result {
+        case .success(let records): diskManualDecisions = records
+        case .failure(let error):
+            lastTechnicalDetail = CNL10n.format("手动清理决策无法读取，已使用空白记录：%@", error.localizedDescription)
+        }
     }
 
     func saveDiskManualDecisions() {
         guard !demoMode else { return }
-        do {
-            try DiskManualDecisionPersistence.save(
-                diskManualDecisions,
-                to: CleanNestDataPaths.diskManualDecisions()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("手动清理决策无法保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [weak self, diskManualDecisions] in
+            do {
+                try DiskManualDecisionPersistence.save(diskManualDecisions, to: CleanNestDataPaths.diskManualDecisions())
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.lastTechnicalDetail = CNL10n.format("手动清理决策无法保存：%@", error.localizedDescription)
+                }
+            }
         }
     }
 }

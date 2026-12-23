@@ -2,6 +2,16 @@ import Darwin
 import SwiftUI
 import CleanNestCore
 
+struct OverviewMotionSummary: Equatable {
+    let request: String?
+    let visible: [String]
+    let urgent: Bool
+
+    func shouldAnimate(from old: Self) -> Bool {
+        !urgent && !old.urgent && request != nil && request != old.request && visible != old.visible
+    }
+}
+
 struct OverviewView: View {
     private struct RealtimeHardwareDigest: Equatable {
         var pressureLevel: MemoryPressureLevel?
@@ -72,20 +82,25 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 18) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
                     urgentPriorityTopBanner(urgentEvent)
                 }
 
+                StorageWaferStage()
+
                 sculpturalFocalPair
+                    .motionMark(.overview, value: motionSummary) { old, new in
+                        new.shouldAnimate(from: old)
+                    }
 
                 openTwoColumnLedger
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(.horizontal, 38)
-            .padding(.vertical, 28)
+            .padding(.vertical, 20)
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)
@@ -336,11 +351,11 @@ struct OverviewView: View {
                     .fill(
                         LinearGradient(
                             colors: colorScheme == .dark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.988, green: 0.776, blue: 0.831),
                                     Color.white,
-                                    Color(red: 0.824, green: 0.796, blue: 0.980),
+                                    Color(red: 0.796, green: 0.824, blue: 0.98),
                                     Color(red: 0.682, green: 0.898, blue: 0.961)
                                 ],
                             startPoint: .topLeading,
@@ -353,7 +368,7 @@ struct OverviewView: View {
                             .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
                     )
                     .shadow(
-                        color: (colorScheme == .dark ? CNTheme.haloViolet : Color(red: 0.88, green: 0.67, blue: 0.77)).opacity(0.35),
+                        color: (colorScheme == .dark ? CNTheme.haloCyan : Color(red: 0.82, green: 0.63, blue: 0.40)).opacity(0.35),
                         radius: 4
                     )
 
@@ -615,6 +630,13 @@ struct OverviewView: View {
         return CNL10n.string("可用空间")
     }
 
+    private var motionSummary: OverviewMotionSummary {
+        let focus = focusState
+        return OverviewMotionSummary(request: store.cleanupScanSession?.requestID,
+            visible: [focus.eyebrow, focus.headlineStat, focus.headlineSub, focus.actionTitle],
+            urgent: activeUrgentPriorityEvent != nil || realtimeHardware.pressureLevel == .critical)
+    }
+
     private var focusState: FocusState {
         if realtimeHardware.pressureLevel == .critical {
             return FocusState(
@@ -709,7 +731,7 @@ struct OverviewView: View {
         case .normal: return CNTheme.success
         case .warning: return CNTheme.warning
         case .critical: return CNTheme.danger
-        case .unknown, nil: return CNTheme.violet
+        case .unknown, nil: return CNTheme.mint
         }
     }
 

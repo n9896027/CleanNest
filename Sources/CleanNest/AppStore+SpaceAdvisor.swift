@@ -85,29 +85,74 @@ extension AppStore {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    func openWorktreeReview() {
+        agentWorkspaceState.showingNativeTools = false
+        worktreeReviewExpanded = true
+        selection = .agentWorkspace
+    }
+
+    private func scanIdleStorage() async {
+        let roots = optedInWorkspaceRoots
+        let paths = await IdleStorageProbe.openPaths()
+        guard !Task.isCancelled else { return }
+        async let builds = AgentWorktreeSlimmer(repositoryRoots: roots, openFileProbe: { paths }).scan()
+        async let versions = ToolchainCacheSlimmer(openFileProbe: { paths }).scan()
+        let result = await (builds, versions)
+        guard !Task.isCancelled, !hasShutdownForTermination else { return }
+        (worktreeArtifacts, toolchainRevisions) = result
+        storageScanCompleted = true
+    }
+
     func recomputeSpaceSavingAdvisorReport() {
-        let volume = diskVolumeSnapshot
-            ?? DiskVolumeSnapshot.capture(for: Self.startupDiskRoot)
-        systemDataState.loadPersistedIfNeeded(demoMode: demoMode)
-        let modelSnapshot: LocalModelStorageLedgerSnapshot? =
-            (localModelStorageLedger.entries.isEmpty && localModelStorageLedger.orphanBlobs.isEmpty)
-            ? nil
-            : localModelStorageLedger
-        spaceAdvisorReport = SpaceSavingAdvisor.evaluate(
-            volume: volume,
-            cleanupCandidates: cleanupCandidates,
-            containerSnapshot: containerSimulatorSnapshot,
-            nativeTools: nativeDeveloperStorageSnapshot,
-            agentSnapshot: agentWorkspaceSnapshot,
-            modelLedger: modelSnapshot,
-            applications: applications,
-            systemData: systemDataState.report,
-            diskReport: diskReport,
-            hiddenTraps: hiddenSpaceTrapSnapshot,
-            protectedHotArtifacts: cleanupProtectedHotArtifacts,
-            activeLocalModelRuntimeSnapshot: localModelRuntimeSnapshot,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        )
+        let request = UUID()
+        advisorRevision = request
+        let root = Self.startupDiskRoot
+        let systemData = systemDataState.report
+        let evaluate: @Sendable () -> SpaceSavingAdvisorReport = {
+            [worktreeArtifacts, toolchainRevisions, storageScanCompleted, diskVolumeSnapshot, demoMode,
+             localModelStorageLedger, cleanupCandidates, containerSimulatorSnapshot,
+             nativeDeveloperStorageSnapshot, agentWorkspaceSnapshot, applications, diskReport,
+             hiddenSpaceTrapSnapshot, cleanupProtectedHotArtifacts, localModelRuntimeSnapshot] in
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let saved = systemData ?? (demoMode ? nil : try? SystemDataReportPersistence.load(
+                from: CleanNestDataPaths.systemDataSnapshot(), homeDirectory: home))
+            let volume = diskVolumeSnapshot
+                ?? (demoMode ? nil : DiskVolumeSnapshot.capture(for: root))
+            let modelSnapshot: LocalModelStorageLedgerSnapshot? =
+                (localModelStorageLedger.entries.isEmpty && localModelStorageLedger.orphanBlobs.isEmpty)
+                ? nil
+                : localModelStorageLedger
+            return SpaceSavingAdvisor.evaluate(
+                volume: volume,
+                cleanupCandidates: cleanupCandidates,
+                containerSnapshot: containerSimulatorSnapshot,
+                nativeTools: nativeDeveloperStorageSnapshot,
+                agentSnapshot: agentWorkspaceSnapshot,
+                modelLedger: modelSnapshot,
+                applications: applications,
+                systemData: saved,
+                diskReport: diskReport,
+                hiddenTraps: hiddenSpaceTrapSnapshot,
+                protectedHotArtifacts: cleanupProtectedHotArtifacts,
+                activeLocalModelRuntimeSnapshot: demoMode ? nil : localModelRuntimeSnapshot,
+                homeDirectory: home,
+                storageSlimming: storageScanCompleted ? StorageSlimmingReport(
+                    regularCaches: cleanupCandidates, artifacts: worktreeArtifacts,
+                    models: localModelStorageLedger, revisions: toolchainRevisions
+                ) : nil
+            )
+        }
+        if demoMode {
+            spaceAdvisorReport = evaluate()
+        } else {
+            Task {
+                let result = await Task.detached(priority: .utility, operation: evaluate).value
+                guard request == advisorRevision, !hasShutdownForTermination else { return }
+                spaceAdvisorReport = result
+                scheduleWidgetSnapshotSync()
+            }
+            return
+        }
         scheduleWidgetSnapshotSync()
     }
 
@@ -172,6 +217,7 @@ extension AppStore {
             // Step 6/7: AI Agent Workspaces
             self.spaceAdvisorStageText = CNL10n.string("正在分析各款 AI 助手缓存、旧日志与沙盒占用…")
             await self.refreshAgentWorkspace()
+            await self.scanIdleStorage()
             self.spaceAdvisorCompletedSteps = 6
             self.recomputeSpaceSavingAdvisorReport()
             guard !Task.isCancelled else { return }
@@ -518,7 +564,7 @@ extension AppStore {
     /// Single-recovery-promise safe cleanup plan: executes ONLY reversible Trash moves
     /// without mutating manual `selectedCleanupIDs` and without mixing irreversible CLI/simulator commands.
     func executeSafeAllInOnePlan(_ plan: SpaceSavingSafeCleanupPlan) async {
-        let freeBefore = currentDiskCapacity()?.free ?? diskFreeBytes
+        let freeBefore = await currentDiskCapacity()?.free ?? diskFreeBytes
         var movedToTrashBytes: Int64 = 0
         var plannedTrashBytes: Int64 = 0
         var plannedItemIDs: [String] = []
@@ -726,7 +772,7 @@ extension AppStore {
 
         await refreshHiddenSpaceTraps()
         refreshDiskCapacity()
-        let freeAfter = currentDiskCapacity()?.free ?? diskFreeBytes
+        let freeAfter = await currentDiskCapacity()?.free ?? diskFreeBytes
         let measuredDelta = freeAfter - freeBefore
 
         lastSpaceMetricsSummary = UnifiedSpaceMetricsSummary(

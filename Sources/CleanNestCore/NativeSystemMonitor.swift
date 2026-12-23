@@ -437,6 +437,11 @@ public struct MenuBarMonitorConfiguration: Codable, Equatable, Sendable {
 }
 
 public struct NativeMonitorSample: Equatable, Sendable {
+    fileprivate static let noBatteryStatus = "这台 Mac 没有内置电池"
+    public var hasCompleteBatteryReading: Bool {
+        batteryStatus == Self.noBatteryStatus || (batteryStatus != nil && batteryLevel != nil)
+    }
+
     public let sampledAt: Date
     public let cpuUsage: Double?
     public let cpuUserPercent: Double?
@@ -1656,7 +1661,7 @@ public actor NativeSystemMonitor {
             let minutes = rawMinutes.flatMap { $0 > 0 ? $0 : nil }
             return (level, status, charging, minutes)
         }
-        return (nil, "这台 Mac 没有内置电池", nil, nil)
+        return (nil, NativeMonitorSample.noBatteryStatus, nil, nil)
     }
 
     private func batteryTemperatureSample() -> (value: Double?, source: String?) {

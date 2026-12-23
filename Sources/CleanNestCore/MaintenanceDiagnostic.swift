@@ -678,7 +678,7 @@ public enum MaintenanceDiagnosticPolicy {
                     checkedAt: checkedAt,
                     state: .anomalyDetected,
                     reasonCode: .quickLookProcessHighResource,
-                    headline: "\(hotHelper.processName)（PID \(hotHelper.pid)）资源占用异常（\(formatTelemetrySummary(hotHelper))）。",
+                    headline: CoreText.format("%@（PID %@）资源占用异常（%@）。", "\(hotHelper.processName)", "\(hotHelper.pid)", "\(formatTelemetrySummary(hotHelper))"),
                     detail: "Quick Look 辅助进程内存或 CPU 偏高，重建预览缓存有明确依据；原文件不会被修改。",
                     processIDs: processTelemetry.map(\.pid),
                     processTelemetry: processTelemetry,
@@ -691,7 +691,7 @@ public enum MaintenanceDiagnosticPolicy {
                     checkedAt: checkedAt,
                     state: .anomalyDetected,
                     reasonCode: .quickLookProcessHighResource,
-                    headline: "检测到 \(processTelemetry.count) 个 Quick Look 辅助进程堆积。",
+                    headline: CoreText.format("检测到 %@ 个 Quick Look 辅助进程堆积。", "\(processTelemetry.count)"),
                     detail: "缩略图与预览工作进程数量偏多，重建预览缓存有明确依据；原文件不会被修改。",
                     processIDs: processTelemetry.map(\.pid),
                     processTelemetry: processTelemetry,
@@ -705,7 +705,7 @@ public enum MaintenanceDiagnosticPolicy {
                     checkedAt: checkedAt,
                     state: .noAnomalyDetected,
                     reasonCode: .quickLookResponsive,
-                    headline: "Quick Look 辅助进程运行正常（\(processTelemetry.count) 个，占用 \(CleanNestFormatting.memoryBytes(totalFootprint))）。",
+                    headline: CoreText.format("Quick Look 辅助进程运行正常（%@ 个，占用 %@）。", "\(processTelemetry.count)", "\(CleanNestFormatting.memoryBytes(totalFootprint))"),
                     detail: "进程资源正常不等于某个文件的旧缩略图未过期；如按空格仍显示旧预览，可确认重建缓存。",
                     processIDs: processTelemetry.map(\.pid),
                     processTelemetry: processTelemetry,
@@ -742,7 +742,7 @@ public enum MaintenanceDiagnosticPolicy {
                     checkedAt: checkedAt,
                     state: .uncertain,
                     reasonCode: .processProbeUncertain,
-                    headline: "无法读取 \(displayTarget) 的进程状态。",
+                    headline: CoreText.format("无法读取 %@ 的进程状态。", "\(displayTarget)"),
                     detail: "CleanNest 不会假装已诊断；你仍可在了解影响后确认重启。",
                     supplementaryNote: mdsNote
                 )
@@ -755,7 +755,7 @@ public enum MaintenanceDiagnosticPolicy {
                     checkedAt: checkedAt,
                     state: .anomalyDetected,
                     reasonCode: .processMissing,
-                    headline: "没有发现当前用户的 \(displayTarget) 进程。",
+                    headline: CoreText.format("没有发现当前用户的 %@ 进程。", "\(displayTarget)"),
                     detail: "这是可验证的异常；执行时将安全拉起服务并复核新进程是否返回。",
                     supplementaryNote: mdsNote
                 )
@@ -771,8 +771,8 @@ public enum MaintenanceDiagnosticPolicy {
                         checkedAt: checkedAt,
                         state: .anomalyDetected,
                         reasonCode: .processPartialMissing,
-                        headline: "没有发现当前用户的 \(missingText) 进程。",
-                        detail: "其余相关服务正在运行，但缺少 \(missingText)；执行时将安全拉起缺失服务并重载关联组件。",
+                        headline: CoreText.format("没有发现当前用户的 %@ 进程。", "\(missingText)"),
+                        detail: CoreText.format("其余相关服务正在运行，但缺少 %@；执行时将安全拉起缺失服务并重载关联组件。", "\(missingText)"),
                         processIDs: resolvedPIDs,
                         processTelemetry: processTelemetry,
                         supplementaryNote: mdsNote
@@ -785,7 +785,7 @@ public enum MaintenanceDiagnosticPolicy {
                         checkedAt: checkedAt,
                         state: .anomalyDetected,
                         reasonCode: .processHighResourceAnomaly,
-                        headline: "\(hot.processName)（PID \(hot.pid)）资源占用异常（\(formatTelemetrySummary(hot))）。",
+                        headline: CoreText.format("%@（PID %@）资源占用异常（%@）。", "\(hot.processName)", "\(hot.pid)", "\(formatTelemetrySummary(hot))"),
                         detail: "该界面服务的 CPU 或物理内存占用明显偏高；确认重启后将复核新进程是否恢复。",
                         processIDs: resolvedPIDs,
                         processTelemetry: processTelemetry,
@@ -801,10 +801,10 @@ public enum MaintenanceDiagnosticPolicy {
                 }
                 let totalFootprint = processTelemetry.reduce(Int64(0)) { $0 + $1.physicalFootprintBytes }
                 let headlineText = targets.count == 1
-                    ? "\(displayTarget) 正在运行（PID \(resolvedPIDs.sorted().map(String.init).joined(separator: ", "))）。"
-                    : "\(summaryParts.joined(separator: " · ")) 正在运行。"
+                    ? CoreText.format("%@ 正在运行（PID %@）。", "\(displayTarget)", "\(resolvedPIDs.sorted().map(String.init).joined(separator: ", "))")
+                    : CoreText.format("%@ 正在运行。", "\(summaryParts.joined(separator: " · "))")
                 let detailText = totalFootprint > 0
-                    ? "当前物理内存约 \(CleanNestFormatting.memoryBytes(totalFootprint))。进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。"
+                    ? CoreText.format("当前物理内存约 %@。进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。", "\(CleanNestFormatting.memoryBytes(totalFootprint))")
                     : "进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。"
                 return MaintenanceEvidence(
                     action: action,
@@ -824,7 +824,7 @@ public enum MaintenanceDiagnosticPolicy {
                 checkedAt: checkedAt,
                 state: .noAnomalyDetected,
                 reasonCode: .processRunningNormal,
-                headline: "\(displayTarget) 正在运行（PID \(resolvedPIDs.sorted().map(String.init).joined(separator: ", "))）。",
+                headline: CoreText.format("%@ 正在运行（PID %@）。", "\(displayTarget)", "\(resolvedPIDs.sorted().map(String.init).joined(separator: ", "))"),
                 detail: "进程存在不等于界面一定响应；CleanNest 无法读取你的点击或窗口内容。",
                 processIDs: resolvedPIDs,
                 supplementaryNote: mdsNote
@@ -949,18 +949,18 @@ public enum MaintenanceDiagnosticPolicy {
                 if assessments.allSatisfy(\.wasMissingBefore) {
                     outcome = .verifiedRecovered
                     reasonCode = .processRelaunchedFromMissing
-                    summary = "缺失的 \(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已重新拉起并恢复运行。"
+                    summary = CoreText.format("缺失的 %@ 已重新拉起并恢复运行。", (targetDisplay.isEmpty ? "界面服务" : targetDisplay))
                 } else {
                     outcome = .verifiedRecovered
                     reasonCode = .processReplacedWithNewPID
-                    summary = "旧进程已退出，\(targetDisplay.isEmpty ? "界面服务" : targetDisplay) 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。"
+                    summary = CoreText.format("旧进程已退出，%@ 已以新 PID 恢复；如果画面仍卡住，请按恢复说明处理。", (targetDisplay.isEmpty ? "界面服务" : targetDisplay))
                 }
             } else if !recoveredTargets.isEmpty, !unrecoveredTargets.isEmpty {
                 let recoveredNames = recoveredTargets.map(\.targetName).joined(separator: " / ")
                 let unrecoveredNames = unrecoveredTargets.map(\.targetName).joined(separator: " / ")
                 outcome = .inconclusive
                 reasonCode = .processPartiallyRecovered
-                summary = "仅部分服务已换新（\(recoveredNames)），\(unrecoveredNames) 仍保留旧进程 PID；若画面仍异常，请按恢复说明处理。"
+                summary = CoreText.format("仅部分服务已换新（%@），%@ 仍保留旧进程 PID；若画面仍异常，请按恢复说明处理。", "\(recoveredNames)", "\(unrecoveredNames)")
             } else {
                 outcome = .inconclusive
                 reasonCode = .processUnchangedInconclusive
@@ -1021,7 +1021,7 @@ public enum MaintenanceDiagnosticPolicy {
         }) else {
             return nil
         }
-        return "附注：Spotlight 索引进程 mds_stores（PID \(hot.pid)）当前负载偏高（\(formatTelemetrySummary(hot))），可能同时影响文件预览或访达刷新。"
+        return CoreText.format("附注：Spotlight 索引进程 mds_stores（PID %@）当前负载偏高（%@），可能同时影响文件预览或访达刷新。", "\(hot.pid)", "\(formatTelemetrySummary(hot))")
     }
 }
 

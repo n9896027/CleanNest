@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Darwin
 import Foundation
 import UniformTypeIdentifiers
@@ -6,18 +7,47 @@ import CleanNestCore
 import CleanNestMutation
 import CleanNestThermalContract
 
+struct VolumeReceipt: Equatable {
+    let volume: String
+    let group: String
+    let operation: UUID
+    let copies: Int
+    let delta: Int64?
+
+    func matches(_ plan: SameVolumeSpacePlan?) -> Bool {
+        guard let plan, copies > 0, plan.planID == operation.uuidString,
+              plan.checkpointReceipt.planID == plan.planID else { return false }
+        return plan.eligibleGroups.contains { $0.id == group && $0.volumeUUID == volume }
+    }
+}
+
 @MainActor
 extension AppStore {
+    private func refreshProLedgers() async {
+        let request = UUID()
+        proLedgerRequest = request
+        let result = await Task.detached(priority: .utility) {
+            [proValueLedgerStore, proTurboCoordinator, proModelCoWDeduplicator, proAutopilotService] in
+            (proValueLedgerStore.load(), proTurboCoordinator.currentRestoreJournal(),
+             proModelCoWDeduplicator.loadDedupLedger().entries, proAutopilotService.loadAppliedTeamPolicyPack())
+        }.value
+        guard proLedgerRequest == request, !Task.isCancelled, !hasShutdownForTermination else { return }
+        proValueLedger = result.0
+        proTurboJournal = result.1
+        proModelCoWLedgerEntries = result.2
+        proAppliedTeamPolicy = result.3
+    }
+
     // MARK: - Cold-Start Lightweight Bootstrap (< 1 ms, Zero Network / Zero XPC)
 
-    func bootstrapProStateLightweight() {
-        let overview = proLicenseGate.currentOverview()
+    func bootstrapProStateLightweight() async {
+        let overview = await Task.detached(priority: .utility) { [proLicenseGate] in
+            proLicenseGate.currentOverview()
+        }.value
+        guard !hasShutdownForTermination, !Task.isCancelled else { return }
         proLicenseOverview = overview
         applyProOverviewToThermalLabelsIfNeeded(overview)
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proAppliedTeamPolicy = proAutopilotService.loadAppliedTeamPolicyPack()
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
+        Task { await refreshProLedgers() }
         let persistedSnapshot = AutomationPolicySnapshot(
             diskPolicy: DiskCleanupAutomationPolicy(
                 enabled: overview.isProUnlocked && proAutopilotEnabled,
@@ -81,12 +111,12 @@ extension AppStore {
             }
             if proFloatingHUDEnabled {
                 proFloatingHUDEnabled = false
-                telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
+                updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
                 if !demoMode {
                     settings.set(false, forKey: "proFloatingHUDEnabled")
                 }
             }
-            stopProBandwidthSampling()
+            startProBandwidthSamplingIfNeeded()
         }
         syncDraftBoundAutopilotFieldsFromController()
         syncProAutopilotBackgroundLoop()
@@ -145,12 +175,9 @@ extension AppStore {
             }
             return
         }
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proAppliedTeamPolicy = proAutopilotService.loadAppliedTeamPolicyPack()
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
-        proBandwidthChannelAvailable = SiliconBandwidthProbe.hostExposesBandwidthChannels()
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        await refreshProLedgers()
+        proBandwidthChannelAvailable = await Task.detached { SiliconBandwidthProbe.hostExposesBandwidthChannels() }.value
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
         await refreshProTurboPlan()
         guard !Task.isCancelled, selection == .proCockpit else { return }
         if localPortRadar.capturedAt == .distantPast && !localPortRadarIsScanning {
@@ -182,9 +209,8 @@ extension AppStore {
             proActionMessageIsWarning = false
             return
         }
-        proValueLedger = proValueLedgerStore.load()
-        proTurboJournal = proTurboCoordinator.currentRestoreJournal()
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        await refreshProLedgers()
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
         await refreshProTurboPlan()
         if selectedProSection == .modelVaultLens || proModelVaultReport != nil {
             await scanProModelVault()
@@ -206,6 +232,8 @@ extension AppStore {
     }
 
     func releaseProCockpitHeavyState() {
+        proModelVaultScanID = UUID()
+        volumePlanRequest = UUID()
         proModelVaultScanTask?.cancel()
         proModelVaultScanTask = nil
         proModelVaultIsScanning = false
@@ -231,32 +259,25 @@ extension AppStore {
             return
         }
         proFloatingHUDEnabled = enabled
-        telemetryVisibilityCoordinator.setVisibility(
-            enabled ? .visibleUnoccluded : .closedReleased,
-            for: .proFloatingCapsule
-        )
+        // A preference is not proof that the panel is on screen. Only its probe can start sampling.
+        if !enabled {
+            updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
+        }
         if !demoMode {
             settings.set(enabled, forKey: "proFloatingHUDEnabled")
-        }
-        if enabled {
-            startProBandwidthSamplingIfNeeded()
-        } else if !telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
-            stopProBandwidthSampling()
         }
     }
 
     func updateTelemetrySurfaceVisibility(
         _ state: SurfaceVisibilityState,
-        for surface: TelemetryConsumerSurface
+        for surface: TelemetryConsumerSurface,
+        sampling: Bool = true
     ) {
-        guard telemetryVisibilityCoordinator.setVisibility(state, for: surface) else {
-            return
-        }
-        if telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling {
-            startProBandwidthSamplingIfNeeded()
-        } else {
-            stopProBandwidthSampling()
-        }
+        let changed = telemetryVisibilityCoordinator.setVisibility(state, for: surface)
+        let wants = sampling && state == .visibleUnoccluded
+        guard changed || bandwidthConsumers.contains(surface) != wants else { return }
+        if wants { bandwidthConsumers.insert(surface) } else { bandwidthConsumers.remove(surface) }
+        startProBandwidthSamplingIfNeeded()
     }
 
     // MARK: - Section 1: LLM Turbo & Silicon Bandwidth Telemetry
@@ -267,29 +288,15 @@ extension AppStore {
 
     func scheduleActiveLocalModelDescriptorsRefresh() {
         let snapshot = localModelRuntimeSnapshot
-        if demoMode {
-            activeLocalModelDescriptorsRefreshTask?.cancel()
-            activeLocalModelDescriptorsRefreshTask = nil
-            activeLocalModelDescriptorsGeneration &+= 1
-            let computed = ActiveLocalModelMatcher.descriptors(
-                from: snapshot,
-                homeDirectory: nil
-            )
-            if cachedActiveLocalModelDescriptors != computed {
-                cachedActiveLocalModelDescriptors = computed
-            }
-            return
-        }
-
         activeLocalModelDescriptorsGeneration &+= 1
         let generation = activeLocalModelDescriptorsGeneration
-        let homeDirectory = FileManager.default.homeDirectoryForCurrentUser
+        let demo = demoMode
         activeLocalModelDescriptorsRefreshTask?.cancel()
         activeLocalModelDescriptorsRefreshTask = Task { [weak self] in
             let computed = await Task.detached(priority: .utility) {
                 ActiveLocalModelMatcher.descriptors(
                     from: snapshot,
-                    homeDirectory: homeDirectory
+                    homeDirectory: demo ? nil : FileManager.default.homeDirectoryForCurrentUser
                 )
             }.value
             guard !Task.isCancelled, let self else { return }
@@ -301,28 +308,44 @@ extension AppStore {
         }
     }
 
-    @discardableResult
-    func refreshActiveLocalModelDescriptorsNow() async -> [ActiveLocalModelDescriptor] {
-        if let pendingTask = activeLocalModelDescriptorsRefreshTask {
-            await pendingTask.value
-            return cachedActiveLocalModelDescriptors
+    // Nil means the runtime did not settle. An empty array would incorrectly authorize
+    // operations on potentially active models. Keep the shared refresh running for other callers.
+    func refreshActiveLocalModelDescriptorsNow(timeout: Duration = .seconds(3)) async -> [ActiveLocalModelDescriptor]? {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        guard !Task.isCancelled, !hasShutdownForTermination else { return nil }
+        if activeLocalModelDescriptorsRefreshTask == nil {
+            scheduleActiveLocalModelDescriptorsRefresh()
         }
-        let snapshot = localModelRuntimeSnapshot
-        let homeDirectory: URL? = demoMode ? nil : FileManager.default.homeDirectoryForCurrentUser
-        let generation = activeLocalModelDescriptorsGeneration
-        let computed = await Task.detached(priority: .utility) {
-            ActiveLocalModelMatcher.descriptors(
-                from: snapshot,
-                homeDirectory: homeDirectory
-            )
-        }.value
-        guard activeLocalModelDescriptorsGeneration == generation else {
-            return cachedActiveLocalModelDescriptors
-        }
-        if cachedActiveLocalModelDescriptors != computed {
-            cachedActiveLocalModelDescriptors = computed
+        while let pendingTask = activeLocalModelDescriptorsRefreshTask {
+            let generation = activeLocalModelDescriptorsGeneration
+            guard await waitForDescriptors(pendingTask, until: deadline),
+                  !Task.isCancelled, !hasShutdownForTermination, ContinuousClock.now < deadline else { return nil }
+            guard generation == activeLocalModelDescriptorsGeneration else { continue }
+            guard !pendingTask.isCancelled else { return nil }
+            break
         }
         return cachedActiveLocalModelDescriptors
+    }
+
+    // Structured task groups wait for uncooperative children on exit. Only race
+    // the waiter: never cancel the shared computation needed by other consumers.
+    private func waitForDescriptors(_ task: Task<Void, Never>, until deadline: ContinuousClock.Instant) async -> Bool {
+        guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+        let (events, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        // A replacement can cancel a predecessor that is still waiting on
+        // detached I/O. Wake now and re-check the generation on the main actor.
+        let replacement = descriptorGenerationChanged.sink { _ in continuation.yield(true) }
+        let observer = Task {
+            await task.value
+            continuation.yield(true)
+        }
+        let timer = Task {
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            continuation.yield(false)
+        }
+        defer { replacement.cancel(); continuation.finish(); timer.cancel(); observer.cancel() }
+        var iterator = events.makeAsyncIterator()
+        return await iterator.next() == true && !Task.isCancelled && ContinuousClock.now < deadline
     }
 
     var estimatedProMenuBarReclaimBytes: Int64 {
@@ -337,48 +360,45 @@ extension AppStore {
 
     func startProBandwidthSamplingIfNeeded() {
         guard !demoMode else { return }
-        telemetryVisibilityCoordinator.setVisibility(
-            (isMainWindowVisible && selection == .proCockpit) ? .visibleUnoccluded : .hidden,
-            for: .mainWindowProWorkbench
-        )
-        if !proFloatingHUDEnabled {
-            telemetryVisibilityCoordinator.setVisibility(.closedReleased, for: .proFloatingCapsule)
-        }
-        let needsSampling = telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
-        guard needsSampling else {
+        guard !bandwidthConsumers.isEmpty, !hasShutdownForTermination else {
             stopProBandwidthSampling()
             return
         }
         guard proBandwidthSamplingTask == nil else { return }
-        proBandwidthChannelAvailable = SiliconBandwidthProbe.hostExposesBandwidthChannels()
-        guard proBandwidthChannelAvailable else { return }
-
         let probe = proBandwidthProbe
+        bandwidthGeneration &+= 1
+        let generation = bandwidthGeneration
         proBandwidthSamplingTask = Task { [weak self] in
-            // First call captures baseline counter; subsequent ticks return valid delta GB/s.
-            while !Task.isCancelled {
-                guard let self else { return }
-                let stillNeeded = self.telemetryVisibilityCoordinator.requiresHighFrequencyBandwidthSampling
-                guard stillNeeded else { break }
+            let available = await Task.detached(priority: .utility) {
+                SiliconBandwidthProbe.hostExposesBandwidthChannels()
+            }.value
+            guard let self, self.bandwidthGeneration == generation, !Task.isCancelled else { return }
+            defer { if self.bandwidthGeneration == generation { self.proBandwidthSamplingTask = nil } }
+            if self.proBandwidthChannelAvailable != available { self.proBandwidthChannelAvailable = available }
+            guard available else { return }
+            while !Task.isCancelled && !self.bandwidthConsumers.isEmpty {
                 let descriptors = self.activeLocalModelDescriptors
                 let snapshot = await Task.detached(priority: .utility) {
                     probe.sampleSnapshot(activeModels: descriptors)
                 }.value
-                guard !Task.isCancelled else { return }
-                if let snapshot {
-                    self.proBandwidthSnapshot = snapshot
-                }
-                try? await Task.sleep(for: .seconds(2.5))
-            }
-            if let self {
-                self.proBandwidthSamplingTask = nil
+                guard !Task.isCancelled, self.bandwidthGeneration == generation else { return }
+                if self.proBandwidthSnapshot != snapshot { self.proBandwidthSnapshot = snapshot }
+                do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
             }
         }
     }
 
     func stopProBandwidthSampling() {
+        bandwidthGeneration &+= 1
         proBandwidthSamplingTask?.cancel()
         proBandwidthSamplingTask = nil
+        guard proBandwidthSnapshot != nil else { return }
+        // An AppKit visibility callback may run during a SwiftUI view update.
+        let generation = bandwidthGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.bandwidthGeneration == generation, self.proBandwidthSnapshot != nil else { return }
+            self.proBandwidthSnapshot = nil
+        }
     }
 
     func refreshProTurboPlan() async {
@@ -397,7 +417,12 @@ extension AppStore {
             processSnapshots: [],
             systemUsedBytes: nativeMonitorSample?.memoryUsedBytes
         )
-        let activeDescriptors = await refreshActiveLocalModelDescriptorsNow()
+        let descriptors = await refreshActiveLocalModelDescriptorsNow()
+        guard proTurboRefreshID == requestID, !Task.isCancelled else { return }
+        guard let activeDescriptors = descriptors else {
+            proTurboPlan = nil
+            return
+        }
         let orphans = agentProcessTopology.nodes.filter {
             $0.disposition == .orphanedCandidate && $0.role != .agentHost
         }
@@ -409,7 +434,7 @@ extension AppStore {
             backgroundAppCandidates: backgroundApps
         )
         proTurboPlan = plan
-        proWiredVRAMGuard = WiredVRAMGuardProbe.captureLive()
+        proWiredVRAMGuard = await Task.detached { WiredVRAMGuardProbe.captureLive() }.value
 
         reconcileProTurboSelectionDrafts(for: plan)
     }
@@ -563,10 +588,8 @@ extension AppStore {
             }
             let replayBoundary = result.replayBoundary
             proLastTurboReplayBoundary = replayBoundary
-            proTurboJournal = replayBoundary.canPromiseOneClickRestore
-                ? proTurboCoordinator.currentRestoreJournal()
-                : nil
-            proValueLedger = proValueLedgerStore.load()
+            await refreshProLedgers()
+            if !replayBoundary.canPromiseOneClickRestore { proTurboJournal = nil }
             let reaped = result.orphanBatchResult?.terminatedCount ?? 0
             if !result.terminatedApps.isEmpty && !replayBoundary.canPromiseOneClickRestore {
                 proActionMessage = CNL10n.format(
@@ -615,7 +638,7 @@ extension AppStore {
 
         do {
             let result = try await proTurboCoordinator.restoreLastTurboSession()
-            proTurboJournal = proTurboCoordinator.currentRestoreJournal()
+            await refreshProLedgers()
             if result.failedBundleIDs.isEmpty {
                 proActionMessage = CNL10n.format("已无条件恢复上次会话中的 %d 个应用，会话记录已清空。", result.restoredBundleIDs.count)
                 proActionMessageIsWarning = false
@@ -706,8 +729,10 @@ extension AppStore {
         let report = await task.value
         guard proModelVaultScanID == scanID, !Task.isCancelled else { return }
         proModelVaultReport = report
-        proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
+        await refreshProLedgers()
+        guard proModelVaultScanID == scanID, !Task.isCancelled else { return }
         await refreshSameVolumeSpacePlan()
+        guard proModelVaultScanID == scanID else { return }
         proModelVaultIsScanning = false
         proModelVaultScanTask = nil
     }
@@ -716,13 +741,14 @@ extension AppStore {
     /// ledger writability off the main actor so the Same-Volume Model Space Plan strictly enforces
     /// Fail-Closed guards and attaches real checkpoint receipts.
     func refreshSameVolumeSpacePlan() async {
+        let request = UUID()
+        volumePlanRequest = request
         guard let report = proModelVaultReport else {
             proSameVolumeSpacePlan = nil
             return
         }
         let groups = report.duplicateGroups
-        let completedIDs = proCompletedDedupGroupIDs
-        let freeDelta = proLastModelDedupVolumeFreeDeltaBytes
+        // A rescan is a new plan. Prior operations remain in the history section.
 
         if demoMode {
             let demoInputs = groups.map { group in
@@ -741,18 +767,18 @@ extension AppStore {
             }
             proSameVolumeSpacePlan = SameVolumeModelSpacePlanner.buildPlan(
                 groups: demoInputs,
-                ledgerWritable: true,
-                completedGroupIDs: completedIDs,
-                measuredVolumeFreeDeltaBytes: freeDelta
+                ledgerWritable: true
             )
             return
         }
 
-        let descriptors = await refreshActiveLocalModelDescriptorsNow()
-        let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
-        let homeDir = FileManager.default.homeDirectoryForCurrentUser
-
+        guard let descriptors = await refreshActiveLocalModelDescriptorsNow() else {
+            proSameVolumeSpacePlan = nil
+            return
+        }
         let plan = await Task.detached(priority: .utility) {
+            let ledgerURL = CleanNestDataPaths.modelCoWDedupLedger()
+            let homeDir = FileManager.default.homeDirectoryForCurrentUser
             let ledgerWritable = SameVolumeModelSpacePlanner.isLedgerWritable(at: ledgerURL)
             let inputs = groups.map { group in
                 SameVolumeModelSpacePlanner.probeGroupInput(
@@ -763,16 +789,15 @@ extension AppStore {
             }
             return SameVolumeModelSpacePlanner.buildPlan(
                 groups: inputs,
-                ledgerWritable: ledgerWritable,
-                completedGroupIDs: completedIDs,
-                measuredVolumeFreeDeltaBytes: freeDelta
+                ledgerWritable: ledgerWritable
             )
         }.value
 
+        guard volumePlanRequest == request, !Task.isCancelled, proModelVaultReport?.capturedAt == report.capturedAt else { return }
         proSameVolumeSpacePlan = plan
     }
 
-    private static func volumeAvailableCapacityBytes(for path: String) -> Int64? {
+    nonisolated private static func volumeAvailableCapacityBytes(for path: String) -> Int64? {
         let url = URL(fileURLWithPath: path).deletingLastPathComponent()
         let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
         return values?.volumeAvailableCapacity.map(Int64.init)
@@ -786,14 +811,18 @@ extension AppStore {
             )
             return
         }
-        guard group.files.count >= 2 else { return }
+        guard group.files.count >= 2, !proIsExecutingAction else { return }
+        let operation = UUID()
+        volumePlanRequest = operation
+        proLastModelDedupVolumeFreeDeltaBytes = nil
+        proSameVolumeSpacePlan = nil
 
         if demoMode {
             proValueLedger.cumulativeCoWDeduplicatedBytes += group.estimatedReclaimablePhysicalBytes
             if !proCompletedDedupGroupIDs.contains(group.id) {
                 proCompletedDedupGroupIDs.append(group.id)
             }
-            proLastModelDedupVolumeFreeDeltaBytes = group.estimatedReclaimablePhysicalBytes
+            proLastModelDedupVolumeFreeDeltaBytes = nil
             if let existing = proModelVaultReport {
                 let remaining = existing.duplicateGroups.filter { $0.id != group.id }
                 proModelVaultReport = AIModelVaultScanReport(
@@ -821,28 +850,55 @@ extension AppStore {
         let canonicalURL = URL(fileURLWithPath: group.files[0].path)
         let duplicateURLs = group.files.dropFirst().map { URL(fileURLWithPath: $0.path) }
         let deduplicator = proModelCoWDeduplicator
-        let descriptors = await refreshActiveLocalModelDescriptorsNow()
-        let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
-
+        guard let descriptors = await refreshActiveLocalModelDescriptorsNow() else {
+            proActionMessage = CNL10n.format("%@ 已发生变化，请重新扫描后再试", CNL10n.string("本地模型运行时"))
+            proActionMessageIsWarning = true
+            return
+        }
+        let generation = activeLocalModelDescriptorsGeneration
+        let checked = await Task.detached(priority: .userInitiated) {
+            let input = SameVolumeModelSpacePlanner.probeGroupInput(from: group,
+                activeModelDescriptors: descriptors, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+            let writable = SameVolumeModelSpacePlanner.isLedgerWritable(at: CleanNestDataPaths.modelCoWDedupLedger())
+            return SameVolumeModelSpacePlanner.buildPlan(groups: [input], ledgerWritable: writable, planID: operation.uuidString)
+        }.value
+        guard !Task.isCancelled, proLicenseOverview.isProUnlocked,
+              generation == activeLocalModelDescriptorsGeneration, volumePlanRequest == operation,
+              checked.eligibleGroups.first?.volumeUUID == String(group.deviceID) else {
+            proActionMessage = checked.blockedGroups.first?.blockReason.map { CNL10n.string($0.displayKey) }
+                ?? CNL10n.format("%@ 已发生变化，请重新扫描后再试", CNL10n.string("本地模型运行时"))
+            proActionMessageIsWarning = true
+            await refreshSameVolumeSpacePlan()
+            return
+        }
         do {
-            let outcome = try await Task.detached(priority: .userInitiated) {
-                try deduplicator.deduplicateGroup(
+            let (outcome, delta, entries, valueLedger) = try await Task.detached(priority: .userInitiated) {
+                [proValueLedgerStore] in
+                let beforeFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
+                let outcome = try deduplicator.deduplicateGroup(
                     canonicalFile: canonicalURL,
                     duplicateFiles: duplicateURLs,
                     activeModelDescriptors: descriptors
                 )
+                let afterFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
+                let delta = beforeFree.flatMap { before in afterFree.map { $0 - before } }
+                return (outcome, delta, deduplicator.loadDedupLedger().entries, proValueLedgerStore.load())
             }.value
-            let afterFree = Self.volumeAvailableCapacityBytes(for: canonicalURL.path)
-            if let beforeFree, let afterFree {
-                proLastModelDedupVolumeFreeDeltaBytes = afterFree - beforeFree
+            proLedgerRequest = UUID()
+            proValueLedger = valueLedger
+            proModelCoWLedgerEntries = entries
+            proLastModelDedupVolumeFreeDeltaBytes = delta
+            if outcome.entriesRecorded > 0, outcome.entriesRecorded == outcome.deduplicatedPaths.count,
+               entries.contains(where: { $0.sha256 == outcome.sha256 }) {
+                if volumePlanRequest == operation { proSameVolumeSpacePlan = checked }
+                volumeReceipt = VolumeReceipt(volume: String(group.deviceID), group: group.id,
+                    operation: operation, copies: outcome.entriesRecorded, delta: delta)
             }
             if !proCompletedDedupGroupIDs.contains(group.id) {
                 proCompletedDedupGroupIDs.append(group.id)
             }
-            proValueLedger = proValueLedgerStore.load()
-            proModelCoWLedgerEntries = proModelCoWDeduplicator.loadDedupLedger().entries
             proActionMessage = CNL10n.format(
-                "APFS 零损克隆去重完成：已通过全量 SHA-256 校验，释放 %@ 物理空间（%d 个副本已共享数据块）。",
+                "APFS 零损克隆去重完成：已通过全量 SHA-256 校验，预计共享 %@ 物理空间（%d 个副本已共享数据块）。",
                 CleanNestFormatting.bytes(outcome.estimatedSavedBytes),
                 outcome.deduplicatedPaths.count
             )
@@ -1213,6 +1269,11 @@ extension AppStore {
     }
 
     private func runProAutopilotPassInternal(isBackground: Bool, previewOnly: Bool) async {
+        if !previewOnly {
+            guard !ledgerWriteInFlight, cleanupRestoringItemID == nil, cleanupRestoringRecordID == nil else { return }
+            ledgerWriteInFlight = true
+        }
+        defer { if !previewOnly { ledgerWriteInFlight = false } }
         if !isBackground {
             proIsExecutingAction = true
         } else if !previewOnly {
@@ -1226,7 +1287,7 @@ extension AppStore {
             }
         }
 
-        let capacity = currentDiskCapacity()
+        let capacity = await currentDiskCapacity()
         let totalBytes = capacity?.total ?? max(diskTotalBytes, 1)
         let freeBytes = capacity?.free ?? diskFreeBytes
         let freePercent = totalBytes > 0 ? (Double(freeBytes) / Double(totalBytes)) * 100.0 : 100.0
@@ -1238,7 +1299,7 @@ extension AppStore {
         let existingColdCandidates = cleanupCandidates.filter {
             $0.kind.isWorkspaceProjectArtifact || $0.kind == .developer || $0.kind == .packageManager
         }
-        let trashService = makeCleanupTrashService()
+        let trashService = await makeCleanupTrashService()
         let service = ProAutopilotAndPolicyService(
             licenseGate: proLicenseGate,
             trashService: trashService,
@@ -1273,7 +1334,8 @@ extension AppStore {
                 return try await service.runAutopilotPass(input)
             }.value
 
-            proValueLedger = proValueLedgerStore.load()
+            await refreshProLedgers()
+            if result.ledgerRecordPersisted || result.ledgerWriteFailed { publishLedger(await ledgerWorker.read(reload: true)) }
             if previewOnly {
                 _ = recordProAutopilotPreviewOutcome(result, diskFreePercent: freePercent)
             } else {
@@ -1281,11 +1343,8 @@ extension AppStore {
             }
             if !isBackground {
                 proLastAutopilotResult = result
-                proActionMessage = result.summary
-                proActionMessageIsWarning = (result.trashedColdCacheCount > 0 && !result.ledgerRecordPersisted)
-                if result.ledgerRecordPersisted {
-                    loadCleanupExecutionLedger()
-                }
+                proActionMessage = CNL10n.string(result.summary)
+                proActionMessageIsWarning = result.ledgerWriteFailed
             }
         } catch {
             if !isBackground {
@@ -1366,14 +1425,18 @@ extension AppStore {
             : "cleannest-pro-weekly-report.md"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let data = asJSON ? output.jsonData : Data(output.markdown.utf8)
-            try data.write(to: url, options: .atomic)
-            proActionMessage = CNL10n.format("已导出脱敏周期周报至 %@", url.lastPathComponent)
-            proActionMessageIsWarning = false
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    let data = asJSON ? output.jsonData : Data(output.markdown.utf8)
+                    try data.write(to: url, options: .atomic)
+                }.value
+                proActionMessage = CNL10n.format("已导出脱敏周期周报至 %@", url.lastPathComponent)
+                proActionMessageIsWarning = false
+            } catch {
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
+            }
         }
     }
 
@@ -1391,18 +1454,23 @@ extension AppStore {
         panel.nameFieldStringValue = "cleannest-team-policy.json"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            if demoMode {
-                let data = try currentLocalTeamPolicyPack.encodeCanonicalJSON()
-                try data.write(to: url, options: .atomic)
-            } else {
-                try proAutopilotService.exportTeamPolicyPack(currentLocalTeamPolicyPack, to: url)
+        let pack = currentLocalTeamPolicyPack, demo = demoMode, service = proAutopilotService
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    if demo {
+                        let data = try pack.encodeCanonicalJSON()
+                        try data.write(to: url, options: .atomic)
+                    } else {
+                        try service.exportTeamPolicyPack(pack, to: url)
+                    }
+                }.value
+                proActionMessage = CNL10n.format("已导出团队策略包：%@", url.lastPathComponent)
+                proActionMessageIsWarning = false
+            } catch {
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
             }
-            proActionMessage = CNL10n.format("已导出团队策略包：%@", url.lastPathComponent)
-            proActionMessageIsWarning = false
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
         }
     }
 
@@ -1480,13 +1548,21 @@ extension AppStore {
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        do {
-            let data = try Data(contentsOf: url)
-            let parsed = try ProTeamPolicyPack.decodeAndValidate(from: data)
-            _ = stageTeamPolicyPackForReview(parsed)
-        } catch {
-            proActionMessage = error.localizedDescription
-            proActionMessageIsWarning = true
+        let id = UUID()
+        policyImportID = id
+        Task {
+            do {
+                let parsed = try await Task.detached(priority: .utility) {
+                    let data = try Data(contentsOf: url)
+                    return try ProTeamPolicyPack.decodeAndValidate(from: data)
+                }.value
+                guard id == policyImportID, !hasShutdownForTermination else { return }
+                _ = stageTeamPolicyPackForReview(parsed)
+            } catch {
+                guard id == policyImportID, !hasShutdownForTermination else { return }
+                proActionMessage = error.localizedDescription
+                proActionMessageIsWarning = true
+            }
         }
     }
 

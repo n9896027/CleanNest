@@ -686,7 +686,7 @@ public enum ActiveLocalModelMatcher {
         value.count >= 32 && value.allSatisfy(\.isHexDigit)
     }
 
-    private static func tokenizeShellArguments(_ rawArguments: String) -> [String] {
+    static func tokenizeShellArguments(_ rawArguments: String) -> [String] {
         var tokens: [String] = []
         var current = ""
         var activeQuote: Character?

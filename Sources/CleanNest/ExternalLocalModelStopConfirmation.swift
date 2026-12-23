@@ -100,7 +100,7 @@ struct ExternalLocalModelStopConfirmation: View {
                     } label: {
                         if isWorking {
                             HStack(spacing: 7) {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                                 Text(CNL10n.string(progressTitle))
                             }
                         } else {

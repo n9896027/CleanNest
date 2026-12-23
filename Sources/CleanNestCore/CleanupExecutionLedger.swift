@@ -197,7 +197,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
     public let startedAt: Date
     public private(set) var completedAt: Date?
     public private(set) var items: [CleanupExecutionItem]
-    public let freeBytesBefore: Int64
+    public let freeBytesBefore: Int64?
     public private(set) var freeBytesAfter: Int64?
     public private(set) var immediateAPFSFreeBytesDelta: Int64?
     public private(set) var finalAPFSFreeBytesDelta: Int64?
@@ -206,7 +206,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
     public init(
         id: String = UUID().uuidString,
         candidates: [CleanupCandidate],
-        freeBytesBefore: Int64,
+        freeBytesBefore: Int64?,
         now: Date = Date()
     ) {
         schemaVersion = Self.schemaVersion
@@ -280,7 +280,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
         }
         copy.completedAt = now
         copy.freeBytesAfter = freeBytesAfter
-        if let freeBytesAfter {
+        if let freeBytesAfter, let freeBytesBefore {
             copy.immediateAPFSFreeBytesDelta = Self.signedDelta(
                 after: freeBytesAfter,
                 before: freeBytesBefore
@@ -303,7 +303,7 @@ public struct CleanupExecutionRecord: Codable, Equatable, Identifiable, Sendable
         let trashItems = items.filter {
             $0.status == .movedToTrash || $0.status == .restoreFailed
         }
-        guard trashItems.allSatisfy({ item in
+        guard let freeBytesBefore, trashItems.allSatisfy({ item in
             guard let url = item.trashURL else { return false }
             return !CleanupExecutionItem.entryExistsWithoutFollowingSymlink(at: url)
         }) else {
@@ -349,18 +349,39 @@ public struct CleanupExecutionLedgerSnapshot: Codable, Equatable, Sendable {
         self.records = records
     }
 
-    public mutating func insert(_ record: CleanupExecutionRecord) {
-        records.removeAll { $0.id == record.id }
-        records.insert(record, at: 0)
-        records = Array(records.prefix(100))
+    // Never infer disposal from an inaccessible path, a missing receipt or an
+    // inconclusive move. If the ledger is full, refuse a new move before it starts.
+    private static func canDiscard(_ record: CleanupExecutionRecord) -> Bool {
+        record.isComplete && record.items.allSatisfy { item in
+            switch item.status {
+            case .restored, .failed: return true
+            case .pending, .indeterminate: return false
+            case .movedToTrash, .restoreFailed:
+                guard let url = item.trashURL else { return false }
+                var info = stat()
+                return url.path.withCString { Darwin.lstat($0, &info) != 0 && errno == ENOENT }
+            }
+        }
     }
 
-    public mutating func update(_ record: CleanupExecutionRecord) {
+    @discardableResult
+    public mutating func insert(_ record: CleanupExecutionRecord) -> Bool {
+        guard !records.contains(where: { $0.id == record.id }) else { return false }
+        if records.count >= 100 {
+            guard let index = records.lastIndex(where: Self.canDiscard) else { return false }
+            records.remove(at: index)
+        }
+        records.insert(record, at: 0)
+        return true
+    }
+
+    @discardableResult
+    public mutating func update(_ record: CleanupExecutionRecord) -> Bool {
         guard let index = records.firstIndex(where: { $0.id == record.id }) else {
-            insert(record)
-            return
+            return insert(record)
         }
         records[index] = record
+        return true
     }
 
     public mutating func remove(recordID: String) {
@@ -372,9 +393,7 @@ public struct CleanupExecutionLedgerSnapshot: Codable, Equatable, Sendable {
         fileManager: FileManager = .default
     ) -> Int {
         let before = records.count
-        records.removeAll { record in
-            record.isComplete && record.liveRestorableItems(fileManager: fileManager).isEmpty
-        }
+        records.removeAll(where: Self.canDiscard)
         return before - records.count
     }
 
@@ -395,10 +414,16 @@ public struct CleanupExecutionLedgerLoadResult: Equatable, Sendable {
 
 public enum CleanupExecutionLedgerPersistence {
     public static func load(from url: URL) throws -> CleanupExecutionLedgerLoadResult {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return CleanupExecutionLedgerLoadResult(snapshot: .init(), diagnostic: nil)
-        }
         do {
+            var info = stat()
+            if url.path.withCString({ Darwin.lstat($0, &info) }) != 0 {
+                let code = errno
+                if code == ENOENT {
+                    return CleanupExecutionLedgerLoadResult(snapshot: .init(), diagnostic: nil)
+                }
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else { throw CocoaError(.fileReadUnknown) }
             let data = try Data(contentsOf: url, options: [.mappedIfSafe])
             let snapshot = try JSONDecoder().decode(CleanupExecutionLedgerSnapshot.self, from: data)
             guard snapshot.schemaVersion == CleanupExecutionLedgerSnapshot.schemaVersion else {
@@ -411,7 +436,7 @@ public enum CleanupExecutionLedgerPersistence {
         } catch {
             return CleanupExecutionLedgerLoadResult(
                 snapshot: .init(),
-                diagnostic: "执行账本已损坏或无法解码；为避免错误恢复，本次不加载其中记录。\(error.localizedDescription)"
+                diagnostic: CoreText.format("执行账本已损坏或无法解码；为避免错误恢复，本次不加载其中记录。%@", "\(error.localizedDescription)")
             )
         }
     }
@@ -447,7 +472,7 @@ public enum CleanupRestoreError: LocalizedError, Equatable, Sendable {
         case .trashIdentityChanged: return "废纸篓项目的身份已变化，已停止恢复。"
         case .unsafeRestoreSource: return "原位置不在允许的清理范围内，或父目录不安全，已停止恢复。"
         case .sourceAlreadyExists: return "原位置已经存在同名项目；不会覆盖，已停止恢复。"
-        case .moveFailed(let message): return "系统未能恢复项目：\(message)"
+        case .moveFailed(let message): return CoreText.format("系统未能恢复项目：%@", "\(message)")
         case .resultIndeterminate: return "恢复后的最终位置或身份无法确认，请手动核对；不会记录为成功。"
         }
     }

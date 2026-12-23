@@ -110,11 +110,11 @@ public enum NativeSystemSnapshotBuilder {
         let hours = (totalMinutes % 1_440) / 60
         let minutes = totalMinutes % 60
         if days > 0 {
-            return hours > 0 ? "\(days) 天 \(hours) 小时" : "\(days) 天"
+            return hours > 0 ? CoreText.format("%@ 天 %@ 小时", "\(days)", "\(hours)") : CoreText.format("%@ 天", "\(days)")
         }
         if hours > 0 {
-            return minutes > 0 ? "\(hours) 小时 \(minutes) 分钟" : "\(hours) 小时"
+            return minutes > 0 ? CoreText.format("%@ 小时 %@ 分钟", "\(hours)", "\(minutes)") : CoreText.format("%@ 小时", "\(hours)")
         }
-        return "\(minutes) 分钟"
+        return CoreText.format("%@ 分钟", "\(minutes)")
     }
 }

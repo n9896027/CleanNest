@@ -52,7 +52,7 @@ extension AppStore {
         let configuration = menuBarConfiguration
         Task { [weak self] in
             guard let self else { return }
-            let probed = await self.nativeSystemMonitor.sample(configuration: configuration)
+            guard let probed = await self.sampleForCurrentWake(configuration) else { return }
             guard self.nativeMonitorSample?.fanCount == nil else { return }
             self.nativeMonitorSample = probed
             if let count = probed.fanCount {
@@ -279,15 +279,14 @@ extension AppStore {
     }
 
     func considerThermalAutopilot(_ sample: NativeMonitorSample) {
-        let context = ThermalSampleContext(
-            monitorActive: nativeMonitorIsActive,
-            refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
-            fanCount: sample.fanCount,
-            temperatureCelsius: sample.temperatureCelsius,
-            sampledAt: sample.sampledAt,
-            systemLoadWatts: sample.powerFlow.systemLoadWatts,
-            activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
-        )
+        // quietMenuBar excludes active control, pending writes, escort and UI demand.
+        // The coordinator would return nil here. Avoid re-publishing every thermal
+        // field and reloading the inactive Pro settings for each passive reading.
+        if sample.thermalState == .nominal, quietMenuBar, thermalLeaseDeadline == nil,
+           !proLicenseOverview.isProUnlocked, !proAutopilotEnabled, !proAutopilotOrphanExitConfirmed {
+            return
+        }
+        let context = currentThermalSampleContext(for: sample)
         let command = thermalCoordinator.considerAutopilot(sample: context)
         thermalEscortActive = thermalCoordinator.thermalAutopilotEngine.phase == .escort
         if !thermalCoordinator.hasActiveControl && !thermalEscortActive {
@@ -307,15 +306,16 @@ extension AppStore {
         }
     }
 
-    private func currentThermalSampleContext() -> ThermalSampleContext {
-        ThermalSampleContext(
+    func currentThermalSampleContext(for sample: NativeMonitorSample? = nil) -> ThermalSampleContext {
+        let sample = sample ?? nativeMonitorSample
+        return ThermalSampleContext(
             monitorActive: nativeMonitorIsActive,
             refreshIntervalSeconds: menuBarConfiguration.refreshInterval.rawValue,
-            fanCount: nativeMonitorSample?.fanCount,
-            temperatureCelsius: nativeMonitorSample?.temperatureCelsius,
-            sampledAt: nativeMonitorSample?.sampledAt,
-            systemLoadWatts: nativeMonitorSample?.powerFlow.systemLoadWatts,
-            activeInference: ThermalInferenceActivity.isActive(runtime: localModelRuntimeSnapshot)
+            fanCount: sample?.fanCount,
+            temperatureCelsius: sample?.temperatureCelsius,
+            sampledAt: sample?.sampledAt,
+            systemLoadWatts: sample?.powerFlow.systemLoadWatts,
+            activeInference: ThermalInferenceActivity.isActive(activeLocalModelDescriptors)
         )
     }
 

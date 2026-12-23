@@ -45,6 +45,12 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成展示資料（<code>CLEANNEST_DEMO=1</code>） · 真實本機 App 介面 · 不含使用者檔案、真實程序或私人模型資訊</sub></p>
 
+## v0.19.0 (Build 83)
+
+CleanNest 新增原生儲存分層、模型保護複核、工作樹建置快取證據，以及唯讀的空間節省建議卡片。
+
+最終本機驗證共執行 1,155 項 XCTest，條件跳過 2 項，失敗 0 項。
+
 ## v0.18.1（Build 82）更新重點
 
 **`v0.18.1`（Build 82）** 徹底修復 `v0.18.0` 桌面懸浮遙測膠囊 HUD 主執行緒自激重繪死循環與同步觸碟問題，並落地公證 `.pkg` 更新安裝後自動退舊啟新閉環（含 15 類寫入操作防打斷互斥門禁、Build 號升級判定、殘留 `.pkg` 清理與 `--menubar-only` 選單列靜默更新提示）。本機 **935 項 XCTest**（0 失敗，2 項條件跳過）、`CleanNestSelfTest` 與三語 **5,460 鍵**嚴格原始碼審計（0 缺失 / 0 待複審）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.18.1 驗證記錄](docs/VERIFICATION-0.18.1.md)：

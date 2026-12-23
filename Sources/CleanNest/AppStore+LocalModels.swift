@@ -153,9 +153,9 @@ extension AppStore {
             localModelRuntimeDiagnostic = verified.diagnostic
         }
         localModelDiscoveryIsRunning = false
-        if modelIdentityChanged {
+        if modelIdentityChanged && !quietMenuBar {
             await refreshUnifiedMemorySandbox(force: true)
-        } else if topologyChanged {
+        } else if topologyChanged && (!quietMenuBar || desktopWidgetsEnabled) {
             scheduleWidgetSnapshotSync()
         }
         let transitions = LocalModelRuntimeTransitionDetector.compare(
@@ -169,7 +169,7 @@ extension AppStore {
         if selection == .agentWorkspace {
             await refreshAgentDependencyGraph()
         }
-        if selection == .models || localModelStorageLedger.capturedAt == .distantPast {
+        if !quietMenuBar && (selection == .models || localModelStorageLedger.capturedAt == .distantPast) {
             await refreshLocalModelStorageLedger()
         }
     }
@@ -190,20 +190,24 @@ extension AppStore {
         let configuredModelID = localAIServiceModelID
         let recentPaths = settings.stringArray(forKey: "recentLocalAIModelPaths") ?? []
         let snapshot = await Task.detached(priority: .utility) {
-            inspector.inspect(
+            let host = CleanNestCLIRunner.LiveAdvisorHostScannerOverrides.live
+            async let commands = host.modelCommands()
+            async let paths = host.openFiles()
+            return await inspector.inspect(
                 homeDirectory: home,
                 runtimeSnapshot: runtimeSnapshot,
                 configuredModelPath: configuredPath,
                 configuredServiceModelID: configuredModelID,
-                additionalMLXPaths: [configuredPath] + recentPaths
+                additionalMLXPaths: [configuredPath] + recentPaths,
+                processCommands: commands, openFilePaths: paths ?? []
             )
         }.value
         localModelStorageLedger = snapshot
         localModelStorageLedgerIsRefreshing = false
-        try? LocalModelLedgerPersistence.save(
-            snapshot,
-            to: CleanNestDataPaths.localModelLedgerSnapshot()
-        )
+        if storageScanCompleted { recomputeSpaceSavingAdvisorReport() }
+        await Task.detached(priority: .utility) {
+            try? LocalModelLedgerPersistence.save(snapshot, to: CleanNestDataPaths.localModelLedgerSnapshot())
+        }.value
     }
 
     func removeOllamaModelFromLedger(_ requestedEntry: LocalModelStorageEntry) async {
@@ -248,7 +252,7 @@ extension AppStore {
             return
         }
 
-        let before = diskFreeSpaceBytes()
+        let before = await diskFreeSpaceBytes()
         do {
             let result = try await commandRunner.run(
                 executable: URL(fileURLWithPath: ollamaPath),
@@ -258,7 +262,7 @@ extension AppStore {
             guard result.exitCode == 0 else {
                 throw CommandRunnerError.nonZeroExit(result)
             }
-            let after = diskFreeSpaceBytes()
+            let after = await diskFreeSpaceBytes()
             let delta = max(0, after - before)
             localModelStorageMessage = CNL10n.format(
                 "已通过 ollama rm 移除 %@；APFS 可用空间实测增加 %@。",
@@ -408,7 +412,7 @@ extension AppStore {
             return
         }
 
-        let before = diskFreeSpaceBytes()
+        let before = await diskFreeSpaceBytes()
         do {
             let result = try await commandRunner.run(
                 executable: hfExecutable,
@@ -419,7 +423,7 @@ extension AppStore {
             guard result.exitCode == 0 else {
                 throw CommandRunnerError.nonZeroExit(result)
             }
-            let after = diskFreeSpaceBytes()
+            let after = await diskFreeSpaceBytes()
             let delta = max(0, after - before)
             localModelStorageMessage = CNL10n.format(
                 "已离线通过 hf cache rm 移除 %@；APFS 可用空间实测增加 %@。",
@@ -490,19 +494,16 @@ extension AppStore {
             detail: "Ollama 中断下载临时块（≥ 24 小时未修改）",
             fileIdentity: liveBlob.fileIdentity
         )
-        let freeBytesBefore = currentDiskCapacity()?.free ?? diskFreeBytes
-        let execution = beginCleanupExecution(
-            candidates: [candidate],
-            freeBytesBefore: freeBytesBefore
-        )
+        guard let execution = await beginCleanupExecution(candidates: [candidate]) else { return }
 
         let outcome = await trashService.trashOllamaPartialBlob(liveBlob)
-        refreshDiskCapacity()
-        let completed = completeCleanupExecution(
-            execution,
-            outcomes: [outcome],
-            freeBytesAfter: diskFreeBytes
-        )
+        let (completed, ledgerPersisted) = await completeCleanupExecution(execution, outcomes: [outcome])
+        guard ledgerPersisted else {
+            localModelStorageMessage = warnUnrecordedCleanup(completed, title: "清理 Ollama 中断下载块")
+            localModelStorageMessageIsWarning = true
+            await refreshLocalModelStorageLedger()
+            return
+        }
         let movedOK = completed.items.first?.status == .movedToTrash
 
         if movedOK {
@@ -1033,12 +1034,16 @@ extension AppStore {
                 } catch {
                     break
                 }
+                guard !self.quietMenuBar || (self.menuBarConfiguration.isEnabled && self.localModelMenuBarEnabled) else {
+                    continue
+                }
                 await self.refreshLocalModelRuntimes()
             }
         }
     }
 
     var localModelRuntimePollingIntervalSeconds: Int {
+        if quietMenuBar { return 300 }
         guard applicationIsActive else { return 60 }
         if selection == .models { return 10 }
         guard localModelMenuBarEnabled else { return 60 }

@@ -1200,7 +1200,7 @@ public struct TrashService: Sendable {
                         trashedURL: nil,
                         errorDescription: error.localizedDescription,
                         failureKind: kind,
-                        technicalDescription: "错误域：\(nsError.domain)\n错误码：\(nsError.code)\n目标：\(source.path)\n系统说明：\(nsError.localizedDescription)"
+                        technicalDescription: CoreText.format("错误域：%@\n错误码：%@\n目标：%@\n系统说明：%@", "\(nsError.domain)", "\(nsError.code)", "\(source.path)", "\(nsError.localizedDescription)")
                     )
                 }
             }
@@ -1445,7 +1445,7 @@ public struct TrashService: Sendable {
             trashedURL: nil,
             errorDescription: message,
             failureKind: failureKind,
-            technicalDescription: "操作：通用清理执行前复核\n错误域：\(nsError.domain)\n错误码：\(nsError.code)\n目标：\(source.path)\n系统说明：\(nsError.localizedDescription)"
+            technicalDescription: CoreText.format("操作：通用清理执行前复核\n错误域：%@\n错误码：%@\n目标：%@\n系统说明：%@", "\(nsError.domain)", "\(nsError.code)", "\(source.path)", "\(nsError.localizedDescription)")
         )
     }
 
@@ -1485,10 +1485,10 @@ public struct TrashService: Sendable {
 
         let technicalDescription = [
             "操作：通过 CleanNest 安全废纸篓通道移动 App",
-            "目标：\(source.path)",
-            "错误域：\(nsError.domain)",
-            "错误码：\(nsError.code)",
-            "系统说明：\(nsError.localizedDescription)"
+            CoreText.format("目标：%@", "\(source.path)"),
+            CoreText.format("错误域：%@", "\(nsError.domain)"),
+            CoreText.format("错误码：%@", "\(nsError.code)"),
+            CoreText.format("系统说明：%@", "\(nsError.localizedDescription)")
         ].joined(separator: "\n")
 
         return TrashOutcome(

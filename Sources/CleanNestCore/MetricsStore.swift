@@ -111,13 +111,13 @@ public enum MetricsStoreError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .cannotCreateDirectory(let detail):
-            return "无法创建指标存储目录：\(detail)"
+            return CoreText.format("无法创建指标存储目录：%@", "\(detail)")
         case .cannotOpenDatabase(let detail):
-            return "无法打开指标数据库：\(detail)"
+            return CoreText.format("无法打开指标数据库：%@", "\(detail)")
         case .readOnly:
             return "指标数据库以只读方式打开，拒绝写入。"
         case .sqlite(_, let message):
-            return "指标数据库操作失败：\(message)"
+            return CoreText.format("指标数据库操作失败：%@", "\(message)")
         }
     }
 }
@@ -339,7 +339,7 @@ public actor MetricsStore {
         let openResult = sqlite3_open_v2(databaseURL.path, &database, flags, nil)
         guard openResult == SQLITE_OK, let database else {
             let detail = database.map { String(cString: sqlite3_errmsg($0)) }
-                ?? "SQLite 返回 \(openResult)"
+                ?? CoreText.format("SQLite 返回 %@", "\(openResult)")
             if let database { sqlite3_close(database) }
             throw MetricsStoreError.cannotOpenDatabase(detail)
         }

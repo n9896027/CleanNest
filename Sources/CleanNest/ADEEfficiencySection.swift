@@ -134,34 +134,29 @@ struct ADEEfficiencySection: View {
     }
 
     private func initialLoadingPlaceholder(startedAt: Date) -> some View {
-        TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
-            let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text(CNL10n.format(
-                        "正在统计指令文件大小…（仅读取元数据，已耗时 %@ 秒）",
-                        String(describing: elapsed)
-                    ))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "clock")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(CNTheme.surfaceSubtle)
-                        .frame(height: 36)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-                        )
-                }
+                Text(CNL10n.format("元数据统计开始于 %@", startedAt.formatted(date: .abbreviated, time: .standard)))
+                .monospacedDigit()
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                Spacer()
             }
-            .padding(12)
-            .cnInsetPanel()
+            ForEach(0..<3, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(CNTheme.surfaceSubtle)
+                    .frame(height: 36)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
+                    )
+            }
         }
+        .padding(12)
+        .cnInsetPanel()
     }
 
     private func failureNotice(_ failure: ADEInsightFailure) -> some View {
@@ -958,7 +953,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 
@@ -973,7 +968,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 
@@ -988,7 +983,7 @@ struct ADEEfficiencySection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 

@@ -128,6 +128,7 @@ extension AppStore {
             cleanupRecords: cleanupExecutionLedger.records,
             maintenanceRecords: maintenanceHistory,
             autopilotRuns: proValueLedger.recentAutopilotRuns,
+            liveCounts: ledgerPresence.mapValues { $0.restorable.count },
             assistantRecoveryPoints: assistantPoints
         )
     }
@@ -590,17 +591,42 @@ extension AppStore {
         }
     }
 
+    /// Check pressure, swap and temperature before a quiet tick can enumerate
+    /// processes or ports. A real incident still gets full attribution immediately.
+    func requiresGuardInspection(pressure: MemoryPressureLevel, swap: Int64, temperature: Double?,
+                                 thermal: NativeThermalState, sampledAt: Date,
+                                 now: ContinuousClock.Instant = .now) async -> Bool {
+        await guardInspection(pressure: pressure, swap: swap, temperature: temperature,
+                              thermal: thermal, sampledAt: sampledAt, now: now) != .none
+    }
+
+    enum GuardInspection { case none, summary, attribution }
+
+    func guardInspection(pressure: MemoryPressureLevel, swap: Int64, temperature: Double?,
+                         thermal: NativeThermalState, sampledAt: Date,
+                         now: ContinuousClock.Instant = .now) async -> GuardInspection {
+        guard quietMenuBar else { return .attribution }
+        let triggered = await incidentFlightRecorder.recordQuietSampleIfNoTrigger(
+            sampledAt: sampledAt, pressureLevel: pressure, swapUsedBytes: swap,
+            cpuTemperatureCelsius: temperature, thermalState: thermal, persistLoadIfNeeded: !demoMode
+        )
+        if triggered || !quietMenuBar { return .attribution }
+        guard menuBarConfiguration.isEnabled, now >= nextQuietGuardRefresh,
+              menuBarConfiguration.showRuntimeGuardBadge || (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
+        else { return .none }
+        nextQuietGuardRefresh = now.advanced(by: .seconds(300))
+        return .summary
+    }
+
     /// Evaluates edge-triggered flight-recorder anomalies and updates the compact
     /// `< 4 KB` desktop widget snapshot on the 60-second monitoring tick (off MainActor).
     func evaluateIncidentFlightRecorderAndWidgetSnapshot(
         monitorSample: NativeMonitorSample?,
-        systemSnapshot: SystemSnapshot
+        systemSnapshot: SystemSnapshot,
+        backgroundTick: Bool
     ) async {
         guard !demoMode else { return }
 
-        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
-        let activeModelNames = activeLocalModelDisplayNames()
-        let retainedListeningPortCount = effectiveListeningPortCount
         let hasAppGroupMirror = widgetSnapshotStore.appGroupMirrorURL != nil
         let needsAppGroupWidgetRefresh = WidgetBackgroundRefreshPolicy.shouldRefreshAppGroupSnapshot(
             desktopWidgetsEnabled: desktopWidgetsEnabled,
@@ -608,6 +634,32 @@ extension AppStore {
             lastSnapshotAt: latestWidgetSnapshot?.generatedAt,
             now: systemSnapshot.sampledAt
         )
+        let quietTick = backgroundTick && quietMenuBar
+        if quietTick {
+            let inspect = await guardInspection(
+                pressure: systemSnapshot.memoryPressureLevel, swap: systemSnapshot.memorySwapUsedBytes ?? 0,
+                temperature: monitorSample?.temperatureCelsius, thermal: monitorSample?.thermalState ?? .unknown,
+                sampledAt: systemSnapshot.sampledAt
+            )
+            guard !Task.isCancelled, !hasShutdownForTermination else { return }
+            if inspect != .attribution {
+                if inspect == .summary && menuBarConfiguration.isEnabled {
+                    async let ports = localPortRadarScanner.scanListeningSummaryAsync(currentUserOnly: true)
+                    let topology = await agentProcessTopologyScanner.scan()
+                    let summary = await ports
+                    guard !Task.isCancelled, !hasShutdownForTermination else { return }
+                    runtimeGuardSummary.record(processTopology: topology)
+                    runtimeGuardSummary.record(portSummary: summary)
+                }
+                if desktopWidgetsEnabled || needsAppGroupWidgetRefresh {
+                    scheduleWidgetSnapshotSync()
+                }
+                return
+            }
+        }
+        let modelPIDs = Set(localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
+        let activeModelNames = activeLocalModelDisplayNames()
+        let retainedListeningPortCount = effectiveListeningPortCount
         let shouldProbePortsInTick = (
             (desktopWidgetsEnabled && desktopWidgetShowGuardCard)
                 || needsAppGroupWidgetRefresh
@@ -630,7 +682,7 @@ extension AppStore {
         }
         let orphanCount = effectiveOrphanMCPCount
         let agentPIDs = Set(latestTopologyNodes.map(\.pid))
-        let needsFullSandboxUpdate = desktopWidgetsEnabled
+        let needsFullSandboxUpdate = quietTick || desktopWidgetsEnabled
             || needsAppGroupWidgetRefresh
             || (applicationIsActive && (selection == .overview || selection == .desktopWidgets))
             || unifiedMemorySandbox == nil
@@ -879,13 +931,9 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenLaunchAgents = false; return }
 
-        let service = makeCleanupTrashService()
+        let service = await makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
         outcomes.reserveCapacity(targets.count)
         for entry in targets {
@@ -893,12 +941,7 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
@@ -906,7 +949,13 @@ extension AppStore {
 
         trashingBrokenLaunchAgents = false
         selectedBrokenLaunchAgentIDs.removeAll()
-        lastLaunchAgentCleanupExecutionID = completedRecord.id
+        lastLaunchAgentCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            launchAgentCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效用户启动项")
+            launchAgentCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效用户 LaunchAgent 移入废纸篓，可在执行账本中恢复。", movedCount)
@@ -1013,13 +1062,9 @@ extension AppStore {
             )
         }
 
-        let freeBefore = diskFreeSpaceBytes()
-        let executionRecord = beginCleanupExecution(
-            candidates: candidates,
-            freeBytesBefore: freeBefore
-        )
+        guard let executionRecord = await beginCleanupExecution(candidates: candidates) else { trashingBrokenSymlinks = false; return }
 
-        let service = makeCleanupTrashService()
+        let service = await makeCleanupTrashService()
         var outcomes: [TrashOutcome] = []
         outcomes.reserveCapacity(targets.count)
         for finding in targets {
@@ -1027,19 +1072,20 @@ extension AppStore {
             outcomes.append(outcome)
         }
 
-        let freeAfter = diskFreeSpaceBytes()
-        let completedRecord = completeCleanupExecution(
-            executionRecord,
-            outcomes: outcomes,
-            freeBytesAfter: freeAfter
-        )
+        let (completedRecord, ledgerPersisted) = await completeCleanupExecution(executionRecord, outcomes: outcomes)
 
         let movedCount = completedRecord.items.filter { $0.status == .movedToTrash }.count
         let failedCount = completedRecord.items.count - movedCount
 
         trashingBrokenSymlinks = false
         selectedBrokenSymlinkIDs.removeAll()
-        lastBrokenSymlinkCleanupExecutionID = completedRecord.id
+        lastBrokenSymlinkCleanupExecutionID = ledgerPersisted ? completedRecord.id : nil
+        guard ledgerPersisted else {
+            brokenSymlinkCleanupMessage = warnUnrecordedCleanup(completedRecord, title: "清理失效快捷方式")
+            brokenSymlinkCleanupMessageIsWarning = true
+            await refreshMacDevDoctor(force: true)
+            return
+        }
 
         if movedCount > 0 && failedCount == 0 {
             let message = CNL10n.format("已将 %d 个失效快捷方式移入废纸篓，可在执行账本中恢复。", movedCount)
@@ -1124,7 +1170,20 @@ extension AppStore {
         guard !demoMode else { return }
         loadWidgetSnapshotIfNeeded()
         guard !widgetSnapshotIsRefreshing else { return }
-        if runtimeGuardSummary.isPortSampleStale(maxAge: 30) || latestWidgetSnapshot == nil {
+        if quietMenuBar {
+            // Get the independent guard summary once. A manual refresh and
+            // genuine incidents still request complete attribution.
+            if desktopWidgetShowGuardCard && runtimeGuardSummary.isOrphanSampleStale(maxAge: 60) {
+                async let ports = localPortRadarScanner.scanListeningSummaryAsync(currentUserOnly: true)
+                let topology = await agentProcessTopologyScanner.scan()
+                let summary = await ports
+                guard !Task.isCancelled, quietMenuBar, !hasShutdownForTermination else { return }
+                runtimeGuardSummary.record(processTopology: topology)
+                runtimeGuardSummary.record(portSummary: summary)
+            }
+            await loadIncidentSnapshotsIfNeeded()
+            scheduleWidgetSnapshotSync()
+        } else if runtimeGuardSummary.isPortSampleStale(maxAge: 30) || latestWidgetSnapshot == nil {
             await refreshWidgetSnapshotNow()
         }
     }
@@ -1160,7 +1219,11 @@ extension AppStore {
                 }
             }
 
-            if self.runtimeGuardSummary.needsInitialPortProbe(activeSnapshot: self.localPortRadar) {
+            let guardVisible = self.menuBarConfiguration.isEnabled &&
+                (self.menuBarConfiguration.showRuntimeGuardBadge ||
+                 (self.desktopWidgetsEnabled && self.desktopWidgetShowGuardCard))
+            if (!self.quietMenuBar || guardVisible) &&
+                self.runtimeGuardSummary.needsInitialPortProbe(activeSnapshot: self.localPortRadar) {
                 let portScanner = self.localPortRadarScanner
                 let initialPortSummary = await portScanner.scanListeningSummaryAsync(currentUserOnly: true)
                 guard !Task.isCancelled else { return }
@@ -1168,7 +1231,12 @@ extension AppStore {
             }
 
             let sandbox: UnifiedMemorySandboxSnapshot
-            if let existing = self.unifiedMemorySandbox {
+            if self.quietMenuBar {
+                guard let summary = await Task.detached(priority: .utility, operation: {
+                    Self.desktopMemorySummary()
+                }).value, !Task.isCancelled, !self.hasShutdownForTermination else { return }
+                sandbox = summary
+            } else if let existing = self.unifiedMemorySandbox {
                 sandbox = existing
             } else {
                 let modelPIDs = Set(self.localModelRuntimeSnapshot.instances.compactMap { $0.process?.pid })
@@ -1255,13 +1323,28 @@ extension AppStore {
         }
     }
 
+    // Only publish kernel totals to the compact widget. Never replace the
+    // detailed, process-attributed sandbox with a summary-only measurement.
+    nonisolated static func desktopMemorySummary() -> UnifiedMemorySandboxSnapshot? {
+        guard let vm = UnifiedMemorySandboxCalculator.vmMemoryBreakdown() else { return nil }
+        let probe = SystemMemoryProbe.sample()
+        return UnifiedMemorySandboxCalculator.calculate(
+            totalPhysicalBytes: UnifiedMemorySandboxCalculator.physicalMemoryBytes(),
+            wiredBytes: vm.wiredBytes, compressedBytes: vm.compressedBytes, processes: [],
+            swapUsedBytes: probe.swapUsedBytes ?? 0, swapTotalBytes: probe.swapTotalBytes ?? 0,
+            pressureLevel: probe.pressureLevel, systemUsedBytes: vm.systemUsedBytes,
+            unattributedAppBytes: vm.appMemoryBytes
+        )
+    }
+
     func currentWidgetPreviewSnapshot() -> CleanNestWidgetSnapshot {
         if let latestWidgetSnapshot {
-            let liveSandbox = unifiedMemorySandbox.map(WidgetMemorySandboxSummary.init(sandbox:))
+            let newer = unifiedMemorySandbox.flatMap { $0.capturedAt >= latestWidgetSnapshot.generatedAt ? $0 : nil }
+            let liveSandbox = newer.map(WidgetMemorySandboxSummary.init(sandbox:))
                 ?? latestWidgetSnapshot.memorySandbox
-            let liveHeadroom = unifiedMemorySandbox?.safeModelHeadroomBytes
+            let liveHeadroom = newer?.safeModelHeadroomBytes
                 ?? latestWidgetSnapshot.safeModelHeadroomBytes
-            let livePressure = unifiedMemorySandbox?.pressureLevel
+            let livePressure = newer?.pressureLevel
                 ?? latestWidgetSnapshot.pressureLevel
             let liveModels = activeLocalModelDisplayNames()
             let liveIncident = hasLoadedIncidentSnapshots

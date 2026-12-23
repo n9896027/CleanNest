@@ -4,7 +4,7 @@ import CleanNestCore
 // MARK: - 3D Akoya South Sea Pearl Sphere Primitive
 
 /// Renders a true 3D spherical Akoya / South Sea Pearl:
-/// - Light Mode: Pinpoint gallery window highlight + warm rose-champagne / opal-violet / celadon-ice orient + bottom glaze bounce
+/// - Light Mode: Pinpoint gallery window highlight + warm rose-champagne / opal-champagne / celadon-ice orient + bottom glaze bounce
 /// - Dark Mode: Luminous ceramic-pearl sphere with crisp specular highlight and subtle iridescent aura
 struct CNAkoyaPearlOrb: View {
     var diameter: CGFloat = 22
@@ -30,15 +30,20 @@ struct CNAkoyaPearlOrb: View {
                             endRadius: diameter * 0.68
                         )
                     )
-                    .shadow(
-                        color: isEnergized ? CNTheme.haloViolet.opacity(0.50) : .clear,
-                        radius: diameter * 0.35
-                    )
-                    .shadow(
-                        color: isEnergized ? CNTheme.haloCyan.opacity(0.42) : Color.black.opacity(0.55),
-                        radius: diameter * 0.42,
-                        y: isEnergized ? 0 : 2
-                    )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        (isEnergized ? CNTheme.haloCyan : Color.black).opacity(isEnergized ? 0.18 : 0.12),
+                                        .clear
+                                    ],
+                                    center: .center,
+                                    startRadius: diameter * 0.18,
+                                    endRadius: diameter * 0.66
+                                )
+                            )
+                    }
             } else {
                 // Multi-layered South Sea / Akoya Mother-of-Pearl Sphere
                 Circle()
@@ -47,7 +52,7 @@ struct CNAkoyaPearlOrb: View {
                             stops: [
                                 .init(color: .white, location: 0.00),
                                 .init(color: Color(red: 0.992, green: 0.898, blue: 0.933), location: 0.38),
-                                .init(color: Color(red: 0.894, green: 0.875, blue: 0.984), location: 0.68),
+                                .init(color: Color(red: 0.875, green: 0.894, blue: 0.984), location: 0.68),
                                 .init(color: Color(red: 0.808, green: 0.918, blue: 0.961), location: 0.88),
                                 .init(color: Color(red: 0.973, green: 0.961, blue: 0.941), location: 1.00)
                             ],
@@ -55,9 +60,17 @@ struct CNAkoyaPearlOrb: View {
                             startRadius: 0,
                             endRadius: diameter * 0.65
                         )
-                        .shadow(.inner(color: .white, radius: max(1, diameter * 0.08), x: diameter * 0.06, y: diameter * 0.06))
-                        .shadow(.inner(color: Color(red: 0.63, green: 0.72, blue: 0.83).opacity(0.52), radius: max(1.5, diameter * 0.14), x: -diameter * 0.07, y: -diameter * 0.09))
                     )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.24), .clear, Color(red: 0.42, green: 0.52, blue: 0.62).opacity(0.18)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
                     .overlay {
                         // Sharp upper-left window pinpoint reflection
                         Circle()
@@ -71,17 +84,20 @@ struct CNAkoyaPearlOrb: View {
                             )
                     }
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 0.8))
-                    .shadow(
-                        color: isEnergized
-                            ? Color(red: 0.92, green: 0.69, blue: 0.78).opacity(0.45)
-                            : .clear,
-                        radius: diameter * 0.34
-                    )
-                    .shadow(
-                        color: Color(red: 0.30, green: 0.26, blue: 0.23).opacity(0.24),
-                        radius: diameter * 0.26,
-                        y: diameter * 0.12
-                    )
+                    .overlay {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        (isEnergized ? Color(red: 0.92, green: 0.69, blue: 0.78) : Color(red: 0.30, green: 0.26, blue: 0.23)).opacity(0.16),
+                                        .clear
+                                    ],
+                                    center: UnitPoint(x: 0.58, y: 0.62),
+                                    startRadius: diameter * 0.20,
+                                    endRadius: diameter * 0.66
+                                )
+                            )
+                    }
             }
 
             if let symbol {
@@ -115,7 +131,7 @@ struct CNHaloToggleStyle: ToggleStyle {
             if reduceMotion {
                 configuration.isOn.toggle()
             } else {
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                staticUpdate {
                     configuration.isOn.toggle()
                 }
             }
@@ -214,8 +230,10 @@ struct CNHaloToggleStyle: ToggleStyle {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityValue(CNL10n.string(isOn ? "已开启" : "已关闭"))
+        .accessibilityRepresentation {
+            // Preserve the caller’s label, live state and native switch action.
+            Toggle(configuration).toggleStyle(.switch)
+        }
     }
 }
 
@@ -251,7 +269,6 @@ struct CNPrismActionButton: View {
         .disabled(disabled)
         .opacity(disabled ? 0.48 : 1.0)
         .scaleEffect(isHovered && !disabled ? 1.012 : 1.0)
-        .animation(.easeOut(duration: 0.16), value: isHovered)
         .onHover { hovering in
             isHovered = disabled ? false : hovering
         }
@@ -314,7 +331,7 @@ struct CNPrismActionButton: View {
                         colors: [
                             CNTheme.haloCoral,
                             CNTheme.haloAmber,
-                            CNTheme.haloViolet,
+                            CNTheme.haloCyan,
                             CNTheme.haloCyan
                         ],
                         startPoint: .leading,
@@ -358,8 +375,6 @@ struct CNPrismActionButton: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .shadow(.inner(color: .white, radius: 1.2, x: 0, y: 2.0))
-                        .shadow(.inner(color: Color(red: 0.73, green: 0.70, blue: 0.80).opacity(0.30), radius: 2.5, x: 0, y: -2.0))
                     )
                 // Curved Specular Glaze Highlight
                 Capsule()
@@ -380,7 +395,7 @@ struct CNPrismActionButton: View {
                         colors: [
                             Color(red: 0.949, green: 0.647, blue: 0.600),
                             Color(red: 0.910, green: 0.761, blue: 0.518),
-                            Color(red: 0.725, green: 0.639, blue: 0.941),
+                            Color(red: 0.639, green: 0.725, blue: 0.941),
                             Color(red: 0.494, green: 0.788, blue: 0.886)
                         ],
                         startPoint: .topLeading,
@@ -402,9 +417,18 @@ struct CNPrismActionButton: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .shadow(.inner(color: Color(red: 0.38, green: 0.34, blue: 0.30).opacity(0.18), radius: 3, x: 0, y: 1.8))
-                    .shadow(.inner(color: .white, radius: 0.8, x: 0, y: -1.0))
                 )
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.78), Color(red: 0.38, green: 0.34, blue: 0.30).opacity(0.22)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
+                }
         }
     }
 }
@@ -451,12 +475,15 @@ struct CNSpectrumAllocationBar: View {
                 let orbX = min(w - 10, max(10, fillInset + (w - fillInset * 2) * m.orbRatio))
 
                 ZStack(alignment: .leading) {
-                    // Track / Carved Porcelain Groove
+                    // A gradient draws the recessed rim without allocating a
+                    // temporary SwiftUI inner-shadow surface for the HUD track.
                     if isDark {
                         Capsule()
                             .fill(
-                                Color(red: 0.082, green: 0.094, blue: 0.133)
-                                    .shadow(.inner(color: .black.opacity(0.8), radius: 2, x: 0, y: 1))
+                                LinearGradient(
+                                    colors: [.black.opacity(0.85), Color(red: 0.082, green: 0.094, blue: 0.133)],
+                                    startPoint: .top, endPoint: .bottom
+                                )
                             )
                             .frame(height: trackHeight)
                     } else {
@@ -464,13 +491,13 @@ struct CNSpectrumAllocationBar: View {
                             .fill(
                                 LinearGradient(
                                     colors: [
+                                        Color(red: 0.77, green: 0.74, blue: 0.70),
                                         Color(red: 0.863, green: 0.843, blue: 0.808),
                                         Color(red: 0.925, green: 0.910, blue: 0.882)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
-                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.22), radius: 3, x: 0, y: 1.8))
                             )
                             .overlay(alignment: .bottom) {
                                 Capsule()
@@ -518,12 +545,10 @@ struct CNSpectrumAllocationBar: View {
                                     }
                                 }
                                 .clipShape(candShape)
-                                .shadow(
-                                    color: isDark
-                                        ? CNTheme.haloViolet.opacity(0.45)
-                                        : Color(red: 0.85, green: 0.66, blue: 0.80).opacity(0.38),
-                                    radius: 7
-                                )
+                                .overlay(candShape.strokeBorder(
+                                    isDark ? CNTheme.haloCyan.opacity(0.52) : Color(red: 0.66, green: 0.85, blue: 0.8).opacity(0.48),
+                                    lineWidth: 0.7
+                                ))
                                 .frame(width: candWidth, height: fillHeight)
                         }
                     }
@@ -569,7 +594,7 @@ struct CNSpectrumAllocationBar: View {
             return LinearGradient(
                 colors: [
                     Color(red: 0.49, green: 0.52, blue: 0.97),
-                    Color(red: 0.89, green: 0.47, blue: 0.98),
+                    Color(red: 0.47, green: 0.89, blue: 0.98),
                     Color(red: 1.00, green: 0.48, blue: 0.35),
                     Color(red: 0.22, green: 0.74, blue: 0.97)
                 ],
@@ -579,7 +604,7 @@ struct CNSpectrumAllocationBar: View {
         } else {
             return LinearGradient(
                 colors: [
-                    Color(red: 0.706, green: 0.659, blue: 0.937),
+                    Color(red: 0.659, green: 0.706, blue: 0.937),
                     Color(red: 0.949, green: 0.710, blue: 0.792),
                     Color(red: 0.961, green: 0.745, blue: 0.620),
                     Color(red: 0.514, green: 0.808, blue: 0.898)

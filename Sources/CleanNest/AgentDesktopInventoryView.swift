@@ -89,7 +89,7 @@ struct AgentDesktopInventorySection: View {
                         ? "收起客户端列表"
                         : CNL10n.format("展开全部 %d 个客户端", installations.count)
                 ) {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                    staticUpdate {
                         showsAllInstallations.toggle()
                     }
                 }

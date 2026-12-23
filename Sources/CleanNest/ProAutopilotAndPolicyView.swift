@@ -592,7 +592,7 @@ struct ProRigCardAndPolicyView: View {
             title: "16:9 离线脱敏 AI Rig 战绩名片",
             symbol: "rectangle.inset.filled.and.person.filled",
             prominence: .standard,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 10) {
@@ -947,8 +947,8 @@ struct ProAIRigCardCanvas: View {
         isDark ? Color(red: 0.259, green: 0.757, blue: 0.969) : Color(red: 0.133, green: 0.408, blue: 0.569)
     }
 
-    private var violetAccent: Color {
-        isDark ? Color(red: 0.729, green: 0.533, blue: 0.988) : Color(red: 0.431, green: 0.357, blue: 0.816)
+    private var warmTitaniumAccent: Color {
+        isDark ? Color(red: 0.835, green: 0.706, blue: 0.474) : Color(red: 0.545, green: 0.353, blue: 0.180)
     }
 
     private var tileFill: Color {
@@ -1046,7 +1046,7 @@ struct ProAIRigCardCanvas: View {
 
             RadialGradient(
                 colors: isDark
-                    ? [Color(red: 0.65, green: 0.45, blue: 0.98).opacity(0.10), Color.clear]
+                    ? [Color(red: 0.45, green: 0.65, blue: 0.98).opacity(0.10), Color.clear]
                     : [Color(red: 0.95, green: 0.72, blue: 0.68).opacity(0.14), Color.clear],
                 center: .bottomLeading,
                 startRadius: 16,
@@ -1105,10 +1105,10 @@ struct ProAIRigCardCanvas: View {
                             if let turboTarget = projectedTurboTier {
                                 Text(CNL10n.format("Turbo 后可达 %@", turboTarget))
                                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(violetAccent)
+                                    .foregroundStyle(warmTitaniumAccent)
                                     .padding(.horizontal, 7.5)
                                     .padding(.vertical, 2.5)
-                                    .background(violetAccent.opacity(isDark ? 0.16 : 0.11), in: Capsule())
+                                    .background(warmTitaniumAccent.opacity(isDark ? 0.16 : 0.11), in: Capsule())
                             }
                         }
                     }
@@ -1134,7 +1134,7 @@ struct ProAIRigCardCanvas: View {
                                 isTopFit
                                     ? Color.white
                                     : (isTurboTarget
-                                        ? violetAccent
+                                        ? warmTitaniumAccent
                                         : (isLowerFit ? accentColor.opacity(isDark ? 0.82 : 0.86) : subtleInk))
                             )
                             .frame(maxWidth: .infinity)
@@ -1151,7 +1151,7 @@ struct ProAIRigCardCanvas: View {
                                         )
                                     )
                                     : (isTurboTarget
-                                        ? AnyShapeStyle(violetAccent.opacity(isDark ? 0.15 : 0.10))
+                                        ? AnyShapeStyle(warmTitaniumAccent.opacity(isDark ? 0.15 : 0.10))
                                         : (isLowerFit
                                             ? AnyShapeStyle(accentColor.opacity(isDark ? 0.10 : 0.08))
                                             : AnyShapeStyle(tileFill))),
@@ -1163,7 +1163,7 @@ struct ProAIRigCardCanvas: View {
                                         isTopFit
                                             ? Color.white.opacity(isDark ? 0.45 : 0.25)
                                             : (isTurboTarget
-                                                ? violetAccent.opacity(0.65)
+                                                ? warmTitaniumAccent.opacity(0.65)
                                                 : (isLowerFit ? accentColor.opacity(0.26) : tileStroke)),
                                         style: isTurboTarget
                                             ? StrokeStyle(lineWidth: 1.1, dash: [4, 2.5])
@@ -1260,7 +1260,7 @@ struct ProAIRigCardCanvas: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [accentColor, violetAccent],
+                                    colors: [accentColor, warmTitaniumAccent],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -1314,7 +1314,7 @@ struct ProAIRigCardCanvas: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [accentColor, violetAccent],
+                                colors: [accentColor, warmTitaniumAccent],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -1334,7 +1334,7 @@ struct ProAIRigCardCanvas: View {
                 Text(hasLive ? String(format: "%.1f%%", utilPercent) : CNL10n.string("动态只读"))
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(hasLive ? violetAccent : subtleInk)
+                    .foregroundStyle(hasLive ? warmTitaniumAccent : subtleInk)
             }
         }
         .padding(.horizontal, 14)

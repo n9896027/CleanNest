@@ -9,11 +9,11 @@ public enum LocalAIError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidEndpoint(let detail): return "本机 AI 地址无效：\(detail)"
-        case .serviceUnavailable(let detail): return "本机 AI 服务不可用：\(detail)"
-        case .modelUnavailable(let detail): return "本机模型不可用：\(detail)"
-        case .invalidResponse(let detail): return "本机模型返回了无效结果：\(detail)"
-        case .requestFailed(let detail): return "本机 AI 分析未完成：\(detail)"
+        case .invalidEndpoint(let detail): return CoreText.format("本机 AI 地址无效：%@", "\(detail)")
+        case .serviceUnavailable(let detail): return CoreText.format("本机 AI 服务不可用：%@", "\(detail)")
+        case .modelUnavailable(let detail): return CoreText.format("本机模型不可用：%@", "\(detail)")
+        case .invalidResponse(let detail): return CoreText.format("本机模型返回了无效结果：%@", "\(detail)")
+        case .requestFailed(let detail): return CoreText.format("本机 AI 分析未完成：%@", "\(detail)")
         }
     }
 }
@@ -450,7 +450,7 @@ public enum CleanupAIResponseValidator {
         guard let string = value as? String,
               range.contains(string.count),
               !containsUnsafeControlCharacter(string) else {
-            throw LocalAIError.invalidResponse("\(name) 文本无效")
+            throw LocalAIError.invalidResponse(CoreText.format("%@ 文本无效", "\(name)"))
         }
         return string
     }
@@ -972,11 +972,11 @@ public enum DiskAIResponseValidator {
         _ = try rawCautions.map {
             try boundedDescriptiveString($0, name: "caution", range: 1...260)
         }
-        let summary = "基于当前层级元数据，已完成 \(snapshot.requestedCount) 项用途与风险分类；其中 \(snapshot.deepSampledCount) 个大目录还使用了实际子项样本。"
+        let summary = CoreText.format("基于当前层级元数据，已完成 %@ 项用途与风险分类；其中 %@ 个大目录还使用了实际子项样本。", "\(snapshot.requestedCount)", "\(snapshot.deepSampledCount)")
         var cautions = ["结果只依据目录名称、层级、类型与体积等元数据，没有读取文件内容。"]
         if !safetyAdjustedTokens.isEmpty {
             cautions.append(
-                "模型有 \(safetyAdjustedTokens.count) 项判断与本机安全规则不一致，已自动采用更保守的本机结论。"
+                CoreText.format("模型有 %@ 项判断与本机安全规则不一致，已自动采用更保守的本机结论。", "\(safetyAdjustedTokens.count)")
             )
         }
         return DiskAIAnalysis(
@@ -1141,7 +1141,7 @@ public enum DiskAIResponseValidator {
                   CharacterSet.controlCharacters.contains($0) && $0 != "\n" && $0 != "\r" && $0 != "\t"
               }),
               !containsOperationalText(string) else {
-            throw LocalAIError.invalidResponse("磁盘 AI \(name) 文本无效")
+            throw LocalAIError.invalidResponse(CoreText.format("磁盘 AI %@ 文本无效", "\(name)"))
         }
         return string
     }
@@ -1153,7 +1153,7 @@ public enum DiskAIResponseValidator {
     ) throws -> String {
         let string = try boundedSafeString(value, name: name, range: range)
         guard !containsCleanupActionText(string) else {
-            throw LocalAIError.invalidResponse("磁盘 AI \(name) 只能描述用途，不能生成处理动作")
+            throw LocalAIError.invalidResponse(CoreText.format("磁盘 AI %@ 只能描述用途，不能生成处理动作", "\(name)"))
         }
         return string
     }

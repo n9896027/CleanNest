@@ -106,7 +106,7 @@ struct CNProSegmentedControl<Option: Hashable>: View {
                 }()
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    staticUpdate {
                         selection = item.value
                     }
                 } label: {
@@ -173,6 +173,13 @@ struct ProCockpitView: View {
     }
 
     private var liveOpportunitySubtitle: String {
+        if store.demoMode {
+            if let stage = store.spaceAdvisorReport?.storageSlimming?.stage,
+               stage.reclaimableBytes > 0 {
+                return CNL10n.format("空间计划约 %@", CleanNestFormatting.bytes(stage.reclaimableBytes))
+            }
+            return CNL10n.string("演示数据")
+        }
         if store.proTurboJournal != nil {
             return CNL10n.string("当前有进行中的加速会话，可随时重新打开已退出应用或交还系统温控。")
         }
@@ -198,6 +205,85 @@ struct ProCockpitView: View {
         return CNL10n.string("查看可用功能：模型装载预算、性能与温控、模型空间、自动管理与团队策略。")
     }
 
+    @ViewBuilder
+    private var proHeaderStatusActions: some View {
+        HStack(spacing: 8) {
+            if store.demoMode {
+                Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled")
+                    .font(.callout)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            if store.proIsExecutingAction || store.proModelVaultIsScanning {
+                StaticBusyIndicator().controlSize(.small)
+            }
+            if store.thermalEscortActive {
+                Button {
+                    _ = store.handBackThermalControl()
+                } label: {
+                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var proHeaderManagementActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                staticUpdate {
+                    showingLicenseDrawer.toggle()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+
+            Button {
+                Task { await store.refreshProCockpit() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(CNL10n.string("刷新遥测"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+            .disabled(store.proIsExecutingAction)
+        }
+    }
+
+    private var proHeaderActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                proHeaderStatusActions
+                proHeaderManagementActions
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                proHeaderStatusActions
+                proHeaderManagementActions
+            }
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -207,49 +293,7 @@ struct ProCockpitView: View {
                         subtitle: liveOpportunitySubtitle,
                         eyebrow: "CleanNest Pro · 100% 离线本地引擎"
                     ) {
-                        HStack(spacing: 8) {
-                            if store.proIsExecutingAction || store.proModelVaultIsScanning {
-                                ProgressView().controlSize(.small)
-                            }
-                            if store.thermalEscortActive {
-                                Button {
-                                    _ = store.handBackThermalControl()
-                                } label: {
-                                    Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    showingLicenseDrawer.toggle()
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-
-                            Button {
-                                Task { await store.refreshProCockpit() }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text(CNL10n.string("刷新遥测"))
-                                        .font(.system(size: 12, weight: .medium))
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(store.proIsExecutingAction)
-                        }
+                        proHeaderActions
                     }
 
                     if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {
@@ -265,6 +309,7 @@ struct ProCockpitView: View {
 
                     switch store.selectedProSection {
                     case .turboAndTelemetry:
+                        MemoryThermalRig()
                         ProTurboAndTelemetryView()
                     case .modelVaultLens:
                         ProModelVaultLensView()
@@ -278,6 +323,13 @@ struct ProCockpitView: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 20)
             }
+            .background {
+                MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
+                              && store.selectedProSection == .turboAndTelemetry) { state in
+                    store.updateTelemetrySurfaceVisibility(state.visibility, for: .mainWindowProWorkbench,
+                                                           sampling: state.allowsSampling)
+                }
+            }
             .onAppear {
                 scrollToSnapshotTargetIfNeeded(proxy: proxy)
             }
@@ -289,7 +341,7 @@ struct ProCockpitView: View {
             }
             .onChange(of: store.proActivationFocusRequestID) { _, _ in
                 showingLicenseDrawer = true
-                withAnimation(.easeInOut(duration: 0.25)) {
+                staticUpdate {
                     proxy.scrollTo("pro-license-banner", anchor: .top)
                 }
                 activationFieldFocused = true
@@ -356,6 +408,7 @@ struct ProCockpitView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("关闭激活提示"))
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
@@ -494,7 +547,7 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: bwReading.labelKey,
                 value: bwReading.formattedValue,
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
         }
     }
@@ -608,7 +661,7 @@ struct ProCockpitView: View {
             ledgerStatChip(
                 labelKey: "热护航稳频时长",
                 value: steadyText,
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             )
         }
     }
@@ -655,7 +708,7 @@ struct ProCockpitView: View {
             ForEach(ProCockpitSection.allCases) { section in
                 let isSelected = store.selectedProSection == section
                 Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                    staticUpdate {
                         store.selectedProSection = section
                     }
                     if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
@@ -741,6 +794,7 @@ struct ProCockpitView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.string("关闭操作消息"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -1265,7 +1319,7 @@ private struct ProTurboAndTelemetryView: View {
                 if let bw {
                     HStack(spacing: 10) {
                         bwStatBox(labelKey: "读取带宽", value: String(format: "%.1f GB/s", bw.readGBps), tint: CNTheme.cyan)
-                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.violet)
+                        bwStatBox(labelKey: "写入带宽", value: String(format: "%.1f GB/s", bw.writeGBps), tint: CNTheme.mint)
                         bwStatBox(labelKey: "实时总计", value: String(format: "%.1f GB/s", bw.totalGBps), tint: CNTheme.accent)
                     }
 
@@ -1287,7 +1341,7 @@ private struct ProTurboAndTelemetryView: View {
                                     Capsule()
                                         .fill(
                                             LinearGradient(
-                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.violet],
+                                                colors: [CNTheme.cyan, CNTheme.accent, CNTheme.mint],
                                                 startPoint: .leading,
                                                 endPoint: .trailing
                                             )
@@ -1401,7 +1455,7 @@ private struct ProTurboAndTelemetryView: View {
         return SurfaceCard(
             title: "内核 Wired VRAM 防砖护栏（只读）",
             symbol: "memorychip",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {

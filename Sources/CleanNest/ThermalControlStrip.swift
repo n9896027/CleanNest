@@ -9,7 +9,6 @@ struct ThermalControlStrip: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var quickPercent = 40.0
     let sample: NativeMonitorSample?
-    let ticks: Bool
 
     private var fanless: Bool {
         store.thermalFanless || sample?.fanCount == 0
@@ -135,7 +134,7 @@ struct ThermalControlStrip: View {
                 symbol: store.thermalEscortActive ? "fan.fill" : "fan",
                 style: store.thermalEscortActive ? .warning : .success
             )
-            ThermalLeaseReadout(store: store, ticks: ticks)
+            ThermalLeaseReadout(store: store)
         }
     }
 
@@ -321,36 +320,11 @@ struct ThermalControlStrip: View {
 
 struct ThermalLeaseReadout: View {
     @ObservedObject var store: AppStore
-    let ticks: Bool
 
     var body: some View {
         if let deadline = store.thermalLeaseDeadline {
-            if ticks {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    readout(deadline: deadline, now: context.date)
-                        .onChange(of: context.date) { _, now in
-                            store.noteThermalLeaseClock(now)
-                        }
-                }
-            } else {
-                readout(deadline: deadline, now: Date())
-            }
+            Text(CNL10n.format("租约到期时间 %@", deadline.formatted(date: .abbreviated, time: .standard)))
+                .font(.caption.monospacedDigit())
         }
-    }
-
-    private func readout(deadline: Date, now: Date) -> some View {
-        Text(Self.sentence(deadline: deadline, now: now))
-            .font(.system(size: 12.5, weight: .medium, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-    }
-
-    static func sentence(deadline: Date, now: Date) -> String {
-        let remaining = deadline.timeIntervalSince(now)
-        guard remaining > 0 else {
-            return CNL10n.string("租约已结束，控制权会交还系统。")
-        }
-        let total = Int(remaining.rounded(.down))
-        return CNL10n.format("租约剩余 %d 分 %d 秒", total / 60, total % 60)
     }
 }

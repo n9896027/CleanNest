@@ -656,20 +656,20 @@ public struct AgentProcessNode: Identifiable, Equatable, Codable, Sendable {
     public static func formatDuration(_ seconds: TimeInterval) -> String {
         let clamped = max(0, Int(seconds.isFinite ? seconds : 0))
         if clamped < 60 {
-            return "\(clamped) 秒"
+            return CoreText.format("%@ 秒", "\(clamped)")
         }
         let minutes = clamped / 60
         if minutes < 60 {
-            return "\(minutes) 分钟"
+            return CoreText.format("%@ 分钟", "\(minutes)")
         }
         let hours = minutes / 60
         let remainingMinutes = minutes % 60
         if hours < 24 {
-            return remainingMinutes == 0 ? "\(hours) 小时" : "\(hours) 小时 \(remainingMinutes) 分钟"
+            return remainingMinutes == 0 ? CoreText.format("%@ 小时", "\(hours)") : CoreText.format("%@ 小时 %@ 分钟", "\(hours)", "\(remainingMinutes)")
         }
         let days = hours / 24
         let remainingHours = hours % 24
-        return remainingHours == 0 ? "\(days) 天" : "\(days) 天 \(remainingHours) 小时"
+        return remainingHours == 0 ? CoreText.format("%@ 天", "\(days)") : CoreText.format("%@ 天 %@ 小时", "\(days)", "\(remainingHours)")
     }
 }
 
@@ -1434,9 +1434,9 @@ public struct AgentProcessTopologyScanner: Sendable {
             } else if record.parentPID > 1 {
                 disposition = .activeAttached
                 if let hostName = anchorHostName, let hostPID = anchorHostPID {
-                    reason = "由 \(hostName) (PID \(hostPID)) 活跃挂载，锁定保护。"
+                    reason = CoreText.format("由 %@ (PID %@) 活跃挂载，锁定保护。", "\(hostName)", "\(hostPID)")
                 } else {
-                    reason = "父进程 (PID \(record.parentPID)) 仍在运行，属于活跃子进程，锁定保护。"
+                    reason = CoreText.format("父进程 (PID %@) 仍在运行，属于活跃子进程，锁定保护。", "\(record.parentPID)")
                 }
                 impact = "仍挂载在活跃父进程下，结束会中断正在进行的 Agent 会话。"
             } else if let agent = matchedLaunchAgent {
@@ -1444,7 +1444,7 @@ public struct AgentProcessTopologyScanner: Sendable {
                 launchAgentLabel = agent.label
                 anchorHostPID = nil
                 anchorHostName = nil
-                reason = "由 launchd 服务 \(agent.label) 托管，属于受管守护进程，不视为崩溃孤儿。"
+                reason = CoreText.format("由 launchd 服务 %@ 托管，属于受管守护进程，不视为崩溃孤儿。", "\(agent.label)")
                 impact = "受 launchd 托管；直接结束进程可能被自动拉起，请前往守护服务管理。"
             } else if !launchAgents.querySucceeded {
                 disposition = .managedService
@@ -1470,7 +1470,7 @@ public struct AgentProcessTopologyScanner: Sendable {
                 disposition = .activeAttached
                 isWithinGracePeriod = true
                 let remaining = max(1, Int(ceil((effectiveThreshold - ageSeconds) / 60.0)))
-                reason = "已由 launchd 收养，但仅运行 \(AgentProcessNode.formatDuration(ageSeconds))（未满 \(AgentProcessNode.formatDuration(effectiveThreshold)) 观察期，还需约 \(remaining) 分钟），暂锁定保护。"
+                reason = CoreText.format("已由 launchd 收养，但仅运行 %@（未满 %@ 观察期，还需约 %@ 分钟），暂锁定保护。", "\(AgentProcessNode.formatDuration(ageSeconds))", "\(AgentProcessNode.formatDuration(effectiveThreshold))", "\(remaining)")
                 impact = "处于新近脱离观察期，暂不建议回收。"
             } else if record.executablePath == nil || record.executablePath?.isEmpty == true {
                 disposition = .managedService
@@ -1480,7 +1480,7 @@ public struct AgentProcessTopologyScanner: Sendable {
                 disposition = .orphanedCandidate
                 anchorHostPID = nil
                 anchorHostName = nil
-                reason = "原父进程已退出并由 launchd 收养，无活跃控制终端与父管道，已持续孤立 \(AgentProcessNode.formatDuration(ageSeconds))，且精确命中已验证 \(classification.role.displayName) 特征。"
+                reason = CoreText.format("原父进程已退出并由 launchd 收养，无活跃控制终端与父管道，已持续孤立 %@，且精确命中已验证 %@ 特征。", "\(AgentProcessNode.formatDuration(ageSeconds))", "\(classification.role.displayName)")
                 impact = Self.terminationImpact(for: classification.role, displayName: classification.displayName)
             }
 
@@ -1537,17 +1537,17 @@ public struct AgentProcessTopologyScanner: Sendable {
 
         let diagnostic: String
         if !launchAgents.querySucceeded {
-            diagnostic = "launchctl 守护核验失败（已按 fail-closed 禁用孤儿判定）；共识别 \(nodes.count) 个相关进程。"
+            diagnostic = CoreText.format("launchctl 守护核验失败（已按 fail-closed 禁用孤儿判定）；共识别 %@ 个相关进程。", "\(nodes.count)")
         } else if orphanCount > 0 {
             let reclaimable = CleanNestFormatting.memoryBytes(
                 nodes.filter { $0.disposition == .orphanedCandidate }
                     .reduce(0) { $0 + $1.physicalFootprintBytes }
             )
-            diagnostic = "发现 \(orphanCount) 个可审慎回收的孤儿进程（约 \(reclaimable) 物理内存），另有 \(activeCount) 个活跃挂载进程与 \(managedCount) 个受管守护进程。"
+            diagnostic = CoreText.format("发现 %@ 个可审慎回收的孤儿进程（约 %@ 物理内存），另有 %@ 个活跃挂载进程与 %@ 个受管守护进程。", "\(orphanCount)", "\(reclaimable)", "\(activeCount)", "\(managedCount)")
         } else if nodes.isEmpty {
             diagnostic = "当前未发现运行中的 Agent 宿主、MCP 服务或无头浏览器进程。"
         } else {
-            diagnostic = "当前发现 \(activeCount) 个活跃挂载进程与 \(managedCount) 个受管守护进程，未发现孤儿候选进程。"
+            diagnostic = CoreText.format("当前发现 %@ 个活跃挂载进程与 %@ 个受管守护进程，未发现孤儿候选进程。", "\(activeCount)", "\(managedCount)")
         }
 
         return AgentProcessTopologySnapshot(
@@ -2738,11 +2738,11 @@ public struct AgentProcessTopologyScanner: Sendable {
     private static func terminationImpact(for role: AgentProcessRole, displayName: String) -> String {
         switch role {
         case .mcpServer:
-            return "结束孤立的 MCP 服务「\(displayName)」会释放其占用的物理内存；不会修改磁盘上的项目文件、数据库配置或 Agent 历史记录。"
+            return CoreText.format("结束孤立的 MCP 服务「%@」会释放其占用的物理内存；不会修改磁盘上的项目文件、数据库配置或 Agent 历史记录。", "\(displayName)")
         case .headlessBrowser:
-            return "结束孤立的无头浏览器「\(displayName)」会释放其占用的内存；不影响你当前正在使用的常规桌面浏览器窗口。"
+            return CoreText.format("结束孤立的无头浏览器「%@」会释放其占用的内存；不影响你当前正在使用的常规桌面浏览器窗口。", "\(displayName)")
         case .agentWorker:
-            return "结束孤立的 Agent 子进程「\(displayName)」会释放其占用的内存；若某个外部脚本仍在等待其输出结果，该任务会中止。"
+            return CoreText.format("结束孤立的 Agent 子进程「%@」会释放其占用的内存；若某个外部脚本仍在等待其输出结果，该任务会中止。", "\(displayName)")
         case .agentHost:
             return "宿主应用受保护，不提供孤儿回收操作。"
         }

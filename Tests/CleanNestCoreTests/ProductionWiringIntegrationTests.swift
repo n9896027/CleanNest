@@ -150,6 +150,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
             }
         }
         let signals = SignalCounter()
+        let recyclerCalls = SignalCounter()
         let orphan = makeSampleOrphanNode()
         let liveIdentity = OrphanProcessLiveIdentity(
             pid: orphan.pid,
@@ -186,6 +187,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
                 AgentWorkspaceOpenFileProbe.Result(records: [], succeeded: true, diagnostic: "")
             },
             cleanupRecycler: { source in
+                recyclerCalls.increment()
                 let dst = trashDir.appendingPathComponent("\(source.lastPathComponent)-\(UUID().uuidString)")
                 try FileManager.default.moveItem(at: source, to: dst)
                 return dst
@@ -193,7 +195,7 @@ final class ProductionWiringIntegrationTests: XCTestCase {
         )
 
         // Point cleanup ledger to a directory path so atomic write fails deterministically.
-        let unwritableLedgerDir = tempDir.appendingPathComponent("ledger-is-a-dir", isDirectory: true)
+        let unwritableLedgerDir = tempDir.appendingPathComponent("ledger-is-a-dir")
         try FileManager.default.createDirectory(at: unwritableLedgerDir, withIntermediateDirectories: true)
         let valueLedger = ProValueLedgerStore(fileURL: tempDir.appendingPathComponent("pro-value.json"))
 
@@ -250,24 +252,34 @@ final class ProductionWiringIntegrationTests: XCTestCase {
         )
         XCTAssertEqual(signals.count, 0, "Disk threshold or single toggle must NEVER authorize orphan exit without independent confirmation")
         XCTAssertEqual(execResult.reapedOrphanCount, 0)
-        XCTAssertEqual(execResult.trashedColdCacheCount, 1)
+        XCTAssertEqual(execResult.trashedColdCacheCount, 0)
+        XCTAssertEqual(recyclerCalls.count, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheDir.path))
+        XCTAssertNil(execResult.executionRecord)
+        XCTAssertTrue(execResult.ledgerWriteFailed)
         XCTAssertFalse(execResult.ledgerRecordPersisted)
         XCTAssertTrue(execResult.summary.contains("恢复账本写入失败"))
 
         let persistedLedger = valueLedger.load()
         let latestRun = try XCTUnwrap(persistedLedger.recentAutopilotRuns.first)
         XCTAssertNil(latestRun.executionRecordID)
-        if let rec = execResult.executionRecord {
-            let link = UnifiedHistoryAggregator.resolveAutopilotLedgerLink(
-                run: latestRun,
-                cleanupRecords: [rec]
-            )
-            if case .notRecordedInLedger = link {
-                // Expected: exact executionRecordID is absent because persistence failed.
-            } else {
-                XCTFail("Expected unpersisted autopilot run to stay unlinked, got \(link)")
-            }
+        let link = UnifiedHistoryAggregator.resolveAutopilotLedgerLink(run: latestRun, cleanupRecords: [])
+        guard case .notRecordedInLedger = link else {
+            return XCTFail("Expected unpersisted autopilot run to stay unlinked, got \(link)")
         }
+        try FileManager.default.removeItem(at: unwritableLedgerDir)
+        let corrupt = Data("damaged-ledger".utf8)
+        try corrupt.write(to: unwritableLedgerDir)
+        let rejected = try await service.runAutopilotPass(
+            ProAutopilotPassInput(mode: .trashColdBuildCaches, diskFreePercent: 5,
+                diskFreeBytesBefore: 100_000, policy: policy, coldBuildCacheCandidates: [staleCandidate],
+                orphanCandidates: [orphan], previewOnly: false, orphanExitExplicitlyConfirmed: true)
+        )
+        XCTAssertTrue(rejected.ledgerWriteFailed)
+        XCTAssertEqual(recyclerCalls.count, 0)
+        XCTAssertEqual(signals.count, 0)
+        XCTAssertEqual(try Data(contentsOf: unwritableLedgerDir), corrupt)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheDir.path))
     }
 
     // MARK: - 2. Draft Isolation, Two-Step Team Policy Staging & License Transition

@@ -14,7 +14,7 @@ public enum ScannerServiceClientError: LocalizedError, Equatable {
         case .interrupted:
             return "独立扫描服务已中断；CleanNest 界面仍可用，上一次完整结果已保留。"
         case .protocolMismatch(let expected, let received):
-            return "扫描服务协议不匹配（App \(expected)，服务 \(received)），请重新安装完整 App。"
+            return CoreText.format("扫描服务协议不匹配（App %@，服务 %@），请重新安装完整 App。", "\(expected)", "\(received)")
         case .invalidResponse:
             return "独立扫描服务返回了无效结果；上一次完整结果已保留。"
         case .remote(let message):

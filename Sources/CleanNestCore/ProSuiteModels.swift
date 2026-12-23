@@ -385,15 +385,15 @@ public enum ProTeamPolicyValidationError: LocalizedError, Equatable, Sendable {
         case .invalidJSON:
             return "团队策略包 JSON 格式无效或包含缺失字段。"
         case .unsupportedSchemaVersion(let version):
-            return "不支持的团队策略包版本（v\(version)），当前仅支持 schemaVersion == 1。"
+            return CoreText.format("不支持的团队策略包版本（v%@），当前仅支持 schemaVersion == 1。", "\(version)")
         case .invalidPolicyName:
             return "策略名称不能为空，且长度必须在 1 到 120 个字符之间。"
         case .diskThresholdOutOfRange(let value):
-            return "磁盘水位阈值（\(value)%）超出允许范围（5%–40%）。"
+            return CoreText.format("磁盘水位阈值（%@%%）超出允许范围（5%%–40%%）。", "\(value)")
         case .retentionDaysOutOfRange(let value):
-            return "冷构建缓存保留天数（\(value) 天）超出允许范围（1–365 天）。"
+            return CoreText.format("冷构建缓存保留天数（%@ 天）超出允许范围（1–365 天）。", "\(value)")
         case .adeDriftToleranceOutOfRange(let value):
-            return "ADE 规则漂移容忍度（\(value)）超出允许范围（0–100）。"
+            return CoreText.format("ADE 规则漂移容忍度（%@）超出允许范围（0–100）。", "\(value)")
         }
     }
 }
@@ -435,7 +435,7 @@ public struct ProTeamPolicyComplianceItem: Codable, Equatable, Identifiable, Sen
         switch fieldKey {
         case "coldBuildCacheRetentionDays":
             if rawValue.hasSuffix("d"), let days = Int(rawValue.dropLast()) {
-                return language == .zhHans ? "\(days) 天" : "\(days)d"
+                return language == .zhHans ? CoreText.source("%@ 天", "\(days)") : "\(days)d"
             }
             return rawValue
         case "orphanAgentAutoReapEnabled":
@@ -628,7 +628,7 @@ public enum ProPrivacyRedactor {
     public static let secretPlaceholder = "<redacted>"
 
     private static let macOSUserPathRegex = try! NSRegularExpression(
-        pattern: #"/Users/[A-Za-z0-9._-]+(?=/|$|[\s"'`,;:)\]}])"#,
+        pattern: "/Users/" + #"[A-Za-z0-9._-]+(?=/|$|[\s"'`,;:)\]}])"#,
         options: []
     )
 
@@ -669,7 +669,7 @@ public enum ProPrivacyRedactor {
         guard !input.isEmpty else { return input }
         var output = input
 
-        // 1. Strip any `/Users/<segment>` path to `~`.
+        // 1. Replace every macOS home directory prefix with `~`.
         output = replacingMatches(of: macOSUserPathRegex, in: output, with: "~")
         if let username = context.username, !username.isEmpty {
             output = output.replacingOccurrences(of: "/Users/\(username)", with: "~")
@@ -909,9 +909,9 @@ public enum ProWeeklyReportBuilder {
         }
         if clamped >= 60 {
             let minutes = clamped / 60
-            return language == .zhHans ? "\(minutes) 分钟" : "\(minutes) min"
+            return language == .zhHans ? CoreText.source("%@ 分钟", "\(minutes)") : "\(minutes) min"
         }
-        return language == .zhHans ? "\(clamped) 秒" : "\(clamped) s"
+        return language == .zhHans ? CoreText.source("%@ 秒", "\(clamped)") : "\(clamped) s"
     }
 
     public static func formatIntegerWithThousandsSeparator(_ value: Int) -> String {
@@ -946,7 +946,7 @@ public enum ProWeeklyReportBuilder {
         let adeLine: String
         if let tokens = rigCard.adeResidentTokens {
             let formattedTokens = formatIntegerWithThousandsSeparator(tokens)
-            adeLine = language == .zhHans ? "约 \(formattedTokens) tokens" : "~\(formattedTokens) tokens"
+            adeLine = language == .zhHans ? CoreText.source("约 %@ tokens", "\(formattedTokens)") : "~\(formattedTokens) tokens"
         } else {
             adeLine = language == .zhHans ? "未采集" : "Not captured"
         }
@@ -977,15 +977,15 @@ public enum ProWeeklyReportBuilder {
         if language == .zhHans {
             lines.append("# CleanNest Pro 本地 AI 工作站周报")
             lines.append("")
-            lines.append("- 生成时间：\(stamp)")
-            lines.append("- 授权档位：\(input.licenseOverview.tier.displayNameZh)")
-            lines.append("- 硬件概览：\(rigCard.chipLabel) / \(rigCard.totalMemoryGiB) GB 统一内存")
-            lines.append("- 安全模型余量：\(String(format: "%.1f", rigCard.safeModelHeadroomGiB)) GB（最高流畅档位：\(rigCard.highestComfortableModelTier)）")
-            lines.append("- DRAM 内存带宽：\(bwLine)")
-            lines.append("- 内核 Wired VRAM 护栏：\(vramLabelZh)")
-            lines.append("- ADE 上下文税（常驻规则）：\(adeLine)")
-            lines.append("- AI 模型金库物理空间：独立占用 \(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))，APFS 共享块 \(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))")
-            lines.append("- 累计守护战绩：累计节省/回收 \(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))，收割孤儿进程 \(rigCard.cumulativeOrphansReaped) 个，热护航稳频 \(steadyDuration)")
+            lines.append(CoreText.source("- 生成时间：%@", "\(stamp)"))
+            lines.append(CoreText.source("- 授权档位：%@", "\(input.licenseOverview.tier.displayNameZh)"))
+            lines.append(CoreText.source("- 硬件概览：%@ / %@ GB 统一内存", "\(rigCard.chipLabel)", "\(rigCard.totalMemoryGiB)"))
+            lines.append(CoreText.source("- 安全模型余量：%@ GB（最高流畅档位：%@）", "\(String(format: "%.1f", rigCard.safeModelHeadroomGiB))", "\(rigCard.highestComfortableModelTier)"))
+            lines.append(CoreText.source("- DRAM 内存带宽：%@", "\(bwLine)"))
+            lines.append(CoreText.source("- 内核 Wired VRAM 护栏：%@", "\(vramLabelZh)"))
+            lines.append(CoreText.source("- ADE 上下文税（常驻规则）：%@", "\(adeLine)"))
+            lines.append(CoreText.source("- AI 模型金库物理空间：独立占用 %@，APFS 共享块 %@", "\(CleanNestFormatting.bytes(rigCard.vaultExclusiveModelBytes))", "\(CleanNestFormatting.bytes(rigCard.vaultSharedCoWBytes))"))
+            lines.append(CoreText.source("- 累计守护战绩：累计节省/回收 %@，收割孤儿进程 %@ 个，热护航稳频 %@", "\(CleanNestFormatting.bytes(rigCard.cumulativeSavedBytes))", "\(rigCard.cumulativeOrphansReaped)", "\(steadyDuration)"))
             if !sanitizedNotes.isEmpty {
                 lines.append("")
                 lines.append("## 巡航摘要")

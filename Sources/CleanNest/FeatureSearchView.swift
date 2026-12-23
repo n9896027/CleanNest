@@ -108,6 +108,7 @@ struct FeatureSearchView: View {
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("清除搜索"))
                 }
                 Button {
                     dismiss()
@@ -147,7 +148,7 @@ struct FeatureSearchView: View {
                                 endPoint: .bottom
                             )
                             .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
-                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.80).opacity(0.24), radius: 2, x: 0, y: -1.5))
+                            .shadow(.inner(color: Color(red: 0.71, green: 0.74, blue: 0.8).opacity(0.24), radius: 2, x: 0, y: -1.5))
                         )
                 }
             }
@@ -156,11 +157,11 @@ struct FeatureSearchView: View {
                     .strokeBorder(
                         LinearGradient(
                             colors: isDark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloViolet, CNTheme.haloCyan]
+                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
                                 : [
                                     Color(red: 0.949, green: 0.647, blue: 0.600),
                                     Color.white,
-                                    Color(red: 0.725, green: 0.639, blue: 0.941),
+                                    Color(red: 0.639, green: 0.725, blue: 0.941),
                                     Color(red: 0.494, green: 0.788, blue: 0.886)
                                 ],
                             startPoint: .leading,

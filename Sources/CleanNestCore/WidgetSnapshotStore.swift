@@ -8,11 +8,11 @@ public enum WidgetSnapshotStoreError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unsupportedSchemaVersion(let version):
-            return "不支持的小组件快照 schema 版本：\(version)。"
+            return CoreText.format("不支持的小组件快照 schema 版本：%@。", "\(version)")
         case .payloadTooLarge(let actualBytes, let maximumBytes):
-            return "小组件快照体积（\(actualBytes) 字节）超出上限（\(maximumBytes) 字节）。"
+            return CoreText.format("小组件快照体积（%@ 字节）超出上限（%@ 字节）。", "\(actualBytes)", "\(maximumBytes)")
         case .fileTooLarge(let actualBytes, let maximumBytes):
-            return "小组件快照文件（\(actualBytes) 字节）超出安全读取上限（\(maximumBytes) 字节）。"
+            return CoreText.format("小组件快照文件（%@ 字节）超出安全读取上限（%@ 字节）。", "\(actualBytes)", "\(maximumBytes)")
         }
     }
 }

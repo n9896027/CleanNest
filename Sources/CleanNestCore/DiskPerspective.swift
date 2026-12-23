@@ -292,7 +292,7 @@ public enum DiskPerspectiveBuilder {
             } else if members.count == 1 {
                 detail = members[0].url.path
             } else {
-                detail = "合并 \(members.count) 个有相同路径归属的项目"
+                detail = CoreText.format("合并 %@ 个有相同路径归属的项目", "\(members.count)")
             }
             return DiskLedgerRow(
                 id: "application:\(assignment.key)",
@@ -503,19 +503,19 @@ public enum DiskPerspectiveBuilder {
     }
 
     private static func functionalDetail(_ group: DiskLedgerFunctionalGroup, memberCount: Int) -> String {
-        let prefix = "本次扫描中的 \(memberCount) 项"
+        let prefix = CoreText.format("本次扫描中的 %@ 项", "\(memberCount)")
         switch group {
-        case .personalContent: return "\(prefix)；通常不可自动重建"
-        case .applicationsAndData: return "\(prefix)；应优先由所属 App 管理"
-        case .localAIModels: return "\(prefix)；删除会让本地推理不可用或需要重下"
-        case .virtualMachinesAndContainers: return "\(prefix)；包含镜像、容器、卷或隔离运行环境"
-        case .developmentAndAgents: return "\(prefix)；源代码、会话与可重建产物可能混在一起"
-        case .downloadsAndInstallers: return "\(prefix)；仅在确认不再需要离线安装后复核"
-        case .cachesAndTemporary: return "\(prefix)；通常可重建，但下次使用可能变慢"
-        case .cloudAndSync: return "\(prefix)；本机操作可能同步到其他设备"
-        case .logsAndDiagnostics: return "\(prefix)；旧记录可能影响故障追溯"
-        case .systemAndShared: return "\(prefix)；由 macOS 或多个组件共同管理"
-        case .unknown: return "\(prefix)；路径规则不足，默认保留并继续查看"
+        case .personalContent: return CoreText.format("%@；通常不可自动重建", "\(prefix)")
+        case .applicationsAndData: return CoreText.format("%@；应优先由所属 App 管理", "\(prefix)")
+        case .localAIModels: return CoreText.format("%@；删除会让本地推理不可用或需要重下", "\(prefix)")
+        case .virtualMachinesAndContainers: return CoreText.format("%@；包含镜像、容器、卷或隔离运行环境", "\(prefix)")
+        case .developmentAndAgents: return CoreText.format("%@；源代码、会话与可重建产物可能混在一起", "\(prefix)")
+        case .downloadsAndInstallers: return CoreText.format("%@；仅在确认不再需要离线安装后复核", "\(prefix)")
+        case .cachesAndTemporary: return CoreText.format("%@；通常可重建，但下次使用可能变慢", "\(prefix)")
+        case .cloudAndSync: return CoreText.format("%@；本机操作可能同步到其他设备", "\(prefix)")
+        case .logsAndDiagnostics: return CoreText.format("%@；旧记录可能影响故障追溯", "\(prefix)")
+        case .systemAndShared: return CoreText.format("%@；由 macOS 或多个组件共同管理", "\(prefix)")
+        case .unknown: return CoreText.format("%@；路径规则不足，默认保留并继续查看", "\(prefix)")
         }
     }
 }

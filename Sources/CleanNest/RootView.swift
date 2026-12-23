@@ -25,7 +25,7 @@ struct RootView: View {
             } else {
             HStack(spacing: 0) {
                 SidebarView(onOpenSearch: { showingFeatureSearch = true })
-                    .frame(width: 232)
+                    .frame(width: 238)
 
                 ZStack(alignment: .bottom) {
                     AppCanvas()
@@ -59,6 +59,11 @@ struct RootView: View {
                 .padding(.trailing, 10)
             }
             }
+        }
+        .monospacedDigit()
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
         }
         .tint(CNTheme.accent)
         .preferredColorScheme(store.appearancePreference.preferredColorScheme)
@@ -357,7 +362,7 @@ private struct SidebarView: View {
                 .padding(.bottom, 10)
 
             sidebarBottomBar
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 14)
         }
     }
@@ -388,7 +393,7 @@ private struct SidebarView: View {
                         .strokeBorder(
                             LinearGradient(
                                 colors: isDark
-                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloViolet.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
+                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloCyan.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
                                     : [
                                         Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.75),
                                         Color.white,
@@ -430,7 +435,7 @@ private struct SidebarView: View {
             case .foundingPro:
                 return ("PRO", CNTheme.success)
             case .teamPack:
-                return ("TEAM", CNTheme.violet)
+                return ("TEAM", CNTheme.mint)
             }
         default:
             return nil
@@ -438,6 +443,11 @@ private struct SidebarView: View {
     }
 
     private var proSidebarOpportunityHint: String {
+        if store.demoMode,
+           let stage = store.spaceAdvisorReport?.storageSlimming?.stage,
+           stage.reclaimableBytes > 0 {
+            return CNL10n.format("空间计划约 %@", CleanNestFormatting.bytes(stage.reclaimableBytes))
+        }
         if store.proTurboJournal != nil {
             return CNL10n.string("会话进行中 · 可恢复应用")
         }
@@ -445,7 +455,7 @@ private struct SidebarView: View {
             return CNL10n.string("温控托管中 · 可一键交还")
         }
         if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
-            return CNL10n.format("完整计划约 %@", CleanNestFormatting.bytes(plan.estimatedTotalReclaimableBytes))
+            return CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes))
         }
         if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
             return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))
@@ -461,7 +471,7 @@ private struct SidebarView: View {
         let isHovered = hoveredWorkspace == workspace
         let badge = workspaceBadge(for: workspace)
         return Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            staticUpdate {
                 store.selectWorkspace(workspace)
             }
         } label: {
@@ -547,13 +557,13 @@ private struct SidebarView: View {
                             colors: colorScheme == .dark
                                 ? [
                                     CNTheme.haloCoral.opacity(0.75),
-                                    CNTheme.haloViolet.opacity(0.60),
+                                    CNTheme.haloCyan.opacity(0.60),
                                     CNTheme.haloCyan.opacity(0.82)
                                 ]
                                 : [
                                     Color(red: 0.953, green: 0.667, blue: 0.627),
                                     Color.white,
-                                    Color(red: 0.765, green: 0.694, blue: 0.941),
+                                    Color(red: 0.694, green: 0.765, blue: 0.941),
                                     Color(red: 0.522, green: 0.812, blue: 0.902)
                                 ],
                             startPoint: .topLeading,
@@ -622,7 +632,7 @@ private struct SidebarView: View {
     }
 
     private var sidebarBottomBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button {
                 store.selectWorkspace(.settings)
             } label: {
@@ -635,7 +645,8 @@ private struct SidebarView: View {
                         .foregroundStyle(activeWorkspace == .settings ? .primary : .secondary)
                 }
                 .padding(.vertical, 5)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
+                .fixedSize(horizontal: true, vertical: false)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -658,9 +669,10 @@ private struct SidebarView: View {
                     Text(CNL10n.string(store.appearancePreference.displayName))
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8.5)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .cnLiquidGlassCapsule(interactive: true)
             }
@@ -671,6 +683,8 @@ private struct SidebarView: View {
             Text(AppMetadata.shortVersion.map { "v\($0)" } ?? "dev")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.trailing, 4)
         }
     }
 

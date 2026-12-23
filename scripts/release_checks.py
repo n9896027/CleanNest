@@ -2,6 +2,9 @@
 import hashlib
 import json
 import os
+import plistlib
+import stat
+import xml.etree.ElementTree as ET
 import shutil
 import subprocess
 from pathlib import Path
@@ -96,6 +99,50 @@ def leaf(output):
             "Invalid Installer signer name")
 
 
+def component_plist(source, destination):
+    with source.open("rb") as stream:
+        entries = plistlib.load(stream)
+    require(isinstance(entries, list) and len(entries) == 1, "Expected exactly one component")
+    app = entries[0]
+    require(app.get("RootRelativeBundlePath") == "CleanNest.app"
+            and app.get("BundleIsRelocatable") is False
+            and app.get("BundleHasStrictIdentifier") is True
+            and app.get("BundleIsVersionChecked") is True
+            and app.get("BundleOverwriteAction") == "upgrade", "Invalid CleanNest component policy")
+    with destination.open("xb") as stream:
+        plistlib.dump(entries, stream)
+
+
+def installer(expanded, version, build):
+    components = list(expanded.glob("*.pkg"))
+    require(len(components) == 1, "Expected exactly one component package")
+    component = components[0]
+    require(component.is_dir() and not component.is_symlink(), "Invalid package directory")
+    info = ET.parse(component / "PackageInfo").getroot()
+    require(info.tag == "pkg-info" and info.get("identifier") == "com.zone.cleannest.pkg"
+            and info.get("version") == version and info.get("install-location") == "/Applications"
+            and info.get("relocatable") == "false" and not info.findall("./relocate/*"),
+            "Installer must be non-relocatable under /Applications")
+    bundles = info.findall("./bundle")
+    require(len(bundles) == 1 and bundles[0].get("id") == "com.zone.cleannest"
+            and bundles[0].get("path") in ("./CleanNest.app", "CleanNest.app")
+            and bundles[0].get("CFBundleShortVersionString") == version
+            and bundles[0].get("CFBundleVersion") == build, "Unexpected app identity")
+    for key in ("strict-identifier", "upgrade-bundle", "bundle-version"):
+        require([node.get("id") for node in info.findall(f"./{key}/bundle")] == ["com.zone.cleannest"],
+                f"Missing or ambiguous {key} for CleanNest")
+    scripts = component / "Scripts"
+    require(scripts.is_dir() and not scripts.is_symlink(), "Invalid Scripts directory")
+    for name, mode in (("preinstall", 0o755), ("postinstall", 0o755), ("common.sh", 0o644)):
+        if name != "common.sh":
+            require([node.get("file") for node in info.findall(f"./scripts/{name}")] == [f"./{name}"],
+                    f"Installer does not invoke {name}")
+        target = scripts / name
+        source = Path(__file__).parent / "installer" / "scripts" / name
+        require(not target.is_symlink() and target.is_file() and stat.S_IMODE(target.stat().st_mode) == mode
+                and sha256(target) == sha256(source), f"Invalid installer script or permissions: {name}")
+
+
 def livecheck(data):
     require(isinstance(data, dict), "livecheck: expected release object")
     for field in ("draft", "prerelease"):
@@ -139,6 +186,10 @@ if __name__ == "__main__":
     action, *args = sys.argv[1:]
     if action == "leaf":
         leaf(sys.stdin.buffer.read().decode("utf-8"))
+    elif action == "component":
+        component_plist(Path(args[0]), Path(args[1]))
+    elif action == "installer":
+        installer(Path(args[0]), args[1], args[2])
     elif action == "livecheck":
         livecheck(json.loads(Path(args[0]).read_bytes()))
     elif action == "sums":

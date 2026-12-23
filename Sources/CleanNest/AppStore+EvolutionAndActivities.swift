@@ -154,6 +154,23 @@ extension AppStore {
         saveEvolutionMemory()
     }
 
+    func prepareEvolutionMemory() async {
+        guard !demoMode, !hasLoadedEvolutionMemory else { return }
+        let result = await Task.detached(priority: .utility) {
+            Result { try EvolutionMemoryPersistence.load(from: CleanNestDataPaths.evolutionMemory()) }
+        }.value
+        guard !hasLoadedEvolutionMemory else { return }
+        hasLoadedEvolutionMemory = true
+        switch result {
+        case .success(var memory):
+            let expired = memory.expireTrials()
+            evolutionMemory = memory
+            if expired > 0 { saveEvolutionMemory() }
+        case .failure(let error):
+            lastTechnicalDetail = CNL10n.format("清理习惯记录无法读取，已使用空白记忆：%@", error.localizedDescription)
+        }
+    }
+
     func loadEvolutionMemory() {
         var expiredTrials = 0
         do {
@@ -176,13 +193,15 @@ extension AppStore {
 
     func saveEvolutionMemory() {
         guard !demoMode else { return }
-        do {
-            try EvolutionMemoryPersistence.save(
-                evolutionMemory,
-                to: CleanNestDataPaths.evolutionMemory()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("本机学习记录无法保存：%@", String(describing: error.localizedDescription))
+        receiptWrites.async { [evolutionMemory, weak self] in
+            do {
+                try EvolutionMemoryPersistence.save(
+                    evolutionMemory,
+                    to: CleanNestDataPaths.evolutionMemory()
+                )
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.lastTechnicalDetail = CNL10n.format("本机学习记录无法保存：%@", String(describing: error.localizedDescription)) }
+            }
         }
     }
 
@@ -208,6 +227,7 @@ extension AppStore {
         )
         activities.insert(entry, at: 0)
         activities = Array(activities.prefix(100))
+        if historyLoadID != nil { startupEntries.append(entry) }
         activityLifetimeTotals.record(entry)
         saveActivities()
         saveActivityLifetimeTotals()
@@ -216,19 +236,24 @@ extension AppStore {
     func recordActivityEntry(_ entry: ActivityEntry) {
         activities.insert(entry, at: 0)
         activities = Array(activities.prefix(100))
+        if historyLoadID != nil { startupEntries.append(entry) }
         activityLifetimeTotals.record(entry)
         saveActivities()
         saveActivityLifetimeTotals()
     }
 
-    func exportActivities(to url: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(activities).write(to: url, options: .atomic)
+    func exportActivities(to url: URL) async throws {
+        await historyLoadTask?.value
+        try await Task.detached(priority: .utility) { [activities] in
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(activities).write(to: url, options: .atomic)
+        }.value
     }
 
     func clearActivities() {
+        if historyLoadID != nil { clearedStartupActivities = true }
         activities = []
         saveActivities()
         requestedActivityDetailID = nil
@@ -236,6 +261,7 @@ extension AppStore {
     }
 
     func resetActivityLifetimeTotals() {
+        if historyLoadID != nil { resetStartupTotals = true }
         activityLifetimeTotals = ActivityLifetimeTotals()
         saveActivityLifetimeTotals()
         lastTechnicalDetail = "CleanNest 累计成果已归零；活动明细、文件和废纸篓未改变。"
@@ -245,46 +271,27 @@ extension AppStore {
         CleanNestDataPaths.activityLog()
     }
 
-    func loadActivities() {
-        let url = activityFileURL
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode([ActivityEntry].self, from: data) else { return }
-        activities = decoded
-    }
-
     func saveActivities() {
-        guard !demoMode else { return }
-        let url = activityFileURL
-        guard let data = try? JSONEncoder().encode(activities) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
-    }
-
-    func loadActivityLifetimeTotals() {
-        let url = CleanNestDataPaths.activityLifetimeTotals()
-        do {
-            if let saved = try ActivityLifetimeTotalsPersistence.load(from: url) {
-                activityLifetimeTotals = saved
-                return
-            }
-            activityLifetimeTotals = ActivityLifetimeTotals(entries: activities)
-            if !activities.isEmpty { saveActivityLifetimeTotals() }
-        } catch {
-            activityLifetimeTotals = ActivityLifetimeTotals(entries: activities)
-            lastTechnicalDetail = CNL10n.format("累计成果记录无法读取，已从现有活动明细重建：%@", String(describing: error.localizedDescription))
-            saveActivityLifetimeTotals()
+        guard !demoMode, historyLoadID == nil else { return }
+        receiptWrites.async { [activities] in
+            let url = CleanNestDataPaths.activityLog()
+            guard let data = try? JSONEncoder().encode(activities) else { return }
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
         }
     }
 
     func saveActivityLifetimeTotals() {
-        guard !demoMode else { return }
-        do {
-            try ActivityLifetimeTotalsPersistence.save(
-                activityLifetimeTotals,
-                to: CleanNestDataPaths.activityLifetimeTotals()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format("累计成果记录无法保存：%@", String(describing: error.localizedDescription))
+        guard !demoMode, historyLoadID == nil else { return }
+        receiptWrites.async { [activityLifetimeTotals, weak self] in
+            do {
+                try ActivityLifetimeTotalsPersistence.save(
+                    activityLifetimeTotals,
+                    to: CleanNestDataPaths.activityLifetimeTotals()
+                )
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.lastTechnicalDetail = CNL10n.format("累计成果记录无法保存：%@", String(describing: error.localizedDescription)) }
+            }
         }
     }
 }

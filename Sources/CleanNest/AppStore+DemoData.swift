@@ -9,6 +9,8 @@ import CleanNestMutation
 
 @MainActor
 extension AppStore {
+    static let demoHome = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+
     func seedDemoAgentWorkspace(home: URL) {
         let now = Date()
         func candidate(
@@ -266,7 +268,7 @@ extension AppStore {
             AgentDependencyNode(id: "app:kimi", provider: .kimi, kind: .application, title: "Kimi", detail: "com.moonshot.kimichat", state: .detected),
             AgentDependencyNode(id: "app:workbuddy", provider: .workBuddy, kind: .application, title: "WorkBuddy", detail: "com.workbuddy.workbuddy", state: .detected),
             AgentDependencyNode(id: "supervisor:openclaw", provider: .openClaw, kind: .supervisor, title: "ai.openclaw.gateway", detail: "用户 launchd 服务", state: .running),
-            AgentDependencyNode(id: "model:qwen", provider: nil, kind: .localModel, title: "Qwen3.8-27B-Uncensored-8bit", detail: "oMLX", state: .running)
+            AgentDependencyNode(id: "model:qwen", provider: nil, kind: .localModel, title: "Qwen3-32B-Instruct-8bit", detail: "oMLX", state: .running)
         ]
         agentDependencyGraph = AgentDependencyGraphSnapshot(
             capturedAt: now,
@@ -384,13 +386,13 @@ extension AppStore {
                     id: "mlx:demo-qwen",
                     source: .mlxDirectory,
                     format: .safetensors,
-                    displayName: "Qwen3.8-27B-Uncensored-8bit",
-                    displayLocation: "~/Models/MLX/Qwen3.8-27B-Uncensored-8bit",
+                    displayName: "Qwen3-32B-Instruct-8bit",
+                    displayLocation: "~/Models/MLX/Qwen3-32B-Instruct-8bit",
                     logicalBytes: 28_400_000_000,
                     exclusiveBytes: 28_400_000_000,
                     quantization: "8-bit",
                     modifiedAt: now.addingTimeInterval(-86_400 * 5),
-                    lockReasons: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "oMLX 正在使用（Qwen3.8-27B-Uncensored-8bit）")],
+                    lockReasons: [LocalModelStorageLockReason(kind: .runningRuntime, detail: "oMLX 正在使用（Qwen3-32B-Instruct-8bit）")],
                     canRemoveWithOllamaCLI: false
                 ),
                 LocalModelStorageEntry(
@@ -401,10 +403,10 @@ extension AppStore {
                     ollamaTag: "qwen2.5-coder:7b",
                     manifestDigest: String(repeating: "a", count: 64),
                     displayLocation: "~/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5-coder/7b",
-                    logicalBytes: 4_720_000_000,
-                    exclusiveBytes: 120_000_000,
-                    sharedBytes: 4_600_000_000,
-                    sharedLayerCount: 1,
+                    logicalBytes: 4_520_000_000,
+                    exclusiveBytes: 4_520_000_000,
+                    sharedBytes: 0,
+                    sharedLayerCount: 0,
                     quantization: "Q4",
                     modifiedAt: now.addingTimeInterval(-86_400 * 18),
                     lockReasons: [],
@@ -414,7 +416,13 @@ extension AppStore {
             orphanBlobs: [],
             issues: [],
             ollamaGraphIsComplete: true,
-            totalPhysicalBytes: 33_120_000_000
+            totalPhysicalBytes: 33_120_000_000,
+            cacheReview: .init(
+                orphanedHubBlobs: [.init(displayLocation: "blobs/ab/42/…", allocatedBytes: 120_000_000)],
+                retiredKVDirectories: [.init(displayLocation: "kv-cache/4b617d31", allocatedBytes: 80_000_000)],
+                duplicateFamilies: [.init(key: "Speech", locations: ["~/Library/Application Support/Audio", "~/Models/Audio"])],
+                protectedBytes: 28_400_000_000
+            )
         )
     }
 
@@ -426,7 +434,7 @@ extension AppStore {
         let demoThermalMode = ProcessInfo.processInfo.environment["CLEANNEST_DEMO_THERMAL"]
         let demoFanless = demoThermalMode == "fanless"
         let demoProThermal = demoThermalMode == "pro"
-        let home = URL(fileURLWithPath: "/Users/demo", isDirectory: true)
+        let home = Self.demoHome
         diskRoot = Self.startupDiskRoot
         fullDiskAccessProbeResult = .accessible
         fullDiskAccessProbeCompletedAt = Date()
@@ -982,6 +990,9 @@ extension AppStore {
             instances: [demoRuntime],
             diagnostic: "演示模式：已确认 1 个本地模型服务。"
         )
+        // Seed the two synthetic model IDs before the first HUD subscription.
+        // The queued refresh then sees an equal cache and emits no change.
+        cachedActiveLocalModelDescriptors = ActiveLocalModelMatcher.descriptors(from: localModelRuntimeSnapshot)
         localModelDiscoveryPhase = .runningHealthy
         localModelRuntimeDiagnostic = localModelRuntimeSnapshot.diagnostic
         localModelRuntimeTransitions = [
@@ -1178,7 +1189,7 @@ extension AppStore {
             ],
             largeFiles: [
                 DiskEntry(name: "Docker.raw", url: home.appendingPathComponent("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"), bytes: 31_600_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 12)),
-                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3.8-27B-Uncensored-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
+                DiskEntry(name: "Qwen3.8-27B-Q8.safetensors", url: home.appendingPathComponent("Models/MLX/Qwen3-32B-Instruct-8bit/model.safetensors"), bytes: 14_200_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 48)),
                 DiskEntry(name: "Xcode_16_Beta.xip", url: home.appendingPathComponent("Downloads/Xcode_16_Beta.xip"), bytes: 8_420_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 145)),
                 DiskEntry(name: "Archive_2024_Media.zip", url: home.appendingPathComponent("Documents/Archive_2024_Media.zip"), bytes: 3_150_000_000, isDirectory: false, modifiedAt: now.addingTimeInterval(-86_400 * 420))
             ],
@@ -2163,6 +2174,22 @@ extension AppStore {
                 diagnostic: "已审计 11 台模拟器设备与 2 个系统运行时；当前 0 台处于运行中。"
             )
         )
+        let workspaces = ["Atlas", "Beacon", "Echo"].map { home.appendingPathComponent($0, isDirectory: true) }
+        worktreeArtifacts = [
+            ("target", 0, 5_400_000_000), ("node_modules", 0, 880_000_000),
+            ("dist", 0, 130_000_000), ("target", 1, 4_600_000_000),
+            ("out", 1, 94_000_000), ("node_modules", 1, 720_000_000),
+            (".venv", 0, 480_000_000), (".venv", 1, 380_000_000), ("target", 2, 3_200_000_000)
+        ].map { kind, i, bytes in
+            WorktreeArtifact(worktree: workspaces[i], directory: workspaces[i].appendingPathComponent(kind, isDirectory: true),
+                             allocatedBytes: Int64(bytes))
+        }
+        toolchainRevisions = [1255, 1234, 1228].map { version in
+            ToolchainRevision(directory: home.appendingPathComponent("chromium-\(version)", isDirectory: true),
+                              family: "chromium", revision: version, allocatedBytes: 380_000_000,
+                              disposition: version == 1255 ? .keepLatest : .recommended)
+        }
+        storageScanCompleted = true
         recomputeSpaceSavingAdvisorReport()
         seedDemoProCockpit(home: home, now: now)
     }

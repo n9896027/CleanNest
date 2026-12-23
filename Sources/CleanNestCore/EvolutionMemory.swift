@@ -581,7 +581,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
             date: now,
             kind: .ruleState,
             title: "开始限时试用规则",
-            detail: "\(Set(ids).count) 条规则将在到期后自动暂停"
+            detail: CoreText.format("%@ 条规则将在到期后自动暂停", "\(Set(ids).count)")
         ))
     }
 
@@ -604,7 +604,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
                 date: now,
                 kind: .ruleState,
                 title: "试用规则已到期并暂停",
-                detail: "\(expiredIDs.count) 条规则不再影响排序"
+                detail: CoreText.format("%@ 条规则不再影响排序", "\(expiredIDs.count)")
             ))
         }
         return expiredIDs.count
@@ -668,7 +668,7 @@ public struct EvolutionMemory: Codable, Equatable, Sendable {
                 date: now,
                 kind: .ruleState,
                 title: "已整理历史待确认习惯",
-                detail: "合并并清理 \(removedCount) 条重复的待确认记录，保留最新样本与次数统计"
+                detail: CoreText.format("合并并清理 %@ 条重复的待确认记录，保留最新样本与次数统计", "\(removedCount)")
             ))
         }
         return removedCount

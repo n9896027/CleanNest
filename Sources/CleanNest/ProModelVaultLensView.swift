@@ -68,7 +68,7 @@ struct ProModelVaultLensView: View {
             Color(red: 0.220, green: 0.741, blue: 0.973), // Glacial Cyan
             Color(red: 0.204, green: 0.827, blue: 0.600), // Emerald Teal
             Color(red: 0.961, green: 0.647, blue: 0.145), // Warm Amber
-            Color(red: 0.655, green: 0.545, blue: 0.980), // Amethyst Violet
+            Color(cgColor: InstrumentOptics.color(0xD4B483)),
             Color(red: 0.984, green: 0.443, blue: 0.522), // Coral Rose
             Color(red: 0.376, green: 0.647, blue: 0.980)  // Cobalt Blue
         ]
@@ -76,7 +76,7 @@ struct ProModelVaultLensView: View {
             Color(red: 0.133, green: 0.475, blue: 0.659), // Deep Celadon
             Color(red: 0.114, green: 0.541, blue: 0.420), // Jade Green
             Color(red: 0.769, green: 0.471, blue: 0.071), // Kiln Amber
-            Color(red: 0.431, green: 0.357, blue: 0.816), // Iris Violet
+            Color(cgColor: InstrumentOptics.color(0x8E7452)),
             Color(red: 0.784, green: 0.290, blue: 0.369), // Cinnabar Rose
             Color(red: 0.231, green: 0.435, blue: 0.831)  // Ultramarine
         ]
@@ -126,7 +126,7 @@ struct ProModelVaultLensView: View {
                     breadcrumbBar
                     Spacer(minLength: 8)
                     if store.proModelVaultIsScanning {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     }
                     Button {
                         Task { await store.scanProModelVault() }
@@ -144,6 +144,11 @@ struct ProModelVaultLensView: View {
                 }
 
                 if let report, !report.rootNodes.isEmpty {
+                    InstrumentPanel(title: CNL10n.string("目录占用分布"), style: .relief,
+                                    rows: currentChildren.prefix(4).map { node in
+                        .init(title: node.name, value: CleanNestFormatting.bytes(node.totalPhysicalBytes),
+                              detail: "", reading: .init(amount: Double(node.totalPhysicalBytes), finish: .titanium))
+                    })
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 20) {
                             radialLensStage(report: report)
@@ -160,7 +165,7 @@ struct ProModelVaultLensView: View {
                     }
                 } else if store.proModelVaultIsScanning {
                     HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text(CNL10n.string("正在以只读模式扫描本地 AI 模型目录与 APFS 块共享状态…"))
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
@@ -340,10 +345,7 @@ struct ProModelVaultLensView: View {
                 .onTapGesture { location in
                     let dist = hypot(location.x - center.x, location.y - center.y)
                     if dist <= innerHoleRadius {
-                        if !drillStack.isEmpty {
-                            drillStack.removeLast()
-                            selectedNodeID = drillStack.last?.id
-                        }
+                        returnToParent()
                         return
                     }
                     if let hit = hitTestSlice(
@@ -354,16 +356,23 @@ struct ProModelVaultLensView: View {
                         ring2Outer: ring2Outer + 6,
                         slices: slices
                     ) {
-                        if selectedNodeID == hit.node.id && hit.node.isDirectory && !hit.node.children.isEmpty {
-                            if animates {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    drillStack.append(hit.node)
-                                }
-                            } else {
-                                drillStack.append(hit.node)
-                            }
-                        } else {
-                            selectedNodeID = hit.node.id
+                        activateSlice(hit.node)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
+                .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", centerTitle, centerPrimary, slices.count))
+                .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
+                .accessibilityActions {
+                    if !drillStack.isEmpty {
+                        Button(CNL10n.string("返回上级目录")) { returnToParent() }
+                    }
+                    ForEach(slices) { slice in
+                        let node = slice.node
+                        let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
+                        Button(CNL10n.format("检视 %@，%@", node.name, size)) {
+                            hoveredNodeID = nil
+                            activateSlice(node)
                         }
                     }
                 }
@@ -387,6 +396,24 @@ struct ProModelVaultLensView: View {
                 .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
+        }
+    }
+
+    private func returnToParent() {
+        guard !drillStack.isEmpty else { return }
+        drillStack.removeLast()
+        selectedNodeID = drillStack.last?.id
+    }
+
+    private func activateSlice(_ node: SpaceLensNode) {
+        if selectedNodeID == node.id && node.isDirectory && !node.children.isEmpty {
+            if animates {
+                staticUpdate { drillStack.append(node) }
+            } else {
+                drillStack.append(node)
+            }
+        } else {
+            selectedNodeID = node.id
         }
     }
 
@@ -451,7 +478,7 @@ struct ProModelVaultLensView: View {
                     lensMetricBox(
                         titleKey: "APFS 共享块",
                         value: CleanNestFormatting.bytes(node.sharedBlockBytes),
-                        tint: CNTheme.violet
+                        tint: CNTheme.mint
                     )
                 }
 
@@ -467,7 +494,7 @@ struct ProModelVaultLensView: View {
                         Text(CNL10n.format("共享块占比 %.0f%%", sharedRatio * 100))
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(CNTheme.violet)
+                            .foregroundStyle(CNTheme.mint)
                     }
                     GeometryReader { barGeo in
                         ZStack(alignment: .leading) {
@@ -478,7 +505,7 @@ struct ProModelVaultLensView: View {
                                     .frame(width: max(4, barGeo.size.width * CGFloat(1.0 - sharedRatio)))
                                 if sharedRatio > 0.01 {
                                     Capsule()
-                                        .fill(CNTheme.violet.opacity(0.88))
+                                        .fill(CNTheme.mint.opacity(0.88))
                                         .frame(width: max(4, barGeo.size.width * CGFloat(sharedRatio)))
                                 }
                             }
@@ -578,13 +605,13 @@ struct ProModelVaultLensView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(CNTheme.surfaceSubtle)
                     Capsule()
-                        .fill(CNTheme.violet.opacity(0.85))
+                        .fill(CNTheme.mint.opacity(0.85))
                         .frame(width: max(sharedRatio > 0.01 ? 4 : 0, 44 * CGFloat(sharedRatio)))
                 }
                 .frame(width: 44, height: 5)
                 Text(String(format: "%.0f%%", sharedRatio * 100))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(sharedRatio > 0.01 ? CNTheme.violet : mutedCaptionColor)
+                    .foregroundStyle(sharedRatio > 0.01 ? CNTheme.mint : mutedCaptionColor)
                     .frame(width: 30, alignment: .trailing)
             }
             .padding(.horizontal, 8)
@@ -634,7 +661,7 @@ struct ProModelVaultLensView: View {
         return SurfaceCard(
             title: "AI 模型重复权重 · APFS 零损克隆去重",
             symbol: "doc.on.doc",
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {

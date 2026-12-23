@@ -188,7 +188,7 @@ private struct WorkspaceSubTabBar: View {
         let isSelected = activeItem == item
         let badge = badgeText(for: item)
         return Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            staticUpdate {
                 store.selection = item
             }
         } label: {
@@ -265,7 +265,7 @@ struct DesktopWidgetsSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 hudConfigurationCard
                 liveCardPreviews
-                snapshotAndWidgetKitCard
+                snapshotAndWidgetKitCard.task { await inspectWidgetExtension() }
             }
             .onAppear {
                 store.loadWidgetSnapshotIfNeeded()
@@ -280,7 +280,7 @@ struct DesktopWidgetsSettingsView: View {
                     ) {
                         HStack(spacing: 8) {
                             if store.widgetSnapshotIsRefreshing {
-                                ProgressView().controlSize(.small)
+                                StaticBusyIndicator().controlSize(.small)
                             }
                             CNCeramicActionButton(
                                 title: "立即刷新快照",
@@ -294,7 +294,7 @@ struct DesktopWidgetsSettingsView: View {
 
                     hudConfigurationCard
                     liveCardPreviews
-                    snapshotAndWidgetKitCard
+                    snapshotAndWidgetKitCard.task { await inspectWidgetExtension() }
                 }
                 .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                 .padding(CNTheme.pagePadding)
@@ -499,21 +499,28 @@ struct DesktopWidgetsSettingsView: View {
         )
     }
 
-    private var isWidgetKitExtensionEmbedded: Bool {
-        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
-        let appexURL = plugInsURL.appendingPathComponent("CleanNestWidgets.appex", isDirectory: true)
-        return FileManager.default.fileExists(atPath: appexURL.path)
+    @State private var widgetExtension: WidgetExtensionSnapshot?
+
+    private struct WidgetExtensionSnapshot: Sendable {
+        let embedded: Bool
+        let group: String?
+
+        nonisolated static func inspect() -> Self {
+            let url = Bundle.main.builtInPlugInsURL?.appendingPathComponent("CleanNestWidgets.appex", isDirectory: true)
+            let group = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Self(embedded: url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+                        group: group?.isEmpty == false ? group : nil)
+        }
     }
 
-    private var embeddedAppGroupID: String? {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "CleanNestWidgetAppGroup") as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let raw, !raw.isEmpty else { return nil }
-        return raw
+    private func inspectWidgetExtension() async {
+        let snapshot = await Task.detached(priority: .utility) { WidgetExtensionSnapshot.inspect() }.value
+        if !Task.isCancelled { widgetExtension = snapshot }
     }
 
     private var snapshotAndWidgetKitCard: some View {
-        let hasAppex = isWidgetKitExtensionEmbedded
+        let hasAppex = widgetExtension?.embedded == true
         return SurfaceCard(title: "快照账本与官方 WidgetKit 扩展", symbol: "doc.text.magnifyingglass", tint: CNTheme.accent) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 10) {
@@ -544,7 +551,7 @@ struct DesktopWidgetsSettingsView: View {
                         if hasAppex {
                             Text(CNL10n.format(
                                 "当前应用包已内嵌签名扩展%@，可直接在 macOS 桌面「编辑小组件」中添加 CleanNest。",
-                                embeddedAppGroupID.map { "（App Group: \($0)）" } ?? ""
+                                widgetExtension?.group.map { "（App Group: \($0)）" } ?? ""
                             ))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)

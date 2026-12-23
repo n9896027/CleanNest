@@ -295,8 +295,8 @@ public struct AgentDependencyGraphBuilder: Sendable {
                     id: nodeID,
                     provider: provider,
                     kind: .data,
-                    title: "\(workspaceAgent.artifacts.count) 类本机数据",
-                    detail: "\(CleanNestFormatting.bytes(workspaceAgent.allocatedBytes)) · \(workspaceAgent.fileCount.formatted()) 个文件",
+                    title: CoreText.format("%@ 类本机数据", "\(workspaceAgent.artifacts.count)"),
+                    detail: CoreText.format("%@ · %@ 个文件", "\(CleanNestFormatting.bytes(workspaceAgent.allocatedBytes))", "\(workspaceAgent.fileCount.formatted())"),
                     state: workspaceAgent.isComplete ? .detected : .unverified
                 ))
                 edges.append(.init(
@@ -316,7 +316,7 @@ public struct AgentDependencyGraphBuilder: Sendable {
                     provider: provider,
                     kind: .process,
                     title: "\(commandName) · PID \(process.pid)",
-                    detail: "内存 \(CleanNestFormatting.bytes(process.rssBytes)) · 父进程 \(process.parentPID)",
+                    detail: CoreText.format("内存 %@ · 父进程 %@", "\(CleanNestFormatting.bytes(process.rssBytes))", "\(process.parentPID)"),
                     state: .running
                 ))
                 edges.append(.init(
@@ -420,8 +420,8 @@ public struct AgentDependencyGraphBuilder: Sendable {
         let detected = nodes.filter { $0.kind == .agent && $0.state != .notDetected && $0.state != .unverified }.count
         let linked = edges.filter { $0.relation == .connectsToModel }.count
         let diagnostic = linked > 0
-            ? "已发现 \(detected) 个有本机证据的 Agent；\(linked) 条 Agent 到本地模型的关系由已建立 TCP 连接确认。"
-            : "已发现 \(detected) 个有本机证据的 Agent；当前没有已建立 TCP 连接可证明某个 Agent 正在调用本地模型。"
+            ? CoreText.format("已发现 %@ 个有本机证据的 Agent；%@ 条 Agent 到本地模型的关系由已建立 TCP 连接确认。", "\(detected)", "\(linked)")
+            : CoreText.format("已发现 %@ 个有本机证据的 Agent；当前没有已建立 TCP 连接可证明某个 Agent 正在调用本地模型。", "\(detected)")
         return .init(capturedAt: now, nodes: nodes, edges: edges, diagnostic: diagnostic)
     }
 

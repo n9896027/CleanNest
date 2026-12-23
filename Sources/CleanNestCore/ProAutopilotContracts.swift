@@ -182,7 +182,7 @@ public enum AutomationDraftError: Error, LocalizedError, Equatable, Sendable {
         case .proLicenseRequired:
             return "需要有效的 Pro 许可才能启用并保存自动化策略，当前更改仅停留在草稿预览。"
         case .teamLicenseRequired(let tier):
-            return "当前许可等级（\(tier.rawValue)）不允许批量应用团队策略包，需要团队席位版。"
+            return CoreText.format("当前许可等级（%@）不允许批量应用团队策略包，需要团队席位版。", "\(tier.rawValue)")
         case .noStagedTeamImport:
             return "没有已校验待确认的团队策略包。"
         case .staleLicenseRevokedPreview:
@@ -336,8 +336,8 @@ public struct AutomationPolicyDraftController: Equatable, Sendable {
             diffs.append(.init(
                 id: "disk.retention",
                 fieldName: "冷构建缓存保留期",
-                currentValue: "\(current.diskPolicy.coldBuildCacheRetentionDays) 天",
-                proposedValue: "\(proposed.diskPolicy.coldBuildCacheRetentionDays) 天"
+                currentValue: CoreText.format("%@ 天", "\(current.diskPolicy.coldBuildCacheRetentionDays)"),
+                proposedValue: CoreText.format("%@ 天", "\(proposed.diskPolicy.coldBuildCacheRetentionDays)")
             ))
         }
         if current.processPolicy.gentleOrphanExitAuthorized != proposed.processPolicy.gentleOrphanExitAuthorized {

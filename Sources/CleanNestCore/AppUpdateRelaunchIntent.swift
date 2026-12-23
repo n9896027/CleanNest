@@ -14,12 +14,12 @@ public enum AppUpdateRelaunchMode: String, Codable, Equatable, Sendable {
 public struct AppUpdateRelaunchIntent: Codable, Equatable, Sendable {
     public static let currentSchemaVersion = 1
     public static let defaultTTLSeconds = 1800
-    public static let maximumTTLSeconds = 3600
+    public static let maximumTTLSeconds = defaultTTLSeconds
     public static let fileName = "relaunch-intent.json"
 
     public let schemaVersion: Int
     public let targetVersion: String
-    public let targetBuild: String
+    public let targetBuild: String?
     public let createdAtEpoch: Int64
     public let ttlSeconds: Int
     public let launchMode: AppUpdateRelaunchMode
@@ -28,7 +28,7 @@ public struct AppUpdateRelaunchIntent: Codable, Equatable, Sendable {
     public init(
         schemaVersion: Int = AppUpdateRelaunchIntent.currentSchemaVersion,
         targetVersion: String,
-        targetBuild: String,
+        targetBuild: String? = nil,
         createdAtEpoch: Int64 = Int64(Date().timeIntervalSince1970),
         ttlSeconds: Int = AppUpdateRelaunchIntent.defaultTTLSeconds,
         launchMode: AppUpdateRelaunchMode,
@@ -45,13 +45,12 @@ public struct AppUpdateRelaunchIntent: Codable, Equatable, Sendable {
 
     public func isValid(at nowEpoch: Int64 = Int64(Date().timeIntervalSince1970)) -> Bool {
         guard schemaVersion == Self.currentSchemaVersion else { return false }
-        guard SemanticVersion(parsing: targetVersion) != nil else { return false }
-        guard !targetBuild.isEmpty, targetBuild.allSatisfy(\.isNumber) else { return false }
-        guard ttlSeconds > 0, ttlSeconds <= Self.maximumTTLSeconds else { return false }
-        guard sourcePID > 0 else { return false }
-        // Reject beacons stamped far in the future or past their TTL window.
-        let elapsed = nowEpoch - createdAtEpoch
-        return elapsed >= -60 && elapsed <= Int64(ttlSeconds)
+        guard let version = SemanticVersion(parsing: targetVersion),
+              version.description == targetVersion, version.prereleaseIdentifiers.isEmpty else { return false }
+        if let targetBuild, AppUpdatePolicy.parseBuildNumber(targetBuild) == nil { return false }
+        guard ttlSeconds > 0, ttlSeconds <= Self.maximumTTLSeconds,
+              sourcePID > 0, createdAtEpoch > 0, nowEpoch >= createdAtEpoch else { return false }
+        return nowEpoch - createdAtEpoch < Int64(ttlSeconds)
     }
 }
 

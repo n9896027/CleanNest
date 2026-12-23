@@ -89,7 +89,7 @@ public enum UnifiedHistoryAggregator {
         if let exact = cleanupRecords.first(where: { $0.id == recordID }) {
             return .linkedToCleanupRecord(recordID: exact.id)
         }
-        return .notRecordedInLedger(reason: "未在恢复账本中找到编号为 \(recordID) 的记录（可能已被移除或归档）。")
+        return .notRecordedInLedger(reason: CoreText.format("未在恢复账本中找到编号为 %@ 的记录（可能已被移除或归档）。", "\(recordID)"))
     }
 
     public static func aggregate(
@@ -97,6 +97,7 @@ public enum UnifiedHistoryAggregator {
         cleanupRecords: [CleanupExecutionRecord],
         maintenanceRecords: [MaintenanceRunRecord],
         autopilotRuns: [ProAutopilotRunSummary],
+        liveCounts: [String: Int]? = nil,
         assistantRecoveryPoints: [(id: String, title: String, createdAt: Date, bytes: Int64)] = []
     ) -> [UnifiedHistoryRecord] {
         var records: [UnifiedHistoryRecord] = []
@@ -105,7 +106,7 @@ public enum UnifiedHistoryAggregator {
         for record in cleanupRecords {
             linkedCleanupIDs.insert(record.id)
             let receipt = ExecutionBatchReceipt(from: record)
-            let restorableCount = record.items.filter { $0.status == .movedToTrash }.count
+            let restorableCount = liveCounts.map { $0[record.id] ?? 0 } ?? record.items.filter { $0.status == .movedToTrash }.count
             records.append(
                 UnifiedHistoryRecord(
                     id: "cleanup-\(record.id)",
@@ -113,7 +114,7 @@ public enum UnifiedHistoryAggregator {
                     source: .cleanupLedger,
                     timestamp: record.completedAt ?? record.startedAt,
                     title: "清理执行记录",
-                    summary: "计划 \(receipt.totalPlannedCount) 项，成功移入废纸篓 \(receipt.succeededCount) 项。",
+                    summary: CoreText.format("计划 %@ 项，成功移入废纸篓 %@ 项。", "\(receipt.totalPlannedCount)", "\(receipt.succeededCount)"),
                     batchStatus: receipt.status,
                     affectedItemCount: receipt.totalPlannedCount,
                     movedOrEstimatedBytes: record.movedBytes,
@@ -176,7 +177,7 @@ public enum UnifiedHistoryAggregator {
             case .linkedToCleanupRecord(let recordID):
                 capability = .restoreFromTrash(
                     executionRecordID: recordID,
-                    restorableItemCount: run.trashedItemCount
+                    restorableItemCount: liveCounts.map { $0[recordID] ?? 0 } ?? run.trashedItemCount
                 )
             case .notRecordedInLedger(let reason):
                 capability = .notRecordedInLedger(reason: reason)

@@ -36,7 +36,7 @@ extension AppStore {
 
     func preflightAllMaintenanceIfNeeded() async {
         if !hasLoadedMaintenanceHistory && !demoMode {
-            loadMaintenanceHistory()
+            await historyLoadTask?.value
         }
         guard !demoMode else { return }
         guard !maintenanceIsBusy, maintenanceTokenLock.activeToken == nil else { return }
@@ -453,33 +453,16 @@ extension AppStore {
         )
     }
 
-    func loadMaintenanceHistory() {
-        hasLoadedMaintenanceHistory = true
-        do {
-            maintenanceHistory = try MaintenanceHistoryPersistence.load(
-                from: CleanNestDataPaths.maintenanceHistory()
-            )
-        } catch {
-            maintenanceHistory = []
-            lastTechnicalDetail = CNL10n.format(
-                "最近维护证据无法读取，已保留空白记录：%@",
-                error.localizedDescription
-            )
-        }
-    }
-
     func saveMaintenanceHistory() {
-        guard !demoMode else { return }
-        do {
-            try MaintenanceHistoryPersistence.save(
-                maintenanceHistory,
-                to: CleanNestDataPaths.maintenanceHistory()
-            )
-        } catch {
-            lastTechnicalDetail = CNL10n.format(
-                "最近维护证据无法保存：%@",
-                error.localizedDescription
-            )
+        guard !demoMode, historyLoadID == nil else { return }
+        receiptWrites.async { [maintenanceHistory, weak self] in
+            do {
+                try MaintenanceHistoryPersistence.save(maintenanceHistory, to: CleanNestDataPaths.maintenanceHistory())
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.lastTechnicalDetail = CNL10n.format("最近维护证据无法保存：%@", error.localizedDescription)
+                }
+            }
         }
     }
 }

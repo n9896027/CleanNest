@@ -43,7 +43,7 @@ struct APFSDiagnosticsCard: View {
 
                 if store.diskAPFSDiagnosticsAreRefreshing {
                     HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text("正在读取有界只读诊断…")
                             .font(.caption)
                             .foregroundStyle(.secondary)

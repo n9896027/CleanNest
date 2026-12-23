@@ -8,6 +8,10 @@ struct SettingsView: View {
     @State private var localAIEndpointDraft = ""
     @State private var localAIServiceModelIDDraft = ""
     @State private var localAIModelPathDraft = ""
+    @State private var inspectedModelPath = ""
+    @State private var inspectedDescriptor: LocalModelDescriptor?
+    @State private var inspectedPathExists = false
+    @State private var omlxAvailable = false
     @State private var localAIExecutablePathDraft = ""
     @State private var showsClearMetricsConfirmation = false
     @State private var showsClearIncidentsConfirmation = false
@@ -58,6 +62,16 @@ struct SettingsView: View {
         .onChange(of: localAIServiceModelIDDraft) { _, newValue in
             store.localAIDraftServiceModelID = newValue
             store.clearLocalAIConfigurationError()
+        }
+        .task(id: localAIModelPathDraft) {
+            let path = localAIModelPathDraft
+            guard !store.demoMode else { return }
+            let info = await PathPresence.inspectModel(path: path, catalog: store.localModelCatalog)
+            guard !Task.isCancelled, path == localAIModelPathDraft else { return }
+            inspectedPathExists = info.exists
+            inspectedDescriptor = info.descriptor
+            omlxAvailable = info.omlxAvailable
+            inspectedModelPath = path
         }
         .onChange(of: localAIModelPathDraft) { _, newValue in
             store.localAIDraftModelPath = newValue
@@ -153,7 +167,7 @@ struct SettingsView: View {
                 ForEach(CleanNestTargetSettingsSection.allCases) { section in
                     let isSelected = activeTargetSection == section
                     Button {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                        staticUpdate {
                             store.selectedSettingsSection = section.legacySettingsSection
                         }
                     } label: {
@@ -508,6 +522,7 @@ struct SettingsView: View {
                             Text("独立分项").tag(MenuBarGroupingMode.individual)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("组合方式"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -524,6 +539,7 @@ struct SettingsView: View {
                             Text("展开文字").tag(MenuBarPresentationMode.separate)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("排版"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -540,6 +556,7 @@ struct SettingsView: View {
                             Text("已用比例").tag(MenuBarDiskDisplayMode.usedPercent)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("磁盘读数"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -554,6 +571,7 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("刷新频率"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -567,6 +585,7 @@ struct SettingsView: View {
                             Text("华氏 °F").tag(MenuBarTemperatureUnit.fahrenheit)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("温度单位"))
                         .pickerStyle(.segmented)
                         .tint(nil)
                     }
@@ -581,6 +600,7 @@ struct SettingsView: View {
                             Text("手动指定").tag(MenuBarNetworkMode.specific)
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("网络口径"))
                     }
                 }
                 .disabled(!store.menuBarConfiguration.isEnabled)
@@ -655,6 +675,7 @@ struct SettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel(CNL10n.string("选择网络接口"))
                         .frame(width: 180)
                     }
                     .padding(12)
@@ -1006,7 +1027,7 @@ struct SettingsView: View {
                                     targetMetric: metric,
                                     draggedMetric: $draggedMenuBarMetric,
                                     onReorder: { source, dest in
-                                        withAnimation(.snappy(duration: 0.2)) {
+                                        staticUpdate {
                                             store.reorderMenuBarMetric(source, to: dest)
                                         }
                                     }
@@ -1104,7 +1125,7 @@ struct SettingsView: View {
                 ) {
                     HStack(spacing: 8) {
                         if store.fullDiskAccessProbeIsRunning {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         } else {
                             StatusPill(
                                 text: fullDiskAccessStatusText,
@@ -1194,7 +1215,7 @@ struct SettingsView: View {
             title: "本机 AI 分析",
             symbol: "brain.head.profile",
             prominence: .prominent,
-            tint: CNTheme.violet
+            tint: CNTheme.mint
         ) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
@@ -1215,7 +1236,7 @@ struct SettingsView: View {
                     if localAIDraftIsDirty {
                         StatusPill(text: "待保存", symbol: "pencil", style: .warning)
                     } else if store.localAIServiceState.isBusy {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                     } else if store.localAIIsReady {
                         StatusPill(
                             text: store.localAIProcessOwned ? "App 管理" : "复用本机服务",
@@ -1259,7 +1280,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("localAI.modelPicker")
                         if store.localAIModelCatalogIsRefreshing {
-                            ProgressView()
+                            StaticBusyIndicator()
                                 .controlSize(.small)
                                 .frame(width: 70)
                         } else {
@@ -1273,7 +1294,7 @@ struct SettingsView: View {
 
                     if let model = selectedLocalAIModel {
                         HStack(spacing: 11) {
-                            CNIconTile(symbol: "cpu", tint: CNTheme.violet, size: 34)
+                            CNIconTile(symbol: "cpu", tint: CNTheme.mint, size: 34)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(model.displayName)
                                     .font(.caption.weight(.semibold))
@@ -1359,7 +1380,7 @@ struct SettingsView: View {
                                     .textFieldStyle(.roundedBorder)
                                     .lineLimit(1)
                                 Button("选择…") { chooseLocalAIExecutable() }
-                                if FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/omlx") {
+                                if omlxAvailable {
                                     Button("使用 oMLX") {
                                         localAIExecutablePathDraft = "/opt/homebrew/bin/omlx"
                                     }
@@ -1378,7 +1399,7 @@ struct SettingsView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .tint(CNTheme.violet)
+                    .tint(CNTheme.mint)
                     .padding(12)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay(
@@ -1484,11 +1505,12 @@ struct SettingsView: View {
     }
 
     private var selectedLocalAIModel: LocalModelDescriptor? {
-        store.localAIModelDescriptor(path: localAIModelPathDraft)
+        store.localAIAvailableModels.first { $0.path == localAIModelPathDraft }
+            ?? (inspectedModelPath == localAIModelPathDraft ? inspectedDescriptor : nil)
     }
 
     private func localAIUnmatchedModelLabel(for path: String) -> String {
-        let url = URL(fileURLWithPath: path)
+        let url = URL(fileURLWithPath: path, isDirectory: true)
         let components = url.pathComponents
         let last = url.lastPathComponent
         var baseName = last
@@ -1511,7 +1533,7 @@ struct SettingsView: View {
                 baseName = "\(parent) (\(last))"
             }
         }
-        if !FileManager.default.fileExists(atPath: path) {
+        if path == inspectedModelPath && !inspectedPathExists {
             return CNL10n.format("%@（目录未找到）", baseName)
         }
         return baseName
@@ -1849,7 +1871,7 @@ struct SettingsView: View {
     }
 
     private var mcpCard: some View {
-        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.violet) {
+        SurfaceCard(title: "只读 MCP", symbol: "terminal", tint: CNTheme.mint) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -2226,7 +2248,7 @@ struct SettingsView: View {
         case .noPublishedRelease:
             return CNL10n.string("GitHub 目前尚未发布正式版本。")
         case .updateAvailable(_, let release):
-            return CNL10n.format("可更新到 %@。", release.tagName)
+            return CNL10n.format("可更新到 %@。", release.updateDisplayVersion)
         case .upToDate:
             return CNL10n.string("当前已是最新正式版本。")
         case .localVersionAhead:

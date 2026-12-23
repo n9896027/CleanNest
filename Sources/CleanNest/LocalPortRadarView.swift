@@ -38,7 +38,7 @@ struct LocalPortRadarView: View {
                 ) {
                     HStack(spacing: 8) {
                         if store.localPortRadarIsScanning {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                         }
                         CNCeramicActionButton(
                             title: "刷新端口",
@@ -245,6 +245,7 @@ struct LocalPortRadarView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(CNL10n.string("清除搜索"))
             }
         }
         .padding(.horizontal, 12)
@@ -455,7 +456,7 @@ struct LocalPortRadarView: View {
                         HStack(spacing: 4) {
                             Image(systemName: git.isWorktree ? "arrow.triangle.branch" : "folder")
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(git.isWorktree ? CNTheme.violet : CNTheme.cyan)
+                                .foregroundStyle(git.isWorktree ? CNTheme.mint : CNTheme.cyan)
                             Text(git.repoName)
                                 .font(.system(size: 10.5, weight: .medium))
                             if let branch = git.displayBranchLabel {

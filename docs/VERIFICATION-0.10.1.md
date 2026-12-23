@@ -4,7 +4,7 @@
 
 ## 根因
 
-macOS 的 `ps comm=` 会把长路径截断为 `/Users/zone/.mlx`，而关闭前的系统身份复核读取的是完整 `proc_pidpath`；两者不一致时，CleanNest 为防止 PID 复用而拒绝发送退出信号。GUI App 还可能处于自己的 bootstrap 子域，未显式读取 `gui/<uid>` 时会漏掉用户 LaunchAgent。
+macOS 的 `ps comm=` 会把长路径截断为 `/Users/demo/.mlx`，而关闭前的系统身份复核读取的是完整 `proc_pidpath`；两者不一致时，CleanNest 为防止 PID 复用而拒绝发送退出信号。GUI App 还可能处于自己的 bootstrap 子域，未显式读取 `gui/<uid>` 时会漏掉用户 LaunchAgent。
 
 此前平台适配器只覆盖 oMLX、MLX-LM、Ollama、LM Studio 和 llama.cpp；监听端口筛选也写死为 8080、11434、1234。使用 MLX Serve 的进程名 `mlx-serve`、默认端口 11234 因此在 `/v1/models` 探测前就被过滤，launchd 配置也无法关联到运行进程。
 
@@ -24,7 +24,7 @@ macOS 的 `ps comm=` 会把长路径截断为 `/Users/zone/.mlx`，而关闭前�
 
 修复前本机存在：
 
-- `/Users/zone/.mlx-serve/bin/mlx-serve`
+- `/Users/demo/.mlx-serve/bin/mlx-serve`
 - 模型：`ARC4NUM-Qwen3.8-Flash-Next-Uncensored-MLX-Serve-4bit`
 - `127.0.0.1:11234`
 - LaunchAgent：`com.zone.mlx-serve-flash`

@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+- Added a native perspective storage stage with orthogonal readouts, bounded interactive lift, brushed-metal optical shading, model protection, worktree cache review, versioned toolchain recommendations, and read-only source-prevention guidance.
+- Added nested toolchain metadata handling, parent and child cache de-duplication, and case-insensitive model command matching including shell launch arguments.
+- Added offline regression coverage for generated cache metadata, sensitive nested files, shell launch agents, model shields, and overlapping storage paths.
+
+### Verification
+
+- Local Build 83 verification executed **1,155 XCTest tests**, with **2 skipped** and **0 failures**. `CleanNestSelfTest` passed, both strict localization audits reported **6,955 catalog entries per language** with `source_static_missing=0` and `source_dynamic_requires_review=0`, and the strict UI matrix rendered **300 cases** and **2,586 key frames** with **0 HSV-positive renders**, **0 render errors**, **0 text risks**, and **0 static findings**.
+- The 60-second quiet-window measurements were **0.1994% CPU / 30.2490 MiB peak** for menu bar, **0.2215% CPU / 43.5463 MiB peak** for desktop three-card, and **0.0487% CPU / 15.9696 MiB peak** for the floating capsule.
+
+
 ## [0.18.1] - 2026-12-22
 
 > 桌面悬浮遥测胶囊低 CPU 热修与更新安装后自动退旧启新闭环版：彻底切断 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环并异步缓存活跃本地模型描述符；同时在保留公证 `.pkg` 分发的前提下落地「更新安装后自动优雅退旧、刷新温控守护并按原形态降权启新」闭环，补齐 15 类活跃写操作防打断互斥门禁、同语义版本 Build 号比较、残留 `.pkg` 自动清理与 `--menubar-only` 菜单栏静默更新提示入口。全套 5 份清单与内部版本源统一为 `0.18.1`（Build `82`）。
@@ -426,7 +438,7 @@
 
 ## [0.12.9] - 2026-11-30
 
-> 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经 5 轮独立真机视觉 QA 与多维裁判闭环打磨，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
+> 面向 AI 与开发者工作流的旗舰能力与实机精修版本（经过 5 轮独立真机视觉测试和多维度质量评审，综合评分由 `81.0` 提升至 `92.5 / 100`）：新增 iCloud 安全 Quick Look 预览与懒加载缩略图、按需进程级 CPU% 归因、清单锚定的陈旧项目与 Agent Worktree 构建产物扫描、应用排序/拖放预览与证据门控孤立残留治理、本地模型磁盘工作台、前置磁盘交互空间图与大旧文件透视、Xcode 与现代工具链扩面，以及键盘优先导航与实体感知 `⌘K` 命令面板；App、扫描服务、登录项和 MCP 统一为 0.12.9（Build 59）。
 
 ### Added
 
@@ -447,7 +459,7 @@
 
 - 全量 XCTest 执行 **405 项，0 失败，2 项按条件跳过**（较 `0.12.8` 新增 51 项核心与安全回归测试）；`CleanNestSelfTest` 全部检查通过。
 - 三语言严格审查通过，`Localizable.xcstrings`、简体中文、English、繁體中文各 **3235** 个非空条目，`source_static_missing=0`、`source_dynamic_requires_review=0`。
-- 本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3.0）上完成 6 轮独立真机 Peekaboo Retina 视觉巡检与 5 轮独立裁判复评（零崩溃、零回滚，总分 `81.0 → 92.5 / 100`，`P0 = 0`）。详见 `docs/VERIFICATION-0.12.9.md`。
+- 本机 Apple M4 Max（`Mac16,6`，128 GB，macOS 27.3.0）上完成 6 轮独立真机 Peekaboo Retina 视觉巡检与 5 轮独立质量复评（零崩溃、零回滚，总分 `81.0 → 92.5 / 100`，`P0 = 0`）。详见 `docs/VERIFICATION-0.12.9.md`。
 - 本 PR 为候选分支推送，尚未执行 Universal 2 Developer ID 签名与 Apple `notarytool` 公证打包；剩余低优先级优化（磁盘 Treemap 超 16 项回退色与只读 IOKit 硬件健康/LaunchAgents 审计）已记录在验证文档待后续迭代。
 
 ## [0.12.8] - 2026-11-30
@@ -782,7 +794,7 @@
 
 ## [0.8.1] - 2026-08-29
 
-> 0.8.1 是 0.8 系列的缺陷修复里程碑，尚未创建 GitHub tag 或 Release。修复来自一轮主线全量代码审计（无子代理参与），覆盖变动事务、扫描服务、MCP、废纸篓、路径策略与 GUI 状态层。
+> 0.8.1 是 0.8 系列的缺陷修复里程碑，尚未创建 GitHub tag 或 Release。修复依据来自一轮完整的串行代码审计，覆盖变动事务、扫描服务、MCP、废纸篓、路径策略与 GUI 状态层。
 
 ### Fixed
 

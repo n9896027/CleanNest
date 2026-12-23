@@ -21,7 +21,7 @@ struct ContainerSimulatorView: View {
                 ) {
                     HStack(spacing: 8) {
                     if store.containerSimulatorIsScanning || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsRunningTargetedAction {
-                            ProgressView()
+                            StaticBusyIndicator()
                                 .controlSize(.small)
                         }
                         CNCeramicActionButton(
@@ -50,7 +50,7 @@ struct ContainerSimulatorView: View {
                 } else if store.containerSimulatorIsScanning {
                     SurfaceCard(title: "正在检查容器虚拟盘与虚拟手机占用", symbol: "shippingbox") {
                         HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                             Text("正在统计真实占掉的硬盘空间、后台运行状态与虚拟手机镜像…")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
@@ -139,19 +139,27 @@ struct ContainerSimulatorView: View {
 
             SurfaceCard(title: "重要数据自动保护中", symbol: "lock.shield", prominence: .quiet, tint: CNTheme.success) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        StatusPill(
-                            text: "本地数据库不碰",
-                            symbol: "lock.fill",
-                            style: .success
-                        )
-                        StatusPill(
-                            text: snapshot.simulator.bootedDeviceCount > 0
-                                ? CNL10n.format("%d 台虚拟手机运行中", snapshot.simulator.bootedDeviceCount)
-                                : "虚拟手机均已关机",
-                            symbol: snapshot.simulator.bootedDeviceCount > 0 ? "iphone.radiowaves.left.and.right" : "checkmark.circle",
-                            style: snapshot.simulator.bootedDeviceCount > 0 ? .warning : .neutral
-                        )
+                    let database = StatusPill(
+                        text: "本地数据库不碰",
+                        symbol: "lock.fill",
+                        style: .success
+                    )
+                    let simulators = StatusPill(
+                        text: snapshot.simulator.bootedDeviceCount > 0
+                            ? CNL10n.format("%d 台虚拟手机运行中", snapshot.simulator.bootedDeviceCount)
+                            : "虚拟手机均已关机",
+                        symbol: snapshot.simulator.bootedDeviceCount > 0 ? "iphone.radiowaves.left.and.right" : "checkmark.circle",
+                        style: snapshot.simulator.bootedDeviceCount > 0 ? .warning : .neutral
+                    )
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            database
+                            simulators
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            database
+                            simulators
+                        }
                     }
                     Text(CNL10n.format(
                         "正在运行的容器（%d 个）、正常镜像和在用虚拟手机全都自动锁定保护。",
@@ -212,7 +220,7 @@ struct ContainerSimulatorView: View {
                 } label: {
                     HStack(spacing: 5) {
                         if isRunningThis {
-                            ProgressView().controlSize(.mini)
+                            StaticBusyIndicator().controlSize(.mini)
                         }
                         Text(CNL10n.string(eligible ? "预览并执行…" : "当前不可用"))
                             .font(.system(size: 11.5, weight: .medium))
@@ -340,6 +348,7 @@ struct ContainerSimulatorView: View {
                         }
                         .buttonStyle(.borderless)
                         .help(CNL10n.string("在访达中定位"))
+                        .accessibilityLabel(CNL10n.format("在访达中定位 %@", URL(fileURLWithPath: disk.path).lastPathComponent))
                     }
                     if disk.allocatedBytes > 0 && !isRunning {
                         Button("移入废纸篓") {

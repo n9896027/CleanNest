@@ -2,6 +2,10 @@
 
 CleanNest 的源码语言是简体中文。正式对外宣称“完整支持”的语言必须同时满足：String Catalog 有非空翻译、格式占位符一致、主要页面没有回落到简体中文、窄窗口与长文案没有截断关键动作，并完成键盘与 VoiceOver 人工回归。
 
+## 0.19.0（Build 83）候选
+
+当前候选 String Catalog 有 6,955 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 6,955 个非空值。两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0。新存储分层、模型保护、工作树复核和配置建议词条均经过三语审计。
+
 ## 当前自动审计
 
 `Tools/LocalizationAudit.swift` 对 `Resources/Localizable.xcstrings` 做结构、三语言非空值和格式占位符校验，并以 Swift 词法扫描检查直接显示的中文字符串；扫描能区分注释，处理嵌套插值和跨行调用，Unicode 汉字范围不会把中文标点误报为缺口：

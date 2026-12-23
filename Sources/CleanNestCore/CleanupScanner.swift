@@ -280,6 +280,11 @@ public struct CleanupScanner: Sendable {
             var skippedUnsafeRoots = 0
             var reachedFileLimit = false
             var issues: [CleanupScanIssue] = []
+            let libraryCaches = homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
+                .standardizedFileURL.path
+            let dedicatedCacheRoots = rules
+                .filter { $0.kind != .appCache && $0.root.standardizedFileURL.path.hasPrefix(libraryCaches + "/") }
+                .map { $0.root.standardizedFileURL.path }
             func recordIssue(_ url: URL, _ reason: CleanupScanSkipReason) {
                 guard issues.count < CleanupScanIssue.maximumPerScanner else { return }
                 issues.append(CleanupScanIssue(url: url, reason: reason))
@@ -308,6 +313,14 @@ public struct CleanupScanner: Sendable {
                 }
                 for child in children.prefix(rule.maximumChildren) {
                     guard !Task.isCancelled else { break ruleLoop }
+                    if rule.kind == .appCache {
+                        let childPath = child.standardizedFileURL.path
+                        if dedicatedCacheRoots.contains(where: { dedicated in
+                            childPath == dedicated || childPath.hasPrefix(dedicated + "/") || dedicated.hasPrefix(childPath + "/")
+                        }) {
+                            continue
+                        }
+                    }
                     examinedItemCount += 1
                     guard let values = try? child.resourceValues(forKeys: [
                         .isSymbolicLinkKey,
@@ -1096,8 +1109,8 @@ public struct ProjectArtifactScanner: Sendable {
                                         tierReasons: classification.reasons
                                     )
                                     var detailParts = [
-                                        "\(match.rule.ecosystem.rawValue) 构建产物（匹配 \(match.manifestFilename)）",
-                                        "源码 \(inactiveDays) 天未变动"
+                                        CoreText.format("%@ 构建产物（匹配 %@）", "\(match.rule.ecosystem.rawValue)", "\(match.manifestFilename)"),
+                                        CoreText.format("源码 %@ 天未变动", "\(inactiveDays)")
                                     ]
                                     if gitInfo.isWorktree {
                                         detailParts.append("Git Worktree")
@@ -1901,6 +1914,9 @@ internal enum ReadOnlyGitSubprocess {
             let envStrings = [
                 "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
                 "LC_ALL=C",
+                "GIT_CONFIG_GLOBAL=/dev/null",
+                "GIT_CONFIG_NOSYSTEM=1",
+                "GIT_NO_LAZY_FETCH=1",
                 "GIT_TERMINAL_PROMPT=0",
                 "GIT_OPTIONAL_LOCKS=0"
             ]

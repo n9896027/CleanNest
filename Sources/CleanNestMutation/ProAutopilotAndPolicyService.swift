@@ -48,6 +48,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
     public let reapedOrphanCount: Int
     public let executionRecord: CleanupExecutionRecord?
     public let ledgerRecordPersisted: Bool
+    public let ledgerWriteFailed: Bool
     public let summary: String
 
     public init(
@@ -61,6 +62,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
         reapedOrphanCount: Int,
         executionRecord: CleanupExecutionRecord?,
         ledgerRecordPersisted: Bool,
+        ledgerWriteFailed: Bool = false,
         summary: String
     ) {
         self.ranAt = ranAt
@@ -73,6 +75,7 @@ public struct ProAutopilotPassResult: Equatable, Sendable {
         self.reapedOrphanCount = max(0, reapedOrphanCount)
         self.executionRecord = executionRecord
         self.ledgerRecordPersisted = ledgerRecordPersisted
+        self.ledgerWriteFailed = ledgerWriteFailed
         self.summary = summary
     }
 }
@@ -209,6 +212,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
         // and persist a full CleanupExecutionRecord to the execution ledger.
         var executionRecord: CleanupExecutionRecord?
         var ledgerPersisted = false
+        var preflightFailed = false
         var trashedCount = 0
         var trashedBytes: Int64 = 0
 
@@ -218,35 +222,30 @@ public struct ProAutopilotAndPolicyService: Sendable {
                 freeBytesBefore: input.diskFreeBytesBefore,
                 now: timestamp
             )
-            let outcomes = await trashService.trashCleanupCandidates(eligibleColdCaches)
-            let freeAfter = Self.currentFreeBytes(at: trashDirectory) ?? input.diskFreeBytesBefore
-            let finalRecord = pendingRecord.applying(
-                outcomes: outcomes,
-                trashDirectory: trashDirectory,
-                freeBytesAfter: freeAfter,
-                now: now()
-            )
-            executionRecord = finalRecord
+            let transactions = CleanupLedgerTransactions.shared
+            if transactions.transact(.begin(pendingRecord), at: cleanupLedgerURL).saved {
+                let outcomes = await trashService.trashCleanupCandidates(eligibleColdCaches)
+                let freeAfter = Self.currentFreeBytes(at: trashDirectory) ?? input.diskFreeBytesBefore
+                let finalRecord = pendingRecord.applying(
+                    outcomes: outcomes,
+                    trashDirectory: trashDirectory,
+                    freeBytesAfter: freeAfter,
+                    now: now()
+                )
+                executionRecord = finalRecord
 
-            let movedItems = finalRecord.items.filter { $0.status == .movedToTrash }
-            trashedCount = movedItems.count
-            trashedBytes = movedItems.reduce(Int64(0)) { $0 + $1.candidateAllocatedBytes }
-
-            // Persist to CleanupExecutionLedger so users can inspect or one-click restore from Trash.
-            var ledgerSnapshot = (try? CleanupExecutionLedgerPersistence.load(from: cleanupLedgerURL))?.snapshot
-                ?? CleanupExecutionLedgerSnapshot()
-            ledgerSnapshot.insert(finalRecord)
-            do {
-                try CleanupExecutionLedgerPersistence.save(ledgerSnapshot, to: cleanupLedgerURL)
-                ledgerPersisted = true
-            } catch {
-                ledgerPersisted = false
+                let movedItems = finalRecord.items.filter { $0.status == .movedToTrash }
+                trashedCount = movedItems.count
+                trashedBytes = movedItems.reduce(Int64(0)) { $0 + $1.candidateAllocatedBytes }
+                ledgerPersisted = transactions.transact(.update(finalRecord, replacing: pendingRecord), at: cleanupLedgerURL).saved
+            } else {
+                preflightFailed = true
             }
         }
 
         // Optional gentle orphan reaping when process policy independently authorizes it.
         var reapedOrphans = 0
-        if decision.willExitOrphanProcesses {
+        if !preflightFailed && decision.willExitOrphanProcesses {
             let batch = orphanReaper.reap(
                 nodes: eligibleOrphans,
                 allowForceKill: decision.allowForceKill,
@@ -256,7 +255,9 @@ public struct ProAutopilotAndPolicyService: Sendable {
         }
 
         let summary: String
-        if trashedCount == 0 && reapedOrphans == 0 {
+        if preflightFailed {
+            summary = "恢复账本写入失败，未移动任何文件，也未退出后台进程。"
+        } else if trashedCount == 0 && reapedOrphans == 0 {
             if !triggered {
                 summary = "自动巡航完成：磁盘可用率 \(String(format: "%.1f", input.diskFreePercent))% 高于策略阈值 \(input.policy.diskFreeThresholdPercent)%，未触发自动移入废纸篓，未退出后台进程。"
             } else {
@@ -299,6 +300,7 @@ public struct ProAutopilotAndPolicyService: Sendable {
             reapedOrphanCount: reapedOrphans,
             executionRecord: executionRecord,
             ledgerRecordPersisted: ledgerPersisted,
+            ledgerWriteFailed: preflightFailed || (executionRecord != nil && !ledgerPersisted),
             summary: summary
         )
     }

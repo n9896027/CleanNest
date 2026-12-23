@@ -5,6 +5,7 @@ import CleanNestCore
 
 struct ActivityView: View {
     @EnvironmentObject private var store: AppStore
+    @State private var focusedReceipt: String?
     @State private var confirmingClear = false
     @State private var confirmingTotalsReset = false
     @State private var exportMessage: String?
@@ -211,6 +212,12 @@ struct ActivityView: View {
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(CNTheme.pagePadding)
         }
+        .onChange(of: store.lastExecutionBatchReceipt?.operationID) { _, id in
+            focusedReceipt = id
+        }
+        .onChange(of: store.restoreReceipt?.id) { _, _ in
+            focusedReceipt = store.restoreReceipt?.record
+        }
         .confirmationDialog(
             "清空所有 CleanNest 活动明细？",
             isPresented: $confirmingClear,
@@ -302,6 +309,7 @@ struct ActivityView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                             unifiedHistoryRow(record)
+                                .motionMark(.activity, value: record.operationID == focusedReceipt) { _, focused in focused }
                             if index < records.count - 1 {
                                 Divider().padding(.leading, 44)
                             }
@@ -566,13 +574,15 @@ struct ActivityView: View {
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try store.exportActivities(to: url)
-            exportMessage = "已写入你选择的位置；JSON 可能包含操作项目名称，请在公开分享前检查。"
-            exportFailed = false
-        } catch {
-            exportMessage = error.localizedDescription
-            exportFailed = true
+        Task {
+            do {
+                try await store.exportActivities(to: url)
+                exportMessage = "已写入你选择的位置；JSON 可能包含操作项目名称，请在公开分享前检查。"
+                exportFailed = false
+            } catch {
+                exportMessage = error.localizedDescription
+                exportFailed = true
+            }
         }
     }
 }
@@ -613,7 +623,7 @@ private struct ActivitySummaryPanel: View {
                 value: totals.uninstalledApplications.formatted(),
                 detail: "App 本体已移入废纸篓",
                 symbol: "app.badge.checkmark",
-                tint: CNTheme.violet
+                tint: CNTheme.mint
             ),
             Definition(
                 label: "有成果操作",
@@ -782,7 +792,7 @@ private struct ActivityDetailView: View {
         if let result = entry.cleanupResult {
             detailFact("候选体积", CleanNestFormatting.bytes(result.candidateBytes), symbol: "shippingbox")
             detailFact("移入废纸篓", CleanNestFormatting.bytes(result.trashedBytes), symbol: "trash")
-            detailFact("APFS 实测变化", CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta), symbol: "internaldrive")
+            detailFact("APFS 实测变化", result.apfsFreeBytesDelta.map { CleanNestDisplayPath.signedByteDelta($0) } ?? "—", symbol: "internaldrive")
         } else {
             detailFact("记录体积", CleanNestFormatting.bytes(entry.bytes), symbol: "internaldrive")
         }
@@ -844,7 +854,7 @@ private struct ActivityRow: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 if let result = entry.cleanupResult {
-                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), CleanNestDisplayPath.signedByteDelta(result.apfsFreeBytesDelta)))
+                    Text(CNL10n.format("候选 %@ · 移入废纸篓 %@ · APFS %@", CleanNestFormatting.bytes(result.candidateBytes), CleanNestFormatting.bytes(result.trashedBytes), result.apfsFreeBytesDelta.map { CleanNestDisplayPath.signedByteDelta($0) } ?? "—"))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }

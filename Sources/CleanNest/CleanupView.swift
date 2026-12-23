@@ -5,6 +5,8 @@ struct CleanupView: View {
     @EnvironmentObject private var store: AppStore
     @FocusState private var searchFieldFocused: Bool
     @State private var searchText = ""
+    @State private var frozenDetail = ""
+    @State private var frozenCount = 0
     @State private var confirmingTrash = false
     @State private var confirmingMountedInstallerEject = false
     @State private var mountedInstallerPendingEject: MountedInstallerVolume?
@@ -38,7 +40,7 @@ struct CleanupView: View {
     }
 
     private var activeRestorableItemCount: Int {
-        store.cleanupExecutionLedger.records.reduce(0) { $0 + $1.liveRestorableItems().count }
+        store.cleanupExecutionLedger.records.reduce(0) { $0 + (store.ledgerPresence[$1.id]?.restorable.count ?? 0) }
     }
 
     private var hasActiveExecutionLedgerAttention: Bool {
@@ -214,6 +216,8 @@ struct CleanupView: View {
                             }
                         }
 
+                        CleanupProgressStrip()
+                        CleanupResultLine()
                         if let warning = scanCoverageWarning {
                             InlineBanner(
                                 title: warning.title,
@@ -222,7 +226,7 @@ struct CleanupView: View {
                                 actionTitle: "查看扫描诊断",
                                 action: {
                                     showingScanDiagnostics = true
-                                    withAnimation {
+                                    staticUpdate {
                                         proxy.scrollTo("cleanup-scan-diagnostics", anchor: .top)
                                     }
                                 }
@@ -467,10 +471,11 @@ struct CleanupView: View {
                             .id("cleanup-scan-diagnostics")
                         }
                     }
-                    .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                     .padding(CNTheme.pagePadding)
                     .padding(.bottom, store.cleanupCandidates.isEmpty ? 0 : 112)
                 }
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .onAppear {
                     store.refreshCleanupExecutionLedgerPresence()
                     if let target = store.requestedSnapshotScrollTarget {
@@ -483,7 +488,7 @@ struct CleanupView: View {
                     }
                     if let requested = store.requestedCleanupLedgerRecordID {
                         showingExecutionLedger = true
-                        withAnimation {
+                        staticUpdate {
                             proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                         }
                         DispatchQueue.main.async {
@@ -497,7 +502,7 @@ struct CleanupView: View {
                     guard let requested else { return }
                     store.refreshCleanupExecutionLedgerPresence()
                     showingExecutionLedger = true
-                    withAnimation {
+                    staticUpdate {
                         proxy.scrollTo("cleanup-execution-ledger", anchor: .top)
                     }
                     DispatchQueue.main.async {
@@ -515,14 +520,20 @@ struct CleanupView: View {
                     disabled: basket.selectedCount == 0 || store.isWorking,
                     onClear: { store.clearCleanupSelection() },
                     onReview: {
-                        if store.prepareCleanupConfirmationPlan() != nil {
+                        if let plan = store.prepareCleanupConfirmationPlan() {
+                            frozenCount = plan.targets.count
+                            frozenDetail = confirmationDetail
+                            if let expiry = plan.expiresAt {
+                                frozenDetail += "\n" + CNL10n.format("确认有效至 %@", expiry.formatted(date: .omitted, time: .standard))
+                            }
                             confirmingTrash = true
                         }
                     }
                 )
+                .motionMark(.confirm, value: store.selectedCleanupIDs)
             }
         }
-        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(describing: store.selectedCleanupCount)), isPresented: $confirmingTrash) {
+        .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(frozenCount)), isPresented: $confirmingTrash) {
             Button("返回检查", role: .cancel) {
                 store.cancelCleanupConfirmationPlan()
             }
@@ -530,7 +541,7 @@ struct CleanupView: View {
                 Task { await store.trashSelectedCleanup() }
             }
         } message: {
-            Text(confirmationDetail)
+            Text(frozenDetail)
         }
         .confirmationDialog(
             mountedInstallerPendingEject.map {
@@ -914,7 +925,7 @@ private struct CleanupReviewCard: View {
                                     Task { await store.retryCleanupReview(item) }
                                 } label: {
                                     if store.cleanupReviewRetryingID == item.id {
-                                        ProgressView().controlSize(.small)
+                                        StaticBusyIndicator().controlSize(.small)
                                     } else {
                                         Label("重试此项", systemImage: "arrow.clockwise")
                                     }
@@ -1084,7 +1095,7 @@ private struct CleanupScanSessionCard: View {
                         value: session.completedAt.formatted(date: .omitted, time: .shortened),
                         detail: session.completedAt.formatted(date: .abbreviated, time: .omitted),
                         symbol: "clock.badge.checkmark",
-                        tint: CNTheme.violet
+                        tint: CNTheme.mint
                     )
                 }
 
@@ -1293,7 +1304,7 @@ private struct MountedInstallerVolumesCard: View {
                 onEject(volume)
             } label: {
                 if ejectingID == volume.id {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                 } else {
                     Label("推出…", systemImage: "eject")
                 }
@@ -1550,7 +1561,7 @@ private struct CleanupGroup: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
-                                .background(CNTheme.violet.opacity(0.08), in: Capsule())
+                                .background(CNTheme.mint.opacity(0.08), in: Capsule())
                         }
                     }
                     .padding(.top, 9)
@@ -1838,102 +1849,67 @@ private struct CleanupRow: View {
                         case .unknown, nil: return "questionmark.circle"
                         }
                     }()
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
+                    let details = Group {
+                        StatusPill(
+                            text: ADELocalizedCopy.projectArtifactTierLabel(tier),
+                            symbol: tierPillSymbol,
+                            style: tierPillStyle
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                        StatusPill(
+                            text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
+                            symbol: "doc.text",
+                            style: .neutral
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    let history = Group {
+                        if let lastCommit = artifact.lastCommitAt {
+                            let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
                             StatusPill(
-                                text: ADELocalizedCopy.projectArtifactTierLabel(tier),
-                                symbol: tierPillSymbol,
-                                style: tierPillStyle
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                            StatusPill(
-                                text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
-                                symbol: "doc.text",
+                                text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
+                                symbol: "clock",
                                 style: .neutral
                             )
                             .fixedSize(horizontal: true, vertical: false)
-                            if let lastCommit = artifact.lastCommitAt {
-                                let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
-                                StatusPill(
-                                    text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
-                                    symbol: "clock",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            if artifact.isGitWorktree {
-                                StatusPill(
-                                    text: "Git Worktree",
-                                    symbol: "arrow.triangle.branch",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            if artifact.gitStatus == .dirty {
-                                StatusPill(
-                                    text: "Git 有未提交更改",
-                                    symbol: "exclamationmark.triangle",
-                                    style: .warning
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            } else if artifact.gitStatus == .clean {
-                                StatusPill(
-                                    text: "Git 工作区干净",
-                                    symbol: "checkmark.circle",
-                                    style: .success
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
+                        }
+                        if artifact.isGitWorktree {
+                            StatusPill(
+                                text: "Git Worktree",
+                                symbol: "arrow.triangle.branch",
+                                style: .neutral
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        if artifact.gitStatus == .dirty {
+                            StatusPill(
+                                text: "Git 有未提交更改",
+                                symbol: "exclamationmark.triangle",
+                                style: .warning
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        } else if artifact.gitStatus == .clean {
+                            StatusPill(
+                                text: "Git 工作区干净",
+                                symbol: "checkmark.circle",
+                                style: .success
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            details
+                            history
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                StatusPill(
-                                    text: ADELocalizedCopy.projectArtifactTierLabel(tier),
-                                    symbol: tierPillSymbol,
-                                    style: tierPillStyle
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                                StatusPill(
-                                    text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
-                                    symbol: "doc.text",
-                                    style: .neutral
-                                )
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            HStack(spacing: 6) {
-                                if let lastCommit = artifact.lastCommitAt {
-                                    let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
-                                    StatusPill(
-                                        text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
-                                        symbol: "clock",
-                                        style: .neutral
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                                if artifact.isGitWorktree {
-                                    StatusPill(
-                                        text: "Git Worktree",
-                                        symbol: "arrow.triangle.branch",
-                                        style: .neutral
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                                if artifact.gitStatus == .dirty {
-                                    StatusPill(
-                                        text: "Git 有未提交更改",
-                                        symbol: "exclamationmark.triangle",
-                                        style: .warning
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                } else if artifact.gitStatus == .clean {
-                                    StatusPill(
-                                        text: "Git 工作区干净",
-                                        symbol: "checkmark.circle",
-                                        style: .success
-                                    )
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                            }
+                            HStack(spacing: 6) { details }
+                            HStack(spacing: 6) { history }
+                        }
+                        // Even the Git status row can exceed the available width in English.
+                        VStack(alignment: .leading, spacing: 4) {
+                            details
+                            history
                         }
                     }
                     .padding(.top, 1)
@@ -2524,7 +2500,7 @@ private struct LocalAIAdviceCard: View {
                 switch store.cleanupAIPhase {
                 case .analyzing:
                     HStack(spacing: 9) {
-                        ProgressView().controlSize(.small)
+                        StaticBusyIndicator().controlSize(.small)
                         Text(CNL10n.format("%@ 正在判断体积最大的 %d 项…", store.localAIModelDisplayName, min(store.cleanupCandidates.count, CleanupAIRequestBuilder.maximumCandidates)))
                             .font(.subheadline)
                         Spacer()
@@ -2560,7 +2536,7 @@ private struct LocalAIAdviceCard: View {
             .buttonStyle(.borderedProminent)
             .disabled(store.cleanupAIPhase.isBusy)
         } else if store.localAIServiceState.isBusy {
-            ProgressView().controlSize(.small)
+            StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
         }

@@ -61,6 +61,12 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | --- | --- | --- | --- | --- |
 | 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
+## v0.19.0 (Build 83)
+
+CleanNest adds a native storage stage, model protection review, worktree build-cache evidence, and read-only space-saving prescription cards.
+
+The final local verification ran 1,155 XCTest tests, with 2 conditionally skipped and 0 failures.
+
 ## What's New in v0.18.1 (Build 82)
 
 **`v0.18.1` (Build 82)** eliminates the `v0.18.0` floating telemetry capsule HUD main-thread CPU redraw loop and delivers a complete graceful upgrade relaunch closure for notarized `.pkg` installs (15-category write-operation exit guard, build-number update comparison, stale `.pkg` cleanup, and silent `--menubar-only` update entry). Locally, all **935 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **5,460-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.18.1 verification record](docs/VERIFICATION-0.18.1.md)):
@@ -120,7 +126,7 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | Multiple AI coding agents keep growing on disk, and blind cleaners risk breaking sessions | Separates rebuildable caches, shared model blobs, active files, and personal data; agent sessions, credentials, and memory stores stay read-only |
 | A stopped local model service restarts immediately in the background | Correlates process, listener port, established TCP clients, and `launchd` `KeepAlive` plists across four ownership tiers |
 | Cleanup totals do not match Finder's free disk space | Reconciles physical APFS container capacity, classified files, sparse files, and reclaimable candidates on a 44-tick vernier gauge |
-| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 9-command `cleannest --json` CLI and 17-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
+| Scripts or AI agents need to inspect machine health without delete access | Ships a strictly read-only 9-command `cleannest status --json` CLI and 17-tool stdio `CleanNestMCP` binary with zero file-deletion or process-kill tools |
 
 ## Visual Design & Dual-Material Interface
 

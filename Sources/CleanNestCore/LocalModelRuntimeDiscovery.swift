@@ -783,7 +783,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         let commandFailures = [lsofResult, establishedResult, processResult].filter { $0.exitCode != 0 }
         let diagnostic: String
         if let healthy = instances.first(where: { $0.phase == .runningHealthy }) {
-            diagnostic = "已确认 \(healthy.platform.displayName) 的进程、地址与模型 API。"
+            diagnostic = CoreText.format("已确认 %@ 的进程、地址与模型 API。", "\(healthy.platform.displayName)")
         } else if instances.contains(where: { $0.phase == .runningUnverified || $0.phase == .failed }) {
             diagnostic = "发现模型相关运行迹象，但 API 或模型身份尚未完整确认。"
         } else if !instances.isEmpty {
@@ -929,7 +929,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             issues.append(.init(
                 kind: .configuredPortConflict,
                 title: "配置端口被其他进程占用",
-                detail: "127.0.0.1:\(candidate.port) 由 \(process?.snapshot.commandName ?? "未知进程") 监听，但没有返回可验证的模型 API。",
+                detail: CoreText.format("127.0.0.1:%@ 由 %@ 监听，但没有返回可验证的模型 API。", "\(candidate.port)", (process?.snapshot.commandName ?? "未知进程")),
                 isWarning: true
             ))
         }
@@ -943,7 +943,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             issues.append(.init(
                 kind: .modelSelectionMismatch,
                 title: "已选模型短 ID 不在服务列表",
-                detail: "当前配置为“\(preferred)”，请从该服务实际返回的短 ID 中重新选择；不要填写模型文件路径。",
+                detail: CoreText.format("当前配置为“%@”，请从该服务实际返回的短 ID 中重新选择；不要填写模型文件路径。", "\(preferred)"),
                 isWarning: true
             ))
         }
@@ -968,7 +968,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 issues.append(.init(
                     kind: .automaticRestart,
                     title: "父守护进程仍在运行",
-                    detail: "父进程 PID \(ppid)（\(parentLabel)）正在管理该进程；仅关闭子进程可能被重新拉起。",
+                    detail: CoreText.format("父进程 PID %@（%@）正在管理该进程；仅关闭子进程可能被重新拉起。", "\(ppid)", "\(parentLabel)"),
                     isWarning: true
                 ))
             }
@@ -977,7 +977,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             issues.append(.init(
                 kind: .activeClients,
                 title: "有客户端正在连接",
-                detail: "当前观察到 \(clients.count) 个客户端连接；关闭服务会中断它们正在进行的请求。",
+                detail: CoreText.format("当前观察到 %@ 个客户端连接；关闭服务会中断它们正在进行的请求。", "\(clients.count)"),
                 isWarning: true
             ))
         }
@@ -1058,7 +1058,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 localNetworkAddresses: [],
                 evidence: [.supervisor],
                 diagnostic: supervisor.isDisabled
-                    ? "已发现停用的 \(supervisor.kind.displayName)，当前不会自动拉起模型服务。"
+                    ? CoreText.format("已发现停用的 %@，当前不会自动拉起模型服务。", "\(supervisor.kind.displayName)")
                     : "已发现模型守护配置，但当前没有对应进程。"
             )
         }
@@ -1202,7 +1202,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         guard (200...299).contains(modelsResponse.statusCode) else {
             let diagnostic = modelsResponse.statusCode == 401 || modelsResponse.statusCode == 403
                 ? "服务正在监听，但模型 API 需要认证；CleanNest 不读取或保存密钥。"
-                : "服务正在监听，但 /v1/models 返回 HTTP \(modelsResponse.statusCode)。"
+                : CoreText.format("服务正在监听，但 /v1/models 返回 HTTP %@。", "\(modelsResponse.statusCode)")
             return APIProbe(
                 platform: hint ?? .openAICompatible,
                 phase: .runningUnverified,
@@ -1257,7 +1257,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
                 phase: .runningUnverified,
                 modelIDs: [],
                 defaultModelID: nil,
-                diagnostic: "服务正在运行，但当前没有已驻留内存的模型（共列出 \(parsedModels.count) 个未加载模型）。",
+                diagnostic: CoreText.format("服务正在运行，但当前没有已驻留内存的模型（共列出 %@ 个未加载模型）。", "\(parsedModels.count)"),
                 engineMemoryBytes: nil,
                 hasUnloadedCatalogOnly: true
             )
@@ -1271,9 +1271,9 @@ public struct LocalModelRuntimeDiscovery: Sendable {
         if loadedIDs.isEmpty {
             diagnostic = "模型 API 可读，但当前没有列出可用模型。"
         } else if parsedModels.count > residentModels.count {
-            diagnostic = "模型 API 已确认：当前驻留 \(residentModels.count) 个模型（目录共 \(parsedModels.count) 个）。"
+            diagnostic = CoreText.format("模型 API 已确认：当前驻留 %@ 个模型（目录共 %@ 个）。", "\(residentModels.count)", "\(parsedModels.count)")
         } else {
-            diagnostic = "模型 API 已确认，共列出 \(loadedIDs.count) 个短 ID。"
+            diagnostic = CoreText.format("模型 API 已确认，共列出 %@ 个短 ID。", "\(loadedIDs.count)")
         }
         return APIProbe(
             platform: platform,
@@ -1306,7 +1306,7 @@ public struct LocalModelRuntimeDiscovery: Sendable {
             defaultModelID: runningModels.first,
             diagnostic: runningModels.isEmpty
                 ? "Ollama 服务正在运行，但 /api/ps 没有正在加载的模型。"
-                : "Ollama 已确认 \(runningModels.count) 个正在运行的模型。",
+                : CoreText.format("Ollama 已确认 %@ 个正在运行的模型。", "\(runningModels.count)"),
             engineMemoryBytes: nil
         )
     }

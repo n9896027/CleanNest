@@ -50,7 +50,7 @@ struct AgentDependencyLane: View {
                     .padding(.top, 2)
             } else {
                 Button(isExpanded ? "收起证据" : "查看证据") {
-                    withAnimation(.easeInOut(duration: 0.18)) { isExpanded.toggle() }
+                    staticUpdate { isExpanded.toggle() }
                 }
                 .font(.caption.weight(.medium))
                 .buttonStyle(.plain)

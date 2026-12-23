@@ -39,7 +39,7 @@ public enum AgentCacheEligibilityEvaluator {
     ) -> AgentCacheEligibilityDecision {
         if hasActiveSessionLock || isProcessLocked {
             return .excludedActiveLock(
-                reason: "\(provider.displayName) 当前存在活跃会话或进程锁，已统一排除该目录。"
+                reason: CoreText.format("%@ 当前存在活跃会话或进程锁，已统一排除该目录。", "\(provider.displayName)")
             )
         }
 

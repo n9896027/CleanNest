@@ -3,6 +3,8 @@ import XCTest
 @testable import CleanNestCore
 
 final class CleanNestCLITests: XCTestCase {
+    private let orphanToken = "sk-live-example-0000"
+
     func testParserSupportsAllReadOnlyCommandsAndRejectsDestructiveVerbs() throws {
         XCTAssertEqual(try CleanNestCLIParser.parse([]), .help(topic: nil))
         XCTAssertEqual(try CleanNestCLIParser.parse(["--help"]), .help(topic: nil))
@@ -110,11 +112,14 @@ final class CleanNestCLITests: XCTestCase {
         XCTAssertEqual(orphansRes.exitCode, 0)
         XCTAssertTrue(orphansRes.stderr.isEmpty)
         XCTAssertFalse(orphansRes.stdout.contains(root.path))
-        XCTAssertFalse(orphansRes.stdout.contains("sk-live-secret"))
+        XCTAssertFalse(orphansRes.stdout.contains("sk-live-"))
         let orphansJSON = try decodeJSONObject(orphansRes.stdout)
         XCTAssertEqual(orphansJSON["read_only"], .bool(true))
         XCTAssertEqual(orphansJSON["orphan_count"], .number(1))
         XCTAssertEqual(orphansJSON["orphans"]?.arrayValue?.count, 1)
+        let orphan = try XCTUnwrap(orphansJSON["orphans"]?.arrayValue?.first?.objectValue)
+        let command = try XCTUnwrap(orphan["redacted_command_summary"]?.stringValue)
+        XCTAssertTrue(command.contains("--token=<redacted>"))
 
         // 5. doctor --json
         let doctorRes = await runner.run(arguments: ["doctor", "--json"])
@@ -544,7 +549,7 @@ final class CleanNestCLITests: XCTestCase {
             packageHint: "mcp-server-git",
             redactedCommandSummary: CommandArgumentRedactor.sanitizedCommandSummary(
                 executablePath: home.appendingPathComponent(".local/bin/node").path,
-                arguments: ["node", home.appendingPathComponent("mcp.js").path, "--token=sk-live-secret-abcdef1234567890"],
+                arguments: ["node", home.appendingPathComponent("mcp.js").path, "--token=\(orphanToken)"],
                 homeDirectory: home.path
             ),
             physicalFootprintBytes: 180 * 1_048_576,

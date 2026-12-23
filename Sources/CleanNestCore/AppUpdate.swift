@@ -237,7 +237,7 @@ public enum GitHubReleaseParsingError: LocalizedError, Equatable, Sendable {
         case .unpublishedRelease:
             return "GitHub 返回的不是正式公开版本。"
         case .invalidVersionTag(let tag):
-            return "GitHub 版本标签格式无法识别：\(tag)"
+            return CoreText.format("GitHub 版本标签格式无法识别：%@", "\(tag)")
         case .untrustedReleaseURL:
             return "GitHub 返回的下载页面不属于 CleanNest 官方仓库。"
         case .invalidInstallerPackage:
@@ -295,7 +295,14 @@ public enum GitHubReleaseParser {
             repository: repository
         )
 
-        let resolvedBuild = Self.normalizedBuildString(response.build?.stringValue) ?? package?.build
+        let declaredBuild = response.build?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let declaredBuild {
+            guard let number = AppUpdatePolicy.parseBuildNumber(declaredBuild),
+                  package == nil || number == AppUpdatePolicy.parseBuildNumber(package?.build) else {
+                throw GitHubReleaseParsingError.invalidInstallerPackage
+            }
+        }
+        let resolvedBuild = declaredBuild ?? package?.build
 
         return GitHubReleaseInfo(
             version: version,
@@ -405,7 +412,7 @@ public enum GitHubReleaseParser {
         let matchingAssets = packageAssets.filter { asset in
             guard asset.name.hasPrefix(expectedPrefix), asset.name.hasSuffix(".pkg") else { return false }
             let build = asset.name.dropFirst(expectedPrefix.count).dropLast(4)
-            return !build.isEmpty && build.allSatisfy(\.isNumber)
+            return AppUpdatePolicy.parseBuildNumber(String(build)) != nil
         }
         guard packageAssets.count == 1, matchingAssets.count == 1,
               let asset = matchingAssets.first,
@@ -469,15 +476,6 @@ public enum GitHubReleaseParser {
             }
         }
         return package
-    }
-
-    private static func normalizedBuildString(_ raw: String?) -> String? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              trimmed.allSatisfy(\.isNumber) else {
-            return nil
-        }
-        return trimmed
     }
 
     private struct FlexibleBuildValue: Decodable {
@@ -583,22 +581,17 @@ public enum AppUpdatePolicy {
         }
         if localVersion > targetVersion { return true }
         if localVersion < targetVersion { return false }
-        if let localBuild = parseBuildNumber(rawLocalBuild),
-           let targetBuild = parseBuildNumber(rawTargetBuild) {
-            return localBuild >= targetBuild
-        }
-        return true
+        // Missing target build is a legacy version-only manifest. A named
+        // build needs positive evidence before deleting an equal-version file.
+        guard let rawTargetBuild else { return true }
+        guard let localBuild = parseBuildNumber(rawLocalBuild),
+              let targetBuild = parseBuildNumber(rawTargetBuild) else { return false }
+        return localBuild >= targetBuild
     }
 
-    private static func parseBuildNumber(_ raw: String?) -> Int? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              trimmed.allSatisfy(\.isNumber),
-              let value = Int(trimmed),
-              value >= 0 else {
-            return nil
-        }
-        return value
+    static func parseBuildNumber(_ raw: String?) -> Int? {
+        guard let raw, !raw.isEmpty, raw.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return Int(raw)
     }
 }
 
@@ -674,7 +667,7 @@ public enum AppUpdatePackageVerificationError: LocalizedError, Equatable, Sendab
         case .invalidFile:
             return "下载结果不是可读取的普通安装包文件。"
         case .sizeMismatch(let expected, let actual):
-            return "安装包大小不匹配：预期 \(expected) 字节，实际 \(actual) 字节。"
+            return CoreText.format("安装包大小不匹配：预期 %@ 字节，实际 %@ 字节。", "\(expected)", "\(actual)")
         case .digestMismatch:
             return "安装包 SHA-256 与 GitHub Release 摘要不一致。"
         }

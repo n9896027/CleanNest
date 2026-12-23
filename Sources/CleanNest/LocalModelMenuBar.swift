@@ -133,6 +133,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        store?.modelPopoverVisible = false
         popover.contentViewController = nil
     }
 
@@ -154,6 +155,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
                 .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        store.modelPopoverVisible = popover.isShown
         popover.contentViewController?.view.window?.makeKey()
     }
 

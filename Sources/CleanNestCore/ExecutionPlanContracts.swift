@@ -135,9 +135,9 @@ public enum ExecutionPlanGuardError: Error, LocalizedError, Equatable, Sendable 
         case .planExpired:
             return "该确认计划已过期，请重新扫描并复核后再执行。"
         case .targetOutsideConfirmedSnapshot(let id):
-            return "目标 \(id) 不在已确认快照内，已中止执行。"
+            return CoreText.format("目标 %@ 不在已确认快照内，已中止执行。", "\(id)")
         case .protectedTargetRejected(let id, let reason):
-            return "受保护目标 \(id)（\(reason.rawValue)）不允许进入执行层，已中止执行。"
+            return CoreText.format("受保护目标 %@（%@）不允许进入执行层，已中止执行。", "\(id)", "\(reason.rawValue)")
         case .mixedRecoveryPromisesInSingleConfirmation:
             return "单次确认仅允许包含单一恢复承诺，请分步复核不同后果的操作。"
         case .uninstallOrderingViolated:

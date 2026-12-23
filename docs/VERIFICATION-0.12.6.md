@@ -4,7 +4,7 @@
 - **基线版本**：`v0.12.5`（`e1b461f66d09b888052ddbd6ea9084d6eddc40ad`，Build 55）
 - **本版范围**：AI 与现代开发者存储治理闭环版本（`0.12.6` / `Build 56`），覆盖全平台本地模型磁盘账本、现代开发工具链原生预演与清理扩面、主流 AI IDE 规则与本机样本验签、以及内置只读 MCP 2.0 与一键客户端接入片段。
 - **现场保护**：
-  - 全程在独立 Git worktree（`/Users/zone/Documents/CGK混打/.worktrees/CleanNest-0.12.6`，分支 `agent/0.12.6-storage-loop`）内实施与构建；
+  - 全程在独立 Git worktree（分支 `agent/0.12.6-storage-loop`）内实施与构建；
   - 未触碰正在运行的 `/Applications/CleanNest.app` 及其他本地开发目录现场。
 
 ## 2. 核心变更摘要

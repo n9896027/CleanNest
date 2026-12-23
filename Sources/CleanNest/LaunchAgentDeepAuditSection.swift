@@ -366,7 +366,7 @@ struct LaunchAgentDeepAuditSection: View {
         if reduceMotion {
             update()
         } else {
-            withAnimation(.easeInOut(duration: 0.16), update)
+            staticUpdate(update)
         }
     }
 

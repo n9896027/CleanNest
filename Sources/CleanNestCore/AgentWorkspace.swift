@@ -598,7 +598,7 @@ public struct AgentWorkspaceSnapshot: Codable, Equatable, Sendable {
                 return $0.id < $1.id
             },
             openFileProbeSucceeded: openFileProbeSucceeded && detail.openFileProbeSucceeded,
-            diagnostic: "聚合账本保持不变；已重新验证 \(provider.displayName) 的类别与逐文件处置证据。"
+            diagnostic: CoreText.format("聚合账本保持不变；已重新验证 %@ 的类别与逐文件处置证据。", "\(provider.displayName)")
         )
     }
 
@@ -926,9 +926,9 @@ public struct AgentWorkspaceScanner: Sendable {
         if detectedCount == 0 {
             diagnostic = "未在已验证默认位置发现 Agent 本机数据；未验证适配器不会猜测路径。"
         } else if partialCount > 0 {
-            diagnostic = "已识别 \(detectedCount) 个 Agent，其中 \(partialCount) 个扫描不完整；不完整数据不会进入回收预览。"
+            diagnostic = CoreText.format("已识别 %@ 个 Agent，其中 %@ 个扫描不完整；不完整数据不会进入回收预览。", "\(detectedCount)", "\(partialCount)")
         } else {
-            diagnostic = "已识别 \(detectedCount) 个 Agent；仅读取文件元数据，未读取会话正文、代码或凭据内容。"
+            diagnostic = CoreText.format("已识别 %@ 个 Agent；仅读取文件元数据，未读取会话正文、代码或凭据内容。", "\(detectedCount)")
         }
         let snapshot = AgentWorkspaceSnapshot(
             capturedAt: now,
@@ -938,7 +938,7 @@ public struct AgentWorkspaceScanner: Sendable {
             openFileProbeSucceeded: openFileProbe.succeeded,
             diagnostic: openFileProbe.succeeded
                 ? diagnostic
-                : "\(diagnostic) \(openFileProbe.diagnostic) 本次所有分组都不进入回收预览。",
+                : CoreText.format("%@ %@ 本次所有分组都不进入回收预览。", "\(diagnostic)", "\(openFileProbe.diagnostic)"),
         )
         return AgentWorkspaceScanResult(snapshot: snapshot, observation: observation)
     }
@@ -990,7 +990,7 @@ public struct AgentWorkspaceScanner: Sendable {
                     }
                 }
             } catch {
-                diagnostics.append("无法列出 \(root.url.path)：\(error.localizedDescription)")
+                diagnostics.append(CoreText.format("无法列出 %@：%@", "\(root.url.path)", "\(error.localizedDescription)"))
             }
         }
 
@@ -1124,10 +1124,10 @@ public struct AgentWorkspaceScanner: Sendable {
             }
             var protectionReasons: [String] = []
             if combined.activeFileCount > 0 {
-                protectionReasons.append("有 \(combined.activeFileCount) 个文件正被进程打开")
+                protectionReasons.append(CoreText.format("有 %@ 个文件正被进程打开", "\(combined.activeFileCount)"))
             }
             if combined.recentlyModifiedFileCount > 0 {
-                protectionReasons.append("有 \(combined.recentlyModifiedFileCount) 个文件在近 15 分钟内写入")
+                protectionReasons.append(CoreText.format("有 %@ 个文件在近 15 分钟内写入", "\(combined.recentlyModifiedFileCount)"))
             }
             if !activityProbeSucceeded {
                 protectionReasons.append("未能确认打开文件状态，本组不进入回收预览")
@@ -1143,7 +1143,7 @@ public struct AgentWorkspaceScanner: Sendable {
             }
             if kind == .virtualMachines && virtualMachineGroupIsStale {
                 let days = Int(configuration.oldInterval / 86_400)
-                protectionReasons.append("整组超过 \(days) 天未写入；如不使用沙箱或隔离会话可复核回收")
+                protectionReasons.append(CoreText.format("整组超过 %@ 天未写入；如不使用沙箱或隔离会话可复核回收", "\(days)"))
             }
             if kind == .generatedMedia {
                 protectionReasons.append("生成内容属于产出资产，只复核位置，不提供执行")
@@ -1219,7 +1219,7 @@ public struct AgentWorkspaceScanner: Sendable {
         guard path.withCString({ lstat($0, &rootStat) }) == 0 else {
             var metrics = WalkMetrics()
             metrics.isComplete = false
-            metrics.diagnostics.append("无法读取元数据：\(path)")
+            metrics.diagnostics.append(CoreText.format("无法读取元数据：%@", "\(path)"))
             var result = WalkResult()
             result.byKind[kind] = metrics
             return result
@@ -1248,7 +1248,7 @@ public struct AgentWorkspaceScanner: Sendable {
         guard let rootCString = strdup(path) else {
             var metrics = WalkMetrics()
             metrics.isComplete = false
-            metrics.diagnostics.append("无法准备目录扫描：\(path)")
+            metrics.diagnostics.append(CoreText.format("无法准备目录扫描：%@", "\(path)"))
             var result = WalkResult()
             result.byKind[kind] = metrics
             return result
@@ -1261,7 +1261,7 @@ public struct AgentWorkspaceScanner: Sendable {
         guard let stream = fts_open(UnsafePointer(paths), FTS_PHYSICAL | FTS_NOCHDIR, nil) else {
             var metrics = WalkMetrics()
             metrics.isComplete = false
-            metrics.diagnostics.append("无法遍历目录：\(path)")
+            metrics.diagnostics.append(CoreText.format("无法遍历目录：%@", "\(path)"))
             var result = WalkResult()
             result.byKind[kind] = metrics
             return result
@@ -1295,7 +1295,7 @@ public struct AgentWorkspaceScanner: Sendable {
                 ))
             case FTS_DNR, FTS_ERR, FTS_NS:
                 result.byKind[kind, default: WalkMetrics()].isComplete = false
-                result.byKind[kind]?.diagnostics.append("部分路径无法读取：\(String(cString: entry.pointee.fts_path))")
+                result.byKind[kind]?.diagnostics.append(CoreText.format("部分路径无法读取：%@", "\(String(cString: entry.pointee.fts_path))"))
             default:
                 break
             }
@@ -1435,8 +1435,8 @@ public struct AgentWorkspaceScanner: Sendable {
                     id: "\(agent.provider.rawValue):active",
                     level: .info,
                     provider: agent.provider,
-                    title: "\(agent.provider.displayName) 存在正在使用的文件",
-                    detail: "已确认 \(agent.activeFileCount) 个文件被本机进程打开，相关分组已锁定，不进入回收预览。"
+                    title: CoreText.format("%@ 存在正在使用的文件", "\(agent.provider.displayName)"),
+                    detail: CoreText.format("已确认 %@ 个文件被本机进程打开，相关分组已锁定，不进入回收预览。", "\(agent.activeFileCount)")
                 ))
             }
             if agent.allocatedBytes >= configuration.agentSizeWarningBytes {
@@ -1445,8 +1445,8 @@ public struct AgentWorkspaceScanner: Sendable {
                     id: "\(agent.provider.rawValue):total-size",
                     level: critical ? .critical : .warning,
                     provider: agent.provider,
-                    title: "\(agent.provider.displayName) 本机痕迹占用偏大",
-                    detail: "当前分配块口径约 \(CleanNestFormatting.bytes(agent.allocatedBytes))；这不等于可直接删除或最终 APFS 可释放空间。"
+                    title: CoreText.format("%@ 本机痕迹占用偏大", "\(agent.provider.displayName)"),
+                    detail: CoreText.format("当前分配块口径约 %@；这不等于可直接删除或最终 APFS 可释放空间。", "\(CleanNestFormatting.bytes(agent.allocatedBytes))")
                 ))
             }
             if let largest = agent.artifacts.max(by: { $0.largestFileBytes < $1.largestFileBytes }),
@@ -1456,8 +1456,8 @@ public struct AgentWorkspaceScanner: Sendable {
                     id: "\(agent.provider.rawValue):large-file",
                     level: critical ? .critical : .warning,
                     provider: agent.provider,
-                    title: "\(agent.provider.displayName) 出现超大单文件",
-                    detail: "\(largest.kind.displayName) 中最大文件约 \(CleanNestFormatting.bytes(largest.largestFileBytes))；建议先核对是否仍属于活跃会话。"
+                    title: CoreText.format("%@ 出现超大单文件", "\(agent.provider.displayName)"),
+                    detail: CoreText.format("%@ 中最大文件约 %@；建议先核对是否仍属于活跃会话。", "\(largest.kind.displayName)", "\(CleanNestFormatting.bytes(largest.largestFileBytes))")
                 ))
             }
 
@@ -1473,8 +1473,8 @@ public struct AgentWorkspaceScanner: Sendable {
                 id: "\(agent.provider.rawValue):growth",
                 level: critical ? .critical : .warning,
                 provider: agent.provider,
-                title: "\(agent.provider.displayName) 占用正在明显增长",
-                detail: "与上次基线相比增加 \(CleanNestFormatting.bytes(delta))，折算约 \(CleanNestFormatting.bytes(perHour))/小时。"
+                title: CoreText.format("%@ 占用正在明显增长", "\(agent.provider.displayName)"),
+                detail: CoreText.format("与上次基线相比增加 %@，折算约 %@/小时。", "\(CleanNestFormatting.bytes(delta))", "\(CleanNestFormatting.bytes(perHour))")
             ))
         }
         return alerts.sorted {
@@ -1528,7 +1528,7 @@ public struct AgentWorkspaceOpenFileProbe: Sendable {
             return Result(
                 records: [],
                 succeeded: false,
-                diagnostic: "无法读取当前用户的打开文件表：\(error.localizedDescription)"
+                diagnostic: CoreText.format("无法读取当前用户的打开文件表：%@", "\(error.localizedDescription)")
             )
         }
     }

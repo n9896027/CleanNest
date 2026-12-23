@@ -2,10 +2,31 @@ import AppKit
 import SwiftUI
 import CleanNestCore
 
+// Legacy time-box policy retained for compatibility tests. The load arc is always static.
+struct ThermalRimActivity: Equatable {
+    let sceneActive: Bool
+    let monitorActive: Bool
+    let hostAllowsMotion: Bool
+
+    var eligible: Bool { sceneActive && monitorActive && hostAllowsMotion }
+
+    @MainActor
+    func run(setMoving: (Bool) -> Void) async {
+        guard !Task.isCancelled else { return }
+        setMoving(eligible)
+        guard eligible else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+        } catch { return }
+        setMoving(false)
+    }
+}
+
 struct ThermalPowerPanel: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var liveSample: NativeMonitorSample?
     @State private var windowVisible = false
     @State private var occlusionVisible = false
@@ -63,10 +84,7 @@ struct ThermalPowerPanel: View {
                 AlignedThermalChart(model: chart) { window in
                     store.selectThermalSeriesWindow(window)
                 }
-                ThermalControlStrip(
-                    sample: sample,
-                    ticks: animates
-                )
+                ThermalControlStrip(sample: sample)
             }
         }
         .padding(.top, 4)
@@ -242,7 +260,7 @@ private struct OpticalPowerCore: View {
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .tracking(-0.6)
-                        .contentTransition(.numericText())
+                        .monospacedDigit()
                     Text(model.systemWatts == nil ? "—" : "W")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -319,20 +337,7 @@ private struct OpticalPowerCore: View {
 
     @ViewBuilder
     private var rim: some View {
-        let trim = max(0.015, model.loadFraction)
-        if animates && model.loadFraction > 0 {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
-                rimArc(
-                    trim: trim,
-                    degrees: ThermalPowerPresentation.ringAngleDegrees(
-                        at: context.date,
-                        loadFraction: model.loadFraction
-                    )
-                )
-            }
-        } else {
-            rimArc(trim: model.systemWatts == nil ? 0 : trim, degrees: -90)
-        }
+        rimArc(trim: model.systemWatts == nil ? 0 : model.loadFraction, degrees: -90)
     }
 
     private func rimArc(trim: CGFloat, degrees: Double) -> some View {
@@ -803,7 +808,7 @@ private struct AlignedThermalChart: View {
             case .cpu:
                 return Color(nsColor: NSColor(srgbRed: 0.08, green: 0.35, blue: 0.76, alpha: 1))
             case .gpu:
-                return Color(nsColor: NSColor(srgbRed: 0.66, green: 0.14, blue: 0.56, alpha: 1))
+                return Color(nsColor: NSColor(srgbRed: 0.05, green: 0.44, blue: 0.42, alpha: 1))
             case .nvme:
                 return Color(nsColor: NSColor(srgbRed: 0.78, green: 0.36, blue: 0.04, alpha: 1))
             case .battery:
@@ -814,7 +819,7 @@ private struct AlignedThermalChart: View {
         }
         switch channel {
         case .cpu: return CNTheme.accent
-        case .gpu: return CNTheme.violet
+        case .gpu: return CNTheme.mint
         case .nvme: return CNTheme.haloAmber
         case .battery: return CNTheme.haloCyan
         case .fan: return CNTheme.forestInk.opacity(0.72)
@@ -844,67 +849,20 @@ struct ThermalHostProbe: NSViewRepresentable {
         nsView.schedulePublishIfStateChanged()
     }
 
-    final class ProbeView: NSView {
+    final class ProbeView: MotionHost {
         var onChange: ((Bool, Bool) -> Void)?
-        private var tokens: [NSObjectProtocol] = []
         private var publishScheduled = false
         private var lastPublishedState: (visible: Bool, occlusion: Bool)?
 
         override func viewDidMoveToWindow() {
+            environmentChanged = { [weak self] _ in self?.schedulePublishIfStateChanged() }
             super.viewDidMoveToWindow()
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
-            }
-            tokens.removeAll()
-            if let window {
-                let windowNotificationNames: [Notification.Name] = [
-                    NSWindow.didChangeOcclusionStateNotification,
-                    NSWindow.didBecomeKeyNotification,
-                    NSWindow.didResignKeyNotification,
-                    NSWindow.didMiniaturizeNotification,
-                    NSWindow.didDeminiaturizeNotification,
-                    NSWindow.willCloseNotification
-                ]
-                for name in windowNotificationNames {
-                    tokens.append(NotificationCenter.default.addObserver(
-                        forName: name,
-                        object: window,
-                        queue: .main
-                    ) { [weak self] _ in
-                        self?.schedulePublish()
-                    })
-                }
-            }
-            let appNotificationNames: [Notification.Name] = [
-                NSApplication.didHideNotification,
-                NSApplication.didUnhideNotification
-            ]
-            for name in appNotificationNames {
-                tokens.append(NotificationCenter.default.addObserver(
-                    forName: name,
-                    object: NSApp,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.schedulePublish()
-                })
-            }
-            schedulePublish()
-        }
-
-        override func viewDidHide() {
-            super.viewDidHide()
-            schedulePublish()
-        }
-
-        override func viewDidUnhide() {
-            super.viewDidUnhide()
-            schedulePublish()
+            schedulePublishIfStateChanged()
         }
 
         func currentVisibilityState() -> (visible: Bool, occlusion: Bool) {
-            let visible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor
-            let occlusion = visible && (window?.occlusionState.contains(.visible) == true)
-            return (visible, occlusion)
+            let visible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
+            return (visible, visible && eligible)
         }
 
         func schedulePublishIfStateChanged() {
@@ -940,11 +898,6 @@ struct ThermalHostProbe: NSViewRepresentable {
             }
         }
 
-        deinit {
-            for token in tokens {
-                NotificationCenter.default.removeObserver(token)
-            }
-        }
     }
 }
 

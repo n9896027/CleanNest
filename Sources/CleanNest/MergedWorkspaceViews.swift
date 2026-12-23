@@ -33,38 +33,18 @@ struct CleanupSpaceContainerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                CNSegmentedFilterBar(
-                    items: [
-                        CNSegmentedFilterItem(
-                            id: CleanupSpaceSegment.recommended,
-                            title: CNL10n.string("推荐"),
-                            badgeCount: recommendedCount > 0 ? recommendedCount : nil
-                        ),
-                        CNSegmentedFilterItem(
-                            id: CleanupSpaceSegment.allItems,
-                            title: CNL10n.string("全部项目"),
-                            badgeCount: store.cleanupCandidates.isEmpty ? nil : store.cleanupCandidates.count
-                        ),
-                        CNSegmentedFilterItem(
-                            id: CleanupSpaceSegment.preferences,
-                            title: CNL10n.string("清理偏好"),
-                            badgeCount: store.evolutionMemory.pendingRuleCount > 0 ? store.evolutionMemory.pendingRuleCount : nil
-                        )
-                    ],
-                    selection: modeBinding
-                )
-
-                Spacer(minLength: 8)
-
-                if store.selectedCleanupCount > 0 {
-                    StatusPill(
-                        text: CNL10n.format("已保留 %d 项手选草稿", store.selectedCleanupCount),
-                        symbol: "checkmark.circle",
-                        style: .success
-                    )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    cleanupSegments.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 8)
+                    draftStatus
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    cleanupSegments
+                    draftStatus
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, CNTheme.pagePadding)
             .padding(.top, 8)
             .padding(.bottom, 4)
@@ -77,6 +57,40 @@ struct CleanupSpaceContainerView: View {
             case .preferences:
                 EvolutionView()
             }
+        }
+    }
+
+    private var cleanupSegments: some View {
+        CNSegmentedFilterBar(
+            items: [
+                CNSegmentedFilterItem(
+                    id: CleanupSpaceSegment.recommended,
+                    title: CNL10n.string("推荐"),
+                    badgeCount: recommendedCount > 0 ? recommendedCount : nil
+                ),
+                CNSegmentedFilterItem(
+                    id: CleanupSpaceSegment.allItems,
+                    title: CNL10n.string("全部项目"),
+                    badgeCount: store.cleanupCandidates.isEmpty ? nil : store.cleanupCandidates.count
+                ),
+                CNSegmentedFilterItem(
+                    id: CleanupSpaceSegment.preferences,
+                    title: CNL10n.string("清理偏好"),
+                    badgeCount: store.evolutionMemory.pendingRuleCount > 0 ? store.evolutionMemory.pendingRuleCount : nil
+                )
+            ],
+            selection: modeBinding
+        )
+    }
+
+    @ViewBuilder
+    private var draftStatus: some View {
+        if store.selectedCleanupCount > 0 {
+            StatusPill(
+                text: CNL10n.format("已保留 %d 项手选草稿", store.selectedCleanupCount),
+                symbol: "checkmark.circle",
+                style: .success
+            )
         }
     }
 
@@ -240,7 +254,8 @@ struct DeveloperToolsContainerView: View {
                 Text(CNL10n.string("原生命令与移入废纸篓分别确认"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, CNTheme.pagePadding)
             .padding(.top, 8)
@@ -358,7 +373,7 @@ private struct DeveloperToolCachesStandaloneView: View {
                         }
                     } else if store.nativeDeveloperStorageIsRefreshing {
                         HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
+                            StaticBusyIndicator().controlSize(.small)
                             Text("正在读取 Git、uv、pnpm、Xcode 模拟器与容器原生账本…")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

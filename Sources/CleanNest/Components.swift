@@ -107,7 +107,7 @@ struct CNCeramicActionButton: View {
                                 endPoint: .bottom
                             )
                             .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.6))
-                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.80).opacity(0.28), radius: 2.0, x: 0, y: -1.6))
+                            .shadow(.inner(color: Color(red: 0.71, green: 0.74, blue: 0.8).opacity(0.28), radius: 2.0, x: 0, y: -1.6))
                         )
                 }
             }
@@ -116,10 +116,10 @@ struct CNCeramicActionButton: View {
                     .strokeBorder(
                         LinearGradient(
                             colors: isDark
-                                ? [CNTheme.haloCoral.opacity(0.88), CNTheme.haloViolet.opacity(0.75), CNTheme.haloCyan.opacity(0.92)]
+                                ? [CNTheme.haloCoral.opacity(0.88), CNTheme.haloCyan.opacity(0.75), CNTheme.haloCyan.opacity(0.92)]
                                 : [
                                     Color(red: 0.949, green: 0.655, blue: 0.608),
-                                    Color(red: 0.741, green: 0.655, blue: 0.941),
+                                    Color(red: 0.655, green: 0.741, blue: 0.941),
                                     Color(red: 0.502, green: 0.792, blue: 0.886)
                                 ],
                             startPoint: .topLeading,
@@ -133,7 +133,7 @@ struct CNCeramicActionButton: View {
                     ? .clear
                     : (isDark
                         ? CNTheme.haloCyan.opacity(isHovered ? 0.26 : 0.16)
-                        : Color(red: 0.34, green: 0.29, blue: 0.36).opacity(isHovered ? 0.14 : 0.09)),
+                        : Color(red: 0.29, green: 0.34, blue: 0.36).opacity(isHovered ? 0.14 : 0.09)),
                 radius: 9,
                 y: 3
             )
@@ -736,7 +736,7 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                         if reduceMotion {
                             selection = item.id
                         } else {
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                            staticUpdate {
                                 selection = item.id
                             }
                         }
@@ -844,7 +844,7 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                 if reduceMotion {
                     selection = targetID
                 } else {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                    staticUpdate {
                         selection = targetID
                     }
                 }
@@ -1102,7 +1102,7 @@ struct OperationBanner: View {
         if let message = store.phase.message {
             HStack(spacing: 10) {
                 if store.phase.isBusy {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                 } else {
                     Image(systemName: statusSymbol)
                         .foregroundStyle(tint)

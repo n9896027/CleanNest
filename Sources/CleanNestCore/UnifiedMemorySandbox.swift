@@ -398,7 +398,8 @@ public enum UnifiedMemorySandboxCalculator {
         swapTotalBytes: Int64 = 0,
         pressureLevel: MemoryPressureLevel = .unknown,
         capturedAt: Date = Date(),
-        systemUsedBytes: Int64? = nil
+        systemUsedBytes: Int64? = nil,
+        unattributedAppBytes: Int64 = 0
     ) -> UnifiedMemorySandboxSnapshot {
         let total = max(0, totalPhysicalBytes)
         let rawWired = max(0, wiredBytes)
@@ -423,7 +424,9 @@ public enum UnifiedMemorySandboxCalculator {
         var rawLocalModel: Int64 = 0
         var rawAgent: Int64 = 0
         var rawContainers: Int64 = 0
-        var rawGeneral: Int64 = 0
+        // A compact host-only reading can still distinguish app memory from
+        // wired/compressed pages. Never add the aggregate to per-process rows.
+        var rawGeneral: Int64 = processes.isEmpty ? max(0, unattributedAppBytes) : 0
         var userWiredTotal: Int64 = 0
 
         var localModelCount = 0

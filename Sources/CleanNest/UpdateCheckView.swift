@@ -135,7 +135,7 @@ struct UpdateCheckView: View {
             Circle()
                 .fill(statusTint.opacity(0.12))
             if store.appUpdateState.isChecking {
-                ProgressView()
+                StaticBusyIndicator()
                     .controlSize(.small)
             } else {
                 Image(systemName: statusSymbol)
@@ -155,7 +155,7 @@ struct UpdateCheckView: View {
                     .foregroundStyle(.secondary)
             case .downloading(let package):
                 HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                     Text(CNL10n.format(
                         "正在下载官方安装包（%@）…",
                         CleanNestFormatting.bytes(package.byteCount)
@@ -163,7 +163,7 @@ struct UpdateCheckView: View {
                 }
             case .verifying:
                 HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
+                    StaticBusyIndicator().controlSize(.small)
                     Text("正在校验 SHA-256、Developer ID Installer 签名与 Gatekeeper 系统评估…")
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -245,7 +245,7 @@ struct UpdateCheckView: View {
         case .noPublishedRelease:
             return CNL10n.string("尚未发布正式版本")
         case .updateAvailable(_, let release):
-            return CNL10n.format("发现新版本 %@", release.tagName)
+            return CNL10n.format("发现新版本 %@", release.updateDisplayVersion)
         case .upToDate:
             return CNL10n.string("已经是最新正式版本")
         case .localVersionAhead:

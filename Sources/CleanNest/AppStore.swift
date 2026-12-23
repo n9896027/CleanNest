@@ -23,7 +23,7 @@ final class AppStore: ObservableObject {
     @Published var developerToolsMode: DeveloperToolsSegment = .containers
     @Published var selectedPortRadarEntryID: String?
     @Published var dismissedOverviewUrgentEventID: String?
-    @Published var phase: OperationPhase = .idle
+    @Published var phase: OperationPhase = .idle { didSet { samplingDemandChanged() } }
 
     var builtInEngineDisplayName: String { "CleanNest Native" }
     var builtInEngineStatusText: String { "内置引擎就绪" }
@@ -95,9 +95,17 @@ final class AppStore: ObservableObject {
     @Published var selectedCleanupIDs = Set<String>()
     @Published var includeApplicationCaches = false
     @Published var includeMediaAndDuplicates = true
-    @Published var optedInWorkspaceRoots: [URL] = []
+    var workspaceValidationTask: Task<Void, Never>?
+    var workspaceRootRevision: UInt64 = 0
+    @Published var optedInWorkspaceRoots: [URL] = [] {
+        didSet { workspaceRootRevision &+= 1 }
+    }
     @Published var projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.defaultMinimumInactiveDays
     @Published var cleanupScanInsights = CleanupScanInsights.empty
+    var cleanupScanRequest: String?
+    var cleanupSkippedCount = 0
+    @Published var cleanupStage: CleanupStage?
+    @Published var restoreReceipt: RestoreReceipt?
     @Published var cleanupScanSession: CleanupScanSession?
     @Published var cleanupScanIncludedMediaAndDuplicates = false
     @Published var cleanupScanIncludedApplicationCaches = false
@@ -116,6 +124,20 @@ final class AppStore: ObservableObject {
     @Published var cleanupRestoringItemID: String?
     @Published var cleanupRestoringRecordID: String?
     @Published var requestedCleanupLedgerRecordID: String?
+    let ledgerWorker = CleanupLedgerWorker()
+    var ledgerGeneration: UInt64 = 0
+    var ledgerWriteInFlight = false
+    var diskGeneration: UInt64 = 0
+    var historyLoadID: UUID?
+    var historyLoadTask: Task<Void, Never>?
+    var startupEntries: [ActivityEntry] = []
+    var clearedStartupActivities = false
+    var resetStartupTotals = false
+    var clearedStartupAlerts = false
+    var recoveryLoadID = UUID()
+    var policyImportID = UUID()
+    let receiptWrites = DispatchQueue(label: "CleanNest.receiptWrites", qos: .utility)
+    var ledgerPresence: [String: LedgerPresence] = [:]
     @Published var cleanupLedgerRefreshToken = UUID()
     @Published var mountedInstallerVolumes: [MountedInstallerVolume] = []
     @Published var ejectingMountedInstallerID: String?
@@ -152,6 +174,7 @@ final class AppStore: ObservableObject {
     @Published var localModelRuntimeSnapshot = LocalModelRuntimeSnapshot.empty {
         didSet {
             guard localModelRuntimeSnapshot != oldValue else { return }
+            if localModelRuntimeSnapshot.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 }
             scheduleActiveLocalModelDescriptorsRefresh()
         }
     }
@@ -192,14 +215,19 @@ final class AppStore: ObservableObject {
     @Published var standaloneOrphanedPreferences: [OrphanedLeftoverItem] = []
     @Published var selectedOrphanedLeftoverIDs = Set<String>()
     @Published var orphanedLeftoversHaveScanned = false
-    @Published var orphanedLeftoversIsScanning = false
+    @Published var orphanedLeftoversIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var orphanedLeftoversMessage: String?
     @Published var orphanedLeftoversMessageIsWarning = false
     @Published var lastOrphanedCleanupExecutionID: String?
 
     @Published var diskReport: DiskReport?
     let systemDataState = SystemDataPresentationState()
-    @Published var diskRoot = AppStore.startupDiskRoot
+    @Published var diskRoot = AppStore.startupDiskRoot {
+        didSet { if diskRoot != oldValue { refreshDiskPresentation() } }
+    }
+    @Published var diskPresentation: DiskPresentation?
+    var diskPresentationID = UUID()
+    var advisorRevision = UUID()
     @Published var diskHasScanned = false
     @Published var diskScanProgress: DiskScanProgress?
     @Published var diskPartialReport: DiskReport?
@@ -243,12 +271,16 @@ final class AppStore: ObservableObject {
     @Published var waitingForFullDiskAccessReturn = false
     @Published var diskPrivacyBlockMessage: String?
     @Published var hiddenSpaceTrapSnapshot: HiddenSpaceTrapSnapshot?
+    var worktreeArtifacts: [WorktreeArtifact] = []
+    var toolchainRevisions: [ToolchainRevision] = []
+    var storageScanCompleted = false
+    @Published var worktreeReviewExpanded = false
     @Published var spaceAdvisorReport: SpaceSavingAdvisorReport?
     @Published var spaceAdvisorIsRunning = false
     @Published var spaceAdvisorStageText: String = ""
     @Published var spaceAdvisorCompletedSteps: Int = 0
     let spaceAdvisorTotalSteps: Int = 7
-    var activeSpaceAdvisorTask: Task<Void, Never>?
+    var activeSpaceAdvisorTask: Task<Void, Never>? { didSet { samplingDemandChanged() } }
     @Published var spaceAdvisorPendingConfirmation: SpaceAdvisorPendingConfirmation?
     @Published var spaceAdvisorIsExecutingAction = false
     @Published var spaceAdvisorExecutionStageText: String = ""
@@ -284,7 +316,7 @@ final class AppStore: ObservableObject {
     @Published var adeInsightCancelNotice: String?
     @Published var requestedSnapshotScrollTarget: String?
     @Published var snapshotFocusedCleanupKind: CleanupKind?
-    var activeADEInsightTask: Task<Void, Never>?
+    var activeADEInsightTask: Task<Void, Never>? { didSet { samplingDemandChanged() } }
     let agentWorkspaceState = AgentWorkspacePresentationState()
 
     var agentWorkspaceSummary: AgentWorkspaceSummary? {
@@ -297,7 +329,7 @@ final class AppStore: ObservableObject {
     }
     var agentWorkspacePhase: AgentWorkspaceScanPhase {
         get { agentWorkspaceState.phase }
-        set { agentWorkspaceState.phase = newValue }
+        set { agentWorkspaceState.phase = newValue; samplingDemandChanged() }
     }
     var agentWorkspaceDiagnostic: String {
         get { agentWorkspaceState.diagnostic }
@@ -396,7 +428,7 @@ final class AppStore: ObservableObject {
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
-    @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly
+    @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly { didSet { samplingDemandChanged() } }
     /// Menu-bar-only launch must not treat the initial key window as a request
     /// to mount the main workspace. Explicit open paths set this first.
     var acceptsImplicitMainWindowPresentation: Bool = !CleanNestLaunchContext.menuBarOnly
@@ -415,8 +447,13 @@ final class AppStore: ObservableObject {
     @Published var appUpdateNotice: String?
 
     // MARK: - 0.13.0 Runtime Control Plane State
-    @Published var agentProcessTopology: AgentProcessTopologySnapshot = .empty
-    @Published var agentProcessTopologyIsScanning = false
+    var topologyGeneration: UInt64 = 0
+    @Published var agentProcessTopology: AgentProcessTopologySnapshot = .empty {
+        didSet {
+            if agentProcessTopology.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 }
+        }
+    }
+    @Published var agentProcessTopologyIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var selectedOrphanProcessIDs = Set<String>()
     @Published var orphanProcessReapIsRunning = false
     @Published var orphanProcessReapMessage: String?
@@ -424,8 +461,10 @@ final class AppStore: ObservableObject {
     @Published var lastOrphanProcessReapBatch: OrphanProcessReapBatchResult?
     @Published var pendingForceKillOrphanNodes: [AgentProcessNode] = []
 
-    @Published var localPortRadar: LocalPortRadarSnapshot = .empty
-    @Published var localPortRadarIsScanning = false
+    @Published var localPortRadar: LocalPortRadarSnapshot = .empty {
+        didSet { if localPortRadar.capturedAt != oldValue.capturedAt { topologyGeneration &+= 1 } }
+    }
+    @Published var localPortRadarIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var localPortRadarFilter: LocalPortRadarFilter = .all
     @Published var requestedPortRadarSearchQuery: String?
     @Published var portRadarSearchQuery = ""
@@ -436,7 +475,7 @@ final class AppStore: ObservableObject {
     @Published var incidentFlightRecorderDiagnostic: String?
 
     @Published var macDevDoctorReport: MacDevDoctorReport?
-    @Published var macDevDoctorIsScanning = false
+    @Published var macDevDoctorIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var hardwareLongevity: HardwareLongevitySnapshot?
     @Published var hardwareLongevityIsRefreshing = false
     @Published var selectedBrokenLaunchAgentIDs = Set<String>()
@@ -450,7 +489,7 @@ final class AppStore: ObservableObject {
     @Published var brokenSymlinkCleanupMessageIsWarning = false
     @Published var lastBrokenSymlinkCleanupExecutionID: String?
 
-    @Published var desktopWidgetsEnabled = false
+    @Published var desktopWidgetsEnabled = false { didSet { samplingDemandChanged() } }
     @Published var desktopWidgetShowMemoryCard = true
     @Published var desktopWidgetShowStorageCard = true
     @Published var desktopWidgetShowGuardCard = true
@@ -464,7 +503,7 @@ final class AppStore: ObservableObject {
 
     // MARK: - 0.14.0 Container Virtual Disks & Xcode Simulator Deep Governance
     @Published var containerSimulatorSnapshot: ContainerSimulatorSnapshot?
-    @Published var containerSimulatorIsScanning = false
+    @Published var containerSimulatorIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var containerSimulatorRunningAction: ContainerSimulatorActionKind?
     @Published var containerSimulatorPendingAction: ContainerSimulatorActionKind?
     @Published var containerSimulatorIsRunningTargetedAction = false
@@ -538,13 +577,24 @@ final class AppStore: ObservableObject {
     var metricsSamplingTask: Task<Void, Never>?
     var nativeMonitorTask: Task<Void, Never>?
     var nativeMonitorSamplingID = UUID()
-    var isMenuBarPopoverVisible = false
+    var quietNativePoll = QuietNativePoll()
+    var nextQuietNativeSample = ContinuousClock.now
+    var sleepGeneration: UInt64 = 0
+    var systemSleeping = false
+    var displaySleeping = false
+    let monitorSleeping = CurrentValueSubject<Bool, Never>(false)
+    var wakeBoundary = Date.distantPast
+    var modelPopoverVisible = false { didSet { samplingDemandChanged() } }
+    var monitoringQuiet = false
+    var nextQuietGuardRefresh = ContinuousClock.now.advanced(by: .seconds(300))
+    var monitoringStarted = false
+    var isMenuBarPopoverVisible = false { didSet { samplingDemandChanged() } }
     /// Cluster-frequency and thermal-series sampling. Stays off while a
     /// menu-bar-only process has neither the main window nor the popover.
     var thermalDetailSamplingEnabled = false
     /// Off until the user turns it on. Launch does not register a helper.
     let thermalCoordinator: ThermalControlCoordinator
-    @Published var thermalAutopilotEnabled = false
+    @Published var thermalAutopilotEnabled = false { didSet { samplingDemandChanged() } }
     @Published var thermalCurveChoiceRaw = "strong"
     @Published var thermalControlLeaseRaw = "fifteenMinutes"
     var thermalAutopilotEngine = ThermalAutopilotEngine()
@@ -554,13 +604,24 @@ final class AppStore: ObservableObject {
     @Published var thermalHelperStatusKey = "未安装"
     @Published var thermalFanless = false
     @Published var thermalControlMessage = ""
-    @Published var thermalEscortActive = false
+    @Published var thermalEscortActive = false { didSet { samplingDemandChanged() } }
     @Published var thermalFansLinked = true
-    @Published var thermalLeaseDeadline: Date?
+    var thermalExpiryTask: Task<Void, Never>?
+    @Published var thermalLeaseDeadline: Date? {
+        didSet {
+            thermalExpiryTask?.cancel()
+            guard let deadline = thermalLeaseDeadline, !demoMode else { thermalExpiryTask = nil; return }
+            thermalExpiryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+                guard let self, !self.hasShutdownForTermination, deadline == self.thermalLeaseDeadline else { return }
+                self.noteThermalLeaseClock(Date())
+            }
+        }
+    }
     @Published var thermalCustomPoints: [ThermalCurvePoint] = ThermalControlCurve.balanced.points
     @Published var thermalFanPercents: [Double] = []
-    var thermalManualPercent: Double?
-    var thermalControlInFlight = false
+    var thermalManualPercent: Double? { didSet { samplingDemandChanged() } }
+    var thermalControlInFlight = false { didSet { samplingDemandChanged() } }
     var thermalControlRequestID = UUID()
     var thermalSuspended = false
 
@@ -589,7 +650,7 @@ final class AppStore: ObservableObject {
     @Published var proAutopilotDraftController = AutomationPolicyDraftController()
     @Published var proTurboLinkThermalEscort = false
     @Published var proModelVaultReport: AIModelVaultScanReport?
-    @Published var proModelVaultIsScanning = false
+    @Published var proModelVaultIsScanning = false { didSet { samplingDemandChanged() } }
     @Published var proSameVolumeSpacePlan: SameVolumeSpacePlan?
     @Published var proModelCoWLedgerEntries: [ModelCoWDedupLedgerEntry] = []
     @Published var proCompletedDedupGroupIDs: [String] = []
@@ -613,33 +674,40 @@ final class AppStore: ObservableObject {
     @Published var lastExecutionBatchReceipt: ExecutionBatchReceipt?
     @Published var lastSpaceMetricsSummary: UnifiedSpaceMetricsSummary?
     var telemetryVisibilityCoordinator = TelemetrySurfaceVisibilityCoordinator()
-    var lastCleanupLedgerPersisted = true
     var suppressNextAutomaticScanForHistory = false
     @Published var proAppliedTeamPolicy: ProTeamPolicyPack?
     @Published var proLastAutopilotResult: ProAutopilotPassResult?
-    @Published var proFloatingHUDEnabled = false
-    @Published var proIsExecutingAction = false
+    @Published var proFloatingHUDEnabled = false { didSet { samplingDemandChanged() } }
+    @Published var proIsExecutingAction = false { didSet { samplingDemandChanged() } }
     @Published var proActionMessage: String?
     @Published var proActionMessageIsWarning = false
     @Published var proActivationFocusRequestID = UUID()
     @Published var proActivationPromptHint: String?
 
     var proCockpitReleaseTask: Task<Void, Never>?
+    var bandwidthConsumers = Set<TelemetryConsumerSurface>()
+    var bandwidthGeneration: UInt64 = 0
     var proBandwidthSamplingTask: Task<Void, Never>?
     var activeLocalModelDescriptorsRefreshTask: Task<Void, Never>?
-    var activeLocalModelDescriptorsGeneration: UInt64 = 0
+    let descriptorGenerationChanged = PassthroughSubject<Void, Never>()
+    var activeLocalModelDescriptorsGeneration: UInt64 = 0 {
+        didSet { descriptorGenerationChanged.send() }
+    }
     var proAutopilotBackgroundTask: Task<Void, Never>?
-    var proAutopilotBackgroundPassExecuting = false
+    var proAutopilotBackgroundPassExecuting = false { didSet { samplingDemandChanged() } }
     var hasShutdownForTermination = false
     var proModelVaultScanTask: Task<AIModelVaultScanReport, Never>?
+    var proLedgerRequest = UUID()
+    var volumePlanRequest = UUID()
+    @Published var volumeReceipt: VolumeReceipt?
     var proModelVaultScanID = UUID()
     var proTurboRefreshID = UUID()
     var isSystemStatusProcessTabVisible = false
     var liveProcessSamplingTask: Task<Void, Never>?
     var liveProcessSamplingID = UUID()
-    var activeCleanupScanTask: Task<Void, Never>?
-    var activeDiskScanTask: Task<Void, Never>?
-    var activeMaintenanceTask: Task<Void, Never>?
+    var activeCleanupScanTask: Task<Void, Never>? { didSet { samplingDemandChanged() } }
+    var activeDiskScanTask: Task<Void, Never>? { didSet { samplingDemandChanged() } }
+    var activeMaintenanceTask: Task<Void, Never>? { didSet { samplingDemandChanged() } }
     var maintenanceTokenLock = MaintenanceOperationTokenLock()
     var hasLoadedMaintenanceHistory = false
     var appUpdateCheckID = UUID()
@@ -654,7 +722,7 @@ final class AppStore: ObservableObject {
     var localModelDiscoveryID = UUID()
     var localModelRuntimeMonitorTask: Task<Void, Never>?
     var agentWorkspaceMonitorTask: Task<Void, Never>?
-    var activeAgentWorkspaceScanTask: Task<AgentWorkspaceScannerResponse, Error>?
+    var activeAgentWorkspaceScanTask: Task<AgentWorkspaceScannerResponse, Error>? { didSet { samplingDemandChanged() } }
     var agentWorkspaceReleaseTask: Task<Void, Never>?
     var systemStatusReleaseTask: Task<Void, Never>?
     var runtimeProcessReleaseTask: Task<Void, Never>?
@@ -673,6 +741,7 @@ final class AppStore: ObservableObject {
     var hasLoadedWidgetSnapshot = false
     var lastSubItemByWorkspace: [PrimaryWorkspace: SidebarItem] = [:]
     var systemAlertTimeline = SystemAlertTimeline()
+    @Published var lastAlertSaveFailure: String?
     var systemAlertPersistenceTask: Task<Void, Never>?
     var agentWorkspaceScanID = UUID()
     var pendingAgentWorkspaceDetailProvider: AgentWorkspaceProvider?
@@ -698,10 +767,6 @@ final class AppStore: ObservableObject {
             appearancePreference = parsedAppearance
         }
         if !demoMode {
-            let savedPaths = settings.stringArray(forKey: "optedInWorkspaceRoots") ?? []
-            optedInWorkspaceRoots = savedPaths
-                .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
-                .filter { SafePathPolicy.isAllowedWorkspaceRoot($0) }
             if settings.object(forKey: "projectArtifactMinimumInactiveDays") != nil {
                 let storedDays = settings.integer(forKey: "projectArtifactMinimumInactiveDays")
                 projectArtifactMinimumInactiveDays = ProjectArtifactScanConfiguration.supportedInactiveDayOptions.contains(storedDays)
@@ -829,20 +894,6 @@ final class AppStore: ObservableObject {
                 await self?.restoreVerifiedAppUpdatePackage()
             }
         }
-        if !demoMode,
-           var timeline = try? SystemAlertTimelinePersistence.load(
-               from: CleanNestDataPaths.systemAlertTimeline()
-           ) {
-            let repaired = timeline.closeUnfinishedEventsFromPreviousRun()
-            systemAlertTimeline = timeline
-            systemAlertEvents = timeline.events
-            if repaired {
-                try? SystemAlertTimelinePersistence.save(
-                    timeline,
-                    to: CleanNestDataPaths.systemAlertTimeline()
-                )
-            }
-        }
         refreshLaunchAtLoginStatus()
         localAIEndpoint = settings.string(forKey: "localAIEndpoint") ?? "http://127.0.0.1:8080/v1"
         localAIServiceModelID = settings.string(forKey: "localAIServiceModelID") ?? ""
@@ -882,10 +933,8 @@ final class AppStore: ObservableObject {
             hasLoadedDiskManualDecisions = true
             hasLoadedAgentWorkspaceRecoveryRecords = true
         } else {
-            loadActivities()
-            loadActivityLifetimeTotals()
-            loadMaintenanceHistory()
-            loadAgentWorkspaceSummary()
+            loadWorkspaceRoots(settings.stringArray(forKey: "optedInWorkspaceRoots") ?? [])
+            startHistoryLoad()
             loadCleanupExecutionLedger()
             refreshDiskCapacity()
         }
@@ -967,11 +1016,15 @@ final class AppStore: ObservableObject {
             }
     }
 
-    func makeCleanupTrashService() -> TrashService {
-        TrashService(
-            policy: SafePathPolicy(optedInWorkspaceRoots: optedInWorkspaceRoots),
-            applicationRecycler: WorkspaceApplicationRecycler.recycle
-        )
+    func makeCleanupTrashService() async -> TrashService {
+        await workspaceValidationTask?.value
+        let roots = optedInWorkspaceRoots
+        return await Task.detached(priority: .userInitiated) {
+            TrashService(
+                policy: SafePathPolicy(optedInWorkspaceRoots: roots),
+                applicationRecycler: WorkspaceApplicationRecycler.recycle
+            )
+        }.value
     }
 
     var filteredApplications: [InstalledApplication] {
@@ -1008,22 +1061,9 @@ final class AppStore: ObservableObject {
         fullDiskAccessProbeResult == .accessible
     }
 
-    var currentDiskTraversalMayRequireFullDiskAccess: Bool {
-        diskTraversalMayRequireFullDiskAccess(diskRoot)
-    }
-
-    var currentDiskTargetIsDirectlyProtected: Bool {
-        DiskPrivacyPolicy.isDirectlyProtectedTarget(
-            root: diskRoot,
-            homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-        )
-    }
-
-    var startupDiskDisplayName: String {
-        let name = FileManager.default.displayName(atPath: Self.startupDiskRoot.path)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Macintosh HD" : name
-    }
+    var currentDiskTraversalMayRequireFullDiskAccess: Bool { diskPresentation?.requiresAccess ?? true }
+    var currentDiskTargetIsDirectlyProtected: Bool { diskPresentation?.protected ?? true }
+    var startupDiskDisplayName: String { diskPresentation?.name ?? "Macintosh HD" }
 
     var diskCapacityReconciliation: DiskCapacityReconciliation? {
         guard let diskVolumeSnapshot,
@@ -1040,7 +1080,7 @@ final class AppStore: ObservableObject {
 
     var diskPrivacyNoticeDetail: String? {
         if let diskPrivacyBlockMessage { return diskPrivacyBlockMessage }
-        if currentDiskTraversalIsBlocked {
+        if diskPresentation != nil && currentDiskTraversalIsBlocked {
             if fullDiskAccessProbeIsRunning {
                 return "正在检测受保护目录访问权限；完成前不会进入该隐私目录。"
             }
@@ -1061,10 +1101,8 @@ final class AppStore: ObservableObject {
         diskPrivacyBlockMessage != nil
     }
 
-    func diskFreeSpaceBytes() -> Int64 {
-        let path = FileManager.default.homeDirectoryForCurrentUser.path
-        let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path)
-        return max(0, (attributes?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0)
+    func diskFreeSpaceBytes() async -> Int64 {
+        await currentDiskCapacity()?.free ?? 0
     }
 
     func relieveAllocatorPressure() async -> UInt64 {
@@ -1100,20 +1138,28 @@ final class AppStore: ObservableObject {
         [7, 30, 90, 365].min { abs($0 - days) < abs($1 - days) } ?? 30
     }
 
-    func currentDiskCapacity() -> (total: Int64, free: Int64)? {
+    nonisolated static func diskCapacity() -> (total: Int64, free: Int64)? {
         let path = FileManager.default.homeDirectoryForCurrentUser.path
         guard let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path) else {
             return nil
         }
-        return (
-            (attributes[.systemSize] as? NSNumber)?.int64Value ?? 0,
-            (attributes[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        )
+        guard let total = attributes[.systemSize] as? NSNumber,
+              let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+        return (total.int64Value, free.int64Value)
+    }
+
+    func currentDiskCapacity() async -> (total: Int64, free: Int64)? {
+        await Task.detached(priority: .utility) { Self.diskCapacity() }.value
     }
 
     func refreshDiskCapacity() {
-        guard let capacity = currentDiskCapacity() else { return }
-        if diskTotalBytes != capacity.total { diskTotalBytes = capacity.total }
-        if diskFreeBytes != capacity.free { diskFreeBytes = capacity.free }
+        diskGeneration &+= 1
+        let token = diskGeneration
+        Task { [weak self] in
+            guard let self, let capacity = await self.currentDiskCapacity(),
+                  token == self.diskGeneration else { return }
+            if self.diskTotalBytes != capacity.total { self.diskTotalBytes = capacity.total }
+            if self.diskFreeBytes != capacity.free { self.diskFreeBytes = capacity.free }
+        }
     }
 }
