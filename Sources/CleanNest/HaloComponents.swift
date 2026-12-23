@@ -4,7 +4,7 @@ import CleanNestCore
 // MARK: - 3D Akoya South Sea Pearl Sphere Primitive
 
 /// Renders a true 3D spherical Akoya / South Sea Pearl:
-/// - Light Mode: Pinpoint gallery window highlight + warm rose-champagne / opal-violet / celadon-ice orient + bottom glaze bounce
+/// - Light Mode: Pinpoint gallery window highlight + warm rose-champagne / opal-champagne / celadon-ice orient + bottom glaze bounce
 /// - Dark Mode: Luminous ceramic-pearl sphere with crisp specular highlight and subtle iridescent aura
 struct CNAkoyaPearlOrb: View {
     var diameter: CGFloat = 22
