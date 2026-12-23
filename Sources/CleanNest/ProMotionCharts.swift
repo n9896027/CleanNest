@@ -237,7 +237,7 @@ struct LoadChart: View {
         let windows = [baseline, candidate]
         var result = [Track(\.frequencyGHz, "GHz", 120, windows), Track(\.watts, "W", 120, windows),
                       Track(\.temperatureCelsius, "°C", 180, windows)]
-        if !fanless { result.append(Track(\.observedRPM, "RPM", 240, windows)) }
+        if !fanless { result.append(Track(\.observedRPM, "RPM", 220, windows)) }
         return result
     }
 

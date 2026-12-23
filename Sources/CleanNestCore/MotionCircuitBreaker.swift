@@ -17,7 +17,7 @@ public enum MotionUnit: String, CaseIterable, Sendable {
         case .activity, .scan, .confirm, .hud: 120
         case .contention, .execute: 160
         case .budget: 220
-        case .load: 240
+        case .load: 220
         case .volume: 200
         default: 0
         }

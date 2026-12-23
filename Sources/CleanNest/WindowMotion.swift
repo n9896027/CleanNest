@@ -64,7 +64,7 @@ final class WindowMotion {
             NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
             NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
             NSWindow.didChangeScreenNotification, NSWindow.willBeginSheetNotification,
-            NSWindow.didEndSheetNotification, NSWindow.didBecomeKeyNotification
+            NSWindow.didEndSheetNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification
         ], window)
         observe(.default, [
             NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification,
@@ -125,6 +125,7 @@ final class WindowMotion {
 
     func state(_ host: MotionHost) -> MotionEnvironment {
         var e = environment
+        if host.requiresFocus { e.active = e.active && window?.isKeyWindow == true }
         e.mounted = window != nil && window === host.window
         e.inViewport = !host.isHiddenOrHasHiddenAncestor && !host.visibleRect.isEmpty
         e.swiftReduceMotion = host.reduce
@@ -237,6 +238,7 @@ class MotionHost: NSView {
         if let owner { owner.prepare(self, milliseconds: milliseconds) }
         else { beforeMount += milliseconds }
     }
+    var requiresFocus = false
     var enabled = true, reduce = false
     var progress = 1.0 { didSet { needsDisplay = true } }
     var lifecycle: ((Notification.Name) -> Void)?
@@ -319,6 +321,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduce
     let unit: MotionUnit
     let value: Value
+    var requiresFocus = false
     var preparationMilliseconds: Double = 0
     var animate: (Value, Value, CGSize, CGFloat) -> Bool = { _, _, _, _ in true }
     var mix: (Value, Value, Double) -> Value = { _, target, _ in target }
@@ -351,6 +354,7 @@ struct MotionCanvas<Value: Equatable>: NSViewRepresentable {
             host.needsDisplay = true
         }
         host.unit = unit
+        host.requiresFocus = requiresFocus
         host.reduce = reduce
         host.recheck()
         let previous = host.model

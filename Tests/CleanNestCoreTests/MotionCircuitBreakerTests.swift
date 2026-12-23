@@ -134,7 +134,7 @@ final class MotionCircuitBreakerTests: XCTestCase {
     func testTwentyThreeExactContracts() {
         let durations = ["overview.scan":140,"activity.receipt":120,"cleanup.scan":120,"cleanup.confirm":120,
                          "cleanup.execute":160,"cleanup.restore":140,"hud.state":120,"pro.budget":220,
-                         "pro.contention":160,"pro.load":240,"pro.volume":200]
+                         "pro.contention":160,"pro.load":220,"pro.volume":200]
         let locked = ["analyze","applications","containersAndSimulators","runtimeProcesses","models",
                       "agentWorkspace","status","devDoctor","settings","menuBarPopover","desktopCardHUD","global"]
         XCTAssertEqual(Set(MotionUnit.allCases.map(\.rawValue)), Set(Array(durations.keys) + locked.map { $0 + ".static" }))
