@@ -61,6 +61,10 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 | --- | --- | --- | --- | --- |
 | 7 维省空间诊断、4 类隐藏吞盘陷阱，SHA-256 废纸篓账本支持单项找回 | 孤儿 MCP 温和回收、零子进程端口与 Git Worktree 雷达、5 路 `3B–120B` 内存沙盘 | 6 类容器稀疏盘真实 APFS 块对账，数据卷硬只读保护，模拟器与 Homebrew 瘦身 | IOKit 电池与 NVMe 寿命探针、`< 8 KB` 事故黑匣子、4 项系统维护与 `ControlCenter` 复核 | 9 命令只读 `cleannest` CLI 与 17 工具只读 stdio `CleanNestMCP`（支持 7 款客户端一键接入） |
 
+## v0.19.0 (Build 83)
+
+This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+
 ## v0.18.1（Build 82）更新重点
 
 **`v0.18.1`（Build 82）** 彻底修复 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环与同步触盘问题，并落地公证 `.pkg` 更新安装后自动退旧启新闭环（含 15 类写操作防打断互斥门禁、Build 号升级判定、残留 `.pkg` 清理与 `--menubar-only` 菜单栏静默更新提示）。本机 **935 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **5,460 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md)：

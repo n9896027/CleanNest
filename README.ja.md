@@ -45,6 +45,10 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成デモデータ（<code>CLEANNEST_DEMO=1</code>） · 実際のローカル macOS UI · 個人ファイルや実プロセス情報は含みません</sub></p>
 
+## v0.19.0 (Build 83)
+
+This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+
 ## v0.18.1（Build 82）の主な更新
 
 **v0.18.1（Build 82）** では `v0.18.0` のデスクトップ浮遊テレメトリカプセル HUD におけるメインスレッド高 CPU 再描画ループを修正し、公証済み `.pkg` 更新後の安全な自動終了・再起動フロー（15 種の書き込み処理ガード、ビルド番号比較、古い `.pkg` 整理、`--menubar-only` メニューバー更新通知）を実装しました。ローカルで **935 件の自動テスト**（失敗 0・条件付きスキップ 2）、`CleanNestSelfTest`、3 言語 **5,460 キー**の厳格ソース監査（欠落 0・要確認 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.18.1 検証記録](docs/VERIFICATION-0.18.1.md)）：

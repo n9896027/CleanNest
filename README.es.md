@@ -45,6 +45,10 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>Datos sintéticos de demostración (<code>CLEANNEST_DEMO=1</code>) · Interfaz nativa real en macOS · Sin archivos ni procesos privados</sub></p>
 
+## v0.19.0 (Build 83)
+
+This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+
 ## Novedades de v0.18.1 (Build 82)
 
 **La versión v0.18.1 (Build 82)** corrige el bucle de redibujado de CPU en el hilo principal del HUD flotante de telemetría de `v0.18.0` e incorpora el ciclo completo de cierre seguro y relanzamiento automático tras actualizar con `.pkg` notarizado (bloqueo de 15 categorías de escritura activa, comparación por número de build, limpieza de `.pkg` obsoletos y aviso silencioso en barra de menús para `--menubar-only`). Supera localmente **935 pruebas XCTest** (`0` fallos, `2` omitidas por condición), `CleanNestSelfTest` y la auditoría trilingüe estricta de **5,460 claves** (`0` faltantes / `0` por revisar) ([CHANGELOG.md](CHANGELOG.md) / [verificación 0.18.1](docs/VERIFICATION-0.18.1.md)):

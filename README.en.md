@@ -61,6 +61,10 @@ Doctor's routine seven-dimension audit uses local Python without LLM calls. SQLi
 | --- | --- | --- | --- | --- |
 | 7-dimension Space Advisor, 4 hidden space traps, SHA-256 Trash ledger with per-item restore | Orphan MCP reaper, zero-subprocess port & Git worktree radar, 5-bucket `3B–120B` memory sandbox | 6-stack APFS physical vs sparse disk audit with read-only volume locks, Simulator & Homebrew prune | IOKit battery & NVMe S.M.A.R.T. wear, `< 8 KB` flight recorder, 4 System Maintenance actions + `ControlCenter` | 9-command read-only `cleannest` CLI & 17-tool read-only stdio `CleanNestMCP` (7 clients) |
 
+## v0.19.0 (Build 83)
+
+This local candidate adds the native storage stage, model protection review, worktree cache evidence, and read-only source-prevention cards.
+
 ## What's New in v0.18.1 (Build 82)
 
 **`v0.18.1` (Build 82)** eliminates the `v0.18.0` floating telemetry capsule HUD main-thread CPU redraw loop and delivers a complete graceful upgrade relaunch closure for notarized `.pkg` installs (15-category write-operation exit guard, build-number update comparison, stale `.pkg` cleanup, and silent `--menubar-only` update entry). Locally, all **935 automated XCTests** (`0` failures, `2` conditionally skipped), `CleanNestSelfTest`, and the strict **5,460-key** trilingual source audit (`0` missing, `0` review) pass (see [CHANGELOG.md](CHANGELOG.md) and the [0.18.1 verification record](docs/VERIFICATION-0.18.1.md)):

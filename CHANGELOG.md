@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+- Added a native perspective storage stage with orthogonal readouts, bounded interactive lift, brushed-metal optical shading, model protection, worktree cache review, versioned toolchain recommendations, and read-only source-prevention guidance.
+- Added nested toolchain metadata handling, parent and child cache de-duplication, and case-insensitive model command matching including shell launch arguments.
+- Added offline regression coverage for generated cache metadata, sensitive nested files, shell launch agents, model shields, and overlapping storage paths.
+
+
 ## [0.18.1] - 2026-12-22
 
 > 桌面悬浮遥测胶囊低 CPU 热修与更新安装后自动退旧启新闭环版：彻底切断 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环并异步缓存活跃本地模型描述符；同时在保留公证 `.pkg` 分发的前提下落地「更新安装后自动优雅退旧、刷新温控守护并按原形态降权启新」闭环，补齐 15 类活跃写操作防打断互斥门禁、同语义版本 Build 号比较、残留 `.pkg` 自动清理与 `--menubar-only` 菜单栏静默更新提示入口。全套 5 份清单与内部版本源统一为 `0.18.1`（Build `82`）。
