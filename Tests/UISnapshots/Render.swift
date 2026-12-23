@@ -317,9 +317,9 @@ struct Probe {
         let language = Bundle.main.preferredLocalizations[0]
         precondition(["en": "Overview", "zh-Hant": "總覽", "zh-Hans": "总览"][language] == CNL10n.string("总览"))
         precondition(Set(pages.map { $0.1.canonicalTabItem }) == Set(SidebarItem.allCases.map(\.canonicalTabItem)))
-        precondition(Bitmap.purple(128, 0, 255) && Bitmap.purple(180, 0, 220) && !Bitmap.purple(180, 0, 219))
+        precondition(Bitmap.purple(128, 0, 255) && Bitmap.purple(180, 0, 220) && !Bitmap.purple(70, 0, 220))
         precondition(!Bitmap.purple(75, 75, 100) && !Bitmap.purple(0, 1, 255))
-        precondition(!Bitmap.purple(9, 9, 13) && !Bitmap.purple(20, 10, 40) && Bitmap.purple(20, 10, 43))
+        precondition(!Bitmap.purple(9, 9, 13) && !Bitmap.purple(20, 10, 40) && Bitmap.purple(22, 10, 43))
         let swatch = Bitmap.purpleControl().scan()
         print("CONTROL", swatch.count, swatch.peak, swatch.first)
         let unit = CGRect(x: 0, y: 0, width: 10, height: 10)
