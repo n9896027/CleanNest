@@ -3,7 +3,7 @@ import SwiftUI
 import CleanNestCore
 @testable import CleanNest
 
-// Each fixture is a separate navigation entry or a production chart / capsule.
+// Each fixture is a separate navigation entry, HUD capsule state, or standalone update prompt.
 // Keep titles independent of the implementation so a misrouted page cannot pass.
 let pages: [(String, SidebarItem, String)] = [
     ("overview", .overview, "总览"),
@@ -79,43 +79,6 @@ func freezeTelemetry(_ store: AppStore) {
     precondition(store.thermalSeriesSlice.buckets.count > 100)
 }
 
-private func loadWindow(_ offset: Double) -> SustainedLoadWindow {
-    var samples: [SustainedLoadSamplePoint] = []
-    for t in [0.0, 10, 20, 30] {
-        samples.append(.init(timestamp: instant.addingTimeInterval(offset + t),
-                             frequencyGHz: 3 + (offset - t) / 100,
-                             temperatureCelsius: 68 + t / 5 - offset / 20,
-                             watts: 24 + t / 10 + offset / 50, fanRPM: 1200 + t + offset))
-    }
-    return .init(label: String(offset), workloadKey: "fixture", samples: samples)
-}
-
-@MainActor
-func charts(_ store: AppStore) -> [(String, AnyView, [String])] {
-    let gib: Int64 = 1 << 30
-    let budget = ModelLoadBudgetPlanner.evaluate(.init(
-        modelLabel: "32B Q4", baseWeightBytes: 20 * gib, contextLengthTokens: 32768,
-        concurrentInstances: 2, availableHeadroomBytes: 26 * gib, selectedAppsReclaimableBytes: 10 * gib))
-    precondition(BudgetLevel.rows(budget).count == 4)
-    var history = ContentionHistory()
-    let sample = store.agentProcessTopology
-    for i in 1...10 {
-        let topology = AgentProcessTopologySnapshot(
-            capturedAt: instant.addingTimeInterval(Double(i)), nodes: sample.nodes, hostGroups: sample.hostGroups,
-            totalScannedProcessCount: sample.nodes.count, launchAgentQuerySucceeded: true, diagnostic: "fixture")
-        history.append(MultiAssistantConcurrencyAuditor.audit(
-            topology: topology, portRadar: store.localPortRadar, sharedModelServices: [], generation: UInt64(i)))
-    }
-    let preview = CNL10n.string("虚线为同卷共享预演，原件保留。")
-    return [
-        ("budget", AnyView(BudgetChart(report: budget)), budget.options.map { CNL10n.string($0.titleKey) }),
-        ("contention", AnyView(ContentionChart(history: history)), [CNL10n.string("同时观察到 · 独立内存")]),
-        ("load", AnyView(LoadChart(baseline: loadWindow(0), candidate: loadWindow(100), fanless: false)),
-         ["GHz", "RPM", "°C", "W"]),
-        ("volume", AnyView(VolumeBranch(receipt: nil, eligible: 3, blocked: 1)), [preview])
-    ]
-}
-
 @MainActor
 func capsule(_ mode: CapsuleThermalState.Mode, store: AppStore) -> (AnyView, [String]) {
     store.thermalEscortActive = mode == .escort
@@ -132,4 +95,30 @@ func capsule(_ mode: CapsuleThermalState.Mode, store: AppStore) -> (AnyView, [St
     let view = ProFloatingCapsuleHUDView(model: model, onVisibilityChange: { _ in }, onOpenCockpit: {}, onClose: {})
     return (AnyView(view.frame(width: 444, height: 64)),
             [model.value.title, model.value.watts, model.value.secondary, CNL10n.string("关闭桌面遥测胶囊")])
+}
+
+@MainActor
+func updatePrompt(_ store: AppStore) -> (AnyView, [String]) {
+    let package = AppUpdatePackage(
+        name: "CleanNest-0.19.2.pkg",
+        downloadURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/download/v0.19.2/CleanNest-0.19.2.pkg")!,
+        byteCount: 18_400_000,
+        sha256: String(repeating: "a", count: 64),
+        version: "0.19.2",
+        build: "85"
+    )
+    let release = GitHubReleaseInfo(
+        version: SemanticVersion(parsing: "0.19.2")!,
+        build: "85",
+        tagName: "v0.19.2",
+        title: "CleanNest v0.19.2",
+        notes: "- Restored clean v0.18.1 flat ceramic and obsidian presentation.\n- Retained v0.19.1 standalone update prompts and hardened installer upgrade lifecycle.",
+        pageURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/tag/v0.19.2")!,
+        publishedAt: Date(timeIntervalSince1970: 1_798_000_000),
+        installerPackage: package,
+        source: .githubReleases
+    )
+    store.appUpdateState = .updateAvailable(currentVersion: "0.19.1", release: release)
+    let view = UpdateCheckView(onClose: {}).frame(width: 540, height: 460)
+    return (AnyView(view), [CNL10n.string("立即更新"), CNL10n.string("稍后提醒"), CNL10n.string("跳过此版本")])
 }

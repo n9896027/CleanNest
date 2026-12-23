@@ -98,18 +98,6 @@ struct Suite {
         RunLoop.main.run(until: Date().addingTimeInterval(0.045))
         host.layoutSubtreeIfNeeded()
         row.check(!window.isVisible && host.bounds == box, "offscreen viewport \(host.bounds)")
-        // CALayer.render flattens opaque groups. MotionCanvas.draw clears its dirty
-        // rect, which would erase earlier siblings in the destination CGContext.
-        // Force group compositing below one 8-bit step, keeping layout unchanged.
-        func isolate(_ view: NSView) {
-            if view is MotionHost {
-                view.clipsToBounds = true
-                view.layer?.opacity = 0.99999
-                view.needsDisplay = true
-            }
-            view.subviews.forEach(isolate)
-        }
-        isolate(host)
         window.display()
         CATransaction.flush()
         let context = CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2,
@@ -136,29 +124,6 @@ struct Suite {
         }
         let controls = tree.filter { ["AXButton", "AXCheckBox", "AXPopUpButton"].contains($0.role) }
         row.controls = controls.count
-        if ["wafer-lifted", "silicon-rig", "model-relief", "storage-review"].contains(name) {
-            let title = tree.first { $0.role == "AXStaticText" && $0.value == expected[0] }
-            if let title {
-                row.geometry(title.frame, "instrument title", in: box)
-                row.check(box.contains(title.frame), "instrument title clipped")
-                row.contrast = bitmap.contrast(title.frame)
-                row.check(row.contrast! >= 4.5, "low instrument title contrast")
-            } else {
-                row.errors.append("missing instrument title")
-            }
-            for item in controls {
-                row.geometry(item.frame, "instrument control", in: box)
-                row.check(box.contains(item.frame), "instrument control clipped")
-            }
-            if name == "wafer-lifted" {
-                let labels = StorageWaferStage.rows(store.spaceAdvisorReport?.storageSlimming?.stage)
-                let actions = controls.filter { item in labels.contains { $0.spoken == item.name } }
-                row.check(actions.count == 4, "expected four storage destinations")
-                for (index, item) in actions.enumerated() {
-                    row.check(!actions.prefix(index).contains { $0.frame.intersects(item.frame) }, "overlapping actions")
-                }
-            }
-        }
         if name == "pro" {
             row.check(controls.contains {
                 $0.role == "AXCheckBox" && $0.name == CNL10n.string("桌面遥测胶囊")
@@ -214,51 +179,16 @@ struct Suite {
                  !scroll.frame.origin.y.isFinite) {
                 row.geometry(scroll.frame, "scroll", in: box)
             }
-        } else if name == "storage-review" {
-            let cards = store.spaceAdvisorReport?.storageSlimming?.prescriptions ?? []
-            row.check(cards.count == 3, "expected all three prescriptions")
-            for card in cards {
-                let label = CNL10n.format("复制 %@ 配置", card.tool.rawValue)
-                row.check(controls.contains { $0.name == label }, "missing copy action for \(card.tool.rawValue)")
-                row.check(allText.contains(card.snippet), "missing snippet for \(card.tool.rawValue)")
-                if card.snippet.contains("\n") {
-                    let snippetNode = tree.first { $0.role == "AXStaticText" && $0.value == card.snippet }
-                    row.check(snippetNode != nil, "missing multiline snippet for \(card.tool.rawValue)")
-                    if let snippetNode {
-                        row.geometry(snippetNode.frame, "multiline snippet", in: box)
-                        row.check(snippetNode.frame.height >= 26, "multiline snippet height \(snippetNode.frame.height)")
-                        row.check(box.contains(snippetNode.frame), "multiline snippet clipped")
-                    }
-                }
-                let pathNode = tree.first { $0.role == "AXStaticText" && $0.value == card.configuration }
-                row.check(pathNode != nil, "missing configuration path for \(card.tool.rawValue)")
-                if let pathNode {
-                    row.geometry(pathNode.frame, "configuration path", in: box)
-                    row.check(box.contains(pathNode.frame), "configuration path clipped")
-                }
-            }
         } else if hud {
             let panel = CGRect(x: box.midX - 222, y: box.midY - 32, width: 444, height: 64)
             row.check(controls.count == 2, "capsule buttons")
             for button in controls { row.geometry(button.frame, "capsule", in: panel) }
             row.check(bitmap.ink(panel, dark: dark) > 100, "blank capsule")
-        } else {
-            func canvases(_ view: NSView) -> [NSView] {
-                if view is MotionHost { return [view] }
-                return view.subviews.flatMap(canvases)
-            }
-            let layers = canvases(host)
-            row.check(layers.count == 1, "missing motion layer")
-            for layer in layers {
-                let rect = layer.convert(layer.bounds, to: host)
-                row.geometry(rect, "canvas", in: box)
-                row.check(box.contains(rect), "canvas clipped")
-                let axRect = CGRect(x: rect.minX, y: box.height - rect.maxY, width: rect.width, height: rect.height)
-                row.check(bitmap.ink(axRect, dark: dark) > 30, "blank chart")
-            }
-            if name == "contention" {
-                row.check(tree.contains { $0.value.contains(" · ") && $0.value.contains(":") }, "contention values")
-            }
+        } else if name == "update-prompt" {
+            let panel = CGRect(x: box.midX - 270, y: box.midY - 230, width: 540, height: 460)
+            row.check(controls.count >= 3, "update prompt actions")
+            for button in controls { row.geometry(button.frame, "update-prompt", in: panel) }
+            row.check(bitmap.ink(panel, dark: dark) > 100, "blank update prompt")
         }
         row.check(row.frames > 0, "no measured frames")
         print("RESULT", String(decoding: try JSONEncoder().encode(row), as: UTF8.self))
@@ -307,48 +237,10 @@ struct Suite {
             precondition(store.demoMode && store.systemSnapshot != nil && !store.cleanupCandidates.isEmpty)
             return store
         }
-        if ProcessInfo.processInfo.environment["CLEANNEST_WINDOW_EXPORT"] == "1" {
-            let store = fixture()
-            let report = store.spaceAdvisorReport?.storageSlimming
-            let ledger = store.localModelStorageLedger
-            let modelHeading = CNL10n.format("模型去重占用 %@", CleanNestFormatting.bytes(ledger.totalPhysicalBytes))
-            func showcase(_ title: String, _ content: some View, margin: CGFloat = 42) -> AnyView {
-                AnyView(VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(title).font(.system(size: 24, weight: .semibold))
-                        Spacer()
-                        Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled").font(.callout)
-                    }
-                    content
-                }.frame(width: size.width - margin * 2))
-            }
-            if !dark {
-                store.selection = .overview
-                try render("overview", AnyView(RootView()),
-                           [CNL10n.string("总览"), CNL10n.string("存储分层")], store: store)
-                store.selection = .proCockpit
-                try render("pro", AnyView(RootView()),
-                           [CNL10n.string("Pro 工作台"), CNL10n.string("统一内存与散热")], store: store)
-                let cards = HStack(alignment: .top, spacing: 12) {
-                    StorageReviewCards(report: report, includeAdvice: false).frame(maxWidth: .infinity)
-                    StorageReviewCards(report: report, includeAdvice: true, includeInventory: false).frame(maxWidth: .infinity)
-                }
-                try render("storage-review", showcase(CNL10n.string("存储分层"), cards),
-                           [CNL10n.string("存储分层"), CNL10n.string("安全可回收"), CNL10n.string("手动复核"),
-                            CNL10n.string("保留最新版"), CNL10n.string("减少重复写入")], store: store)
-            } else {
-                try render("wafer-lifted", showcase(CNL10n.string("总览"), StorageWaferStage(inspected: 1)),
-                           [CNL10n.string("存储分层"), CNL10n.string("工作树构建缓存")], store: store)
-                try render("silicon-rig", showcase(CNL10n.string("Pro 工作台"), MemoryThermalRig()),
-                           [CNL10n.string("统一内存与散热"), "GiB", "°C", "RPM", " W"], store: store)
-                try render("model-relief", showcase(CNL10n.string("本地模型"), ModelReliefView(ledger: ledger)),
-                           [modelHeading, CNL10n.string("使用中保护")], store: store)
-            }
-            return
-        }
         for (name, item, title) in pages {
             try autoreleasepool {
                 let store = fixture()
+                defer { store.shutdownForTermination() }
                 store.selection = item
                 if item == .agentWorkspace { store.selectedAgentWorkspaceProvider = .codex }
                 if item == .portRadar { store.processesAndPortsMode = .ports }
@@ -356,50 +248,23 @@ struct Suite {
                 if item == .activity { freezeOperationIDs(store) }
                 let heading = item == .agentWorkspace ? CNL10n.format("%@ 占用详情", "Codex") : CNL10n.string(title)
                 var tokens = [heading]
-                if name == "overview" { tokens.append(CNL10n.string("存储分层")) }
-                if name == "pro" { tokens.append(CNL10n.string("统一内存与散热")) }
                 if name == "models" { tokens.append(CNL10n.string("使用中保护")) }
                 try render(name, AnyView(RootView()), tokens, store: store)
             }
         }
-        let store = fixture()
-        let report = store.spaceAdvisorReport?.storageSlimming
-        let ledger = store.localModelStorageLedger
-        let modelHeading = CNL10n.format("模型去重占用 %@", CleanNestFormatting.bytes(ledger.totalPhysicalBytes))
-        func showcase(_ title: String, _ content: some View, margin: CGFloat = 72) -> AnyView {
-            AnyView(VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text(title).font(.system(size: 24, weight: .semibold))
-                    Spacer()
-                    Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled").font(.callout)
-                }
-                content
-            }.frame(width: size.width - margin * 2))
-        }
-        try render("wafer-lifted", showcase(CNL10n.string("总览"), StorageWaferStage(inspected: 1)),
-                   [CNL10n.string("存储分层"), CNL10n.string("工作树构建缓存")], store: store)
-        try render("silicon-rig", showcase(CNL10n.string("Pro 工作台"), MemoryThermalRig()),
-                   [CNL10n.string("统一内存与散热"), "GiB", "°C", "RPM", " W"], store: store)
-        try render("model-relief", showcase(CNL10n.string("本地模型"), ModelReliefView(ledger: ledger)),
-                   [modelHeading, CNL10n.string("使用中保护")], store: store)
-        let cards = HStack(alignment: .top, spacing: 16) {
-            StorageReviewCards(report: report, includeAdvice: false).frame(maxWidth: .infinity)
-            StorageReviewCards(report: report, includeAdvice: true, includeInventory: false).frame(maxWidth: .infinity)
-        }
-        try render("storage-review", showcase(CNL10n.string("存储分层"), cards, margin: size.width > 900 ? 54 : 14),
-                   [CNL10n.string("存储分层"), CNL10n.string("安全可回收"), CNL10n.string("手动复核"),
-                    CNL10n.string("保留最新版"), CNL10n.string("减少重复写入")], store: store)
-        for (name, chart, tokens) in charts(store) {
-            try autoreleasepool {
-                let card = VStack(alignment: .leading) { chart }.frame(width: size.width - 320)
-                try render(name, AnyView(card), tokens, store: store)
-            }
-        }
         for mode in [CapsuleThermalState.Mode.idle, .escort, .critical] {
             try autoreleasepool {
+                let store = fixture()
+                defer { store.shutdownForTermination() }
                 let (view, tokens) = capsule(mode, store: store)
                 try render("hud-\(mode)", view, tokens, store: store)
             }
+        }
+        try autoreleasepool {
+            let store = fixture()
+            defer { store.shutdownForTermination() }
+            let (view, tokens) = updatePrompt(store)
+            try render("update-prompt", view, tokens, store: store)
         }
     }
 }
@@ -430,17 +295,10 @@ struct Probe {
         probe.geometry(unit.offsetBy(dx: 0.5, dy: 0), "overflow", in: unit)
         probe.geometry(unit.offsetBy(dx: .nan, dy: 0), "nonfinite", in: unit)
         precondition(probe.errors.count == 3)
-        if ProcessInfo.processInfo.environment["CLEANNEST_WINDOW_EXPORT"] == "1" {
-            for dark in [false, true] {
-                NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                try Suite(language: language, dark: dark, size: CGSize(width: 900, height: 550)).run()
-            }
-        } else {
-            for dark in [false, true] {
-                NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                for size in [CGSize(width: 900, height: 668), CGSize(width: 1440, height: 900)] {
-                    try Suite(language: language, dark: dark, size: size).run()
-                }
+        for dark in [false, true] {
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            for size in [CGSize(width: 900, height: 668), CGSize(width: 1440, height: 900)] {
+                try Suite(language: language, dark: dark, size: size).run()
             }
         }
     }

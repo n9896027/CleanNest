@@ -74,7 +74,7 @@ private final class Audit: SyntaxVisitor {
         let imported = moduleName == "SwiftUI" || moduleName == "Charts"
         guard let name = called.as(DeclReferenceExprSyntax.self)?.baseName.text ??
                 (imported ? qualified?.declName.baseName.text : nil),
-              controls.contains(name) || ["Canvas", "Chart", "MotionCanvas"].contains(name)
+              controls.contains(name) || ["Canvas", "Chart"].contains(name)
         else { return .visitChildren }
         let line = locations.location(for: node.positionAfterSkippingLeadingTrivia).line
         let mods = modifiers(node)
@@ -138,30 +138,11 @@ private final class Audit: SyntaxVisitor {
         }
         let body = owner.trimmedDescription
         let hidden = mods["accessibilityHidden"] == "true"
-        // These two hidden canvases paint geometry only. Their surrounding HUD
-        // contains the readable labels and values, so no second textual
-        // representation belongs on the optical layer itself.
-        if hidden && (path.hasSuffix("/ProFloatingHUD.swift") || path.hasSuffix("/SpatialInstruments.swift")) &&
-            body.contains("InstrumentOptics.") { return nil }
         switch owner.as(StructDeclSyntax.self)?.name.text {
-        case "BudgetChart":
-            if hidden && body.contains(".accessibilityLabel(report.options.map") { return nil }
-        case "ContentionChart":
-            if hidden && body.contains(".accessibilityValue(zip(points, row.values)") { return nil }
-        case "LoadChart":
-            if hidden && body.contains("Text(verbatim: row.unit") && body.contains("row.summary") { return nil }
-        case "VolumeBranch":
-            if hidden && body.contains("Text(CNL10n.format(") && body.contains("receipt.copies") &&
-                body.contains("虚线为同卷共享预演") { return nil }
-        case "CleanupProgressStrip":
-            if hidden && body.contains("stage.examined") && body.contains("Text(") { return nil }
         case "MiniTrend":
             if hidden && path.hasSuffix("/MenuBarMonitor.swift") { return nil } // decoration next to the metric
         case "OpticalPowerCore", "AlignedThermalChart":
             if body.contains(".accessibilityLabel(") && body.contains("Text(") { return nil }
-        case nil:
-            if hidden && body.contains("func motionMark") { return nil }
-            if hidden && (body.contains("InstrumentOptics.render") || body.contains("InstrumentOptics.rim")) { return nil }
         default: break
         }
         return "verify equivalent data summary"
@@ -196,6 +177,6 @@ for file in files {
     counts.merge(audit.counts, uniquingKeysWith: +)
     issues += audit.issues
 }
-precondition(counts["Button", default: 0] > 100 && counts["MotionCanvas", default: 0] >= 4)
+precondition(counts["Button", default: 0] > 100)
 print("Scanned \(files.count) files: " + counts.keys.sorted().map { "\($0)=\(counts[$0]!)" }.joined(separator: " "))
 for issue in issues { print(issue) }

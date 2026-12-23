@@ -229,20 +229,22 @@ private struct ProFloatingCapsuleHUDView: View {
             Capsule()
                 .fill(
                     isDark
-                        ? Color(red: 0.106, green: 0.102, blue: 0.094).opacity(0.94)
+                        ? Color(red: 0.055, green: 0.067, blue: 0.098).opacity(0.94)
                         : Color(red: 0.992, green: 0.988, blue: 0.980).opacity(0.96)
                 )
         }
         .overlay {
-            MotionCanvas(unit: .hud, value: snapshot.mode,
-                         animate: { a, b, _, _ in CapsuleThermalState.Mode.isEscortTransition(a, b) }) {
-                context, size, _, _, progress in
-                InstrumentOptics.rim(context, size, dark: isDark, progress: progress)
-            }
-            .id(isDark)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            Capsule()
+                .strokeBorder(
+                    CNTheme.thinFilmRimGradient(isDark: isDark, angleOffset: 0),
+                    lineWidth: isDark ? 1.15 : 1.25
+                )
         }
+        .shadow(
+            color: isDark ? Color.black.opacity(0.55) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.16),
+            radius: 12,
+            y: 4
+        )
         .padding(8)
         .background {
             MotionSurface { state in
