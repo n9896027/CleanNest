@@ -362,6 +362,154 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
             return configuration.isPressed
         }
 
+        private func labelForegroundColor(isDark: Bool, disabledSpec: CNOpticalDisabledSpec) -> Color {
+            guard isEnabled else { return disabledSpec.ink }
+            if isDark {
+                if effectivePressed {
+                    return Color(red: 0.72, green: 0.88, blue: 0.98)
+                }
+                return Color.white.opacity(effectiveHover ? 0.99 : 0.92)
+            }
+            return Color(red: 0.10, green: 0.11, blue: 0.15).opacity(effectivePressed ? 0.82 : 1.0)
+        }
+
+        private func solidBackgroundColor(isDark: Bool) -> Color {
+            if isDark {
+                if effectivePressed {
+                    return Color(red: 0.024, green: 0.028, blue: 0.042)
+                }
+                return effectiveHover
+                    ? Color(red: 0.162, green: 0.180, blue: 0.232)
+                    : Color(red: 0.092, green: 0.102, blue: 0.136)
+            }
+            if effectivePressed {
+                return Color(red: 0.865, green: 0.855, blue: 0.838)
+            }
+            return effectiveHover ? Color.white : Color(red: 0.964, green: 0.958, blue: 0.946)
+        }
+
+        private func gradientBackgroundColors(isDark: Bool) -> [Color] {
+            if isDark {
+                if effectivePressed {
+                    return [
+                        Color(red: 0.018, green: 0.021, blue: 0.032).opacity(0.98),
+                        Color(red: 0.032, green: 0.042, blue: 0.064).opacity(0.98)
+                    ]
+                }
+                if effectiveHover {
+                    return [
+                        Color(red: 0.152, green: 0.174, blue: 0.232).opacity(0.96),
+                        Color(red: 0.102, green: 0.118, blue: 0.162).opacity(0.96)
+                    ]
+                }
+                return [
+                    Color(red: 0.084, green: 0.096, blue: 0.132).opacity(0.86),
+                    Color(red: 0.056, green: 0.064, blue: 0.092).opacity(0.90)
+                ]
+            }
+            if effectivePressed {
+                return [
+                    Color(red: 0.878, green: 0.868, blue: 0.852),
+                    Color(red: 0.928, green: 0.920, blue: 0.908)
+                ]
+            }
+            if effectiveHover {
+                return [Color.white, Color(red: 0.988, green: 0.984, blue: 0.976)]
+            }
+            return [
+                Color.white.opacity(0.86),
+                Color(red: 0.970, green: 0.963, blue: 0.950).opacity(0.82)
+            ]
+        }
+
+        @ViewBuilder
+        private func backgroundLayer(
+            isDark: Bool,
+            reduceTransparency: Bool,
+            disabledSpec: CNOpticalDisabledSpec
+        ) -> some View {
+            if !isEnabled {
+                Capsule().fill(disabledSpec.fill)
+            } else if reduceTransparency {
+                Capsule().fill(solidBackgroundColor(isDark: isDark))
+            } else {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: gradientBackgroundColors(isDark: isDark),
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            }
+        }
+
+        private func activeBorderWidth(increasedContrast: Bool) -> CGFloat {
+            if increasedContrast {
+                return effectivePressed ? 2.5 : (effectiveHover ? 2.0 : 1.35)
+            }
+            return effectivePressed ? 1.45 : (effectiveHover ? 1.25 : 1.0)
+        }
+
+        private func activeBorderColors(isDark: Bool, increasedContrast: Bool) -> [Color] {
+            if isDark {
+                if effectivePressed {
+                    return [
+                        Color.white.opacity(increasedContrast ? 0.40 : 0.08),
+                        CNSurfaceTokens.auroraIce(for: .dark).opacity(increasedContrast ? 0.90 : 0.56)
+                    ]
+                }
+                let topAlpha: Double = increasedContrast
+                    ? (effectiveHover ? 0.62 : 0.38)
+                    : (effectiveHover ? 0.42 : 0.21)
+                let bottomAlpha: Double = increasedContrast ? 0.24 : (effectiveHover ? 0.16 : 0.06)
+                return [Color.white.opacity(topAlpha), Color.white.opacity(bottomAlpha)]
+            }
+
+            let topColor: Color
+            if increasedContrast {
+                topColor = Color.black.opacity(effectivePressed ? 0.56 : (effectiveHover ? 0.44 : 0.30))
+            } else {
+                let alpha: Double = effectivePressed ? 0.32 : (effectiveHover ? 0.20 : 0.17)
+                topColor = Color(red: 0.24, green: 0.22, blue: 0.19).opacity(alpha)
+            }
+            let bottomAlpha: Double = increasedContrast
+                ? (effectivePressed ? 0.48 : 0.34)
+                : (effectivePressed ? 0.36 : (effectiveHover ? 0.30 : 0.25))
+            let bottomColor = Color(red: 0.24, green: 0.21, blue: 0.18).opacity(bottomAlpha)
+            return [topColor, bottomColor]
+        }
+
+        @ViewBuilder
+        private func overlayLayer(
+            isDark: Bool,
+            increasedContrast: Bool,
+            disabledSpec: CNOpticalDisabledSpec
+        ) -> some View {
+            if !isEnabled {
+                Capsule()
+                    .strokeBorder(disabledSpec.stroke, lineWidth: increasedContrast ? 1.25 : 1.0)
+            } else {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: activeBorderColors(isDark: isDark, increasedContrast: increasedContrast),
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: activeBorderWidth(increasedContrast: increasedContrast)
+                    )
+            }
+        }
+
+        private func resolvedShadowColor(isDark: Bool, reduceTransparency: Bool) -> Color {
+            guard isEnabled, !reduceTransparency, !effectivePressed else { return .clear }
+            if isDark {
+                return Color.black.opacity(effectiveHover ? 0.46 : 0.26)
+            }
+            return Color(red: 0.30, green: 0.26, blue: 0.20).opacity(effectiveHover ? 0.13 : 0.06)
+        }
+
         var body: some View {
             let isDark = (colorScheme == .dark)
             let reduceTransparency = cnOpticalEffectiveReduceTransparency(
@@ -379,103 +527,27 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
 
             configuration.label
                 .font(.system(size: size.fontSize, weight: .medium))
-                .foregroundStyle(
-                    isEnabled
-                        ? (isDark
-                            ? (effectivePressed
-                                ? Color(red: 0.72, green: 0.88, blue: 0.98)
-                                : Color.white.opacity(effectiveHover ? 0.99 : 0.92))
-                            : Color(red: 0.10, green: 0.11, blue: 0.15).opacity(effectivePressed ? 0.82 : 1.0))
-                        : disabledSpec.ink
-                )
+                .foregroundStyle(labelForegroundColor(isDark: isDark, disabledSpec: disabledSpec))
                 .lineLimit(1)
                 .padding(.horizontal, size.horizontalPadding)
                 .padding(.vertical, size.verticalPadding)
                 .frame(minHeight: size.minHeight)
                 .background {
-                    if !isEnabled {
-                        Capsule().fill(disabledSpec.fill)
-                    } else if reduceTransparency {
-                        Capsule().fill(
-                            isDark
-                                ? (effectivePressed
-                                    ? Color(red: 0.024, green: 0.028, blue: 0.042)
-                                    : (effectiveHover ? Color(red: 0.162, green: 0.180, blue: 0.232) : Color(red: 0.092, green: 0.102, blue: 0.136)))
-                                : (effectivePressed
-                                    ? Color(red: 0.865, green: 0.855, blue: 0.838)
-                                    : (effectiveHover ? Color.white : Color(red: 0.964, green: 0.958, blue: 0.946)))
-                        )
-                    } else if isDark {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: effectivePressed
-                                        ? [Color(red: 0.018, green: 0.021, blue: 0.032).opacity(0.98), Color(red: 0.032, green: 0.042, blue: 0.064).opacity(0.98)]
-                                        : (effectiveHover
-                                            ? [Color(red: 0.152, green: 0.174, blue: 0.232).opacity(0.96), Color(red: 0.102, green: 0.118, blue: 0.162).opacity(0.96)]
-                                            : [Color(red: 0.084, green: 0.096, blue: 0.132).opacity(0.86), Color(red: 0.056, green: 0.064, blue: 0.092).opacity(0.90)]),
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    } else {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: effectivePressed
-                                        ? [Color(red: 0.878, green: 0.868, blue: 0.852), Color(red: 0.928, green: 0.920, blue: 0.908)]
-                                        : (effectiveHover
-                                            ? [Color.white, Color(red: 0.988, green: 0.984, blue: 0.976)]
-                                            : [Color.white.opacity(0.86), Color(red: 0.970, green: 0.963, blue: 0.950).opacity(0.82)]),
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    }
+                    backgroundLayer(
+                        isDark: isDark,
+                        reduceTransparency: reduceTransparency,
+                        disabledSpec: disabledSpec
+                    )
                 }
                 .overlay {
-                    if !isEnabled {
-                        Capsule()
-                            .strokeBorder(disabledSpec.stroke, lineWidth: increasedContrast ? 1.25 : 1.0)
-                    } else {
-                        let strokeWidth: CGFloat = {
-                            if increasedContrast {
-                                return effectivePressed ? 2.5 : (effectiveHover ? 2.0 : 1.35)
-                            }
-                            return effectivePressed ? 1.45 : (effectiveHover ? 1.25 : 1.0)
-                        }()
-                        Capsule()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: isDark
-                                        ? (effectivePressed
-                                            ? [
-                                                Color.white.opacity(increasedContrast ? 0.40 : 0.08),
-                                                CNSurfaceTokens.auroraIce(for: .dark).opacity(increasedContrast ? 0.90 : 0.56)
-                                            ]
-                                            : [
-                                                Color.white.opacity(increasedContrast ? (effectiveHover ? 0.62 : 0.38) : (effectiveHover ? 0.42 : 0.21)),
-                                                Color.white.opacity(increasedContrast ? 0.24 : (effectiveHover ? 0.16 : 0.06))
-                                            ])
-                                        : [
-                                            increasedContrast
-                                                ? Color.black.opacity(effectivePressed ? 0.56 : (effectiveHover ? 0.44 : 0.30))
-                                                : (effectivePressed ? Color(red: 0.24, green: 0.22, blue: 0.19).opacity(0.32) : Color(red: 0.24, green: 0.22, blue: 0.19).opacity(effectiveHover ? 0.20 : 0.17)),
-                                            Color(red: 0.24, green: 0.21, blue: 0.18).opacity(increasedContrast ? (effectivePressed ? 0.48 : 0.34) : (effectivePressed ? 0.36 : (effectiveHover ? 0.30 : 0.25)))
-                                        ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: strokeWidth
-                            )
-                    }
+                    overlayLayer(
+                        isDark: isDark,
+                        increasedContrast: increasedContrast,
+                        disabledSpec: disabledSpec
+                    )
                 }
                 .shadow(
-                    color: (!isEnabled || reduceTransparency || effectivePressed)
-                        ? .clear
-                        : (isDark
-                            ? Color.black.opacity(effectiveHover ? 0.46 : 0.26)
-                            : Color(red: 0.30, green: 0.26, blue: 0.20).opacity(effectiveHover ? 0.13 : 0.06)),
+                    color: resolvedShadowColor(isDark: isDark, reduceTransparency: reduceTransparency),
                     radius: effectiveHover ? 10 : 5,
                     y: effectiveHover ? 3 : 2
                 )

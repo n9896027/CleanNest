@@ -101,6 +101,99 @@ struct HoldToConfirmButton: View {
         syntheticTime ?? surfaceState?.syntheticTime
     }
 
+    private var foregroundInkColor: Color {
+        if disabled {
+            return colorScheme == .dark
+                ? Color.white.opacity(increasedContrast ? 0.64 : 0.50)
+                : Color(red: 0.10, green: 0.11, blue: 0.14).opacity(increasedContrast ? 0.72 : 0.62)
+        }
+        return colorScheme == .dark
+            ? Color(red: 1.0, green: 0.88, blue: 0.88)
+            : Color(red: 0.68, green: 0.15, blue: 0.14)
+    }
+
+    private var labelContent: some View {
+        // Single high-contrast foreground text (never split-colored across the fill edge)
+        HStack(spacing: 8) {
+            Image(systemName: effectiveProgress >= 0.85 ? "exclamationmark.triangle.fill" : "trash")
+                .font(.system(size: 13, weight: .semibold))
+            Text(effectivePressing && effectiveProgress > 0.02 ? CNL10n.string(holdingTitle) : CNL10n.string(title))
+                .font(.system(size: 13.5, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            if effectiveProgress > 0.02 {
+                Text("\(Int((effectiveProgress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .fixedSize(horizontal: true, vertical: false)
+                    .opacity(0.90)
+            }
+        }
+        .foregroundStyle(foregroundInkColor)
+        .padding(.horizontal, 20)
+    }
+
+    @ViewBuilder
+    private var capsuleBackgroundLayer: some View {
+        if disabled {
+            let fillColor: Color = colorScheme == .dark
+                ? Color(red: 0.036, green: 0.041, blue: 0.056)
+                : Color(red: 0.18, green: 0.17, blue: 0.15).opacity(0.055)
+            Capsule().fill(fillColor)
+        } else {
+            let baseColor: Color = colorScheme == .dark
+                ? Color(red: 0.140, green: 0.062, blue: 0.075).opacity(0.94)
+                : Color.white.opacity(0.92)
+            let tintOpacity: Double = colorScheme == .dark
+                ? (increasedContrast ? 0.24 : 0.14)
+                : (increasedContrast ? 0.16 : 0.09)
+            ZStack {
+                Capsule().fill(baseColor)
+                Capsule().fill(danger.opacity(tintOpacity))
+            }
+        }
+    }
+
+    private var anchorRecorderLayer: some View {
+        GeometryReader { geo in
+            let f = geo.frame(in: .named("cn.window"))
+            Color.clear
+                .onAppear { surfaceState?.recordedAnchors["cleanup.holdButton"] = CGPoint(x: f.midX, y: f.midY) }
+                .onChange(of: f) { _, nf in surfaceState?.recordedAnchors["cleanup.holdButton"] = CGPoint(x: nf.midX, y: nf.midY) }
+        }
+    }
+
+    @ViewBuilder
+    private var capsuleOverlayLayer: some View {
+        if disabled {
+            let strokeColor: Color = colorScheme == .dark
+                ? Color.white.opacity(increasedContrast ? 0.22 : 0.12)
+                : Color(red: 0.22, green: 0.20, blue: 0.18).opacity(increasedContrast ? 0.26 : 0.16)
+            Capsule()
+                .strokeBorder(strokeColor, lineWidth: increasedContrast ? 1.1 : 1.0)
+                .allowsHitTesting(false)
+        } else {
+            // Restrained coral danger optical rim + active/completion glow flash
+            let rimColors: [Color] = (effectivePressing || completionRimFlash > 0.05)
+                ? [activeFillColor.opacity(0.88), activeFillColor.opacity(0.48)]
+                : [
+                    danger.opacity(increasedContrast ? 0.85 : 0.56),
+                    danger.opacity(increasedContrast ? 0.55 : 0.24)
+                ]
+            let rimWidth: CGFloat = completionRimFlash > 0.05 ? 1.8 : (increasedContrast ? 1.65 : 1.15)
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(colors: rimColors, startPoint: .top, endPoint: .bottom),
+                    lineWidth: rimWidth
+                )
+                .shadow(
+                    color: activeFillColor.opacity(completionRimFlash * 0.75),
+                    radius: completionRimFlash > 0.05 ? 12 : 0
+                )
+                .allowsHitTesting(false)
+        }
+    }
+
     var body: some View {
         let isWaveActive = isGateLive && !isReduced && effectiveProgress > 0.005 && effectiveProgress < 0.999
 
@@ -120,99 +213,13 @@ struct HoldToConfirmButton: View {
                 }
             }
 
-            // Single high-contrast foreground text (never split-colored across the fill edge)
-            HStack(spacing: 8) {
-                Image(systemName: effectiveProgress >= 0.85 ? "exclamationmark.triangle.fill" : "trash")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(effectivePressing && effectiveProgress > 0.02 ? CNL10n.string(holdingTitle) : CNL10n.string(title))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                if effectiveProgress > 0.02 {
-                    Text("\(Int((effectiveProgress * 100).rounded()))%")
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .fixedSize(horizontal: true, vertical: false)
-                        .opacity(0.90)
-                }
-            }
-            .foregroundStyle(
-                disabled
-                    ? (colorScheme == .dark
-                        ? Color.white.opacity(increasedContrast ? 0.64 : 0.50)
-                        : Color(red: 0.10, green: 0.11, blue: 0.14).opacity(increasedContrast ? 0.72 : 0.62))
-                    : (colorScheme == .dark
-                        ? Color(red: 1.0, green: 0.88, blue: 0.88)
-                        : Color(red: 0.68, green: 0.15, blue: 0.14))
-            )
-            .padding(.horizontal, 20)
+            labelContent
         }
         .frame(width: 256, height: 44)
         .clipShape(Capsule())
-        .background {
-            if disabled {
-                Capsule()
-                    .fill(
-                        colorScheme == .dark
-                            ? Color(red: 0.036, green: 0.041, blue: 0.056)
-                            : Color(red: 0.18, green: 0.17, blue: 0.15).opacity(0.055)
-                    )
-            } else {
-                ZStack {
-                    Capsule()
-                        .fill(
-                            colorScheme == .dark
-                                ? Color(red: 0.140, green: 0.062, blue: 0.075).opacity(0.94)
-                                : Color.white.opacity(0.92)
-                        )
-                    Capsule()
-                        .fill(
-                            danger.opacity(colorScheme == .dark ? (increasedContrast ? 0.24 : 0.14) : (increasedContrast ? 0.16 : 0.09))
-                        )
-                }
-            }
-        }
-        .background {
-            GeometryReader { geo in
-                let f = geo.frame(in: .named("cn.window"))
-                Color.clear
-                    .onAppear { surfaceState?.recordedAnchors["cleanup.holdButton"] = CGPoint(x: f.midX, y: f.midY) }
-                    .onChange(of: f) { _, nf in surfaceState?.recordedAnchors["cleanup.holdButton"] = CGPoint(x: nf.midX, y: nf.midY) }
-            }
-        }
-        .overlay {
-            if disabled {
-                Capsule()
-                    .strokeBorder(
-                        colorScheme == .dark
-                            ? Color.white.opacity(increasedContrast ? 0.22 : 0.12)
-                            : Color(red: 0.22, green: 0.20, blue: 0.18).opacity(increasedContrast ? 0.26 : 0.16),
-                        lineWidth: increasedContrast ? 1.1 : 1.0
-                    )
-                    .allowsHitTesting(false)
-            } else {
-                // Restrained coral danger optical rim + active/completion glow flash
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: effectivePressing || completionRimFlash > 0.05
-                                ? [activeFillColor.opacity(0.88), activeFillColor.opacity(0.48)]
-                                : [
-                                    danger.opacity(increasedContrast ? 0.85 : 0.56),
-                                    danger.opacity(increasedContrast ? 0.55 : 0.24)
-                                ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: completionRimFlash > 0.05 ? 1.8 : (increasedContrast ? 1.65 : 1.15)
-                    )
-                    .shadow(
-                        color: activeFillColor.opacity(completionRimFlash * 0.75),
-                        radius: completionRimFlash > 0.05 ? 12 : 0
-                    )
-                    .allowsHitTesting(false)
-            }
-        }
+        .background { capsuleBackgroundLayer }
+        .background { anchorRecorderLayer }
+        .overlay { capsuleOverlayLayer }
         .scaleEffect(disabled ? 1.0 : (effectivePressing ? 0.97 : completionScale))
         .animation(
             gate.flatMap { CNMotion.resolved(CNMotion.snap, gate: $0, reduceMotion: reduceMotion) },

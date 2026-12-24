@@ -329,371 +329,521 @@ struct ProModelVaultLensView: View {
         }
     }
 
-    private func radialLensStage(report: AIModelVaultScanReport) -> some View {
-        let slices = buildLensSlices(nodes: currentChildren)
-        let isDark = colorScheme == .dark
-        let highlightedID = activeNodeID
+    private struct RadialLensGeometry {
+        let side: CGFloat
+        let center: CGPoint
+        let innerCavityRadius: CGFloat
+        let ring1Inner: CGFloat
+        let ring1Outer: CGFloat
+        let ring2Inner: CGFloat
+        let ring2Outer: CGFloat
+        let outerScaleRadius: CGFloat
+        let highlightRadialLift: CGFloat
+
+        var primaryTrackMid: CGFloat { (ring1Inner + ring1Outer) / 2.0 }
+        var secondaryTrackMid: CGFloat { (ring2Inner + ring2Outer) / 2.0 }
+
+        init(side: CGFloat, reduceMotion: Bool) {
+            self.side = side
+            self.center = CGPoint(x: side / 2, y: side / 2)
+            // Generous obsidian / warm-porcelain inner cavity + slender optical aurora track + fine outer sub-arcs
+            self.innerCavityRadius = side * 0.305
+            self.ring1Inner = side * 0.325
+            self.ring1Outer = side * 0.388
+            self.ring2Inner = side * 0.412
+            self.ring2Outer = side * 0.440
+            self.outerScaleRadius = side * 0.472
+            self.highlightRadialLift = reduceMotion ? 0.0 : 3.5
+        }
+    }
+
+    private struct RadialLensReadout {
+        let centerTitle: String
+        let centerPrimary: String
+        let centerSecondary: String
+        let focusColor: Color
+    }
+
+    private func makeRadialLensReadout(
+        report: AIModelVaultScanReport,
+        slices: [LensSlice],
+        highlightedID: String?
+    ) -> RadialLensReadout {
         let focusNode = inspectedNode
         let focusBytes = focusNode.map { max($0.logicalBytes, $0.totalPhysicalBytes) } ?? currentTotalBytes
         let totalBytes = max(Int64(1), currentTotalBytes)
         let focusSharePct = min(100.0, max(0.0, Double(focusBytes) / Double(totalBytes) * 100.0))
-        let focusColor = slices.first(where: { $0.node.id == highlightedID })?.palette.swatch
+        let focusColor: Color = slices.first(where: { $0.node.id == highlightedID })?.palette.swatch
             ?? CNSurfaceTokens.auroraEmerald(for: colorScheme)
 
         let centerTitle = focusNode?.name ?? (drillStack.last?.name ?? CNL10n.string("模型金库"))
         let centerPrimary = CleanNestFormatting.bytes(focusBytes)
-        let centerSecondary: String = {
-            if !drillStack.isEmpty && hoveredNodeID == nil && selectedNodeID == nil {
-                return CNL10n.string("点击返回上级")
-            }
+        let centerSecondary: String
+        if !drillStack.isEmpty && hoveredNodeID == nil && selectedNodeID == nil {
+            centerSecondary = CNL10n.string("点击返回上级")
+        } else {
             let pctText = String(format: "%.1f%%", focusSharePct)
             if report.totalSharedBlockBytes > 0 {
-                return "\(pctText) · " + CNL10n.format("共享块 %@", CleanNestFormatting.bytes(focusNode?.sharedBlockBytes ?? report.totalSharedBlockBytes))
+                let sharedBytes = focusNode?.sharedBlockBytes ?? report.totalSharedBlockBytes
+                centerSecondary = "\(pctText) · " + CNL10n.format("共享块 %@", CleanNestFormatting.bytes(sharedBytes))
+            } else {
+                centerSecondary = pctText
             }
-            return pctText
-        }()
+        }
+        return RadialLensReadout(
+            centerTitle: centerTitle,
+            centerPrimary: centerPrimary,
+            centerSecondary: centerSecondary,
+            focusColor: focusColor
+        )
+    }
+
+    private func radialLensStage(report: AIModelVaultScanReport) -> some View {
+        let slices = buildLensSlices(nodes: currentChildren)
+        let isDark = colorScheme == .dark
+        let highlightedID = activeNodeID
+        let readout = makeRadialLensReadout(report: report, slices: slices, highlightedID: highlightedID)
 
         return GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let center = CGPoint(x: side / 2, y: side / 2)
-            // Generous obsidian / warm-porcelain inner cavity + slender optical aurora track + fine outer sub-arcs
-            let innerCavityRadius = side * 0.305
-            let ring1Inner = side * 0.325
-            let ring1Outer = side * 0.388
-            let ring2Inner = side * 0.412
-            let ring2Outer = side * 0.440
-            let outerScaleRadius = side * 0.472
-            let highlightRadialLift: CGFloat = effectiveReduceMotion ? 0.0 : 3.5
+            let geometry = RadialLensGeometry(side: side, reduceMotion: effectiveReduceMotion)
 
             ZStack {
-                Canvas { context, size in
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-
-                    // 1. Ambient outer obsidian / warm-porcelain optical chamber bed
-                    let chamberRect = CGRect(
-                        x: c.x - outerScaleRadius,
-                        y: c.y - outerScaleRadius,
-                        width: outerScaleRadius * 2,
-                        height: outerScaleRadius * 2
-                    )
-                    context.fill(
-                        Path(ellipseIn: chamberRect),
-                        with: .radialGradient(
-                            Gradient(colors: isDark
-                                ? [
-                                    Color(red: 0.024, green: 0.027, blue: 0.043).opacity(0.95),
-                                    Color(red: 0.031, green: 0.035, blue: 0.051).opacity(0.62),
-                                    Color.clear
-                                ]
-                                : [
-                                    Color(red: 0.973, green: 0.965, blue: 0.945).opacity(0.95),
-                                    Color(red: 0.955, green: 0.946, blue: 0.925).opacity(0.55),
-                                    Color.clear
-                                ]),
-                            center: c,
-                            startRadius: innerCavityRadius * 0.4,
-                            endRadius: outerScaleRadius
-                        )
-                    )
-
-                    // 2. Subtle precision instrument tick marks around outer perimeter
-                    let tickCount = 36
-                    for i in 0..<tickCount {
-                        let angle = Double(i) / Double(tickCount) * Double.pi * 2.0 - Double.pi / 2.0
-                        let isMajor = (i % 3 == 0)
-                        let r0 = outerScaleRadius - (isMajor ? 5.0 : 2.8)
-                        let r1 = outerScaleRadius - 0.8
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: c.x + cos(angle) * r0, y: c.y + sin(angle) * r0))
-                        tick.addLine(to: CGPoint(x: c.x + cos(angle) * r1, y: c.y + sin(angle) * r1))
-                        context.stroke(
-                            tick,
-                            with: .color(
-                                isDark
-                                    ? Color.white.opacity(isMajor ? 0.14 : 0.055)
-                                    : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(isMajor ? 0.16 : 0.065)
-                            ),
-                            lineWidth: isMajor ? 0.9 : 0.6
-                        )
-                    }
-
-                    // 3. Recessed primary & secondary optical track grooves (hairline, zero heavy blocks)
-                    let primaryTrackMid = (ring1Inner + ring1Outer) / 2.0
-                    let primaryTrackRect = CGRect(
-                        x: c.x - primaryTrackMid,
-                        y: c.y - primaryTrackMid,
-                        width: primaryTrackMid * 2,
-                        height: primaryTrackMid * 2
-                    )
-                    context.stroke(
-                        Path(ellipseIn: primaryTrackRect),
-                        with: .color(isDark ? Color.white.opacity(0.038) : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.065)),
-                        lineWidth: ring1Outer - ring1Inner
-                    )
-
-                    let secondaryTrackMid = (ring2Inner + ring2Outer) / 2.0
-                    let secondaryTrackRect = CGRect(
-                        x: c.x - secondaryTrackMid,
-                        y: c.y - secondaryTrackMid,
-                        width: secondaryTrackMid * 2,
-                        height: secondaryTrackMid * 2
-                    )
-                    context.stroke(
-                        Path(ellipseIn: secondaryTrackRect),
-                        with: .color(isDark ? Color.white.opacity(0.025) : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.045)),
-                        lineWidth: ring2Outer - ring2Inner
-                    )
-
-                    // 4. Draw non-highlighted optical arcs first, then highlighted arcs on top
-                    let orderedSlices = slices.sorted { lhs, rhs in
-                        let lHi = (lhs.node.id == highlightedID || lhs.parentID == highlightedID)
-                        let rHi = (rhs.node.id == highlightedID || rhs.parentID == highlightedID)
-                        if lHi != rHi { return !lHi }
-                        return lhs.depth > rhs.depth
-                    }
-
-                    for slice in orderedSlices {
-                        let isDirectHit = slice.node.id == highlightedID
-                        let isChildOfHit = slice.depth == 1 && slice.parentID == highlightedID
-                        let isDepth0 = slice.depth == 0
-                        let lift: CGFloat = isDirectHit ? highlightRadialLift : (isChildOfHit ? highlightRadialLift * 0.65 : 0.0)
-                        let arcRadius: CGFloat = (isDepth0 ? primaryTrackMid : secondaryTrackMid) + lift
-                        let arcThickness: CGFloat = isDepth0
-                            ? ((ring1Outer - ring1Inner) + (isDirectHit ? 2.6 : 0.0))
-                            : ((ring2Outer - ring2Inner) + (isDirectHit || isChildOfHit ? 1.4 : 0.0))
-
-                        // Compensate for round stroke endcaps (half line width on each end) plus crisp dark/porcelain gap
-                        // so translucent neighboring optical arcs never overlap at sector junctions.
-                        let span = slice.endAngle - slice.startAngle
-                        let capPad = Double(arcThickness * 0.52) / Double(max(1, arcRadius))
-                        let visualGap = isDepth0 ? 0.044 : 0.024
-                        let halfTrim = min(span * 0.42, capPad + visualGap * 0.5)
-                        let a0 = slice.startAngle + halfTrim
-                        let a1 = slice.endAngle - halfTrim
-                        guard a1 > a0 + 0.004 else { continue }
-
-                        var arcPath = Path()
-                        arcPath.addArc(
-                            center: c,
-                            radius: arcRadius,
-                            startAngle: .radians(a0),
-                            endAngle: .radians(a1),
-                            clockwise: false
-                        )
-
-                        let pStart = CGPoint(x: c.x + cos(a0) * arcRadius, y: c.y + sin(a0) * arcRadius)
-                        let pEnd = CGPoint(x: c.x + cos(a1) * arcRadius, y: c.y + sin(a1) * arcRadius)
-                        let fillOpacity: Double = {
-                            if isDirectHit {
-                                return isDark ? 0.94 : 0.90
-                            }
-                            if isChildOfHit {
-                                return isDark ? 0.74 : 0.68
-                            }
-                            if isDepth0 {
-                                return isDark ? 0.66 : 0.62
-                            }
-                            return isDark ? 0.34 : 0.32
-                        }()
-
-                        let arcGradient = Gradient(colors: [
-                            slice.palette.start.opacity(fillOpacity),
-                            slice.palette.end.opacity(fillOpacity)
-                        ])
-
-                        // Subtle multi-pass optical aurora bloom behind highlighted arc
-                        if isDirectHit || isChildOfHit {
-                            let bloomAlpha = isDark ? (isDirectHit ? 0.24 : 0.14) : (isDirectHit ? 0.16 : 0.09)
-                            context.drawLayer { layerCtx in
-                                layerCtx.addFilter(.blur(radius: isDirectHit ? 7.5 : 4.0))
-                                layerCtx.stroke(
-                                    arcPath,
-                                    with: .linearGradient(
-                                        Gradient(colors: [
-                                            slice.palette.start.opacity(bloomAlpha),
-                                            slice.palette.end.opacity(bloomAlpha)
-                                        ]),
-                                        startPoint: pStart,
-                                        endPoint: pEnd
-                                    ),
-                                    style: StrokeStyle(lineWidth: arcThickness + (isDirectHit ? 6.0 : 3.0), lineCap: .round)
-                                )
-                            }
-                        }
-
-                        // Primary optical glass stroke (slender rounded aurora ribbon, zero solid white seams)
-                        context.stroke(
-                            arcPath,
-                            with: .linearGradient(arcGradient, startPoint: pStart, endPoint: pEnd),
-                            style: StrokeStyle(lineWidth: arcThickness, lineCap: .round)
-                        )
-
-                        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs
-                        if isDepth0 || isDirectHit {
-                            let rimRadius = arcRadius + arcThickness * 0.42
-                            var rimPath = Path()
-                            rimPath.addArc(
-                                center: c,
-                                radius: rimRadius,
-                                startAngle: .radians(a0),
-                                endAngle: .radians(a1),
-                                clockwise: false
-                            )
-                            let rimOpacity = isDirectHit ? (isDark ? 0.86 : 0.72) : (isDark ? 0.32 : 0.44)
-                            context.stroke(
-                                rimPath,
-                                with: .color(slice.palette.rim.opacity(rimOpacity)),
-                                style: StrokeStyle(lineWidth: isDirectHit ? 1.25 : 0.8, lineCap: .round)
-                            )
-                        }
-                    }
-
-                    // 5. Pure Obsidian / Warm Porcelain recessed center lens cavity with 1px overhead skylight rim
-                    let cavityRect = CGRect(
-                        x: c.x - innerCavityRadius,
-                        y: c.y - innerCavityRadius,
-                        width: innerCavityRadius * 2,
-                        height: innerCavityRadius * 2
-                    )
-                    context.fill(
-                        Path(ellipseIn: cavityRect),
-                        with: .radialGradient(
-                            Gradient(colors: isDark
-                                ? [
-                                    Color(red: 0.036, green: 0.042, blue: 0.062),
-                                    Color(red: 0.0235, green: 0.0275, blue: 0.0431)
-                                ]
-                                : [
-                                    Color.white,
-                                    Color(red: 0.9725, green: 0.9647, blue: 0.9451)
-                                ]),
-                            center: CGPoint(x: c.x, y: c.y - innerCavityRadius * 0.28),
-                            startRadius: 4,
-                            endRadius: innerCavityRadius * 1.1
-                        )
-                    )
-                    // Subtle reflected aurora tint kissing the lower cavity wall
-                    context.fill(
-                        Path(ellipseIn: cavityRect),
-                        with: .radialGradient(
-                            Gradient(colors: [
-                                focusColor.opacity(isDark ? 0.11 : 0.075),
-                                Color.clear
-                            ]),
-                            center: CGPoint(x: c.x, y: c.y + innerCavityRadius * 0.55),
-                            startRadius: 2,
-                            endRadius: innerCavityRadius * 0.95
-                        )
-                    )
-                    // Crisp 1px overhead skylight ring on inner cavity
-                    context.stroke(
-                        Path(ellipseIn: cavityRect),
-                        with: .linearGradient(
-                            Gradient(colors: isDark
-                                ? [Color.white.opacity(0.22), focusColor.opacity(0.26), Color.white.opacity(0.05)]
-                                : [Color.white.opacity(0.96), focusColor.opacity(0.22), Color.black.opacity(0.06)]),
-                            startPoint: CGPoint(x: c.x, y: c.y - innerCavityRadius),
-                            endPoint: CGPoint(x: c.x, y: c.y + innerCavityRadius)
-                        ),
-                        lineWidth: 1.0
-                    )
-                }
-                .frame(width: side, height: side)
-                .animation(resolvedInteractionAnimation, value: highlightedID)
-                .contentShape(Rectangle())
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let location):
-                        let hit = hitTestSlice(
-                            at: location,
-                            center: center,
-                            innerHoleRadius: ring1Inner - 6,
-                            ring1Outer: ring1Outer + 6,
-                            ring2Outer: ring2Outer + 10,
-                            slices: slices
-                        )
-                        if hoveredNodeID != hit?.node.id {
-                            hoveredNodeID = hit?.node.id
-                        }
-                    case .ended:
-                        if hoveredNodeID != nil {
-                            hoveredNodeID = nil
-                        }
-                    }
-                }
-                .onTapGesture { location in
-                    let dist = hypot(location.x - center.x, location.y - center.y)
-                    if dist <= innerCavityRadius {
-                        returnToParent()
-                        return
-                    }
-                    if let hit = hitTestSlice(
-                        at: location,
-                        center: center,
-                        innerHoleRadius: ring1Inner - 6,
-                        ring1Outer: ring1Outer + 6,
-                        ring2Outer: ring2Outer + 10,
-                        slices: slices
-                    ) {
-                        activateSlice(hit.node)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
-                .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", centerTitle, centerPrimary, slices.count))
-                .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
-                .accessibilityActions {
-                    if !drillStack.isEmpty {
-                        Button(CNL10n.string("返回上级目录")) { returnToParent() }
-                    }
-                    ForEach(slices) { slice in
-                        let node = slice.node
-                        let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
-                        Button(CNL10n.format("检视 %@，%@", node.name, size)) {
-                            hoveredNodeID = nil
-                            activateSlice(node)
-                        }
-                    }
-                }
-
-                // Center transparent obsidian / warm-porcelain hub readout
-                VStack(spacing: 4) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(focusColor)
-                            .frame(width: 5.5, height: 5.5)
-                        Text(verbatim: centerTitle)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: innerCavityRadius * 1.56)
-
-                    Text(verbatim: centerPrimary)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .tracking(-0.4)
-                        .monospacedDigit()
-                        .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(maxWidth: innerCavityRadius * 1.68)
-
-                    Text(verbatim: centerSecondary)
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(
-                            drillStack.isEmpty
-                                ? CNSurfaceTokens.auroraEmerald(for: colorScheme)
-                                : CNSurfaceTokens.secondaryInk(for: colorScheme)
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: innerCavityRadius * 1.66)
-                }
-                .allowsHitTesting(false)
+                radialLensCanvas(
+                    geometry: geometry,
+                    slices: slices,
+                    highlightedID: highlightedID,
+                    readout: readout,
+                    isDark: isDark
+                )
+                radialLensCenterReadout(geometry: geometry, readout: readout)
             }
-            .frame(width: side, height: side)
+            .frame(width: geometry.side, height: geometry.side)
         }
+    }
+
+    private func radialLensCanvas(
+        geometry: RadialLensGeometry,
+        slices: [LensSlice],
+        highlightedID: String?,
+        readout: RadialLensReadout,
+        isDark: Bool
+    ) -> some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            drawLensChamber(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensTicks(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensTracks(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensArcs(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                slices: slices,
+                highlightedID: highlightedID,
+                isDark: isDark
+            )
+            drawLensCenterCavity(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                focusColor: readout.focusColor,
+                isDark: isDark
+            )
+        }
+        .frame(width: geometry.side, height: geometry.side)
+        .animation(resolvedInteractionAnimation, value: highlightedID)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            handleLensHover(phase, geometry: geometry, slices: slices)
+        }
+        .onTapGesture { location in
+            handleLensTap(location, geometry: geometry, slices: slices)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
+        .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", readout.centerTitle, readout.centerPrimary, slices.count))
+        .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
+        .accessibilityActions {
+            if !drillStack.isEmpty {
+                Button(CNL10n.string("返回上级目录")) { returnToParent() }
+            }
+            ForEach(slices) { slice in
+                let node = slice.node
+                let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
+                Button(CNL10n.format("检视 %@，%@", node.name, size)) {
+                    hoveredNodeID = nil
+                    activateSlice(node)
+                }
+            }
+        }
+    }
+
+    private func handleLensHover(_ phase: HoverPhase, geometry: RadialLensGeometry, slices: [LensSlice]) {
+        switch phase {
+        case .active(let location):
+            let hit = hitTestSlice(
+                at: location,
+                center: geometry.center,
+                innerHoleRadius: geometry.ring1Inner - 6,
+                ring1Outer: geometry.ring1Outer + 6,
+                ring2Outer: geometry.ring2Outer + 10,
+                slices: slices
+            )
+            if hoveredNodeID != hit?.node.id {
+                hoveredNodeID = hit?.node.id
+            }
+        case .ended:
+            if hoveredNodeID != nil {
+                hoveredNodeID = nil
+            }
+        }
+    }
+
+    private func handleLensTap(_ location: CGPoint, geometry: RadialLensGeometry, slices: [LensSlice]) {
+        let dist = hypot(location.x - geometry.center.x, location.y - geometry.center.y)
+        if dist <= geometry.innerCavityRadius {
+            returnToParent()
+            return
+        }
+        if let hit = hitTestSlice(
+            at: location,
+            center: geometry.center,
+            innerHoleRadius: geometry.ring1Inner - 6,
+            ring1Outer: geometry.ring1Outer + 6,
+            ring2Outer: geometry.ring2Outer + 10,
+            slices: slices
+        ) {
+            activateSlice(hit.node)
+        }
+    }
+
+    private func drawLensChamber(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 1. Ambient outer obsidian / warm-porcelain optical chamber bed
+        let chamberRect = CGRect(
+            x: c.x - geometry.outerScaleRadius,
+            y: c.y - geometry.outerScaleRadius,
+            width: geometry.outerScaleRadius * 2,
+            height: geometry.outerScaleRadius * 2
+        )
+        let chamberColors: [Color] = isDark
+            ? [
+                Color(red: 0.024, green: 0.027, blue: 0.043).opacity(0.95),
+                Color(red: 0.031, green: 0.035, blue: 0.051).opacity(0.62),
+                Color.clear
+            ]
+            : [
+                Color(red: 0.973, green: 0.965, blue: 0.945).opacity(0.95),
+                Color(red: 0.955, green: 0.946, blue: 0.925).opacity(0.55),
+                Color.clear
+            ]
+        context.fill(
+            Path(ellipseIn: chamberRect),
+            with: .radialGradient(
+                Gradient(colors: chamberColors),
+                center: c,
+                startRadius: geometry.innerCavityRadius * 0.4,
+                endRadius: geometry.outerScaleRadius
+            )
+        )
+    }
+
+    private func drawLensTicks(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 2. Subtle precision instrument tick marks around outer perimeter
+        let tickCount = 36
+        for i in 0..<tickCount {
+            let angle = Double(i) / Double(tickCount) * Double.pi * 2.0 - Double.pi / 2.0
+            let isMajor = (i % 3 == 0)
+            let r0 = geometry.outerScaleRadius - (isMajor ? 5.0 : 2.8)
+            let r1 = geometry.outerScaleRadius - 0.8
+            var tick = Path()
+            tick.move(to: CGPoint(x: c.x + cos(angle) * r0, y: c.y + sin(angle) * r0))
+            tick.addLine(to: CGPoint(x: c.x + cos(angle) * r1, y: c.y + sin(angle) * r1))
+            let tickColor: Color = isDark
+                ? Color.white.opacity(isMajor ? 0.14 : 0.055)
+                : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(isMajor ? 0.16 : 0.065)
+            context.stroke(
+                tick,
+                with: .color(tickColor),
+                lineWidth: isMajor ? 0.9 : 0.6
+            )
+        }
+    }
+
+    private func drawLensTracks(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 3. Recessed primary & secondary optical track grooves (hairline, zero heavy blocks)
+        let primaryTrackMid = geometry.primaryTrackMid
+        let primaryTrackRect = CGRect(
+            x: c.x - primaryTrackMid,
+            y: c.y - primaryTrackMid,
+            width: primaryTrackMid * 2,
+            height: primaryTrackMid * 2
+        )
+        let primaryTrackColor: Color = isDark
+            ? Color.white.opacity(0.038)
+            : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.065)
+        context.stroke(
+            Path(ellipseIn: primaryTrackRect),
+            with: .color(primaryTrackColor),
+            lineWidth: geometry.ring1Outer - geometry.ring1Inner
+        )
+
+        let secondaryTrackMid = geometry.secondaryTrackMid
+        let secondaryTrackRect = CGRect(
+            x: c.x - secondaryTrackMid,
+            y: c.y - secondaryTrackMid,
+            width: secondaryTrackMid * 2,
+            height: secondaryTrackMid * 2
+        )
+        let secondaryTrackColor: Color = isDark
+            ? Color.white.opacity(0.025)
+            : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.045)
+        context.stroke(
+            Path(ellipseIn: secondaryTrackRect),
+            with: .color(secondaryTrackColor),
+            lineWidth: geometry.ring2Outer - geometry.ring2Inner
+        )
+    }
+
+    private func drawLensArcs(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        slices: [LensSlice],
+        highlightedID: String?,
+        isDark: Bool
+    ) {
+        // 4. Draw non-highlighted optical arcs first, then highlighted arcs on top
+        let orderedSlices = slices.sorted { lhs, rhs in
+            let lHi = (lhs.node.id == highlightedID || lhs.parentID == highlightedID)
+            let rHi = (rhs.node.id == highlightedID || rhs.parentID == highlightedID)
+            if lHi != rHi { return !lHi }
+            return lhs.depth > rhs.depth
+        }
+
+        for slice in orderedSlices {
+            drawSingleLensArc(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                slice: slice,
+                highlightedID: highlightedID,
+                isDark: isDark
+            )
+        }
+    }
+
+    private func drawSingleLensArc(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        slice: LensSlice,
+        highlightedID: String?,
+        isDark: Bool
+    ) {
+        let isDirectHit = slice.node.id == highlightedID
+        let isChildOfHit = slice.depth == 1 && slice.parentID == highlightedID
+        let isDepth0 = slice.depth == 0
+        let lift: CGFloat = isDirectHit ? geometry.highlightRadialLift : (isChildOfHit ? geometry.highlightRadialLift * 0.65 : 0.0)
+        let arcRadius: CGFloat = (isDepth0 ? geometry.primaryTrackMid : geometry.secondaryTrackMid) + lift
+        let baseThickness: CGFloat = isDepth0
+            ? (geometry.ring1Outer - geometry.ring1Inner)
+            : (geometry.ring2Outer - geometry.ring2Inner)
+        let extraThickness: CGFloat = isDepth0
+            ? (isDirectHit ? 2.6 : 0.0)
+            : ((isDirectHit || isChildOfHit) ? 1.4 : 0.0)
+        let arcThickness: CGFloat = baseThickness + extraThickness
+
+        // Compensate for round stroke endcaps (half line width on each end) plus crisp dark/porcelain gap
+        // so translucent neighboring optical arcs never overlap at sector junctions.
+        let span = slice.endAngle - slice.startAngle
+        let capPad = Double(arcThickness * 0.52) / Double(max(1, arcRadius))
+        let visualGap = isDepth0 ? 0.044 : 0.024
+        let halfTrim = min(span * 0.42, capPad + visualGap * 0.5)
+        let a0 = slice.startAngle + halfTrim
+        let a1 = slice.endAngle - halfTrim
+        guard a1 > a0 + 0.004 else { return }
+
+        var arcPath = Path()
+        arcPath.addArc(
+            center: c,
+            radius: arcRadius,
+            startAngle: .radians(a0),
+            endAngle: .radians(a1),
+            clockwise: false
+        )
+
+        let pStart = CGPoint(x: c.x + cos(a0) * arcRadius, y: c.y + sin(a0) * arcRadius)
+        let pEnd = CGPoint(x: c.x + cos(a1) * arcRadius, y: c.y + sin(a1) * arcRadius)
+        let fillOpacity: Double
+        if isDirectHit {
+            fillOpacity = isDark ? 0.94 : 0.90
+        } else if isChildOfHit {
+            fillOpacity = isDark ? 0.74 : 0.68
+        } else if isDepth0 {
+            fillOpacity = isDark ? 0.66 : 0.62
+        } else {
+            fillOpacity = isDark ? 0.34 : 0.32
+        }
+
+        let arcGradient = Gradient(colors: [
+            slice.palette.start.opacity(fillOpacity),
+            slice.palette.end.opacity(fillOpacity)
+        ])
+
+        // Subtle multi-pass optical aurora bloom behind highlighted arc
+        if isDirectHit || isChildOfHit {
+            let bloomAlpha: Double = isDark ? (isDirectHit ? 0.24 : 0.14) : (isDirectHit ? 0.16 : 0.09)
+            let bloomGradient = Gradient(colors: [
+                slice.palette.start.opacity(bloomAlpha),
+                slice.palette.end.opacity(bloomAlpha)
+            ])
+            let bloomWidth: CGFloat = arcThickness + (isDirectHit ? 6.0 : 3.0)
+            let bloomRadius: CGFloat = isDirectHit ? 7.5 : 4.0
+            context.drawLayer { layerCtx in
+                layerCtx.addFilter(.blur(radius: bloomRadius))
+                layerCtx.stroke(
+                    arcPath,
+                    with: .linearGradient(bloomGradient, startPoint: pStart, endPoint: pEnd),
+                    style: StrokeStyle(lineWidth: bloomWidth, lineCap: .round)
+                )
+            }
+        }
+
+        // Primary optical glass stroke (slender rounded aurora ribbon, zero solid white seams)
+        context.stroke(
+            arcPath,
+            with: .linearGradient(arcGradient, startPoint: pStart, endPoint: pEnd),
+            style: StrokeStyle(lineWidth: arcThickness, lineCap: .round)
+        )
+
+        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs
+        if isDepth0 || isDirectHit {
+            let rimRadius = arcRadius + arcThickness * 0.42
+            var rimPath = Path()
+            rimPath.addArc(
+                center: c,
+                radius: rimRadius,
+                startAngle: .radians(a0),
+                endAngle: .radians(a1),
+                clockwise: false
+            )
+            let rimOpacity: Double = isDirectHit ? (isDark ? 0.86 : 0.72) : (isDark ? 0.32 : 0.44)
+            context.stroke(
+                rimPath,
+                with: .color(slice.palette.rim.opacity(rimOpacity)),
+                style: StrokeStyle(lineWidth: isDirectHit ? 1.25 : 0.8, lineCap: .round)
+            )
+        }
+    }
+
+    private func drawLensCenterCavity(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        focusColor: Color,
+        isDark: Bool
+    ) {
+        // 5. Pure Obsidian / Warm Porcelain recessed center lens cavity with 1px overhead skylight rim
+        let r = geometry.innerCavityRadius
+        let cavityRect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+        let cavityColors: [Color] = isDark
+            ? [
+                Color(red: 0.036, green: 0.042, blue: 0.062),
+                Color(red: 0.0235, green: 0.0275, blue: 0.0431)
+            ]
+            : [
+                Color.white,
+                Color(red: 0.9725, green: 0.9647, blue: 0.9451)
+            ]
+        context.fill(
+            Path(ellipseIn: cavityRect),
+            with: .radialGradient(
+                Gradient(colors: cavityColors),
+                center: CGPoint(x: c.x, y: c.y - r * 0.28),
+                startRadius: 4,
+                endRadius: r * 1.1
+            )
+        )
+        // Subtle reflected aurora tint kissing the lower cavity wall
+        let tintColors: [Color] = [focusColor.opacity(isDark ? 0.11 : 0.075), Color.clear]
+        context.fill(
+            Path(ellipseIn: cavityRect),
+            with: .radialGradient(
+                Gradient(colors: tintColors),
+                center: CGPoint(x: c.x, y: c.y + r * 0.55),
+                startRadius: 2,
+                endRadius: r * 0.95
+            )
+        )
+        // Crisp 1px overhead skylight ring on inner cavity
+        let rimColors: [Color] = isDark
+            ? [Color.white.opacity(0.22), focusColor.opacity(0.26), Color.white.opacity(0.05)]
+            : [Color.white.opacity(0.96), focusColor.opacity(0.22), Color.black.opacity(0.06)]
+        context.stroke(
+            Path(ellipseIn: cavityRect),
+            with: .linearGradient(
+                Gradient(colors: rimColors),
+                startPoint: CGPoint(x: c.x, y: c.y - r),
+                endPoint: CGPoint(x: c.x, y: c.y + r)
+            ),
+            lineWidth: 1.0
+        )
+    }
+
+    private func radialLensCenterReadout(
+        geometry: RadialLensGeometry,
+        readout: RadialLensReadout
+    ) -> some View {
+        // Center transparent obsidian / warm-porcelain hub readout
+        VStack(spacing: 4) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(readout.focusColor)
+                    .frame(width: 5.5, height: 5.5)
+                Text(verbatim: readout.centerTitle)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: geometry.innerCavityRadius * 1.56)
+
+            Text(verbatim: readout.centerPrimary)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .tracking(-0.4)
+                .monospacedDigit()
+                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.68)
+
+            Text(verbatim: readout.centerSecondary)
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(
+                    drillStack.isEmpty
+                        ? CNSurfaceTokens.auroraEmerald(for: colorScheme)
+                        : CNSurfaceTokens.secondaryInk(for: colorScheme)
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.66)
+        }
+        .allowsHitTesting(false)
     }
 
     private func returnToParent() {

@@ -4,7 +4,7 @@ CleanNest 的源码语言是简体中文。正式对外宣称“完整支持”�
 
 ## 0.20.0（Build 86）候选
 
-当前候选 String Catalog 有 7,005 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 7,005 个非空值（英文 0 汉字泄漏）。`Sources/CleanNest`（102 文件）与 `Sources/CleanNestCore`（122 文件）两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0；本机全量 XCTest 达 1,138 项（0 失败，2 项条件跳过，0 新增 `defaults domains`）。新多层光学玻璃界面、原生 Metal 极光核心、`LiveSurfaceGate` 门控、弹性导航与交互控件词条均经过三语严格源码审计。
+当前候选 String Catalog 有 7,005 个条目，`en`、`zh-Hans` 和 `zh-Hant` 各有 7,005 个非空值（英文 0 汉字泄漏）。`Sources/CleanNest`（102 文件）与 `Sources/CleanNestCore`（122 文件）两项严格源码审计的 `source_static_missing` 与 `source_dynamic_requires_review` 均为 0；本机全量 XCTest 达 1,139 项（0 失败，2 项条件跳过，0 新增 `defaults domains`）。新多层光学玻璃界面、原生 Metal 极光核心、`LiveSurfaceGate` 门控、弹性导航与交互控件词条均经过三语严格源码审计。
 
 ## 历史记录：0.19.0（Build 83）
 
