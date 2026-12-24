@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方网站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.18.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.1) · [更新记录](CHANGELOG.md) · [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
+[官方网站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.19.2)](https://github.com/n9896027/CleanNest/releases/tag/v0.19.2) · [更新记录](CHANGELOG.md) · [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md) · [文档导航](#文档导航) · [安全报告](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公证安装包**：直接从 [GitHub Releases (`v0.18.1`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.18.1-82.pkg`，双击即可安装，无需 Xcode 或终端。
+- **Apple 公证安装包**：直接从 [GitHub Releases (`v0.19.2`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（国内免代理直连 `dl.cleannest.si`）下载 Universal 2 公证版 `CleanNest-0.19.2-85.pkg`，双击即可安装，无需 Xcode 或终端。
 - **内置 17 工具只读 `CleanNestMCP`**：随应用附带只读 stdio MCP 服务与 9 命令只读 `cleannest` CLI，让 AI 编程助手直接审计磁盘占用、孤儿 MCP 进程、端口与 Git Worktree 映射、统一内存余量及 ADE 提示词上下文税/本地 CI 浪费，架构上不开放任何删除或强杀权限。
 
 ### 搭配 Doctor for Orca：在 Orca 侧栏查看运行态
@@ -61,19 +61,14 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 | --- | --- | --- | --- | --- |
 | 7 维省空间诊断、4 类隐藏吞盘陷阱，SHA-256 废纸篓账本支持单项找回 | 孤儿 MCP 温和回收、零子进程端口与 Git Worktree 雷达、5 路 `3B–120B` 内存沙盘 | 6 类容器稀疏盘真实 APFS 块对账，数据卷硬只读保护，模拟器与 Homebrew 瘦身 | IOKit 电池与 NVMe 寿命探针、`< 8 KB` 事故黑匣子、4 项系统维护与 `ControlCenter` 复核 | 9 命令只读 `cleannest` CLI 与 17 工具只读 stdio `CleanNestMCP`（支持 7 款客户端一键接入） |
 
-## v0.19.0 (Build 83)
+## v0.19.2（Build 85）更新重点
 
-CleanNest 新增原生存储分层、模型保护复核、工作树构建缓存证据，以及只读的空间节省建议卡片。
+**`v0.19.2`（Build 85）** 回归 `v0.18.1` 轻量级扁平珠光白瓷（`#F8F6F1`）/ 黑曜石（`#08090D`）视觉体系，移除 `v0.19.0` 伪 3D 浮雕舞台与自定义 CoreGraphics 帧循环重绘以压低静置内存与重绘开销，同时完整保留 `v0.19.0` 全部非视觉能力与 `v0.19.1` 安装器/自动更新修复。本机 **1,120 项 XCTest**（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、双目录三语 **6,955 键**严格源码审计（0 缺失，0 待复审，英文 0 汉字泄漏）、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 2,346 关键帧 / 最小标题对比度 16.09 / 0 紫偏 / 0 渲染错误）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，实测与未测边界见 [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md)：
 
-最终本地验证共运行 1,155 项 XCTest，条件跳过 2 项，失败 0 项。
-
-## v0.18.1（Build 82）更新重点
-
-**`v0.18.1`（Build 82）** 彻底修复 `v0.18.0` 桌面悬浮遥测胶囊 HUD 主线程自激重绘死循环与同步触盘问题，并落地公证 `.pkg` 更新安装后自动退旧启新闭环（含 15 类写操作防打断互斥门禁、Build 号升级判定、残留 `.pkg` 清理与 `--menubar-only` 菜单栏静默更新提示）。本机 **935 项 XCTest**（0 失败，2 项按条件跳过）、`CleanNestSelfTest` 与三语 **5,460 键**严格源码审计（0 缺失，0 待复审）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，发版前验证与未测边界见 [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md)：
-
-- **悬浮遥测胶囊低 CPU 热修（P0）**：为可见性协调器与 `ThermalHostProbe` 增加严格判等短路并移除冗余 `@Published` 广播，将 `activeLocalModelDescriptors` 移至后台异步预计算与内存缓存；实机开启悬浮胶囊静置 18 秒平均 CPU 仅 `1.56%`、主线程 `99.96%` 空闲休眠。
-- **公证 `.pkg` 自动退旧启新与安全门禁**：锁定 `BundleIsRelocatable=false` 固定安装至 `/Applications/CleanNest.app`；通过 `preinstall`/`postinstall` 优雅退旧、刷新 `CleanNestThermalHelper` 并按原形态（窗口 / `--menubar-only`）降权启新，同时保证首次命令行安装（如 `brew install --cask`）静默不弹窗；应用侧补齐 15 类活跃写操作互斥锁、`SIGTERM` 优雅退出、`0600` 短效升级信标与过期安装包自动清理。
-- **6 工作区架构与 `< 50 MiB` 静默门禁**：延续 6 工作区 / 13 页面合页架构与 Pro 工作台四大确定性分析引擎，并在 `--menubar-only` 菜单栏面板提供轻量三语新版本入口；`--menubar-only` 静默物理内存实测稳态 **33.9 MiB（34,737 KB）**、峰值 **38.3 MiB（39,169 KB）**，稳守 `< 50 MiB`。
+- **轻量扁平双材质回归与对比度修复**：移除伪 3D 晶圆/浮雕舞台与自定义 CG 帧循环，恢复原生线性 `ProgressView` 与扁平存储复核卡片，修复深色模式描边按钮文字对比度（含 macOS 26+ `.cnGlassButton()`）并清空残余蓝紫渐变色标。
+- **保留 `v0.19.0` 全部非视觉能力**：本地模型与 Git Worktree 智能瘦身、只读存储分层账本、MCP 与规则包跨进程事务安全加固、主线程外清理账本序列化及仅基于窗口可见性的轻量采样门禁（`WindowVisibilityProbe` / `MotionEnvironment.allowsSampling`）。
+- **保留 `v0.19.1` 升级闭环与零泄漏隔离**：硬化 `.pkg` 优雅退旧与降权启新生命周期、`0600` `active-write-lock.json` 活跃写操作互斥保护、默认开启的 24 小时自动更新检查与独立懒加载更新弹窗（立即更新 / 24 小时后提醒 / 跳过此版本），以及全内存 `InMemoryTestDefaults` 测试隔离。
+- **60 秒隔离静置实测（Universal 2 Build 85）**：`--menubar-only` 均 CPU **0.2034%**、稳态物理足迹 **30.75 MiB**（全周期峰值 **33.86 MiB**）；桌面三卡片均 CPU **0.2287%**、稳态 **30.95 MiB**（全周期峰值 **33.39 MiB**）；悬浮胶囊均 CPU **0.1661%**、稳态 **30.72 MiB**（全周期峰值 **32.72 MiB**），三模式均严格低于 `< 0.5%` CPU 与 `< 50 MiB` 预算。
 
 ## 六大核心能力与真实界面
 
@@ -139,7 +134,7 @@ CleanNest 提供浅色与深色两套原生 macOS 材质主题，兼顾长时间
 ## 下载与安装
 
 > [!IMPORTANT]
-> 官方 Universal 2（`arm64 + x86_64`）安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据。请认准官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）、[GitHub Releases (`v0.18.1`)](https://github.com/n9896027/CleanNest/releases) 或官网 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化测试，不作为用户安装包分发。
+> 官方 Universal 2（`arm64 + x86_64`）安装包由 Developer ID Application / Installer 签名、Apple 公证并装订票据。请认准官方 Homebrew Tap（`brew install --cask n9896027/tap/cleannest`）、[GitHub Releases (`v0.19.2`)](https://github.com/n9896027/CleanNest/releases) 或官网 [cleannest.si](https://cleannest.si/)。CI 产出的 ad-hoc 构建仅用于自动化测试，不作为用户安装包分发。
 
 **方式一：官方 Homebrew Tap（推荐开发者，自动配置 9 命令只读 `cleannest` CLI）**
 
@@ -149,7 +144,7 @@ brew install --cask n9896027/tap/cleannest
 
 **方式二：直接下载 Apple 公证安装包**
 
-1. 前往 [GitHub Releases (`v0.18.1`)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.1) 或官网 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球边缘镜像，中国大陆免代理高速直连）下载 **`CleanNest-0.18.1-82.pkg`**（免安装备用包为 `CleanNest-0.18.1-82.zip`）。
+1. 前往 [GitHub Releases (`v0.19.2`)](https://github.com/n9896027/CleanNest/releases/tag/v0.19.2) 或官网 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球边缘镜像，中国大陆免代理高速直连）下载 **`CleanNest-0.19.2-85.pkg`**（免安装备用包为 `CleanNest-0.19.2-85.zip`）。
 2. 对照同页 `SHA256SUMS` 校验文件摘要，双击 PKG 按 macOS 安装器提示安装到 `/Applications/CleanNest.app`。
 3. 普通安装、运行及应用内更新校验仅调用系统自带的 `pkgutil` 和 `spctl`，**不需要安装 Xcode、Command Line Tools、Homebrew 或打开终端**。
 
@@ -194,6 +189,8 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
+| [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md) | 回归 `v0.18.1` 轻量扁平白瓷/黑曜视觉并修复深色按钮对比度，完整保留 `v0.19.0` 模型/Worktree 智能瘦身与安全加固及 `v0.19.1` `.pkg` 退旧启新/独立更新弹窗；1,120 项测试、6,955 三语键、216 渲染/2,346 关键帧严格 UI 门禁；`--menubar-only` 稳态物理足迹 30.75 MiB（全周期峰值 33.86 MiB），桌面三卡片 30.95 MiB（峰值 33.39 MiB），悬浮胶囊 30.72 MiB（峰值 32.72 MiB） |
+| [0.19.0 验证记录](docs/VERIFICATION-0.19.0.md) | 只读存储分层、模型保护复核、Worktree 构建缓存与安全事务加固、1,155 项测试与 6,955 三语键 |
 | [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md) | 悬浮遥测胶囊 HUD 低 CPU 热修（实机静置 18s 均 CPU `1.56%`、主线程 `99.96%` 休眠）、锁定 `/Applications` 防重定位与安全 `preinstall`/`postinstall` 退旧启新闭环、15 类写操作防打断互斥门禁、Build 号升级判定与菜单栏静默更新提示、935 项测试与 5,460 三语键；`--menubar-only` 稳态物理足迹 33.9 MiB（34,737 KB），低于 50 MiB |
 | [0.18.0 验证记录](docs/VERIFICATION-0.18.0.md) | 6 工作区 / 13 页面合页重组、6 分区设置、Pro 工作台上移整合温控与四大确定性分析引擎（模型装载预算、多助手并发排查、持续负载对比、同卷空间计划）、917 项测试与 5,454 三语键；`--menubar-only` 稳态物理足迹 33.5 MiB（34,273 KB），低于 50 MiB |
 | [0.17.0 验证记录](docs/VERIFICATION-0.17.0.md) | 独立 `Pro 驾驶舱`（`⌘6`）、LLM Turbo 算力腾退与无条件恢复、Apple Silicon DRAM 带宽与 Wired VRAM 护栏、桌面遥测胶囊、APFS 径向透镜与零损 `clonefile(2)` 去重、无人巡航与 16:9 脱敏 AI Rig 战绩名片、866 项测试与 5,041 三语键；`--menubar-only` 稳态物理足迹 30.7 MiB（31,425 KB），低于 50 MiB |
@@ -218,7 +215,7 @@ open build/CleanNest.app
 | [历史指标](docs/METRICS.md) | 60 秒采样、SQLite WAL 存储、保留周期与事故黑匣子边界 |
 | [威胁模型](docs/THREAT_MODEL.md) | 保护资产、攻击面分析、失败关闭控制与明确不承诺事项 |
 | [故障排查](docs/TROUBLESHOOTING.md) | 权限恢复、构建工具链、本地模型发现与传感器状态常见问题 |
-| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.18.1 共 5,460 键） |
+| [本地化覆盖状态](docs/LOCALIZATION-STATUS.md) | 简体中文、繁體中文、English 三语 String Catalog 与严格源码门禁（当前 v0.19.2 共 6,955 键） |
 | [更新记录](CHANGELOG.md) | 历次正式版本与架构演进完整记录 |
 | [参与贡献](CONTRIBUTING.md) | 开发规范、自动化门禁、PR 流程与安全红线 |
 
@@ -231,4 +228,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **`v0.18.1`（Build 82）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 工作台` 高级自动化执行及有风扇 Mac 的按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **5,460 键** String Catalog 已通过格式化占位符与严格源码审计（0 缺失 / 0 待复审），**935 项**本机自动化单测（0 失败，2 项按条件跳过）与 `CleanNestSelfTest` 也全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机 `--menubar-only` 物理足迹实测稳态结束值 33.9 MiB（34,737 KB）、峰值 38.3 MiB（39,169 KB），低于 50 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.18.1 验证记录](docs/VERIFICATION-0.18.1.md) 中如实披露。
+当前正式版本为 **`v0.19.2`（Build 85）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 工作台` 高级自动化执行及有风扇 Mac 的按需温控助手与风扇曲线写入。English、简体中文与繁體中文的 **6,955 键** String Catalog 已通过格式化占位符与双目录严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏），**1,120 项**本机自动化单测（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 2,346 关键帧 / 0 错误）全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机隔离 60 秒静置物理足迹实测 `--menubar-only` 稳态结束值 30.75 MiB（31,489 KB）、全周期峰值 33.86 MiB（34,673 KB），桌面三卡片稳态 30.95 MiB（全周期峰值 33.39 MiB），悬浮胶囊稳态 30.72 MiB（全周期峰值 32.72 MiB），均严格低于 50 MiB 与 0.5% CPU。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md) 中如实披露。
