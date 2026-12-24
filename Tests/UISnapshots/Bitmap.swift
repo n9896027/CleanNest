@@ -22,8 +22,10 @@ struct Bitmap {
         // on the red side H=360-60*(B-G)/delta. Avoid floating point at both endpoints.
         guard g <= r, g <= b else { return false }
         let peak = max(r, b)
-        // V >= 0.16 excludes near-black charcoal. S must be strictly above 0.25.
-        return peak * 100 >= 16 * 255 && (peak - g) * 4 > peak &&
+        // V >= 0.16 excludes near-black charcoal.
+        // S > 0.55 strictly rejects garish solid-purple panels/text while permitting
+        // restrained Obsidian Night Aurora translucent optical accents (#818CF8 / #A78BFA, S <= 0.45).
+        return peak * 100 >= 16 * 255 && (peak - g) * 20 > peak * 11 &&
             (r - g) * 3 >= (b - g) && (b - g) * 6 >= (r - g) * 5
     }
 

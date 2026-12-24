@@ -96,7 +96,25 @@ else
   ./build.sh release
 fi
 
+verify_metallib_header() {
+  local metallib_path="$1"
+  [[ -s "$metallib_path" ]] || {
+    print -u2 "release candidate gate: missing compiled Metal shader library CNShaders.metallib ($metallib_path)"
+    exit 1
+  }
+  local header
+  header="$(DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun metal-readobj --file-headers "$metallib_path")" || {
+    print -u2 "release candidate gate: failed to inspect CNShaders.metallib headers ($metallib_path)"
+    exit 1
+  }
+  if ! printf '%s\n' "$header" | grep -Eq '^[[:space:]]*PlatformMajor:[[:space:]]*14$'; then
+    print -u2 "release candidate gate: CNShaders.metallib deployment target is not macOS 14.0 (PlatformMajor != 14): $metallib_path"
+    exit 1
+  fi
+}
+
 app_path="$project_dir/build/CleanNest.app"
+verify_metallib_header "$app_path/Contents/Resources/CNShaders.metallib"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/cleannest"
 codesign --verify --strict --verbose=2 "$app_path/Contents/Helpers/CleanNestThermalHelper"
@@ -160,8 +178,17 @@ if [[ "$require_distribution" == "1" ]]; then
   [[ -f "$pkg_source" ]]
   LC_ALL=C pkgutil --check-signature "$pkg_source" | python3 -I scripts/release_checks.py leaf
   python3 -I scripts/release_checks.py sums "$project_dir/build/installer/SHA256SUMS" "${pkg_source:t}" CleanNestAgentRules.zip >/dev/null
-  pkgutil --expand "$pkg_source" "$snapshot/expanded"
+  pkgutil --expand-full "$pkg_source" "$snapshot/expanded"
   python3 -I scripts/release_checks.py installer "$snapshot/expanded" "$version" "$build_number"
+  expanded_apps=("$snapshot/expanded"/*.pkg/Payload/CleanNest.app(N))
+  (( ${#expanded_apps[@]} == 1 )) && [[ -d "${expanded_apps[1]}" ]] || {
+    print -u2 "release candidate gate: expanded pkg payload missing CleanNest.app"
+    exit 1
+  }
+  expanded_app="${expanded_apps[1]}"
+  verify_metallib_header "$expanded_app/Contents/Resources/CNShaders.metallib"
+  codesign --verify --deep --strict \
+    --test-requirement "=${app_test_requirement#=}" "$expanded_app"
   xcrun stapler validate "$pkg_source"
   pkg_notarization="stapled"
   spctl --assess --type install --verbose=2 "$pkg_source"

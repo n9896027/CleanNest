@@ -5,8 +5,12 @@ import CleanNestCore
 /// SwiftUI already localizes string literals; shared components receive String,
 /// so they use this bridge to participate in the same String Catalog.
 enum CNL10n {
+    /// Optional localization bundle override used exclusively by deterministic multi-locale
+    /// tests and offline verification captures (always `nil` in normal production runs).
+    static var bundleOverride: Bundle? = nil
+
     static func string(_ key: String) -> String {
-        Bundle.main.localizedString(forKey: key, value: key, table: nil)
+        (bundleOverride ?? Bundle.main).localizedString(forKey: key, value: key, table: nil)
     }
 
     static func format(_ key: String, _ arguments: CVarArg...) -> String {

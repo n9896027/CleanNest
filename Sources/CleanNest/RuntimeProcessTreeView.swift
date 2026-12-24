@@ -144,11 +144,15 @@ struct RuntimeProcessTreeView: View {
                     }
                 }
                 .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                .padding(CNTheme.pagePadding)
+                .padding(.horizontal, CNTheme.pagePadding)
+                .padding(.top, 14)
+                .padding(.bottom, orphanedNodes.isEmpty ? 136 : 20)
             }
+            .modifier(RuntimeProcessScrollMaskModifier(hasActionBar: !orphanedNodes.isEmpty))
 
             if !orphanedNodes.isEmpty {
                 orphanActionBar
+                    .padding(.top, 8)
             }
         }
         .sheet(isPresented: $showingReapConfirmation, onDismiss: {
@@ -193,36 +197,28 @@ struct RuntimeProcessTreeView: View {
                     ? "当前很干净，无残留"
                     : CNL10n.format("关掉可腾出约 %@ 内存", CleanNestFormatting.memoryBytes(snapshot.reclaimableOrphanBytes)),
                 statusDot: orphanedNodes.isEmpty ? CNTheme.success : CNTheme.warning,
-                valueTint: orphanedNodes.isEmpty ? nil : CNTheme.warning,
-                isSelected: filter == .orphaned,
-                action: { filter = filter == .orphaned ? .all : .orphaned }
+                valueTint: orphanedNodes.isEmpty ? nil : CNTheme.warning
             ),
             CNTelemetryCellData(
                 id: "active",
                 label: "正在正常工作",
                 value: "\(snapshot.activeAttachedNodes.count)",
                 detail: CNL10n.format("属于 %d 个打开中的 AI 软件（已保护）", activeGroups.count),
-                statusDot: CNTheme.accent,
-                isSelected: filter == .active,
-                action: { filter = filter == .active ? .all : .active }
+                statusDot: CNTheme.accent
             ),
             CNTelemetryCellData(
                 id: "managed",
                 label: "常驻后台服务",
                 value: "\(managedNodes.count)",
                 detail: "系统自动托管，不会误关",
-                symbol: "gearshape.2",
-                isSelected: filter == .managed,
-                action: { filter = filter == .managed ? .all : .managed }
+                symbol: "gearshape.2"
             ),
             CNTelemetryCellData(
                 id: "total",
                 label: "AI 相关总内存",
-                value: "\(snapshot.totalScannedProcessCount)",
-                detail: CleanNestFormatting.memoryBytes(snapshot.totalPhysicalFootprintBytes),
-                symbol: "cpu",
-                isSelected: filter == .all,
-                action: { filter = .all }
+                value: CleanNestFormatting.memoryBytes(snapshot.totalPhysicalFootprintBytes),
+                detail: CNL10n.format("已探测 %d 个进程", snapshot.totalScannedProcessCount),
+                symbol: "cpu"
             )
         ])
     }
@@ -287,11 +283,11 @@ struct RuntimeProcessTreeView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("全选可回收") { store.selectAllReapableOrphans() }
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .mini)
                             .disabled(store.orphanProcessReapIsRunning)
                         if !store.selectedOrphanProcessIDs.isEmpty {
                             Button("清空选择") { store.clearOrphanProcessSelection() }
-                                .controlSize(.small)
+                                .cnSecondaryGlassButton(size: .mini)
                                 .disabled(store.orphanProcessReapIsRunning)
                         }
                     }
@@ -567,15 +563,37 @@ struct RuntimeProcessTreeView: View {
                     showingReapConfirmation = true
                 }
             }
-            .cnGlassButton(prominent: true)
-            .tint(CNTheme.warning)
+            .cnDestructiveGlassButton(size: .regular)
             .disabled(selectedNodes.isEmpty || store.orphanProcessReapIsRunning)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .cnLiquidGlass(cornerRadius: 16, interactive: true)
+        .cnLiquidGlass(cornerRadius: CNSurfaceTokens.cardRadius, interactive: true)
         .padding(.horizontal, 26)
-        .padding(.bottom, 14)
+        .padding(.bottom, 86)
+    }
+}
+
+private struct RuntimeProcessScrollMaskModifier: ViewModifier {
+    let hasActionBar: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if hasActionBar {
+            content.mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0.0),
+                        .init(color: .black, location: 0.94),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        } else {
+            content.cnFloatingNavScrollMask()
+        }
     }
 }
 
@@ -597,6 +615,7 @@ private struct OrphanReapConfirmationSheet: View {
                 }
                 Spacer()
                 Button("取消") { dismiss() }
+                    .cnGhostPillButton(size: .small)
                     .keyboardShortcut(.cancelAction)
             }
 
@@ -634,35 +653,31 @@ private struct OrphanReapConfirmationSheet: View {
                             }
                             Spacer()
                         }
-                        .padding(10)
-                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9)
-                                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-                        )
+                        .cnOpticalInnerBlock(padding: 10)
                     }
                 }
             }
 
-            HStack {
+            HStack(spacing: 10) {
                 Text(CNL10n.format(
                     "可回收 %d 项（预计释放 %@）",
                     preview.eligibleCount,
                     preview.formattedEstimatedMemory
                 ))
-                .font(.caption)
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 Spacer()
                 Button("取消") { dismiss() }
+                    .cnSecondaryGlassButton(size: .regular)
                 Button("确认发送 SIGTERM") {
                     onConfirm()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(CNTheme.warning)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(preview.eligibleCount == 0 || isRunning)
                 .keyboardShortcut(.defaultAction)
             }
         }
+        .monospacedDigit()
         .padding(22)
         .frame(width: 620, height: 460)
     }

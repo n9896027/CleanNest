@@ -100,25 +100,25 @@ func capsule(_ mode: CapsuleThermalState.Mode, store: AppStore) -> (AnyView, [St
 @MainActor
 func updatePrompt(_ store: AppStore) -> (AnyView, [String]) {
     let package = AppUpdatePackage(
-        name: "CleanNest-0.19.2.pkg",
-        downloadURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/download/v0.19.2/CleanNest-0.19.2.pkg")!,
+        name: "CleanNest-0.20.0.pkg",
+        downloadURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/download/v0.20.0/CleanNest-0.20.0.pkg")!,
         byteCount: 18_400_000,
         sha256: String(repeating: "a", count: 64),
-        version: "0.19.2",
-        build: "85"
+        version: "0.20.0",
+        build: "86"
     )
     let release = GitHubReleaseInfo(
-        version: SemanticVersion(parsing: "0.19.2")!,
-        build: "85",
-        tagName: "v0.19.2",
-        title: "CleanNest v0.19.2",
-        notes: "- Restored clean v0.18.1 flat ceramic and obsidian presentation.\n- Retained v0.19.1 standalone update prompts and hardened installer upgrade lifecycle.",
-        pageURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/tag/v0.19.2")!,
+        version: SemanticVersion(parsing: "0.20.0")!,
+        build: "86",
+        tagName: "v0.20.0",
+        title: "CleanNest v0.20.0",
+        notes: "- Introduced Obsidian Night Aurora & Warm Porcelain multi-layer optical glass interface with native Metal compute HealthCore and LiveSurfaceGate.\n- Retained v0.19.1 standalone update prompts and hardened installer upgrade lifecycle.",
+        pageURL: URL(string: "https://github.com/CleanNest-ai/CleanNest/releases/tag/v0.20.0")!,
         publishedAt: Date(timeIntervalSince1970: 1_798_000_000),
         installerPackage: package,
         source: .githubReleases
     )
-    store.appUpdateState = .updateAvailable(currentVersion: "0.19.1", release: release)
+    store.appUpdateState = .updateAvailable(currentVersion: "0.19.2", release: release)
     let view = UpdateCheckView(onClose: {}).frame(width: 540, height: 460)
     return (AnyView(view), [CNL10n.string("立即更新"), CNL10n.string("稍后提醒"), CNL10n.string("跳过此版本")])
 }

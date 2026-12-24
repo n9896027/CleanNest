@@ -44,14 +44,14 @@ struct CleanupExecutionLedgerCard: View {
                 } label: {
                     Label("刷新废纸篓状态", systemImage: "arrow.clockwise")
                 }
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
                 if prunableRecordCount > 0 {
                     Button {
                         confirmingPrune = true
                     } label: {
                         Label(CNL10n.format("清理已清空记录（%d）", prunableRecordCount), systemImage: "trash.slash")
                     }
-                    .controlSize(.small)
+                    .cnDestructiveGlassButton(size: .small)
                 }
             }
 
@@ -91,9 +91,7 @@ struct CleanupExecutionLedgerCard: View {
                             showsAllRecords.toggle()
                         }
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(CNTheme.accent)
+                    .cnGhostPillButton(size: .small)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 2)
                 }
@@ -254,7 +252,6 @@ private struct CleanupExecutionRecordView: View {
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(CNTheme.surfaceSubtle, in: Capsule())
-                        .overlay(Capsule().stroke(CNTheme.divider, lineWidth: 0.7))
                     } else {
                         StatusPill(text: status.text, symbol: status.symbol, style: status.style)
                     }
@@ -279,8 +276,7 @@ private struct CleanupExecutionRecordView: View {
                                     Label(CNL10n.format("全部恢复（%d 项）", restorableItems.count), systemImage: "arrow.uturn.backward")
                                 }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .cnPrimaryAuroraButton(size: .small)
                             .disabled(store.isWorking || store.cleanupRestoringItemID != nil || store.cleanupRestoringRecordID != nil)
 
                             Button {
@@ -288,12 +284,12 @@ private struct CleanupExecutionRecordView: View {
                             } label: {
                                 Label("打开废纸篓", systemImage: "trash")
                             }
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                         } else if record.isComplete {
                             Button("移除此记录") {
                                 store.dismissCleanupExecutionRecord(recordID: record.id)
                             }
-                            .controlSize(.small)
+                            .cnDestructiveGlassButton(size: .small)
                         }
                         Spacer()
                         Button(showingReconciliationDetails ? "收起空间对账" : "空间对账详情") {
@@ -301,9 +297,7 @@ private struct CleanupExecutionRecordView: View {
                                 showingReconciliationDetails.toggle()
                             }
                         }
-                        .buttonStyle(.borderless)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .cnGhostPillButton(size: .mini)
                     }
 
                     if showingReconciliationDetails {
@@ -318,13 +312,11 @@ private struct CleanupExecutionRecordView: View {
                                 Button("复核最终空间") {
                                     store.reconcileCleanupExecution(recordID: record.id)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                                .cnSecondaryGlassButton(size: .mini)
                                 .disabled(!record.isComplete)
                             }
                         }
-                        .padding(10)
-                        .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                        .cnOpticalInnerBlock(padding: 10)
                     }
 
                     VStack(spacing: 6) {
@@ -341,21 +333,15 @@ private struct CleanupExecutionRecordView: View {
                                 showsAllItems.toggle()
                             }
                         }
-                        .buttonStyle(.plain)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(CNTheme.accent)
+                        .cnGhostPillButton(size: .mini)
                     }
                 }
                 .padding(11)
             }
         }
-        .background(CNTheme.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(
-                    !restorableItems.isEmpty ? CNTheme.success.opacity(0.24) : CNTheme.divider.opacity(0.5),
-                    lineWidth: 0.7
-                )
+        .cnOpticalInnerBlock(
+            cornerRadius: CNSurfaceTokens.innerBlockRadius,
+            tint: !restorableItems.isEmpty ? CNTheme.success : nil
         )
     }
 
@@ -448,8 +434,7 @@ private struct CleanupExecutionItemRow: View {
                         } label: {
                             Image(systemName: "folder")
                         }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
+                        .cnGhostPillButton(iconOnly: true, size: .mini)
                         .help("在废纸篓中显示")
                         .accessibilityLabel(CNL10n.format("在废纸篓中显示 %@", item.name))
                     }
@@ -470,7 +455,7 @@ private struct CleanupExecutionItemRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(CNTheme.surface.opacity(0.68), in: RoundedRectangle(cornerRadius: 8))
+        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
     }
 
     private var restoreButton: some View {
@@ -483,8 +468,7 @@ private struct CleanupExecutionItemRow: View {
                 Label("恢复原位置", systemImage: "arrow.uturn.backward")
             }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .cnSecondaryGlassButton(size: .mini)
         .disabled(store.isWorking || store.cleanupRestoringItemID != nil || store.cleanupRestoringRecordID != nil)
     }
 

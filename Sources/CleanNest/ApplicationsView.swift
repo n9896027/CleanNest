@@ -275,7 +275,7 @@ struct ApplicationsView: View {
             Button("选择 .app…") {
                 store.chooseApplicationForReadOnlyPreview()
             }
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
             .disabled(store.isWorking)
         }
         .padding(.horizontal, 12)
@@ -379,7 +379,7 @@ struct ApplicationsView: View {
                                     Button("清空选择") {
                                         store.clearOrphanedLeftoverSelection()
                                     }
-                                    .controlSize(.small)
+                                    .cnGhostPillButton(size: .mini)
                                     .disabled(store.selectedOrphanedLeftoverIDs.isEmpty)
                                 }
 
@@ -424,8 +424,9 @@ struct ApplicationsView: View {
                 }
                 .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
                 .padding(.horizontal, CNTheme.pagePadding)
-                .padding(.bottom, store.orphanedLeftovers.isEmpty ? CNTheme.pagePadding : 92)
+                .padding(.bottom, store.orphanedLeftovers.isEmpty ? 136 : 152)
             }
+            .cnFloatingNavScrollMask()
 
             if !store.orphanedLeftovers.isEmpty {
                 HStack(spacing: 14) {
@@ -441,20 +442,21 @@ struct ApplicationsView: View {
                     Button("清空选择") {
                         store.clearOrphanedLeftoverSelection()
                     }
-                    .cnGlassButton()
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(store.selectedOrphanedLeftoverIDs.isEmpty)
-                    CNCeramicActionButton(
-                        title: CNL10n.string("移到废纸篓…"),
-                        disabled: store.selectedOrphanedLeftoverIDs.isEmpty || store.isWorking
-                    ) {
+                    Button {
                         confirmingOrphanedTrash = true
+                    } label: {
+                        Label("移到废纸篓…", systemImage: "trash")
                     }
+                    .cnDestructiveGlassButton(size: .regular)
+                    .disabled(store.selectedOrphanedLeftoverIDs.isEmpty || store.isWorking)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-                .cnLiquidGlass(cornerRadius: 16, interactive: true)
+                .cnLiquidGlass(cornerRadius: CNSurfaceTokens.cardRadius, interactive: true)
                 .padding(.horizontal, CNTheme.pagePadding)
-                .padding(.bottom, 14)
+                .padding(.bottom, 86)
             }
         }
     }
@@ -649,11 +651,13 @@ struct ApplicationsView: View {
                         }
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.top, 8)
+                    .padding(.bottom, 136)
                 }
+                .cnFloatingNavScrollMask()
             }
         }
-        .background(CNTheme.surfaceSubtle.opacity(0.35))
+        .background(Color.clear)
     }
 
     private var compactApplicationDetail: some View {
@@ -664,13 +668,13 @@ struct ApplicationsView: View {
                 } label: {
                     Label("返回 App 列表", systemImage: "chevron.left")
                 }
+                .cnGhostPillButton(size: .small)
                 .keyboardShortcut(.cancelAction)
                 Spacer()
             }
             .padding(.horizontal, CNTheme.pagePadding)
             .padding(.vertical, 10)
-            .background(CNTheme.surfaceSubtle.opacity(0.35))
-            Divider()
+            CNOpticalDivider()
             applicationDetail
         }
     }
@@ -804,8 +808,9 @@ struct ApplicationsView: View {
                     }
                 }
                 .padding(.horizontal, CNTheme.pagePadding)
-                .padding(.bottom, 88)
+                .padding(.bottom, 140)
             }
+            .cnFloatingNavScrollMask()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 let privateCount = includeLeftovers ? selectedRelatedCount : 0
                 let protectedCount = store.selectedApplicationDependencyGraph?
@@ -824,31 +829,28 @@ struct ApplicationsView: View {
                                 Button("收起") {
                                     showingUninstallChecklistPreview = false
                                 }
-                                .buttonStyle(.plain)
-                                .font(.caption)
-                                .foregroundStyle(CNTheme.accent)
+                                .cnGhostPillButton(size: .mini)
                             }
                             Text(CNL10n.format("• 应用本体：%@", application.name))
                                 .font(.caption)
                             ForEach(selectedPrivateNodes.prefix(6)) { node in
                                 Text(CNL10n.format("• 私有项：%@（%@）", node.name, CleanNestFormatting.bytes(node.allocatedBytes)))
-                                    .font(.caption)
+                                    .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             if selectedPrivateNodes.count > 6 {
                                 Text(CNL10n.format("…以及其他 %d 项私有文件", selectedPrivateNodes.count - 6))
-                                    .font(.caption2)
+                                    .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.tertiary)
                             }
                             if protectedCount > 0 {
                                 Text(CNL10n.format("另有 %d 项共享/系统受保护项保持原位，绝不勾选或移除。", protectedCount))
-                                    .font(.caption2)
+                                    .font(.caption2.monospacedDigit())
                                     .foregroundStyle(CNTheme.success)
                             }
                         }
-                        .padding(10)
-                        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .cnOpticalInnerBlock(padding: 10)
                     }
 
                     HStack(spacing: 14) {
@@ -868,30 +870,35 @@ struct ApplicationsView: View {
                         Button(showingUninstallChecklistPreview ? "隐藏清单" : "展开清单") {
                             showingUninstallChecklistPreview.toggle()
                         }
-                        .cnGlassButton()
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
 
-                        CNCeramicActionButton(
-                            title: CNL10n.format(
-                                needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
-                                application.name
-                            ),
-                            disabled: isRunning
-                                || store.isWorking
-                                || removalRequirement == nil
-                                || store.selectedApplicationDependencyGraph?.applicationID != application.id
-                        ) {
+                        Button {
                             if store.prepareUninstallConfirmationPlan(includeLeftovers: includeLeftovers) != nil {
                                 confirmingUninstall = true
                             }
+                        } label: {
+                            Label(
+                                CNL10n.format(
+                                    needsAdminAuth ? "认证并卸载 %@" : "卸载 %@",
+                                    application.name
+                                ),
+                                systemImage: "trash"
+                            )
                         }
+                        .cnDestructiveGlassButton(size: .regular)
+                        .disabled(
+                            isRunning
+                                || store.isWorking
+                                || removalRequirement == nil
+                                || store.selectedApplicationDependencyGraph?.applicationID != application.id
+                        )
                     }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .cnLiquidGlass(cornerRadius: 16, interactive: true)
+                .cnLiquidGlass(cornerRadius: CNSurfaceTokens.cardRadius, interactive: true)
                 .padding(.horizontal, 18)
-                .padding(.bottom, 12)
+                .padding(.bottom, 86)
             }
         } else {
             EmptyPanel(
@@ -1190,7 +1197,7 @@ private struct ApplicationDependencyMapCard: View {
                     Spacer()
                     Toggle("", isOn: $includeRemovableItems)
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .accessibilityLabel(CNL10n.string("一并处理已确认归属的私有文件"))
                 }
                 .padding(12)
@@ -1454,10 +1461,11 @@ private struct ApplicationUninstallResultCard: View {
                 }
                 Spacer()
                 Button("在 Finder 中查看", action: reveal)
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(session.applicationTrashURL == nil)
                 if canRetry {
                     Button("重试未完成项", action: retry)
-                        .buttonStyle(.borderedProminent)
+                        .cnPrimaryAuroraButton(size: .small)
                 }
             }
         }

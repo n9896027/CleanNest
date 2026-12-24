@@ -562,7 +562,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 400, height: 560)
+        popover.contentSize = NSSize(width: 400, height: 648)
         popover.appearance = store.appearancePreference.nsAppearance
 
         store.$appearancePreference
@@ -1893,36 +1893,89 @@ struct MenuBarMonitorPopover: View {
     }
 
     var body: some View {
+        let isDark = (popoverColorScheme == .dark)
         ZStack {
-            CNVisualEffectBackground(material: .popover)
-            LinearGradient(
-                colors: [CNTheme.accent.opacity(0.10), Color.clear, CNTheme.cyan.opacity(0.045)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            // Pure Obsidian (#06070B/#08090D) or Warm Porcelain (#F8F6F1) base
+            CNSurfaceTokens.sceneBase(for: popoverColorScheme)
+            if isDark {
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
+                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.16, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 260
+                )
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.88, y: 0.08),
+                    startRadius: 6,
+                    endRadius: 210
+                )
+            } else {
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.14, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 250
+                )
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.88, y: 0.06),
+                    startRadius: 8,
+                    endRadius: 240
+                )
+            }
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 11) {
-                    CNNestMark(size: 34)
+                    CNNestMark(size: 32, castsShadow: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("CleanNest 实时监测")
                             .font(.system(size: 14, weight: .semibold))
                             .tracking(-0.2)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: popoverColorScheme))
                         Text(store.nativeMonitorDiagnostic)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: popoverColorScheme))
+                            .lineLimit(1)
                     }
                     Spacer()
-                    Circle()
-                        .fill(store.nativeMonitorIsActive ? CNTheme.success : CNTheme.warning)
-                        .frame(width: 8, height: 8)
-                        .accessibilityLabel(store.nativeMonitorIsActive ? "正在采样" : "采样已停止")
+                    ZStack {
+                        Circle()
+                            .fill(
+                                (store.nativeMonitorIsActive
+                                    ? CNSurfaceTokens.auroraEmerald(for: popoverColorScheme)
+                                    : CNTheme.warning)
+                                .opacity(isDark ? 0.34 : 0.24)
+                            )
+                            .frame(width: 14, height: 14)
+                            .blur(radius: 2.5)
+                        Circle()
+                            .fill(
+                                store.nativeMonitorIsActive
+                                    ? CNSurfaceTokens.auroraEmerald(for: popoverColorScheme)
+                                    : CNTheme.warning
+                            )
+                            .frame(width: 7, height: 7)
+                    }
+                    .accessibilityLabel(store.nativeMonitorIsActive ? "正在采样" : "采样已停止")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.vertical, 13)
 
-                Divider()
+                CNOpticalDivider()
 
                 if let availableUpdate = store.menuBarAvailableUpdateRelease {
                     menuBarUpdateBanner(release: availableUpdate)
@@ -1944,23 +1997,23 @@ struct MenuBarMonitorPopover: View {
 
                     ScrollViewReader { scrollProxy in
                         ScrollView {
-                            VStack(spacing: 2) {
+                            VStack(spacing: 7) {
                                 if store.localModelMenuBarEnabled {
                                     localModelQuickCard
-                                        .padding(.horizontal, 4)
-                                        .padding(.bottom, 4)
                                 }
-                                ForEach(enabledMetrics, id: \.self) { metric in
-                                    metricRow(metric, sample: sample)
-                                        .id(MenuBarPopoverFocusTarget.metric(metric))
+                                VStack(spacing: 4) {
+                                    ForEach(enabledMetrics, id: \.self) { metric in
+                                        metricRow(metric, sample: sample)
+                                            .id(MenuBarPopoverFocusTarget.metric(metric))
+                                    }
                                 }
-                                Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                CNOpticalDivider().padding(.vertical, 2)
                                 runtimeGuardAndPortsSection
                                     .id(MenuBarPopoverFocusTarget.runtimeGuard)
-                                Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                CNOpticalDivider().padding(.vertical, 2)
                                 topApplicationsSection
                                 if !hiddenMetrics.isEmpty {
-                                    Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                                    CNOpticalDivider().padding(.vertical, 2)
                                     Button {
                                         staticUpdate {
                                             showingOtherMetrics.toggle()
@@ -1969,11 +2022,11 @@ struct MenuBarMonitorPopover: View {
                                         HStack(spacing: 6) {
                                             Text(CNL10n.format("其他本机指标（%d）", hiddenMetrics.count))
                                                 .font(.caption.weight(.medium))
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: popoverColorScheme))
                                             Spacer()
                                             Image(systemName: showingOtherMetrics ? "chevron.up" : "chevron.down")
                                                 .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(.tertiary)
+                                                .foregroundStyle(CNSurfaceTokens.microLabelColor(for: popoverColorScheme))
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
@@ -1981,15 +2034,31 @@ struct MenuBarMonitorPopover: View {
                                     }
                                     .buttonStyle(.plain)
                                     if showingOtherMetrics {
-                                        ForEach(hiddenMetrics, id: \.self) { metric in
-                                            metricRow(metric, sample: sample)
-                                                .id(MenuBarPopoverFocusTarget.metric(metric))
+                                        VStack(spacing: 4) {
+                                            ForEach(hiddenMetrics, id: \.self) { metric in
+                                                metricRow(metric, sample: sample)
+                                                    .id(MenuBarPopoverFocusTarget.metric(metric))
+                                            }
                                         }
                                     }
                                 }
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 9)
+                            .padding(.bottom, 16)
+                        }
+                        .overlay(alignment: .bottom) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.0), location: 0.0),
+                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.72), location: 0.58),
+                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.98), location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 28)
+                            .allowsHitTesting(false)
                         }
                         .onAppear {
                             scrollProxy.scrollTo(viewModel.focusTarget, anchor: .center)
@@ -2017,7 +2086,7 @@ struct MenuBarMonitorPopover: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                Divider()
+                CNOpticalDivider()
 
                 HStack(spacing: 8) {
                     Button {
@@ -2026,7 +2095,7 @@ struct MenuBarMonitorPopover: View {
                     } label: {
                         Label("打开系统状态", systemImage: "waveform.path.ecg")
                     }
-                    .cnGlassButton(prominent: true)
+                    .cnPrimaryAuroraButton(size: .small)
                     Spacer()
                     Button {
                         onClosePopover()
@@ -2034,16 +2103,15 @@ struct MenuBarMonitorPopover: View {
                         store.showMainWindow(selection: .settings)
                     } label: {
                         Label("菜单栏设置", systemImage: "slider.horizontal.3")
-                            .foregroundStyle(CNTheme.forestInk)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(CNTheme.accentStrong)
+                    .cnSecondaryGlassButton(size: .small)
                 }
-                .controlSize(.small)
-                .padding(14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
         }
-        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 632 : 560)
+        .monospacedDigit()
+        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 704 : 648)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 
@@ -2171,16 +2239,16 @@ struct MenuBarMonitorPopover: View {
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                Color.primary.opacity(0.035),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(tint.opacity(isRunning ? 0.28 : 0.12), lineWidth: 0.65)
-            )
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8.5)
+            .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
+            .overlay {
+                if isRunning {
+                    RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                        .strokeBorder(tint.opacity(popoverColorScheme == .dark ? 0.34 : 0.24), lineWidth: 0.8)
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2298,7 +2366,9 @@ struct MenuBarMonitorPopover: View {
                                     Text(verbatim: ":\(entry.port)")
                                         .font(.caption.weight(.semibold).monospacedDigit())
                                         .foregroundStyle(entry.isExposedToLAN ? CNTheme.warning : CNTheme.cyan)
-                                        .frame(width: 48, alignment: .leading)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(minWidth: 50, alignment: .leading)
 
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 5) {
@@ -2356,17 +2426,15 @@ struct MenuBarMonitorPopover: View {
                         .padding(.vertical, 4.5)
                     }
                 }
-                .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(
-                            isGuardFocused
-                                ? CNTheme.warning.opacity(0.38)
-                                : CNTheme.cyan.opacity(0.14),
-                            lineWidth: 0.65
-                        )
-                )
+                .padding(.vertical, 4)
+                .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
+                .overlay {
+                    if isGuardFocused {
+                        RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                            .strokeBorder(CNTheme.warning.opacity(0.42), lineWidth: 0.9)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
         }
         .padding(.vertical, 2)
@@ -2456,11 +2524,7 @@ struct MenuBarMonitorPopover: View {
             }
             .padding(.bottom, 4)
         }
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(tint.opacity(0.14), lineWidth: 0.6)
-        )
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
     }
 
     private func topApplicationRow(
@@ -2498,6 +2562,9 @@ struct MenuBarMonitorPopover: View {
                 Text(metricValue)
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(sortMode == .cpu ? tint : .primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
@@ -2554,55 +2621,61 @@ struct MenuBarMonitorPopover: View {
         let tint = healthLevel.highlightColor ?? metric.tint
 
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 11) {
-                CNIconTile(symbol: metric.symbol, tint: tint, size: 32)
-                HStack(spacing: 7) {
-                    Text(metric.displayName)
-                        .font(.subheadline.weight(.semibold))
-                    if let badgeText = healthLevel.badgeText {
-                        StatusPill(
-                            text: badgeText,
-                            symbol: healthLevel.badgeSymbol,
-                            style: healthLevel.badgeStyle
-                        )
-                        .controlSize(.mini)
+            HStack(spacing: 10) {
+                CNIconTile(symbol: metric.symbol, tint: tint, size: 30)
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 6) {
+                        Text(metric.displayName)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: popoverColorScheme))
+                        if let badgeText = healthLevel.badgeText {
+                            StatusPill(
+                                text: badgeText,
+                                symbol: healthLevel.badgeSymbol,
+                                style: healthLevel.badgeStyle
+                            )
+                            .controlSize(.mini)
+                        }
+                        if isIdleHidden {
+                            Text("已静默收起")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                        if !sample.isAvailable(metric) {
+                            Text("暂不可用")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    if isIdleHidden {
-                        Text("已静默收起")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.12), in: Capsule())
-                    }
-                    if !sample.isAvailable(metric) {
-                        Text("暂不可用")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
+
+                    NativeMetricReadingView(
+                        reading: sample.metricReading(
+                            metric,
+                            temperatureUnit: store.menuBarConfiguration.temperatureUnit
+                        ),
+                        font: .system(size: 14, weight: .semibold, design: .rounded),
+                        spacing: 6
+                    )
+                    .monospacedDigit()
+                    .foregroundStyle(healthLevel.highlightColor ?? CNSurfaceTokens.primaryInk(for: popoverColorScheme))
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
                 MiniTrend(
                     values: store.nativeMonitorHistory.compactMap { $0.value(for: metric) },
                     range: metric.normalizedGraphRange,
-                    tint: tint
+                    tint: tint,
+                    isAlert: healthLevel != .normal
                 )
-                .frame(width: 56, height: 24)
+                .frame(width: 66, height: 28)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                NativeMetricReadingView(
-                    reading: sample.metricReading(
-                        metric,
-                        temperatureUnit: store.menuBarConfiguration.temperatureUnit
-                    ),
-                    font: .system(size: 13, weight: .semibold),
-                    spacing: 6
-                )
-                .foregroundStyle(healthLevel.highlightColor ?? Color.primary)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(sample.sourceDescription(metric))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: popoverColorScheme))
                     .fixedSize(horizontal: false, vertical: true)
                 if let assessment, assessment.level != .normal {
                     Text(CNL10n.string(assessment.reason))
@@ -2611,25 +2684,22 @@ struct MenuBarMonitorPopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.leading, 43)
+            .padding(.leading, 40)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(
-            healthLevel != .normal
-                ? tint.opacity(0.12)
-                : (viewModel.focusedMetric == metric ? metric.tint.opacity(0.10) : Color.clear),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    healthLevel == .normal
-                        ? (viewModel.focusedMetric == metric ? metric.tint.opacity(0.24) : Color.clear)
-                        : tint.opacity(0.34),
-                    lineWidth: 0.7
-                )
-        )
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
+        .overlay {
+            if healthLevel != .normal {
+                RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                    .strokeBorder(tint.opacity(popoverColorScheme == .dark ? 0.44 : 0.36), lineWidth: 0.9)
+                    .allowsHitTesting(false)
+            } else if viewModel.focusedMetric == metric {
+                RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                    .strokeBorder(CNSurfaceTokens.auroraIce(for: popoverColorScheme).opacity(0.45), lineWidth: 0.9)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 }
@@ -2638,36 +2708,114 @@ struct MiniTrend: View {
     let values: [Double]
     let range: ClosedRange<Double>?
     let tint: Color
+    var isAlert: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
         Canvas { context, size in
             let recent = Array(values.suffix(42))
+            let emerald = CNSurfaceTokens.auroraEmerald(for: colorScheme)
+            let ice = CNSurfaceTokens.auroraIce(for: colorScheme)
+            let indigo = CNSurfaceTokens.auroraIndigo(for: colorScheme)
+            let alertColor = tint
+
             guard recent.count > 1 else {
                 var line = Path()
-                line.move(to: CGPoint(x: 1, y: size.height / 2))
-                line.addLine(to: CGPoint(x: size.width - 1, y: size.height / 2))
-                context.stroke(line, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
+                line.move(to: CGPoint(x: 2, y: size.height * 0.56))
+                line.addLine(to: CGPoint(x: size.width - 2, y: size.height * 0.56))
+                context.stroke(
+                    line,
+                    with: .linearGradient(
+                        Gradient(colors: isAlert ? [alertColor.opacity(0.35), alertColor.opacity(0.7)] : [emerald.opacity(0.35), ice.opacity(0.6)]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: size.width, y: 0)
+                    ),
+                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+                )
                 return
             }
+
             let lower = range?.lowerBound ?? recent.min() ?? 0
             let upperCandidate = range?.upperBound ?? recent.max() ?? 1
             let upper = upperCandidate > lower ? upperCandidate : lower + 1
-            var path = Path()
+
+            var points: [CGPoint] = []
+            points.reserveCapacity(recent.count)
+            let padX: CGFloat = 2.0
+            let usableW = max(1, size.width - padX * 2)
+            let usableH = max(1, size.height - 6.0)
             for (index, value) in recent.enumerated() {
-                let x = CGFloat(index) / CGFloat(max(1, recent.count - 1)) * size.width
+                let x = padX + CGFloat(index) / CGFloat(max(1, recent.count - 1)) * usableW
                 let normalized = min(1, max(0, (value - lower) / (upper - lower)))
-                let y = size.height - CGFloat(normalized) * (size.height - 2) - 1
-                index == 0 ? path.move(to: CGPoint(x: x, y: y)) : path.addLine(to: CGPoint(x: x, y: y))
+                let y = size.height - 3.0 - CGFloat(normalized) * usableH
+                points.append(CGPoint(x: x, y: y))
             }
-            context.stroke(
-                path,
+
+            var linePath = Path()
+            if let first = points.first {
+                linePath.move(to: first)
+                for pt in points.dropFirst() {
+                    linePath.addLine(to: pt)
+                }
+            }
+
+            // Luminous aurora area wash beneath the mini curve
+            var areaPath = linePath
+            if let last = points.last, let first = points.first {
+                areaPath.addLine(to: CGPoint(x: last.x, y: size.height))
+                areaPath.addLine(to: CGPoint(x: first.x, y: size.height))
+                areaPath.closeSubpath()
+            }
+            let areaTop = isAlert ? alertColor.opacity(isDark ? 0.28 : 0.20) : ice.opacity(isDark ? 0.26 : 0.18)
+            context.fill(
+                areaPath,
                 with: .linearGradient(
-                    Gradient(colors: [tint.opacity(0.65), tint]),
+                    Gradient(colors: [areaTop, Color.clear]),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
+
+            let strokeColors = isAlert
+                ? [alertColor.opacity(0.75), alertColor]
+                : [emerald, ice, indigo]
+            let strokeGradient = Gradient(colors: strokeColors)
+
+            // Subtle optical halo under curve in dark mode
+            if isDark {
+                context.drawLayer { layerCtx in
+                    layerCtx.addFilter(.blur(radius: 2.2))
+                    layerCtx.stroke(
+                        linePath,
+                        with: .linearGradient(
+                            Gradient(colors: strokeColors.map { $0.opacity(0.50) }),
+                            startPoint: .zero,
+                            endPoint: CGPoint(x: size.width, y: 0)
+                        ),
+                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+
+            context.stroke(
+                linePath,
+                with: .linearGradient(
+                    strokeGradient,
                     startPoint: .zero,
                     endPoint: CGPoint(x: size.width, y: 0)
                 ),
-                style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
+                style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
             )
+
+            // Crisp luminous endpoint dot
+            if let tip = points.last {
+                let tipColor = isAlert ? alertColor : indigo
+                let haloRect = CGRect(x: tip.x - 3.5, y: tip.y - 3.5, width: 7, height: 7)
+                context.fill(Path(ellipseIn: haloRect), with: .color(tipColor.opacity(isDark ? 0.34 : 0.22)))
+                let dotRect = CGRect(x: tip.x - 1.8, y: tip.y - 1.8, width: 3.6, height: 3.6)
+                context.fill(Path(ellipseIn: dotRect), with: .color(isDark ? Color.white : tipColor))
+            }
         }
         .accessibilityHidden(true)
     }

@@ -1101,6 +1101,52 @@
         }
       }
     },
+    "%@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        }
+      }
+    },
+    "%@ %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ %@"
+          }
+        }
+      }
+    },
     "%@ %@ 本次所有分组都不进入回收预览。": {
       "localizations": {
         "en": {
@@ -6602,6 +6648,29 @@
         }
       }
     },
+    "%d 项候选 · 只读扫描安全确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d candidates · read-only scan, safe confirmation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 项候选 · 只读扫描安全确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 項候選 · 唯讀掃描安全確認"
+          }
+        }
+      }
+    },
     "%d 项偏好": {
       "localizations": {
         "en": {
@@ -6664,6 +6733,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d 項待查看"
+          }
+        }
+      }
+    },
+    "%d 项待腾退": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d to reclaim"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 项待腾退"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 項待騰退"
           }
         }
       }
@@ -6752,6 +6844,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d 項執行或引用鎖定"
+          }
+        }
+      }
+    },
+    "%d 项（%@）可在恢复账本还原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d items (%@) can be restored from the ledger"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 项（%@）可在恢复账本还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 項（%@）可在復原帳本還原"
           }
         }
       }
@@ -7702,6 +7817,29 @@
         }
       }
     },
+    "18.4 GB 可安全移入废纸篓": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.4 GB safe to move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.4 GB 可安全移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "18.4 GB 可安全移入垃圾桶"
+          }
+        }
+      }
+    },
     "1:1 预览桌面轻卡片实机外观；数据直接来自 CleanNestWidgetSnapshot（< 4 KB 严格脱敏，不含路径与凭据）": {
       "localizations": {
         "en": {
@@ -7874,6 +8012,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "3 個會話檔案正被 Codex 打開"
+          }
+        }
+      }
+    },
+    "3 个活跃 Worktree 构建产物已自动锁定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 active worktree build artifacts automatically protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 个活跃 Worktree 构建产物已自动锁定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 個活躍 Worktree 建置產物已自動鎖定"
+          }
+        }
+      }
+    },
+    "3 个近期活跃项目构建产物已锁定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 recent active project build artifacts locked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 个近期活跃项目构建产物已锁定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 個近期活躍專案建置產物已鎖定"
           }
         }
       }
@@ -8271,6 +8455,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "6 維掃描"
+          }
+        }
+      }
+    },
+    "6 项（14.2 GB）可在恢复账本随时还原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 items (14.2 GB) restorable anytime from ledger"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 项（14.2 GB）可在恢复账本随时还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 項（14.2 GB）可在復原帳本隨時還原"
+          }
+        }
+      }
+    },
+    "6 项（14.2 GB）可随时在账本还原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 items (14.2 GB) restorable anytime from ledger"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 项（14.2 GB）可随时在账本还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 項（14.2 GB）可隨時在帳本還原"
           }
         }
       }
@@ -22999,6 +23229,29 @@
         }
       }
     },
+    "✓ 扫描完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ Scan Complete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ 扫描完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ 掃描完成"
+          }
+        }
+      }
+    },
     "。全部账号、聊天记录与项目代码均未改动。": {
       "localizations": {
         "en": {
@@ -23752,6 +24005,29 @@
         }
       }
     },
+    "上一项诊断图表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Diagnostic Chart"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一项诊断图表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一項診斷圖表"
+          }
+        }
+      }
+    },
     "上下文 %dK · 并发 %d": {
       "localizations": {
         "en": {
@@ -24166,6 +24442,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "下一頁"
+          }
+        }
+      }
+    },
+    "下一项诊断图表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Diagnostic Chart"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一项诊断图表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一項診斷圖表"
           }
         }
       }
@@ -32887,6 +33186,29 @@
         }
       }
     },
+    "偏高": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elevated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏高"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏高"
+          }
+        }
+      }
+    },
     "停止": {
       "localizations": {
         "en": {
@@ -35993,6 +36315,29 @@
         }
       }
     },
+    "关闭通知": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss Notification"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭通知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉通知"
+          }
+        }
+      }
+    },
     "其中 %@ 可安全清理": {
       "localizations": {
         "en": {
@@ -36737,6 +37082,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "記憶體壓力升至警告 · Swap 4.8 GiB"
+          }
+        }
+      }
+    },
+    "内存压力升高": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure elevated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存压力升高"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體壓力升高"
           }
         }
       }
@@ -38285,6 +38653,29 @@
         }
       }
     },
+    "切换外观": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換外觀"
+          }
+        }
+      }
+    },
     "切换并启动": {
       "localizations": {
         "en": {
@@ -38303,6 +38694,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "切換並啟動"
+          }
+        }
+      }
+    },
+    "切换暗色 / 亮色瓷感磨砂主题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle Obsidian Dark / Porcelain Light Theme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换暗色 / 亮色瓷感磨砂主题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換曜黑深色 / 瓷感淺色主題"
           }
         }
       }
@@ -41507,6 +41921,29 @@
         }
       }
     },
+    "压力平稳 · 实时采样": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steady pressure · live sampling"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压力平稳 · 实时采样"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓力平穩 · 即時採樣"
+          }
+        }
+      }
+    },
     "压力未知": {
       "localizations": {
         "en": {
@@ -43219,6 +43656,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "發現 1 款老款 Intel 版軟體，可看看官網有沒有蘋果晶片新版（執行更省電流暢）。"
+          }
+        }
+      }
+    },
+    "发现 18.4 GB 可安全移入废纸篓": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found 18.4 GB safe to move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现 18.4 GB 可安全移入废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發現 18.4 GB 可安全移入垃圾桶"
           }
         }
       }
@@ -50335,6 +50795,29 @@
         }
       }
     },
+    "启动盘已用 %@ · 点击扫描可回收空间": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startup disk %@ used · click to scan reclaimable space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动盘已用 %@ · 点击扫描可回收空间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動磁碟已用 %@ · 點擊掃描可回收空間"
+          }
+        }
+      }
+    },
     "启动目标不是绝对路径且未能验证归属，保持只读。": {
       "localizations": {
         "en": {
@@ -54589,6 +55072,29 @@
         }
       }
     },
+    "多助手并发与后台占用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multi-Assistant Concurrency Footprint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多助手并发与后台占用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多助手並行與背景佔用"
+          }
+        }
+      }
+    },
     "多助手并发排查（只读错峰建议）": {
       "localizations": {
         "en": {
@@ -54607,6 +55113,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "多助手並發排查（唯讀錯峰建議）"
+          }
+        }
+      }
+    },
+    "多助手并行内存分布健康，无明显孤儿进程驻留堆积。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multi-assistant memory distribution is healthy with no orphan buildup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多助手并行内存分布健康，无明显孤儿进程驻留堆积。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多助手並行記憶體分佈健康，無明顯孤兒程序駐留堆積。"
           }
         }
       }
@@ -61727,6 +62256,29 @@
         }
       }
     },
+    "局部超限": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Overrun"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局部超限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局部超限"
+          }
+        }
+      }
+    },
     "展开": {
       "localizations": {
         "en": {
@@ -61811,6 +62363,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "展開全部（共 %d 項）"
+          }
+        }
+      }
+    },
+    "展开全部（其余 %d 个分类）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All (%d More Categories)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开全部（其余 %d 个分类）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開全部（其餘 %d 個分類）"
           }
         }
       }
@@ -62955,6 +63530,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保留 %d 項手選草稿"
+          }
+        }
+      }
+    },
+    "已保留近期活跃构建目录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Active Build Folders Preserved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留近期活跃构建目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留近期活躍建置目錄"
           }
         }
       }
@@ -67998,6 +68596,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已自動保護 %d 個近期活躍專案建置目錄，不加入勾選。"
+          }
+        }
+      }
+    },
+    "已自动保护活跃 Worktree": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Worktrees Protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自动保护活跃 Worktree"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自動保護活躍 Worktree"
           }
         }
       }
@@ -73064,6 +73685,29 @@
         }
       }
     },
+    "当前可用余量 %.1f GB（腾退后 %.1f GB），已覆盖目标模型安全区间。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f GB available (%.1f GB after reclaim), covering the target model headroom."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前可用余量 %.1f GB（腾退后 %.1f GB），已覆盖目标模型安全区间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前可用餘量 %.1f GB（騰退後 %.1f GB），已涵蓋目標模型安全區間。"
+          }
+        }
+      }
+    },
     "当前可用空间已直接腾出 %@": {
       "localizations": {
         "en": {
@@ -74360,6 +75004,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前構建沒有可比較的版本號。請使用打包後的 CleanNest.app 檢查更新。"
+          }
+        }
+      }
+    },
+    "当前核心温度 %.1f°C 触及热护航阈值，仅超限峰值段标红提示。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core temperature %.1f°C reached thermal escort threshold; only overrun peaks are highlighted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前核心温度 %.1f°C 触及热护航阈值，仅超限峰值段标红提示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前核心溫度 %.1f°C 觸及熱護航門檻，僅超限峰值段標紅提示。"
+          }
+        }
+      }
+    },
+    "当前核心温度 %.1f°C，持续负载温升受控且保持静音稳频。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core temperature %.1f°C; sustained thermal rise stays controlled and quiet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前核心温度 %.1f°C，持续负载温升受控且保持静音稳频。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前核心溫度 %.1f°C，持續負載溫升受控且保持靜音穩頻。"
           }
         }
       }
@@ -75858,6 +76548,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "當前帳戶預計無需管理員認證"
+          }
+        }
+      }
+    },
+    "当前距 32B 模型安全装载仍存在 %.1f GB 缺口，仅缺口段以低饱和警示标出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f GB short of safe 32B model headroom; only the shortfall segment is highlighted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前距 32B 模型安全装载仍存在 %.1f GB 缺口，仅缺口段以低饱和警示标出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前距 32B 模型安全載入仍存在 %.1f GB 缺口，僅缺口段以低飽和警示標出。"
           }
         }
       }
@@ -82821,6 +83534,29 @@
         }
       }
     },
+    "持续负载温控与热功耗脉搏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sustained Thermal & Power Pulse"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持续负载温控与热功耗脉搏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持續負載溫控與熱功耗脈搏"
+          }
+        }
+      }
+    },
     "持续采样": {
       "localizations": {
         "en": {
@@ -83147,6 +83883,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "按工作執行，不做含糊的一鍵加速"
+          }
+        }
+      }
+    },
+    "按住 1.2 秒执行，或使用键盘回车打开确认对话框": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold for 1.2 seconds to execute, or press Return to open confirmation dialog"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住 1.2 秒执行，或使用键盘回车打开确认对话框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住 1.2 秒執行，或使用鍵盤 Enter 開啟確認對話框"
+          }
+        }
+      }
+    },
+    "按住移到废纸篓": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to Move to Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住移到废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住移到垃圾桶"
           }
         }
       }
@@ -85065,6 +85847,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "操作安全邊界"
+          }
+        }
+      }
+    },
+    "操作已完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action Complete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作已完成"
           }
         }
       }
@@ -94469,6 +95274,29 @@
         }
       }
     },
+    "未能完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could Not Complete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成"
+          }
+        }
+      }
+    },
     "未能完成 launchctl 守护服务核验，按 fail-closed 原则暂归为受管守护，禁止误判为孤儿。": {
       "localizations": {
         "en": {
@@ -101719,6 +102547,29 @@
         }
       }
     },
+    "检测到 %d 个孤儿后台进程与多助手并行内存峰值，可按需一键优雅腾退。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected %d orphan background processes and multi-assistant peaks ready for safe reclaim."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到 %d 个孤儿后台进程与多助手并行内存峰值，可按需一键优雅腾退。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到 %d 個孤兒背景程序與多助手並行記憶體峰值，可按需一鍵優雅騰退。"
+          }
+        }
+      }
+    },
     "检测到 Apple Silicon PATH 顺序冲突": {
       "localizations": {
         "en": {
@@ -102375,6 +103226,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型仍在載入"
+          }
+        }
+      }
+    },
+    "模型内存余量与缺口诊断": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Memory Headroom & Shortfall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型内存余量与缺口诊断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型記憶體餘量與缺口診斷"
           }
         }
       }
@@ -109715,6 +110589,29 @@
         }
       }
     },
+    "活动状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活動狀態"
+          }
+        }
+      }
+    },
     "活动状态未知": {
       "localizations": {
         "en": {
@@ -113130,6 +114027,29 @@
         }
       }
     },
+    "温控平稳 · 静音运行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steady thermals · quiet operation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控平稳 · 静音运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "溫控平穩 · 靜音運作"
+          }
+        }
+      }
+    },
     "温控托管中 · 可一键交还": {
       "localizations": {
         "en": {
@@ -113524,6 +114444,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "示範快照已重新整理。"
+          }
+        }
+      }
+    },
+    "演示扫描状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo Scan Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示扫描状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範掃描狀態"
           }
         }
       }
@@ -114668,6 +115611,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "演示記錄：備份已校驗，可恢復。"
+          }
+        }
+      }
+    },
+    "演示通知堆叠": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo Toast Stack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示通知堆叠"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範通知堆疊"
           }
         }
       }
@@ -115819,6 +116785,7 @@
       }
     },
     "版本 %@": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -130793,6 +131760,52 @@
         }
       }
     },
+    "统一内存带宽与压力曲线平稳，未触发高频抖动或总线饱和。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified memory bandwidth and pressure remain steady without bus saturation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一内存带宽与压力曲线平稳，未触发高频抖动或总线饱和。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體頻寬與壓力曲線平穩，未觸發高頻抖動或匯流排飽和。"
+          }
+        }
+      }
+    },
+    "统一内存带宽与压力趋势": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Memory Bandwidth & Pressure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一内存带宽与压力趋势"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一記憶體頻寬與壓力趨勢"
+          }
+        }
+      }
+    },
     "统一内存沙盘": {
       "extractionState": "manual",
       "localizations": {
@@ -130922,6 +131935,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "統計範圍與口徑"
+          }
+        }
+      }
+    },
+    "继续按住确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Holding to Confirm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续按住确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續按住確認"
           }
         }
       }
@@ -131164,6 +132200,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "快取命中會明確標示"
+          }
+        }
+      }
+    },
+    "缓存扫描已完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache Scan Complete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存扫描已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取掃描已完成"
           }
         }
       }
@@ -131538,6 +132597,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "縮短上下文"
+          }
+        }
+      }
+    },
+    "缺口 %.1f GB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortfall %.1f GB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺口 %.1f GB"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺口 %.1f GB"
           }
         }
       }
@@ -134360,6 +135442,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "規則路徑範圍過寬：%@"
+          }
+        }
+      }
+    },
+    "视图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视图"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視"
           }
         }
       }
@@ -149580,6 +150685,29 @@
         }
       }
     },
+    "需要注意": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attention Needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要注意"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要注意"
+          }
+        }
+      }
+    },
     "需要管理员权限的任务会使用 macOS 原生认证流程，不会让 App 读取或保存密码。": {
       "localizations": {
         "en": {
@@ -150017,6 +151145,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "頂層字段缺失或包含未允許字段"
+          }
+        }
+      }
+    },
+    "项": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項"
           }
         }
       }

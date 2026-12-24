@@ -7,9 +7,14 @@ import SwiftUI
 
 enum CleanNestLaunchContext {
     static let menuBarOnly = ProcessInfo.processInfo.arguments.contains("--menubar-only")
+    static var isSurfaceBenchmarkRun: Bool {
+        LiveSurfaceBenchmarkRunner.requestedMode() != nil
+    }
     static var isSnapshotOrDemoRun: Bool {
         let env = ProcessInfo.processInfo.environment
-        return env["CLEANNEST_SNAPSHOT"]?.isEmpty == false || env["CLEANNEST_DEMO"] == "1"
+        return env["CLEANNEST_SNAPSHOT"]?.isEmpty == false
+            || env["CLEANNEST_DEMO"] == "1"
+            || isSurfaceBenchmarkRun
     }
 }
 
@@ -97,26 +102,31 @@ struct CleanNestApp: App {
     @NSApplicationDelegateAdaptor(CleanNestAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @StateObject private var sceneState = CleanNestSceneState(store: AppStore())
+    @State private var liveSurfaceGate = LiveSurfaceGate(observeSystem: true)
+    @State private var surfaceState = SurfaceInteractionState()
 
     var body: some Scene {
         let store = sceneState.store
         Window("CleanNest", id: "main") {
             Group {
-                if store.isMainWindowVisible {
+                if store.isMainWindowVisible && !CleanNestLaunchContext.isSurfaceBenchmarkRun {
                     RootView()
                         .environmentObject(store)
+                        .environment(liveSurfaceGate)
+                        .environment(surfaceState)
                 } else {
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .background(MainWindowVisibilityObserver(store: store))
+            .background(LiveSurfaceGateBridge(gate: liveSurfaceGate, menuBarOnly: CleanNestLaunchContext.menuBarOnly || !store.isMainWindowVisible))
             .frame(
                 minWidth: store.isMainWindowVisible ? 900 : 1,
-                idealWidth: store.isMainWindowVisible ? 1120 : 1,
+                idealWidth: store.isMainWindowVisible ? 1160 : 1,
                 maxWidth: store.isMainWindowVisible ? .infinity : 1,
-                minHeight: store.isMainWindowVisible ? 640 : 1,
-                idealHeight: store.isMainWindowVisible ? 760 : 1,
+                minHeight: store.isMainWindowVisible ? 660 : 1,
+                idealHeight: store.isMainWindowVisible ? 780 : 1,
                 maxHeight: store.isMainWindowVisible ? .infinity : 1
             )
             .tint(CNTheme.accentStrong)
@@ -134,6 +144,13 @@ struct CleanNestApp: App {
                 appDelegate.onSystemWillSleep = { store.systemWillSleep() }
                 appDelegate.onSystemDidWake = {
                     Task { await store.systemDidWake() }
+                }
+                if CleanNestLaunchContext.isSurfaceBenchmarkRun {
+                    NSApp.setActivationPolicy(.accessory)
+                    store.setMainWindowVisible(false)
+                    store.shutdownForTermination()
+                    LiveSurfaceBenchmarkRunner.runIfRequested()
+                    return
                 }
                 SnapshotCapture.captureIfRequested(store: store)
                 MemoryBudgetCapture.runIfRequested(store: store)
@@ -164,6 +181,13 @@ struct CleanNestApp: App {
                 }
                 .disabled(store.appUpdateState.isChecking)
                 Divider()
+            }
+            CommandMenu("视图") {
+                Button("切换外观") {
+                    let next: AppAppearancePreference = (store.appearancePreference == .light) ? .dark : .light
+                    store.setAppearancePreference(next)
+                }
+                .keyboardShortcut("t", modifiers: [.command, .option])
             }
             CommandMenu("操作") {
                 Button("重新扫描") {
@@ -230,6 +254,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
             self?.scheduleUpdateHandoffTermination()
         }
         let isSnapshotRun = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"]?.hasSuffix(".png") == true
+            || CleanNestLaunchContext.isSurfaceBenchmarkRun
         if !isSnapshotRun {
             if menuBarMonitorController == nil {
                 menuBarMonitorController = MenuBarMonitorController()
@@ -333,7 +358,8 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSIGTERMHandlerIfNeeded()
-        guard !CleanNestLaunchContext.menuBarOnly else {
+        guard !CleanNestLaunchContext.menuBarOnly,
+              !CleanNestLaunchContext.isSurfaceBenchmarkRun else {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async { [weak self] in
                 self?.connectedStore?.fitMainWindowToVisibility()

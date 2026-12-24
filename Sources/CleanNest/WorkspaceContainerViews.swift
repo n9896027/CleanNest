@@ -96,10 +96,17 @@ struct WorkspaceDetailContainerView: View {
 private struct WorkspaceSubTabBar: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var envContrast
+    @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
     let workspace: PrimaryWorkspace
     let activeItem: SidebarItem
 
+    private var increasedContrast: Bool {
+        surfaceState?.syntheticIncreaseContrast ?? (envContrast == .increased)
+    }
+
     var body: some View {
+        let isDark = (colorScheme == .dark)
         HStack(spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 3) {
@@ -109,35 +116,26 @@ private struct WorkspaceSubTabBar: View {
                 }
                 .padding(3.5)
                 .background {
-                    if colorScheme == .dark {
-                        Capsule()
-                            .fill(
-                                Color(red: 0.043, green: 0.051, blue: 0.075)
-                                    .shadow(.inner(color: .black.opacity(0.75), radius: 2, x: 0, y: 1))
+                    Capsule()
+                        .fill(
+                            isDark
+                                ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
+                                : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86)
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isDark
+                                    ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
+                                    : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11),
+                                lineWidth: increasedContrast ? 1.2 : 0.85
                             )
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
-                    } else {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.890, green: 0.875, blue: 0.843),
-                                        Color(red: 0.933, green: 0.922, blue: 0.898)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                .shadow(.inner(color: Color(red: 0.35, green: 0.31, blue: 0.27).opacity(0.15), radius: 2.5, x: 0, y: 1.5))
-                                .shadow(.inner(color: .white.opacity(0.92), radius: 0.8, x: 0, y: -1.0))
-                            )
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.80), lineWidth: 0.65))
-                    }
+                        )
                 }
             }
 
             Spacer(minLength: 8)
 
-            if workspace == .storage {
+            if workspace == .storage && activeItem != .analyze {
                 Button {
                     store.requestedShowSystemDataSheet = true
                     store.selection = .analyze
@@ -146,21 +144,17 @@ private struct WorkspaceSubTabBar: View {
                         Image(systemName: "internaldrive")
                             .font(.system(size: 11.5, weight: .medium))
                         Text("系统数据")
-                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .cnLiquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .cnSecondaryGlassButton(size: .small)
                 .help("打开系统数据占用清单（只读）")
                 .accessibilityLabel(CNL10n.string("打开系统数据占用清单"))
             }
         }
         .padding(.horizontal, CNTheme.pagePadding)
         .padding(.top, 14)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 
     private func badgeText(for item: SidebarItem) -> (text: String, tint: Color)? {
@@ -211,26 +205,60 @@ private struct WorkspaceSubTabBar: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5.5)
+            .frame(minHeight: 28)
             .background {
                 if isSelected {
                     if colorScheme == .dark {
-                        Capsule()
-                            .fill(CNTheme.glassActiveFill)
-                            .shadow(color: Color.black.opacity(0.32), radius: 4, y: 1.5)
-                    } else {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white,
-                                        Color(red: 0.980, green: 0.973, blue: 0.957)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
+                        ZStack {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.102, green: 0.120, blue: 0.172),
+                                            Color(red: 0.068, green: 0.080, blue: 0.118)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
                                 )
-                                .shadow(.inner(color: .white, radius: 0.8, x: 0, y: 1.4))
-                            )
-                            .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.10), radius: 5, y: 2)
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.12),
+                                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.14),
+                                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.10)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        }
+                        .shadow(color: Color.black.opacity(0.36), radius: 5, y: 2)
+                    } else {
+                        ZStack {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.white, Color(red: 0.980, green: 0.976, blue: 0.968)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.06),
+                                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.075),
+                                            CNSurfaceTokens.auroraIndigo(for: .light).opacity(0.05)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        }
+                        .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.21).opacity(0.10), radius: 5, y: 2)
                     }
                 }
             }
@@ -238,8 +266,16 @@ private struct WorkspaceSubTabBar: View {
                 if isSelected {
                     Capsule()
                         .strokeBorder(
-                            colorScheme == .dark ? CNTheme.glassRimTop : Color.white,
-                            lineWidth: 0.75
+                            LinearGradient(
+                                colors: [
+                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
+                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
+                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: increasedContrast ? 1.35 : 1.0
                         )
                 }
             }
@@ -297,8 +333,11 @@ struct DesktopWidgetsSettingsView: View {
                     snapshotAndWidgetKitCard.task { await inspectWidgetExtension() }
                 }
                 .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                .padding(CNTheme.pagePadding)
+                .padding(.horizontal, CNTheme.pagePadding)
+                .padding(.top, 14)
+                .padding(.bottom, 136)
             }
+            .cnFloatingNavScrollMask()
             .onAppear {
                 store.loadWidgetSnapshotIfNeeded()
             }
@@ -485,7 +524,6 @@ struct DesktopWidgetsSettingsView: View {
             snapshot: snapshot,
             diskTotalBytes: store.diskTotalBytes,
             isLocked: store.desktopWidgetLockPosition,
-            useBehindWindowBlur: false,
             showsLockControl: false,
             onOpenDestination: { destination in
                 store.selection = destination

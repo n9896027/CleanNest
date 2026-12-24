@@ -58,17 +58,14 @@ struct AgentRelatedSoftwareInventorySection: View {
                             } label: {
                                 Label("在 Finder 中显示", systemImage: "arrow.right.circle")
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(CNTheme.accent)
+                            .cnGhostPillButton(size: .mini)
                             Spacer()
                             Label("只读，不提供卸载", systemImage: "lock.shield")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .font(.caption)
                     }
-                    .padding(16)
-                    .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(CNTheme.divider, lineWidth: 0.7))
+                    .cnOpticalInnerBlock(padding: 16)
                 }
             }
             Text("签名验证回答“是不是这个开发者签的”，产品分类回答“它是什么”，两者不能互相替代。这些软件仍保留在盘点中，但不会在 Agent 工作区获得卸载权限。")

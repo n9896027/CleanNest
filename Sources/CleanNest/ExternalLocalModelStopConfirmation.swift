@@ -25,6 +25,7 @@ struct ExternalLocalModelStopRequest: Identifiable {
 struct ExternalLocalModelStopConfirmation: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     let request: ExternalLocalModelStopRequest
     @State private var destructiveRiskAcknowledged = false
@@ -37,12 +38,12 @@ struct ExternalLocalModelStopConfirmation: View {
 
     var body: some View {
         ZStack {
-            CNVisualEffectBackground(material: .popover)
+            CNTheme.stage
             LinearGradient(
                 colors: [
-                    CNTheme.danger.opacity(request.force ? 0.16 : 0.08),
+                    CNTheme.danger.opacity(request.force ? 0.14 : 0.08),
                     Color.clear,
-                    CNTheme.cyan.opacity(0.035)
+                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.04)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -52,7 +53,7 @@ struct ExternalLocalModelStopConfirmation: View {
                 header
                     .padding(22)
 
-                Divider()
+                CNOpticalDivider()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -73,13 +74,16 @@ struct ExternalLocalModelStopConfirmation: View {
                                 : "externalModel.forceAcknowledgement")
                         }
                     }
-                    .padding(22)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 18)
+                    .padding(.bottom, 22)
                 }
 
-                Divider()
+                CNOpticalDivider()
 
                 HStack(spacing: 10) {
                     Button("取消") { dismiss() }
+                        .cnSecondaryGlassButton(size: .regular)
                         .keyboardShortcut(.cancelAction)
                         .disabled(isWorking)
 
@@ -113,7 +117,7 @@ struct ExternalLocalModelStopConfirmation: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnDestructiveGlassButton(size: .regular)
                     .keyboardShortcut(.defaultAction)
                     .disabled(
                             isWorking
@@ -131,7 +135,7 @@ struct ExternalLocalModelStopConfirmation: View {
                 .padding(18)
             }
         }
-        .frame(width: 590, height: request.force || request.disableSupervisor ? 650 : 560)
+        .frame(width: 590, height: request.force || request.disableSupervisor ? 620 : 564)
         .interactiveDismissDisabled(isWorking)
     }
 
@@ -238,11 +242,8 @@ struct ExternalLocalModelStopConfirmation: View {
             }
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.7)
-        )
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .monospacedDigit()
     }
 
     private var riskPanel: some View {

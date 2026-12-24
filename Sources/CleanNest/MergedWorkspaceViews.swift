@@ -392,8 +392,11 @@ private struct DeveloperToolCachesStandaloneView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .onAppear {
             if store.nativeDeveloperStorageSnapshot == nil && !store.nativeDeveloperStorageIsRefreshing {
                 Task { await store.refreshNativeDeveloperStorage() }

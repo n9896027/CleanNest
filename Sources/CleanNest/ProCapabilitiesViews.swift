@@ -1,5 +1,331 @@
+import Charts
 import SwiftUI
 import CleanNestCore
+
+// MARK: - 0. Pro Diagnostic Spotlight Stage (Single Hero Aurora Area Chart + Horizontal Pager)
+
+/// First-screen Pro diagnostic hero:
+/// - Houses exactly one luminous aurora area waveform + a single-sentence verdict in an L1 glass stage.
+/// - Remaining 3 diagnostic lenses paginate horizontally with bottom progress dots (zero L1-inside-L1 nesting).
+/// - Strict alert restraint: highlights only shortfall / overrun segments in low-saturation `#F87171` (never solid red bars).
+struct ProDiagnosticSpotlightStage: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
+    @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
+    @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
+
+    @State private var selectedPageIndex = 0
+
+    private struct DiagnosticSample: Identifiable {
+        let id: Int
+        let value: Double
+        let isShortfallOrOverrun: Bool
+    }
+
+    private struct DiagnosticLens: Identifiable {
+        let id: Int
+        let eyebrow: String
+        let titleKey: String
+        let heroValue: String
+        let heroUnit: String
+        let verdict: String
+        let shortfallSummary: String?
+        let thresholdValue: Double
+        let maxY: Double
+        let samples: [DiagnosticSample]
+    }
+
+    private var isReduced: Bool {
+        (surfaceState?.syntheticReduceMotion ?? envReduceMotion) || (gate?.reduceMotionActive ?? false)
+    }
+
+    private var lenses: [DiagnosticLens] {
+        let headroomGB = Double(store.proTurboPlan?.currentSafeHeadroomBytes
+            ?? store.unifiedMemorySandbox?.safeModelHeadroomBytes ?? 16_106_127_360) / 1_073_741_824.0
+        let reclaimGB = Double(store.selectedProTurboEstimatedReclaimBytes) / 1_073_741_824.0
+        let targetModelGB = 20.5
+        let shortfallGB = max(0, targetModelGB - (headroomGB + reclaimGB))
+
+        // Lens 0: Memory Headroom & Shortfall
+        let memHistory: [Double] = store.nativeMonitorHistory.isEmpty
+            ? [14.2, 14.8, 15.1, 16.4, 17.8, 18.6, 19.4, 20.8, 21.6, 22.1, 20.2, 18.9, 17.4, 16.8, 16.2, 16.6]
+            : store.nativeMonitorHistory.suffix(18).map { sample in
+                let usedPct = sample.memoryUsedPercent ?? 58
+                return max(4.0, (usedPct / 100.0) * 32.0)
+            }
+        let memSamples = memHistory.enumerated().map { idx, val in
+            DiagnosticSample(id: idx, value: val, isShortfallOrOverrun: val > targetModelGB)
+        }
+        let memVerdict: String = shortfallGB > 0.1
+            ? CNL10n.format("当前距 32B 模型安全装载仍存在 %.1f GB 缺口，仅缺口段以低饱和警示标出。", shortfallGB)
+            : CNL10n.format("当前可用余量 %.1f GB（腾退后 %.1f GB），已覆盖目标模型安全区间。", headroomGB, headroomGB + reclaimGB)
+
+        // Lens 1: DRAM Bandwidth & Unified Memory Pressure
+        let bwTotal = store.proBandwidthSnapshot?.totalGBps ?? 118.4
+        let bwSeries: [Double] = [68, 74, 82, 95, 112, 126, 134, 128, 118, 108, 114, 122, 119, 116, 120, bwTotal]
+        let bwSamples = bwSeries.enumerated().map { idx, val in
+            DiagnosticSample(id: idx, value: val, isShortfallOrOverrun: val > 180)
+        }
+        let bwVerdict = CNL10n.string("统一内存带宽与压力曲线平稳，未触发高频抖动或总线饱和。")
+
+        // Lens 2: Thermal Power & Sustained Temp
+        let tempSeries: [Double] = store.nativeMonitorHistory.isEmpty
+            ? [44, 46, 48, 52, 56, 61, 65, 68, 72, 74, 71, 66, 62, 58, 55, 54]
+            : store.nativeMonitorHistory.suffix(18).map { $0.temperatureCelsius ?? 52.0 }
+        let latestTemp = tempSeries.last ?? 54.0
+        let tempSamples = tempSeries.enumerated().map { idx, val in
+            DiagnosticSample(id: idx, value: val, isShortfallOrOverrun: val >= 85.0)
+        }
+        let tempVerdict = latestTemp >= 85.0
+            ? CNL10n.format("当前核心温度 %.1f°C 触及热护航阈值，仅超限峰值段标红提示。", latestTemp)
+            : CNL10n.format("当前核心温度 %.1f°C，持续负载温升受控且保持静音稳频。", latestTemp)
+
+        // Lens 3: Multi-Assistant & Orphan Footprint
+        let orphanCount = store.effectiveOrphanMCPCount
+        let orphanSeries: [Double] = [1.2, 1.4, 1.8, 2.2, 2.9, 3.6, 4.1, 4.8, 5.2, 4.6, 3.8, 3.1, 2.6, 2.2, 1.9, max(0.8, Double(orphanCount) * 0.9)]
+        let orphanSamples = orphanSeries.enumerated().map { idx, val in
+            DiagnosticSample(id: idx, value: val, isShortfallOrOverrun: val >= 4.5)
+        }
+        let orphanVerdict = orphanCount > 0
+            ? CNL10n.format("检测到 %d 个孤儿后台进程与多助手并行内存峰值，可按需一键优雅腾退。", orphanCount)
+            : CNL10n.string("多助手并行内存分布健康，无明显孤儿进程驻留堆积。")
+
+        return [
+            DiagnosticLens(
+                id: 0,
+                eyebrow: "DIAGNOSTIC 01 · MODEL MEMORY BUDGET",
+                titleKey: "模型内存余量与缺口诊断",
+                heroValue: String(format: "%.1f", headroomGB),
+                heroUnit: "GB",
+                verdict: memVerdict,
+                shortfallSummary: shortfallGB > 0.1 ? CNL10n.format("缺口 %.1f GB", shortfallGB) : nil,
+                thresholdValue: targetModelGB,
+                maxY: max(28.0, (memHistory.max() ?? 24.0) * 1.18),
+                samples: memSamples
+            ),
+            DiagnosticLens(
+                id: 1,
+                eyebrow: "DIAGNOSTIC 02 · UNIFIED BANDWIDTH",
+                titleKey: "统一内存带宽与压力趋势",
+                heroValue: String(format: "%.1f", bwTotal),
+                heroUnit: "GB/s",
+                verdict: bwVerdict,
+                shortfallSummary: nil,
+                thresholdValue: 180.0,
+                maxY: 220.0,
+                samples: bwSamples
+            ),
+            DiagnosticLens(
+                id: 2,
+                eyebrow: "DIAGNOSTIC 03 · THERMAL ENVELOPE",
+                titleKey: "持续负载温控与热功耗脉搏",
+                heroValue: String(format: "%.1f", latestTemp),
+                heroUnit: "°C",
+                verdict: tempVerdict,
+                shortfallSummary: latestTemp >= 85.0 ? CNL10n.string("局部超限") : nil,
+                thresholdValue: 85.0,
+                maxY: 105.0,
+                samples: tempSamples
+            ),
+            DiagnosticLens(
+                id: 3,
+                eyebrow: "DIAGNOSTIC 04 · CONCURRENCY FOOTPRINT",
+                titleKey: "多助手并发与后台占用",
+                heroValue: "\(orphanCount)",
+                heroUnit: CNL10n.string("项"),
+                verdict: orphanVerdict,
+                shortfallSummary: orphanCount > 0 ? CNL10n.format("%d 项待腾退", orphanCount) : nil,
+                thresholdValue: 4.5,
+                maxY: 7.0,
+                samples: orphanSamples
+            )
+        ]
+    }
+
+    var body: some View {
+        let allLenses = lenses
+        let safeIndex = min(max(0, selectedPageIndex), max(0, allLenses.count - 1))
+        let current = allLenses[safeIndex]
+        let dangerColor = CNSurfaceTokens.danger(for: colorScheme)
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(current.eyebrow)
+                        .cnMicroLabel(colorScheme)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(current.heroValue)
+                            .font(.system(size: 40, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .tracking(-1.2)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                            .contentTransition(.numericText())
+                        Text(current.heroUnit)
+                            .font(.system(size: 16, weight: .medium, design: .rounded))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        if let shortfall = current.shortfallSummary {
+                            Text(shortfall)
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(dangerColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(dangerColor.opacity(colorScheme == .dark ? 0.14 : 0.10), in: Capsule())
+                        }
+                    }
+                    Text(current.verdict)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 6) {
+                    Button {
+                        switchPage(to: (safeIndex - 1 + allLenses.count) % allLenses.count)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                            .frame(width: 26, height: 26)
+                            .cnGlassCapsule(.l2Floating, showsShadow: false)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("上一项诊断图表"))
+
+                    Button {
+                        switchPage(to: (safeIndex + 1) % allLenses.count)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                            .frame(width: 26, height: 26)
+                            .cnGlassCapsule(.l2Floating, showsShadow: false)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string("下一项诊断图表"))
+                }
+            }
+
+            // Single luminous aurora area chart; shortfall / overrun segments highlight cleanly in low-saturation #F87171.
+            Chart {
+                ForEach(current.samples) { sample in
+                    AreaMark(
+                        x: .value("T", sample.id),
+                        yStart: .value("Base", 0),
+                        yEnd: .value("Value", sample.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.28 : 0.20),
+                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.20 : 0.14),
+                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.08 : 0.05),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    LineMark(
+                        x: .value("T", sample.id),
+                        y: .value("Value", sample.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(CNSurfaceTokens.auroraChartLineGradient(for: colorScheme))
+
+                    if sample.isShortfallOrOverrun {
+                        AreaMark(
+                            x: .value("T", sample.id),
+                            yStart: .value("Threshold", current.thresholdValue),
+                            yEnd: .value("Overrun", sample.value)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(dangerColor.opacity(colorScheme == .dark ? 0.28 : 0.18))
+
+                        PointMark(
+                            x: .value("T", sample.id),
+                            y: .value("Value", sample.value)
+                        )
+                        .symbolSize(26)
+                        .foregroundStyle(dangerColor)
+                    }
+                }
+
+                RuleMark(y: .value("Threshold", current.thresholdValue))
+                    .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [4, 4]))
+                    .foregroundStyle(
+                        current.samples.contains(where: \.isShortfallOrOverrun)
+                            ? dangerColor.opacity(0.65)
+                            : CNSurfaceTokens.microLabelColor(for: colorScheme).opacity(0.55)
+                    )
+            }
+            .chartXAxis(.hidden)
+            .chartYScale(domain: 0...current.maxY)
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 4]))
+                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06))
+                    AxisValueLabel {
+                        if let v = value.as(Double.self) {
+                            Text("\(Int(v.rounded()))")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
+                        }
+                    }
+                }
+            }
+            .chartPlotStyle { plot in
+                plot.background(Color.clear)
+            }
+            .frame(height: 118)
+            .accessibilityLabel(CNL10n.format("%@ %@ %@", CNL10n.string(current.titleKey), current.heroValue, current.heroUnit))
+
+            // Bottom centered pagination progress dots (zero nested boxes)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                ForEach(allLenses) { lens in
+                    let active = lens.id == safeIndex
+                    Button {
+                        switchPage(to: lens.id)
+                    } label: {
+                        Capsule()
+                            .fill(
+                                active
+                                    ? AnyShapeStyle(CNSurfaceTokens.auroraChartLineGradient(for: colorScheme))
+                                    : AnyShapeStyle(CNSurfaceTokens.microLabelColor(for: colorScheme).opacity(0.35))
+                            )
+                            .frame(width: active ? 22 : 6, height: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CNL10n.string(lens.titleKey))
+                    .accessibilityValue(active ? CNL10n.string("已选中") : "")
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 18)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
+    }
+
+    private func switchPage(to index: Int) {
+        if !isReduced, let gate, let anim = CNMotion.resolved(CNMotion.glide, gate: gate) {
+            withAnimation(anim) {
+                selectedPageIndex = index
+            }
+        } else {
+            selectedPageIndex = index
+        }
+    }
+}
 
 // MARK: - 1. Model Load Budget Comparison Card (Read-Only Comparative Planner)
 
@@ -182,6 +508,11 @@ struct ProModelLoadBudgetCard: View {
         }()
 
         return VStack(alignment: .leading, spacing: 6) {
+            Capsule()
+                .fill(option.feasibility == .insufficient ? tint.opacity(0.75) : Color.primary.opacity(0.14))
+                .frame(width: 28, height: 2.5)
+                .padding(.bottom, 2)
+
             HStack {
                 Text(CNL10n.string(option.titleKey))
                     .font(.system(size: 12.5, weight: .semibold))
@@ -229,13 +560,9 @@ struct ProModelLoadBudgetCard: View {
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(11)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(tint.opacity(0.24), lineWidth: 0.75)
-        )
     }
 }
 

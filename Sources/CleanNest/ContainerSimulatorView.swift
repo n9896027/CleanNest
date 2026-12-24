@@ -71,8 +71,11 @@ struct ContainerSimulatorView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .sheet(item: Binding(
             get: { store.containerSimulatorPendingAction },
             set: { store.containerSimulatorPendingAction = $0 }
@@ -103,10 +106,14 @@ struct ContainerSimulatorView: View {
     private func telemetrySummaryRow(_ snapshot: ContainerSimulatorSnapshot) -> some View {
         let sparseDelta = max(0, snapshot.totalVirtualDiskLogicalBytes - snapshot.totalVirtualDiskAllocatedBytes)
         return LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+            columns: [
+                GridItem(.flexible(minimum: 220), spacing: 12),
+                GridItem(.flexible(minimum: 220), spacing: 12),
+                GridItem(.flexible(minimum: 220), spacing: 12)
+            ],
             spacing: 12
         ) {
-            SurfaceCard(title: "容器虚拟盘实际占用", symbol: "externaldrive.badge.timemachine", prominence: .prominent, tint: CNTheme.accent) {
+            SurfaceCard(title: "容器虚拟盘实际占用", symbol: "externaldrive.badge.timemachine", prominence: .standard, tint: CNTheme.accent) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CleanNestFormatting.bytes(snapshot.totalVirtualDiskAllocatedBytes))
                         .font(.system(size: 23, weight: .semibold))
@@ -123,7 +130,7 @@ struct ContainerSimulatorView: View {
                 }
             }
 
-            SurfaceCard(title: "可无损清理的临时废料", symbol: "sparkles", prominence: .quiet, tint: CNTheme.cyan) {
+            SurfaceCard(title: "可无损清理的临时废料", symbol: "sparkles", prominence: .standard, tint: CNTheme.cyan) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CleanNestFormatting.bytes(snapshot.totalSafeReclaimableBytes))
                         .font(.system(size: 23, weight: .semibold))
@@ -137,7 +144,7 @@ struct ContainerSimulatorView: View {
                 }
             }
 
-            SurfaceCard(title: "重要数据自动保护中", symbol: "lock.shield", prominence: .quiet, tint: CNTheme.success) {
+            SurfaceCard(title: "重要数据自动保护中", symbol: "lock.shield", prominence: .standard, tint: CNTheme.success) {
                 VStack(alignment: .leading, spacing: 6) {
                     let database = StatusPill(
                         text: "本地数据库不碰",
@@ -223,10 +230,9 @@ struct ContainerSimulatorView: View {
                             StaticBusyIndicator().controlSize(.mini)
                         }
                         Text(CNL10n.string(eligible ? "预览并执行…" : "当前不可用"))
-                            .font(.system(size: 11.5, weight: .medium))
                     }
                 }
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
                 .disabled(!eligible || store.containerSimulatorRunningAction != nil || store.containerSimulatorIsScanning)
             }
         }
@@ -346,7 +352,7 @@ struct ContainerSimulatorView: View {
                             Image(systemName: "folder")
                                 .font(.system(size: 11.5))
                         }
-                        .buttonStyle(.borderless)
+                        .cnGhostPillButton(iconOnly: true, size: .mini)
                         .help(CNL10n.string("在访达中定位"))
                         .accessibilityLabel(CNL10n.format("在访达中定位 %@", URL(fileURLWithPath: disk.path).lastPathComponent))
                     }
@@ -361,8 +367,7 @@ struct ContainerSimulatorView: View {
                                 clue: clueText
                             )
                         }
-                        .controlSize(.small)
-                        .cnGlassButton()
+                        .cnDestructiveGlassButton(size: .small)
                         .disabled(store.containerSimulatorIsRunningTargetedAction || store.containerSimulatorIsScanning)
                     }
                 }
@@ -489,8 +494,7 @@ struct ContainerSimulatorView: View {
                                                     Button("仅关停手机") {
                                                         localConfirmation = .shutdownBootedSimulators(bootedDeviceNames: bootedNames)
                                                     }
-                                                    .controlSize(.small)
-                                                    .cnGlassButton()
+                                                    .cnDestructiveGlassButton(size: .small)
                                                     .disabled(store.containerSimulatorIsRunningTargetedAction)
                                                 }
                                                 Button("一键移除镜像") {
@@ -501,8 +505,7 @@ struct ContainerSimulatorView: View {
                                                         bootedDeviceNames: bootedNames
                                                     )
                                                 }
-                                                .controlSize(.small)
-                                                .cnGlassButton()
+                                                .cnDestructiveGlassButton(size: .small)
                                                 .disabled(store.containerSimulatorIsRunningTargetedAction)
                                             } else {
                                                 StatusPill(text: "随 Xcode 绑定", symbol: "lock.fill", style: .neutral)
@@ -591,13 +594,12 @@ private struct ContainerActionConfirmationSheet: View {
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 }
             }
-            .padding(12)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .cnOpticalInnerBlock(padding: 12)
 
             if !previewLines.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CNL10n.format("预演移除清单（%d 项）", previewLines.count))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 3) {
@@ -611,7 +613,7 @@ private struct ContainerActionConfirmationSheet: View {
                         .padding(9)
                     }
                     .frame(maxHeight: 130)
-                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
                 }
             }
 
@@ -620,15 +622,22 @@ private struct ContainerActionConfirmationSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
                 Button(CNL10n.string("取消"), action: onCancel)
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
-                CNCeramicActionButton(title: "确认执行", symbol: "play.fill", action: onConfirm)
+                Button {
+                    onConfirm()
+                } label: {
+                    Label("确认执行", systemImage: "play.fill")
+                }
+                .cnDestructiveGlassButton(size: .regular)
             }
         }
         .padding(22)
         .frame(width: 460)
+        .monospacedDigit()
         .background(CNTheme.stage)
     }
 }

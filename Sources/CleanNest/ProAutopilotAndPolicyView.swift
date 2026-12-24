@@ -305,18 +305,16 @@ struct ProAutopilotGuardView: View {
                         Button(CNL10n.string("放弃草稿")) {
                             store.discardProAutopilotDraft()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnDestructiveGlassButton(size: .small)
                         Button(CNL10n.string("保存并应用")) {
                             _ = store.confirmApplyProAutopilotDraft()
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                        .cnPrimaryAuroraButton(size: .small)
                         .disabled(!store.proLicenseOverview.isProUnlocked)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius, tint: CNTheme.warning)
                 }
 
                 // Action Row + Reversible Trash Guarantee Callout
@@ -332,8 +330,7 @@ struct ProAutopilotGuardView: View {
                     Button(CNL10n.string("查看恢复账本")) {
                         store.selection = .activity
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                     if store.proLicenseOverview.isProUnlocked,
                        store.proAutopilotDraftController.pendingPreviewActionCount > 0 {
                         Button(
@@ -344,18 +341,14 @@ struct ProAutopilotGuardView: View {
                         ) {
                             Task { await store.executeConfirmedProAutopilotPass() }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                        .cnPrimaryAuroraButton(size: .small)
                         .disabled(store.proIsExecutingAction)
                     }
                     runCheckButton
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(
-                    CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.55 : 0.65),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
+                .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
             }
         }
     }
@@ -411,20 +404,15 @@ struct ProAutopilotGuardView: View {
                 Text(CNL10n.string("冷构建缓存保留天数"))
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer(minLength: 8)
-                Text(CNL10n.format("%d 天", store.proAutopilotRetentionDays))
-                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(CNTheme.accent)
-                Stepper(
-                    CNL10n.string("冷构建缓存保留天数"),
+                CNOpticalStepper(
+                    label: "冷构建缓存保留天数",
                     value: Binding(
                         get: { store.proAutopilotRetentionDays },
                         set: { store.setProAutopilotRetentionDays($0) }
                     ),
-                    in: ProTeamPolicyPack.retentionDaysRange
+                    range: ProTeamPolicyPack.retentionDaysRange,
+                    displayText: CNL10n.format("%d 天", store.proAutopilotRetentionDays)
                 )
-                .labelsHidden()
-                .controlSize(.small)
             }
             Text(CNL10n.string("超过此天数未修改的构建产物才会被纳入候选"))
                 .font(.system(size: 11.5))
@@ -643,11 +631,9 @@ struct ProRigCardAndPolicyView: View {
                             Image(systemName: "doc.on.clipboard")
                                 .font(.system(size: 11.5, weight: .semibold))
                             Text(CNL10n.string("复制到剪贴板"))
-                                .font(.system(size: 12.5, weight: .medium))
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
+                    .cnSecondaryGlassButton(size: .regular)
 
                     Spacer()
                     CNTelemetryTag(text: CNL10n.string("隐私已脱敏 · 2× 高清"))
@@ -748,27 +734,18 @@ struct ProRigCardAndPolicyView: View {
                         .padding(11)
                 }
                 .frame(height: 224)
-                .background(
-                    CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.55 : 0.65),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(CNTheme.hairline, lineWidth: 0.7)
-                )
+                .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
 
                 HStack(spacing: 8) {
                     Button(CNL10n.string("导出 Markdown")) {
                         store.exportProWeeklyReport(asJSON: false)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
 
                     Button(CNL10n.string("导出 JSON")) {
                         store.exportProWeeklyReport(asJSON: true)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
         }
@@ -818,10 +795,7 @@ struct ProRigCardAndPolicyView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(
-                            CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.48 : 0.55),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
+                        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
                     }
                 }
 
@@ -835,7 +809,7 @@ struct ProRigCardAndPolicyView: View {
                 if let staged = store.proAutopilotDraftController.stagedTeamImport {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(CNL10n.format("待确认团队策略包：%@（%d 项差异）", staged.pack.policyName, staged.changes.count))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                         ForEach(staged.changes) { change in
                             HStack(spacing: 6) {
                                 Text(verbatim: change.fieldName)
@@ -850,31 +824,26 @@ struct ProRigCardAndPolicyView: View {
                             Button(CNL10n.string("取消导入")) {
                                 store.cancelStagedTeamPolicyImport()
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                             Button(CNL10n.string("确认应用团队策略")) {
                                 _ = store.confirmStagedTeamPolicyImport()
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .cnPrimaryAuroraButton(size: .small)
                         }
                     }
-                    .padding(10)
-                    .background(CNTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .cnOpticalInnerBlock(padding: 10, tint: CNTheme.warning)
                 }
 
                 HStack(spacing: 8) {
                     Button(CNL10n.string("导出策略包 JSON")) {
                         store.exportProTeamPolicyPack()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
 
                     Button(CNL10n.string(isTeamPack ? "导入并应用策略包" : "导入策略包（需团队版）")) {
                         store.importAndApplyTeamPolicyPack()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
         }

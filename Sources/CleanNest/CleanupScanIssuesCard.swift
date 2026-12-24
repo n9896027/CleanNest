@@ -93,15 +93,13 @@ struct CleanupScanIssuesCard: View {
                 if group.allowsAuthorizationAndRescan {
                     HStack(spacing: 8) {
                         Button("打开权限设置") { store.openFullDiskAccessSettings() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                         Button {
                             Task { await store.scanCleanup() }
                         } label: {
                             Label("授权后重新扫描", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                         .disabled(store.isWorking)
                     }
                     .padding(.bottom, 10)
@@ -142,8 +140,7 @@ struct CleanupScanIssuesCard: View {
             }
             Spacer(minLength: 8)
             Button("在 Finder 中显示") { store.revealInFinder(issue.url) }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+                .cnGhostPillButton(size: .mini)
         }
         .padding(.vertical, 7)
     }

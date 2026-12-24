@@ -175,6 +175,7 @@ struct SystemDataView: View {
                         .font(.callout).lineLimit(2)
                     Spacer()
                     Button("取消扫描") { state.cancel() }
+                    .cnDestructiveGlassButton(size: .small)
                 }
                 if state.report != nil { Text("下方仍是上次完成的结果，本次扫描尚未替换它。").font(.caption).foregroundStyle(.secondary) }
             }
@@ -288,7 +289,8 @@ struct SystemDataView: View {
             }
         }
         .padding(16)
-        .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius, tint: CNTheme.accent)
+        .monospacedDigit()
         Text(CNL10n.format("采样 %@ · 变化只比较本次打开 App 后的两次完整测量", report.capturedAt.formatted(date: .abbreviated, time: .shortened)))
             .font(.caption).foregroundStyle(.secondary)
     }
@@ -408,17 +410,20 @@ struct SystemDataView: View {
     }
 
     @ViewBuilder private func rowActions(_ item: SystemDataItem) -> some View {
-        HStack {
+        HStack(spacing: 8) {
             if item.status == .protectedLocation {
                 Button("查看访问权限") {
                     state.cancel()
                     if !embeddedInDiskBrowser { dismiss() }
                     store.openSettings(.scanAndPrivacy)
                 }
+                .cnSecondaryGlassButton(size: .small)
             } else if item.status == .measured || item.status == .partial {
                 Button("在 Finder 查看") {
                     if !store.demoMode { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
-                }.disabled(store.demoMode)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(store.demoMode)
                 Button("查看里面的大项") {
                     state.cancel()
                     if let onAnalyzeDirectory {
@@ -427,7 +432,9 @@ struct SystemDataView: View {
                         if !embeddedInDiskBrowser { dismiss() }
                         Task { await store.analyze(item.url) }
                     }
-                }.disabled(state.isScanning || store.demoMode)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(state.isScanning || store.demoMode)
             }
             if item.location.disposition == .rebuildable {
                 Button("去清理空间复核") {
@@ -435,32 +442,41 @@ struct SystemDataView: View {
                     if !embeddedInDiskBrowser { dismiss() }
                     store.selection = .cleanup
                 }
+                .cnSecondaryGlassButton(size: .small)
                 .disabled(state.isScanning)
             } else if item.id == "aerial-wallpapers" {
                 Button("打开系统壁纸设置") {
                     if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
                         NSWorkspace.shared.open(url)
                     }
-                }.disabled(store.demoMode)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(store.demoMode)
             } else if item.id == "icloud-clouddocs" || ["ios-backups", "messages-attachments"].contains(item.id) {
                 Button("打开系统储存空间管理") {
                     if !store.demoMode, let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
                         NSWorkspace.shared.open(url)
                     }
-                }.disabled(store.demoMode)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(store.demoMode)
             } else if ["ollama", "huggingface", "lmstudio", "claude-vm"].contains(item.id) {
                 Button(item.id == "claude-vm" ? "去 AI 助手" : "去本地模型") {
                     state.cancel()
                     if !embeddedInDiskBrowser { dismiss() }
                     store.selection = item.id == "claude-vm" ? .agentWorkspace : .models
-                }.disabled(state.isScanning)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(state.isScanning)
             } else if ["uv", "pnpm-mac", "pnpm-local", "simulators", "docker"].contains(item.id) {
                 Button("去开发工具预演") {
                     state.cancel()
                     if !embeddedInDiskBrowser { dismiss() }
                     store.openDeveloperTools(mode: item.id == "docker" || item.id == "simulators" ? .containers : .toolCaches)
-                }.disabled(state.isScanning)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .disabled(state.isScanning)
             }
-        }.controlSize(.small)
+        }
     }
 }

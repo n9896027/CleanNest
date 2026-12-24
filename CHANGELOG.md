@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+### Added
+
+- **Obsidian Night Aurora & Warm Porcelain multi-layer optical glass interface**:
+  - Introduced the unified `L0` canvas / `L1` optical stage / `L2` floating HUD token and surface system (`CNSurfaceTokens`, `SceneBackdrop`, `SpotlightBorder`, `CNMotion`) across dark Obsidian Night Aurora and light Warm Porcelain themes, with physical top-chrome clearance and zero-overlap pinned sub-tabs across all workspaces.
+- **Native Metal `MTKView` Compute Aurora core & `LiveSurfaceGate` freeze gating**:
+  - Added pre-compiled Metal compute and render shaders (`Sources/CleanNest/Shaders/CNShaders.metal` compiled into `Contents/Resources/CNShaders.metallib` during Universal 2 bundling and sealed by `codesign`) powering the `HealthCore` overview instrument at ~20 FPS while foreground-active, with seamless Core Animation fallback when Metal is unavailable.
+  - Added `LiveSurfaceGate` dual-state motion and GPU power gating: foreground active windows run live, while resigning focus transitions cleanly through a 2-second grace period to a strict `0.00 FPS` frozen state that preserves the last rendered non-blank frame; occlusion, minimization, menu-bar-only mode, Low Power Mode, serious/critical thermal state, and Reduce Motion freeze immediately with zero grace delay.
+- **Unified 5-type optical interaction controls & micro-interactions**:
+  - Standardized primary, secondary, destructive, pill, and icon controls (`CNOpticalControls`), spring-based floating pill navigation (`FloatingPillNav`), live `ActivityIsland` status pill, liquid `HoldToConfirmButton`, depth-stacked `ToastStack`, and `LiveAreaChart`.
+- **Pro diagnostic spotlight stage, APFS optical radial space lens & compact resident HUDs**:
+  - Rebuilt the Pro diagnostic spotlight stage and APFS optical radial space lens (`ProModelVaultLensView`, `ProCapabilitiesViews`) for both Obsidian Night Aurora and Warm Porcelain themes.
+  - Redesigned dual menu bar popovers (`MenuBarMonitor`, `LocalModelMenuBar`) and desktop three lightweight cards (`DesktopWidgetHUD`) using pure SwiftUI continuous-squircle optical glass to eliminate rectangular `NSPanel` backdrop bleed, and upgraded the desktop telemetry capsule (`ProFloatingHUD`) with dynamic adaptive zero-ellipsis sizing and multi-display clamped non-activating dragging.
+
+### Retained
+
+- **All `v0.19.1` installer upgrade & updater safeguards unchanged (`0 diff`)**:
+  - Preserved `Sources/CleanNest/AppStore*.swift`, `scripts/installer/`, `Sources/CleanNestCore/AppUpdate*.swift`, `Sources/CleanNest/UpdateCheckView.swift`, and `Sources/CleanNest/AppUpdateWindowController.swift` byte-identical to `v0.19.2`, keeping hardened `.pkg` graceful quit/relaunch lifecycle, `0600` `active-write-lock.json` write guards, and standalone 24-hour update prompts intact.
+
+### Verification
+
+- Local Build 86 verification executed **1,139 XCTest tests** (`0` failures, `2` conditionally skipped, including `LiveSurfaceGateTests`, `ContinuousAnimationGateTests`, `ProFloatingCapsuleDragTests`, and `ReleaseScriptTests` `CNShaders.metallib` + `.pkg` payload regression) with **0 newly added `defaults domains`**, `CleanNestSelfTest` passed, dual-path strict localization audits (`Sources/CleanNest` and `Sources/CleanNestCore`) reported **7,005 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`, `en_cjk_leaks=0`), static accessibility audit reported **0 findings** across 89 files, and `Tools/check-ui.py --strict` passed **216 renders / 3,246 key frames** (`168` title contrast checks, min `16.21`, `0` HSV-positive renders, `0` render errors, `0` text risks, `0` static findings).
+- Universal 2 (`arm64` + `x86_64`) Release build succeeded across all 7 executables (`0` errors); `Contents/Resources/CNShaders.metallib` (`37,289` bytes, compiled with `-mmacosx-version-min=14.0`, verified `MTLB 1.2.7` / `PlatformMajor: 14` via `xcrun metal-readobj`) was verified across assembled `.app`, unpacked `.zip`, `pkgutil --expand-full` `.pkg` payload, and a 1-byte tamper negative control rejected by `codesign --verify --deep --strict`.
+- Independent 60-second six-mode benchmarks on the isolated Universal 2 Build 86 bundle recorded: `--menubar-only` **0.1336% CPU / 20.13 MiB steady (21.63 MiB lifetime max, 82.04 MiB RSS) / 0.00 FPS**; desktop three lightweight cards (`onscreenPanelCount=3` verified via `CGWindowListCopyWindowInfo`) **0.058% CPU / 27.45 MiB steady (46.74 MiB max, 100.68 MiB RSS) / 0.00 FPS**; telemetry capsule visible idle (`onscreenPanelCount=1` verified) **0.067% CPU / 19.03 MiB steady (38.25 MiB max, 85.76 MiB RSS) / 0.00 FPS**; telemetry capsule hidden (`onscreenPanelCount=0`) **0.071% CPU / 19.28 MiB steady / 0.00 FPS**; native `MTKView` foreground live **2.274% CPU / 20.68 FPS / 227.16 MiB steady** (non-blank); and native `MTKView` resigned frozen post-2s grace **0.074% CPU / 0.00 FPS / 64.42 MiB steady** (2s grace verified, last frame preserved non-blank). See `docs/VERIFICATION-0.20.0.md`.
+
 ## [0.19.2] - 2026-12-24
 
 ### Changed

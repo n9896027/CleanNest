@@ -22,8 +22,12 @@ struct AgentWorkspaceView: View {
                     headerActions
                 }
 
-                DisclosureGroup(CNL10n.string("工作树构建缓存"), isExpanded: $store.worktreeReviewExpanded) {
-                    StorageReviewCards(report: store.spaceAdvisorReport?.storageSlimming, includeAdvice: false)
+                SurfaceCard(prominence: .quiet) {
+                    DisclosureGroup(CNL10n.string("工作树构建缓存"), isExpanded: $store.worktreeReviewExpanded) {
+                        StorageReviewCards(report: store.spaceAdvisorReport?.storageSlimming, includeAdvice: false)
+                            .padding(.top, 10)
+                    }
+                    .font(.system(size: 13.5, weight: .semibold))
                 }
 
                 if case .failed(let message) = store.agentWorkspacePhase {
@@ -95,8 +99,11 @@ struct AgentWorkspaceView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
             }
+            .cnFloatingNavScrollMask()
             .onAppear {
                 if let target = store.requestedSnapshotScrollTarget {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -159,13 +166,9 @@ struct AgentWorkspaceView: View {
                 }
                 .cnGlassButton()
             }
-            StatusPill(
-                text: store.agentWorkspacePhase.isScanning
-                    ? "正在扫描"
-                    : (store.selectedAgentWorkspaceProvider == nil ? "只看大小 · 不读聊天内容" : "正在使用的文件已保护"),
-                symbol: store.agentWorkspacePhase.isScanning ? "arrow.triangle.2.circlepath" : "checkmark.shield",
-                style: store.agentWorkspacePhase.isScanning ? .neutral : .success
-            )
+            if store.agentWorkspacePhase.isScanning {
+                StaticBusyIndicator().controlSize(.small)
+            }
             CNCeramicActionButton(
                 title: "刷新",
                 symbol: "arrow.clockwise",
@@ -203,7 +206,6 @@ struct AgentWorkspaceView: View {
                         .frame(width: 248)
                     if let selectedAgent {
                         VStack(alignment: .leading, spacing: 14) {
-                            inlineScopeSummaryBar(selectedAgent)
                             agentDetail(selectedAgent, snapshot: snapshot)
                         }
                         .frame(minWidth: 460, maxWidth: .infinity)
@@ -212,7 +214,6 @@ struct AgentWorkspaceView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     assistantMasterList(snapshot, activeProvider: activeProvider)
                     if let selectedAgent {
-                        inlineScopeSummaryBar(selectedAgent)
                         agentDetail(selectedAgent, snapshot: snapshot)
                     }
                 }
@@ -235,7 +236,8 @@ struct AgentWorkspaceView: View {
     }
 
     private func agentOverviewSummaryHeader(_ snapshot: AgentWorkspaceSnapshot) -> some View {
-        SurfaceCard(prominence: .quiet, tint: ledgerTint(snapshot)) {
+        let warningCount = snapshot.alerts.filter { $0.level >= .warning }.count
+        return SurfaceCard(prominence: .standard, tint: ledgerTint(snapshot)) {
             HStack(spacing: 16) {
                 overviewMetric("总占用", CleanNestFormatting.bytes(snapshot.allocatedBytes), "真实占用空间")
                 overviewDivider
@@ -243,7 +245,12 @@ struct AgentWorkspaceView: View {
                 overviewDivider
                 overviewMetric("活跃保护", CNL10n.format("%@ 个", String(describing: snapshot.activeFileCount)), "聊天与运行中自动锁定")
                 overviewDivider
-                overviewMetric("异常", CNL10n.format("%@ 条", String(describing: snapshot.alerts.filter { $0.level >= .warning }.count)), "先看高优先级")
+                overviewMetric(
+                    "异常",
+                    CNL10n.format("%@ 条", String(describing: warningCount)),
+                    "先看高优先级",
+                    valueTint: warningCount > 0 ? CNTheme.warning : nil
+                )
             }
         }
     }
@@ -252,7 +259,7 @@ struct AgentWorkspaceView: View {
         _ snapshot: AgentWorkspaceSnapshot,
         activeProvider: AgentWorkspaceProvider?
     ) -> some View {
-        SurfaceCard(title: "已检测到 AI 助手", symbol: "folder.badge.gearshape", prominence: .quiet) {
+        SurfaceCard(title: "已检测到 AI 助手", symbol: "folder.badge.gearshape", prominence: .standard) {
             VStack(spacing: 6) {
                 ForEach(snapshot.detectedAgents) { agent in
                     let isSelected = activeProvider == agent.provider
@@ -418,12 +425,13 @@ struct AgentWorkspaceView: View {
         Divider().frame(height: 45).padding(.horizontal, 18)
     }
 
-    private func overviewMetric(_ label: String, _ value: String, _ detail: String) -> some View {
+    private func overviewMetric(_ label: String, _ value: String, _ detail: String, valueTint: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CNL10n.string(label)).font(.caption).foregroundStyle(.secondary)
             Text(CNL10n.string(value))
                 .font(.system(size: 19, weight: .semibold))
                 .tracking(-0.35)
+                .foregroundStyle(valueTint ?? .primary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -466,38 +474,68 @@ struct AgentWorkspaceView: View {
             diagnostic: snapshot.diagnostic
         )
 
+        let lockedArtifacts = agent.artifacts.filter { $0.activeFileCount > 0 }
+        let selectableBytes = agent.previewBytes
+
         SurfaceCard(prominence: .prominent, tint: providerTint(agent.provider)) {
-            HStack(alignment: .center, spacing: 16) {
-                AgentProviderIcon(
-                    provider: agent.provider,
-                    rule: store.agentRuleCatalog.rule(for: agent.provider),
-                    size: 52,
-                    fallbackTint: providerTint(agent.provider)
-                )
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(CleanNestFormatting.bytes(agent.allocatedBytes))
-                        .font(.system(size: 27, weight: .semibold))
-                        .tracking(-0.5)
-                        .monospacedDigit()
-                    Text(CNL10n.format("%d 类 · %@ 个文件 · %@", agent.artifacts.count, agent.fileCount.formatted(), agentChangeText(agent)))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    AgentProviderIcon(
+                        provider: agent.provider,
+                        rule: store.agentRuleCatalog.rule(for: agent.provider),
+                        size: 38,
+                        fallbackTint: providerTint(agent.provider)
+                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(CleanNestFormatting.bytes(agent.allocatedBytes))
+                                .font(.system(size: 23, weight: .semibold))
+                                .tracking(-0.45)
+                                .monospacedDigit()
+                            Text(CNL10n.format("可恢复处理量 %@", CleanNestFormatting.bytes(selectableBytes)))
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(CNTheme.accent)
+                        }
+                        Text(CNL10n.format("%d 类 · %@ 个文件 · %@", agent.artifacts.count, agent.fileCount.formatted(), agentChangeText(agent)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    StatusPill(
+                        text: agent.activeFileCount > 0 ? CNL10n.format("%@ 个活跃文件已锁定", String(describing: agent.activeFileCount)) : "未发现活跃写入",
+                        symbol: agent.activeFileCount > 0 ? "lock.fill" : "checkmark.shield",
+                        style: .success
+                    )
                 }
-                Spacer()
-                StatusPill(
-                    text: agent.activeFileCount > 0 ? CNL10n.format("%@ 个活跃文件已锁定", String(describing: agent.activeFileCount)) : "未发现活跃写入",
-                    symbol: agent.activeFileCount > 0 ? "lock.fill" : "checkmark.shield",
-                    style: .success
-                )
+
+                if !lockedArtifacts.isEmpty {
+                    Label(
+                        CNL10n.format("行内活跃锁：%d 项目录正在被运行中会话占用，已自动排除不可勾选。", lockedArtifacts.count),
+                        systemImage: "lock.shield"
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(CNTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
 
         SurfaceCard(title: "先看占用", symbol: "list.bullet.rectangle", tint: providerTint(agent.provider)) {
-            AgentLedgerPanel(
-                agent: agent,
-                rule: store.agentRuleCatalog.rule(for: agent.provider),
-                initiallyExpanded: false
-            )
+            VStack(spacing: 0) {
+                ForEach(Array(agent.artifacts.enumerated()), id: \.element.id) { index, artifact in
+                    AgentArtifactRow(artifact: artifact)
+                    if index < agent.artifacts.count - 1 {
+                        CNOpticalDivider()
+                            .padding(.leading, 43)
+                    }
+                }
+            }
+            if !agent.diagnostics.isEmpty {
+                Label(agent.diagnostics.joined(separator: " "), systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(CNTheme.warning)
+                    .padding(.top, 10)
+            }
         }
 
         recoveryCenter(detailSnapshot)
@@ -722,6 +760,7 @@ struct AgentWorkspaceView: View {
             } label: {
                 Label(store.agentWorkspaceState.ruleCatalogUpdateIsRunning ? "正在检查…" : "检查识别规则", systemImage: "arrow.triangle.2.circlepath")
             }
+            .cnSecondaryGlassButton(size: .mini)
             .disabled(store.agentWorkspaceState.ruleCatalogUpdateIsRunning)
             .help("仅从官方 Release 获取与 CleanNest 同签名者的规则包；失败不会改变现有规则")
             Button {
@@ -729,21 +768,23 @@ struct AgentWorkspaceView: View {
             } label: {
                 Label("导入签名规则…", systemImage: "checkmark.shield")
             }
+            .cnSecondaryGlassButton(size: .mini)
             .disabled(store.agentWorkspaceState.ruleCatalogUpdateIsRunning)
             .help("只接受与当前 CleanNest 同一签名者签署、且通过严格路径校验的规则包")
             if store.agentRuleCatalogSource.isExternal {
                 Button("恢复内置") {
                     Task { await store.resetAgentRuleCatalog() }
                 }
+                .cnGhostPillButton(size: .mini)
             }
             Button {
                 Task { await store.refreshAgentDependencyGraph() }
             } label: {
                 Label("复核关系", systemImage: "arrow.clockwise")
             }
+            .cnSecondaryGlassButton(size: .mini)
             .disabled(store.agentDependencyGraphIsRefreshing)
         }
-        .controlSize(.small)
     }
 
     private func chooseAgentRuleBundle() {
@@ -845,7 +886,7 @@ struct AgentWorkspaceView: View {
                         Button(allSelected ? "清空选择" : "选择全部可执行项") {
                             store.setAgentWorkspaceCandidates(candidates, selected: !allSelected)
                         }
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
 
                     VStack(spacing: 0) {
@@ -853,12 +894,12 @@ struct AgentWorkspaceView: View {
                             AgentWorkspaceCandidateGroupRow(group: group)
                                 .environmentObject(store)
                             if group.id != candidateGroups.last?.id {
-                                Divider().padding(.leading, 41)
+                                CNOpticalDivider().padding(.leading, 41)
                             }
                         }
                     }
                     .padding(.horizontal, 12)
-                    .background(Color.secondary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
+                    .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
                 }
 
                 HStack(spacing: 14) {
@@ -876,7 +917,7 @@ struct AgentWorkspaceView: View {
                     } label: {
                         Label("查看清理计划…", systemImage: "checklist.checked")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .regular)
                     .disabled(
                         store.selectedAgentWorkspaceCandidates.isEmpty
                             || store.agentWorkspaceRecoveryPhase.isBusy
@@ -1436,7 +1477,7 @@ private struct AgentWorkspaceRecoveryRecordRow: View {
                         Label("恢复", systemImage: "arrow.uturn.backward")
                     }
                 }
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .mini)
                 .disabled(store.agentWorkspaceRecoveryPhase.isBusy)
             }
         }
@@ -1549,14 +1590,14 @@ private struct AgentWorkspaceRecoveryConfirmation: View {
                     .padding(.top, 12)
                 }
             }
-            .padding(14)
-            .background(Color.secondary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+            .cnOpticalInnerBlock(padding: 14)
 
             Toggle("我知道这不会让模型变快，并确认范围和恢复方式", isOn: $acknowledged)
                 .toggleStyle(.checkbox)
 
             HStack {
                 Button(runningSelectedProviders.isEmpty ? "取消" : "等任务结束再处理", role: .cancel) { dismiss() }
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
@@ -1568,13 +1609,15 @@ private struct AgentWorkspaceRecoveryConfirmation: View {
                         systemImage: "archivebox"
                     )
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(!acknowledged || candidates.isEmpty || isBusy)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
         .frame(width: 590)
+        .monospacedDigit()
+        .background(CNTheme.stage)
         .interactiveDismissDisabled(isBusy)
     }
 
@@ -1779,14 +1822,14 @@ private struct NativeDeveloperStorageConfirmation: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(14)
-            .background(CNTheme.warning.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .cnOpticalInnerBlock(padding: 14, tint: CNTheme.warning)
 
             Toggle("我已确认原生工具的处理范围", isOn: $acknowledged)
                 .toggleStyle(.checkbox)
 
             HStack {
                 Button("取消", role: .cancel) { dismiss() }
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
@@ -1795,13 +1838,15 @@ private struct NativeDeveloperStorageConfirmation: View {
                 } label: {
                     Label("重新预演并执行", systemImage: "checkmark.shield")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(!acknowledged)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
         .frame(width: 560)
+        .monospacedDigit()
+        .background(CNTheme.stage)
     }
 }
 
@@ -1845,7 +1890,7 @@ private struct XcodeSimRuntimeHandoffSheet: View {
                             .padding(10)
                     }
                     .frame(maxHeight: 150)
-                    .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+                    .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
                 }
             }
 
@@ -1862,9 +1907,8 @@ private struct XcodeSimRuntimeHandoffSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+            .cnOpticalInnerBlock(padding: 14)
 
             if let launchFeedback {
                 Text(launchFeedback)
@@ -1874,6 +1918,7 @@ private struct XcodeSimRuntimeHandoffSheet: View {
 
             HStack {
                 Button("完成") { dismiss() }
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if let url = xcodeURL {
@@ -1891,7 +1936,7 @@ private struct XcodeSimRuntimeHandoffSheet: View {
                     } label: {
                         Label("打开 Xcode", systemImage: "arrow.up.forward.app")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .regular)
                 } else {
                     Text("未在 /Applications 找到 Xcode.app")
                         .font(.caption)
@@ -1901,6 +1946,8 @@ private struct XcodeSimRuntimeHandoffSheet: View {
         }
         .padding(24)
         .frame(width: 580)
+        .monospacedDigit()
+        .background(CNTheme.stage)
         .task {
             let path = await PathPresence.first(in: ["/Applications/Xcode.app"])
             guard !Task.isCancelled else { return }
@@ -2136,7 +2183,7 @@ private struct AgentLedgerPanel: View {
                 }
             }
         }
-        .cnCard(tint: providerTint(agent.provider))
+        .cnOpticalInnerBlock(padding: 16)
     }
 }
 

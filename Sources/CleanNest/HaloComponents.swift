@@ -118,7 +118,9 @@ struct CNAkoyaPearlOrb: View {
 struct CNHaloToggleStyle: ToggleStyle {
     var width: CGFloat = 46
     var height: CGFloat = 25
+    var showsLabel: Bool = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -127,7 +129,8 @@ struct CNHaloToggleStyle: ToggleStyle {
         let pad: CGFloat = 2.5
         let orbSize = height - pad * 2
 
-        Button {
+        let toggleControl = Button {
+            guard isEnabled else { return }
             if reduceMotion {
                 configuration.isOn.toggle()
             } else {
@@ -137,23 +140,25 @@ struct CNHaloToggleStyle: ToggleStyle {
             }
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                // High-contrast track fill: brand accent when ON, neutral slate/stone gray when OFF
+                // Aurora optical toggle track:
+                // Dark ON: Emerald Aurora (#2DD4BF) -> Ice Aurora Blue (#38BDF8)
+                // Light ON: Celadon Glaze (#0D9488) -> Clear Sky (#0284C7)
                 if isDark {
                     Capsule()
                         .fill(
                             isOn
                                 ? LinearGradient(
                                     colors: [
-                                        Color(red: 0.118, green: 0.569, blue: 0.835),
-                                        Color(red: 0.220, green: 0.741, blue: 0.973)
+                                        Color(red: 0.176, green: 0.831, blue: 0.749), // #2DD4BF
+                                        Color(red: 0.220, green: 0.741, blue: 0.973)  // #38BDF8
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                                 : LinearGradient(
                                     colors: [
-                                        Color(red: 0.175, green: 0.195, blue: 0.245),
-                                        Color(red: 0.145, green: 0.162, blue: 0.205)
+                                        Color(red: 0.125, green: 0.141, blue: 0.184),
+                                        Color(red: 0.095, green: 0.108, blue: 0.145)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
@@ -162,8 +167,8 @@ struct CNHaloToggleStyle: ToggleStyle {
                         .overlay(
                             Capsule().strokeBorder(
                                 isOn
-                                    ? Color(red: 0.48, green: 0.86, blue: 1.00).opacity(0.65)
-                                    : Color.white.opacity(0.20),
+                                    ? Color(red: 0.569, green: 0.945, blue: 0.910).opacity(0.72)
+                                    : Color.white.opacity(0.16),
                                 lineWidth: 1.0
                             )
                         )
@@ -173,16 +178,16 @@ struct CNHaloToggleStyle: ToggleStyle {
                             isOn
                                 ? LinearGradient(
                                     colors: [
-                                        Color(red: 0.122, green: 0.396, blue: 0.565),
-                                        Color(red: 0.176, green: 0.510, blue: 0.690)
+                                        Color(red: 0.051, green: 0.580, blue: 0.533), // #0D9488
+                                        Color(red: 0.008, green: 0.518, blue: 0.780)  // #0284C7
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                                 : LinearGradient(
                                     colors: [
-                                        Color(red: 0.635, green: 0.620, blue: 0.592),
-                                        Color(red: 0.706, green: 0.690, blue: 0.663)
+                                        Color(red: 0.690, green: 0.675, blue: 0.648),
+                                        Color(red: 0.750, green: 0.736, blue: 0.710)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
@@ -191,20 +196,20 @@ struct CNHaloToggleStyle: ToggleStyle {
                         .overlay(
                             Capsule().strokeBorder(
                                 isOn
-                                    ? Color(red: 0.102, green: 0.337, blue: 0.486).opacity(0.45)
-                                    : Color(red: 0.330, green: 0.310, blue: 0.285).opacity(0.44),
+                                    ? Color(red: 0.043, green: 0.455, blue: 0.460).opacity(0.45)
+                                    : Color(red: 0.330, green: 0.310, blue: 0.285).opacity(0.32),
                                 lineWidth: 1.0
                             )
                         )
                 }
 
-                // Crisp white ceramic thumb with clear edge separation against both ON accent and OFF neutral tracks
+                // Crisp ceramic thumb with subtle optical separation
                 Circle()
                     .fill(
                         LinearGradient(
                             colors: [
                                 Color.white,
-                                isDark ? Color(red: 0.94, green: 0.96, blue: 0.99) : Color(red: 0.98, green: 0.98, blue: 0.97)
+                                isDark ? Color(red: 0.94, green: 0.97, blue: 0.99) : Color(red: 0.985, green: 0.982, blue: 0.975)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -213,13 +218,13 @@ struct CNHaloToggleStyle: ToggleStyle {
                     .overlay(
                         Circle().strokeBorder(
                             isDark
-                                ? Color.black.opacity(0.18)
+                                ? Color.black.opacity(0.16)
                                 : Color.black.opacity(0.08),
                             lineWidth: 0.6
                         )
                     )
                     .shadow(
-                        color: Color.black.opacity(isDark ? 0.38 : 0.22),
+                        color: Color.black.opacity(isDark ? 0.36 : 0.20),
                         radius: 2.2,
                         y: 1.0
                     )
@@ -227,12 +232,32 @@ struct CNHaloToggleStyle: ToggleStyle {
                     .padding(pad)
             }
             .frame(width: width, height: height)
+            .shadow(
+                color: (isOn && isEnabled)
+                    ? (isDark
+                        ? Color(red: 0.176, green: 0.831, blue: 0.749).opacity(0.32)
+                        : Color(red: 0.051, green: 0.580, blue: 0.533).opacity(0.20))
+                    : .clear,
+                radius: 6,
+                y: 1.5
+            )
+            .opacity(isEnabled ? 1.0 : 0.48)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation {
             // Preserve the caller’s label, live state and native switch action.
             Toggle(configuration).toggleStyle(.switch)
+        }
+
+        if showsLabel {
+            HStack(alignment: .center, spacing: 10) {
+                configuration.label
+                Spacer(minLength: 8)
+                toggleControl
+            }
+        } else {
+            toggleControl
         }
     }
 }
@@ -250,186 +275,28 @@ struct CNPrismActionButton: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var isHovered = false
 
     var body: some View {
-        let isDark = (colorScheme == .dark)
-
         Button(action: action) {
-            if isDark {
-                darkPrismCapsule
-            } else {
-                lightPorcelainCradleCapsule
+            HStack(spacing: 10) {
+                Text(isVerbatim ? title : CNL10n.string(title))
+                    .lineLimit(1)
+                Image(systemName: badgeSymbol)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(disabled ? .secondary : CNSurfaceTokens.accent(for: colorScheme))
+                    .frame(width: 22, height: 22)
+                    .background(
+                        Circle().fill(
+                            disabled
+                                ? Color.primary.opacity(0.06)
+                                : CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.18 : 0.12)
+                        )
+                    )
             }
         }
-        .buttonStyle(.plain)
-        .contentShape(Capsule())
+        .cnPrimaryAuroraButton(size: .prominent)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(disabled)
-        .opacity(disabled ? 0.48 : 1.0)
-        .scaleEffect(isHovered && !disabled ? 1.012 : 1.0)
-        .onHover { hovering in
-            isHovered = disabled ? false : hovering
-        }
-        .onChange(of: disabled) { _, isDisabled in
-            if isDisabled { isHovered = false }
-        }
-    }
-
-    private var labelText: Text {
-        isVerbatim ? Text(verbatim: title) : Text(CNL10n.string(title))
-    }
-
-    private var darkPrismCapsule: some View {
-        HStack(spacing: 12) {
-            labelText
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            CNAkoyaPearlOrb(diameter: 26, symbol: badgeSymbol, symbolSize: 11, isEnergized: !disabled)
-        }
-        .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .padding(.vertical, 7.5)
-        .background {
-            ZStack {
-                if !reduceTransparency {
-                    Capsule()
-                        .fill(Color(red: 0.035, green: 0.043, blue: 0.067))
-                        .shadow(
-                            color: CNTheme.haloCoral.opacity(isHovered ? 0.30 : 0.20),
-                            radius: 14,
-                            x: -6,
-                            y: 2
-                        )
-                    Capsule()
-                        .fill(Color(red: 0.035, green: 0.043, blue: 0.067))
-                        .shadow(
-                            color: CNTheme.haloCyan.opacity(isHovered ? 0.34 : 0.22),
-                            radius: 15,
-                            x: 7,
-                            y: 3
-                        )
-                }
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: isHovered
-                                ? [Color(red: 0.082, green: 0.102, blue: 0.149), Color(red: 0.043, green: 0.055, blue: 0.082)]
-                                : [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.035, green: 0.043, blue: 0.067)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-            }
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            CNTheme.haloCoral,
-                            CNTheme.haloAmber,
-                            CNTheme.haloCyan,
-                            CNTheme.haloCyan
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    lineWidth: 1.5
-                )
-        }
-    }
-
-    private var lightPorcelainCradleCapsule: some View {
-        HStack(spacing: 12) {
-            labelText
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(Color(red: 0.094, green: 0.098, blue: 0.118))
-                .lineLimit(1)
-            CNAkoyaPearlOrb(diameter: 27, symbol: badgeSymbol, symbolSize: 11, isEnergized: !disabled)
-        }
-        .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .padding(.vertical, 7.5)
-        .background {
-            ZStack {
-                if !reduceTransparency {
-                    Capsule()
-                        .fill(Color.white)
-                        .shadow(color: Color(red: 0.95, green: 0.65, blue: 0.60).opacity(isHovered ? 0.28 : 0.18), radius: 10, x: -4, y: 2)
-                    Capsule()
-                        .fill(Color.white)
-                        .shadow(color: Color(red: 0.49, green: 0.79, blue: 0.89).opacity(isHovered ? 0.30 : 0.20), radius: 11, x: 5, y: 3)
-                }
-                // Domed Thick Glazed Bone China Capsule Body
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white,
-                                Color(red: 0.992, green: 0.973, blue: 0.980),
-                                Color(red: 0.945, green: 0.933, blue: 0.965)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                // Curved Specular Glaze Highlight
-                Capsule()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color.white.opacity(0.95), .clear],
-                            center: UnitPoint(x: 0.35, y: 0.0),
-                            startRadius: 2,
-                            endRadius: 95
-                        )
-                    )
-            }
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.949, green: 0.647, blue: 0.600),
-                            Color(red: 0.910, green: 0.761, blue: 0.518),
-                            Color(red: 0.639, green: 0.725, blue: 0.941),
-                            Color(red: 0.494, green: 0.788, blue: 0.886)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.55
-                )
-        }
-        .padding(3.5)
-        .background {
-            // Outer Carved Bisque Porcelain Cradle
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.890, green: 0.871, blue: 0.839),
-                            Color(red: 0.953, green: 0.941, blue: 0.922)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.78), Color(red: 0.38, green: 0.34, blue: 0.30).opacity(0.22)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.75
-                        )
-                }
-        }
     }
 }
 

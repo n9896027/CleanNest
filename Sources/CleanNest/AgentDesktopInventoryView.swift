@@ -68,19 +68,15 @@ struct AgentDesktopInventorySection: View {
                             } label: {
                                 Label("在 Finder 中显示", systemImage: "arrow.right.circle")
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(CNTheme.accent)
+                            .cnGhostPillButton(size: .mini)
                             Spacer()
                             Button("卸载 Agent…") {
                                 uninstall(installation)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .cnDestructiveGlassButton(size: .small)
                         }
-                        .font(.caption)
                     }
-                    .padding(16)
-                    .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(CNTheme.divider, lineWidth: 0.7))
+                    .cnOpticalInnerBlock(padding: 16)
                 }
             }
             if installations.count > 6 {

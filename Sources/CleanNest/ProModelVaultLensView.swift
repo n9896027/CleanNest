@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import CleanNestCore
 
@@ -5,6 +6,10 @@ struct ProModelVaultLensView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
+    @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
+
+    var lensFocusOnly: Bool = false
 
     @State private var drillStack: [SpaceLensNode] = []
     @State private var selectedNodeID: String?
@@ -16,12 +21,23 @@ struct ProModelVaultLensView: View {
         store.proModelVaultReport
     }
 
+    private var effectiveReduceMotion: Bool {
+        (surfaceState?.syntheticReduceMotion ?? reduceMotion) || (gate?.reduceMotionActive ?? false)
+    }
+
     private var animates: Bool {
         ThermalMotionPolicy.shouldAnimate(
             windowIsVisible: windowVisible,
             occlusionContainsVisible: occlusionVisible,
-            reduceMotion: reduceMotion
-        )
+            reduceMotion: effectiveReduceMotion
+        ) && (gate?.mode != .frozen)
+    }
+
+    private var resolvedInteractionAnimation: Animation? {
+        if let gate {
+            return CNMotion.resolved(CNMotion.snap, gate: gate, reduceMotion: effectiveReduceMotion)
+        }
+        return effectiveReduceMotion ? nil : CNMotion.snap
     }
 
     private var currentChildren: [SpaceLensNode] {
@@ -62,35 +78,122 @@ struct ProModelVaultLensView: View {
         colorScheme == .dark ? Color.white.opacity(0.62) : Color(red: 0.38, green: 0.39, blue: 0.42)
     }
 
-    private func lensPaletteColor(at index: Int) -> Color {
+    private struct AuroraArcPalette {
+        let start: Color
+        let end: Color
+        let rim: Color
+        let swatch: Color
+    }
+
+    /// Obsidian Night Aurora & Warm Porcelain Mother-of-Pearl optical arc palettes.
+    /// Every stop stays strictly outside the HSV purple zone H in [260, 310] with S > 0.25.
+    private func lensArcPalette(at index: Int) -> AuroraArcPalette {
         let isDark = colorScheme == .dark
-        let darkPalette: [Color] = [
-            Color(red: 0.220, green: 0.741, blue: 0.973), // Glacial Cyan
-            Color(red: 0.204, green: 0.827, blue: 0.600), // Emerald Teal
-            Color(red: 0.961, green: 0.647, blue: 0.145), // Warm Amber
-            Color(red: 0.831, green: 0.706, blue: 0.514), // Warm Champagne
-            Color(red: 0.984, green: 0.443, blue: 0.522), // Coral Rose
-            Color(red: 0.376, green: 0.647, blue: 0.980)  // Cobalt Blue
+        let darkPalettes: [AuroraArcPalette] = [
+            // 0: Emerald Aurora Teal (#2DD4BF -> #34D399)
+            AuroraArcPalette(
+                start: Color(red: 0.176, green: 0.831, blue: 0.749),
+                end: Color(red: 0.204, green: 0.827, blue: 0.600),
+                rim: Color(red: 0.569, green: 0.945, blue: 0.890),
+                swatch: Color(red: 0.176, green: 0.831, blue: 0.749)
+            ),
+            // 1: Ice Aurora Blue (#38BDF8 -> #60A5FA)
+            AuroraArcPalette(
+                start: Color(red: 0.220, green: 0.741, blue: 0.973),
+                end: Color(red: 0.376, green: 0.647, blue: 0.980),
+                rim: Color(red: 0.686, green: 0.894, blue: 1.000),
+                swatch: Color(red: 0.220, green: 0.741, blue: 0.973)
+            ),
+            // 2: Nebula Indigo (#60A5FA -> #818CF8, H=213..235)
+            AuroraArcPalette(
+                start: Color(red: 0.376, green: 0.647, blue: 0.980),
+                end: Color(red: 0.506, green: 0.549, blue: 0.973),
+                rim: Color(red: 0.725, green: 0.757, blue: 1.000),
+                swatch: Color(red: 0.506, green: 0.549, blue: 0.973)
+            ),
+            // 3: Glacial Cyan (#22D3EE -> #38BDF8)
+            AuroraArcPalette(
+                start: Color(red: 0.133, green: 0.827, blue: 0.933),
+                end: Color(red: 0.220, green: 0.741, blue: 0.973),
+                rim: Color(red: 0.620, green: 0.933, blue: 0.984),
+                swatch: Color(red: 0.133, green: 0.827, blue: 0.933)
+            ),
+            // 4: Restrained Twilight Rose Glow (H~342 deg, S<=0.44, isolated from blue/indigo)
+            AuroraArcPalette(
+                start: Color(red: 0.863, green: 0.498, blue: 0.608),
+                end: Color(red: 0.910, green: 0.596, blue: 0.694),
+                rim: Color(red: 0.969, green: 0.761, blue: 0.824),
+                swatch: Color(red: 0.863, green: 0.498, blue: 0.608)
+            ),
+            // 5: Aurora Mint (#34D399 -> #2DD4BF)
+            AuroraArcPalette(
+                start: Color(red: 0.204, green: 0.827, blue: 0.600),
+                end: Color(red: 0.176, green: 0.831, blue: 0.749),
+                rim: Color(red: 0.620, green: 0.949, blue: 0.835),
+                swatch: Color(red: 0.204, green: 0.827, blue: 0.600)
+            )
         ]
-        let lightPalette: [Color] = [
-            Color(red: 0.133, green: 0.475, blue: 0.659), // Deep Celadon
-            Color(red: 0.114, green: 0.541, blue: 0.420), // Jade Green
-            Color(red: 0.769, green: 0.471, blue: 0.071), // Kiln Amber
-            Color(red: 0.557, green: 0.455, blue: 0.322), // Warm Bronze
-            Color(red: 0.784, green: 0.290, blue: 0.369), // Cinnabar Rose
-            Color(red: 0.231, green: 0.435, blue: 0.831)  // Ultramarine
+        let lightPalettes: [AuroraArcPalette] = [
+            // 0: Celadon Glaze
+            AuroraArcPalette(
+                start: Color(red: 0.122, green: 0.541, blue: 0.510),
+                end: Color(red: 0.165, green: 0.631, blue: 0.596),
+                rim: Color(red: 0.349, green: 0.749, blue: 0.718),
+                swatch: Color(red: 0.122, green: 0.541, blue: 0.510)
+            ),
+            // 1: Clear Sky Nacre
+            AuroraArcPalette(
+                start: Color(red: 0.153, green: 0.510, blue: 0.722),
+                end: Color(red: 0.231, green: 0.604, blue: 0.816),
+                rim: Color(red: 0.471, green: 0.761, blue: 0.910),
+                swatch: Color(red: 0.153, green: 0.510, blue: 0.722)
+            ),
+            // 2: Pearl Indigo (H~229 deg, strictly safe)
+            AuroraArcPalette(
+                start: Color(red: 0.357, green: 0.420, blue: 0.753),
+                end: Color(red: 0.431, green: 0.490, blue: 0.824),
+                rim: Color(red: 0.639, green: 0.682, blue: 0.918),
+                swatch: Color(red: 0.357, green: 0.420, blue: 0.753)
+            ),
+            // 3: Sky Celadon
+            AuroraArcPalette(
+                start: Color(red: 0.184, green: 0.592, blue: 0.702),
+                end: Color(red: 0.267, green: 0.678, blue: 0.792),
+                rim: Color(red: 0.522, green: 0.816, blue: 0.894),
+                swatch: Color(red: 0.184, green: 0.592, blue: 0.702)
+            ),
+            // 4: Warm Pearl Rose (H~341 deg, S<=0.42)
+            AuroraArcPalette(
+                start: Color(red: 0.725, green: 0.420, blue: 0.518),
+                end: Color(red: 0.796, green: 0.514, blue: 0.604),
+                rim: Color(red: 0.898, green: 0.706, blue: 0.769),
+                swatch: Color(red: 0.725, green: 0.420, blue: 0.518)
+            ),
+            // 5: Jade Glaze
+            AuroraArcPalette(
+                start: Color(red: 0.149, green: 0.573, blue: 0.455),
+                end: Color(red: 0.204, green: 0.659, blue: 0.529),
+                rim: Color(red: 0.431, green: 0.792, blue: 0.686),
+                swatch: Color(red: 0.149, green: 0.573, blue: 0.455)
+            )
         ]
-        let palette = isDark ? darkPalette : lightPalette
-        return palette[index % palette.count]
+        let palettes = isDark ? darkPalettes : lightPalettes
+        return palettes[index % palettes.count]
+    }
+
+    private func lensPaletteColor(at index: Int) -> Color {
+        lensArcPalette(at: index).swatch
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            duplicateGroupsCard
-                .id("pro-model-vault-duplicates")
-            ProSameVolumeSpacePlanCard()
+            if !lensFocusOnly {
+                duplicateGroupsCard
+                    .id("pro-model-vault-duplicates")
+                ProSameVolumeSpacePlanCard()
+            }
             lensAndInspectorCard
-            if let partials = report?.stalePartialArtifacts, !partials.isEmpty {
+            if !lensFocusOnly, let partials = report?.stalePartialArtifacts, !partials.isEmpty {
                 stalePartialsCard(partials)
             }
         }
@@ -135,25 +238,23 @@ struct ProModelVaultLensView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 11, weight: .semibold))
                             Text(CNL10n.string("重新扫描金库"))
-                                .font(.system(size: 12, weight: .medium))
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(store.proModelVaultIsScanning)
                 }
 
                 if let report, !report.rootNodes.isEmpty {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 20) {
+                        HStack(alignment: .center, spacing: 22) {
                             radialLensStage(report: report)
-                                .frame(width: 288, height: 288)
+                                .frame(width: 296, height: 296)
                             inspectorPanel(report: report)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         VStack(alignment: .leading, spacing: 14) {
                             radialLensStage(report: report)
-                                .frame(width: 276, height: 276)
+                                .frame(width: 284, height: 284)
                                 .frame(maxWidth: .infinity, alignment: .center)
                             inspectorPanel(report: report)
                         }
@@ -229,169 +330,529 @@ struct ProModelVaultLensView: View {
         }
     }
 
+    private struct RadialLensGeometry {
+        let side: CGFloat
+        let center: CGPoint
+        let innerCavityRadius: CGFloat
+        let ring1Inner: CGFloat
+        let ring1Outer: CGFloat
+        let ring2Inner: CGFloat
+        let ring2Outer: CGFloat
+        let outerScaleRadius: CGFloat
+        let highlightRadialLift: CGFloat
+
+        var primaryTrackMid: CGFloat { (ring1Inner + ring1Outer) / 2.0 }
+        var secondaryTrackMid: CGFloat { (ring2Inner + ring2Outer) / 2.0 }
+
+        init(side: CGFloat, reduceMotion: Bool) {
+            self.side = side
+            self.center = CGPoint(x: side / 2, y: side / 2)
+            // Generous obsidian / warm-porcelain inner cavity + slender optical aurora track + fine outer sub-arcs
+            self.innerCavityRadius = side * 0.305
+            self.ring1Inner = side * 0.325
+            self.ring1Outer = side * 0.388
+            self.ring2Inner = side * 0.412
+            self.ring2Outer = side * 0.440
+            self.outerScaleRadius = side * 0.472
+            self.highlightRadialLift = reduceMotion ? 0.0 : 3.5
+        }
+    }
+
+    private struct RadialLensReadout {
+        let centerTitle: String
+        let centerPrimary: String
+        let centerSecondary: String
+        let focusColor: Color
+    }
+
+    private func makeRadialLensReadout(
+        report: AIModelVaultScanReport,
+        slices: [LensSlice],
+        highlightedID: String?
+    ) -> RadialLensReadout {
+        let focusNode = inspectedNode
+        let focusBytes = focusNode.map { max($0.logicalBytes, $0.totalPhysicalBytes) } ?? currentTotalBytes
+        let totalBytes = max(Int64(1), currentTotalBytes)
+        let focusSharePct = min(100.0, max(0.0, Double(focusBytes) / Double(totalBytes) * 100.0))
+        let focusColor: Color = slices.first(where: { $0.node.id == highlightedID })?.palette.swatch
+            ?? CNSurfaceTokens.auroraEmerald(for: colorScheme)
+
+        let centerTitle = focusNode?.name ?? (drillStack.last?.name ?? CNL10n.string("模型金库"))
+        let centerPrimary = CleanNestFormatting.bytes(focusBytes)
+        let centerSecondary: String
+        if !drillStack.isEmpty && hoveredNodeID == nil && selectedNodeID == nil {
+            centerSecondary = CNL10n.string("点击返回上级")
+        } else {
+            let pctText = String(format: "%.1f%%", focusSharePct)
+            if report.totalSharedBlockBytes > 0 {
+                let sharedBytes = focusNode?.sharedBlockBytes ?? report.totalSharedBlockBytes
+                centerSecondary = "\(pctText) · " + CNL10n.format("共享块 %@", CleanNestFormatting.bytes(sharedBytes))
+            } else {
+                centerSecondary = pctText
+            }
+        }
+        return RadialLensReadout(
+            centerTitle: centerTitle,
+            centerPrimary: centerPrimary,
+            centerSecondary: centerSecondary,
+            focusColor: focusColor
+        )
+    }
+
     private func radialLensStage(report: AIModelVaultScanReport) -> some View {
         let slices = buildLensSlices(nodes: currentChildren)
         let isDark = colorScheme == .dark
         let highlightedID = activeNodeID
-        let centerTitle = drillStack.last?.name ?? CNL10n.string("模型金库")
-        let centerPrimary = CleanNestFormatting.bytes(currentTotalBytes)
-        let centerSecondary = drillStack.isEmpty
-            ? CNL10n.format("共享块 %@", CleanNestFormatting.bytes(report.totalSharedBlockBytes))
-            : CNL10n.string("点击返回上级")
+        let readout = makeRadialLensReadout(report: report, slices: slices, highlightedID: highlightedID)
 
         return GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let center = CGPoint(x: side / 2, y: side / 2)
-            let innerHoleRadius = side * 0.22
-            let ring1Outer = side * 0.36
-            let ring2Outer = side * 0.465
+            let geometry = RadialLensGeometry(side: side, reduceMotion: effectiveReduceMotion)
 
             ZStack {
-                Canvas { context, size in
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    // Subtle optical track guide rings
-                    for radius in [innerHoleRadius, ring1Outer, ring2Outer] {
-                        let ringRect = CGRect(
-                            x: c.x - radius,
-                            y: c.y - radius,
-                            width: radius * 2,
-                            height: radius * 2
-                        )
-                        context.stroke(
-                            Path(ellipseIn: ringRect),
-                            with: .color(isDark ? Color.white.opacity(0.08) : Color(red: 0.45, green: 0.41, blue: 0.37).opacity(0.12)),
-                            lineWidth: 0.7
-                        )
-                    }
-
-                    // Draw non-highlighted slices first, then highlighted slice on top so stroke & offset stay crisp
-                    let orderedSlices = slices.sorted { lhs, rhs in
-                        let lHi = (lhs.node.id == highlightedID || lhs.parentID == highlightedID)
-                        let rHi = (rhs.node.id == highlightedID || rhs.parentID == highlightedID)
-                        if lHi != rHi { return !lHi }
-                        return lhs.depth < rhs.depth
-                    }
-
-                    for slice in orderedSlices {
-                        let isDirectHit = slice.node.id == highlightedID
-                        let isChildOfHit = slice.depth == 1 && slice.parentID == highlightedID
-                        let outerOffset: CGFloat = isDirectHit ? 5.0 : (isChildOfHit ? 3.0 : 0.0)
-                        let rInner = slice.depth == 0 ? innerHoleRadius + 3 : ring1Outer + 3
-                        let rOuter = (slice.depth == 0 ? ring1Outer - 1.5 : ring2Outer - 1.5) + outerOffset
-                        let gapAngle = slice.endAngle - slice.startAngle > 0.08 ? 0.009 : 0.003
-
-                        var path = Path()
-                        path.addArc(
-                            center: c,
-                            radius: rOuter,
-                            startAngle: .radians(slice.startAngle + gapAngle),
-                            endAngle: .radians(slice.endAngle - gapAngle),
-                            clockwise: false
-                        )
-                        path.addArc(
-                            center: c,
-                            radius: rInner,
-                            startAngle: .radians(slice.endAngle - gapAngle),
-                            endAngle: .radians(slice.startAngle + gapAngle),
-                            clockwise: true
-                        )
-                        path.closeSubpath()
-
-                        let fillOpacity: Double
-                        if isDirectHit {
-                            fillOpacity = isDark ? 0.96 : 0.92
-                        } else if isChildOfHit {
-                            fillOpacity = isDark ? 0.68 : 0.64
-                        } else if slice.depth == 0 {
-                            fillOpacity = isDark ? 0.66 : 0.64
-                        } else {
-                            fillOpacity = isDark ? 0.38 : 0.36
-                        }
-
-                        context.fill(path, with: .color(slice.color.opacity(fillOpacity)))
-
-                        let strokeColor: Color = isDirectHit
-                            ? (isDark ? Color.white.opacity(0.95) : Color(red: 0.09, green: 0.11, blue: 0.15).opacity(0.75))
-                            : (isChildOfHit
-                                ? (isDark ? Color.white.opacity(0.45) : Color.white.opacity(0.90))
-                                : (isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.78)))
-                        let strokeWidth: CGFloat = isDirectHit ? 2.0 : (isChildOfHit ? 1.0 : 0.65)
-                        context.stroke(path, with: .color(strokeColor), lineWidth: strokeWidth)
-                    }
-                }
-                .frame(width: side, height: side)
-                .contentShape(Rectangle())
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let location):
-                        let hit = hitTestSlice(
-                            at: location,
-                            center: center,
-                            innerHoleRadius: innerHoleRadius,
-                            ring1Outer: ring1Outer,
-                            ring2Outer: ring2Outer + 6,
-                            slices: slices
-                        )
-                        hoveredNodeID = hit?.node.id
-                    case .ended:
-                        hoveredNodeID = nil
-                    }
-                }
-                .onTapGesture { location in
-                    let dist = hypot(location.x - center.x, location.y - center.y)
-                    if dist <= innerHoleRadius {
-                        returnToParent()
-                        return
-                    }
-                    if let hit = hitTestSlice(
-                        at: location,
-                        center: center,
-                        innerHoleRadius: innerHoleRadius,
-                        ring1Outer: ring1Outer,
-                        ring2Outer: ring2Outer + 6,
-                        slices: slices
-                    ) {
-                        activateSlice(hit.node)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
-                .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", centerTitle, centerPrimary, slices.count))
-                .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
-                .accessibilityActions {
-                    if !drillStack.isEmpty {
-                        Button(CNL10n.string("返回上级目录")) { returnToParent() }
-                    }
-                    ForEach(slices) { slice in
-                        let node = slice.node
-                        let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
-                        Button(CNL10n.format("检视 %@，%@", node.name, size)) {
-                            hoveredNodeID = nil
-                            activateSlice(node)
-                        }
-                    }
-                }
-
-                // Center ceramic / obsidian hub
-                VStack(spacing: 3) {
-                    Text(verbatim: centerTitle)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(maxWidth: innerHoleRadius * 1.65)
-                    Text(verbatim: centerPrimary)
-                        .font(.system(size: 15.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text(verbatim: centerSecondary)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(drillStack.isEmpty ? CNTheme.accent : .secondary)
-                        .lineLimit(1)
-                }
-                .allowsHitTesting(false)
+                radialLensCanvas(
+                    geometry: geometry,
+                    slices: slices,
+                    highlightedID: highlightedID,
+                    readout: readout,
+                    isDark: isDark
+                )
+                radialLensCenterReadout(geometry: geometry, readout: readout)
             }
-            .frame(width: side, height: side)
+            .frame(width: geometry.side, height: geometry.side)
         }
+    }
+
+    private func radialLensCanvas(
+        geometry: RadialLensGeometry,
+        slices: [LensSlice],
+        highlightedID: String?,
+        readout: RadialLensReadout,
+        isDark: Bool
+    ) -> some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            drawLensChamber(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensTicks(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensTracks(in: &context, center: c, geometry: geometry, isDark: isDark)
+            drawLensArcs(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                slices: slices,
+                highlightedID: highlightedID,
+                isDark: isDark
+            )
+            drawLensCenterCavity(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                focusColor: readout.focusColor,
+                isDark: isDark
+            )
+        }
+        .frame(width: geometry.side, height: geometry.side)
+        .animation(resolvedInteractionAnimation, value: highlightedID)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            handleLensHover(phase, geometry: geometry, slices: slices)
+        }
+        .onTapGesture { location in
+            handleLensTap(location, geometry: geometry, slices: slices)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CNL10n.string("模型目录空间占用环形图"))
+        .accessibilityValue(CNL10n.format("%@，共 %@，%d 个扇区", readout.centerTitle, readout.centerPrimary, slices.count))
+        .accessibilityHint(CNL10n.string("选择扇区查看占用，再次选择目录可进入下一级。"))
+        .accessibilityActions {
+            if !drillStack.isEmpty {
+                Button(CNL10n.string("返回上级目录")) { returnToParent() }
+            }
+            ForEach(slices) { slice in
+                let node = slice.node
+                let size = CleanNestFormatting.bytes(max(node.logicalBytes, node.totalPhysicalBytes))
+                Button(CNL10n.format("检视 %@，%@", node.name, size)) {
+                    hoveredNodeID = nil
+                    activateSlice(node)
+                }
+            }
+        }
+    }
+
+    private func handleLensHover(_ phase: HoverPhase, geometry: RadialLensGeometry, slices: [LensSlice]) {
+        switch phase {
+        case .active(let location):
+            let hit = hitTestSlice(
+                at: location,
+                center: geometry.center,
+                innerHoleRadius: geometry.ring1Inner - 6,
+                ring1Outer: geometry.ring1Outer + 6,
+                ring2Outer: geometry.ring2Outer + 10,
+                slices: slices
+            )
+            if hoveredNodeID != hit?.node.id {
+                hoveredNodeID = hit?.node.id
+            }
+        case .ended:
+            if hoveredNodeID != nil {
+                hoveredNodeID = nil
+            }
+        }
+    }
+
+    private func handleLensTap(_ location: CGPoint, geometry: RadialLensGeometry, slices: [LensSlice]) {
+        let dist = CGFloat(Foundation.hypot(Double(location.x - geometry.center.x), Double(location.y - geometry.center.y)))
+        if dist <= geometry.innerCavityRadius {
+            returnToParent()
+            return
+        }
+        if let hit = hitTestSlice(
+            at: location,
+            center: geometry.center,
+            innerHoleRadius: geometry.ring1Inner - 6,
+            ring1Outer: geometry.ring1Outer + 6,
+            ring2Outer: geometry.ring2Outer + 10,
+            slices: slices
+        ) {
+            activateSlice(hit.node)
+        }
+    }
+
+    private func drawLensChamber(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 1. Ambient outer obsidian / warm-porcelain optical chamber bed
+        let chamberRect = CGRect(
+            x: c.x - geometry.outerScaleRadius,
+            y: c.y - geometry.outerScaleRadius,
+            width: geometry.outerScaleRadius * 2,
+            height: geometry.outerScaleRadius * 2
+        )
+        let chamberColors: [Color] = isDark
+            ? [
+                Color(red: 0.024, green: 0.027, blue: 0.043).opacity(0.95),
+                Color(red: 0.031, green: 0.035, blue: 0.051).opacity(0.62),
+                Color.clear
+            ]
+            : [
+                Color(red: 0.973, green: 0.965, blue: 0.945).opacity(0.95),
+                Color(red: 0.955, green: 0.946, blue: 0.925).opacity(0.55),
+                Color.clear
+            ]
+        context.fill(
+            Path(ellipseIn: chamberRect),
+            with: .radialGradient(
+                Gradient(colors: chamberColors),
+                center: c,
+                startRadius: geometry.innerCavityRadius * 0.4,
+                endRadius: geometry.outerScaleRadius
+            )
+        )
+    }
+
+    private func drawLensTicks(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 2. Subtle precision instrument tick marks around outer perimeter
+        let tickCount = 36
+        for i in 0..<tickCount {
+            let angle = Double(i) / Double(tickCount) * Double.pi * 2.0 - Double.pi / 2.0
+            let isMajor = (i % 3 == 0)
+            let r0 = geometry.outerScaleRadius - (isMajor ? 5.0 : 2.8)
+            let r1 = geometry.outerScaleRadius - 0.8
+            var tick = Path()
+            let cosAngle = CGFloat(Foundation.cos(Double(angle)))
+            let sinAngle = CGFloat(Foundation.sin(Double(angle)))
+            tick.move(to: CGPoint(x: c.x + cosAngle * r0, y: c.y + sinAngle * r0))
+            tick.addLine(to: CGPoint(x: c.x + cosAngle * r1, y: c.y + sinAngle * r1))
+            let tickColor: Color = isDark
+                ? Color.white.opacity(isMajor ? 0.14 : 0.055)
+                : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(isMajor ? 0.16 : 0.065)
+            context.stroke(
+                tick,
+                with: .color(tickColor),
+                lineWidth: isMajor ? 0.9 : 0.6
+            )
+        }
+    }
+
+    private func drawLensTracks(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        isDark: Bool
+    ) {
+        // 3. Recessed primary & secondary optical track grooves (hairline, zero heavy blocks)
+        let primaryTrackMid = geometry.primaryTrackMid
+        let primaryTrackRect = CGRect(
+            x: c.x - primaryTrackMid,
+            y: c.y - primaryTrackMid,
+            width: primaryTrackMid * 2,
+            height: primaryTrackMid * 2
+        )
+        let primaryTrackColor: Color = isDark
+            ? Color.white.opacity(0.038)
+            : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.065)
+        context.stroke(
+            Path(ellipseIn: primaryTrackRect),
+            with: .color(primaryTrackColor),
+            lineWidth: geometry.ring1Outer - geometry.ring1Inner
+        )
+
+        let secondaryTrackMid = geometry.secondaryTrackMid
+        let secondaryTrackRect = CGRect(
+            x: c.x - secondaryTrackMid,
+            y: c.y - secondaryTrackMid,
+            width: secondaryTrackMid * 2,
+            height: secondaryTrackMid * 2
+        )
+        let secondaryTrackColor: Color = isDark
+            ? Color.white.opacity(0.025)
+            : Color(red: 0.34, green: 0.31, blue: 0.27).opacity(0.045)
+        context.stroke(
+            Path(ellipseIn: secondaryTrackRect),
+            with: .color(secondaryTrackColor),
+            lineWidth: geometry.ring2Outer - geometry.ring2Inner
+        )
+    }
+
+    private func drawLensArcs(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        slices: [LensSlice],
+        highlightedID: String?,
+        isDark: Bool
+    ) {
+        // 4. Draw non-highlighted optical arcs first, then highlighted arcs on top
+        let orderedSlices = slices.sorted { lhs, rhs in
+            let lHi = (lhs.node.id == highlightedID || lhs.parentID == highlightedID)
+            let rHi = (rhs.node.id == highlightedID || rhs.parentID == highlightedID)
+            if lHi != rHi { return !lHi }
+            return lhs.depth > rhs.depth
+        }
+
+        for slice in orderedSlices {
+            drawSingleLensArc(
+                in: &context,
+                center: c,
+                geometry: geometry,
+                slice: slice,
+                highlightedID: highlightedID,
+                isDark: isDark
+            )
+        }
+    }
+
+    private func drawSingleLensArc(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        slice: LensSlice,
+        highlightedID: String?,
+        isDark: Bool
+    ) {
+        let isDirectHit = slice.node.id == highlightedID
+        let isChildOfHit = slice.depth == 1 && slice.parentID == highlightedID
+        let isDepth0 = slice.depth == 0
+        let lift: CGFloat = isDirectHit ? geometry.highlightRadialLift : (isChildOfHit ? geometry.highlightRadialLift * 0.65 : 0.0)
+        let arcRadius: CGFloat = (isDepth0 ? geometry.primaryTrackMid : geometry.secondaryTrackMid) + lift
+        let baseThickness: CGFloat = isDepth0
+            ? (geometry.ring1Outer - geometry.ring1Inner)
+            : (geometry.ring2Outer - geometry.ring2Inner)
+        let extraThickness: CGFloat = isDepth0
+            ? (isDirectHit ? 2.6 : 0.0)
+            : ((isDirectHit || isChildOfHit) ? 1.4 : 0.0)
+        let arcThickness: CGFloat = baseThickness + extraThickness
+
+        // Compensate for round stroke endcaps (half line width on each end) plus crisp dark/porcelain gap
+        // so translucent neighboring optical arcs never overlap at sector junctions.
+        let span = slice.endAngle - slice.startAngle
+        let capPad = Double(arcThickness * 0.52) / Double(max(1, arcRadius))
+        let visualGap = isDepth0 ? 0.044 : 0.024
+        let halfTrim = min(span * 0.42, capPad + visualGap * 0.5)
+        let a0 = slice.startAngle + halfTrim
+        let a1 = slice.endAngle - halfTrim
+        guard a1 > a0 + 0.004 else { return }
+
+        var arcPath = Path()
+        arcPath.addArc(
+            center: c,
+            radius: arcRadius,
+            startAngle: .radians(a0),
+            endAngle: .radians(a1),
+            clockwise: false
+        )
+
+        let pStart = CGPoint(
+            x: c.x + CGFloat(Foundation.cos(Double(a0))) * arcRadius,
+            y: c.y + CGFloat(Foundation.sin(Double(a0))) * arcRadius
+        )
+        let pEnd = CGPoint(
+            x: c.x + CGFloat(Foundation.cos(Double(a1))) * arcRadius,
+            y: c.y + CGFloat(Foundation.sin(Double(a1))) * arcRadius
+        )
+        let fillOpacity: Double
+        if isDirectHit {
+            fillOpacity = isDark ? 0.94 : 0.90
+        } else if isChildOfHit {
+            fillOpacity = isDark ? 0.74 : 0.68
+        } else if isDepth0 {
+            fillOpacity = isDark ? 0.66 : 0.62
+        } else {
+            fillOpacity = isDark ? 0.34 : 0.32
+        }
+
+        let arcGradient = Gradient(colors: [
+            slice.palette.start.opacity(fillOpacity),
+            slice.palette.end.opacity(fillOpacity)
+        ])
+
+        // Subtle multi-pass optical aurora bloom behind highlighted arc
+        if isDirectHit || isChildOfHit {
+            let bloomAlpha: Double = isDark ? (isDirectHit ? 0.24 : 0.14) : (isDirectHit ? 0.16 : 0.09)
+            let bloomGradient = Gradient(colors: [
+                slice.palette.start.opacity(bloomAlpha),
+                slice.palette.end.opacity(bloomAlpha)
+            ])
+            let bloomWidth: CGFloat = arcThickness + (isDirectHit ? 6.0 : 3.0)
+            let bloomRadius: CGFloat = isDirectHit ? 7.5 : 4.0
+            context.drawLayer { layerCtx in
+                layerCtx.addFilter(.blur(radius: bloomRadius))
+                layerCtx.stroke(
+                    arcPath,
+                    with: .linearGradient(bloomGradient, startPoint: pStart, endPoint: pEnd),
+                    style: StrokeStyle(lineWidth: bloomWidth, lineCap: .round)
+                )
+            }
+        }
+
+        // Primary optical glass stroke (slender rounded aurora ribbon, zero solid white seams)
+        context.stroke(
+            arcPath,
+            with: .linearGradient(arcGradient, startPoint: pStart, endPoint: pEnd),
+            style: StrokeStyle(lineWidth: arcThickness, lineCap: .round)
+        )
+
+        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs
+        if isDepth0 || isDirectHit {
+            let rimRadius = arcRadius + arcThickness * 0.42
+            var rimPath = Path()
+            rimPath.addArc(
+                center: c,
+                radius: rimRadius,
+                startAngle: .radians(a0),
+                endAngle: .radians(a1),
+                clockwise: false
+            )
+            let rimOpacity: Double = isDirectHit ? (isDark ? 0.86 : 0.72) : (isDark ? 0.32 : 0.44)
+            context.stroke(
+                rimPath,
+                with: .color(slice.palette.rim.opacity(rimOpacity)),
+                style: StrokeStyle(lineWidth: isDirectHit ? 1.25 : 0.8, lineCap: .round)
+            )
+        }
+    }
+
+    private func drawLensCenterCavity(
+        in context: inout GraphicsContext,
+        center c: CGPoint,
+        geometry: RadialLensGeometry,
+        focusColor: Color,
+        isDark: Bool
+    ) {
+        // 5. Pure Obsidian / Warm Porcelain recessed center lens cavity with 1px overhead skylight rim
+        let r = geometry.innerCavityRadius
+        let cavityRect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+        let cavityColors: [Color] = isDark
+            ? [
+                Color(red: 0.036, green: 0.042, blue: 0.062),
+                Color(red: 0.0235, green: 0.0275, blue: 0.0431)
+            ]
+            : [
+                Color.white,
+                Color(red: 0.9725, green: 0.9647, blue: 0.9451)
+            ]
+        context.fill(
+            Path(ellipseIn: cavityRect),
+            with: .radialGradient(
+                Gradient(colors: cavityColors),
+                center: CGPoint(x: c.x, y: c.y - r * 0.28),
+                startRadius: 4,
+                endRadius: r * 1.1
+            )
+        )
+        // Subtle reflected aurora tint kissing the lower cavity wall
+        let tintColors: [Color] = [focusColor.opacity(isDark ? 0.11 : 0.075), Color.clear]
+        context.fill(
+            Path(ellipseIn: cavityRect),
+            with: .radialGradient(
+                Gradient(colors: tintColors),
+                center: CGPoint(x: c.x, y: c.y + r * 0.55),
+                startRadius: 2,
+                endRadius: r * 0.95
+            )
+        )
+        // Crisp 1px overhead skylight ring on inner cavity
+        let rimColors: [Color] = isDark
+            ? [Color.white.opacity(0.22), focusColor.opacity(0.26), Color.white.opacity(0.05)]
+            : [Color.white.opacity(0.96), focusColor.opacity(0.22), Color.black.opacity(0.06)]
+        context.stroke(
+            Path(ellipseIn: cavityRect),
+            with: .linearGradient(
+                Gradient(colors: rimColors),
+                startPoint: CGPoint(x: c.x, y: c.y - r),
+                endPoint: CGPoint(x: c.x, y: c.y + r)
+            ),
+            lineWidth: 1.0
+        )
+    }
+
+    private func radialLensCenterReadout(
+        geometry: RadialLensGeometry,
+        readout: RadialLensReadout
+    ) -> some View {
+        // Center transparent obsidian / warm-porcelain hub readout
+        VStack(spacing: 4) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(readout.focusColor)
+                    .frame(width: 5.5, height: 5.5)
+                Text(verbatim: readout.centerTitle)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: geometry.innerCavityRadius * 1.56)
+
+            Text(verbatim: readout.centerPrimary)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .tracking(-0.4)
+                .monospacedDigit()
+                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.68)
+
+            Text(verbatim: readout.centerSecondary)
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(
+                    drillStack.isEmpty
+                        ? CNSurfaceTokens.auroraEmerald(for: colorScheme)
+                        : CNSurfaceTokens.secondaryInk(for: colorScheme)
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.66)
+        }
+        .allowsHitTesting(false)
     }
 
     private func returnToParent() {
@@ -493,20 +954,30 @@ struct ProModelVaultLensView: View {
                     }
                     GeometryReader { barGeo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(CNTheme.surfaceSubtle)
-                            HStack(spacing: 1.5) {
+                            Capsule()
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
+                            HStack(spacing: 2) {
                                 Capsule()
-                                    .fill(CNTheme.accent.opacity(0.85))
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                CNSurfaceTokens.auroraIce(for: colorScheme),
+                                                CNSurfaceTokens.auroraIndigo(for: colorScheme)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
                                     .frame(width: max(4, barGeo.size.width * CGFloat(1.0 - sharedRatio)))
                                 if sharedRatio > 0.01 {
                                     Capsule()
-                                        .fill(CNTheme.mint.opacity(0.88))
+                                        .fill(CNSurfaceTokens.auroraEmerald(for: colorScheme))
                                         .frame(width: max(4, barGeo.size.width * CGFloat(sharedRatio)))
                                 }
                             }
                         }
                     }
-                    .frame(height: 6.5)
+                    .frame(height: 5.5)
                 }
 
                 if node.isDirectory {
@@ -578,6 +1049,7 @@ struct ProModelVaultLensView: View {
 
     private func legendRow(child: SpaceLensNode, color: Color) -> some View {
         let isSelected = activeNodeID == child.id
+        let isDark = colorScheme == .dark
         let denom = max(Int64(1), child.exclusivePhysicalBytes + child.sharedBlockBytes)
         let sharedRatio = Double(child.sharedBlockBytes) / Double(denom)
 
@@ -585,50 +1057,62 @@ struct ProModelVaultLensView: View {
             selectedNodeID = child.id
         } label: {
             HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(color.opacity(isSelected ? 0.96 : 0.65))
+                    .frame(width: isSelected ? 3.0 : 2.2, height: 14)
                 Circle()
                     .fill(color)
-                    .frame(width: 8.5, height: 8.5)
+                    .frame(width: 7.5, height: 7.5)
+                    .shadow(color: isSelected ? color.opacity(isDark ? 0.65 : 0.35) : .clear, radius: 4)
                 Text(verbatim: child.name)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .foregroundStyle(isSelected ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
                 Spacer(minLength: 6)
                 Text(verbatim: CleanNestFormatting.bytes(child.exclusivePhysicalBytes))
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .foregroundStyle(isSelected ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                 ZStack(alignment: .leading) {
-                    Capsule().fill(CNTheme.surfaceSubtle)
                     Capsule()
-                        .fill(CNTheme.mint.opacity(0.85))
+                        .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
+                    Capsule()
+                        .fill(CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.90))
                         .frame(width: max(sharedRatio > 0.01 ? 4 : 0, 44 * CGFloat(sharedRatio)))
                 }
-                .frame(width: 44, height: 5)
+                .frame(width: 44, height: 4.5)
                 Text(String(format: "%.0f%%", sharedRatio * 100))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(sharedRatio > 0.01 ? CNTheme.mint : mutedCaptionColor)
+                    .foregroundStyle(sharedRatio > 0.01 ? CNSurfaceTokens.auroraEmerald(for: colorScheme) : mutedCaptionColor)
                     .frame(width: 30, alignment: .trailing)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5.5)
             .background(
-                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                     .fill(
                         isSelected
-                            ? color.opacity(colorScheme == .dark ? 0.16 : 0.11)
-                            : CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.36 : 0.42)
+                            ? color.opacity(isDark ? 0.14 : 0.10)
+                            : (isDark ? Color.white.opacity(0.025) : Color.black.opacity(0.024))
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                     .strokeBorder(
-                        isSelected ? color.opacity(0.60) : Color.clear,
+                        isSelected ? color.opacity(isDark ? 0.56 : 0.45) : Color.clear,
                         lineWidth: 0.9
                     )
             )
-            .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering {
+                hoveredNodeID = child.id
+            } else if hoveredNodeID == child.id {
+                hoveredNodeID = nil
+            }
+        }
     }
 
     private func lensMetricBox(titleKey: String, value: String, tint: Color) -> some View {
@@ -637,15 +1121,13 @@ struct ProModelVaultLensView: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(verbatim: value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 14.5, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7.5)
-        .background(CNTheme.surfaceSubtle.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .cnOpticalInnerBlock(padding: 10)
     }
 
     // MARK: - Duplicate Weight Groups (APFS CoW Clonefile Dedup)
@@ -724,11 +1206,9 @@ struct ProModelVaultLensView: View {
                             Image(systemName: "square.on.square.intersection.dashed")
                                 .font(.system(size: 11, weight: .semibold))
                             Text(CNL10n.string(store.proLicenseOverview.isProUnlocked ? "执行无损克隆去重" : "解锁并执行去重"))
-                                .font(.system(size: 12, weight: .semibold))
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
+                    .cnSecondaryGlassButton(size: .regular)
                     .disabled(store.proIsExecutingAction)
                 }
             }
@@ -768,12 +1248,7 @@ struct ProModelVaultLensView: View {
                 }
             }
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.55 : 0.62), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(CNTheme.hairline, lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     // MARK: - Stale Partial Artifacts
@@ -804,8 +1279,7 @@ struct ProModelVaultLensView: View {
                         Button(CNL10n.string("在访达中定位")) {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
                     .padding(.vertical, 4)
                 }
@@ -822,7 +1296,7 @@ struct ProModelVaultLensView: View {
         let depth: Int
         let startAngle: Double
         let endAngle: Double
-        let color: Color
+        let palette: AuroraArcPalette
     }
 
     private func buildLensSlices(nodes: [SpaceLensNode]) -> [LensSlice] {
@@ -835,7 +1309,7 @@ struct ProModelVaultLensView: View {
             let span = max(0.06, weight * Double.pi * 2.0)
             let start = cursor
             let end = min(-Double.pi / 2 + Double.pi * 2.0, cursor + span)
-            let baseColor = lensPaletteColor(at: idx)
+            let arcPalette = lensArcPalette(at: idx)
             result.append(
                 LensSlice(
                     id: "d0:\(node.id)",
@@ -844,7 +1318,7 @@ struct ProModelVaultLensView: View {
                     depth: 0,
                     startAngle: start,
                     endAngle: end,
-                    color: baseColor
+                    palette: arcPalette
                 )
             )
 
@@ -863,7 +1337,7 @@ struct ProModelVaultLensView: View {
                             depth: 1,
                             startAngle: subCursor,
                             endAngle: childEnd,
-                            color: baseColor
+                            palette: arcPalette
                         )
                     )
                     subCursor = childEnd
@@ -884,7 +1358,7 @@ struct ProModelVaultLensView: View {
     ) -> LensSlice? {
         let dx = point.x - center.x
         let dy = point.y - center.y
-        let radius = hypot(dx, dy)
+        let radius = CGFloat(Foundation.hypot(Double(dx), Double(dy)))
         let targetDepth: Int
         if radius >= innerHoleRadius && radius <= ring1Outer {
             targetDepth = 0
@@ -894,7 +1368,7 @@ struct ProModelVaultLensView: View {
             return nil
         }
 
-        var angle = atan2(dy, dx)
+        var angle = Foundation.atan2(Double(dy), Double(dx))
         if angle < -Double.pi / 2 {
             angle += Double.pi * 2.0
         }

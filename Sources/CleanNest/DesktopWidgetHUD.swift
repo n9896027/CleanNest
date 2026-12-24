@@ -10,8 +10,8 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     case runtimeGuard
 
     /// Transparent outer padding around each HUD card so soft drop shadows and
-    /// hover thin-film / mother-of-pearl rims never clip at the NSPanel edge.
-    static let shadowOutset: CGFloat = 12
+    /// hover thin-film / mother-of-pearl rims decay to alpha = 0 well before the NSPanel edge.
+    static let shadowOutset: CGFloat = 22
     static let cornerRadius: CGFloat = 22
 
     var id: String { rawValue }
@@ -58,12 +58,12 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Visible squircle card size (aligned with macOS Sonoma/Sequoia desktop widget proportions).
+    /// Visible squircle card size (uniform height across all three cards for crisp horizontal row alignment).
     var cardSize: NSSize {
         switch self {
-        case .memoryAndModels: return NSSize(width: 316, height: 158)
-        case .spaceAndWorkspace: return NSSize(width: 316, height: 154)
-        case .runtimeGuard: return NSSize(width: 316, height: 154)
+        case .memoryAndModels: return NSSize(width: 332, height: 158)
+        case .spaceAndWorkspace: return NSSize(width: 332, height: 158)
+        case .runtimeGuard: return NSSize(width: 332, height: 158)
         }
     }
 
@@ -78,81 +78,12 @@ enum DesktopWidgetCardKind: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Masked Wallpaper Blur Backdrop (Zero Rectangular Bleed)
-
-/// Wraps `NSVisualEffectView` with `.behindWindow` blending and `.active` state,
-/// strictly masked to a continuous squircle so `CABackdropLayer` never bleeds
-/// sharp 90-degree corners on the desktop wallpaper.
-struct CNHudFrostedBackdrop: NSViewRepresentable {
-    let cornerRadius: CGFloat
-    let isDark: Bool
-
-    func makeNSView(context: Context) -> MaskedVisualEffectView {
-        let view = MaskedVisualEffectView()
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.isEmphasized = false
-        view.configure(cornerRadius: cornerRadius, isDark: isDark)
-        return view
-    }
-
-    func updateNSView(_ nsView: MaskedVisualEffectView, context: Context) {
-        nsView.blendingMode = .behindWindow
-        nsView.state = .active
-        nsView.configure(cornerRadius: cornerRadius, isDark: isDark)
-    }
-
-    final class MaskedVisualEffectView: NSVisualEffectView {
-        private var currentRadius: CGFloat = 22
-
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            wantsLayer = true
-            layer?.backgroundColor = NSColor.clear.cgColor
-            layer?.masksToBounds = true
-            layer?.cornerCurve = .continuous
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        func configure(cornerRadius: CGFloat, isDark: Bool) {
-            let targetMaterial: NSVisualEffectView.Material = isDark ? .hudWindow : .popover
-            if material != targetMaterial {
-                material = targetMaterial
-            }
-            if abs(currentRadius - cornerRadius) > 0.1 || maskImage == nil {
-                currentRadius = cornerRadius
-                layer?.cornerRadius = cornerRadius
-                layer?.cornerCurve = .continuous
-                layer?.masksToBounds = true
-                maskImage = Self.makeResizableMaskImage(radius: cornerRadius)
-            }
-        }
-
-        private static func makeResizableMaskImage(radius: CGFloat) -> NSImage {
-            let r = max(4, radius)
-            let edge = r * 2 + 4
-            let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
-                NSColor.clear.setFill()
-                rect.fill()
-                let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
-                NSColor.black.setFill()
-                path.fill()
-                return true
-            }
-            image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-            image.resizingMode = .stretch
-            return image
-        }
-    }
-}
-
 // MARK: - Non-Activating Transparent Panel & Hit-Test Guarded Hosting View
 
-private final class DesktopWidgetHostingView<Content: View>: NSHostingView<Content> {
+final class DesktopWidgetHostingView<Content: View>: NSHostingView<Content> {
     var hitInset: CGFloat = DesktopWidgetCardKind.shadowOutset
+
+    override var isOpaque: Bool { false }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
@@ -174,7 +105,7 @@ private final class DesktopWidgetHostingView<Content: View>: NSHostingView<Conte
     }
 }
 
-private final class DesktopWidgetPanel: NSPanel {
+final class DesktopWidgetPanel: NSPanel {
     var allowsCardDrag: Bool = true
     var resolveDraggedOrigin: ((NSPoint, NSSize, Bool) -> NSPoint)?
     var onDragStateChanged: ((Bool) -> Void)?
@@ -519,6 +450,31 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         screensSleeping = false
         hasRequestedInitialHUDRefresh = false
         store = nil
+    }
+
+    /// Deterministic benchmark entry point: mounts all three real `DesktopWidgetPanel`
+    /// instances on screen without depending on persisted `UserDefaults` or `AppStore` flags.
+    @discardableResult
+    func mountAllPanelsForBenchmark(store: AppStore) -> [DesktopWidgetPanel] {
+        disconnect()
+        self.store = store
+        syncPanels(
+            enabled: true,
+            showMemory: true,
+            showStorage: true,
+            showGuard: true,
+            locked: false,
+            appearancePreference: store.appearancePreference
+        )
+        for panel in panels.values {
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
+        }
+        return DesktopWidgetCardKind.allCases.compactMap { panels[$0] }
+    }
+
+    func unmountBenchmarkPanels() {
+        disconnect()
     }
 
     private func registerEnvironmentObservers() {
@@ -1014,7 +970,6 @@ struct DesktopWidgetHUDCardSurface: View {
     let snapshot: CleanNestWidgetSnapshot
     var diskTotalBytes: Int64 = 0
     var isLocked: Bool = false
-    var useBehindWindowBlur: Bool = true
     var showsLockControl: Bool = true
     var onToggleLock: (() -> Void)? = nil
     var onHoverChanged: ((Bool) -> Void)? = nil
@@ -1027,27 +982,33 @@ struct DesktopWidgetHUDCardSurface: View {
     }
 
     private var primaryTextColor: Color {
-        isDark ? Color.white : Color(red: 0.086, green: 0.094, blue: 0.118)
+        CNSurfaceTokens.primaryInk(for: colorScheme)
     }
 
     private var secondaryTextColor: Color {
-        isDark ? Color.white.opacity(0.68) : Color(red: 0.25, green: 0.27, blue: 0.32).opacity(0.82)
+        CNSurfaceTokens.secondaryInk(for: colorScheme)
     }
 
     private var tertiaryTextColor: Color {
-        isDark ? Color.white.opacity(0.46) : Color(red: 0.34, green: 0.35, blue: 0.39).opacity(0.72)
+        CNSurfaceTokens.microLabelColor(for: colorScheme)
     }
 
     private var readableSuccessTint: Color {
-        isDark
-            ? Color(red: 0.290, green: 0.784, blue: 0.988) // Luminous Ice Cyan
-            : Color(red: 0.145, green: 0.435, blue: 0.592) // Deep Celadon Ink
+        CNSurfaceTokens.auroraEmerald(for: colorScheme)
     }
 
     private var readableWarningTint: Color {
         isDark
             ? Color(red: 0.992, green: 0.769, blue: 0.220) // Luminous Amber
             : Color(red: 0.745, green: 0.412, blue: 0.075) // Kiln Amber Ink
+    }
+
+    private var kindAuroraAccent: Color {
+        switch kind {
+        case .memoryAndModels: return CNSurfaceTokens.auroraIce(for: colorScheme)
+        case .spaceAndWorkspace: return CNSurfaceTokens.auroraEmerald(for: colorScheme)
+        case .runtimeGuard: return CNSurfaceTokens.auroraIndigo(for: colorScheme)
+        }
     }
 
     var body: some View {
@@ -1060,6 +1021,7 @@ struct DesktopWidgetHUDCardSurface: View {
             Spacer(minLength: 0)
             cardFooter
         }
+        .monospacedDigit()
         .padding(.horizontal, 16)
         .padding(.vertical, 13.5)
         .frame(width: kind.cardSize.width, height: kind.cardSize.height, alignment: .topLeading)
@@ -1091,35 +1053,32 @@ struct DesktopWidgetHUDCardSurface: View {
     @ViewBuilder
     private func cardOuterShadowLayer(shape: RoundedRectangle) -> some View {
         let shadowFill = isDark
-            ? Color(red: 0.031, green: 0.039, blue: 0.063).opacity(0.65)
-            : Color.white.opacity(0.85)
+            ? Color(red: 0.0235, green: 0.0275, blue: 0.0431).opacity(0.72)
+            : Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.88)
         shape.fill(shadowFill)
-        if isHovering && !reduceTransparency {
-            shape.fill(shadowFill)
-                .overlay(shape.strokeBorder(
-                    isDark ? CNTheme.haloCyan.opacity(0.22) : Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.22),
-                    lineWidth: 1.0
-                ))
-        }
+            .shadow(
+                color: isDark
+                    ? Color.black.opacity(isHovering ? 0.50 : 0.40)
+                    : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(isHovering ? 0.15 : 0.10),
+                radius: isHovering ? 7.0 : 6.0,
+                y: isHovering ? 3.0 : 2.5
+            )
     }
 
     @ViewBuilder
     private func cardBackdrop(shape: RoundedRectangle, radius: CGFloat) -> some View {
+        // Pure SwiftUI continuous-squircle optical frosted glass: physically eliminates
+        // macOS WindowServer `.behindWindow` CABackdropLayer rectangular leakage outside the card contour.
         ZStack {
-            if useBehindWindowBlur && !reduceTransparency {
-                CNHudFrostedBackdrop(cornerRadius: radius, isDark: isDark)
-            }
-
             if isDark {
-                // Smoked Optical Obsidian Glaze — lets desktop wallpaper tones softly breathe through
-                // while keeping white numerals razor-sharp, matching macOS Sonoma/Sequoia widgets.
+                // Pure Obsidian Night Aurora L1/L2 glass surface (#06070B / #08090D base)
                 shape.fill(
                     LinearGradient(
                         colors: reduceTransparency
-                            ? [Color(red: 0.063, green: 0.075, blue: 0.110), Color(red: 0.039, green: 0.047, blue: 0.071)]
+                            ? [Color(red: 0.036, green: 0.041, blue: 0.060), Color(red: 0.0235, green: 0.0275, blue: 0.0431)]
                             : [
-                                Color(red: 0.055, green: 0.067, blue: 0.106).opacity(useBehindWindowBlur ? 0.56 : 0.94),
-                                Color(red: 0.031, green: 0.039, blue: 0.063).opacity(useBehindWindowBlur ? 0.68 : 0.97)
+                                Color(red: 0.047, green: 0.054, blue: 0.080).opacity(0.93),
+                                Color(red: 0.026, green: 0.031, blue: 0.049).opacity(0.96)
                             ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -1128,31 +1087,38 @@ struct DesktopWidgetHUDCardSurface: View {
                 if !reduceTransparency {
                     shape.fill(
                         RadialGradient(
-                            colors: [kind.tint.opacity(isHovering ? 0.13 : 0.07), .clear],
+                            colors: [kindAuroraAccent.opacity(isHovering ? 0.16 : 0.085), .clear],
                             center: .topLeading,
                             startRadius: 4,
-                            endRadius: 190
+                            endRadius: 195
                         )
                     )
                     shape.fill(
                         RadialGradient(
-                            colors: [CNTheme.haloCoral.opacity(isHovering ? 0.08 : 0.035), .clear],
+                            colors: [CNSurfaceTokens.auroraIndigo(for: .dark).opacity(isHovering ? 0.11 : 0.05), .clear],
                             center: .bottomTrailing,
                             startRadius: 4,
-                            endRadius: 170
+                            endRadius: 175
+                        )
+                    )
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.06), Color.white.opacity(0.01), Color.clear],
+                            startPoint: .top,
+                            endPoint: .center
                         )
                     )
                 }
             } else {
-                // Translucent Dehua Glazed Porcelain + Subsurface Akoya Mother-of-Pearl Blush
+                // Warm Porcelain (#F8F6F1) Mother-of-Pearl Glaze
                 shape.fill(
                     LinearGradient(
                         colors: reduceTransparency
-                            ? [Color.white, Color(red: 0.961, green: 0.949, blue: 0.929)]
+                            ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
                             : [
-                                Color.white.opacity(useBehindWindowBlur ? 0.84 : 0.98),
-                                Color(red: 0.988, green: 0.980, blue: 0.969).opacity(useBehindWindowBlur ? 0.78 : 0.97),
-                                Color(red: 0.953, green: 0.941, blue: 0.918).opacity(useBehindWindowBlur ? 0.82 : 0.96)
+                                Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
+                                Color(red: 0.986, green: 0.982, blue: 0.972).opacity(0.95),
+                                Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.96)
                             ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -1161,18 +1127,25 @@ struct DesktopWidgetHUDCardSurface: View {
                 if !reduceTransparency {
                     shape.fill(
                         RadialGradient(
-                            colors: [Color(red: 0.988, green: 0.847, blue: 0.886).opacity(0.30), .clear],
-                            center: UnitPoint(x: 0.08, y: 0.12),
+                            colors: [CNSurfaceTokens.auroraEmerald(for: .light).opacity(isHovering ? 0.11 : 0.065), .clear],
+                            center: UnitPoint(x: 0.10, y: 0.10),
                             startRadius: 4,
                             endRadius: 180
                         )
                     )
                     shape.fill(
                         RadialGradient(
-                            colors: [Color(red: 0.784, green: 0.933, blue: 0.976).opacity(0.32), .clear],
-                            center: UnitPoint(x: 0.92, y: 0.88),
+                            colors: [CNSurfaceTokens.auroraIce(for: .light).opacity(isHovering ? 0.12 : 0.075), .clear],
+                            center: UnitPoint(x: 0.90, y: 0.88),
                             startRadius: 4,
                             endRadius: 185
+                        )
+                    )
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.50), Color.clear],
+                            startPoint: .top,
+                            endPoint: .center
                         )
                     )
                 }
@@ -1184,35 +1157,21 @@ struct DesktopWidgetHUDCardSurface: View {
     private func cardRimOverlay(shape: RoundedRectangle) -> some View {
         if isHovering && !reduceTransparency {
             shape.strokeBorder(
-                CNTheme.thinFilmRimGradient(isDark: isDark),
-                lineWidth: isDark ? 1.25 : 1.4
-            )
-        } else if isDark {
-            // Crisp specular glass rim matching native macOS Sonoma/Sequoia desktop widgets
-            shape.strokeBorder(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(0.24),
-                        Color.white.opacity(0.08),
-                        kind.tint.opacity(0.20)
+                        CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.80),
+                        CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.88),
+                        CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.75)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ),
-                lineWidth: 0.95
+                lineWidth: 1.2
             )
         } else {
             shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.96),
-                        Color(red: 0.949, green: 0.733, blue: 0.776).opacity(0.50),
-                        Color(red: 0.522, green: 0.812, blue: 0.902).opacity(0.52)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.05
+                CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: colorScheme),
+                lineWidth: 1.0
             )
         }
     }
@@ -1220,29 +1179,21 @@ struct DesktopWidgetHUDCardSurface: View {
     private var cardHeader: some View {
         HStack(spacing: 7.5) {
             ZStack {
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: isDark
-                                ? [kind.tint.opacity(0.22), CNTheme.haloCyan.opacity(0.14)]
-                                : [Color.white.opacity(0.92), kind.tint.opacity(0.14)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(kindAuroraAccent.opacity(isDark ? 0.18 : 0.12))
                 Image(systemName: kind.symbol)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isDark ? Color.white.opacity(0.92) : kind.tint)
+                    .foregroundStyle(kindAuroraAccent)
             }
-            .frame(width: 21, height: 21)
+            .frame(width: 22, height: 22)
             .overlay(
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .strokeBorder(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.95), lineWidth: 0.65)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(kindAuroraAccent.opacity(isDark ? 0.34 : 0.24), lineWidth: 0.7)
             )
 
             Text(CNL10n.string(kind.headerTitle))
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(primaryTextColor.opacity(0.92))
+                .foregroundStyle(primaryTextColor)
                 .lineLimit(1)
 
             Spacer(minLength: 4)
@@ -1274,7 +1225,7 @@ struct DesktopWidgetHUDCardSurface: View {
                     .foregroundStyle(secondaryTextColor)
                     .frame(width: 20, height: 20)
                     .background(
-                        Circle().fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.045))
+                        Circle().fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.045))
                     )
                     .contentShape(Circle())
             }
@@ -1298,45 +1249,62 @@ struct DesktopWidgetHUDCardSurface: View {
 
     private var memoryCardBody: some View {
         let mem = snapshot.memorySandbox
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Text(CleanNestFormatting.percent(mem.usedPercent))
-                    .font(.system(size: 25, weight: .light))
-                    .tracking(-0.8)
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .tracking(-0.7)
                     .monospacedDigit()
                     .foregroundStyle(primaryTextColor)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 Text(CNL10n.format("安全余量 %@", CleanNestFormatting.memoryBytes(snapshot.safeModelHeadroomBytes)))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.86)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 4)
 
-                hudCapsuleBadge(
+                hudStaticTag(
                     text: mem.highestComfortableTier?.displayName ?? CNL10n.string("受限"),
                     tint: mem.highestComfortableTier != nil ? readableSuccessTint : readableWarningTint
                 )
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             DesktopWidgetMemoryBar(summary: mem, isDark: isDark)
 
             if snapshot.activeLocalModelNames.isEmpty {
                 Text(CNL10n.string("当前未检出驻留本地模型"))
-                    .font(.system(size: 11))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
             } else {
                 Button {
                     onOpenDestination(.models)
                 } label: {
-                    Text(snapshot.activeLocalModelNames.joined(separator: " · "))
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(secondaryTextColor)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        Text(verbatim: snapshot.activeLocalModelNames.first ?? "")
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(secondaryTextColor)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if snapshot.activeLocalModelNames.count > 1 {
+                            Text(verbatim: "+\(snapshot.activeLocalModelNames.count - 1)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(readableSuccessTint)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(readableSuccessTint.opacity(isDark ? 0.18 : 0.12), in: Capsule())
+                                .fixedSize()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -1345,45 +1313,48 @@ struct DesktopWidgetHUDCardSurface: View {
 
     private var storageCardBody: some View {
         let totalBytes = max(diskTotalBytes, snapshot.storageBarBytes)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(
                     snapshot.apfsAvailableBytes > 0
                         ? CleanNestFormatting.bytes(snapshot.apfsAvailableBytes)
                         : CNL10n.string("等待读取")
                 )
-                .font(.system(size: 25, weight: .light))
-                .tracking(-0.8)
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
+                .tracking(-0.7)
                 .monospacedDigit()
                 .foregroundStyle(primaryTextColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
 
                 Spacer(minLength: 4)
 
                 Button {
                     onOpenSpaceAdvisor()
                 } label: {
-                    hudCapsuleBadge(
-                        text: CNL10n.string("查看清理建议"),
-                        tint: readableSuccessTint
-                    )
-                    .contentShape(Capsule())
+                    HStack(spacing: 4) {
+                        Text(CNL10n.string("查看清理建议"))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
                 }
-                .buttonStyle(.plain)
+                .cnSecondaryGlassButton(size: .mini)
+                .fixedSize(horizontal: true, vertical: false)
                 .help(CNL10n.string("打开清理空间复核建议，点击不会直接删除文件"))
                 .accessibilityLabel(CNL10n.string("查看清理建议"))
             }
 
             if totalBytes > 0 {
-                CNSpectrumAllocationBar(
+                DesktopWidgetStorageAuroraBar(
                     totalBytes: totalBytes,
                     freeBytes: snapshot.apfsAvailableBytes,
                     candidateBytes: snapshot.reclaimableCandidateBytes,
-                    showBoundaryOrb: true
+                    isDark: isDark
                 )
-                .scaleEffect(y: 0.88)
-                .frame(height: 16)
             }
 
             Text(
@@ -1391,7 +1362,7 @@ struct DesktopWidgetHUDCardSurface: View {
                     ? CNL10n.format("APFS 可用 · 可减负候选 %@", CleanNestFormatting.bytes(snapshot.reclaimableCandidateBytes))
                     : CNL10n.string("APFS 实时可用空间 · 点击可运行 7 维省空间诊断")
             )
-            .font(.system(size: 11).monospacedDigit())
+            .font(.system(size: 10.5).monospacedDigit())
             .foregroundStyle(secondaryTextColor)
             .lineLimit(1)
         }
@@ -1403,36 +1374,44 @@ struct DesktopWidgetHUDCardSurface: View {
                 Button {
                     onOpenDestination(.runtimeProcesses)
                 } label: {
-                    VStack(alignment: .leading, spacing: 1.5) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.string("孤儿 MCP"))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(secondaryTextColor)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(tertiaryTextColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         Text(verbatim: "\(snapshot.orphanMCPCount)")
-                            .font(.system(size: 23, weight: .light))
+                            .font(.system(size: 25, weight: .semibold, design: .rounded))
                             .tracking(-0.5)
                             .monospacedDigit()
                             .foregroundStyle(snapshot.orphanMCPCount > 0 ? readableWarningTint : readableSuccessTint)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
                 Rectangle()
-                    .fill(isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08))
-                    .frame(width: 0.75, height: 28)
+                    .fill(isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
+                    .frame(width: 0.75, height: 30)
 
                 Button {
                     onOpenDestination(.portRadar)
                 } label: {
-                    VStack(alignment: .leading, spacing: 1.5) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(CNL10n.string("监听端口"))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(secondaryTextColor)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(tertiaryTextColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         Text(verbatim: "\(snapshot.listeningPortCount)")
-                            .font(.system(size: 23, weight: .light))
+                            .font(.system(size: 25, weight: .semibold, design: .rounded))
                             .tracking(-0.5)
                             .monospacedDigit()
                             .foregroundStyle(primaryTextColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .contentShape(Rectangle())
                 }
@@ -1443,17 +1422,32 @@ struct DesktopWidgetHUDCardSurface: View {
 
             if let incident = snapshot.latestIncidentSummary {
                 Text(CNL10n.format("最近黑匣子：%@", IncidentSummaryNormalizer.humanized(incident)))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(readableWarningTint)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
                 Text(CNL10n.string("最近黑匣子：运行平稳，无异常抓拍"))
-                    .font(.system(size: 11))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(secondaryTextColor)
                     .lineLimit(1)
             }
         }
+    }
+
+    private func hudStaticTag(text: String, tint: Color) -> some View {
+        HStack(spacing: 4.5) {
+            Circle()
+                .fill(tint)
+                .frame(width: 5, height: 5)
+            Text(text)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(isDark ? tint : primaryTextColor)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(tint.opacity(isDark ? 0.13 : 0.10), in: Capsule())
     }
 
     private func hudCapsuleBadge(text: String, tint: Color) -> some View {
@@ -1491,12 +1485,10 @@ struct DesktopWidgetHUDCardSurface: View {
                 .font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(tertiaryTextColor)
             Spacer()
-            HStack(spacing: 4) {
-                // A graded dot keeps the small panel free of offscreen shadow passes.
+            HStack(spacing: 5) {
                 Circle()
-                    .fill(LinearGradient(colors: [Color.white, kind.tint], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(Circle().strokeBorder(kind.tint.opacity(0.55), lineWidth: 0.6))
-                    .frame(width: 7, height: 7)
+                    .fill(kindAuroraAccent)
+                    .frame(width: 5.5, height: 5.5)
                     .accessibilityHidden(true)
                 Text(CNL10n.string("CleanNest · 只读"))
                     .font(.system(size: 10, weight: .medium))
@@ -1523,7 +1515,6 @@ private struct DesktopWidgetHUDCardView: View {
             snapshot: viewModel.snapshot,
             diskTotalBytes: viewModel.diskTotalBytes,
             isLocked: viewModel.isLocked,
-            useBehindWindowBlur: true,
             showsLockControl: true,
             onToggleLock: onToggleLock,
             onHoverChanged: onHoverChanged,
@@ -1559,6 +1550,66 @@ private struct DesktopWidgetHUDCardView: View {
     }
 }
 
+private struct DesktopWidgetStorageAuroraBar: View {
+    let totalBytes: Int64
+    let freeBytes: Int64
+    let candidateBytes: Int64
+    let isDark: Bool
+
+    var body: some View {
+        let scheme: ColorScheme = isDark ? .dark : .light
+        GeometryReader { proxy in
+            let w = max(0, proxy.size.width)
+            if w >= 12 && totalBytes > 0 {
+                let clampedFree = min(totalBytes, max(0, freeBytes))
+                let usedTotal = max(0, totalBytes - clampedFree)
+                let clampedCandidate = min(usedTotal, max(0, candidateBytes))
+                let coreUsed = max(0, usedTotal - clampedCandidate)
+                let coreWidth = max(4, w * CGFloat(Double(coreUsed) / Double(totalBytes)))
+                let candWidth = clampedCandidate > 0 ? max(4, w * CGFloat(Double(clampedCandidate) / Double(totalBytes))) : 0
+                let tipX = min(w - 2, coreWidth + candWidth)
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.065))
+                        .frame(height: 5.5)
+
+                    HStack(spacing: 1.5) {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraIce(for: scheme),
+                                        CNSurfaceTokens.auroraIndigo(for: scheme)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: coreWidth, height: 5.5)
+
+                        if candWidth > 0 {
+                            Capsule()
+                                .fill(CNSurfaceTokens.auroraEmerald(for: scheme))
+                                .frame(width: min(candWidth, max(0, w - coreWidth - 1.5)), height: 5.5)
+                        }
+                    }
+
+                    // Soft leading endpoint glint (strictly flat bar, zero spherical handle)
+                    Capsule()
+                        .fill(isDark ? Color.white.opacity(0.85) : CNSurfaceTokens.auroraEmerald(for: .light))
+                        .frame(width: 5, height: 5.5)
+                        .shadow(color: CNSurfaceTokens.auroraIce(for: scheme).opacity(isDark ? 0.72 : 0.32), radius: 4)
+                        .offset(x: max(0, tipX - 5))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        }
+        .frame(height: 9)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct DesktopWidgetMemoryBar: View {
     let summary: WidgetMemorySandboxSummary
     let isDark: Bool
@@ -1568,49 +1619,56 @@ private struct DesktopWidgetMemoryBar: View {
         let width: CGFloat
     }
 
+    private func auroraColor(for bucket: MemorySandboxBucketKind) -> Color {
+        let scheme: ColorScheme = isDark ? .dark : .light
+        switch bucket {
+        case .kernelWiredAndCompressed:
+            return CNSurfaceTokens.auroraIndigo(for: scheme)
+        case .localModelRuntime:
+            return CNSurfaceTokens.auroraEmerald(for: scheme)
+        case .agentAndMCPStack:
+            return CNSurfaceTokens.auroraIce(for: scheme)
+        case .containersAndVMs:
+            return isDark ? Color(red: 0.376, green: 0.647, blue: 0.980) : Color(red: 0.251, green: 0.569, blue: 0.776)
+        case .generalApps:
+            return isDark ? Color.white.opacity(0.32) : Color(red: 0.48, green: 0.50, blue: 0.55).opacity(0.55)
+        case .freeAndReclaimable:
+            return isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)
+        }
+    }
+
     var body: some View {
+        let scheme: ColorScheme = isDark ? .dark : .light
         GeometryReader { proxy in
-            let inset: CGFloat = isDark ? 0 : 1.0
-            let totalWidth = max(0, proxy.size.width - inset * 2)
+            let totalWidth = max(0, proxy.size.width)
             let segments = computeSegments(totalWidth: totalWidth)
+            let consumedWidth = segments.reduce(CGFloat(0)) { $0 + $1.width } + CGFloat(max(0, segments.count - 1)) * 1.5
             ZStack(alignment: .leading) {
-                if isDark {
-                    Capsule()
-                        .fill(Color.white.opacity(0.11))
-                } else {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.871, green: 0.851, blue: 0.816),
-                                    Color(red: 0.929, green: 0.914, blue: 0.886)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.6))
-                }
+                Capsule()
+                    .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.065))
+                    .frame(height: 5.5)
 
                 HStack(spacing: 1.5) {
                     ForEach(segments) { segment in
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(segment.id.themeColor)
-                            .overlay(alignment: .top) {
-                                if !isDark {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.45))
-                                        .frame(height: 2.5)
-                                }
-                            }
-                            .frame(width: segment.width, height: isDark ? 7.5 : 7)
+                        Capsule()
+                            .fill(auroraColor(for: segment.id))
+                            .frame(width: segment.width, height: 5.5)
                     }
                 }
                 .clipShape(Capsule())
-                .padding(.horizontal, inset)
+
+                if consumedWidth > 6 {
+                    let tipX = min(totalWidth, consumedWidth)
+                    Capsule()
+                        .fill(isDark ? Color.white.opacity(0.82) : CNSurfaceTokens.auroraIce(for: .light))
+                        .frame(width: 4.5, height: 5.5)
+                        .shadow(color: CNSurfaceTokens.auroraEmerald(for: scheme).opacity(isDark ? 0.68 : 0.30), radius: 4)
+                        .offset(x: max(0, tipX - 4.5))
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .frame(height: isDark ? 7.5 : 9)
+        .frame(height: 9)
         .accessibilityHidden(true)
     }
 

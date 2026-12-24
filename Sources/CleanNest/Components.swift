@@ -54,101 +54,29 @@ extension PageHeader where Accessory == EmptyView {
     }
 }
 
-/// v0.14.5 Dual-Material Primary Action Capsule:
-/// - Dark Mode: Matte Obsidian Capsule + Thin-Film Iridescent Rim
-/// - Light Mode: Domed Glazed Porcelain & Akoya Nacre Capsule (replaces harsh black rectangle on white porcelain)
+/// Unified Primary Optical Aurora Action Capsule (replaces legacy dark/light ceramic CTA).
 struct CNCeramicActionButton: View {
     let title: String
     var symbol: String? = nil
     var disabled: Bool = false
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var isHovered = false
 
     var body: some View {
-        let isDark = (colorScheme == .dark)
         Button(action: action) {
             HStack(spacing: 6.5) {
                 if let symbol {
                     Image(systemName: symbol)
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isDark ? CNTheme.haloCyan : CNTheme.accent)
+                        .foregroundStyle(disabled ? .secondary : CNSurfaceTokens.accent(for: colorScheme))
                 }
                 Text(CNL10n.string(title))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(isDark ? Color.white : Color(red: 0.094, green: 0.098, blue: 0.122))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8.5)
-            .background {
-                if isDark {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: isHovered
-                                    ? [Color(red: 0.086, green: 0.106, blue: 0.157), Color(red: 0.047, green: 0.059, blue: 0.090)]
-                                    : [Color(red: 0.067, green: 0.082, blue: 0.122), Color(red: 0.039, green: 0.047, blue: 0.071)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                } else {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white,
-                                    Color(red: 0.992, green: 0.976, blue: 0.980),
-                                    Color(red: 0.949, green: 0.937, blue: 0.965)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.6))
-                            .shadow(.inner(color: Color(red: 0.71, green: 0.74, blue: 0.8).opacity(0.28), radius: 2.0, x: 0, y: -1.6))
-                        )
-                }
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: isDark
-                                ? [CNTheme.haloCoral.opacity(0.88), CNTheme.haloCyan.opacity(0.75), CNTheme.haloCyan.opacity(0.92)]
-                                : [
-                                    Color(red: 0.949, green: 0.655, blue: 0.608),
-                                    Color(red: 0.655, green: 0.741, blue: 0.941),
-                                    Color(red: 0.502, green: 0.792, blue: 0.886)
-                                ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: isDark ? 1.25 : 1.35
-                    )
-            }
-            .shadow(
-                color: disabled || reduceTransparency
-                    ? .clear
-                    : (isDark
-                        ? CNTheme.haloCyan.opacity(isHovered ? 0.26 : 0.16)
-                        : Color(red: 0.29, green: 0.34, blue: 0.36).opacity(isHovered ? 0.14 : 0.09)),
-                radius: 9,
-                y: 3
-            )
-            .opacity(disabled ? 0.44 : 1.0)
         }
-        .buttonStyle(.plain)
-        .contentShape(Capsule())
+        .cnPrimaryAuroraButton(size: .regular)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(disabled)
-        .onHover { hovering in
-            isHovered = disabled ? false : hovering
-        }
-        .onChange(of: disabled) { _, isDisabled in
-            if isDisabled { isHovered = false }
-        }
     }
 }
 
@@ -160,13 +88,9 @@ struct CNTelemetryTag: View {
         Text(verbatim: text)
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                    .strokeBorder(CNTheme.hairline, lineWidth: 0.55)
-            )
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 2.5)
+            .cnOpticalInnerBlock(cornerRadius: 6)
     }
 }
 
@@ -405,18 +329,12 @@ struct CNDetailSection<Content: View>: View {
             .accessibilityHint(CNL10n.string(isExpanded.wrappedValue ? "收起详情" : "展开详情"))
 
             if isExpanded.wrappedValue {
-                Rectangle()
-                    .fill(CNTheme.divider)
-                    .frame(height: 0.65)
+                CNOpticalDivider()
                     .padding(.horizontal, 13)
                 content().padding(13)
             }
         }
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-        )
+        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
     }
 }
 
@@ -556,11 +474,14 @@ struct MetricCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isAlert ? tint.opacity(0.24) : CNTheme.hairline, lineWidth: 0.65)
-        )
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .overlay {
+            if isAlert {
+                RoundedRectangle(cornerRadius: CNSurfaceTokens.cardRadius, style: .continuous)
+                    .strokeBorder(tint.opacity(0.34), lineWidth: 1.0)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
@@ -606,12 +527,8 @@ struct CNTelemetryRibbon: View {
                 }
             }
         }
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-        )
+        .clipShape(RoundedRectangle(cornerRadius: CNSurfaceTokens.cardRadius, style: .continuous))
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
     }
 
     @ViewBuilder
@@ -714,8 +631,6 @@ struct CNSegmentedFilterItem<ID: Hashable>: Identifiable {
 struct CNSegmentedFilterBar<ID: Hashable>: View {
     let items: [CNSegmentedFilterItem<ID>]
     @Binding var selection: ID
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(items: [CNSegmentedFilterItem<ID>], selection: Binding<ID>) {
         self.items = items
@@ -728,128 +643,18 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 3) {
-                ForEach(items) { item in
-                    let isSelected = selection == item.id
-                    Button {
-                        if reduceMotion {
-                            selection = item.id
-                        } else {
-                            staticUpdate {
-                                selection = item.id
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(item.title)
-                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? .primary : .secondary)
-                                .lineLimit(1)
-                            if let count = item.badgeCount {
-                                Text(verbatim: "\(count)")
-                                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(
-                                        item.isAlert && count > 0
-                                            ? CNTheme.warning
-                                            : (isSelected ? CNTheme.accent : .secondary)
-                                    )
-                                    .padding(.horizontal, 5.5)
-                                    .padding(.vertical, 1)
-                                    .background(
-                                        (item.isAlert && count > 0)
-                                            ? CNTheme.warning.opacity(0.14)
-                                            : Color.primary.opacity(isSelected ? 0.065 : 0.035),
-                                        in: Capsule()
-                                    )
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5.5)
-                        .background {
-                            if isSelected {
-                                if colorScheme == .dark {
-                                    Capsule()
-                                        .fill(CNTheme.glassActiveFill)
-                                        .shadow(color: Color.black.opacity(0.35), radius: 4, y: 1.5)
-                                } else {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [.white, Color(red: 0.973, green: 0.961, blue: 0.941)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                            .shadow(.inner(color: .white, radius: 0.8, x: 0, y: 1.2))
-                                            .shadow(.inner(color: Color(red: 0.74, green: 0.71, blue: 0.67).opacity(0.28), radius: 1.8, x: 0, y: -1.2))
-                                        )
-                                        .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.22).opacity(0.11), radius: 5, y: 2)
-                                }
-                            }
-                        }
-                        .overlay {
-                            if isSelected {
-                                Capsule()
-                                    .strokeBorder(
-                                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.white,
-                                        lineWidth: 0.75
-                                    )
-                            }
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-            .padding(3.5)
-            .background {
-                if colorScheme == .dark {
-                    Capsule()
-                        .fill(Color(red: 0.047, green: 0.055, blue: 0.078))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.07), lineWidth: 0.65))
-                } else {
-                    // Carved Concave Bisque Porcelain Groove
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.898, green: 0.882, blue: 0.855),
-                                    Color(red: 0.933, green: 0.918, blue: 0.894)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.16), radius: 3, x: 0, y: 1.8))
-                        )
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.85), lineWidth: 0.65))
-                }
-            }
-        }
-        .onMoveCommand { direction in
-            guard let currentIndex = items.firstIndex(where: { $0.id == selection }),
-                  !items.isEmpty else { return }
-            let nextIndex: Int?
-            switch direction {
-            case .left:
-                nextIndex = max(0, currentIndex - 1)
-            case .right:
-                nextIndex = min(items.count - 1, currentIndex + 1)
-            default:
-                nextIndex = nil
-            }
-            if let nextIndex, nextIndex != currentIndex {
-                let targetID = items[nextIndex].id
-                if reduceMotion {
-                    selection = targetID
-                } else {
-                    staticUpdate {
-                        selection = targetID
-                    }
-                }
-            }
-        }
+        CNAuroraSegmentedControl(
+            items: items.map {
+                CNAuroraSegmentItem(
+                    id: $0.id,
+                    title: $0.title,
+                    badgeCount: $0.badgeCount,
+                    isAlert: $0.isAlert,
+                    isVerbatim: true
+                )
+            },
+            selection: $selection
+        )
     }
 }
 
@@ -918,18 +723,15 @@ struct StatusPill: View {
         .background(
             isAlert
                 ? dotColor.opacity(0.11)
-                : (style == .success && !showDot ? dotColor.opacity(0.10) : CNTheme.surfaceSubtle),
+                : (style == .success && !showDot ? dotColor.opacity(0.10) : Color.primary.opacity(0.055)),
             in: Capsule()
         )
-        .overlay(
-            Capsule()
-                .strokeBorder(
-                    isAlert
-                        ? dotColor.opacity(0.24)
-                        : (style == .success && !showDot ? dotColor.opacity(0.24) : CNTheme.hairline),
-                    lineWidth: 0.65
-                )
-        )
+        .overlay {
+            if isAlert || (style == .success && !showDot) {
+                Capsule()
+                    .strokeBorder(dotColor.opacity(0.24), lineWidth: 0.65)
+            }
+        }
     }
 }
 
@@ -1022,13 +824,9 @@ struct InlineBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(
-            isAlert ? tint.opacity(0.08) : CNTheme.surfaceSubtle,
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(isAlert ? tint.opacity(0.22) : CNTheme.hairline, lineWidth: 0.65)
+        .cnOpticalInnerBlock(
+            cornerRadius: CNSurfaceTokens.innerBlockRadius,
+            tint: isAlert ? tint : nil
         )
     }
 }
@@ -1111,17 +909,14 @@ struct OperationBanner: View {
                 Spacer()
                 if !store.lastTechnicalDetail.isEmpty && !store.phase.isBusy {
                     Button("详情") { store.showTechnicalDetail() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(CNTheme.accent)
+                        .cnGhostPillButton(size: .mini)
                 }
                 if !store.phase.isBusy {
                     Button { store.dismissPhase() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .semibold))
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .cnGhostPillButton(iconOnly: true, size: .mini)
                     .accessibilityLabel("关闭提示")
                 }
             }

@@ -23,7 +23,23 @@ set -eu
 tool="${0##*/}"
 case "$tool" in
   python3) exec /usr/bin/python3 -O "$@" ;;
-  xcodebuild|spctl|xcrun|hdiutil) exit 0 ;;
+  xcodebuild|spctl|hdiutil) exit 0 ;;
+  xcrun)
+    if [[ "${1-}" == metal-readobj ]]; then
+      target="${!#}"
+      [[ -s "$target" ]] || { echo "metal-readobj: missing or empty $target" >&2; exit 1; }
+      content="$(cat "$target")"
+      if [[ "${BAD_METALLIB-}" == corrupt || "$content" == *corrupt* ]]; then
+        echo "metal-readobj: invalid MetalLib header" >&2
+        exit 1
+      fi
+      if [[ "${BAD_METALLIB-}" == target || "$content" == *macos27* ]]; then
+        printf 'MetalLibHeader {\n  MagicWord: MTLB\n  Platform: METALLIB_PLATFORM_MACOS (0x1)\n  PlatformMajor: 27\n  PlatformMinor: 3\n}\n'
+      else
+        printf 'MetalLibHeader {\n  MagicWord: MTLB\n  Platform: METALLIB_PLATFORM_MACOS (0x1)\n  PlatformMajor: 14\n  PlatformMinor: 0\n}\n'
+      fi
+    fi
+    exit 0 ;;
   pgrep) exit 1 ;;
   codesign)
     while [[ $# -gt 0 ]]; do
@@ -65,7 +81,7 @@ case "$tool" in
       printf '%s\n' "$LEAF"
       printf '%s\n' "$DIAGNOSTIC" >&2
       exit "${PKG_EXIT:-0}"
-    elif [[ "$1" == --expand ]]; then
+    elif [[ "$1" == --expand || "$1" == --expand-full ]]; then
       mkdir -p "$3/CleanNest.pkg/Scripts"
       cat > "$3/CleanNest.pkg/PackageInfo" <<EOF
 <pkg-info identifier="com.zone.cleannest.pkg" install-location="/Applications" version="1.2.3" relocatable="false">
@@ -78,6 +94,19 @@ EOF
       cp scripts/installer/scripts/* "$3/CleanNest.pkg/Scripts/"
       chmod 0644 "$3/CleanNest.pkg/Scripts/common.sh"
       chmod 0755 "$3/CleanNest.pkg/Scripts/preinstall" "$3/CleanNest.pkg/Scripts/postinstall"
+      if [[ "$1" == --expand-full ]]; then
+        mkdir -p "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources"
+        if [[ "${DROP_PKG_METALLIB-}" != 1 ]]; then
+          if [[ "${TAMPER_PKG_METALLIB-}" == target ]]; then
+            printf 'MTLB-fixture-macos27\n' > "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources/CNShaders.metallib"
+          elif [[ "${TAMPER_PKG_METALLIB-}" == corrupt ]]; then
+            printf 'corrupt\n' > "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources/CNShaders.metallib"
+          elif [[ -f build/CleanNest.app/Contents/Resources/CNShaders.metallib ]]; then
+            cp build/CleanNest.app/Contents/Resources/CNShaders.metallib \
+              "$3/CleanNest.pkg/Payload/CleanNest.app/Contents/Resources/CNShaders.metallib"
+          fi
+        fi
+      fi
       case "${BAD_COMPONENT-}" in
         relocatable) sed -i '' 's/relocatable="false"/relocatable="true"/' "$3/CleanNest.pkg/PackageInfo" ;;
         strict) sed -i '' '/strict-identifier/d' "$3/CleanNest.pkg/PackageInfo" ;;
@@ -151,6 +180,7 @@ esac
 """
 APP = r"""#!/bin/bash
 set -eu
+rm -rf build/CleanNest.app
 app=build/CleanNest.app/Contents
 for bin in MacOS/CleanNest MacOS/CleanNestMCP Helpers/cleannest Helpers/CleanNestThermalHelper \
  Library/LoginItems/CleanNestLoginItem.app/Contents/MacOS/CleanNestLoginItem \
@@ -163,6 +193,16 @@ echo '{"version":"1.2.3","build":"4"}'
 CLI
   chmod +x "$app/$bin"
 done
+mkdir -p "$app/Resources"
+if [[ "${SKIP_METALLIB-}" != 1 ]]; then
+  if [[ "${BAD_METALLIB-}" == target ]]; then
+    printf 'MTLB-fixture-macos27\n' > "$app/Resources/CNShaders.metallib"
+  elif [[ "${BAD_METALLIB-}" == corrupt ]]; then
+    printf 'corrupt\n' > "$app/Resources/CNShaders.metallib"
+  else
+    printf 'MTLB-fixture-macos14\n' > "$app/Resources/CNShaders.metallib"
+  fi
+fi
 """
 
 
@@ -190,6 +230,9 @@ class Fixture:
             shutil.copy2(ROOT / item, scripts)
         shutil.copytree(ROOT / "scripts/installer", scripts / "installer")
         (scripts / "check-thermal-helper-bundle.sh").write_text("verify_thermal_helper_bundle() { return 0; }\n")
+        shaders = self.repo / "Sources/CleanNest/Shaders"
+        shaders.mkdir(parents=True)
+        (shaders / "CNShaders.metal").write_text("// fixture metal shader\n")
         executable(self.repo / "build.sh", APP)
         (self.repo / ".gitignore").write_text("build/\nignored-input\n")
         (self.repo / "ignored-input").touch()
@@ -458,9 +501,35 @@ class Fixture:
         check("invalid requirement specification" in double_prefix, double_prefix)
         self.run("codesign", "--verify", "--test-requirement", "=anchor apple generic", "app", ok=True)
 
+    def metallib(self):
+        # Baseline valid macOS 14.0 metallib passes both build-installer.sh and verify-release-candidate.sh.
+        self.run(BUILD)
+        self.run(VERIFY)
+        # Missing compiled metallib in app bundle must fail hard.
+        out = self.run(BUILD, SKIP_METALLIB="1", ok=False)
+        check("CNShaders.metallib" in out, out)
+        out = self.run(VERIFY, SKIP_METALLIB="1", ok=False)
+        check("CNShaders.metallib" in out, out)
+        # Wrong deployment target (PlatformMajor != 14) or corrupt metallib must fail hard.
+        for bad in ("target", "corrupt"):
+            out = self.run(BUILD, BAD_METALLIB=bad, ok=False)
+            check("PlatformMajor" in out or "头信息" in out or "Metal" in out, out)
+            out = self.run(VERIFY, BAD_METALLIB=bad, ok=False)
+            check("PlatformMajor" in out or "CNShaders.metallib" in out, out)
+        # Expanded .pkg Payload missing or tampered metallib must fail hard.
+        out = self.run(BUILD, DROP_PKG_METALLIB="1", ok=False)
+        check("CNShaders.metallib" in out, out)
+        out = self.run(VERIFY, DROP_PKG_METALLIB="1", ok=False)
+        check("CNShaders.metallib" in out, out)
+        for tamper in ("target", "corrupt"):
+            out = self.run(BUILD, TAMPER_PKG_METALLIB=tamper, ok=False)
+            check("PlatformMajor" in out or "头信息" in out or "Metal" in out, out)
+            out = self.run(VERIFY, TAMPER_PKG_METALLIB=tamper, ok=False)
+            check("PlatformMajor" in out or "CNShaders.metallib" in out, out)
+
 
 if __name__ == "__main__":
-    for test in sys.argv[1:] or ["gates", "livecheck", "archive", "mirror", "codesign_requirement"]:
+    for test in sys.argv[1:] or ["gates", "livecheck", "archive", "mirror", "codesign_requirement", "metallib"]:
         with tempfile.TemporaryDirectory() as directory:
             getattr(Fixture(Path(directory).resolve()), test)()
         print(test, "OK", flush=True)

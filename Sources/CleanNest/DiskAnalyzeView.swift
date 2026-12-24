@@ -78,6 +78,7 @@ struct DiskAnalyzeView: View {
                             Button("取消", role: .cancel) {
                                 store.cancelDiskAnalysis()
                             }
+                            .cnDestructiveGlassButton(size: .small)
                         }
                     }
                 }
@@ -320,8 +321,11 @@ struct DiskAnalyzeView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
             }
+            .cnFloatingNavScrollMask()
         }
         .background { diskKeyboardShortcuts }
         .onAppear {
@@ -616,7 +620,7 @@ struct DiskAnalyzeView: View {
                 } label: {
                     Label("上一级", systemImage: "arrow.up")
                 }
-                .controlSize(.small)
+                .cnGhostPillButton(size: .mini)
                 .disabled(parentFolderURL == nil || store.isWorking)
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .help("返回上级文件夹（⌘↑）")
@@ -625,20 +629,20 @@ struct DiskAnalyzeView: View {
                 } label: {
                     Label("Finder", systemImage: "folder")
                 }
-                .buttonStyle(.borderless)
+                .cnGhostPillButton(size: .mini)
                 .help(CNL10n.string("在 Finder 中显示"))
                 if store.diskRoot != AppStore.startupDiskRoot {
                     Button(store.startupDiskDisplayName) {
                         Task { await store.analyze(AppStore.startupDiskRoot) }
                     }
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .mini)
                     .help("切换到整个启动卷")
                 }
                 if store.diskRoot != FileManager.default.homeDirectoryForCurrentUser {
                     Button("主目录") {
                         Task { await store.analyze(FileManager.default.homeDirectoryForCurrentUser) }
                     }
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .mini)
                 }
             }
             Text(store.diskRoot.path)
@@ -648,8 +652,7 @@ struct DiskAnalyzeView: View {
                 .truncationMode(.middle)
         }
         .padding(12)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(CNTheme.divider, lineWidth: 0.7))
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
     }
 
     private var diskProgressCard: some View {
@@ -680,6 +683,7 @@ struct DiskAnalyzeView: View {
                 }
                 Spacer()
                 Button("取消") { store.cancelDiskAnalysis() }
+                    .cnDestructiveGlassButton(size: .small)
             }
         }
     }
@@ -830,13 +834,14 @@ private struct DiskCapacityTruthCard: View {
                             } label: {
                                 Label("深度重扫，不设条目上限", systemImage: "arrow.triangle.2.circlepath")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .cnPrimaryAuroraButton(size: .small)
                             .disabled(store.isWorking)
                         }
                         if coverage.unreadableEntryCount + coverage.rootEnumerationErrorCount > 0 {
                             Button("检查文件访问") {
                                 store.openSettings(.scanAndPrivacy)
                             }
+                            .cnSecondaryGlassButton(size: .small)
                         }
                         Spacer()
                         Text("仍保持只读，不会把差额当成垃圾")
@@ -1401,7 +1406,7 @@ private struct DiskDecisionCenter: View {
                     } label: {
                         Label("进入下一层", systemImage: "arrow.right")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
                     .disabled(store.isWorking)
                 } else {
                     Button {
@@ -1409,6 +1414,7 @@ private struct DiskDecisionCenter: View {
                     } label: {
                         Label("快速查看", systemImage: "eye")
                     }
+                    .cnSecondaryGlassButton(size: .small)
                     .help(CNL10n.string("快速查看（空格）"))
                 }
                 Button {
@@ -1416,12 +1422,14 @@ private struct DiskDecisionCenter: View {
                 } label: {
                     Label("在 Finder 中确认", systemImage: "folder")
                 }
+                .cnSecondaryGlassButton(size: .small)
                 if let owner = item.evidence.likelyOwner, owner == resolvedOwner {
                     Button {
                         Task { await store.openDiskOwnerApplication(for: item.evidence) }
                     } label: {
                         Label("在所属 App 管理", systemImage: "app.badge")
                     }
+                    .cnSecondaryGlassButton(size: .small)
                 }
                 if store.manualDiskDecision(for: item.evidence) == .reviewForCleanup {
                     Button {
@@ -1429,24 +1437,14 @@ private struct DiskDecisionCenter: View {
                     } label: {
                         Label("前往安全清理页", systemImage: "trash.slash")
                     }
+                    .cnSecondaryGlassButton(size: .small)
                 }
                 Spacer()
                 StatusPill(text: "不自动删除", symbol: "lock.shield", style: .success)
             }
         }
         .padding(17)
-        .background(
-            LinearGradient(
-                colors: [dispositionTint(decision.disposition).opacity(0.11), Color.clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(dispositionTint(decision.disposition).opacity(0.16), lineWidth: 0.7)
-        )
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
         .task(id: item.evidence.likelyOwner) {
             let url = await store.diskOwnerApplicationURL(for: item.evidence)
             if !Task.isCancelled { resolvedOwner = url == nil ? nil : item.evidence.likelyOwner }
@@ -1455,6 +1453,7 @@ private struct DiskDecisionCenter: View {
 
     private func manualDecisionControl(_ item: DiskDecisionItem) -> some View {
         let canReview = store.canMarkForCleanupReview(item.evidence)
+        let currentSelection = manualDecisionBinding(for: item)
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Label("你的决定", systemImage: "hand.tap")
@@ -1464,16 +1463,17 @@ private struct DiskDecisionCenter: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            Picker("你的决定", selection: manualDecisionBinding(for: item)) {
+            HStack(spacing: 6) {
                 ForEach(DiskDecisionChoice.allCases) { choice in
-                    Text(CNL10n.string(choice.label))
-                        .tag(choice)
-                        .disabled(choice == .reviewForCleanup && !canReview)
+                    CNFilterTagPill(
+                        title: choice.label,
+                        isSelected: currentSelection.wrappedValue == choice
+                    ) {
+                        currentSelection.wrappedValue = choice
+                    }
+                    .disabled(choice == .reviewForCleanup && !canReview)
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .tint(nil)
 
             Text(CNL10n.string(canReview
                 ? "“待清理复核”会把它保留在待复核列表，但不会自动勾选或删除；实际处理仍需进入安全清理页再次确认。"
@@ -1482,12 +1482,7 @@ private struct DiskDecisionCenter: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(12)
-        .background(CNTheme.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .stroke(CNTheme.accent.opacity(0.14), lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(padding: 12, tint: CNTheme.accent)
     }
 
     private func manualDecisionBinding(for item: DiskDecisionItem) -> Binding<DiskDecisionChoice> {
@@ -1892,15 +1887,17 @@ private struct DiskAIInsightCard: View {
             StaticBusyIndicator().controlSize(.small)
         } else if store.currentDiskTraversalIsBlocked {
             Button("前往设置页") { store.openSettings(.scanAndPrivacy) }
+                .cnSecondaryGlassButton(size: .small)
         } else if store.localAIIsReady {
             Button(store.diskAIAnalysis == nil ? "AI 深度分析" : "重新深度分析") {
                 Task { await store.analyzeDiskWithLocalAI() }
             }
-            .buttonStyle(.borderedProminent)
+            .cnPrimaryAuroraButton(size: .small)
         } else if store.localAIServiceState.isBusy {
             StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
+                .cnSecondaryGlassButton(size: .small)
         }
     }
 
@@ -2419,12 +2416,7 @@ private struct DiskPerspectiveLedgerPanel: View {
                 }
             }
         }
-        .padding(10)
-        .background(CNTheme.surfaceSubtle.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(CNTheme.divider.opacity(0.6), lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(padding: 10)
     }
 
     private var largeFileSearchField: some View {
@@ -2449,8 +2441,7 @@ private struct DiskPerspectiveLedgerPanel: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CNTheme.divider, lineWidth: 0.7))
+        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
     }
 
     private var sizeFilterMenu: some View {

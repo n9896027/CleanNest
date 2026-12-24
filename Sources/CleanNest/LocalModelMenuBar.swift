@@ -25,7 +25,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 380, height: 430)
+        popover.contentSize = NSSize(width: 380, height: 306)
         popover.appearance = store.appearancePreference.nsAppearance
 
         store.$appearancePreference
@@ -148,6 +148,8 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
             return
         }
         guard let store else { return }
+        let hasRuntime = store.localModelRuntimeSnapshot.primaryInstance != nil
+        popover.contentSize = NSSize(width: 380, height: hasRuntime ? 306 : 216)
         popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
             rootView: LocalModelMenuBarPopover()
@@ -273,8 +275,9 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 }
 
-private struct LocalModelMenuBarPopover: View {
+struct LocalModelMenuBarPopover: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
 
     private var runtime: LocalModelRuntimeInstance? {
         store.localModelRuntimeSnapshot.primaryInstance
@@ -282,50 +285,132 @@ private struct LocalModelMenuBarPopover: View {
 
     private var tint: Color {
         switch store.localModelDiscoveryPhase {
-        case .runningHealthy: return CNTheme.success
+        case .runningHealthy: return CNSurfaceTokens.auroraEmerald(for: colorScheme)
         case .runningUnverified: return CNTheme.warning
-        case .failed: return CNTheme.danger
-        case .discovering: return CNTheme.cyan
-        case .unknown, .stopped: return .secondary
+        case .failed: return CNSurfaceTokens.danger(for: colorScheme)
+        case .discovering: return CNSurfaceTokens.auroraIce(for: colorScheme)
+        case .unknown, .stopped: return CNSurfaceTokens.secondaryInk(for: colorScheme)
         }
     }
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
+        let isHealthy = store.localModelDiscoveryPhase == .runningHealthy
+
         ZStack {
-            CNVisualEffectBackground(material: .popover)
-            LinearGradient(
-                colors: [tint.opacity(0.13), Color.clear, CNTheme.cyan.opacity(0.035)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            CNSurfaceTokens.sceneBase(for: colorScheme)
+            if isDark {
+                RadialGradient(
+                    colors: [
+                        tint.opacity(0.14),
+                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.15, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 240
+                )
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.88, y: 0.12),
+                    startRadius: 6,
+                    endRadius: 180
+                )
+            } else {
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.14, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 220
+                )
+                RadialGradient(
+                    colors: [
+                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: 0.86, y: 0.10),
+                    startRadius: 8,
+                    endRadius: 200
+                )
+            }
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 11) {
-                    CNIconTile(symbol: "rectangle.stack.badge.play", tint: tint, size: 35)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(tint.opacity(isDark ? 0.18 : 0.12))
+                            .frame(width: 34, height: 34)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(tint.opacity(isDark ? 0.34 : 0.22), lineWidth: 0.8)
+                            )
+                        Image(systemName: "rectangle.stack.badge.play")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text("本地模型运行中心")
                             .font(.system(size: 14, weight: .semibold))
                             .tracking(-0.2)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                         Text(store.localModelRuntimeStatusTitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     }
                     Spacer()
-                    Circle().fill(tint).frame(width: 8, height: 8)
-                        .accessibilityLabel(store.localModelRuntimeStatusTitle)
+                    ZStack {
+                        Circle()
+                            .fill(tint.opacity(isDark ? 0.34 : 0.22))
+                            .frame(width: 14, height: 14)
+                            .blur(radius: 2.5)
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 7, height: 7)
+                    }
+                    .accessibilityLabel(store.localModelRuntimeStatusTitle)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.vertical, 13)
 
-                Divider()
+                CNOpticalDivider()
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     if let runtime {
-                        Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
-                            .font(.system(size: 17, weight: .semibold))
-                            .tracking(-0.25)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(runtime.primaryModelID ?? CNL10n.string("本机模型服务运行中"))
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .tracking(-0.25)
+                                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                                .lineLimit(2)
+                                .textSelection(.enabled)
+
+                            // Slender aurora status energy ribbon
+                            GeometryReader { barGeo in
+                                let memBytes = runtime.engineMemoryBytes ?? runtime.process?.physicalFootprintBytes ?? 0
+                                let totalMem = max(Int64(1), Int64(ProcessInfo.processInfo.physicalMemory))
+                                let ratio = memBytes > 0 ? min(1.0, max(0.18, Double(memBytes) / Double(totalMem) * 2.2)) : 0.42
+                                let fillW = max(16, barGeo.size.width * CGFloat(ratio))
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
+                                        .frame(height: 3.5)
+                                    Capsule()
+                                        .fill(
+                                            isHealthy
+                                                ? CNSurfaceTokens.scanGradient(for: colorScheme)
+                                                : LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing)
+                                        )
+                                        .frame(width: fillW, height: 3.5)
+                                }
+                            }
+                            .frame(height: 4)
+                        }
 
                         HStack(spacing: 8) {
                             compactFact(
@@ -358,8 +443,9 @@ private struct LocalModelMenuBarPopover: View {
                         }
 
                         Text(CNL10n.string(runtime.diagnostic))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                            .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         if runtime.exposure == .localNetwork {
@@ -371,16 +457,19 @@ private struct LocalModelMenuBarPopover: View {
                         Text("未发现正在运行的本机模型服务")
                             .font(.system(size: 15, weight: .semibold))
                             .tracking(-0.2)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                         Text("仅在启动 oMLX、Ollama、LM Studio 或 MLX-LM 后显示端口、进程与客户端连接。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(16)
-                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
 
-                Divider()
+                Spacer(minLength: 0)
+
+                CNOpticalDivider()
 
                 HStack(spacing: 8) {
                     Button {
@@ -388,7 +477,7 @@ private struct LocalModelMenuBarPopover: View {
                     } label: {
                         Label("打开本地模型", systemImage: "rectangle.stack.badge.play")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
 
                     Spacer()
 
@@ -398,6 +487,7 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("停止", systemImage: "stop.fill")
                         }
+                        .cnDestructiveGlassButton(size: .small)
                         .disabled(store.localAIServiceState.isBusy)
                     } else if runtime?.supervisor?.canDisableAndStop == true {
                         Button {
@@ -405,6 +495,7 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("停用守护…", systemImage: "arrow.triangle.2.circlepath")
                         }
+                        .cnDestructiveGlassButton(size: .small)
                         .help("打开本地模型，查看自动重启风险并停用精确守护服务")
                     } else if runtime?.supervisor?.canEnable == true {
                         Button {
@@ -412,12 +503,14 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("重新启用…", systemImage: "play.circle")
                         }
+                        .cnSecondaryGlassButton(size: .small)
                     } else if runtime?.canRequestExternalStop == true {
                         Button {
                             store.showMainWindow(selection: .models)
                         } label: {
                             Label("管理/关闭…", systemImage: "exclamationmark.shield")
                         }
+                        .cnDestructiveGlassButton(size: .small)
                         .help("打开本地模型，查看风险并确认关闭外部服务")
                     } else if store.localModelRuntimeSnapshot.healthyInstances.isEmpty,
                               store.configuredLocalModelCanStart {
@@ -426,6 +519,7 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Label("启动", systemImage: "play.fill")
                         }
+                        .cnSecondaryGlassButton(size: .small)
                         .disabled(store.localAIServiceState.isBusy)
                     } else {
                         Button {
@@ -433,36 +527,44 @@ private struct LocalModelMenuBarPopover: View {
                         } label: {
                             Image(systemName: "arrow.clockwise")
                         }
+                        .cnGhostPillButton(iconOnly: true, size: .small)
                         .accessibilityLabel("重新发现本地模型")
                         .disabled(store.localModelDiscoveryIsRunning)
                     }
                 }
-                .controlSize(.small)
-                .padding(14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
         }
-        .frame(width: 380, height: runtime == nil ? 235 : 430)
+        .monospacedDigit()
+        .frame(width: 380, height: runtime == nil ? 216 : 306)
     }
 
     private func compactFact(title: String, value: String, symbol: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(CNTheme.cyan)
-            VStack(alignment: .leading, spacing: 1) {
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+            VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(value)
-                    .font(.caption.weight(.medium))
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(value)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 2)
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 11))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8.5)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
         .accessibilityElement(children: .combine)
     }
 }

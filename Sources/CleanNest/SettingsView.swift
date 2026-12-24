@@ -31,16 +31,19 @@ struct SettingsView: View {
                     subtitle: "管理监测、隐私权限、本机模型与只读接口。"
                 )
                 HStack(alignment: .top, spacing: 20) {
-                    sectionNavigation.frame(width: 148)
+                    sectionNavigation.frame(width: 154)
                     Divider()
                     ScrollView {
                         selectedSectionContent
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.bottom, 16)
+                            .padding(.bottom, 132)
                     }
+                    .cnFloatingNavScrollMask()
                 }
         }
-        .padding(CNTheme.pagePadding)
+        .padding(.horizontal, CNTheme.pagePadding)
+        .padding(.top, 14)
+        .padding(.bottom, 0)
         .onAppear {
             syncLocalAIDrafts()
             store.refreshLaunchAtLoginStatus()
@@ -184,14 +187,14 @@ struct SettingsView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 9.5)
-                        .background(
-                            isSelected ? CNTheme.surface : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        )
-                        .overlay {
+                        .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
+                                RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                                    .fill(Color.primary.opacity(0.06))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                                            .strokeBorder(CNTheme.accent.opacity(0.32), lineWidth: 0.8)
+                                    )
                             }
                         }
                         .contentShape(Rectangle())
@@ -200,7 +203,9 @@ struct SettingsView: View {
                     .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
                 }
             }
+            .padding(.bottom, 132)
         }
+        .cnFloatingNavScrollMask()
         .accessibilityLabel("设置分栏")
     }
 
@@ -255,9 +260,9 @@ struct SettingsView: View {
                     Button("前往性能与温控") {
                         store.openProCockpit(section: .turboAndTelemetry)
                     }
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
-                Divider().padding(.leading, 43)
+                CNOpticalDivider().padding(.leading, 43)
                 settingsRow(
                     symbol: "arrow.uturn.backward.circle",
                     title: "立即交还系统温控",
@@ -266,9 +271,9 @@ struct SettingsView: View {
                     Button("交还系统温控") {
                         _ = store.handBackThermalControl()
                     }
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
-                Divider().padding(.leading, 43)
+                CNOpticalDivider().padding(.leading, 43)
                 settingsRow(
                     symbol: "trash",
                     title: "移除温控 Helper",
@@ -277,7 +282,7 @@ struct SettingsView: View {
                     Button("移除 Helper", role: .destructive) {
                         store.removeThermalHelper()
                     }
-                    .controlSize(.small)
+                    .cnDestructiveGlassButton(size: .small)
                 }
             }
         }
@@ -309,14 +314,14 @@ struct SettingsView: View {
                         )
                     )
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                 }
                 HStack {
                     Spacer()
                     Button("打开本地模型") {
                         store.selection = .models
                     }
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
         }
@@ -514,92 +519,104 @@ struct SettingsView: View {
                         title: "组合方式",
                         detail: "合并为单一紧凑条，砍掉多项系统间距，远离刘海遮挡。"
                     ) {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.groupingMode },
-                            set: { store.setMenuBarGroupingMode($0) }
-                        )) {
-                            Text("一体紧凑").tag(MenuBarGroupingMode.unified)
-                            Text("独立分项").tag(MenuBarGroupingMode.individual)
-                        }
-                        .labelsHidden()
+                        CNAuroraSegmentedControl(
+                            items: [
+                                CNAuroraSegmentItem(id: MenuBarGroupingMode.unified, title: "一体紧凑"),
+                                CNAuroraSegmentItem(id: MenuBarGroupingMode.individual, title: "独立分项")
+                            ],
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.groupingMode },
+                                set: { store.setMenuBarGroupingMode($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        )
                         .accessibilityLabel(CNL10n.string("组合方式"))
-                        .pickerStyle(.segmented)
-                        .tint(nil)
                     }
 
                     menuBarChoice(
                         title: "排版",
                         detail: "将数值与短标签上下叠放，节省刘海屏菜单栏空间。"
                     ) {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.presentationMode },
-                            set: { store.setMenuBarPresentationMode($0) }
-                        )) {
-                            Text("双层紧凑").tag(MenuBarPresentationMode.compact)
-                            Text("展开文字").tag(MenuBarPresentationMode.separate)
-                        }
-                        .labelsHidden()
+                        CNAuroraSegmentedControl(
+                            items: [
+                                CNAuroraSegmentItem(id: MenuBarPresentationMode.compact, title: "双层紧凑"),
+                                CNAuroraSegmentItem(id: MenuBarPresentationMode.separate, title: "展开文字")
+                            ],
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.presentationMode },
+                                set: { store.setMenuBarPresentationMode($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        )
                         .accessibilityLabel(CNL10n.string("排版"))
-                        .pickerStyle(.segmented)
-                        .tint(nil)
                     }
 
                     menuBarChoice(
                         title: "磁盘读数",
                         detail: "直接显示启动卷剩余可用空间，底部微条同步展示已用比例。"
                     ) {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.diskDisplayMode },
-                            set: { store.setMenuBarDiskDisplayMode($0) }
-                        )) {
-                            Text("剩余容量").tag(MenuBarDiskDisplayMode.freeSpace)
-                            Text("已用比例").tag(MenuBarDiskDisplayMode.usedPercent)
-                        }
-                        .labelsHidden()
+                        CNAuroraSegmentedControl(
+                            items: [
+                                CNAuroraSegmentItem(id: MenuBarDiskDisplayMode.freeSpace, title: "剩余容量"),
+                                CNAuroraSegmentItem(id: MenuBarDiskDisplayMode.usedPercent, title: "已用比例")
+                            ],
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.diskDisplayMode },
+                                set: { store.setMenuBarDiskDisplayMode($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        )
                         .accessibilityLabel(CNL10n.string("磁盘读数"))
-                        .pickerStyle(.segmented)
-                        .tint(nil)
                     }
 
                     menuBarChoice(title: "刷新频率", detail: "越快越灵敏，也会略增加后台开销。") {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.refreshInterval },
-                            set: { store.setMenuBarRefreshInterval($0) }
-                        )) {
-                            ForEach(MenuBarRefreshInterval.allCases, id: \.self) { interval in
-                                Text(CNL10n.format("%d 秒", interval.rawValue)).tag(interval)
-                            }
+                        CNAuroraSegmentedControl(
+                            options: MenuBarRefreshInterval.allCases,
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.refreshInterval },
+                                set: { store.setMenuBarRefreshInterval($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        ) { interval in
+                            CNL10n.format("%d 秒", interval.rawValue)
                         }
-                        .labelsHidden()
                         .accessibilityLabel(CNL10n.string("刷新频率"))
-                        .pickerStyle(.segmented)
-                        .tint(nil)
                     }
 
                     menuBarChoice(title: "温度单位", detail: "只改变显示，不改变传感器原始值。") {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.temperatureUnit },
-                            set: { store.setMenuBarTemperatureUnit($0) }
-                        )) {
-                            Text("摄氏 °C").tag(MenuBarTemperatureUnit.celsius)
-                            Text("华氏 °F").tag(MenuBarTemperatureUnit.fahrenheit)
-                        }
-                        .labelsHidden()
+                        CNAuroraSegmentedControl(
+                            items: [
+                                CNAuroraSegmentItem(id: MenuBarTemperatureUnit.celsius, title: "摄氏 °C"),
+                                CNAuroraSegmentItem(id: MenuBarTemperatureUnit.fahrenheit, title: "华氏 °F")
+                            ],
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.temperatureUnit },
+                                set: { store.setMenuBarTemperatureUnit($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        )
                         .accessibilityLabel(CNL10n.string("温度单位"))
-                        .pickerStyle(.segmented)
-                        .tint(nil)
                     }
 
                     menuBarChoice(title: "网络口径", detail: networkModeDetail) {
-                        Picker("", selection: Binding(
-                            get: { store.menuBarConfiguration.networkMode },
-                            set: { store.setMenuBarNetworkMode($0) }
-                        )) {
-                            Text("物理网卡合计").tag(MenuBarNetworkMode.physicalAggregate)
-                            Text("系统主接口").tag(MenuBarNetworkMode.automatic)
-                            Text("手动指定").tag(MenuBarNetworkMode.specific)
-                        }
-                        .labelsHidden()
+                        CNAuroraSegmentedControl(
+                            items: [
+                                CNAuroraSegmentItem(id: MenuBarNetworkMode.physicalAggregate, title: "物理网卡合计"),
+                                CNAuroraSegmentItem(id: MenuBarNetworkMode.automatic, title: "系统主接口"),
+                                CNAuroraSegmentItem(id: MenuBarNetworkMode.specific, title: "手动指定")
+                            ],
+                            selection: Binding(
+                                get: { store.menuBarConfiguration.networkMode },
+                                set: { store.setMenuBarNetworkMode($0) }
+                            ),
+                            compact: true,
+                            fillWidth: true
+                        )
                         .accessibilityLabel(CNL10n.string("网络口径"))
                     }
                 }
@@ -616,7 +633,7 @@ struct SettingsView: View {
                             set: { store.setMenuBarAutoHideIdleMetrics($0) }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .accessibilityLabel(CNL10n.string("智能隐藏闲置项"))
                     }
                     Divider().padding(.leading, 43)
@@ -630,7 +647,7 @@ struct SettingsView: View {
                             set: { store.setMenuBarShowLoadMicroBars($0) }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .disabled(store.menuBarConfiguration.presentationMode != .compact)
                         .accessibilityLabel(CNL10n.string("显示底部负载微条"))
                     }
@@ -645,7 +662,7 @@ struct SettingsView: View {
                             set: { store.setMenuBarShowRuntimeGuardBadge($0) }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .accessibilityLabel(CNL10n.string("运行风险守卫角标"))
                     }
                 }
@@ -729,7 +746,7 @@ struct SettingsView: View {
                                 set: { store.setLaunchAtLoginEnabled($0) }
                             ))
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                             .accessibilityLabel(CNL10n.string("登录后常驻菜单栏"))
                         }
                     }
@@ -744,7 +761,7 @@ struct SettingsView: View {
                             set: { store.setMenuBarGlobalHotKeyEnabled($0) }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .accessibilityLabel(CNL10n.string("启用全局快捷键"))
                     }
                 }
@@ -847,7 +864,7 @@ struct SettingsView: View {
                                 }
                             }
                         ))
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .controlSize(.small)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1074,7 +1091,7 @@ struct SettingsView: View {
                     set: { store.setMenuBarMetricEnabled($0, metric: metric) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                 .controlSize(.small)
                 .accessibilityLabel(CNL10n.format("在菜单栏显示 %@", metric.displayName))
             }
@@ -1084,24 +1101,21 @@ struct SettingsView: View {
                 .foregroundStyle(menuBarMetricIsAvailable(metric) ? CNTheme.success : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Picker("显示方式", selection: Binding(
-                get: { preference.style },
-                set: { store.setMenuBarMetricStyle($0, metric: metric) }
-            )) {
-                Text("数值").tag(MenuBarMetricStyle.text)
-                Text("曲线").tag(MenuBarMetricStyle.graph)
-            }
-            .pickerStyle(.segmented)
-            .tint(nil)
-            .labelsHidden()
+            CNAuroraSegmentedControl(
+                items: [
+                    CNAuroraSegmentItem(id: MenuBarMetricStyle.text, title: "数值"),
+                    CNAuroraSegmentItem(id: MenuBarMetricStyle.graph, title: "曲线")
+                ],
+                selection: Binding(
+                    get: { preference.style },
+                    set: { store.setMenuBarMetricStyle($0, metric: metric) }
+                ),
+                compact: true,
+                fillWidth: true
+            )
             .disabled(!preference.isEnabled)
         }
-        .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(metric.tint.opacity(preference.isEnabled ? 0.20 : 0.07), lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private func menuBarMetricIsAvailable(_ metric: MenuBarMetric) -> Bool {
@@ -1249,7 +1263,7 @@ struct SettingsView: View {
                         set: { store.setLocalAIEnabled($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                     .accessibilityLabel(CNL10n.string("启用本机 AI 分析"))
                     .help(CNL10n.string("关闭后普通规则扫描仍可使用；只会停止由 CleanNest 自己启动的模型进程。"))
                 }
@@ -1261,7 +1275,7 @@ struct SettingsView: View {
                         Text("当前模型")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(width: 72, alignment: .leading)
+                            .frame(minWidth: 72, alignment: .leading)
                         Picker("选择本机模型", selection: $localAIModelPathDraft) {
                             if localAIModelPathDraft.isEmpty {
                                 Text("请选择一个本机模型").tag("")
@@ -1287,9 +1301,11 @@ struct SettingsView: View {
                             Button("扫描模型") {
                                 Task { await store.refreshLocalModelCatalog() }
                             }
+                            .cnSecondaryGlassButton(size: .small)
                             .accessibilityIdentifier("localAI.scanModels")
                         }
                         Button("选择其他…") { chooseLocalAIModel() }
+                            .cnSecondaryGlassButton(size: .small)
                     }
 
                     if let model = selectedLocalAIModel {
@@ -1306,12 +1322,7 @@ struct SettingsView: View {
                             Spacer()
                             StatusPill(text: "本机模型", symbol: "lock.shield", style: .success)
                         }
-                        .padding(12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 0.65)
-                        )
+                        .cnOpticalInnerBlock(padding: 12)
                     } else {
                         Label(CNL10n.string(store.localAIModelCatalogDiagnostic), systemImage: "magnifyingglass")
                             .font(.caption)
@@ -1325,7 +1336,7 @@ struct SettingsView: View {
                                 Text("服务地址")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 72, alignment: .leading)
+                                    .frame(minWidth: 72, alignment: .leading)
                                 TextField("http://127.0.0.1:8080/v1", text: $localAIEndpointDraft)
                                     .textFieldStyle(.roundedBorder)
                             }
@@ -1334,7 +1345,7 @@ struct SettingsView: View {
                                 Text("API 模型")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 72, alignment: .leading)
+                                    .frame(minWidth: 72, alignment: .leading)
                                 Picker("选择服务公布的模型短名", selection: $localAIServiceModelIDDraft) {
                                     Text(serviceModelAutomaticLabel).tag("")
                                     ForEach(store.localAIAvailableServiceModelIDs, id: \.self) { modelID in
@@ -1365,7 +1376,7 @@ struct SettingsView: View {
                                 Text("目录路径")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 72, alignment: .leading)
+                                    .frame(minWidth: 72, alignment: .leading)
                                 TextField("本机 MLX 模型目录", text: $localAIModelPathDraft)
                                     .textFieldStyle(.roundedBorder)
                                     .lineLimit(1)
@@ -1375,15 +1386,17 @@ struct SettingsView: View {
                                 Text("运行程序")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 72, alignment: .leading)
+                                    .frame(minWidth: 72, alignment: .leading)
                                 TextField("omlx 或 mlx_lm.server 可执行文件", text: $localAIExecutablePathDraft)
                                     .textFieldStyle(.roundedBorder)
                                     .lineLimit(1)
                                 Button("选择…") { chooseLocalAIExecutable() }
+                                    .cnSecondaryGlassButton(size: .small)
                                 if omlxAvailable {
                                     Button("使用 oMLX") {
                                         localAIExecutablePathDraft = "/opt/homebrew/bin/omlx"
                                     }
+                                    .cnSecondaryGlassButton(size: .small)
                                 }
                             }
                         }
@@ -1428,13 +1441,15 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 10)
                     Button("打开本地模型") { store.selection = .models }
-                        .buttonStyle(.borderedProminent)
+                        .cnPrimaryAuroraButton(size: .small)
                     Button("诊断详情") { store.showLocalAIDiagnostic() }
+                        .cnSecondaryGlassButton(size: .small)
                     Button("仅保存并检测") {
                         Task {
                             _ = await applyLocalAIDrafts()
                         }
                     }
+                    .cnSecondaryGlassButton(size: .small)
                     .accessibilityIdentifier("localAI.saveAndProbe")
                     .disabled(!store.localAIEnabled || store.localAIServiceState.isBusy)
                 }
@@ -1597,6 +1612,7 @@ struct SettingsView: View {
                     Button("清空…", role: .destructive) {
                         showsClearMetricsConfirmation = true
                     }
+                    .cnDestructiveGlassButton(size: .small)
                 }
             }
         }
@@ -1626,8 +1642,9 @@ struct SettingsView: View {
                     Button("查看黑匣子") {
                         store.openSystemStatusTrends()
                     }
+                    .cnSecondaryGlassButton(size: .small)
                 }
-                Divider().padding(.leading, 43)
+                CNOpticalDivider().padding(.leading, 43)
                 settingsRow(
                     symbol: "trash",
                     title: "清空异常快照",
@@ -1636,6 +1653,7 @@ struct SettingsView: View {
                     Button("清空异常快照…", role: .destructive) {
                         showsClearIncidentsConfirmation = true
                     }
+                    .cnDestructiveGlassButton(size: .small)
                     .disabled(store.incidentSnapshots.isEmpty)
                 }
             }
@@ -1652,9 +1670,10 @@ struct SettingsView: View {
                 ) {
                     HStack(spacing: 8) {
                         Button("前往记录与恢复") { store.selection = .activity }
+                            .cnSecondaryGlassButton(size: .small)
                         Button("前往清理偏好") { store.openCleanupSpace(mode: .preferences) }
+                            .cnSecondaryGlassButton(size: .small)
                     }
-                    .controlSize(.small)
                 }
                 Divider().padding(.leading, 43)
                 settingsRow(
@@ -1704,12 +1723,13 @@ struct SettingsView: View {
                         copyToPasteboard(cliExecutablePath)
                         cliCopyFeedback = CNL10n.string("已复制 cleannest 可执行文件路径")
                     }
+                    .cnSecondaryGlassButton(size: .mini)
                     Button("刷新状态") {
                         store.refreshCLIMCPIntegrationStatus()
                     }
+                    .cnSecondaryGlassButton(size: .mini)
                 }
-                .padding(10)
-                .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                .cnOpticalInnerBlock(padding: 10)
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
@@ -1721,12 +1741,12 @@ struct SettingsView: View {
                             copyToPasteboard("brew install --cask n9896027/tap/cleannest")
                             cliCopyFeedback = CNL10n.string("已复制 Homebrew 安装命令")
                         }
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .mini)
                         Button("复制软链命令") {
                             copyToPasteboard(cliSymlinkCommand)
                             cliCopyFeedback = CNL10n.string("已复制 cleannest 软链命令")
                         }
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .mini)
                     }
 
                     Text(cliSymlinkCommand)
@@ -1734,8 +1754,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                        .cnOpticalInnerBlock(padding: 10)
 
                     if let feedback = cliCopyFeedback {
                         Label(feedback, systemImage: "checkmark.circle.fill")
@@ -1780,12 +1799,11 @@ struct SettingsView: View {
                         copyToPasteboard("export PATH=\"$HOME/.local/bin:$PATH\"")
                         cliCopyFeedback = CNL10n.string("已复制 PATH 导出语句")
                     }
-                    .controlSize(.mini)
+                    .cnSecondaryGlassButton(size: .mini)
                 }
             }
         }
-        .padding(11)
-        .background(CNTheme.surfaceSubtle.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 11)
     }
 
     @ViewBuilder
@@ -1813,18 +1831,17 @@ struct SettingsView: View {
             Button("移除软链") {
                 store.removeCLISymlink()
             }
-            .controlSize(.small)
+            .cnDestructiveGlassButton(size: .small)
         case .linkedToOtherCleanNest:
             HStack(spacing: 6) {
                 Button("更新到当前版本") {
                     store.installCLISymlink()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .cnPrimaryAuroraButton(size: .small)
                 Button("移除软链") {
                     store.removeCLISymlink()
                 }
-                .controlSize(.small)
+                .cnDestructiveGlassButton(size: .small)
             }
         case .conflictNonCleanNest:
             EmptyView()
@@ -1832,8 +1849,7 @@ struct SettingsView: View {
             Button("一键创建软链") {
                 store.installCLISymlink()
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
+            .cnPrimaryAuroraButton(size: .small)
         }
     }
 
@@ -2027,25 +2043,23 @@ struct SettingsView: View {
             Button("预览移除…") {
                 store.requestMCPConfigPreview(client: summary.client, action: .remove)
             }
-            .controlSize(.small)
+            .cnDestructiveGlassButton(size: .small)
         case .registeredDifferentPath:
             HStack(spacing: 6) {
                 Button("预览更新…") {
                     store.requestMCPConfigPreview(client: summary.client, action: .installOrUpdate)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .cnPrimaryAuroraButton(size: .small)
                 Button("预览移除…") {
                     store.requestMCPConfigPreview(client: summary.client, action: .remove)
                 }
-                .controlSize(.small)
+                .cnDestructiveGlassButton(size: .small)
             }
         case .notRegistered:
             Button("预览并接入…") {
                 store.requestMCPConfigPreview(client: summary.client, action: .installOrUpdate)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
+            .cnPrimaryAuroraButton(size: .small)
         case .malformedConfig:
             EmptyView()
         }
@@ -2097,7 +2111,7 @@ struct SettingsView: View {
                         set: { store.setDeveloperMode($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                     .accessibilityLabel(CNL10n.string("开发者模式"))
                 }
                 Divider().padding(.leading, 43)
@@ -2108,7 +2122,7 @@ struct SettingsView: View {
                 ) {
                     Toggle("应用缓存", isOn: $store.includeApplicationCaches)
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                         .accessibilityLabel(CNL10n.string("应用缓存"))
                 }
                 Divider().padding(.leading, 43)
@@ -2185,7 +2199,7 @@ struct SettingsView: View {
                         set: { store.setAutomaticallyChecksForUpdates($0) }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(CNHaloToggleStyle(width: 40, height: 22))
                     .accessibilityLabel(CNL10n.string("自动检查更新"))
                 }
 
@@ -2406,25 +2420,25 @@ private struct MCPConfigPreviewSheet: View {
                     .padding(12)
             }
             .frame(minHeight: 150, maxHeight: 240)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-            )
+            .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
 
             HStack {
                 Button("取消", role: .cancel, action: onCancel)
+                    .cnSecondaryGlassButton(size: .regular)
                 Spacer()
-                Button(
-                    preview.action == .installOrUpdate ? "备份原文件并写入" : "备份原文件并移除"
-                ) {
-                    onConfirm()
+                if preview.action == .installOrUpdate {
+                    Button("备份原文件并写入", action: onConfirm)
+                        .cnPrimaryAuroraButton(size: .regular)
+                } else {
+                    Button("备份原文件并移除", role: .destructive, action: onConfirm)
+                        .cnDestructiveGlassButton(size: .regular)
                 }
-                .buttonStyle(.borderedProminent)
             }
         }
         .padding(22)
         .frame(width: 540)
+        .monospacedDigit()
+        .background(CNTheme.stage)
     }
 }
 
