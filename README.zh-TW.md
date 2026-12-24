@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.19.2)](https://github.com/n9896027/CleanNest/releases/tag/v0.19.2) · [更新記錄](CHANGELOG.md) · [0.19.2 驗證記錄](docs/VERIFICATION-0.19.2.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
+[官方網站 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.20.0)](https://github.com/n9896027/CleanNest/releases/tag/v0.20.0) · [更新記錄](CHANGELOG.md) · [0.20.0 驗證記錄](docs/VERIFICATION-0.20.0.md) · [文件導覽](#文件導覽) · [安全回報](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.19.2`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.19.2-85.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
+- **Apple 公證安裝包**：直接至 [GitHub Releases (`v0.20.0`)](https://github.com/n9896027/CleanNest/releases) 或 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）下載 Universal 2 公證版 `CleanNest-0.20.0-86.pkg`，雙擊即可安裝，無需 Xcode 或終端機。
 - **內建 17 工具唯讀 `CleanNestMCP`**：隨應用程式附帶唯讀 stdio MCP 服務與 9 指令唯讀 `cleannest` CLI，讓 AI 開發助手安全稽核磁碟佔用、孤兒 MCP 程序、連接埠與 Git Worktree 對應、統一記憶體餘裕及 ADE 提示詞上下文稅/本地 CI 浪費，架構上不開放任何刪除或強制終止權限。
 
 <table>
@@ -45,14 +45,14 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>合成展示資料（<code>CLEANNEST_DEMO=1</code>） · 真實本機 App 介面 · 不含使用者檔案、真實程序或私人模型資訊</sub></p>
 
-## v0.19.2（Build 85）更新重點
+## v0.20.0（Build 86）更新重點
 
-**`v0.19.2`（Build 85）** 回歸 `v0.18.1` 輕量扁平白瓷（`#F8F6F1`）/ 黑曜石（`#08090D`）視覺系統，移除 `v0.19.0` 偽 3D 浮雕舞台與自訂 CoreGraphics 幀迴圈重繪以降低靜置記憶體與重繪開銷，同時完整保留 `v0.19.0` 全部非視覺能力與 `v0.19.1` 安裝器/自動更新修復。本機 **1,120 項 XCTest**（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、`CleanNestSelfTest`、雙目錄三語 **6,955 鍵**嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 2,346 關鍵幀 / 最小標題對比 16.09 / 0 紫偏 / 0 錯誤）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.19.2 驗證記錄](docs/VERIFICATION-0.19.2.md)：
+**`v0.20.0`（Build 86）** 推出全新**純曜黑深空（Obsidian Night Aurora）與暖瓷（Warm Porcelain）雙主題多層光學玻璃介面體系**、**原生 Metal `MTKView` Compute 低功耗極光核心**與 **`LiveSurfaceGate` 退背景 `0 FPS` 凍結門控**，統一全站 5 類光學互動控制項、彈性懸浮導覽、活動靈動島、液態按住確認、景深堆疊通知、Pro 診斷聚光舞台、APFS 光學徑向空間透鏡，以及選單列雙彈窗、桌面三輕卡片與自適應寬度非啟用可拖曳遙測膠囊，同時零修改保留 `v0.19.1` `.pkg` 退舊啟新安裝器與獨立更新提醒視窗。本機 **1,139 項 XCTest**（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、`CleanNestSelfTest`、雙目錄三語 **7,005 鍵**嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 3,246 關鍵幀 / 最小標題對比 16.21 / 0 紫偏 / 0 錯誤）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.20.0 驗證記錄](docs/VERIFICATION-0.20.0.md)：
 
-- **輕量扁平雙材質回歸與對比度修復**：移除偽 3D 舞台與自訂 CG 幀迴圈，恢復原生線性 `ProgressView` 與扁平儲存複核卡片，修復深色模式描邊按鈕文字對比（含 macOS 26+ `.cnGlassButton()`）並清除殘餘藍紫漸層色標。
-- **保留 `v0.19.0` 全部非視覺能力**：本機模型與 Git Worktree 智慧瘦身、唯讀儲存分層帳本、MCP 與規則包跨程序交易安全加固、主執行緒外清理帳本序列化及僅基於視窗可見性的輕量取樣門禁（`WindowVisibilityProbe` / `MotionEnvironment.allowsSampling`）。
-- **保留 `v0.19.1` 升級閉環與零洩漏隔離**：強化 `.pkg` 優雅退舊與降權啟新生命週期、`0600` `active-write-lock.json` 寫入互斥保護、預設開啟的 24 小時自動更新檢查與獨立更新視窗（立即更新 / 24 小時後提醒 / 略過此版本），以及全記憶體 `InMemoryTestDefaults` 測試隔離。
-- **60 秒隔離靜置實測（Universal 2 Build 85）**：`--menubar-only` 均 CPU **0.2034%**、穩態實體足跡 **30.75 MiB**（全週期峰值 **33.86 MiB**）；桌面三卡片均 CPU **0.2287%**、穩態 **30.95 MiB**（全週期峰值 **33.39 MiB**）；懸浮膠囊均 CPU **0.1661%**、穩態 **30.72 MiB**（全週期峰值 **32.72 MiB**），三模式皆嚴格低於 `< 0.5%` CPU 與 `< 50 MiB`。
+- **雙主題多層光學玻璃與 5 類互動控制項**：建構 `L0`/`L1`/`L2` 材質分層與實體頂欄避讓規範，統一 5 類光學互動控制項（`CNOpticalControls`）、`FloatingPillNav`、`ActivityIsland`、液態 `HoldToConfirmButton` 與 `ToastStack`。
+- **原生 Metal Compute 極光核心與 `LiveSurfaceGate`**：預編譯面向 macOS 14.0+（`PlatformMajor: 14`）的 `CNShaders.metallib` 納入 Universal 2 簽章與 `.pkg` Payload 密封校驗；前景以 ~20 FPS 驅動 GPU 極光場，退背景經 2 秒寬限期自動凍結至 `0.00 FPS` 並保留非空白尾幀。
+- **Pro 聚光舞台、APFS 徑向透鏡與無框溢常駐 HUD**：重製 Pro 診斷聚光舞台與 APFS 光學徑向透鏡；選單列雙彈窗與桌面三輕卡片採純 SwiftUI 連續超橢圓光學玻璃消除 `NSPanel` 外框溢出，遙測膠囊支援自適應寬度零省略號顯示與多螢幕非啟用拖曳。
+- **60 秒六模態獨立純淨實測（Universal 2 Build 86）**：`--menubar-only` 均 CPU **0.1336%**、穩態 **20.13 MiB**（峰值 **21.63 MiB**）；桌面三輕卡片真實螢幕掛載（`3` 面板實證）均 CPU **0.058%**、穩態 **27.45 MiB**（峰值 **46.74 MiB**）；遙測膠囊真實螢幕掛載（`1` 面板實證）均 CPU **0.067%**、穩態 **19.03 MiB**（隱藏態 **0.071%** / **19.28 MiB** / `0.00 FPS`）；`MTKView` 前景活態 **2.274%** CPU / **20.68 FPS** / **227.16 MiB**；退背景 2 秒後凍結 **0.074%** CPU / **`0.00 FPS`** / **64.42 MiB** 且尾幀完整非空白。
 
 ## 六大核心能力
 
@@ -102,7 +102,7 @@ brew install --cask n9896027/tap/cleannest
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.19.2-85.pkg`**（備用壓縮檔為 `CleanNest-0.19.2-85.zip`）。
+1. 或開啟官網 [cleannest.si](https://cleannest.si/)（`dl.cleannest.si` 全球邊緣鏡像）及 [GitHub 最新正式 Release](https://github.com/n9896027/CleanNest/releases/latest)，下載 **`CleanNest-0.20.0-86.pkg`**（備用壓縮檔為 `CleanNest-0.20.0-86.zip`）。
 2. 依同頁 `SHA256SUMS` 核對雜湊值，開啟 PKG 於 macOS 安裝器確認安裝至 `/Applications/CleanNest.app`。
 3. 一般安裝、日常使用與 App 內更新校驗皆使用 macOS 內建 `pkgutil` 與 `spctl`，**不需要安裝 Xcode、Command Line Tools、Homebrew 或終端機工具**。
 
@@ -131,6 +131,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
+| [0.20.0 驗證記錄](docs/VERIFICATION-0.20.0.md) | 純曜黑深空/暖瓷雙主題多層光學玻璃介面、原生 Metal `MTKView` Compute 極光核心與 `LiveSurfaceGate` 凍結門控、5 類光學控制項與 APFS 徑向透鏡、無框溢常駐 HUD 與自適應寬度可拖曳膠囊；1,139 項測試、7,005 三語鍵、216 算圖/3,246 關鍵幀、macOS 14.0+ `CNShaders.metallib` 驗簽；60s `--menubar-only` 20.13 MiB / 0.1336% CPU、三卡片（3 面板）27.45 MiB / 0.058% CPU、膠囊（1 面板）19.03 MiB / 0.067% CPU、`MTKView` 活態 2.274% CPU / 20.68 FPS，退背景凍結 0.074% CPU / 0.00 FPS |
 | [0.19.2 驗證記錄](docs/VERIFICATION-0.19.2.md) | 回歸 `v0.18.1` 輕量扁平白瓷/黑曜視覺並修復深色按鈕對比，保留 `v0.19.0` 模型/Worktree 智慧瘦身與安全加固及 `v0.19.1` `.pkg` 退舊啟新/獨立更新視窗；1,120 項測試、6,955 三語鍵、216 算圖/2,346 關鍵幀；`--menubar-only` 穩態 30.75 MiB（峰值 33.86 MiB），桌面三卡片 30.95 MiB（峰值 33.39 MiB），懸浮膠囊 30.72 MiB（峰值 32.72 MiB） |
 | [0.19.0 驗證記錄](docs/VERIFICATION-0.19.0.md) | 唯讀儲存分層、模型保護複核、Worktree 建置快取證據與交易安全加固、1,155 項測試與 6,955 三語鍵 |
 | [0.18.1 驗證記錄](docs/VERIFICATION-0.18.1.md) | 懸浮遙測膠囊 HUD 低 CPU 熱修（實機靜置 18s 平均 CPU `1.56%`、主執行緒 `99.96%` 休眠）、鎖定 `/Applications` 防重定位與安全 `preinstall`/`postinstall` 退舊啟新閉環、15 類寫入防打斷互斥門禁、Build 號升級判定與選單列靜默更新提示、935 項測試與 5,460 三語鍵；`--menubar-only` 實體足跡穩態 33.9 MiB（34,737 KB），低於 50 MiB |
@@ -159,4 +160,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **v0.19.2（Build 85）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 工作台` 進階自動化執行與有風扇 Mac 的按需溫控助手及風扇曲線寫入。English、简体中文與繁體中文共 **6,955 鍵** String Catalog 與雙目錄嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、`CleanNestSelfTest`、**1,120 項**本機自動化單元測試（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 2,346 關鍵幀 / 0 錯誤）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機隔離 60 秒靜置實體足跡實測 `--menubar-only` 穩態結束值 30.75 MiB（31,489 KB，全週期峰值 33.86 MiB）、桌面三卡片穩態 30.95 MiB（全週期峰值 33.39 MiB）、懸浮膠囊穩態 30.72 MiB（全週期峰值 32.72 MiB），皆嚴格低於 50 MiB 與 0.5% CPU。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.19.2 驗證記錄](docs/VERIFICATION-0.19.2.md) 中據實揭露。
+目前版本為 **v0.20.0（Build 86）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 工作台` 進階自動化執行與有風扇 Mac 的按需溫控助手及風扇曲線寫入。English、简体中文與繁體中文共 **7,005 鍵** String Catalog 與雙目錄嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、`CleanNestSelfTest`、**1,139 項**本機自動化單元測試（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 3,246 關鍵幀 / 0 錯誤）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機隔離 60 秒六模態實測 `--menubar-only` 穩態結束值 20.13 MiB（均 CPU 0.1336%，全週期峰值 21.63 MiB）、桌面三輕卡片真實螢幕掛載（3 面板實證）穩態 27.45 MiB（0.058% CPU，峰值 46.74 MiB）、遙測膠囊真實螢幕掛載（1 面板實證）穩態 19.03 MiB（0.067% CPU，隱藏態 19.28 MiB / 0.071% / 0.00 FPS）、原生 `MTKView` 前景活態 2.274% CPU / 20.68 FPS / 227.16 MiB、退背景 2 秒寬限期後凍結 0.074% CPU / 0.00 FPS / 64.42 MiB 且尾幀非空白。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.20.0 驗證記錄](docs/VERIFICATION-0.20.0.md) 中據實揭露。

@@ -137,8 +137,8 @@ final class MCPServerTests: XCTestCase {
     }
 
     func testVersionMatchesDistributionPropertyLists() throws {
-        XCTAssertEqual(CleanNestVersion.current, "0.19.2")
-        XCTAssertEqual(CleanNestVersion.build, "85")
+        XCTAssertEqual(CleanNestVersion.current, "0.20.0")
+        XCTAssertEqual(CleanNestVersion.build, "86")
 
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
