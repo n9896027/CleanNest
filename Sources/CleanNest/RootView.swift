@@ -1,71 +1,117 @@
 import AppKit
-import SwiftUI
 import CleanNestCore
+import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(LiveSurfaceGate.self) private var injectedGate: LiveSurfaceGate?
+    @Environment(SurfaceInteractionState.self) private var injectedSurfaceState: SurfaceInteractionState?
+
+    @State private var fallbackGate = LiveSurfaceGate()
+    @State private var fallbackSurfaceState = SurfaceInteractionState()
     @State private var showingFeatureSearch = (ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_PALETTE"] == "1")
     @State private var routeHistory = RouteNavigationHistory(
         initial: NavigationRouteResolver.resolve(legacySurface: .overview)
     )
     @State private var isApplyingHistoryRoute = false
+    @State private var windowCursorPoint: CGPoint?
+
+    var syntheticTime: Double? = nil
+
+    private var activeGate: LiveSurfaceGate {
+        injectedGate ?? fallbackGate
+    }
+
+    private var activeSurfaceState: SurfaceInteractionState {
+        injectedSurfaceState ?? fallbackSurfaceState
+    }
 
     private var activeSelection: SidebarItem {
         store.selection ?? .overview
     }
 
+    private var activeWorkspace: PrimaryWorkspace {
+        activeSelection.workspace
+    }
+
     var body: some View {
+        let gate = activeGate
+        let prototype = activeSurfaceState
+
         ZStack {
-            CNShellBackdrop()
+            // L0 Scene Backdrop (dark #07080C / light porcelain #F4F2ED + 18pt dot matrix + cursor lift)
+            SceneBackdrop(cursorPoint: windowCursorPoint)
 
             if store.snapshotHostsMenuBarPopover {
                 MenuBarPopoverSnapshotHost()
-                    .frame(width: 400, height: 620)
+                    .frame(width: 400, height: 648)
             } else {
-            HStack(spacing: 0) {
-                SidebarView(onOpenSearch: { showingFeatureSearch = true })
-                    .frame(width: 238)
-
-                ZStack(alignment: .bottom) {
-                    AppCanvas()
-
+                // Full-bleed spacious stage: physical top chrome bar (54pt) strictly above content stage
+                // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
+                VStack(spacing: 0) {
+                    topChromeBar
                     WorkspaceDetailContainerView(activeItem: activeSelection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    OperationBanner()
+                        .clipped()
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .background {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(CNTheme.stage)
-                        .shadow(
-                            color: colorScheme == .dark
-                                ? Color.black.opacity(0.42)
-                                : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.075),
-                            radius: 14,
-                            y: 4
+                .ignoresSafeArea(.container, edges: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        // Subtle bottom anchor behind FloatingPillNav only; never dims content above the pill.
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.0),
+                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.55),
+                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.88)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(
-                            colorScheme == .dark ? Color.white.opacity(0.068) : Color.white.opacity(0.94),
-                            lineWidth: colorScheme == .dark ? 0.75 : 1.0
+                        .frame(height: 68)
+                        .allowsHitTesting(false)
+                    }
+                    .overlay(alignment: .bottom) {
+                        FloatingPillNav(
+                            activeWorkspace: activeWorkspace,
+                            onSelect: { workspace in
+                                store.selectWorkspace(workspace)
+                            }
                         )
-                )
-                .padding(.top, 10)
-                .padding(.bottom, 10)
-                .padding(.trailing, 10)
+                        .padding(.bottom, 16)
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        ToastStack()
+                            .padding(.trailing, 20)
+                            .padding(.bottom, 102) // >= 34pt vertical & >= 59pt horizontal clearance from FloatingPillNav
+                    }
+                    .overlay {
+                        // Synthetic pointer overlay during offscreen 60fps demo recording only.
+                        if let cursor = prototype.syntheticCursorPoint {
+                            SyntheticPointerIndicator(pressed: prototype.syntheticCursorPressed)
+                                .position(cursor)
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
+        }
+        .coordinateSpace(name: "cn.window")
+        .environment(gate)
+        .environment(prototype)
+        .onContinuousHover(coordinateSpace: .named("cn.window")) { phase in
+            guard gate.isLive, prototype.syntheticCursorPoint == nil else {
+                if windowCursorPoint != nil { windowCursorPoint = nil }
+                return
+            }
+            switch phase {
+            case .active(let pt):
+                windowCursorPoint = pt
+            case .ended:
+                windowCursorPoint = nil
             }
         }
         .monospacedDigit()
-        .transaction { transaction in
-            transaction.animation = nil
-            transaction.disablesAnimations = true
-        }
-        .tint(CNTheme.accent)
+        .tint(CNSurfaceTokens.accent(for: colorScheme))
         .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
         .background { workspaceKeyboardShortcuts }
@@ -95,13 +141,41 @@ struct RootView: View {
         .onChange(of: historySyncSignature) { _, _ in
             syncCurrentHistoryFrame()
         }
+        .onChange(of: store.phase) { _, newPhase in
+            switch newPhase {
+            case .success(let message):
+                prototype.toastCenter.push(
+                    title: CNL10n.string("操作已完成"),
+                    detail: message,
+                    tone: .success
+                )
+            case .warning(let message):
+                prototype.toastCenter.push(
+                    title: CNL10n.string("需要注意"),
+                    detail: message,
+                    tone: .warning
+                )
+            case .failed(let message):
+                prototype.toastCenter.push(
+                    title: CNL10n.string("未能完成"),
+                    detail: message,
+                    tone: .danger
+                )
+            default:
+                break
+            }
+        }
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
+                .environment(gate)
+                .environment(prototype)
                 .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
+                .environment(gate)
+                .environment(prototype)
                 .cnModalAppearance(store.appearancePreference)
         }
         .task(id: activeSelection) {
@@ -109,56 +183,137 @@ struct RootView: View {
         }
     }
 
+    // MARK: - Unified Physical Top Chrome Bar (Zero Overlap Contract)
+
+    private var topChromeBar: some View {
+        ZStack {
+            HStack(spacing: 12) {
+                topLeftChromeBar
+                    .padding(.leading, 78)
+                Spacer(minLength: 12)
+                topRightChromeControls
+                    .padding(.trailing, 18)
+            }
+            ActivityIsland(syntheticTime: syntheticTime)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 54)
+        .background(
+            LinearGradient(
+                colors: [
+                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.92),
+                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.68),
+                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+        )
+    }
+
+    private var topLeftChromeBar: some View {
+        HStack(spacing: 8) {
+            CNNestMark(size: 20, castsShadow: false)
+            Text("CleanNest")
+                .font(.system(size: 13, weight: .semibold))
+                .tracking(-0.2)
+                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+        }
+        .opacity(0.85)
+    }
+
+    private var topRightChromeControls: some View {
+        HStack(spacing: 8) {
+            Button {
+                showingFeatureSearch = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("⌘K")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                }
+                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .cnGlassCapsule(.l2Floating, showsShadow: false)
+            }
+            .buttonStyle(.plain)
+            .help(CNL10n.string("命令面板与快速跳转（⌘K）"))
+            .accessibilityLabel(CNL10n.string("查找功能"))
+
+            Button {
+                let next: AppAppearancePreference = (colorScheme == .dark) ? .light : .dark
+                store.setAppearancePreference(next)
+            } label: {
+                Image(systemName: colorScheme == .dark ? "sun.max" : "moon")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .frame(width: 28, height: 26)
+                    .cnGlassCapsule(.l2Floating, showsShadow: false)
+            }
+            .buttonStyle(.plain)
+            .help(CNL10n.string("切换暗色 / 亮色瓷感磨砂主题"))
+            .accessibilityLabel(CNL10n.string("切换外观"))
+        }
+    }
+
+    // MARK: - Zero-Animation Keyboard Shortcuts (⌘1–6, ⌘,, ⌘[, ⌘])
+
     private var workspaceKeyboardShortcuts: some View {
         ZStack {
             Button(CNL10n.string("总览")) {
-                store.selectKeyboardShortcut(.command1)
+                staticUpdate { store.selectKeyboardShortcut(.command1) }
             }
             .keyboardShortcut("1", modifiers: .command)
 
             Button(CNL10n.string("运行")) {
-                store.selectKeyboardShortcut(.command2)
+                staticUpdate { store.selectKeyboardShortcut(.command2) }
             }
             .keyboardShortcut("2", modifiers: .command)
 
             Button(CNL10n.string("空间")) {
-                store.selectKeyboardShortcut(.command3)
+                staticUpdate { store.selectKeyboardShortcut(.command3) }
             }
             .keyboardShortcut("3", modifiers: .command)
 
             Button(CNL10n.string("系统")) {
-                store.selectKeyboardShortcut(.command4)
+                staticUpdate { store.selectKeyboardShortcut(.command4) }
             }
             .keyboardShortcut("4", modifiers: .command)
 
             Button(CNL10n.string("记录与恢复")) {
-                store.selectKeyboardShortcut(.command5)
+                staticUpdate { store.selectKeyboardShortcut(.command5) }
             }
             .keyboardShortcut("5", modifiers: .command)
 
             Button(CNL10n.string("Pro 工作台")) {
-                store.selectKeyboardShortcut(.command6)
+                staticUpdate { store.selectKeyboardShortcut(.command6) }
             }
             .keyboardShortcut("6", modifiers: .command)
 
             Button(PrimaryWorkspace.settings.displayName) {
-                store.selectKeyboardShortcut(.commandComma)
+                staticUpdate { store.selectKeyboardShortcut(.commandComma) }
             }
             .keyboardShortcut(",", modifiers: .command)
+
             Button("查找功能") {
                 showingFeatureSearch = true
             }
             .keyboardShortcut("k", modifiers: .command)
+
             Button("返回") {
                 if let route = routeHistory.back() {
-                    applyHistoryRoute(route)
+                    staticUpdate { applyHistoryRoute(route) }
                 }
             }
             .disabled(!routeHistory.canGoBack)
             .keyboardShortcut("[", modifiers: .command)
+
             Button("前进") {
                 if let route = routeHistory.forward() {
-                    applyHistoryRoute(route)
+                    staticUpdate { applyHistoryRoute(route) }
                 }
             }
             .disabled(!routeHistory.canGoForward)
@@ -326,368 +481,25 @@ struct RootView: View {
     }
 }
 
-private struct SidebarView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var hoveredWorkspace: PrimaryWorkspace?
-    let onOpenSearch: () -> Void
-
-    private var activeWorkspace: PrimaryWorkspace {
-        (store.selection ?? .overview).workspace
-    }
+/// Crisp synthetic macOS-style pointer rendered inside offscreen 60fps demo captures
+/// so scripted hover/click/press interactions are visually unmistakable without touching real hardware input.
+private struct SyntheticPointerIndicator: View {
+    let pressed: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            brand
-                .padding(.top, 38)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 16)
-
-            VStack(alignment: .leading, spacing: 3.5) {
-                ForEach(PrimaryWorkspace.primaryWorkspaces) { workspace in
-                    workspaceRow(workspace)
-                }
+        ZStack(alignment: .topLeading) {
+            if pressed {
+                Circle()
+                    .stroke(Color(red: 0.490, green: 0.827, blue: 0.988).opacity(0.50), lineWidth: 1.2)
+                    .frame(width: 14, height: 14)
+                    .offset(x: -6, y: -6)
             }
-            .padding(.horizontal, 13)
-
-            Spacer(minLength: 16)
-
-            sidebarHudSwitchGroove
-                .padding(.horizontal, 13)
-                .padding(.bottom, 10)
-
-            sidebarBottomBar
-                .padding(.horizontal, 10)
-                .padding(.bottom, 14)
-        }
-    }
-
-    private var brand: some View {
-        let isDark = (colorScheme == .dark)
-        return HStack(spacing: 10) {
-            CNNestMark(size: 30, castsShadow: false)
-            Text("CleanNest")
-                .font(.system(size: 15, weight: .semibold))
-                .tracking(-0.25)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            Button(action: onOpenSearch) {
-                HStack(spacing: 3.5) {
-                    Image(systemName: "sparkle.magnifyingglass")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isDark ? CNTheme.haloCyan : CNTheme.accent)
-                    Text("⌘K")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 8.5)
-                .padding(.vertical, 4.5)
-                .cnLiquidGlassCapsule(interactive: true)
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: isDark
-                                    ? [CNTheme.haloCoral.opacity(0.55), CNTheme.haloCyan.opacity(0.45), CNTheme.haloCyan.opacity(0.60)]
-                                    : [
-                                        Color(red: 0.95, green: 0.67, blue: 0.63).opacity(0.75),
-                                        Color.white,
-                                        Color(red: 0.52, green: 0.81, blue: 0.90).opacity(0.75)
-                                    ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.9
-                        )
-                }
-            }
-            .buttonStyle(.plain)
-            .help("命令面板与快速跳转（⌘K）")
-            .accessibilityLabel(CNL10n.string("查找功能"))
-        }
-    }
-
-    private func workspaceBadge(for workspace: PrimaryWorkspace) -> (text: String, tint: Color)? {
-        switch workspace {
-        case .runtime:
-            let orphans = store.effectiveOrphanMCPCount
-            if orphans > 0 {
-                return ("\(orphans)", CNTheme.warning)
-            }
-            return nil
-        case .system:
-            if store.systemAlertEvents.contains(where: \.isActive) {
-                return ("!", CNTheme.warning)
-            }
-            return nil
-        case .pro:
-            if store.proTurboJournal != nil || store.thermalEscortActive {
-                return (CNL10n.string("运行中"), CNTheme.success)
-            }
-            switch store.proLicenseOverview.tier {
-            case .unlicensed:
-                return nil
-            case .foundingPro:
-                return ("PRO", CNTheme.success)
-            case .teamPack:
-                return ("TEAM", CNTheme.mint)
-            }
-        default:
-            return nil
-        }
-    }
-
-    private var proSidebarOpportunityHint: String {
-        if store.demoMode,
-           let stage = store.spaceAdvisorReport?.storageSlimming?.stage,
-           stage.reclaimableBytes > 0 {
-            return CNL10n.format("空间计划约 %@", CleanNestFormatting.bytes(stage.reclaimableBytes))
-        }
-        if store.proTurboJournal != nil {
-            return CNL10n.string("会话进行中 · 可恢复应用")
-        }
-        if store.thermalEscortActive {
-            return CNL10n.string("温控托管中 · 可一键交还")
-        }
-        if let plan = store.proTurboPlan, plan.estimatedTotalReclaimableBytes > 0 {
-            return CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(plan.estimatedTotalReclaimableBytes))
-        }
-        if let vault = store.proModelVaultReport, vault.totalEstimatedCoWReclaimableBytes > 0 {
-            return CNL10n.format("同卷可共享 %@", CleanNestFormatting.bytes(vault.totalEstimatedCoWReclaimableBytes))
-        }
-        if store.effectiveOrphanMCPCount > 0 {
-            return CNL10n.format("仅残留进程 %d 个", store.effectiveOrphanMCPCount)
-        }
-        return CNL10n.string("查看可用功能")
-    }
-
-    private func workspaceRow(_ workspace: PrimaryWorkspace) -> some View {
-        let isSelected = activeWorkspace == workspace
-        let isHovered = hoveredWorkspace == workspace
-        let badge = workspaceBadge(for: workspace)
-        return Button {
-            staticUpdate {
-                store.selectWorkspace(workspace)
-            }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: workspace.symbol)
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? CNTheme.accent : Color.secondary)
-                    .frame(width: 20, alignment: .center)
-
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(workspace.displayName)
-                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .lineLimit(1)
-                    if workspace == .pro {
-                        let hintColor: Color = isSelected ? CNTheme.accent : Color.secondary
-                        Text(proSidebarOpportunityHint)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(hintColor)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                if let badge {
-                    Text(badge.text)
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(badge.tint)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(badge.tint.opacity(0.14), in: Capsule())
-                }
-            }
-            .padding(.horizontal, 11)
-            .frame(height: workspace == .pro ? 44 : 36)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .background {
-            if isSelected {
-                if colorScheme == .dark {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.075, green: 0.090, blue: 0.133),
-                                    Color(red: 0.047, green: 0.059, blue: 0.086)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .shadow(color: CNTheme.haloCyan.opacity(0.14), radius: 8, x: 3, y: 2)
-                        .shadow(color: Color.black.opacity(0.42), radius: 7, y: 2)
-                } else {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white,
-                                    Color(red: 0.980, green: 0.973, blue: 0.957)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
-                            .shadow(.inner(color: Color(red: 0.75, green: 0.73, blue: 0.69).opacity(0.25), radius: 2.5, x: 0, y: -1.5))
-                        )
-                        .shadow(color: Color(red: 0.95, green: 0.68, blue: 0.64).opacity(0.14), radius: 8, x: -3, y: 1)
-                        .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.08), radius: 8, y: 3)
-                }
-            } else if isHovered {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(CNTheme.rowHover)
-            }
-        }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: colorScheme == .dark
-                                ? [
-                                    CNTheme.haloCoral.opacity(0.75),
-                                    CNTheme.haloCyan.opacity(0.60),
-                                    CNTheme.haloCyan.opacity(0.82)
-                                ]
-                                : [
-                                    Color(red: 0.953, green: 0.667, blue: 0.627),
-                                    Color.white,
-                                    Color(red: 0.694, green: 0.765, blue: 0.941),
-                                    Color(red: 0.522, green: 0.812, blue: 0.902)
-                                ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: colorScheme == .dark ? 1.05 : 1.25
-                    )
-            }
-        }
-        .onHover { hovering in
-            hoveredWorkspace = hovering ? workspace : (hoveredWorkspace == workspace ? nil : hoveredWorkspace)
-        }
-        .help(
-            workspace.shortcutNumber.map { CNL10n.format("%@ · %@（⌘%d）", workspace.displayName, workspace.subtitle, $0) }
-                ?? (workspace == .settings ? CNL10n.format("%@（⌘,）", workspace.displayName) : workspace.displayName)
-        )
-        .accessibilityLabel(workspace.displayName)
-        .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
-    }
-
-    private var sidebarHudSwitchGroove: some View {
-        let isDark = (colorScheme == .dark)
-        return HStack(spacing: 8) {
-            Text("桌面轻卡片常驻")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            Toggle(
-                "桌面轻卡片常驻",
-                isOn: Binding(
-                    get: { store.desktopWidgetsEnabled },
-                    set: { store.setDesktopWidgetsEnabled($0) }
-                )
-            )
-            .labelsHidden()
-            .toggleStyle(CNHaloToggleStyle(width: 42, height: 23))
-            .accessibilityLabel(CNL10n.string("桌面轻卡片常驻"))
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .padding(.vertical, 7.5)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-            if isDark {
-                shape.fill(Color.white.opacity(0.025))
-            } else {
-                shape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.894, green: 0.878, blue: 0.847),
-                            Color(red: 0.933, green: 0.918, blue: 0.894)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .shadow(.inner(color: Color(red: 0.36, green: 0.32, blue: 0.28).opacity(0.14), radius: 3, x: 0, y: 1.5))
-                    .shadow(.inner(color: .white.opacity(0.90), radius: 0.8, x: 0, y: -1.0))
-                )
-            }
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(isDark ? Color.white.opacity(0.065) : Color.white.opacity(0.75), lineWidth: 0.7)
-        )
-    }
-
-    private var sidebarBottomBar: some View {
-        HStack(spacing: 4) {
-            Button {
-                store.selectWorkspace(.settings)
-            } label: {
-                HStack(spacing: 5.5) {
-                    Image(systemName: activeWorkspace == .settings ? "gearshape.fill" : "gearshape")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(activeWorkspace == .settings ? CNTheme.accent : .secondary)
-                    Text(PrimaryWorkspace.settings.displayName)
-                        .font(.system(size: 12.5, weight: activeWorkspace == .settings ? .semibold : .regular))
-                        .foregroundStyle(activeWorkspace == .settings ? .primary : .secondary)
-                }
-                .padding(.vertical, 5)
-                .padding(.horizontal, 4)
-                .fixedSize(horizontal: true, vertical: false)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(PrimaryWorkspace.settings.displayName)
-
-            Spacer(minLength: 4)
-
-            Button {
-                let next: AppAppearancePreference
-                switch store.appearancePreference {
-                case .light: next = .dark
-                case .dark: next = .system
-                case .system: next = .light
-                }
-                store.setAppearancePreference(next)
-            } label: {
-                HStack(spacing: 4.5) {
-                    Image(systemName: appearanceSymbol)
-                        .font(.system(size: 10.5, weight: .medium))
-                    Text(CNL10n.string(store.appearancePreference.displayName))
-                        .font(.system(size: 11, weight: .medium))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .cnLiquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-            .help(CNL10n.string(store.appearancePreference.displayName))
-            .accessibilityLabel(CNL10n.string(store.appearancePreference.displayName))
-
-            Text(AppMetadata.shortVersion.map { "v\($0)" } ?? "dev")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.trailing, 4)
-        }
-    }
-
-    private var appearanceSymbol: String {
-        switch store.appearancePreference {
-        case .light: return "sun.max"
-        case .dark: return "moon"
-        case .system: return "circle.lefthalf.filled"
+            Image(systemName: "cursorarrow")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .shadow(color: Color.black.opacity(0.75), radius: 3, x: 0, y: 1.5)
+                .scaleEffect(pressed ? 0.90 : 1.0)
+                .offset(x: -3, y: -2)
         }
     }
 }
@@ -718,11 +530,7 @@ struct TechnicalDetailSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(CNTheme.hairline, lineWidth: 0.65)
-            )
+            .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
 
             HStack {
                 Spacer()
@@ -730,10 +538,11 @@ struct TechnicalDetailSheet: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(detail, forType: .string)
                 }
-                .cnGlassButton()
+                .cnSecondaryGlassButton(size: .regular)
             }
         }
         .padding(22)
+        .monospacedDigit()
         .background(CNTheme.stage)
         .frame(width: 620, height: 420)
     }

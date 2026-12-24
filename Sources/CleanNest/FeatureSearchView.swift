@@ -86,7 +86,14 @@ struct FeatureSearchView: View {
         let isDark = (colorScheme == .dark)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                CNAkoyaPearlOrb(diameter: 24, symbol: "magnifyingglass", symbolSize: 10.5, isEnergized: true)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(isDark ? CNSurfaceTokens.auroraIce(for: .dark) : CNSurfaceTokens.accent(for: .light))
+                    .frame(width: 24, height: 24)
+                    .background(
+                        (isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)),
+                        in: Circle()
+                    )
                 TextField("搜索功能页、已载入 App、模型、Agent 或系统数据…", text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14.5))
@@ -105,9 +112,8 @@ struct FeatureSearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 13))
-                            .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.plain)
+                    .cnGhostPillButton(iconOnly: true, size: .mini)
                     .accessibilityLabel(CNL10n.string("清除搜索"))
                 }
                 Button {
@@ -115,77 +121,38 @@ struct FeatureSearchView: View {
                 } label: {
                     CNKeycapBadge(text: "ESC")
                 }
-                .buttonStyle(.plain)
+                .cnGhostPillButton(size: .mini)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("关闭")
             }
             .padding(.leading, 10)
-            .padding(.trailing, 14)
-            .padding(.vertical, 9)
-            .background {
-                if isDark {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.063, green: 0.078, blue: 0.114),
-                                    Color(red: 0.039, green: 0.047, blue: 0.071)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                } else {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white,
-                                    Color(red: 0.988, green: 0.976, blue: 0.980),
-                                    Color(red: 0.953, green: 0.941, blue: 0.965)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .shadow(.inner(color: .white, radius: 1.0, x: 0, y: 1.8))
-                            .shadow(.inner(color: Color(red: 0.71, green: 0.74, blue: 0.8).opacity(0.24), radius: 2, x: 0, y: -1.5))
-                        )
-                }
-            }
+            .padding(.trailing, 10)
+            .padding(.vertical, 6)
+            .cnGlassCapsule(.l2Floating, showsStroke: false, showsShadow: true)
             .overlay {
                 Capsule()
                     .strokeBorder(
                         LinearGradient(
-                            colors: isDark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
-                                : [
-                                    Color(red: 0.949, green: 0.647, blue: 0.600),
-                                    Color.white,
-                                    Color(red: 0.639, green: 0.725, blue: 0.941),
-                                    Color(red: 0.494, green: 0.788, blue: 0.886)
-                                ],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.82),
+                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.90),
+                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.78)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1.35
+                        lineWidth: 1.25
                     )
             }
             .shadow(
-                color: isDark ? CNTheme.haloCoral.opacity(0.16) : Color(red: 0.95, green: 0.65, blue: 0.60).opacity(0.16),
-                radius: 10,
-                x: -4,
-                y: 2
-            )
-            .shadow(
-                color: isDark ? CNTheme.haloCyan.opacity(0.18) : Color(red: 0.49, green: 0.79, blue: 0.89).opacity(0.18),
-                radius: 11,
-                x: 5,
-                y: 3
+                color: isDark ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.18) : Color(red: 0.20, green: 0.32, blue: 0.38).opacity(0.12),
+                radius: 12,
+                y: 4
             )
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
 
-            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+            CNOpticalDivider()
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -205,7 +172,7 @@ struct FeatureSearchView: View {
                                     selectedIndex = 0
                                     searchFocused = true
                                 }
-                                .controlSize(.small)
+                                .cnSecondaryGlassButton(size: .small)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(32)
@@ -223,7 +190,7 @@ struct FeatureSearchView: View {
                 }
             }
 
-            Rectangle().fill(CNTheme.divider).frame(height: 0.75)
+            CNOpticalDivider()
 
             HStack(spacing: 10) {
                 Text("↑↓ 选择 · 回车打开 · 这里只导航，不执行清理或启停操作")
@@ -244,7 +211,8 @@ struct FeatureSearchView: View {
             .padding(.vertical, 10)
             .background(CNTheme.surfaceSubtle)
         }
-        .background(CNTheme.stage)
+        .monospacedDigit()
+        .cnGlassSurface(.l2Floating, cornerRadius: CNSurfaceTokens.cardRadius)
         .frame(width: 656, height: 500)
         .onChange(of: query) { _, _ in
             selectedIndex = 0

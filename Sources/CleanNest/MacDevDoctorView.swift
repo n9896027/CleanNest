@@ -42,7 +42,7 @@ struct HardwareLongevityCard: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("查看健康寿命", action: onRefresh)
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                     }
                 }
             }
@@ -323,8 +323,11 @@ struct MacDevDoctorView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .onAppear {
             if !showAllBrokenSymlinks, let links = report?.toolchainHealth.brokenSymlinks {
                 store.retainBrokenSymlinkSelections(in: Array(links.prefix(20)))
@@ -453,7 +456,7 @@ struct MacDevDoctorView: View {
         return SurfaceCard(
             title: "硬件寿命摘要",
             symbol: "battery.100percent.bolt",
-            prominence: .quiet,
+            prominence: .standard,
             tint: hasWarning ? CNTheme.warning : CNTheme.mint
         ) {
             HStack(alignment: .center, spacing: 12) {
@@ -583,7 +586,7 @@ struct MacDevDoctorView: View {
             Button("Finder") {
                 store.revealInFinder(URL(fileURLWithPath: finding.path))
             }
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .mini)
         }
         .padding(.vertical, 3)
     }
@@ -623,9 +626,7 @@ struct MacDevDoctorView: View {
                                 systemImage: "trash"
                             )
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(CNTheme.warning)
-                        .controlSize(.small)
+                        .cnDestructiveGlassButton(size: .small)
                         .disabled(store.trashingBrokenLaunchAgents)
                     }
                 }

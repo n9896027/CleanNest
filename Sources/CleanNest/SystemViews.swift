@@ -182,8 +182,11 @@ struct SystemStatusView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .onAppear {
             realtimeSample = store.nativeMonitorSample
             applyRequestedProcessNavigationIfNeeded()
@@ -802,33 +805,31 @@ struct SystemStatusView: View {
 
     private var metricHistoryControls: some View {
         HStack(spacing: 10) {
-            Picker("图表内容", selection: $trendChartMode) {
-                ForEach(TrendChartMode.allCases) { mode in
-                    Text(CNL10n.string(mode.rawValue)).tag(mode)
-                }
+            CNAuroraSegmentedControl(
+                options: TrendChartMode.allCases,
+                selection: $trendChartMode,
+                compact: true
+            ) { mode in
+                CNL10n.string(mode.rawValue)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .tint(nil)
-            .frame(width: 164)
-            Picker("时间范围", selection: Binding(
-                get: { store.metricHistoryRange },
-                set: { newRange in
-                    guard newRange != store.metricHistoryRange else { return }
-                    DispatchQueue.main.async {
-                        Task { await store.setMetricHistoryRange(newRange) }
+            CNAuroraSegmentedControl(
+                items: [
+                    CNAuroraSegmentItem(id: MetricHistoryRange.hour, title: "1 小时"),
+                    CNAuroraSegmentItem(id: MetricHistoryRange.day, title: "24 小时"),
+                    CNAuroraSegmentItem(id: MetricHistoryRange.week, title: "7 天"),
+                    CNAuroraSegmentItem(id: MetricHistoryRange.month, title: "30 天")
+                ],
+                selection: Binding(
+                    get: { store.metricHistoryRange },
+                    set: { newRange in
+                        guard newRange != store.metricHistoryRange else { return }
+                        DispatchQueue.main.async {
+                            Task { await store.setMetricHistoryRange(newRange) }
+                        }
                     }
-                }
-            )) {
-                Text("1 小时").tag(MetricHistoryRange.hour)
-                Text("24 小时").tag(MetricHistoryRange.day)
-                Text("7 天").tag(MetricHistoryRange.week)
-                Text("30 天").tag(MetricHistoryRange.month)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .tint(nil)
-            .frame(width: 260)
+                ),
+                compact: true
+            )
         }
     }
 
@@ -1226,14 +1227,14 @@ struct SystemStatusView: View {
 
     private func processCardHeaderControls(snapshot: SystemSnapshot?) -> some View {
         HStack(spacing: 8) {
-            Picker("进程排序", selection: $processSortMode) {
-                Text("按内存").tag(ProcessSortMode.memory)
-                Text("按 CPU").tag(ProcessSortMode.cpu)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .tint(nil)
-            .frame(width: 152)
+            CNAuroraSegmentedControl(
+                items: [
+                    CNAuroraSegmentItem(id: ProcessSortMode.memory, title: "按内存"),
+                    CNAuroraSegmentItem(id: ProcessSortMode.cpu, title: "按 CPU")
+                ],
+                selection: $processSortMode,
+                compact: true
+            )
 
             if let count = snapshot?.processCount {
                 StatusPill(
@@ -1858,8 +1859,11 @@ struct MaintenanceView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .alert(item: $pendingAction) { action in
             Alert(
                 title: Text(CNL10n.format("执行“%@”？", CNL10n.string(action.displayName))),

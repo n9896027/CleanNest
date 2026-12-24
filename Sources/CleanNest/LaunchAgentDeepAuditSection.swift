@@ -280,8 +280,7 @@ struct LaunchAgentDeepAuditSection: View {
                         store.copyPlainTextToPasteboard(command)
                         triggerCopiedFeedback(for: finding.id)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
 
                     if copiedFindingID == finding.id {
                         Label("已复制", systemImage: "checkmark.circle")
@@ -294,24 +293,21 @@ struct LaunchAgentDeepAuditSection: View {
                     Button("在访达中显示") {
                         store.revealArbitraryPathInFinder(path)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             case .disabledSupervisorColdWeights:
                 if finding.coldWeights?.weightsLocked != true {
                     Button("前往本地模型") {
                         store.navigateToSpaceSavingDestination(.localModels)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             case .danglingScheduledJob:
                 if let path = finding.plistPath, !store.demoMode {
                     Button("在访达中显示") {
                         store.revealArbitraryPathInFinder(path)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
             Spacer()
@@ -326,8 +322,7 @@ struct LaunchAgentDeepAuditSection: View {
                 Button("在访达中显示") {
                     store.revealArbitraryPathInFinder(path)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
             }
             Spacer()
         }

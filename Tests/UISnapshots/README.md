@@ -24,11 +24,13 @@ objects. The script uses Xcode's SwiftSyntax libraries and requires the Swift Bu
 ## Scope
 
 * All 13 canonical destinations through `RootView`, plus a separate Ports segment,
-  four standalone Pro charts and three HUD modes. Each runs in zh-Hans, en and
-  zh-Hant, Aqua and Dark Aqua, at 900×668 and 1440×900 points. The HUD retains its
-  production 444×64 placement inside each viewport. Both chart data and the demo
-  store use synthetic readings. The private HUD view declaration is copied verbatim
-  into a temporary compilation unit so the panel controller never runs.
+  three HUD modes (`hud-idle`, `hud-escort`, `hud-critical`), and the standalone
+  update prompt (`update-prompt`) — 18 cases × 3 locales × 4 theme/width variants =
+  216 strict renders (`3,246` key frames in `v0.20.0` Build `86`). Each runs in
+  zh-Hans, en and zh-Hant, Aqua and Dark Aqua, at 900×668 and 1440×900 points.
+  The HUD retains its production 444×64 placement inside each viewport. Both chart
+  data and the demo store use synthetic readings. The private HUD view declaration
+  is copied verbatim into a temporary compilation unit so the panel controller never runs.
 * Each language gets a fresh process, temporary home and actual localized bundle.
   The probe denies filesystem reads and writes under /Users and /Volumes, and
   outbound networking. It skips page auto-scans. Expensive builds and snapshots

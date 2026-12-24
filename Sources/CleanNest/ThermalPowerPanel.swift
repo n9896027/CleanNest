@@ -178,39 +178,79 @@ struct ThermalMenuBarPill: View {
     }
 
     var body: some View {
+        let isDark = (colorScheme == .dark)
+        let isAlert = pill.thermalState == .serious || pill.thermalState == .critical
+        let accent = isAlert ? CNSurfaceTokens.danger(for: colorScheme) : CNSurfaceTokens.auroraEmerald(for: colorScheme)
+
         Button(action: onOpen) {
-            HStack(spacing: 8) {
-                Image(systemName: "bolt.circle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(CNTheme.accent)
-                Text(CNL10n.string("热功耗"))
-                    .font(.caption.weight(.semibold))
-                Text(pill.systemWattsText.map { $0 + " W" } ?? "—")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                Text(pill.peakCelsiusText.map { $0 + "°" } ?? "—")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                Text(CNL10n.string(thermalTitle(pill.thermalState)))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.up.forward")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.tertiary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(accent.opacity(isDark ? 0.18 : 0.12))
+                            .frame(width: 24, height: 24)
+                        Image(systemName: "bolt.circle")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(accent)
+                    }
+                    Text(CNL10n.string("热功耗"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(pill.systemWattsText.map { $0 + " W" } ?? "—")
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(pill.peakCelsiusText.map { $0 + "°" } ?? "—")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(CNL10n.string(thermalTitle(pill.thermalState)))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.88)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.up.forward")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
+                }
+
+                // Restrained flat aurora energy hairline representing current power envelope
+                GeometryReader { geo in
+                    let watts = pill.systemWattsText.flatMap(Double.init) ?? 14.0
+                    let ratio = min(1.0, max(0.08, watts / 65.0))
+                    let fillW = max(8, geo.size.width * CGFloat(ratio))
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
+                            .frame(height: 3.5)
+                        Capsule()
+                            .fill(
+                                isAlert
+                                    ? LinearGradient(colors: [CNTheme.warning, CNSurfaceTokens.danger(for: colorScheme)], startPoint: .leading, endPoint: .trailing)
+                                    : CNSurfaceTokens.scanGradient(for: colorScheme)
+                            )
+                            .frame(width: fillW, height: 3.5)
+                    }
+                }
+                .frame(height: 4)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                CNTheme.accent.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(CNTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.16), lineWidth: 0.7)
-            )
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
+            .overlay {
+                if isAlert {
+                    RoundedRectangle(cornerRadius: CNSurfaceTokens.innerBlockRadius, style: .continuous)
+                        .strokeBorder(accent.opacity(0.42), lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(CNL10n.string("打开热功耗"))

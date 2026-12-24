@@ -108,8 +108,11 @@ struct LocalModelsView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .background {
             Button("聚焦搜索") {
                 staticUpdate {
@@ -220,7 +223,9 @@ struct LocalModelsView: View {
                     .padding(.top, 8)
             }
         }
-        .cnCard(prominence: .prominent, tint: tint)
+        .padding(20)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
         .accessibilityElement(children: .contain)
     }
 
@@ -298,7 +303,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("停止模型服务", systemImage: "stop.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(store.localAIServiceState.isBusy)
                 Text("先发送正常终止；不会批量结束同名进程。")
                     .font(.caption2)
@@ -316,7 +321,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("停用并关闭…", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(store.stoppingExternalLocalModelRuntimeID != nil)
                 Text("已发现自动拉起来源；停用后可在本页重新启用。")
                     .font(.caption2)
@@ -335,7 +340,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("关闭外部服务…", systemImage: "stop.circle")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(store.stoppingExternalLocalModelRuntimeID != nil)
                 Text("先显示风险并复核精确 PID，再发送正常退出。")
                     .font(.caption2)
@@ -351,7 +356,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("重新启用守护", systemImage: "play.circle")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnPrimaryAuroraButton(size: .regular)
                 .disabled(store.stoppingExternalLocalModelRuntimeID != nil)
                 Text("重新允许 launchd 启动这个模型服务。")
                     .font(.caption2)
@@ -365,7 +370,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("启动已配置模型", systemImage: "play.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnPrimaryAuroraButton(size: .regular)
                 .disabled(store.localAIServiceState.isBusy)
                 Text("启动后由 CleanNest 持有并可安全停止。")
                     .font(.caption2)
@@ -377,7 +382,7 @@ struct LocalModelsView: View {
             } label: {
                 Label("完善启动配置", systemImage: "slider.horizontal.3")
             }
-            .buttonStyle(.borderedProminent)
+            .cnPrimaryAuroraButton(size: .regular)
         } else {
             VStack(alignment: .trailing, spacing: 7) {
                 StatusPill(text: "身份不足 · 只读", symbol: "lock", style: .neutral)
@@ -976,10 +981,11 @@ struct LocalModelsView: View {
                     } label: {
                         Label("启动已配置模型", systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
                     .disabled(!store.configuredLocalModelCanStart)
 
                     Button("更换模型或平台") { store.openSettings(.localAI) }
+                        .cnSecondaryGlassButton(size: .small)
                     Spacer()
                 }
             }
@@ -1008,7 +1014,7 @@ struct LocalModelsView: View {
                     Button(store.localAIBenchmarkResult == nil ? "运行最小测速" : "重新测速") {
                         Task { await store.runLocalAIBenchmark() }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
                     .disabled(!store.localAIIsReady || store.localAIBenchmarkPhase.isRunning)
                     .accessibilityHint("发送一个仅包含 OK 的本机推理请求")
                 }
@@ -1748,14 +1754,14 @@ private struct OllamaModelRemovalConfirmation: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
-            .background(CNTheme.warning.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .cnOpticalInnerBlock(padding: 14, tint: CNTheme.warning)
 
             Toggle("我已知晓模型权重不会进入废纸篓且需要时须重新下载", isOn: $acknowledged)
                 .toggleStyle(.checkbox)
 
             HStack {
                 Button("取消", role: .cancel) { dismiss() }
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(role: .destructive) {
@@ -1764,12 +1770,14 @@ private struct OllamaModelRemovalConfirmation: View {
                 } label: {
                     Label("复核并执行 ollama rm", systemImage: "checkmark.shield")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(!acknowledged)
             }
         }
         .padding(24)
         .frame(width: 560)
+        .monospacedDigit()
+        .background(CNTheme.stage)
     }
 }
 
@@ -1822,8 +1830,7 @@ private struct HuggingFaceModelRemovalConfirmation: View {
                         .padding(10)
                 }
                 .frame(maxHeight: 160)
-                .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(CNTheme.divider, lineWidth: 0.7))
+                .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
             }
 
             if !preview.hasDeletableItems {
@@ -1842,6 +1849,7 @@ private struct HuggingFaceModelRemovalConfirmation: View {
                     onCancel()
                     dismiss()
                 }
+                .cnSecondaryGlassButton(size: .regular)
                 .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(role: .destructive) {
@@ -1850,12 +1858,14 @@ private struct HuggingFaceModelRemovalConfirmation: View {
                 } label: {
                     Label("复核并执行 hf cache rm", systemImage: "checkmark.shield")
                 }
-                .buttonStyle(.borderedProminent)
+                .cnDestructiveGlassButton(size: .regular)
                 .disabled(!acknowledged || !preview.hasDeletableItems)
             }
         }
         .padding(24)
         .frame(width: 600)
+        .monospacedDigit()
+        .background(CNTheme.stage)
     }
 }
 

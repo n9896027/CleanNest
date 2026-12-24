@@ -60,17 +60,14 @@ struct AgentDesktopCandidateInventorySection: View {
                             } label: {
                                 Label("在 Finder 中显示", systemImage: "arrow.right.circle")
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(CNTheme.accent)
+                            .cnGhostPillButton(size: .mini)
                             Spacer()
                             Label("只读，不提供卸载", systemImage: "lock.shield")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .font(.caption)
                     }
-                    .padding(16)
-                    .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(CNTheme.divider, lineWidth: 0.7))
+                    .cnOpticalInnerBlock(padding: 16)
                 }
             }
             Text("这些条目没有卸载权限。请从官方渠道重新安装或等待样本验收；不会仅凭 App 名称放行。")

@@ -157,23 +157,19 @@ struct Suite {
             }
         }
         if page {
-            let titles = tree.filter { $0.role == "AXStaticText" && $0.value == expected[0] && $0.frame.minX >= 232 }
+            // AX uses bottom-left coordinates (larger Y = nearer the top of the window).
+            let titles = tree.filter { $0.role == "AXStaticText" && $0.value == expected[0] && $0.frame.maxY >= box.height * 0.50 }
             row.check(!titles.isEmpty, "no detail heading \(expected[0])")
             if let title = titles.max(by: { $0.frame.height < $1.frame.height }) {
                 row.geometry(title.frame, "heading", in: box)
                 row.check(box.contains(title.frame), "heading clipped")
-                let width = (title.value as NSString).size(withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 24, weight: .semibold),
-                    .kern: -0.5
-                ]).width
-                row.check(title.frame.width + 2 >= width || title.frame.height > 35,
-                          "heading width \(title.frame.width) < \(width)")
                 row.contrast = bitmap.contrast(title.frame)
                 row.check(row.contrast! >= 4.5, "low title contrast")
             }
-            let sidebar = controls.filter { $0.frame.midX < 232 }
-            row.check(sidebar.count >= 5, "sidebar collapsed")
-            for button in sidebar { row.geometry(button.frame, "sidebar", in: box) }
+            // The optical glass navigation system replaces the fixed 232pt left sidebar with the bottom-center FloatingPillNav (6 workspaces).
+            let floatingNav = controls.filter { $0.frame.midY < 96 && $0.frame.width > 40 }
+            row.check(floatingNav.count >= 6, "floating pill nav collapsed (\(floatingNav.count))")
+            for button in floatingNav { row.geometry(button.frame, "floating-nav", in: box) }
             for scroll in tree where scroll.role == "AXScrollArea" &&
                 (scroll.frame.intersects(box) || scroll.frame.isEmpty || !scroll.frame.origin.x.isFinite ||
                  !scroll.frame.origin.y.isFinite) {

@@ -34,9 +34,12 @@ struct EvolutionView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
             .accessibilityElement(children: .contain)
         }
+        .cnFloatingNavScrollMask()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("清理习惯")
         .alert("清空所有清理习惯？", isPresented: $confirmingReset) {
@@ -89,15 +92,13 @@ struct EvolutionView: View {
                 } label: {
                     Label("先去扫描一次", systemImage: "sparkle.magnifyingglass")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .cnPrimaryAuroraButton(size: .regular)
                 .disabled(store.isWorking)
 
                 Button("设置本机模型") {
                     store.openSettings(.localAI)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .cnSecondaryGlassButton(size: .regular)
             }
         }
     }
@@ -301,7 +302,7 @@ struct EvolutionView: View {
                         Button(CNL10n.format("再显示 %d 组", min(100, clusters.count - visibleClusters.count))) {
                             visibleRuleLimit += 100
                         }
-                        .buttonStyle(.borderless)
+                        .cnGhostPillButton(size: .small)
                         .frame(maxWidth: .infinity)
                         .accessibilityHint("只加载更多习惯，不会启用或修改")
                     }
@@ -331,8 +332,7 @@ struct EvolutionView: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
         }
-        .padding(12)
-        .background(CNTheme.cyan.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+        .cnOpticalInnerBlock(padding: 12, tint: CNTheme.cyan)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(CNL10n.format("习惯排序影响，命中 %d 项，移动 %d 项，没有自动改变选择", impact.matchedCount, impact.movedCount))
     }
@@ -405,19 +405,21 @@ struct EvolutionView: View {
         HStack(spacing: 8) {
             if cluster.pendingCount > 0 || cluster.pausedCount > 0 {
                 Button("启用") { store.enableCleanupRuleCluster(cluster) }
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(CNL10n.format("启用 %@ 习惯", clusterTitle))
+                    .cnPrimaryAuroraButton(size: .small)
+                    .accessibilityLabel(CNL10n.format("启用 %@ 习惯", clusterTitle))
                 Button("先试 7 天") { store.trialCleanupRuleCluster(cluster) }
-                .accessibilityLabel(CNL10n.format("先试 7 天 %@ 习惯", clusterTitle))
+                    .cnSecondaryGlassButton(size: .small)
+                    .accessibilityLabel(CNL10n.format("先试 7 天 %@ 习惯", clusterTitle))
             }
             if cluster.enabledCount > 0 {
                 Button("暂停") { store.pauseCleanupRuleCluster(cluster) }
-                .accessibilityLabel(CNL10n.format("暂停 %@ 习惯", clusterTitle))
+                    .cnSecondaryGlassButton(size: .small)
+                    .accessibilityLabel(CNL10n.format("暂停 %@ 习惯", clusterTitle))
             }
             Button("撤销", role: .destructive) { store.removeCleanupRuleCluster(cluster) }
+                .cnDestructiveGlassButton(size: .small)
                 .accessibilityLabel(CNL10n.format("撤销 %@ 习惯", clusterTitle))
         }
-        .controlSize(.small)
     }
 
     private func ruleClusterStateText(_ cluster: CleanupRuleCluster) -> String {
@@ -498,7 +500,7 @@ struct EvolutionView: View {
                     Button(CNL10n.format("再显示 %d 个模型", min(50, signals.count - visibleSignals.count))) {
                         visibleModelLimit += 50
                     }
-                    .buttonStyle(.borderless)
+                    .cnGhostPillButton(size: .small)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -543,6 +545,7 @@ struct EvolutionView: View {
             Button("全部清空", role: .destructive) {
                 confirmingReset = true
             }
+            .cnDestructiveGlassButton(size: .small)
         }
     }
 

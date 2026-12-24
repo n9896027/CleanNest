@@ -317,7 +317,7 @@ struct ThermalSettingsSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 40, height: 22, showsLabel: true))
                 HStack(spacing: 8) {
                     StatusPill(
                         text: store.thermalEscortActive ? "热护航正在强冷" : "热护航跟随系统",
@@ -326,39 +326,43 @@ struct ThermalSettingsSection: View {
                     )
                     ThermalLeaseReadout(store: store)
                 }
-                Picker(CNL10n.string("温控曲线"), selection: Binding(
-                    get: { store.thermalCurveChoice },
-                    set: { store.thermalCurveChoice = $0 }
-                )) {
-                    ForEach(ThermalCurveChoice.allCases) { choice in
-                        Text(CNL10n.string(choice.titleKey)).tag(choice)
-                    }
+                CNAuroraSegmentedControl(
+                    options: ThermalCurveChoice.allCases,
+                    selection: Binding(
+                        get: { store.thermalCurveChoice },
+                        set: { store.thermalCurveChoice = $0 }
+                    ),
+                    compact: true
+                ) { choice in
+                    CNL10n.string(choice.titleKey)
                 }
-                .pickerStyle(.segmented)
                 .accessibilityLabel(CNL10n.string("温控曲线"))
                 if store.thermalCurveChoice == .custom {
                     curveEditor
                 }
-                Picker(CNL10n.string("租约"), selection: Binding(
-                    get: { store.thermalControlLease },
-                    set: { store.thermalControlLease = $0 }
-                )) {
-                    Text(CNL10n.string("租约 15 分钟")).tag(ThermalControlLease.fifteenMinutes)
-                    Text(CNL10n.string("租约 30 分钟")).tag(ThermalControlLease.thirtyMinutes)
-                    Text(CNL10n.string("租约 1 小时")).tag(ThermalControlLease.oneHour)
-                }
-                .pickerStyle(.segmented)
+                CNAuroraSegmentedControl(
+                    items: [
+                        CNAuroraSegmentItem(id: ThermalControlLease.fifteenMinutes, title: "租约 15 分钟"),
+                        CNAuroraSegmentItem(id: ThermalControlLease.thirtyMinutes, title: "租约 30 分钟"),
+                        CNAuroraSegmentItem(id: ThermalControlLease.oneHour, title: "租约 1 小时")
+                    ],
+                    selection: Binding(
+                        get: { store.thermalControlLease },
+                        set: { store.thermalControlLease = $0 }
+                    ),
+                    compact: true
+                )
                 .accessibilityLabel(CNL10n.string("租约"))
                 speedControls
                 HStack(spacing: 8) {
                     Button(CNL10n.string("按当前温度应用")) {
                         store.applySelectedCurveNow()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
                     Button(CNL10n.string("立即交还 macOS")) {
                         _ = store.handBackThermalControl()
                     }
-                    .buttonStyle(.bordered)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
         }
@@ -379,7 +383,7 @@ struct ThermalSettingsSection: View {
                     Text(CNL10n.format("温度 %d", Int(curveDraft[index].temperatureCelsius.rounded())))
                         .font(.system(size: 12, design: .rounded))
                         .monospacedDigit()
-                        .frame(width: 72, alignment: .leading)
+                        .frame(minWidth: 72, alignment: .leading)
                     Stepper(
                         CNL10n.string("温度"),
                         value: temperatureBinding(index),
@@ -390,7 +394,7 @@ struct ThermalSettingsSection: View {
                     Text(CNL10n.format("百分比 %d", Int(curveDraft[index].percent.rounded())))
                         .font(.system(size: 12, design: .rounded))
                         .monospacedDigit()
-                        .frame(width: 84, alignment: .leading)
+                        .frame(minWidth: 84, alignment: .leading)
                     Stepper(
                         CNL10n.string("百分比"),
                         value: percentBinding(index),
@@ -402,10 +406,10 @@ struct ThermalSettingsSection: View {
             }
             HStack(spacing: 8) {
                 Button(CNL10n.string("增加曲线点")) { addCurvePoint() }
-                    .buttonStyle(.bordered)
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(curveDraft.count >= 6)
                 Button(CNL10n.string("删除曲线点")) { removeCurvePoint() }
-                    .buttonStyle(.bordered)
+                    .cnDestructiveGlassButton(size: .small)
                     .disabled(curveDraft.count <= 2)
             }
             Text(CNL10n.string("自定义曲线至少保留两个温度点。百分比 0 表示该风扇的最低转速，不会停转。"))
@@ -436,7 +440,7 @@ struct ThermalSettingsSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 40, height: 22, showsLabel: true))
             }
             if limits.isEmpty {
                 Text(CNL10n.string("没有读到这台风扇的安全转速范围，不会写入。"))

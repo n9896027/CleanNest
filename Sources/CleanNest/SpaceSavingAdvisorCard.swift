@@ -9,8 +9,11 @@ struct SpaceSavingAdvisorPageView: View {
             ScrollView {
                 SpaceSavingAdvisorCard()
                     .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                    .padding(CNTheme.pagePadding)
+                    .padding(.horizontal, CNTheme.pagePadding)
+                    .padding(.top, 14)
+                    .padding(.bottom, 136)
             }
+            .cnFloatingNavScrollMask()
             .onAppear {
                 if let target = store.requestedSnapshotScrollTarget {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -133,17 +136,12 @@ struct SpaceSavingAdvisorCard: View {
     }
 
     private var headerTitleColumn: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(CNTheme.accent)
-                Text("省空间一键诊断与清理")
-                    .font(.system(size: 16.5, weight: .semibold))
-                    .tracking(-0.25)
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("省空间一键诊断与清理")
+                .font(.system(size: 24, weight: .semibold))
+                .tracking(-0.45)
             Text("用大白话讲清以前 AI、开发工具或大型软件留下的大文件是干啥的；安全项一键清，不确定的点一下就能移入废纸篓（清空前随时能放回）。")
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -156,7 +154,7 @@ struct SpaceSavingAdvisorCard: View {
                 Button("取消扫描", role: .cancel) {
                     store.cancelSpaceSavingAdvisorScan()
                 }
-                .cnGlassButton()
+                .cnDestructiveGlassButton(size: .regular)
             } else {
                 Button {
                     store.navigateToSpaceSavingDestination(.diskAnalyzerHome)
@@ -165,14 +163,10 @@ struct SpaceSavingAdvisorCard: View {
                         Image(systemName: "folder")
                             .font(.system(size: 11.5, weight: .medium))
                         Text("浏览主目录大文件")
-                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 7.5)
-                    .cnLiquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .cnSecondaryGlassButton(size: .regular)
                 .disabled(store.spaceAdvisorIsExecutingAction)
 
                 CNCeramicActionButton(
@@ -205,12 +199,7 @@ struct SpaceSavingAdvisorCard: View {
             )
             .tint(CNTheme.accent)
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-        )
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private var executingProgressStrip: some View {
@@ -222,12 +211,7 @@ struct SpaceSavingAdvisorCard: View {
                 .font(.subheadline.weight(.medium))
             Spacer()
         }
-        .padding(12)
-        .background(CNTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(CNTheme.accent.opacity(0.25), lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(padding: 12, tint: CNTheme.accent)
     }
 
     private var initialEmptyGuide: some View {
@@ -739,10 +723,8 @@ struct SpaceSavingAdvisorCard: View {
                                     store.revealArbitraryPathInFinder(item.revealPath)
                                 } label: {
                                     Label("在访达查看位置", systemImage: "folder")
-                                        .font(.caption2)
                                 }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
+                                .cnGhostPillButton(size: .mini)
                                 .padding(.top, 2)
                             }
                         }
@@ -756,19 +738,14 @@ struct SpaceSavingAdvisorCard: View {
                                 store.requestSafeTrapHighlightTrash(item)
                             } label: {
                                 Text("单独移入废纸篓")
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 5.5)
-                                    .cnLiquidGlassCapsule(interactive: true)
                             }
-                            .buttonStyle(.plain)
+                            .cnDestructiveGlassButton(size: .small)
                             .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
                         }
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .cnHoverHaloCard(cornerRadius: 15)
+                    .cnHoverHaloCard(cornerRadius: CNSurfaceTokens.cardRadius)
                 }
             }
         }
@@ -882,14 +859,12 @@ struct SpaceSavingAdvisorCard: View {
                                         Button("移入废纸篓") {
                                             store.requestAgentOptionalItemTrash(opt)
                                         }
-                                        .controlSize(.small)
-                                        .cnGlassButton()
+                                        .cnDestructiveGlassButton(size: .small)
                                         .disabled(store.spaceAdvisorIsExecutingAction)
                                     }
                                 }
                             }
-                            .padding(9)
-                            .background(CNTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .cnOpticalInnerBlock(padding: 10)
                         }
                     }
                 }
@@ -1028,10 +1003,8 @@ struct SpaceSavingAdvisorCard: View {
                         store.revealArbitraryPathInFinder(path)
                     } label: {
                         Label("在访达查看位置", systemImage: "folder")
-                            .font(.caption)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .cnGhostPillButton(size: .mini)
                 }
 
                 Spacer()
@@ -1041,13 +1014,8 @@ struct SpaceSavingAdvisorCard: View {
                         store.triggerHeavyDecisionSecondaryAction(item)
                     } label: {
                         Text(verbatim: secondaryTitle)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5.5)
-                            .cnLiquidGlassCapsule(interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
                 }
 
@@ -1055,20 +1023,15 @@ struct SpaceSavingAdvisorCard: View {
                     store.triggerHeavyDecisionPrimaryAction(item)
                 } label: {
                     Text(verbatim: item.primaryActionTitle)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .cnLiquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .cnSecondaryGlassButton(size: .small)
                 .disabled(store.spaceAdvisorIsExecutingAction || store.spaceAdvisorIsRunning)
             }
             .padding(.top, 2)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .cnHoverHaloCard(cornerRadius: 16)
+        .cnHoverHaloCard(cornerRadius: CNSurfaceTokens.cardRadius)
     }
 
     // MARK: - Bottom Subtle Footnote
@@ -1132,9 +1095,8 @@ struct SpaceAdvisorConfirmationSheet: View {
                     }
                 }
             }
-            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .cnOpticalInnerBlock(padding: 12)
 
             Text(verbatim: safetyPromise)
                 .font(.system(size: 12))
@@ -1144,16 +1106,19 @@ struct SpaceAdvisorConfirmationSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button(CNL10n.string("取消"), action: onCancel)
+                    .cnSecondaryGlassButton(size: .regular)
                     .keyboardShortcut(.cancelAction)
-                CNPrismActionButton(
-                    title: confirmButtonTitle,
-                    badgeSymbol: "play.fill",
-                    action: onConfirm
-                )
+                Button {
+                    onConfirm()
+                } label: {
+                    Label(CNL10n.string(confirmButtonTitle), systemImage: "trash")
+                }
+                .cnDestructiveGlassButton(size: .regular)
             }
         }
         .padding(22)
         .frame(width: 480)
+        .monospacedDigit()
         .background(CNTheme.stage)
     }
 

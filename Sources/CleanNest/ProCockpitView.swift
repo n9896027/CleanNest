@@ -2,72 +2,33 @@ import SwiftUI
 import CleanNestCore
 import CleanNestMutation
 
-/// Solid brand-accent primary CTA button exclusively for the single primary action
-/// on each Pro Cockpit section, with accessible disabled contrast in light & dark modes.
+/// Unified Primary Aurora CTA for Pro Cockpit sections, backed by `CNPrimaryAuroraButtonStyle`.
 struct CNProPrimaryActionButton: View {
     let title: String
     var symbol: String? = nil
     var disabled: Bool = false
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
-    @State private var isHovered = false
 
     var body: some View {
-        let isDark = colorScheme == .dark
-        let enabledBg: Color = isDark
-            ? (isHovered ? Color(red: 0.165, green: 0.612, blue: 0.863) : Color(red: 0.125, green: 0.545, blue: 0.796))
-            : (isHovered ? Color(red: 0.110, green: 0.345, blue: 0.494) : Color(red: 0.141, green: 0.412, blue: 0.576))
-        let disabledBg: Color = isDark
-            ? Color.white.opacity(0.11)
-            : Color(red: 0.855, green: 0.843, blue: 0.824)
-        let fgColor: Color = disabled
-            ? (isDark ? Color.white.opacity(0.55) : Color(red: 0.345, green: 0.349, blue: 0.373))
-            : Color.white
-        let borderColor: Color = disabled
-            ? (isDark ? Color.white.opacity(0.14) : Color(red: 0.52, green: 0.50, blue: 0.47).opacity(0.28))
-            : (isDark ? Color(red: 0.45, green: 0.84, blue: 1.0).opacity(0.45) : Color(red: 0.08, green: 0.28, blue: 0.41).opacity(0.32))
-
         Button(action: action) {
             HStack(spacing: 6.5) {
                 if let symbol {
                     Image(systemName: symbol)
                         .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(disabled ? .secondary : CNSurfaceTokens.accent(for: colorScheme))
                 }
                 Text(CNL10n.string(title))
-                    .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(fgColor)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(
-                Capsule().fill(disabled ? disabledBg : enabledBg)
-            )
-            .overlay(
-                Capsule().strokeBorder(borderColor, lineWidth: 0.9)
-            )
-            .shadow(
-                color: disabled
-                    ? .clear
-                    : (isDark ? Color(red: 0.10, green: 0.52, blue: 0.80).opacity(0.30) : Color(red: 0.12, green: 0.35, blue: 0.50).opacity(0.18)),
-                radius: 7,
-                y: 2
-            )
         }
-        .buttonStyle(.plain)
-        .contentShape(Capsule())
+        .cnPrimaryAuroraButton(size: .regular)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(disabled)
-        .onHover { hovering in
-            isHovered = disabled ? false : hovering
-        }
-        .onChange(of: disabled) { _, isDisabled in
-            if isDisabled { isHovered = false }
-        }
     }
 }
 
-/// High-contrast custom segmented switcher for Pro Cockpit controls (no ambiguous native tint inversion).
+/// High-contrast optical segmented switcher for Pro Cockpit controls, backed by `CNAuroraSegmentedControl`.
 struct CNProSegmentedControl<Option: Hashable>: View {
     struct Item: Identifiable {
         let value: Option
@@ -79,80 +40,19 @@ struct CNProSegmentedControl<Option: Hashable>: View {
     let items: [Item]
     @Binding var selection: Option
     var subdued: Bool = false
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let isDark = colorScheme == .dark
-        HStack(spacing: 3) {
-            ForEach(items) { item in
-                let isSelected = selection == item.value
-                let selectedForeground: Color = {
-                    if subdued {
-                        return isDark ? Color.white.opacity(0.92) : Color(red: 0.14, green: 0.16, blue: 0.20)
-                    }
-                    return Color.white
-                }()
-                let selectedFill: Color = {
-                    if subdued {
-                        return isDark ? Color.white.opacity(0.14) : Color.white
-                    }
-                    return isDark ? Color(red: 0.145, green: 0.565, blue: 0.816) : CNTheme.accentStrong
-                }()
-                let selectedBorder: Color = {
-                    if subdued {
-                        return isDark ? Color.white.opacity(0.24) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.22)
-                    }
-                    return isDark ? Color(red: 0.50, green: 0.86, blue: 1.0).opacity(0.50) : Color.white.opacity(0.22)
-                }()
-
-                Button {
-                    staticUpdate {
-                        selection = item.value
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        if let symbol = item.symbol {
-                            Image(systemName: symbol)
-                                .font(.system(size: 10.5, weight: .semibold))
-                        }
-                        Text(CNL10n.string(item.titleKey))
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(
-                        isSelected
-                            ? selectedForeground
-                            : (isDark ? Color.white.opacity(subdued ? 0.62 : 0.72) : Color(red: 0.28, green: 0.29, blue: 0.33))
-                    )
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5.5)
-                    .frame(maxWidth: .infinity)
-                    .background {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                .fill(selectedFill)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                        .strokeBorder(selectedBorder, lineWidth: 0.85)
-                                )
-                        }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isDark ? Color(red: 0.082, green: 0.098, blue: 0.137) : Color(red: 0.902, green: 0.890, blue: 0.867))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    isDark ? Color.white.opacity(0.14) : Color(red: 0.45, green: 0.42, blue: 0.38).opacity(0.20),
-                    lineWidth: 0.85
+        CNAuroraSegmentedControl(
+            items: items.map {
+                CNAuroraSegmentItem(
+                    id: $0.value,
+                    title: $0.titleKey,
+                    symbol: $0.symbol
                 )
+            },
+            selection: $selection,
+            compact: true,
+            fillWidth: true
         )
     }
 }
@@ -208,11 +108,6 @@ struct ProCockpitView: View {
     @ViewBuilder
     private var proHeaderStatusActions: some View {
         HStack(spacing: 8) {
-            if store.demoMode {
-                Label(CNL10n.string("演示数据"), systemImage: "rectangle.inset.filled")
-                    .font(.callout)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
             if store.proIsExecutingAction || store.proModelVaultIsScanning {
                 StaticBusyIndicator().controlSize(.small)
             }
@@ -221,12 +116,10 @@ struct ProCockpitView: View {
                     _ = store.handBackThermalControl()
                 } label: {
                     Label("交还系统温控", systemImage: "arrow.uturn.backward.circle")
-                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
             }
         }
     }
@@ -243,13 +136,11 @@ struct ProCockpitView: View {
                     Image(systemName: isUnlocked ? "checkmark.seal" : "key.horizontal")
                         .font(.system(size: 11, weight: .semibold))
                     Text(CNL10n.string(isUnlocked ? "许可状态" : "管理许可"))
-                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
             .fixedSize(horizontal: true, vertical: false)
 
             Button {
@@ -259,13 +150,11 @@ struct ProCockpitView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
                     Text(CNL10n.string("刷新遥测"))
-                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
             .fixedSize(horizontal: true, vertical: false)
             .disabled(store.proIsExecutingAction)
         }
@@ -285,65 +174,76 @@ struct ProCockpitView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(
-                        title: "Pro 工作台",
-                        subtitle: liveOpportunitySubtitle,
-                        eyebrow: "CleanNest Pro · 100% 离线本地引擎"
-                    ) {
-                        proHeaderActions
+        VStack(spacing: 0) {
+            HStack {
+                sectionCapsuleBar
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        PageHeader(
+                            title: "Pro 工作台",
+                            subtitle: liveOpportunitySubtitle,
+                            eyebrow: "CleanNest Pro · 100% 离线本地引擎"
+                        ) {
+                            proHeaderActions
+                        }
+
+                        if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {
+                            licenseAndLedgerBanner
+                                .id("pro-license-banner")
+                        }
+
+                        if let message = store.proActionMessage, !message.isEmpty {
+                            proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
+                        }
+
+                        switch store.selectedProSection {
+                        case .turboAndTelemetry:
+                            ProTurboAndTelemetryView()
+                        case .modelVaultLens:
+                            ProModelVaultLensView()
+                        case .autopilotGuard:
+                            ProAutopilotGuardView()
+                        case .rigCardAndPolicy:
+                            ProRigCardAndPolicyView()
+                        }
                     }
-
-                    if showingLicenseDrawer || (store.proActivationPromptHint?.isEmpty == false) {
-                        licenseAndLedgerBanner
-                            .id("pro-license-banner")
-                    }
-
-                    if let message = store.proActionMessage, !message.isEmpty {
-                        proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
-                    }
-
-                    sectionCapsuleBar
-
-                    switch store.selectedProSection {
-                    case .turboAndTelemetry:
-                        ProTurboAndTelemetryView()
-                    case .modelVaultLens:
-                        ProModelVaultLensView()
-                    case .autopilotGuard:
-                        ProAutopilotGuardView()
-                    case .rigCardAndPolicy:
-                        ProRigCardAndPolicyView()
+                    .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
+                    .padding(.horizontal, CNTheme.pagePadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 136)
+                }
+                .cnFloatingNavScrollMask(topFadeHeight: 14)
+                .background {
+                    MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
+                                  && store.selectedProSection == .turboAndTelemetry) { state in
+                        store.updateTelemetrySurfaceVisibility(state.visibility, for: .mainWindowProWorkbench,
+                                                               sampling: state.allowsSampling)
                     }
                 }
-                .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                .padding(.horizontal, 26)
-                .padding(.vertical, 20)
-            }
-            .background {
-                MotionSurface(enabled: store.selection == .proCockpit && store.isMainWindowVisible
-                              && store.selectedProSection == .turboAndTelemetry) { state in
-                    store.updateTelemetrySurfaceVisibility(state.visibility, for: .mainWindowProWorkbench,
-                                                           sampling: state.allowsSampling)
+                .onAppear {
+                    scrollToSnapshotTargetIfNeeded(proxy: proxy)
                 }
-            }
-            .onAppear {
-                scrollToSnapshotTargetIfNeeded(proxy: proxy)
-            }
-            .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
-                scrollToSnapshotTargetIfNeeded(proxy: proxy)
-            }
-            .onChange(of: store.selectedProSection) { _, _ in
-                scrollToSnapshotTargetIfNeeded(proxy: proxy)
-            }
-            .onChange(of: store.proActivationFocusRequestID) { _, _ in
-                showingLicenseDrawer = true
-                staticUpdate {
-                    proxy.scrollTo("pro-license-banner", anchor: .top)
+                .onChange(of: store.requestedSnapshotScrollTarget) { _, _ in
+                    scrollToSnapshotTargetIfNeeded(proxy: proxy)
                 }
-                activationFieldFocused = true
+                .onChange(of: store.selectedProSection) { _, _ in
+                    scrollToSnapshotTargetIfNeeded(proxy: proxy)
+                }
+                .onChange(of: store.proActivationFocusRequestID) { _, _ in
+                    showingLicenseDrawer = true
+                    staticUpdate {
+                        proxy.scrollTo("pro-license-banner", anchor: .top)
+                    }
+                    activationFieldFocused = true
+                }
             }
         }
     }
@@ -703,74 +603,127 @@ struct ProCockpitView: View {
     // MARK: - Section Capsule Switcher
 
     private var sectionCapsuleBar: some View {
-        HStack(spacing: 4) {
-            ForEach(ProCockpitSection.allCases) { section in
-                let isSelected = store.selectedProSection == section
-                Button {
-                    staticUpdate {
-                        store.selectedProSection = section
-                    }
-                    if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
-                        Task { await store.scanProModelVault() }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: section.symbol)
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
-                        Text(CNL10n.string(section.titleKey))
-                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 6.5)
-                    .background {
-                        if isSelected {
-                            if colorScheme == .dark {
-                                Capsule()
-                                    .fill(CNTheme.glassActiveFill)
-                                    .shadow(color: Color.black.opacity(0.32), radius: 4, y: 1.5)
-                            } else {
-                                Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color.white, Color(red: 0.980, green: 0.973, blue: 0.957)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .shadow(color: Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.10), radius: 5, y: 2)
+        let isDark = (colorScheme == .dark)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 3) {
+                ForEach(ProCockpitSection.allCases) { section in
+                    let isSelected = store.selectedProSection == section
+                    Button {
+                        staticUpdate {
+                            store.selectedProSection = section
+                        }
+                        if section == .modelVaultLens && store.proModelVaultReport == nil && !store.proModelVaultIsScanning {
+                            Task { await store.scanProModelVault() }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: section.symbol)
+                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? CNTheme.accent : .secondary)
+                            Text(CNL10n.string(section.titleKey))
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 28)
+                        .background {
+                            if isSelected {
+                                if isDark {
+                                    ZStack {
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [
+                                                        Color(red: 0.102, green: 0.120, blue: 0.172),
+                                                        Color(red: 0.068, green: 0.080, blue: 0.118)
+                                                    ],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
+                                            )
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [
+                                                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.12),
+                                                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.14),
+                                                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.10)
+                                                    ],
+                                                    startPoint: .leading,
+                                                    endPoint: .trailing
+                                                )
+                                            )
+                                    }
+                                    .shadow(color: Color.black.opacity(0.36), radius: 5, y: 2)
+                                } else {
+                                    ZStack {
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [Color.white, Color(red: 0.980, green: 0.976, blue: 0.968)],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
+                                            )
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [
+                                                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.06),
+                                                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.075),
+                                                        CNSurfaceTokens.auroraIndigo(for: .light).opacity(0.05)
+                                                    ],
+                                                    startPoint: .leading,
+                                                    endPoint: .trailing
+                                                )
+                                            )
+                                    }
+                                    .shadow(color: Color(red: 0.28, green: 0.25, blue: 0.21).opacity(0.10), radius: 5, y: 2)
+                                }
                             }
                         }
-                    }
-                    .overlay {
-                        if isSelected {
-                            Capsule()
-                                .strokeBorder(colorScheme == .dark ? CNTheme.glassRimTop : Color.white, lineWidth: 0.75)
+                        .overlay {
+                            if isSelected {
+                                Capsule()
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: [
+                                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
+                                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
+                                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        lineWidth: 1.0
+                                    )
+                            }
                         }
+                        .contentShape(Capsule())
                     }
-                    .contentShape(Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
             }
-        }
-        .padding(4)
-        .background {
-            if colorScheme == .dark {
-                Capsule()
-                    .fill(Color(red: 0.043, green: 0.051, blue: 0.075))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.085), lineWidth: 0.75))
-            } else {
+            .padding(3.5)
+            .background {
                 Capsule()
                     .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.890, green: 0.875, blue: 0.843), Color(red: 0.933, green: 0.922, blue: 0.898)],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        isDark
+                            ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
+                            : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86)
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            isDark
+                                ? Color.white.opacity(0.09)
+                                : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(0.11),
+                            lineWidth: 0.85
                         )
                     )
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.80), lineWidth: 0.65))
             }
         }
     }
@@ -839,6 +792,8 @@ private struct ProTurboAndTelemetryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            ProDiagnosticSpotlightStage()
+
             ProModelLoadBudgetCard()
 
             turboUpgradeCard
@@ -1060,8 +1015,7 @@ private struct ProTurboAndTelemetryView: View {
             Button(CNL10n.string("选中建议项")) {
                 store.selectSuggestedProTurboTargets()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .cnSecondaryGlassButton(size: .regular)
             .disabled(
                 store.proIsExecutingAction
                     || (store.proSuggestedOrphanIDs.isEmpty && store.proSuggestedBackgroundAppIDs.isEmpty)
@@ -1070,8 +1024,7 @@ private struct ProTurboAndTelemetryView: View {
             Button(CNL10n.string("清空选择")) {
                 store.clearProTurboSelection()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .cnSecondaryGlassButton(size: .regular)
             .disabled(
                 store.proIsExecutingAction
                     || (store.proSelectedOrphanIDs.isEmpty && store.proSelectedBackgroundAppIDs.isEmpty)
@@ -1085,11 +1038,9 @@ private struct ProTurboAndTelemetryView: View {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 11, weight: .semibold))
                         Text(CNL10n.format("恢复上次会话应用（%d）", journal.terminatedApps.count))
-                            .font(.system(size: 12.5, weight: .medium))
                     }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .cnSecondaryGlassButton(size: .regular)
                 .disabled(store.proIsExecutingAction)
                 .help(CNL10n.string("恢复上次 Turbo 会话无条件可用，不受离线许可状态限制。"))
             } else {
@@ -1097,11 +1048,8 @@ private struct ProTurboAndTelemetryView: View {
                     Task { await store.restoreLastTurboSession() }
                 } label: {
                     Text(CNL10n.string("恢复上次会话应用"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.48) : Color(red: 0.40, green: 0.41, blue: 0.44))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .cnSecondaryGlassButton(size: .regular)
                 .disabled(true)
             }
         }
@@ -1194,7 +1142,7 @@ private struct ProTurboAndTelemetryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                                     .font(.system(size: 13))
-                                    .foregroundStyle(checked ? CNTheme.accent : .secondary)
+                                    .foregroundStyle(checked ? CNSurfaceTokens.auroraEmerald(for: colorScheme) : .secondary)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(verbatim: node.displayName)
                                         .font(.system(size: 12, weight: .semibold))
@@ -1262,7 +1210,7 @@ private struct ProTurboAndTelemetryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                                     .font(.system(size: 13))
-                                    .foregroundStyle(checked ? CNTheme.accent : .secondary)
+                                    .foregroundStyle(checked ? CNSurfaceTokens.auroraEmerald(for: colorScheme) : .secondary)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(verbatim: app.displayName)
                                         .font(.system(size: 12, weight: .semibold))
@@ -1500,8 +1448,7 @@ private struct ProTurboAndTelemetryView: View {
                                 feedback: CNL10n.string("已复制推荐 iogpu.wired_limit_mb 终端调优命令（只读护栏，需用户自行在终端确认执行）。")
                             )
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
                     HStack(spacing: 8) {
                         Text(verbatim: rec.resetToDefaultCommand)
@@ -1515,12 +1462,10 @@ private struct ProTurboAndTelemetryView: View {
                                 feedback: CNL10n.string("已复制还原 macOS 默认 Wired VRAM 池的终端命令。")
                             )
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
                 }
-                .padding(10)
-                .background(CNTheme.surfaceSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .cnOpticalInnerBlock(padding: 10)
             }
         }
     }

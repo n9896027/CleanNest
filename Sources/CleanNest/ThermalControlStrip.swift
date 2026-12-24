@@ -51,8 +51,7 @@ struct ThermalControlStrip: View {
                     Button(CNL10n.string("前往 Pro 工作台解锁热护航")) {
                         store.openProCockpit(section: .turboAndTelemetry)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             } else if quickControlsUnlocked {
                 proQuickControlContent
@@ -66,22 +65,14 @@ struct ThermalControlStrip: View {
                     Button(CNL10n.string("温控与许可设置…")) {
                         store.openSettings(.thermal)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.62 : 0.72),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(CNTheme.hairline, lineWidth: 0.7)
-        )
+        .cnOpticalInnerBlock(cornerRadius: CNSurfaceTokens.innerBlockRadius)
         .onAppear {
             quickPercent = clampedPercent(store.thermalManualPercent ?? 40)
         }
@@ -143,8 +134,7 @@ struct ThermalControlStrip: View {
             Button(CNL10n.string("立即交还 macOS")) {
                 _ = store.handBackThermalControl()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
 
             Button {
                 store.openSettings(.thermal)
@@ -155,8 +145,7 @@ struct ThermalControlStrip: View {
                     Text(CNL10n.string("温控与许可设置…"))
                 }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
         }
     }
 
@@ -178,20 +167,17 @@ struct ThermalControlStrip: View {
     }
 
     private var curveQuickPicker: some View {
-        Picker(
-            CNL10n.string("温控曲线"),
+        CNAuroraSegmentedControl(
+            options: ThermalCurveChoice.allCases,
             selection: Binding(
                 get: { store.thermalCurveChoice },
                 set: { store.thermalCurveChoice = $0 }
-            )
-        ) {
-            ForEach(ThermalCurveChoice.allCases) { choice in
-                Text(CNL10n.string(choice.titleKey)).tag(choice)
-            }
+            ),
+            compact: true,
+            fillWidth: true
+        ) { choice in
+            CNL10n.string(choice.titleKey)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .controlSize(.small)
         .accessibilityLabel(CNL10n.string("温控曲线"))
     }
 

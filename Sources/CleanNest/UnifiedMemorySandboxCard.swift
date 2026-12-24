@@ -306,7 +306,7 @@ struct UnifiedMemorySandboxCard: View {
 
             Toggle("假设先关掉后台本地大模型", isOn: $simulateModelsUnloaded)
                 .font(.system(size: 12))
-                .toggleStyle(.switch)
+                .toggleStyle(CNHaloToggleStyle(width: 38, height: 21, showsLabel: true))
                 .controlSize(.small)
                 .accessibilityLabel(CNL10n.string("假设先关掉后台本地大模型"))
 
@@ -475,9 +475,8 @@ struct IncidentFlightRecorderDetailSheet: View {
                                 .foregroundStyle(.secondary)
                             Text(snapshot.activeModelNames.joined(separator: " · "))
                                 .font(.caption.monospaced())
-                                .padding(9)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8))
+                                .cnOpticalInnerBlock(padding: 9)
                         }
                     }
 
@@ -527,6 +526,7 @@ struct IncidentFlightRecorderDetailSheet: View {
             }
         }
         .padding(22)
+        .monospacedDigit()
         .background(CNTheme.stage)
         .frame(width: 640, height: 540)
     }
@@ -540,11 +540,6 @@ struct IncidentFlightRecorderDetailSheet: View {
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(9)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(CNTheme.hairline, lineWidth: 0.6)
-        )
+        .cnOpticalInnerBlock(padding: 9)
     }
 }

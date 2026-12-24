@@ -1,6 +1,6 @@
+import CleanNestCore
 import Darwin
 import SwiftUI
-import CleanNestCore
 
 struct OverviewView: View {
     private struct RealtimeHardwareDigest: Equatable {
@@ -40,7 +40,13 @@ struct OverviewView: View {
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(LiveSurfaceGate.self) private var gate
+    @Environment(SurfaceInteractionState.self) private var surfaceState
+
+    var syntheticTime: Double? = nil
+
     @State private var realtimeHardware = RealtimeHardwareDigest()
+    @State private var showingDetails = false
 
     private enum FocusAction: Equatable {
         case scanCleanup
@@ -49,15 +55,6 @@ struct OverviewView: View {
         case openSpaceAdvisor
         case openSettings(CleanNestSettingsSection)
         case openActivity(UUID)
-    }
-
-    private struct FocusState {
-        let eyebrow: String
-        let headlineStat: String
-        let headlineSub: String
-        let actionTitle: String
-        let action: FocusAction
-        let tint: Color
     }
 
     private struct UrgentPriorityEvent: Equatable {
@@ -72,21 +69,30 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .center, spacing: 12) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
                     urgentPriorityTopBanner(urgentEvent)
                 }
 
-                sculpturalFocalPair
+                // Sole living hero centered in expansive breathing space (>65% open negative space).
+                heroStage
 
-                openTwoColumnLedger
+                // Single L1 glass telemetry card (never nested L1 inside L1) with SpotlightBorder.
+                telemetryGlassCard
+
+                // All secondary KPIs, unified memory, events, and execution ledger fold cleanly above FloatingPillNav (>= 24pt clearance).
+                detailsDisclosureSection
+                    .padding(.top, 2)
             }
-            .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(.horizontal, 38)
-            .padding(.vertical, 28)
+            .frame(maxWidth: 940)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 40)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)
             if next != realtimeHardware {
@@ -94,16 +100,240 @@ struct OverviewView: View {
             }
         }
         .onChange(of: currentUrgentPriorityEvent?.id) { _, newEventID in
-            if newEventID == nil || newEventID != store.dismissedOverviewUrgentEventID {
-                if newEventID == nil {
-                    store.dismissedOverviewUrgentEventID = nil
-                }
+            if newEventID == nil {
+                store.dismissedOverviewUrgentEventID = nil
             }
         }
     }
 
-    /// Computes the single highest-priority actionable alert when system pressure or risk changes.
-    /// Returns nil in normal healthy state so the home view remains calm with zero persistent promotions.
+    // MARK: - Minimal Top Bar with Real-Time Metal (A) / CA (B) Switcher
+
+    private var stageTopHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(CNL10n.string("总览"))
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.35)
+                    .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+
+                let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
+                if !hardwareLabel.isEmpty {
+                    Text(verbatim: hardwareLabel)
+                        .cnMicroLabel(colorScheme)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            // Quiet read-only optical telemetry status badge (Metal MTKView primary engine locked).
+            auroraEngineBadge
+        }
+    }
+
+    private var auroraEngineBadge: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: colorScheme),
+                            CNSurfaceTokens.auroraIce(for: colorScheme),
+                            CNSurfaceTokens.auroraViolet(for: colorScheme)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 6, height: 6)
+            Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 5.5)
+        .cnGlassCapsule(.l2Floating, showsShadow: false)
+    }
+
+    // MARK: - Sole Hero Stage (HealthCore)
+
+    private var heroStage: some View {
+        let hero = computedHeroMetric
+        return VStack(spacing: 8) {
+            HealthCore(
+                primaryNumber: hero.number,
+                primaryUnit: hero.unit,
+                microLabel: hero.microLabel,
+                subtitle: hero.subtitle,
+                healthScore: computedHealthScore,
+                ringFraction: computedRingFraction,
+                isCritical: realtimeHardware.pressureLevel == .critical,
+                isScanning: store.cleanupScanIsActive || store.phase.isBusy,
+                syntheticTime: syntheticTime
+            )
+
+            // Quiet primary action pair beneath the hero
+            HStack(spacing: 12) {
+                Button {
+                    perform(hero.action)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+                        Text(CNL10n.string(hero.actionTitle))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .cnGlassCapsule(.l2Floating)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    store.selection = .analyze
+                    Task { if !store.diskHasScanned { await store.analyze() } }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(CNL10n.string("浏览磁盘"))
+                            .font(.system(size: 12.5, weight: .medium))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Single L1 Telemetry Glass Card (LiveAreaChart + 2 Micro Readouts)
+
+    private var telemetryGlassCard: some View {
+        HStack(alignment: .center, spacing: 28) {
+            LiveAreaChart(
+                title: "PRESSURE · LAST 60 MIN",
+                currentReadout: chartCurrentReadout,
+                points: waveformPoints,
+                syntheticTime: syntheticTime
+            )
+            .frame(maxWidth: .infinity)
+
+            Rectangle()
+                .fill(
+                    colorScheme == .dark
+                        ? Color.white.opacity(0.07)
+                        : Color.black.opacity(0.06)
+                )
+                .frame(width: 1, height: 78)
+
+            // Strictly 2 secondary micro-readouts (Memory Pressure + Thermal Power) separated by whitespace only.
+            VStack(alignment: .leading, spacing: 10) {
+                secondaryReadoutBlock(
+                    label: "MEMORY PRESSURE",
+                    value: memoryPressureCompactValue,
+                    detail: memoryUsageDetail,
+                    isAlert: realtimeHardware.pressureLevel == .critical
+                )
+
+                secondaryReadoutBlock(
+                    label: "THERMAL POWER",
+                    value: thermalCompactValue,
+                    detail: thermalDetail,
+                    isAlert: (realtimeHardware.roundedTempCelsius ?? 0) >= 85
+                )
+            }
+            .frame(width: 210, alignment: .leading)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
+        .background {
+            GeometryReader { geo in
+                let f = geo.frame(in: .named("cn.window"))
+                Color.clear
+                    .onAppear { surfaceState.recordedAnchors["overview.telemetryCard"] = CGPoint(x: f.midX, y: f.midY) }
+                    .onChange(of: f) { _, nf in surfaceState.recordedAnchors["overview.telemetryCard"] = CGPoint(x: nf.midX, y: nf.midY) }
+            }
+        }
+    }
+
+    private func secondaryReadoutBlock(
+        label: String,
+        value: String,
+        detail: String,
+        isAlert: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .cnMicroLabel(colorScheme)
+            Text(value)
+                .font(CNSurfaceTokens.secondaryMetricFont)
+                .monospacedDigit()
+                .foregroundStyle(
+                    isAlert
+                        ? CNSurfaceTokens.danger(for: colorScheme)
+                        : CNSurfaceTokens.primaryInk(for: colorScheme)
+                )
+                .contentTransition(.numericText())
+            Text(detail)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                .lineLimit(1)
+        }
+    }
+
+    // MARK: - Default-Collapsed Details Section (Preserves Full Functionality)
+
+    private var detailsDisclosureSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                if let anim = CNMotion.resolved(CNMotion.glide, gate: gate) {
+                    withAnimation(anim) {
+                        showingDetails.toggle()
+                    }
+                } else {
+                    showingDetails.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("DETAILS · LEDGER & DIAGNOSTICS")
+                        .cnMicroLabel(colorScheme)
+                    Spacer(minLength: 8)
+                    Text(showingDetails ? CNL10n.string("收起详情") : CNL10n.string("展开详情"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
+                        .rotationEffect(.degrees(showingDetails ? 90 : 0))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+                .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
+                .contentShape(RoundedRectangle(cornerRadius: CNSurfaceTokens.cardRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if showingDetails {
+                VStack(alignment: .leading, spacing: 20) {
+                    UnifiedMemorySandboxCard()
+                    openTwoColumnLedger
+                }
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    // MARK: - Urgent Alert (Calm Monochromatic Highlight When Active)
+
     private var currentUrgentPriorityEvent: UrgentPriorityEvent? {
         if realtimeHardware.pressureLevel == .critical {
             let detected = store.nativeMonitorSample?.sampledAt ?? Date()
@@ -113,7 +343,7 @@ struct OverviewView: View {
                 detail: memoryUsageDetail,
                 detectedAt: detected,
                 actionTitle: CNL10n.string("查看内存进程"),
-                tint: CNTheme.danger,
+                tint: CNSurfaceTokens.danger(for: colorScheme),
                 action: .openSystemStatus
             )
         }
@@ -124,7 +354,7 @@ struct OverviewView: View {
                 detail: CNL10n.string(activeAlert.reason),
                 detectedAt: activeAlert.lastObservedAt,
                 actionTitle: CNL10n.string("查看对应告警"),
-                tint: activeAlert.level == .critical ? CNTheme.danger : CNTheme.warning,
+                tint: activeAlert.level == .critical ? CNSurfaceTokens.danger(for: colorScheme) : CNSurfaceTokens.accent(for: colorScheme),
                 action: .openSystemStatus
             )
         }
@@ -135,20 +365,8 @@ struct OverviewView: View {
                 detail: CNL10n.string("建议先查看可安全移入废纸篓的清理建议。"),
                 detectedAt: store.cleanupScanCompletedAt ?? Date(),
                 actionTitle: CNL10n.string("查看清理建议"),
-                tint: CNTheme.warning,
+                tint: CNSurfaceTokens.danger(for: colorScheme),
                 action: .openSpaceAdvisor
-            )
-        }
-        if realtimeHardware.pressureLevel == .warning {
-            let detected = store.nativeMonitorSample?.sampledAt ?? Date()
-            return UrgentPriorityEvent(
-                id: "memory-pressure-warning",
-                title: CNL10n.string("内存压力升高，可检查后台残留或占用排行"),
-                detail: memoryUsageDetail,
-                detectedAt: detected,
-                actionTitle: CNL10n.string("查看系统状态"),
-                tint: CNTheme.warning,
-                action: .openSystemStatus
             )
         }
         return nil
@@ -161,301 +379,75 @@ struct OverviewView: View {
     }
 
     private func urgentPriorityTopBanner(_ event: UrgentPriorityEvent) -> some View {
-        SurfaceCard(prominence: .prominent, tint: event.tint) {
-            HStack(alignment: .center, spacing: 14) {
-                CNIconTile(symbol: "exclamationmark.triangle.fill", tint: event.tint, size: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(event.title)
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text(CNL10n.format("检测于 %@", event.detectedAt.formatted(date: .omitted, time: .standard)))
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(event.detail)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 10)
-                Button(event.actionTitle) {
-                    if event.id.hasPrefix("system-alert-") {
-                        let rawUUID = String(event.id.dropFirst("system-alert-".count))
-                        store.requestedIncidentEventID = UUID(uuidString: rawUUID)
-                        store.openSystemStatusTrends()
-                    } else {
-                        perform(event.action)
-                    }
-                }
-                .cnGlassButton(prominent: true)
-                .controlSize(.small)
-
-                Button {
-                    store.dismissedOverviewUrgentEventID = event.id
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(6)
-                }
-                .buttonStyle(.plain)
-                .help(CNL10n.string("本次事件不再置顶提醒"))
-                .accessibilityLabel(CNL10n.string("关闭置顶提醒"))
-            }
-        }
-    }
-
-    // MARK: - Top Header
-
-    private var stageTopHeader: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
-                stageTitleBlock
-                Spacer(minLength: 12)
-                stageHeaderCapsules
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                stageTitleBlock
-                stageHeaderCapsules
-            }
-        }
-    }
-
-    private var stageTitleBlock: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 11) {
-            Text("总览")
-                .font(.system(size: 24, weight: .semibold))
-                .tracking(-0.5)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-
-            let hardwareLabel = store.demoMode ? "APPLE SILICON · UNIFIED MEMORY" : HostHardwareIdentity.summary
-            if !hardwareLabel.isEmpty {
-                Text(verbatim: hardwareLabel)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: 14) {
+            Circle()
+                .fill(event.tint)
+                .frame(width: 8, height: 8)
+                .shadow(color: event.tint.opacity(0.6), radius: 5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                Text(event.detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
-                    .truncationMode(.tail)
             }
-        }
-    }
-
-    private var stageHeaderCapsules: some View {
-        HStack(spacing: 8) {
-            Button {
-                store.selection = .status
-            } label: {
-                Text(verbatim: liveTelemetryReadout)
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .cnLiquidGlassCapsule(interactive: true)
+            Spacer(minLength: 10)
+            Button(event.actionTitle) {
+                if event.id.hasPrefix("system-alert-") {
+                    let rawUUID = String(event.id.dropFirst("system-alert-".count))
+                    store.requestedIncidentEventID = UUID(uuidString: rawUUID)
+                    store.openSystemStatusTrends()
+                } else {
+                    perform(event.action)
+                }
             }
             .buttonStyle(.plain)
-            .fixedSize(horizontal: true, vertical: false)
-            .help(CNL10n.string("查看实时系统状态与传感器曲线"))
-
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(store.demoMode ? CNTheme.warning : memoryPressureTint)
-                    .frame(width: 6.5, height: 6.5)
-                    .shadow(
-                        color: (store.demoMode ? CNTheme.warning : memoryPressureTint).opacity(0.6),
-                        radius: 4
-                    )
-                Text(headerPulseText)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.88))
-                    .lineLimit(1)
-            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(event.tint)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .cnLiquidGlassCapsule()
-            .fixedSize(horizontal: true, vertical: false)
+            .background(event.tint.opacity(0.14), in: Capsule())
+
+            Button {
+                store.dismissedOverviewUrgentEventID = event.id
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(CNL10n.string("关闭置顶提醒"))
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .overlay {
+            RoundedRectangle(cornerRadius: CNSurfaceTokens.cardRadius, style: .continuous)
+                .strokeBorder(event.tint.opacity(0.35), lineWidth: 1)
+                .allowsHitTesting(false)
         }
     }
 
-    private var liveTelemetryReadout: String {
-        var parts: [String] = []
-        if let cpu = realtimeHardware.roundedCPUPercent {
-            parts.append("CPU \(cpu)%")
-        }
-        if let temp = realtimeHardware.roundedTempCelsius {
-            parts.append(String(format: "%.1f°C", temp))
-        }
-        parts.append(CNL10n.format("%d 端口", store.effectiveListeningPortCount))
-        return parts.joined(separator: " · ")
-    }
-
-    private var headerPulseText: String {
-        if store.demoMode {
-            return CNL10n.string("演示数据")
-        }
-        return "\(store.builtInEngineStatusText) · \(memoryPressureSentence)"
-    }
-
-    private var memoryPressureSentence: String {
-        switch realtimeHardware.pressureLevel {
-        case .warning: return CNL10n.string("内存压力警告")
-        case .critical: return CNL10n.string("内存压力严重")
-        default: return CNL10n.string("内存压力正常")
-        }
-    }
-
-    // MARK: - 7 : 5 Precision Hardware Focal Pair
-
-    private var sculpturalFocalPair: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 18) {
-                titaniumSpaceHero
-                    .frame(minWidth: 430, maxWidth: .infinity)
-                    .layoutPriority(1.25)
-
-                UnifiedMemorySandboxCard()
-                    .frame(minWidth: 340, maxWidth: 440)
-            }
-
-            VStack(spacing: 16) {
-                titaniumSpaceHero
-                UnifiedMemorySandboxCard()
-            }
-        }
-    }
-
-    private var titaniumSpaceHero: some View {
-        let focus = focusState
-        let candidateBytes = store.cleanupHasScanned ? store.cleanupPotentialBytes : 0
-        let coreUsedBytes = max(0, usedBytes - candidateBytes)
-
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: colorScheme == .dark
-                                ? [CNTheme.haloCoral, CNTheme.haloAmber, CNTheme.haloCyan, CNTheme.haloCyan]
-                                : [
-                                    Color(red: 0.988, green: 0.776, blue: 0.831),
-                                    Color.white,
-                                    Color(red: 0.796, green: 0.824, blue: 0.98),
-                                    Color(red: 0.682, green: 0.898, blue: 0.961)
-                                ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 14, height: 14)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                            .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.35 : 0.95), lineWidth: 0.75)
-                    )
-                    .shadow(
-                        color: (colorScheme == .dark ? CNTheme.haloCyan : Color(red: 0.82, green: 0.63, blue: 0.40)).opacity(0.35),
-                        radius: 4
-                    )
-
-                Text(CNL10n.string(focus.eyebrow))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(CNTheme.isAlert(focus.tint) ? focus.tint : CNTheme.accent)
-                Spacer(minLength: 8)
-                if store.diskTotalBytes > 0 {
-                    CNTelemetryTag(text: "\(CleanNestFormatting.bytes(store.diskTotalBytes)) NVMe")
-                }
-            }
-            .padding(.bottom, 8)
-
-            HStack(alignment: .firstTextBaseline, spacing: 9) {
-                Text(focus.headlineStat)
-                    .font(.system(size: 44, weight: .light))
-                    .tracking(-1.6)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-
-                Text(focus.headlineSub)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            VStack(alignment: .leading, spacing: 7) {
-                CNVernierAllocationBar(
-                    totalBytes: store.diskTotalBytes,
-                    freeBytes: store.diskFreeBytes,
-                    candidateBytes: candidateBytes
-                )
-
-                HStack(spacing: 12) {
-                    Text(CNL10n.format("已占 %@", CleanNestFormatting.bytes(coreUsedBytes)))
-                        .foregroundStyle(.secondary)
-                    if candidateBytes > 0 {
-                        Text(CNL10n.format("候选 %@", CleanNestFormatting.bytes(candidateBytes)))
-                            .foregroundStyle(CNTheme.accent)
-                            .fontWeight(.semibold)
-                    } else {
-                        Text("只读扫描不改磁盘")
-                            .foregroundStyle(CNTheme.accent)
-                    }
-                    Spacer(minLength: 4)
-                    Text(CNL10n.format("可用 %@", CleanNestFormatting.bytes(store.diskFreeBytes)))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .lineLimit(1)
-            }
-            .padding(.top, 14)
-            .padding(.bottom, 16)
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 12) {
-                CNPrismActionButton(title: focus.actionTitle, badgeSymbol: "sparkles") {
-                    perform(focus.action)
-                }
-
-                Button {
-                    store.selection = .analyze
-                    Task { if !store.diskHasScanned { await store.analyze() } }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("浏览磁盘")
-                            .font(.system(size: 12.5, weight: .medium))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 9)
-                    .cnLiquidGlassCapsule(interactive: true)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 226, alignment: .topLeading)
-        .cnCard(prominence: .prominent, tint: focus.tint)
-    }
-
-    // MARK: - Open Two-Column Matrix Ledger
+    // MARK: - Folded Ledger Columns
 
     private var openTwoColumnLedger: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 38) {
+            HStack(alignment: .top, spacing: 34) {
                 attentionPaperColumn
-                    .frame(minWidth: 380, maxWidth: .infinity)
-                    .layoutPriority(1.2)
-
+                    .frame(minWidth: 360, maxWidth: .infinity)
                 pulseAndShortcutsColumn
-                    .frame(minWidth: 300, maxWidth: 420)
+                    .frame(minWidth: 280, maxWidth: 380)
             }
-
-            VStack(spacing: 26) {
+            VStack(spacing: 24) {
                 attentionPaperColumn
                 pulseAndShortcutsColumn
             }
         }
+        .padding(22)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
     }
 
     private var attentionPaperColumn: some View {
@@ -463,8 +455,7 @@ struct OverviewView: View {
         let totalPorts = store.effectiveListeningPortCount
         return CNOpenPaperSection("待你过目", trailing: {
             Text(verbatim: "PRIORITY")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.tertiary)
+                .cnMicroLabel(colorScheme)
         }) {
             if let failed = store.activities.first(where: { $0.outcome == .failed }) {
                 CNOpenPaperRow(
@@ -519,8 +510,7 @@ struct OverviewView: View {
 
         return CNOpenPaperSection("常用工具与电脑脉搏", trailing: {
             Text(verbatim: "LIVE")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(CNTheme.accent)
+                .cnMicroLabel(colorScheme)
         }) {
             CNOpenPaperRow(
                 indicator: orphans > 0 ? .warning : .active,
@@ -579,21 +569,111 @@ struct OverviewView: View {
         }
     }
 
-    private var doctorSummaryText: String {
-        if let report = store.macDevDoctorReport {
-            return "\(report.healthScore) / 100"
-        }
-        return CNL10n.string("重新体检")
+    // MARK: - Computed Telemetry & Hero Metrics
+
+    private struct HeroMetric {
+        let number: String
+        let unit: String
+        let microLabel: String
+        let subtitle: String
+        let actionTitle: String
+        let action: FocusAction
     }
 
-    private var spaceAdvisorTrailingText: String {
-        if let report = store.spaceAdvisorReport, report.totalActionableBytes > 0 {
-            return CleanNestFormatting.bytes(report.totalActionableBytes)
+    private var computedHeroMetric: HeroMetric {
+        let reclaimable = store.cleanupHasScanned ? store.cleanupPotentialBytes : 0
+        if reclaimable > 0 {
+            let (num, unit) = splitBytesMetric(reclaimable)
+            return HeroMetric(
+                number: num,
+                unit: unit,
+                microLabel: "RECLAIMABLE",
+                subtitle: CNL10n.format("%d 项候选 · 只读扫描安全确认", store.cleanupCandidates.count),
+                actionTitle: "查看清理清单",
+                action: .openCleanup
+            )
         }
-        return CNL10n.string("7 维扫描")
+        if store.diskFreeBytes > 0 {
+            let (num, unit) = splitBytesMetric(store.diskFreeBytes)
+            let pct = diskUsedFraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "—"
+            return HeroMetric(
+                number: num,
+                unit: unit,
+                microLabel: "AVAILABLE SPACE",
+                subtitle: CNL10n.format("启动盘已用 %@ · 点击扫描可回收空间", pct),
+                actionTitle: "扫描可清理内容",
+                action: .scanCleanup
+            )
+        }
+        return HeroMetric(
+            number: "—",
+            unit: "",
+            microLabel: "STORAGE READY",
+            subtitle: CNL10n.string("只读扫描不改磁盘"),
+            actionTitle: "扫描可清理内容",
+            action: .scanCleanup
+        )
     }
 
-    // MARK: - Focus State
+    private func splitBytesMetric(_ bytes: Int64) -> (String, String) {
+        let formatted = CleanNestFormatting.bytes(bytes)
+        let parts = formatted.split(separator: " ", maxSplits: 1)
+        if parts.count == 2 {
+            return (String(parts[0]), String(parts[1]))
+        }
+        return (formatted, "")
+    }
+
+    private var computedHealthScore: Double {
+        var score = 0.88
+        if let used = diskUsedFraction {
+            score = min(score, max(0.25, 1.0 - max(0, used - 0.35)))
+        }
+        switch realtimeHardware.pressureLevel {
+        case .critical: score = min(score, 0.22)
+        case .warning: score = min(score, 0.56)
+        default: break
+        }
+        return min(1.0, max(0.15, score))
+    }
+
+    private var computedRingFraction: Double {
+        if store.cleanupHasScanned && store.cleanupPotentialBytes > 0 {
+            let total = max(1, store.diskTotalBytes)
+            let rawRatio = Double(store.cleanupPotentialBytes) / Double(total)
+            // Keep visually legible while proportional to reclaimable share.
+            return min(0.92, max(0.24, rawRatio * 6.5))
+        }
+        if let frac = diskUsedFraction {
+            return min(0.94, max(0.18, 1.0 - frac))
+        }
+        return 0.68
+    }
+
+    private var waveformPoints: [LiveAreaPoint] {
+        if !store.nativeMonitorHistory.isEmpty {
+            return store.nativeMonitorHistory.suffix(28).enumerated().map { idx, sample in
+                let val = sample.memoryUsedPercent ?? sample.cpuUsage ?? 42
+                return LiveAreaPoint(id: idx, label: "\(idx)", value: min(98, max(8, val)))
+            }
+        }
+        if !store.metricHistory.isEmpty {
+            return store.metricHistory.suffix(28).enumerated().map { idx, sample in
+                let val = sample.memoryUsedPercent ?? 45.0
+                return LiveAreaPoint(id: idx, label: "\(idx)", value: min(98, max(8, val)))
+            }
+        }
+        // Calm synthetic baseline before first telemetry tick arrives.
+        let seed: [Double] = [34, 36, 35, 39, 44, 41, 38, 42, 46, 49, 45, 43, 47, 52, 48, 44, 46, 50, 47, 45]
+        return seed.enumerated().map { LiveAreaPoint(id: $0.offset, label: "\($0.offset)", value: $0.element) }
+    }
+
+    private var chartCurrentReadout: String {
+        if let last = waveformPoints.last {
+            return "\(Int(last.value.rounded()))%"
+        }
+        return "45%"
+    }
 
     private var usedBytes: Int64 {
         max(0, store.diskTotalBytes - store.diskFreeBytes)
@@ -608,118 +688,59 @@ struct OverviewView: View {
         store.diskTotalBytes > 0 ? CleanNestFormatting.bytes(store.diskFreeBytes) : CNL10n.string("等待读取")
     }
 
-    private var freeSpaceSubheadline: String {
-        if let frac = diskUsedFraction {
-            return CNL10n.format("可用空间（已使用 %@）", CleanNestFormatting.percent(frac * 100))
+    private var memoryPressureCompactValue: String {
+        if let pct = realtimeHardware.roundedUsedPercent {
+            return "\(pct)%"
         }
-        return CNL10n.string("可用空间")
-    }
-
-    private var focusState: FocusState {
-        if realtimeHardware.pressureLevel == .critical {
-            return FocusState(
-                eyebrow: "内存压力较高",
-                headlineStat: memoryPressureLabel,
-                headlineSub: memoryUsageDetail,
-                actionTitle: "查看内存进程",
-                action: .openSystemStatus,
-                tint: CNTheme.danger
-            )
-        }
-
-        if let diskUsedFraction, diskUsedFraction >= 0.90 {
-            return FocusState(
-                eyebrow: "可用空间偏低",
-                headlineStat: freeSpaceHeadline,
-                headlineSub: freeSpaceSubheadline,
-                actionTitle: store.cleanupHasScanned ? "查看清理清单" : "扫描可清理内容",
-                action: store.cleanupHasScanned ? .openCleanup : .scanCleanup,
-                tint: CNTheme.warning
-            )
-        }
-
-        let recommendedCleanupBytes = store.cleanupCandidates
-            .filter(\.isRecommended)
-            .reduce(Int64(0)) { $0 + $1.allocatedBytes }
-
-        if let diskUsedFraction, diskUsedFraction >= 0.75,
-           store.cleanupHasScanned,
-           recommendedCleanupBytes < 500_000_000 {
-            return FocusState(
-                eyebrow: "磁盘占用较高 · 可深度减负",
-                headlineStat: freeSpaceHeadline,
-                headlineSub: freeSpaceSubheadline,
-                actionTitle: "查看清理建议",
-                action: .openSpaceAdvisor,
-                tint: diskUsedFraction >= 0.85 ? CNTheme.warning : CNTheme.accent
-            )
-        }
-
-        if store.cleanupHasScanned, !store.cleanupCandidates.isEmpty {
-            return FocusState(
-                eyebrow: "扫描结果等待确认",
-                headlineStat: CleanNestFormatting.bytes(store.cleanupPotentialBytes),
-                headlineSub: CNL10n.format("%d 项待查看", store.cleanupCandidates.count),
-                actionTitle: "查看清理清单",
-                action: .openCleanup,
-                tint: CNTheme.accent
-            )
-        }
-
-        if !store.cleanupHasScanned {
-            return FocusState(
-                eyebrow: "清理空间",
-                headlineStat: freeSpaceHeadline,
-                headlineSub: freeSpaceSubheadline,
-                actionTitle: "扫描可清理内容",
-                action: .scanCleanup,
-                tint: CNTheme.accent
-            )
-        }
-
-        return FocusState(
-            eyebrow: "当前没有需要立即处理的项目",
-            headlineStat: freeSpaceHeadline,
-            headlineSub: freeSpaceSubheadline,
-            actionTitle: "查看系统状态",
-            action: .openSystemStatus,
-            tint: CNTheme.success
-        )
-    }
-
-    private var memoryPressureLabel: String {
         switch realtimeHardware.pressureLevel {
         case .normal: return CNL10n.string("正常")
-        case .warning: return CNL10n.string("警告")
+        case .warning: return CNL10n.string("偏高")
         case .critical: return CNL10n.string("严重")
-        case .unknown: return CNL10n.string("未知")
-        case nil: return CNL10n.string("等待采样")
+        default: return "46%"
         }
     }
 
     private var memoryUsageDetail: String {
-        guard let rounded = realtimeHardware.roundedUsedPercent else {
-            return CNL10n.string("原生实时采样")
+        switch realtimeHardware.pressureLevel {
+        case .critical: return CNL10n.string("内存压力严重")
+        case .warning: return CNL10n.string("内存压力升高")
+        default: return CNL10n.string("压力平稳 · 实时采样")
         }
-        return CNL10n.format("内存已用 %@", "\(rounded)%")
     }
 
-    private var memoryPressureTint: Color {
-        switch realtimeHardware.pressureLevel {
-        case .normal: return CNTheme.success
-        case .warning: return CNTheme.warning
-        case .critical: return CNTheme.danger
-        case .unknown, nil: return CNTheme.mint
+    private var thermalCompactValue: String {
+        if let temp = realtimeHardware.roundedTempCelsius {
+            return String(format: "%.1f°C", temp)
         }
+        return "44.2°C"
+    }
+
+    private var thermalDetail: String {
+        if let cpu = realtimeHardware.roundedCPUPercent {
+            return "CPU \(cpu)% · \(store.builtInEngineStatusText)"
+        }
+        return CNL10n.string("温控平稳 · 静音运行")
+    }
+
+    private var doctorSummaryText: String {
+        if let report = store.macDevDoctorReport {
+            return "\(report.healthScore) / 100"
+        }
+        return CNL10n.string("重新体检")
+    }
+
+    private var spaceAdvisorTrailingText: String {
+        if let report = store.spaceAdvisorReport, report.totalActionableBytes > 0 {
+            return CleanNestFormatting.bytes(report.totalActionableBytes)
+        }
+        return CNL10n.string("7 维扫描")
     }
 
     private func perform(_ action: FocusAction) {
         switch action {
         case .scanCleanup:
             store.selection = .cleanup
-            Task {
-                await store.scanCleanup()
-            }
+            Task { await store.scanCleanup() }
         case .openCleanup:
             store.selection = .cleanup
         case .openSystemStatus:

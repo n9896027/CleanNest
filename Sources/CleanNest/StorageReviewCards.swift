@@ -27,7 +27,15 @@ struct StorageReviewCards: View {
                                 row(name, item.allocatedBytes, badge: tier(item.tier), safe: item.tier == .safeRebuildable)
                             }
                             if report.artifacts.count > 5 || report.revisions.count > 3 {
-                                Button(expanded ? CNL10n.string("收起") : CNL10n.string("显示全部目录")) { expanded.toggle() }
+                                Button {
+                                    expanded.toggle()
+                                } label: {
+                                    Label(
+                                        expanded ? CNL10n.string("收起") : CNL10n.string("显示全部目录"),
+                                        systemImage: expanded ? "chevron.up" : "chevron.down"
+                                    )
+                                }
+                                .cnSecondaryGlassButton(size: .mini)
                             }
                             Divider()
                             Text(CNL10n.string("工具链版本 · 每类保留最新版")).font(.headline)
@@ -58,7 +66,7 @@ struct StorageReviewCards: View {
                                             Label(copied == card.tool ? CNL10n.string("已复制") : CNL10n.string("复制配置"),
                                                   systemImage: copied == card.tool ? "checkmark" : "doc.on.doc")
                                         }
-                                        .buttonStyle(.borderless)
+                                        .cnGhostPillButton(size: .mini)
                                         .fixedSize()
                                         .accessibilityLabel(CNL10n.format("复制 %@ 配置", card.tool.rawValue))
                                     }
@@ -81,7 +89,7 @@ struct StorageReviewCards: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                         .minimumScaleFactor(0.72)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(10).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                                        .cnOpticalInnerBlock(padding: 10)
                                 }
                             }
                             if copyFailed { Text(CNL10n.string("复制失败，请手动选择配置片段。")) }
@@ -92,21 +100,30 @@ struct StorageReviewCards: View {
                 Button(CNL10n.string("扫描存储分层")) {
                     Task { await store.runSpaceSavingAdvisorScan() }
                 }
+                .cnSecondaryGlassButton(size: .regular)
                 .disabled(store.spaceAdvisorIsRunning || store.isWorking)
             }
         }
     }
 
     private func row(_ name: String, _ bytes: Int64, badge: String, safe: Bool) -> some View {
-        HStack {
+        let tint = safe ? CNTheme.success : CNTheme.warning
+        return HStack(spacing: 10) {
             Text(name).lineLimit(1).truncationMode(.middle).help(name)
             Spacer(minLength: 4)
             Text(CleanNestFormatting.bytes(bytes)).monospacedDigit().fixedSize()
-            Label(badge, systemImage: safe ? "arrow.triangle.2.circlepath" : "shield")
-                .font(.system(size: 11, weight: .medium))
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background((safe ? CNTheme.success : CNTheme.warning).opacity(0.16), in: Capsule())
-                .fixedSize()
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 5.5, height: 5.5)
+                Text(badge)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(tint.opacity(0.11), in: Capsule())
+            .fixedSize()
         }
         .font(.callout)
         .accessibilityElement(children: .combine)

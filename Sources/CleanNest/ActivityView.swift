@@ -97,16 +97,19 @@ struct ActivityView: View {
                         } label: {
                             Label("导出", systemImage: "square.and.arrow.up")
                         }
+                        .cnSecondaryGlassButton(size: .small)
                         .disabled(store.activities.isEmpty)
                         Button("清空活动摘要…", role: .destructive) {
                             confirmingClear = true
                         }
+                        .cnDestructiveGlassButton(size: .small)
                         .disabled(store.activities.isEmpty)
                         Button {
                             store.openTrash()
                         } label: {
                             Label("打开废纸篓", systemImage: "trash")
                         }
+                        .cnSecondaryGlassButton(size: .small)
                     }
                 }
 
@@ -210,8 +213,11 @@ struct ActivityView: View {
                 }
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-            .padding(CNTheme.pagePadding)
+            .padding(.horizontal, CNTheme.pagePadding)
+            .padding(.top, 14)
+            .padding(.bottom, 136)
         }
+        .cnFloatingNavScrollMask()
         .onChange(of: store.lastExecutionBatchReceipt?.operationID) { _, id in
             focusedReceipt = id
         }
@@ -357,9 +363,11 @@ struct ActivityView: View {
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(delta >= 0 ? CNTheme.success : .secondary)
                     }
-                    Text(verbatim: "#\(String(record.operationID.prefix(8)))")
+                    Text(verbatim: "#\(formattedOperationID(record.operationID))")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
 
                 switch record.recoveryCapability {
@@ -405,9 +413,17 @@ struct ActivityView: View {
                 Button("查看凭据") {
                     store.openHealthAndRepair(mode: .repair)
                 }
+                .cnGlassButton()
                 .controlSize(.small)
             }
         }
+    }
+
+    private func formattedOperationID(_ rawID: String) -> String {
+        if UUID(uuidString: rawID) != nil {
+            return String(rawID.prefix(8))
+        }
+        return rawID
     }
 
     private func unifiedSourceSymbol(_ source: UnifiedHistorySource) -> String {

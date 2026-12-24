@@ -78,14 +78,12 @@ struct ADEEfficiencySection: View {
                 Button("取消", role: .cancel) {
                     store.cancelADEInsightsScan()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnDestructiveGlassButton(size: .small)
             } else {
                 Button(store.hasAnyADEInsightReport ? "重新扫描" : "扫描") {
                     Task { await store.refreshADEInsights() }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
                 .disabled(store.demoMode)
             }
         }
@@ -110,8 +108,7 @@ struct ADEEfficiencySection: View {
                     Button("开始统计") {
                         Task { await store.refreshADEInsights() }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(store.demoMode)
                 }
                 .padding(12)
@@ -179,14 +176,12 @@ struct ADEEfficiencySection: View {
             Button("重试") {
                 Task { await store.refreshADEInsights() }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
             if failure == .homeUnreadable {
                 Button("文件访问权限") {
                     store.openSettings(.scanAndPrivacy)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
             }
         }
         .padding(12)
@@ -505,8 +500,7 @@ struct ADEEfficiencySection: View {
                             Button("在访达中显示") {
                                 store.revealArbitraryPathInFinder(file.path)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                         }
                         Spacer()
                     }
@@ -591,8 +585,7 @@ struct ADEEfficiencySection: View {
                 Button("在访达中显示") {
                     store.revealArbitraryPathInFinder(skill.path)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
             }
         }
         .padding(.vertical, 6)
@@ -628,8 +621,7 @@ struct ADEEfficiencySection: View {
                 Button("在访达中显示") {
                     store.revealArbitraryPathInFinder(skill.path)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
             }
         }
         .padding(.vertical, 6)
@@ -678,8 +670,7 @@ struct ADEEfficiencySection: View {
                         Button("重试") {
                             Task { await store.refreshADEInsights() }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                         .disabled(store.demoMode)
                     }
                 } else if report.findings.isEmpty {
@@ -762,8 +753,7 @@ struct ADEEfficiencySection: View {
                             store.copyPlainTextToPasteboard(template)
                             triggerCopiedFeedback(for: finding.id)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
 
                         if isCopied {
                             Label("已复制", systemImage: "checkmark.circle")
@@ -823,8 +813,7 @@ struct ADEEfficiencySection: View {
                         Button("前往授权工作区") {
                             store.openSettings(.scanAndPrivacy)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
                 } else if report.repositories.isEmpty || report.findingCount == 0 {
                     Text("没有发现需要处理的项目")
@@ -921,8 +910,7 @@ struct ADEEfficiencySection: View {
                                 .appendingPathComponent(".github/workflows", isDirectory: true)
                             store.revealArbitraryPathInFinder(workflowsDir.path)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                     }
                 }
                 .padding(10)

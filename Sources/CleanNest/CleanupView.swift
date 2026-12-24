@@ -3,8 +3,12 @@ import CleanNestCore
 
 struct CleanupView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(LiveSurfaceGate.self) private var gate
+    @Environment(SurfaceInteractionState.self) private var surfaceState
     @FocusState private var searchFieldFocused: Bool
     @State private var searchText = ""
+    @State private var showingAllCategories = false
     @State private var frozenDetail = ""
     @State private var frozenCount = 0
     @State private var confirmingTrash = false
@@ -164,57 +168,13 @@ struct CleanupView: View {
 
     var body: some View {
         let groups = store.cleanupHasScanned && !store.cleanupCandidates.isEmpty ? makeGroupedCandidates() : []
+        let visibleGroups = (showingAllCategories || isFilteringCandidates) ? groups : Array(groups.prefix(5))
+        let hiddenCategoryCount = max(0, groups.count - visibleGroups.count)
         return VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        PageHeader(
-                            title: "清理空间",
-                            subtitle: pageSubtitle
-                        ) {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 8) {
-                                    Button("选中建议项") {
-                                        store.selectedCleanupIDs = Set(store.cleanupCandidates.filter {
-                                            $0.isRecommended && $0.isSelectableInCleanupUI
-                                        }.map(\.id))
-                                    }
-                                    .cnGlassButton()
-                                    .disabled(store.cleanupCandidates.isEmpty)
-                                    if store.cleanupScanIsActive {
-                                        Button("取消", role: .cancel) {
-                                            store.cancelCleanupScan()
-                                        }
-                                        .cnGlassButton(prominent: true)
-                                    } else {
-                                        CNCeramicActionButton(
-                                            title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
-                                            symbol: "arrow.clockwise",
-                                            disabled: store.isWorking
-                                        ) {
-                                            Task { await store.scanCleanup() }
-                                        }
-                                    }
-                                }
-                                // Narrow window retains a single primary action to prevent button wrapping clutter.
-                                Group {
-                                    if store.cleanupScanIsActive {
-                                        Button("取消", role: .cancel) {
-                                            store.cancelCleanupScan()
-                                        }
-                                        .cnGlassButton(prominent: true)
-                                    } else {
-                                        CNCeramicActionButton(
-                                            title: store.cleanupHasScanned ? "重新扫描" : "开始扫描",
-                                            symbol: "arrow.clockwise",
-                                            disabled: store.isWorking
-                                        ) {
-                                            Task { await store.scanCleanup() }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 20) {
+                        cleanupHeroStage
 
                         CleanupProgressStrip()
                         CleanupResultLine()
@@ -366,7 +326,7 @@ struct CleanupView: View {
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .top, spacing: 14) {
                                     VStack(spacing: 12) {
-                                        ForEach(groups, id: \.0) { kind, items in
+                                        ForEach(visibleGroups, id: \.0) { kind, items in
                                             CleanupGroup(
                                                 kind: kind,
                                                 candidates: items,
@@ -392,6 +352,10 @@ struct CleanupView: View {
                                             )
                                             .id("cleanup-group-\(kind.rawValue)")
                                         }
+
+                                        if hiddenCategoryCount > 0 {
+                                            expandAllCategoriesButton(hiddenCount: hiddenCategoryCount)
+                                        }
                                     }
                                     .frame(minWidth: 520, maxWidth: .infinity)
 
@@ -400,7 +364,7 @@ struct CleanupView: View {
                                 }
 
                                 VStack(spacing: 12) {
-                                    ForEach(groups, id: \.0) { kind, items in
+                                    ForEach(visibleGroups, id: \.0) { kind, items in
                                         CleanupGroup(
                                             kind: kind,
                                             candidates: items,
@@ -425,6 +389,10 @@ struct CleanupView: View {
                                             }
                                         )
                                         .id("cleanup-group-\(kind.rawValue)")
+                                    }
+
+                                    if hiddenCategoryCount > 0 {
+                                        expandAllCategoriesButton(hiddenCount: hiddenCategoryCount)
                                     }
                                 }
                             }
@@ -472,10 +440,12 @@ struct CleanupView: View {
                         }
                     }
                     .frame(minWidth: 0, maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
-                    .padding(CNTheme.pagePadding)
-                    .padding(.bottom, store.cleanupCandidates.isEmpty ? 0 : 112)
+                    .padding(.horizontal, CNTheme.pagePadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 136)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
+                .cnFloatingNavScrollMask()
                 .onAppear {
                     store.refreshCleanupExecutionLedgerPresence()
                     if let target = store.requestedSnapshotScrollTarget {
@@ -511,25 +481,6 @@ struct CleanupView: View {
                         }
                     }
                 }
-            }
-
-            if !store.cleanupCandidates.isEmpty {
-                let basket = store.cleanupBasketSummary
-                CleanupProcessingBasketBar(
-                    summary: basket,
-                    disabled: basket.selectedCount == 0 || store.isWorking,
-                    onClear: { store.clearCleanupSelection() },
-                    onReview: {
-                        if let plan = store.prepareCleanupConfirmationPlan() {
-                            frozenCount = plan.targets.count
-                            frozenDetail = confirmationDetail
-                            if let expiry = plan.expiresAt {
-                                frozenDetail += "\n" + CNL10n.format("确认有效至 %@", expiry.formatted(date: .omitted, time: .standard))
-                            }
-                            confirmingTrash = true
-                        }
-                    }
-                )
             }
         }
         .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(frozenCount)), isPresented: $confirmingTrash) {
@@ -581,6 +532,189 @@ struct CleanupView: View {
         .onDisappear {
             QuickLookPreviewController.shared.dismiss(ownerID: previewOwnerID)
         }
+    }
+
+    private var riskySelectedCount: Int {
+        store.cleanupCandidates.filter { candidate in
+            store.selectedCleanupIDs.contains(candidate.id)
+                && (!candidate.isRecommended
+                    || candidate.kind == .xcodeArchive
+                    || candidate.kind == .logs
+                    || candidate.projectArtifactEvidence?.gitStatus == .dirty)
+        }.count
+    }
+
+    private func openKeyboardConfirmationAlert() {
+        if let plan = store.prepareCleanupConfirmationPlan() {
+            frozenCount = plan.targets.count
+            frozenDetail = confirmationDetail
+            if let expiry = plan.expiresAt {
+                frozenDetail += "\n" + CNL10n.format("确认有效至 %@", expiry.formatted(date: .omitted, time: .standard))
+            }
+            confirmingTrash = true
+        }
+    }
+
+    private var cleanupHeroStage: some View {
+        let basket = store.cleanupBasketSummary
+        let bytesFormatted = CleanNestFormatting.bytes(basket.selectedBytes)
+        let parts = bytesFormatted.split(separator: " ", maxSplits: 1)
+        let heroNum = parts.first.map(String.init) ?? bytesFormatted
+        let heroUnit = parts.count > 1 ? String(parts[1]) : ""
+        let canConfirm = basket.selectedCount > 0 && !store.isWorking
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 24) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(CNL10n.string("清理空间"))
+                            .font(.system(size: 18, weight: .semibold))
+                            .tracking(-0.3)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                        Text("SELECTED FOR TRASH")
+                            .cnMicroLabel(colorScheme)
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(heroNum)
+                            .font(CNSurfaceTokens.heroMetricFont)
+                            .monospacedDigit()
+                            .tracking(-2.0)
+                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                            .contentTransition(.numericText())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+
+                        if !heroUnit.isEmpty {
+                            Text(heroUnit)
+                                .font(.system(size: 20, weight: .medium, design: .rounded))
+                                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        }
+                    }
+
+                    Text(pageSubtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 16)
+
+                VStack(alignment: .trailing, spacing: 10) {
+                    HoldToConfirmButton(
+                        title: "按住移到废纸篓",
+                        holdingTitle: "继续按住确认",
+                        disabled: !canConfirm,
+                        onConfirmed: {
+                            if store.demoMode {
+                                let count = basket.selectedCount
+                                let bytesText = CleanNestFormatting.bytes(basket.selectedBytes)
+                                surfaceState.toastCenter.push(
+                                    title: CNL10n.string("已移入废纸篓"),
+                                    detail: CNL10n.format("%d 项（%@）可在恢复账本还原", count, bytesText),
+                                    tone: .success
+                                )
+                            } else if store.prepareCleanupConfirmationPlan() != nil {
+                                Task { await store.trashSelectedCleanup() }
+                            }
+                        },
+                        onKeyboardConfirm: {
+                            openKeyboardConfirmationAlert()
+                        }
+                    )
+
+                    HStack(spacing: 10) {
+                        Button(CNL10n.string("选中建议项")) {
+                            store.selectedCleanupIDs = Set(store.cleanupCandidates.filter {
+                                $0.isRecommended && $0.isSelectableInCleanupUI
+                            }.map(\.id))
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                        .disabled(store.cleanupCandidates.isEmpty)
+
+                        Text("·").foregroundStyle(CNSurfaceTokens.microLabelColor(for: colorScheme))
+
+                        if store.cleanupScanIsActive {
+                            Button(CNL10n.string("取消扫描")) {
+                                store.cancelCleanupScan()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.danger(for: colorScheme))
+                        } else {
+                            Button(store.cleanupHasScanned ? CNL10n.string("重新扫描") : CNL10n.string("开始扫描")) {
+                                Task { await store.scanCleanup() }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+                            .disabled(store.isWorking)
+                        }
+                    }
+                }
+            }
+
+            // Strictly 2 secondary readouts (Selected Items, Risk Items) separated by whitespace only.
+            HStack(spacing: 42) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SELECTED ITEMS")
+                        .cnMicroLabel(colorScheme)
+                    Text("\(basket.selectedCount)")
+                        .font(CNSurfaceTokens.secondaryMetricFont)
+                        .monospacedDigit()
+                        .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                        .contentTransition(.numericText())
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("REVIEW / RISK")
+                        .cnMicroLabel(colorScheme)
+                    Text("\(riskySelectedCount)")
+                        .font(CNSurfaceTokens.secondaryMetricFont)
+                        .monospacedDigit()
+                        .foregroundStyle(
+                            riskySelectedCount > 0
+                                ? CNSurfaceTokens.danger(for: colorScheme)
+                                : CNSurfaceTokens.primaryInk(for: colorScheme)
+                        )
+                        .contentTransition(.numericText())
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 26)
+        .padding(.vertical, 18)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+        .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
+    }
+
+    private func expandAllCategoriesButton(hiddenCount: Int) -> some View {
+        Button {
+            if let anim = CNMotion.resolved(CNMotion.glide, gate: gate) {
+                withAnimation(anim) {
+                    showingAllCategories = true
+                }
+            } else {
+                showingAllCategories = true
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(CNL10n.format("展开全部（其余 %d 个分类）", hiddenCount))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+            .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
+        }
+        .buttonStyle(.plain)
     }
 
     private var cleanupInspectorSidebar: some View {
@@ -725,7 +859,7 @@ struct CleanupView: View {
                 } label: {
                     Label("添加工作区目录…", systemImage: "folder.badge.plus")
                 }
-                .controlSize(.small)
+                .cnSecondaryGlassButton(size: .small)
                 .disabled(store.demoMode || store.cleanupScanIsActive)
             }
 
@@ -733,21 +867,16 @@ struct CleanupView: View {
                 Text("项目不活跃阈值")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                Picker(
-                    "项目不活跃阈值",
+                CNAuroraSegmentedControl(
+                    options: ProjectArtifactScanConfiguration.supportedInactiveDayOptions,
                     selection: Binding(
                         get: { store.projectArtifactMinimumInactiveDays },
                         set: { store.setProjectArtifactMinimumInactiveDays($0) }
-                    )
-                ) {
-                    ForEach(ProjectArtifactScanConfiguration.supportedInactiveDayOptions, id: \.self) { days in
-                        Text(CNL10n.format("%d 天", days)).tag(days)
-                    }
+                    ),
+                    compact: true
+                ) { days in
+                    CNL10n.format("%d 天", days)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .tint(nil)
-                .frame(maxWidth: 320)
                 Spacer(minLength: 0)
             }
 
@@ -797,11 +926,11 @@ struct CleanupView: View {
     @ViewBuilder
     private var scanOptionToggles: some View {
         Toggle("检查媒体与重复文件", isOn: $store.includeMediaAndDuplicates)
-            .toggleStyle(.switch)
+            .toggleStyle(CNHaloToggleStyle(width: 38, height: 21, showsLabel: true))
             .accessibilityLabel(CNL10n.string("检查媒体与重复文件"))
             .help("只读取本机媒体元数据；只对同尺寸文件计算 SHA-256，不上传文件或哈希。")
         Toggle("检查应用缓存", isOn: $store.includeApplicationCaches)
-            .toggleStyle(.switch)
+            .toggleStyle(CNHaloToggleStyle(width: 38, height: 21, showsLabel: true))
             .accessibilityLabel(CNL10n.string("检查应用缓存"))
             .help("应用缓存不会自动勾选。")
     }
@@ -892,8 +1021,7 @@ private struct CleanupReviewCard: View {
                                 store.lastTechnicalDetail = item.technicalDescription ?? item.detail
                                 store.showTechnicalDetail()
                             }
-                            .buttonStyle(.borderless)
-                            .controlSize(.small)
+                            .cnGhostPillButton(size: .mini)
                         }
                         Text(item.candidate.url.path.replacingOccurrences(
                             of: FileManager.default.homeDirectoryForCurrentUser.path,
@@ -915,8 +1043,7 @@ private struct CleanupReviewCard: View {
                         HStack(spacing: 8) {
                             if item.failureKind == .permissionDenied {
                                 Button("打开权限设置") { store.openFullDiskAccessSettings() }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .cnSecondaryGlassButton(size: .small)
                             }
                             switch item.action {
                             case .retry:
@@ -929,8 +1056,7 @@ private struct CleanupReviewCard: View {
                                         Label("重试此项", systemImage: "arrow.clockwise")
                                     }
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
+                                .cnPrimaryAuroraButton(size: .small)
                                 .disabled(store.isWorking || store.cleanupReviewRetryingID != nil)
                                 .help("重新执行全部执行前安全检查，不会跳过活跃或身份复核")
                             case .rescan:
@@ -939,14 +1065,12 @@ private struct CleanupReviewCard: View {
                                 } label: {
                                     Label("重新扫描", systemImage: "arrow.clockwise")
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                                .cnSecondaryGlassButton(size: .small)
                                 .disabled(store.isWorking)
                             }
                         }
                     }
-                    .padding(10)
-                    .background(CNTheme.warning.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+                    .cnOpticalInnerBlock(padding: 10, tint: CNTheme.warning)
                 }
             }
         }
@@ -1308,8 +1432,7 @@ private struct MountedInstallerVolumesCard: View {
                     Label("推出…", systemImage: "eject")
                 }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .cnSecondaryGlassButton(size: .small)
             .disabled(ejectingID != nil)
             .help("不删除原始安装包，只安全卸载当前磁盘映像")
         }
@@ -1485,16 +1608,16 @@ private struct CleanupGroup: View {
                                     systemImage: allSelected ? "checkmark.square.fill" : "checkmark.square"
                                 )
                             }
+                            .cnSecondaryGlassButton(size: .small)
                             .fixedSize(horizontal: true, vertical: false)
                             Button {
                                 store.invertCleanupSelection(candidates)
                             } label: {
                                 Label("反选截图", systemImage: "arrow.triangle.2.circlepath")
                             }
+                            .cnSecondaryGlassButton(size: .small)
                             .fixedSize(horizontal: true, vertical: false)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     } else if (kind == .logs || kind == .projectArtifact || kind == .xcodeArchive), !allSelected {
                         if !selectableCandidates.isEmpty {
                             Button {
@@ -1505,8 +1628,7 @@ private struct CleanupGroup: View {
                                     systemImage: "checkmark.square"
                                 )
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .cnSecondaryGlassButton(size: .small)
                             .fixedSize(horizontal: true, vertical: false)
                         }
                     } else if !selectableCandidates.isEmpty {
@@ -1518,8 +1640,7 @@ private struct CleanupGroup: View {
                                 systemImage: allSelected ? "checkmark.square.fill" : "checkmark.square"
                             )
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .cnSecondaryGlassButton(size: .small)
                         .fixedSize(horizontal: true, vertical: false)
                     }
                 }
@@ -1663,6 +1784,7 @@ private struct CleanupGroup: View {
             } label: {
                 Label(CNL10n.string("上一页"), systemImage: "chevron.left")
             }
+            .cnSecondaryGlassButton(size: .small)
             .disabled(!pageWindow.hasPreviousPage)
 
             Text(CNL10n.format("第 %d / %d 页", pageWindow.pageIndex + 1, pageWindow.pageCount))
@@ -1674,10 +1796,9 @@ private struct CleanupGroup: View {
             } label: {
                 Label(CNL10n.string("下一页"), systemImage: "chevron.right")
             }
+            .cnSecondaryGlassButton(size: .small)
             .disabled(!pageWindow.hasNextPage)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
     }
 }
 
@@ -1804,114 +1925,36 @@ private struct CleanupRow: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 if let archive = candidate.xcodeArchiveEvidence {
-                    HStack(spacing: 6) {
-                        StatusPill(
-                            text: archive.appName,
-                            symbol: "app.badge",
-                            style: .neutral
-                        )
-                        if let version = archive.formattedVersion {
-                            StatusPill(
-                                text: CNL10n.format("版本 %@", version),
-                                symbol: "tag",
-                                style: .neutral
-                            )
-                        }
-                        if let creationDate = archive.creationDate {
-                            StatusPill(
-                                text: creationDate.formatted(date: .abbreviated, time: .shortened),
-                                symbol: "calendar",
-                                style: .neutral
-                            )
-                        }
-                        StatusPill(
-                            text: archive.containsDSYMs ? "含 dSYM · 影响崩溃符号化" : "归档产物 · 请核对 dSYM",
-                            symbol: "exclamationmark.triangle",
-                            style: .warning
-                        )
-                    }
-                    .padding(.top, 1)
+                    Text(CNL10n.format(
+                        "%@ · %@",
+                        archive.appName,
+                        archive.containsDSYMs ? "含 dSYM · 影响崩溃符号化" : "归档产物 · 请核对 dSYM"
+                    ))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(CNTheme.warning)
+                    .lineLimit(1)
+                    .help(
+                        [
+                            archive.appName,
+                            archive.formattedVersion.map { CNL10n.format("版本 %@", $0) },
+                            archive.creationDate?.formatted(date: .abbreviated, time: .shortened),
+                            archive.containsDSYMs ? "含 dSYM · 影响崩溃符号化" : "归档产物 · 请核对 dSYM"
+                        ].compactMap { $0 }.joined(separator: " · ")
+                    )
                 }
                 if let artifact = candidate.projectArtifactEvidence {
                     let tier = artifact.activityTier
-                    let tierPillStyle: StatusPill.Style = {
-                        switch tier {
-                        case .hot: return .success
-                        case .dormant: return .neutral
-                        case .unknown, nil: return .warning
-                        }
-                    }()
-                    let tierPillSymbol: String = {
-                        switch tier {
-                        case .hot: return "lock.fill"
-                        case .dormant: return "snowflake"
-                        case .unknown, nil: return "questionmark.circle"
-                        }
-                    }()
-                    let details = Group {
-                        StatusPill(
-                            text: ADELocalizedCopy.projectArtifactTierLabel(tier),
-                            symbol: tierPillSymbol,
-                            style: tierPillStyle
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
-                        StatusPill(
-                            text: "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
-                            symbol: "doc.text",
-                            style: .neutral
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
-                    }
-                    let history = Group {
-                        if let lastCommit = artifact.lastCommitAt {
-                            let commitDays = max(0, Int(Date().timeIntervalSince(lastCommit) / 86_400))
-                            StatusPill(
-                                text: CNL10n.format("最近提交 %@ 天前", String(describing: commitDays)),
-                                symbol: "clock",
-                                style: .neutral
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        if artifact.isGitWorktree {
-                            StatusPill(
-                                text: "Git Worktree",
-                                symbol: "arrow.triangle.branch",
-                                style: .neutral
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        if artifact.gitStatus == .dirty {
-                            StatusPill(
-                                text: "Git 有未提交更改",
-                                symbol: "exclamationmark.triangle",
-                                style: .warning
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                        } else if artifact.gitStatus == .clean {
-                            StatusPill(
-                                text: "Git 工作区干净",
-                                symbol: "checkmark.circle",
-                                style: .success
-                            )
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
-                            details
-                            history
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) { details }
-                            HStack(spacing: 6) { history }
-                        }
-                        // Even the Git status row can exceed the available width in English.
-                        VStack(alignment: .leading, spacing: 4) {
-                            details
-                            history
-                        }
-                    }
-                    .padding(.top, 1)
+                    let hoverParts: [String] = [
+                        ADELocalizedCopy.projectArtifactTierLabel(tier),
+                        "\(artifact.ecosystem.rawValue) · \(artifact.manifestFilename)",
+                        artifact.isGitWorktree ? "Git Worktree" : nil,
+                        artifact.gitStatus == .dirty ? "Git 有未提交更改" : (artifact.gitStatus == .clean ? "Git 工作区干净" : nil)
+                    ].compactMap { $0 }
+                    Text(hoverParts.prefix(2).joined(separator: " · "))
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(artifact.gitStatus == .dirty ? CNTheme.warning : .secondary)
+                        .lineLimit(1)
+                        .help(hoverParts.joined(separator: " · "))
                 }
                 if let duplicate = candidate.duplicateEvidence {
                     Label(
@@ -1988,8 +2031,7 @@ private struct CleanupRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Button("查看详情", action: onShowDetails)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
+                    .cnGhostPillButton(size: .mini)
             }
 
             Group {
@@ -1997,23 +2039,22 @@ private struct CleanupRow: View {
                     Button(action: onQuickLook) {
                         Image(systemName: "eye")
                     }
-                    .buttonStyle(.borderless)
+                    .cnGhostPillButton(iconOnly: true, size: .mini)
                     .accessibilityLabel(CNL10n.format("快速查看 %@", candidate.name))
                     .help(CNL10n.string("快速查看（空格）"))
                 } else {
                     Color.clear
+                        .frame(width: 28, height: 28)
                         .accessibilityHidden(true)
                 }
             }
-            .frame(width: 24, height: 22, alignment: .center)
 
             Button {
                 store.revealInFinder(candidate.url)
             } label: {
                 Image(systemName: "folder")
             }
-            .buttonStyle(.borderless)
-            .frame(width: 24, height: 22, alignment: .center)
+            .cnGhostPillButton(iconOnly: true, size: .mini)
             .accessibilityLabel(CNL10n.string("在 Finder 中显示"))
             .help("在 Finder 中显示")
 
@@ -2393,17 +2434,21 @@ private struct CleanupCandidateDetailView: View {
                     } label: {
                         Label("快速查看", systemImage: "eye")
                     }
+                    .cnSecondaryGlassButton(size: .small)
                     .help(CNL10n.string("快速查看（空格）"))
                 }
                 Button("在 Finder 中显示") {
                     store.revealInFinder(candidate.url)
                 }
+                .cnSecondaryGlassButton(size: .small)
                 Button("完成") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .cnPrimaryAuroraButton(size: .small)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
+        .monospacedDigit()
+        .background(CNTheme.stage)
         .frame(minWidth: 560, idealWidth: 620, minHeight: 600, idealHeight: 660)
         .task(id: candidate.url) {
             let url = candidate.url
@@ -2466,8 +2511,7 @@ private struct CleanupCandidateDetailView: View {
                 .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(CNTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 14)
     }
 }
 
@@ -2532,12 +2576,13 @@ private struct LocalAIAdviceCard: View {
             Button(store.cleanupAIAnalysis == nil ? "用本机 AI 分析" : "重新分析") {
                 Task { await store.analyzeCleanupWithLocalAI() }
             }
-            .buttonStyle(.borderedProminent)
+            .cnPrimaryAuroraButton(size: .small)
             .disabled(store.cleanupAIPhase.isBusy)
         } else if store.localAIServiceState.isBusy {
             StaticBusyIndicator().controlSize(.small)
         } else {
             Button("在设置中连接") { store.openSettings(.localAI) }
+                .cnSecondaryGlassButton(size: .small)
         }
     }
 

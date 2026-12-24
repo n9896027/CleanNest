@@ -38,6 +38,7 @@ struct APFSDiagnosticsCard: View {
                     } label: {
                         Label("重新读取", systemImage: "arrow.clockwise")
                     }
+                    .cnSecondaryGlassButton(size: .small)
                     .disabled(store.diskAPFSDiagnosticsAreRefreshing)
                 }
 
@@ -96,8 +97,7 @@ struct APFSDiagnosticsCard: View {
                 factRow(title: "卷总账", value: "未知")
             }
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private func trashByteLabel(exact: Int64?, observed: Int64?) -> String {
@@ -115,11 +115,10 @@ struct APFSDiagnosticsCard: View {
             factRow(title: "逻辑大小", value: trashByteLabel(exact: trash.logicalBytes, observed: trash.observedLogicalBytes))
             factRow(title: "分配块", value: trashByteLabel(exact: trash.allocatedBytes, observed: trash.observedAllocatedBytes))
             Text(CNL10n.format("只读遍历 %@ 项；不可读 %@ 项。清空前不会把占用记为已释放。", trash.visitedEntryCount.formatted(), trash.unreadableEntryCount.formatted()))
-                .font(.caption2)
+                .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private var sparseFileFacts: some View {
@@ -150,8 +149,7 @@ struct APFSDiagnosticsCard: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private func apfsVolumeFacts(_ report: APFSDiagnosticReport) -> some View {
@@ -178,8 +176,7 @@ struct APFSDiagnosticsCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private func snapshotFacts(_ report: APFSDiagnosticReport) -> some View {
@@ -204,8 +201,7 @@ struct APFSDiagnosticsCard: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(12)
-        .background(CNTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .cnOpticalInnerBlock(padding: 12)
     }
 
     private func factRow(title: String, value: String) -> some View {
@@ -213,7 +209,7 @@ struct APFSDiagnosticsCard: View {
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .frame(width: 82, alignment: .leading)
+                .frame(minWidth: 82, alignment: .leading)
             Text(value)
                 .font(.caption.monospacedDigit())
                 .textSelection(.enabled)

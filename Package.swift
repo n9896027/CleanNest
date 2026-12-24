@@ -42,6 +42,7 @@ let package = Package(
         .executableTarget(
             name: "CleanNest",
             dependencies: ["CleanNestCore", "CleanNestMutation", "CleanNestThermalContract"],
+            exclude: ["Shaders/CNShaders.metal"],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("Quartz"),
