@@ -2,16 +2,6 @@ import Darwin
 import SwiftUI
 import CleanNestCore
 
-struct OverviewMotionSummary: Equatable {
-    let request: String?
-    let visible: [String]
-    let urgent: Bool
-
-    func shouldAnimate(from old: Self) -> Bool {
-        !urgent && !old.urgent && request != nil && request != old.request && visible != old.visible
-    }
-}
-
 struct OverviewView: View {
     private struct RealtimeHardwareDigest: Equatable {
         var pressureLevel: MemoryPressureLevel?
@@ -82,25 +72,20 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 26) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
                     urgentPriorityTopBanner(urgentEvent)
                 }
 
-                StorageWaferStage()
-
                 sculpturalFocalPair
-                    .motionMark(.overview, value: motionSummary) { old, new in
-                        new.shouldAnimate(from: old)
-                    }
 
                 openTwoColumnLedger
             }
             .frame(maxWidth: CNTheme.contentMaxWidth, alignment: .leading)
             .padding(.horizontal, 38)
-            .padding(.vertical, 20)
+            .padding(.vertical, 28)
         }
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)
@@ -628,13 +613,6 @@ struct OverviewView: View {
             return CNL10n.format("可用空间（已使用 %@）", CleanNestFormatting.percent(frac * 100))
         }
         return CNL10n.string("可用空间")
-    }
-
-    private var motionSummary: OverviewMotionSummary {
-        let focus = focusState
-        return OverviewMotionSummary(request: store.cleanupScanSession?.requestID,
-            visible: [focus.eyebrow, focus.headlineStat, focus.headlineSub, focus.actionTitle],
-            urgent: activeUrgentPriorityEvent != nil || realtimeHardware.pressureLevel == .critical)
     }
 
     private var focusState: FocusState {

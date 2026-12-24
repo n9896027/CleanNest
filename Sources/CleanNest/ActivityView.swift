@@ -309,7 +309,6 @@ struct ActivityView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                             unifiedHistoryRow(record)
-                                .motionMark(.activity, value: record.operationID == focusedReceipt) { _, focused in focused }
                             if index < records.count - 1 {
                                 Divider().padding(.leading, 44)
                             }

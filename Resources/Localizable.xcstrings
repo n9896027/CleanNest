@@ -5348,28 +5348,6 @@
         }
       }
     },
-    "%@，可用 %@，需求 %@ 至 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, available %@, requires %@ to %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@，可用 %@，需求 %@ 至 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@，可用 %@，需求 %@ 至 %@"
-          }
-        }
-      }
-    },
     "%@，已用 %@，总计 %@": {
       "localizations": {
         "en": {
@@ -6312,28 +6290,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d 條路徑證據"
-          }
-        }
-      }
-    },
-    "%d 条配置建议": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d configuration tips"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d 条配置建议"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d 項設定建議"
           }
         }
       }
@@ -31765,28 +31721,6 @@
         }
       }
     },
-    "使用中 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ in use"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用中 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用中 %@"
-          }
-        }
-      }
-    },
     "使用中保护": {
       "localizations": {
         "en": {
@@ -39914,28 +39848,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "動態預設"
-          }
-        }
-      }
-    },
-    "助手与工具内存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Assistants and tools"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "助手与工具内存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "助手與工具記憶體"
           }
         }
       }
@@ -49454,28 +49366,6 @@
         }
       }
     },
-    "同时观察到 · 独立内存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Observed together · Private memory"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同时观察到 · 独立内存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同時觀察到 · 獨立記憶體"
-          }
-        }
-      }
-    },
     "同步服务可能保留本地下载副本、版本与待上传内容；占用与云端可见大小不一定相同。": {
       "localizations": {
         "en": {
@@ -53085,28 +52975,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "均為可自動重建的快取、懸空建置層或失效模擬器，不影響原始碼、工作階段與資料庫卷。"
-          }
-        }
-      }
-    },
-    "均值 %.2f · 极差 %.2f · 缺测 %d": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mean %.2f · Range %.2f · Missing %d"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "均值 %.2f · 极差 %.2f · 缺测 %d"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平均值 %.2f · 全距 %.2f · 缺測 %d"
           }
         }
       }
@@ -59279,28 +59147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "實測連接"
-          }
-        }
-      }
-    },
-    "实色为预计可用量，斜纹为装载需求范围，四行共用零点和刻度。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solid bars show projected headroom. Hatching shows the estimated requirement. All rows use the same scale from zero."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实色为预计可用量，斜纹为装载需求范围，四行共用零点和刻度。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "實色為預計可用量，斜紋為載入需求範圍，四列共用零點和刻度。"
           }
         }
       }
@@ -69762,28 +69608,6 @@
         }
       }
     },
-    "常驻模型内存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resident models"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常驻模型内存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常駐模型記憶體"
-          }
-        }
-      }
-    },
     "平台": {
       "localizations": {
         "en": {
@@ -69956,28 +69780,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "並排檢視 Docker、模型與系統快取用途；切回保留原目錄與色階"
-          }
-        }
-      }
-    },
-    "并行会话内存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Concurrent sessions"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "并行会话内存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "並行工作階段記憶體"
           }
         }
       }
@@ -86279,28 +86081,6 @@
         }
       }
     },
-    "散热与功耗": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cooling and power"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "散热与功耗"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "散熱與功耗"
-          }
-        }
-      }
-    },
     "散热与风扇": {
       "localizations": {
         "en": {
@@ -87178,28 +86958,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "新機與開發體檢"
-          }
-        }
-      }
-    },
-    "方案可用内存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory by load plan"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "方案可用内存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "各方案可用記憶體"
           }
         }
       }
@@ -94355,28 +94113,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未知平台的模型 API 尚未確認，不直接關閉。"
-          }
-        }
-      }
-    },
-    "未知归属占比 %.1f%%": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unattributed %.1f%%"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未知归属占比 %.1f%%"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未知歸屬占比 %.1f%%"
           }
         }
       }
@@ -124868,28 +124604,6 @@
         }
       }
     },
-    "空心为基线，实心为对比。按相对时间对齐，缺测处断线。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open dots show the baseline. Filled dots show the comparison. Both use elapsed time. Gaps indicate missing readings."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空心为基线，实心为对比。按相对时间对齐，缺测处断线。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空心為基線，實心為對比。按相對時間對齊，缺測處斷線。"
-          }
-        }
-      }
-    },
     "空闲 ": {
       "localizations": {
         "en": {
@@ -125502,28 +125216,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "空間計畫約 %@"
-          }
-        }
-      }
-    },
-    "窗口末次采样 · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last sample · %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "窗口末次采样 · %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "時段末次取樣 · %@"
           }
         }
       }
@@ -126493,28 +126185,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待引擎"
-          }
-        }
-      }
-    },
-    "等待扫描": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Awaiting scan"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待扫描"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待掃描"
           }
         }
       }
@@ -127992,28 +127662,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "系統與多個應用共同維護索引、資料庫或共享資源；大小會隨系統和應用活動變化。"
-          }
-        }
-      }
-    },
-    "系统与常规缓存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System and app caches"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统与常规缓存"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系統與一般快取"
           }
         }
       }
@@ -131078,28 +130726,6 @@
         }
       }
     },
-    "统一内存与散热": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unified memory and cooling"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "统一内存与散热"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "統一記憶體與散熱"
-          }
-        }
-      }
-    },
     "统一内存五维分布条": {
       "localizations": {
         "en": {
@@ -134096,28 +133722,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "虛擬磁碟真實實體佔用"
-          }
-        }
-      }
-    },
-    "虚线为同卷共享预演，原件保留。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dashed lines preview same-volume sharing. The original stays in place."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "虚线为同卷共享预演，原件保留。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "虛線為同卷共享預演，原件保留。"
           }
         }
       }
@@ -151646,28 +151250,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "預計釋放約 %@ · 先傳送 SIGTERM 優雅結束，絕不靜默強殺"
-          }
-        }
-      }
-    },
-    "预计需要 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimated need %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预计需要 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "預估需要 %@"
           }
         }
       }

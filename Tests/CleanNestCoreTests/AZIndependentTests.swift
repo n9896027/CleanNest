@@ -129,7 +129,7 @@ final class AZIndependentTests: XCTestCase {
     }
 
     @MainActor
-    func testSameWindowSharesBudgetAcrossTwoHosts() throws {
+    func testSameWindowSharesVisibilityProbeAcrossTwoHosts() throws {
         _ = NSApplication.shared
         let rect = NSRect(x: 0, y: 0, width: 32, height: 32)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
@@ -141,17 +141,10 @@ final class AZIndependentTests: XCTestCase {
         let second = MotionHost(frame: rect)
         window.contentView?.addSubview(first)
         window.contentView?.addSubview(second)
-        let owner = WindowMotion.attach(first, to: window)
-        XCTAssertTrue(WindowMotion.attach(second, to: window) === owner)
-        var costs: [Double] = []
-        owner.countRender = { _, cost in costs.append(cost) }
-        owner.prepare(first, milliseconds: 1.4)
-        owner.measured(first, milliseconds: 0.1)
-        XCTAssertFalse(owner.breaker.tripped)
-        owner.prepare(second, milliseconds: 1.4)
-        owner.measured(second, milliseconds: 0.1)
-        XCTAssertEqual(costs, [1.5, 3])
-        XCTAssertTrue(owner.breaker.tripped)
+        let owner = WindowVisibilityProbe.attach(first, to: window)
+        XCTAssertTrue(WindowVisibilityProbe.attach(second, to: window) === owner)
+        owner.detach(first)
+        owner.detach(second)
     }
 
     @MainActor

@@ -530,7 +530,6 @@ struct CleanupView: View {
                         }
                     }
                 )
-                .motionMark(.confirm, value: store.selectedCleanupIDs)
             }
         }
         .alert(CNL10n.format("将 %@ 项移到废纸篓？", String(frozenCount)), isPresented: $confirmingTrash) {

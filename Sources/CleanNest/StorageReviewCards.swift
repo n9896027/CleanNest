@@ -105,7 +105,7 @@ struct StorageReviewCards: View {
             Label(badge, systemImage: safe ? "arrow.triangle.2.circlepath" : "shield")
                 .font(.system(size: 11, weight: .medium))
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color(cgColor: InstrumentOptics.color(safe ? 0x358C72 : 0xC68A3F, 0.18)), in: Capsule())
+                .background((safe ? CNTheme.success : CNTheme.warning).opacity(0.16), in: Capsule())
                 .fixedSize()
         }
         .font(.callout)
@@ -135,39 +135,100 @@ struct ModelReliefView: View {
     let ledger: LocalModelStorageLedgerSnapshot
     @State private var showEvidence = false
 
-    private func labels() -> [InstrumentLabel] {
-        var strata: [(title: String, bytes: Int64, detail: String, shield: Bool, finish: InstrumentScene.Finish)] = ledger.entries.prefix(4).map { entry in
-            (entry.displayName, entry.exclusiveBytes + entry.sharedBytes,
-             entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("独占空间"),
-             entry.shield == .inUse, entry.shield == .inUse ? .bronze : .titanium)
+    private struct StorageRow: Identifiable {
+        let id: String
+        let title: String
+        let bytes: Int64
+        let detail: String
+        let shield: Bool
+    }
+
+    private func rows() -> [StorageRow] {
+        var result: [StorageRow] = ledger.entries.prefix(4).map { entry in
+            StorageRow(
+                id: "entry:\(entry.id)",
+                title: entry.displayName,
+                bytes: entry.exclusiveBytes + entry.sharedBytes,
+                detail: entry.shield == .inUse ? CNL10n.string("使用中保护") : CNL10n.string("独占空间"),
+                shield: entry.shield == .inUse
+            )
         }
         if let review = ledger.cacheReview {
-            for item in review.orphanedHubBlobs where strata.count < 4 {
-                strata.append((CNL10n.string("孤立模型分片"), item.allocatedBytes,
-                               CNL10n.string("待复核 · 已纳入去重账本"), false, .bronze))
+            for (index, item) in review.orphanedHubBlobs.enumerated() where result.count < 4 {
+                result.append(StorageRow(
+                    id: "blob:\(index)",
+                    title: CNL10n.string("孤立模型分片"),
+                    bytes: item.allocatedBytes,
+                    detail: CNL10n.string("待复核 · 已纳入去重账本"),
+                    shield: false
+                ))
             }
-            for item in review.retiredKVDirectories where strata.count < 4 {
-                strata.append((CNL10n.string("旧版 KV 缓存"), item.allocatedBytes,
-                               CNL10n.string("待复核 · 已纳入去重账本"), false, .bronze))
+            for (index, item) in review.retiredKVDirectories.enumerated() where result.count < 4 {
+                result.append(StorageRow(
+                    id: "kv:\(index)",
+                    title: CNL10n.string("旧版 KV 缓存"),
+                    bytes: item.allocatedBytes,
+                    detail: CNL10n.string("待复核 · 已纳入去重账本"),
+                    shield: false
+                ))
             }
         }
-        return strata.prefix(4).map { item in
-            InstrumentLabel(title: item.title, value: CleanNestFormatting.bytes(item.bytes),
-                            detail: item.detail,
-                            reading: .init(amount: Double(item.bytes), finish: item.finish,
-                                           protectedFraction: item.shield ? 1 : 0),
-                            shield: item.shield)
-        }
+        return Array(result.prefix(4))
     }
 
     var body: some View {
         if ledger.totalPhysicalBytes > 0 {
             let review = ledger.cacheReview
             let occupied = CleanNestFormatting.bytes(ledger.totalPhysicalBytes)
-            let modelLabels = labels()
+            let items = rows()
+            let maxBytes = max(items.map(\.bytes).max() ?? 1, 1)
             VStack(alignment: .leading, spacing: 12) {
-                if !modelLabels.isEmpty {
-                    InstrumentPanel(title: CNL10n.format("模型去重占用 %@", occupied), style: .relief, rows: modelLabels)
+                if !items.isEmpty {
+                    SurfaceCard(
+                        title: CNL10n.format("模型去重占用 %@", occupied),
+                        symbol: "cube.transparent",
+                        tint: CNTheme.cyan
+                    ) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(items) { item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 8) {
+                                        if item.shield {
+                                            Image(systemName: "shield.fill")
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(CNTheme.warning)
+                                                .accessibilityHidden(true)
+                                        }
+                                        Text(item.title)
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Spacer(minLength: 8)
+                                        Text(item.detail)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        Text(CleanNestFormatting.bytes(item.bytes))
+                                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                            .monospacedDigit()
+                                            .fixedSize()
+                                    }
+                                    GeometryReader { proxy in
+                                        let ratio = max(0.02, min(1, Double(item.bytes) / Double(maxBytes)))
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(CNTheme.surfaceSubtle)
+                                            Capsule()
+                                                .fill(item.shield ? CNTheme.warning.opacity(0.72) : CNTheme.cyan.opacity(0.75))
+                                                .frame(width: proxy.size.width * ratio)
+                                        }
+                                    }
+                                    .frame(height: 5)
+                                    .accessibilityHidden(true)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
                 }
                 if let review {
                     let blobs = review.orphanedHubBlobs
@@ -202,10 +263,40 @@ struct ModelReliefView: View {
 
 struct DiskReliefView: View {
     let entries: [DiskEntry]
+
     var body: some View {
-        InstrumentPanel(title: CNL10n.string("目录占用分布"), style: .relief, rows: entries.map { entry in
-            .init(title: entry.name, value: CleanNestFormatting.bytes(entry.bytes), detail: "",
-                  reading: .init(amount: Double(entry.bytes), finish: .titanium))
-        })
+        let top = Array(entries.prefix(4))
+        let maxBytes = max(top.map(\.bytes).max() ?? 1, 1)
+        SurfaceCard(title: CNL10n.string("目录占用分布"), symbol: "internaldrive", tint: CNTheme.mint) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(top) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(entry.name)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(CleanNestFormatting.bytes(entry.bytes))
+                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .fixedSize()
+                        }
+                        GeometryReader { proxy in
+                            let ratio = max(0.02, min(1, Double(entry.bytes) / Double(maxBytes)))
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(CNTheme.surfaceSubtle)
+                                Capsule()
+                                    .fill(CNTheme.mint.opacity(0.75))
+                                    .frame(width: proxy.size.width * ratio)
+                            }
+                        }
+                        .frame(height: 5)
+                        .accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 }

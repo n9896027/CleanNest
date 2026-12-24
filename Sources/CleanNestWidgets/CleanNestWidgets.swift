@@ -118,7 +118,7 @@ struct CleanNestWidgetTimelineProvider: TimelineProvider {
 private enum WidgetPalette {
     static let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)     // Glacial Cyan
     static let mint = Color(red: 0.255, green: 0.655, blue: 0.780)     // Celadon Ice
-    static let violet = Color(red: 0.725, green: 0.545, blue: 0.969)   // Opal Lavender
+    static let teal = Color(red: 0.235, green: 0.588, blue: 0.647)     // Qingbai Glaze
     static let coral = Color(red: 0.969, green: 0.533, blue: 0.443)    // Thin-Film Coral
     static let accent = Color(red: 0.212, green: 0.549, blue: 0.796)   // Celadon Cobalt
     static let warning = Color(red: 0.945, green: 0.635, blue: 0.118)  // Kiln Amber
@@ -208,7 +208,7 @@ private struct WidgetSandboxBar: View {
         }
         let buckets: [(MemorySandboxBucketKind, Int64, Color)] = [
             (.kernelWiredAndCompressed, summary.kernelWiredAndCompressedBytes, WidgetPalette.cyan),
-            (.localModelRuntime, summary.localModelRuntimeBytes, WidgetPalette.violet),
+            (.localModelRuntime, summary.localModelRuntimeBytes, WidgetPalette.teal),
             (.agentAndMCPStack, summary.agentAndMCPBytes, WidgetPalette.mint),
             (.containersAndVMs, summary.containersAndVMsBytes, WidgetPalette.warning),
             (.generalApps, summary.generalAppsBytes, WidgetPalette.accent)
@@ -340,7 +340,7 @@ private struct RuntimeGuardWidgetView: View {
             HStack(spacing: 6) {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(WidgetPalette.violet)
+                    .foregroundStyle(WidgetPalette.teal)
                 Text("运行守卫")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)

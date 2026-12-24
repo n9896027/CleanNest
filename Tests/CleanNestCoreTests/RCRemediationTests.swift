@@ -313,76 +313,6 @@ final class RCRemediationTests: XCTestCase {
         XCTAssertTrue(visible)
     }
 
-    func testFrameClockCoalescesHighFrequencyRetargetsAndReservesLastFrame() {
-        for screen in [60, 120] {
-            let limit = min(60, screen)
-            var clock = MotionFrameClock()
-            var submitted: [Double] = []
-            for tick in 0...250 {
-                let now = Double(tick) / 1000
-                if clock.submit(now: now, fps: limit, deadline: 0.25) { submitted.append(now) }
-            }
-            clock.finish(now: 0.25)
-            submitted.append(0.25)
-            XCTAssertGreaterThan(submitted.count, 10)
-            XCTAssertLessThanOrEqual(submitted.count, 16)
-            for (first, last) in zip(submitted, submitted.dropFirst()) {
-                XCTAssertGreaterThanOrEqual(last - first, 1 / Double(limit) - 1e-10)
-            }
-            XCTAssertFalse(clock.submit(now: 0.258, fps: limit, deadline: 0.5))
-        }
-    }
-
-    @MainActor
-    func testOffscreenAppKitCanvasMeasuresTerminalDrawAfterRelease() throws {
-        _ = NSApplication.shared
-        let bounds = NSRect(x: 0, y: 0, width: 32, height: 32)
-        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
-        defer { window.contentView = nil; window.orderOut(nil) }
-        let host = MotionCanvas<Int>.Layer(frame: bounds)
-        window.contentView = host
-        let owner = WindowMotion.attach(host, to: window)
-        var totals: [Double] = []
-        owner.countRender = { _, cost in totals.append(cost) }
-        var painted: [Double] = []
-        host.model = MotionCanvas(unit: .overview, value: 1) { context, size, _, _, progress in
-            painted.append(progress)
-            context.fill(CGRect(origin: .zero, size: size))
-        }
-        let bitmap = try XCTUnwrap(CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8,
-            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let previous = NSGraphicsContext.current
-        defer { NSGraphicsContext.current = previous }
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: true)
-        owner.prepare(host, milliseconds: 1.6)
-        host.progress = 1
-        XCTAssertFalse(owner.isPlaying(host))
-        host.draw(bounds)
-        XCTAssertFalse(window.isVisible)
-        XCTAssertEqual(painted, [1])
-        XCTAssertEqual(totals.count, 1)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(totals.first), 1.6)
-    }
-
-    func testFrameBudgetIncludesPreparationAndTerminalPaintAtThreshold() {
-        var cost = MotionFrameCost()
-        var breaker = MotionCircuitBreaker()
-        cost.add(1.1)
-        cost.add(0.5)
-        let frame = cost.finish(paint: 1.2)
-        XCTAssertEqual(frame, 2.8, accuracy: 0.00001)
-        breaker.record(milliseconds: frame)
-        XCTAssertTrue(breaker.tripped)
-        XCTAssertEqual(cost.milliseconds, 0)
-        breaker.reenter()
-        breaker.record(milliseconds: cost.finish(paint: 2.49))
-        XCTAssertFalse(breaker.tripped)
-        breaker.cancel()
-        cost.add(1.0)
-        breaker.record(milliseconds: cost.finish(paint: 1.5))
-        XCTAssertTrue(breaker.tripped)
-    }
-
     func testPriorVolumeReceiptCannotColorBlockedOrDifferentOperation() {
         let operation = UUID()
         let receipt = VolumeReceipt(volume: "V", group: "A", operation: operation, copies: 1, delta: 64)
@@ -424,17 +354,6 @@ final class RCRemediationTests: XCTestCase {
         XCTAssertFalse(shared.isCancelled)
     }
 
-    func testOverviewVisibleSummaryDeduplicatesAndUrgencyInterruptsSameRequest() {
-        let a = OverviewMotionSummary(request: "a", visible: ["2", "1 MB"], urgent: false)
-        let b = OverviewMotionSummary(request: "b", visible: a.visible, urgent: false)
-        let c = OverviewMotionSummary(request: "c", visible: ["3", "2 MB"], urgent: false)
-        let alarm = OverviewMotionSummary(request: "c", visible: c.visible, urgent: true)
-        XCTAssertFalse(b.shouldAnimate(from: a))
-        XCTAssertTrue(c.shouldAnimate(from: b))
-        XCTAssertNotEqual(alarm, c)
-        XCTAssertFalse(alarm.shouldAnimate(from: c))
-    }
-
     func testViewRenderingUsesSnapshotsAndBackgroundPersistence() throws {
         func source(_ name: String) throws -> String {
             try String(contentsOf: repository.appendingPathComponent("Sources/CleanNest/\(name).swift"), encoding: .utf8)
@@ -462,7 +381,7 @@ final class RCRemediationTests: XCTestCase {
             try String(contentsOf: repository.appendingPathComponent("Sources/CleanNest/\(name).swift"), encoding: .utf8)
         }
         for file in ["DiskAnalyzeView", "AgentWorkspaceView", "SystemViews", "ADEEfficiencySection",
-                     "ThermalControlStrip", "ThermalSettingsSection", "WindowMotion"] {
+                     "ThermalControlStrip", "ThermalSettingsSection", "WindowVisibilityProbe"] {
             let source = try text(file)
             XCTAssertFalse(source.contains("BusinessClock"), file)
             XCTAssertFalse(source.contains("TimelineView("), file)

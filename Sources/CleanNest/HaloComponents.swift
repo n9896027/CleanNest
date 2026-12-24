@@ -574,12 +574,12 @@ struct CNSpectrumAllocationBar: View {
         if hasCandidate {
             return isDark
                 ? LinearGradient(
-                    colors: [Color(red: 0.22, green: 0.27, blue: 0.38), Color(red: 0.39, green: 0.40, blue: 0.95)],
+                    colors: [Color(red: 0.22, green: 0.27, blue: 0.38), Color(red: 0.22, green: 0.58, blue: 0.78)],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
                 : LinearGradient(
-                    colors: [Color(red: 0.62, green: 0.66, blue: 0.73), Color(red: 0.58, green: 0.62, blue: 0.76)],
+                    colors: [Color(red: 0.62, green: 0.66, blue: 0.73), Color(red: 0.50, green: 0.65, blue: 0.74)],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
@@ -593,7 +593,7 @@ struct CNSpectrumAllocationBar: View {
         if isDark {
             return LinearGradient(
                 colors: [
-                    Color(red: 0.49, green: 0.52, blue: 0.97),
+                    Color(red: 0.22, green: 0.68, blue: 0.88),
                     Color(red: 0.47, green: 0.89, blue: 0.98),
                     Color(red: 1.00, green: 0.48, blue: 0.35),
                     Color(red: 0.22, green: 0.74, blue: 0.97)
@@ -604,7 +604,7 @@ struct CNSpectrumAllocationBar: View {
         } else {
             return LinearGradient(
                 colors: [
-                    Color(red: 0.659, green: 0.706, blue: 0.937),
+                    Color(red: 0.48, green: 0.75, blue: 0.85),
                     Color(red: 0.949, green: 0.710, blue: 0.792),
                     Color(red: 0.961, green: 0.745, blue: 0.620),
                     Color(red: 0.514, green: 0.808, blue: 0.898)

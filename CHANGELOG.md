@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-24
+
+### Changed
+
+- **Restored lightweight flat porcelain & obsidian visual baseline (`v0.18.1`)**:
+  - Removed the `v0.19.0` pseudo-3D wafer/relief stages (`SpatialLuxury3DEngine`, `SpatialInstruments`, `ProMotionCharts`, `WindowMotion`, `MotionCircuitBreaker`, `MotionSeries`) and custom CoreGraphics frame-loop redraws in favor of the lightweight flat porcelain (`#F8F6F1`) and obsidian (`#08090D`) presentation with native linear `ProgressView` indicators and flat storage relief cards, reducing idle memory footprint and redraw overhead.
+  - Fixed dark-mode bordered button text contrast (including `.cnGlassButton()` on macOS 26+) and cleared remaining blue-violet gradient stops across allocation bars and chrome surfaces.
+  - Pruned 19 orphaned visual localization keys from `Resources/Localizable.xcstrings` and aligned the offscreen UI snapshot suite, accessibility audit, and regression tests with the flat visual system.
+
+### Retained
+
+- **All `v0.19.0` non-visual architecture, security, and low-power improvements**:
+  - Local model and Git worktree smart slimming, read-only storage stage accounting, nested toolchain/cache deduplication, and active-model protection.
+  - Hardened update verification, rule-pack staging and cross-process transaction recovery, and MCP/CLI security boundaries.
+  - Off-main cleanup ledger serialization and lightweight visibility-only telemetry sampling gates (`WindowVisibilityProbe` / `MotionEnvironment.allowsSampling`).
+- **All `v0.19.1` installer upgrade and test-isolation fixes**:
+  - Hardened `.pkg` `preinstall`/`postinstall` graceful quit and console-user relaunch lifecycle without `sudo -n` assumptions, plus `0600` `active-write-lock.json` coordination to protect active cleanup, uninstall, recovery, and maintenance tasks.
+  - Default-on 24-hour automatic update checks with the lazily allocated standalone update prompt window (`AppUpdateWindowController`: **Update Now** / **Remind Me Later** 24h / **Skip This Version**) across main-window, desktop-widget, and `--menubar-only` modes.
+  - Strictly in-memory test preference defaults (`InMemoryTestDefaults`) ensuring zero persistent `UserDefaults` domain leaks during test execution.
+
+### Verification
+
+- Local Build 85 verification executed **1,120 XCTest tests** (`0` failures, `2` conditionally skipped) with **0 newly added `defaults domains`**, `CleanNestSelfTest` passed, dual-path strict localization audits (`Sources/CleanNest` and `Sources/CleanNestCore`) reported **6,955 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`, `en_cjk_leaks=0`), static accessibility audit reported **0 findings** across 89 files, and `Tools/check-ui.py --strict` passed **216 renders / 2,346 key frames** (168 title contrast checks, min `16.09`, **0 HSV-positive renders**, **0 render errors**, **0 text risks**, **0 static findings**).
+- Universal 2 (`arm64` + `x86_64`) Release build succeeded across all 7 executables (`0` errors). Isolated 60-second quiet-window physical footprint measurements on the local ad-hoc Universal 2 Build 85 bundle recorded **0.2034% CPU / 31.28 MiB sample peak / 30.75 MiB end / 33.86 MiB lifetime max** for `--menubar-only`, **0.2287% CPU / 31.34 MiB sample peak / 30.95 MiB end / 33.39 MiB lifetime max** for desktop three-card mode, and **0.1661% CPU / 31.19 MiB sample peak / 30.72 MiB end / 32.72 MiB lifetime max** for the floating capsule (all strictly `< 0.5%` CPU and `< 50 MiB`). See `docs/VERIFICATION-0.19.2.md`.
+
 ## [0.19.1] - 2026-12-23
 
 ### Fixed

@@ -82,8 +82,8 @@ enum CNTheme {
         dark: (0.024, 0.027, 0.043, 1.0)   // #06070B Pure Obsidian Chassis
     )
     static let stage = dynamicColor(
-        light: (0.961, 0.949, 0.922, 1.0), // #F5F2EB
-        dark: (0.075, 0.071, 0.063, 1.0)   // #131210
+        light: (0.973, 0.965, 0.945, 1.0), // #F8F6F1 Glazed Alabaster Stage
+        dark: (0.031, 0.035, 0.051, 1.0)   // #08090D Matte Obsidian Stage
     )
     static let canvas = stage
     static let sidebar = Color.clear
@@ -969,7 +969,7 @@ extension View {
                 self.buttonStyle(.glassProminent)
                     .tint(CNTheme.accentStrong)
             } else {
-                self.buttonStyle(.glass)
+                self.buttonStyle(.bordered)
                     .tint(nil)
             }
         } else {

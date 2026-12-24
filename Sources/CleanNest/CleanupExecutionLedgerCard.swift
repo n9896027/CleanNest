@@ -262,7 +262,6 @@ private struct CleanupExecutionRecordView: View {
                 .padding(11)
                 .contentShape(Rectangle())
             }
-            .motionMark(.restore, value: receipt?.id) { _, id in id != nil }
             .buttonStyle(.plain)
 
             if isExpanded {

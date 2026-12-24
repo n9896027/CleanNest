@@ -15,7 +15,7 @@
 ![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-2563EB?logo=swift&logoColor=white)
 [![GPLv3 License](https://img.shields.io/badge/License-GPLv3-38BDF8.svg)](LICENSE)
 
-[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.18.1)](https://github.com/n9896027/CleanNest/releases/tag/v0.18.1) · [변경 내역](CHANGELOG.md) · [0.18.1 검증 기록](docs/VERIFICATION-0.18.1.md) · [보안](SECURITY.md)
+[공식 웹사이트 cleannest.si](https://cleannest.si/) · [GitHub Releases (v0.19.2)](https://github.com/n9896027/CleanNest/releases/tag/v0.19.2) · [변경 내역](CHANGELOG.md) · [0.19.2 검증 기록](docs/VERIFICATION-0.19.2.md) · [보안](SECURITY.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 brew install --cask n9896027/tap/cleannest
 ```
 
-- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.18.1`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.18.1-82.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
+- **Apple 공증 설치 프로그램**: [GitHub Releases (`v0.19.2`)](https://github.com/n9896027/CleanNest/releases) 또는 [cleannest.si](https://cleannest.si/) (`dl.cleannest.si`)에서 Universal 2 공증 `CleanNest-0.19.2-85.pkg`를 바로 다운로드할 수 있습니다. Xcode나 터미널이 필요하지 않습니다.
 - **17개 도구 읽기 전용 `CleanNestMCP` 내장**: 9개 명령 읽기 전용 `cleannest` CLI와 17개 도구 읽기 전용 stdio MCP 서버를 함께 제공해, AI 코딩 에이전트가 삭제나 프로세스 종료 권한 없이 디스크 사용량, 고아 MCP 프로세스, 포트-Git Worktree 매핑, 통합 메모리 여유, ADE 컨텍스트 세금 및 로컬 CI 낭비를 점검할 수 있습니다.
 
 <table>
@@ -45,19 +45,14 @@ brew install --cask n9896027/tap/cleannest
 
 <p align="center"><sub>합성 데모 데이터(<code>CLEANNEST_DEMO=1</code>) · 실제 로컬 macOS UI · 개인 파일 및 비공개 프로세스 정보 없음</sub></p>
 
-## v0.19.0 (Build 83)
+## v0.19.2(Build 85) 주요 업데이트
 
-CleanNest에 네이티브 저장소 계층, 모델 보호 검토, 작업 트리 빌드 캐시 근거 표시, 읽기 전용 공간 절약 제안 카드를 추가했습니다.
+**v0.19.2(Build 85)**는 `v0.18.1`의 경량 플랫 포슬린(`#F8F6F1`) / 옵시디언(`#08090D`) 비주얼 시스템을 복원해 `v0.19.0`의 의사 3D 스테이지와 커스텀 CoreGraphics 프레임 루프 재그리기를 제거하는 한편, `v0.19.0`의 모든 비시각적 개선과 `v0.19.1`의 설치 프로그램·업데이터 수정을 그대로 유지합니다. 로컬에서 **1,120개 자동화 테스트**(실패 0, 조건부 건너뜀 2, 추가 `defaults domains` 0), `CleanNestSelfTest`, 3개 언어 **6,955개 키** 이중 경로 엄격 소스 감사(누락 0, 검토 필요 0, 영어 CJK 누출 0), 정적 접근성 감사(0건), `Tools/check-ui.py --strict`(216 렌더링 / 2,346 키프레임 / 최소 대비 16.09 / 오류 0)를 모두 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.19.2 검증 기록](docs/VERIFICATION-0.19.2.md)):
 
-최종 로컬 검증에서는 XCTest 1,155개를 실행했으며 조건부 건너뜀 2개, 실패 0개였습니다.
-
-## v0.18.1(Build 82) 주요 업데이트
-
-**v0.18.1(Build 82)**은 `v0.18.0` 데스크톱 플로팅 텔레메트리 캡슐 HUD의 메인 스레드 CPU 재그리기 루프를 해결하고, 공증된 `.pkg` 업데이트 후 안전한 자동 종료·재시작 흐름(15개 활성 쓰기 작업 차단 가드, 빌드 번호 비교, 잔여 `.pkg` 자동 정리, `--menubar-only` 메뉴 막대 업데이트 알림)을 제공합니다. 로컬에서 **935개 자동화 테스트**(실패 0, 조건부 건너뜀 2), `CleanNestSelfTest`, 3개 언어 **5,460개 키** 엄격 소스 감사(누락 0, 검토 필요 0)를 통과했습니다([CHANGELOG.md](CHANGELOG.md) / [0.18.1 검증 기록](docs/VERIFICATION-0.18.1.md)):
-
-- **플로팅 캡슐 HUD 저전력·저 CPU 핫픽스(P0)**: 가시성 코디네이터와 `ThermalHostProbe`에 동등성 단락을 추가하고 불필요한 `@Published` 브로드캐스트를 제거했으며 `activeLocalModelDescriptors`를 백그라운드 비동기 캐시로 전환했습니다. 캡슐 표시 상태로 18초 유휴 실측 시 평균 CPU `1.56%`, 메인 스레드 `99.96%` 유휴 상태를 유지합니다.
-- **공증 `.pkg` 자동 종료·재시작 및 보안 가드**: `BundleIsRelocatable=false`로 `/Applications/CleanNest.app` 경로를 고정하고, 강화된 `preinstall`/`postinstall` 스크립트로 기존 프로세스를 `SIGTERM`으로 안전하게 종료, `CleanNestThermalHelper`를 갱신하며 콘솔 사용자 권한으로 원래 형태(`window` 또는 `--menubar-only`)로 재실행합니다(최초 CLI 설치 `brew install --cask`에서는 GUI 창을 띄우지 않음).
-- **6 작업 공간 아키텍처 & `< 50 MiB` 게이트**: 6 작업 공간 / 13 페이지 및 Pro 워크벤치 4대 결정론적 엔진을 유지하면서 `--menubar-only` 메뉴 막대 업데이트 배너를 추가했습니다. `--menubar-only` 물리 발자국은 안정화 **33.9 MiB(34,737 KB)**·피크 **38.3 MiB(39,169 KB)**로 `50 MiB` 미만입니다.
+- **경량 플랫 UI 복원 및 다크 모드 대비 수정**: 의사 3D 스테이지와 커스텀 CG 루프를 제거하고 네이티브 선형 `ProgressView`와 플랫 스토리지 카드로 복귀했으며, 다크 모드 테두리 버튼 가독성(macOS 26+ `.cnGlassButton()` 포함)을 수정하고 잔여 청보라 그라데이션을 제거했습니다.
+- **`v0.19.0` 비시각적 기능 전면 유지**: 로컬 모델 및 Git Worktree 스마트 슬리밍, MCP/규칙 팩 교차 프로세스 트랜잭션 보안 강화, 메인 스레드 외 정리 원장 직렬화, 창 가시성 기반 샘플링 게이트(`WindowVisibilityProbe` / `MotionEnvironment.allowsSampling`)를 유지합니다.
+- **`v0.19.1` 업그레이드·격리 수정 유지**: 강화된 `.pkg` 정상 종료·재실행 수명 주기, `0600` `active-write-lock.json` 쓰기 보호, 기본 활성화된 24시간 자동 업데이트 확인 및 독립 업데이트 창, `InMemoryTestDefaults` 무누수 테스트 격리를 유지합니다.
+- **격리 60초 유휴 실측(Universal 2 Build 85)**: `--menubar-only` 평균 CPU **0.2034%**·안정화 **30.75 MiB**(전체 최대 **33.86 MiB**), 데스크톱 3카드 평균 **0.2287%**·안정화 **30.95 MiB**(최대 **33.39 MiB**), 플로팅 캡슐 평균 **0.1661%**·안정화 **30.72 MiB**(최대 **32.72 MiB**)로 모두 `< 0.5%` CPU 및 `< 50 MiB` 미만입니다.
 
 ## 6대 핵심 기능
 
@@ -106,7 +101,7 @@ CleanNest에 네이티브 저장소 계층, 모델 보호 검토, 작업 트리 
 brew install --cask n9896027/tap/cleannest
 ```
 
-1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.18.1-82.pkg`**(또는 `CleanNest-0.18.1-82.zip`)를 다운로드합니다.
+1. 또는 [cleannest.si](https://cleannest.si/)(`dl.cleannest.si` 글로벌 에지 미러) 및 [최신 공식 Release](https://github.com/n9896027/CleanNest/releases/latest)에서 **`CleanNest-0.19.2-85.pkg`**(또는 `CleanNest-0.19.2-85.zip`)를 다운로드합니다.
 2. `SHA256SUMS`로 해시를 대조한 뒤 macOS 설치 프로그램에서 `/Applications/CleanNest.app` 설치를 확인합니다.
 3. 일반 사용 및 업데이트 검증은 macOS 기본 `pkgutil` / `spctl`만 사용하며 **Xcode, Command Line Tools, Homebrew가 필요하지 않습니다**(macOS 14 Sonoma 이상, Universal 2 지원).
 
@@ -114,4 +109,4 @@ brew install --cask n9896027/tap/cleannest
 
 클라우드 텔레메트리나 계정 가입이 없으며 `/System`, `/Library`, 홈 루트, `/Volumes`, 심볼릭 링크는 정리 대상에서 제외되고 `rm -rf`를 사용하지 않습니다. 선택형 로컬 AI는 `http://127.0.0.1:<port>/v1`만 허용하며 삭제나 프로세스 종료 권한이 없습니다([SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)).
 
-앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(5,460개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(935개), `CleanNestSelfTest`, 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 메뉴 막대 상주의 물리 발자국은 안정화 종료값 33.9 MiB(34,737 KB)·피크 38.3 MiB(39,169 KB)로, 50 MiB 미만입니다([0.18.1 검증 기록](docs/VERIFICATION-0.18.1.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.
+앱 내부 UI는 English, 중국어 간체, 중국어 번체 3개 언어 String Catalog(6,955개 키)를 제공합니다. 이 한국어 README는 프로젝트 범위를 정확히 안내하기 위한 문서이며 한국어 UI 번역 완료를 의미하지 않습니다. 또한 로컬 단위 테스트(1,120개, 실패 0, 조건부 건너뜀 2, 신규 `defaults domains` 0), `CleanNestSelfTest`, 엄격 UI 매트릭스(216 렌더링 / 2,346 키프레임), 로컬 빌드 및 정적 점검은 전체 버튼 수동 GUI 상태 매트릭스 검증, 실기 키보드/VoiceOver 점검, 물리적 팬 Mac의 특권 헬퍼 SMC 쓰기, 48시간 연속 상주 테스트, 물리적 Intel 실기, 배터리/팬 없는 Mac, 클린 macOS 14 첫 설치 검증을 대체하지 않습니다. 격리 60초 유휴 물리 발자국은 `--menubar-only` 안정화 종료값 30.75 MiB(31,489 KB)·전체 최대 33.86 MiB, 데스크톱 3카드 안정화 30.95 MiB(최대 33.39 MiB), 플로팅 캡슐 안정화 30.72 MiB(최대 32.72 MiB)로 모두 50 MiB 및 0.5% CPU 미만입니다([0.19.2 검증 기록](docs/VERIFICATION-0.19.2.md)). 이중 라이선스 모델: 저장소 소스 코드는 [GPL-3.0 License](LICENSE)(기여자 약관은 [CLA.md](CLA.md))를 따르며, 선택형 오프라인 `CN1` 상업 라이선스(로컬 Ed25519 검증, 네트워크 없음)를 제공합니다.

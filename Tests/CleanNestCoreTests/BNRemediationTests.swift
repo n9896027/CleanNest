@@ -140,28 +140,19 @@ final class BNRemediationTests: XCTestCase {
     }
 
     @MainActor
-    func testPreCanvasWorkCombinesWithPaintAndResetsAtNextWindowCommit() async throws {
+    func testVisibilityProbeReportsClosedWhenDetachedFromWindow() {
         _ = NSApplication.shared
         let rect = NSRect(x: 0, y: 0, width: 32, height: 32)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.contentView = nil; window.orderOut(nil) }
         let host = MotionHost(frame: rect)
+        var observed: [MotionEnvironment] = []
+        host.environmentChanged = { observed.append($0) }
         window.contentView = host
-        let owner = WindowMotion.attach(host, to: window)
-        let first = owner.frameGeneration
-        owner.measured(host, milliseconds: 1.4)
-        try await Task.sleep(for: .milliseconds(30))
-        XCTAssertGreaterThan(owner.frameGeneration, first)
-        var clock = 0.0
-        let preparation = MotionPreparation(now: { clock }) {
-            clock += 0.0016
-            return [1, 2]
-        }
-        XCTAssertEqual(preparation.value, [1, 2])
-        host.accountPreparation(preparation.milliseconds)
-        XCTAssertFalse(owner.breaker.tripped)
-        owner.measured(host, milliseconds: 1.2)
-        XCTAssertTrue(owner.breaker.tripped)
+        let owner = WindowVisibilityProbe.attach(host, to: window)
+        XCTAssertFalse(owner.state(host).allowsSampling)
+        window.contentView = nil
+        XCTAssertEqual(observed.last?.visibility, .closedReleased)
     }
 
     @MainActor
