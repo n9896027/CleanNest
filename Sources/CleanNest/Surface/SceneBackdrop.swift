@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// L0 Scene backdrop:
@@ -69,7 +70,7 @@ struct SceneBackdrop: View {
                             for col in minCol...maxCol {
                                 let x = CGFloat(col) * Self.dotSpacing
                                 let dx = x - pt.x
-                                let dist = hypot(dx, dy)
+                                let dist = CGFloat(Foundation.hypot(Double(dx), Double(dy)))
                                 guard dist < Self.cursorRadius else { continue }
                                 let t = 1.0 - (dist / Self.cursorRadius)
                                 let falloff = t * t

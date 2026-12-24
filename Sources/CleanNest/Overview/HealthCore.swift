@@ -242,8 +242,8 @@ struct HealthCore: View {
     private func ringLayer(isReduced: Bool) -> some View {
         let radius = coreDiameter * 0.5
         let endAngle = Angle.degrees(-90 + clampedRingFraction * 360)
-        let tipX = radius + cos(endAngle.radians) * (radius - ringWidth * 0.5)
-        let tipY = radius + sin(endAngle.radians) * (radius - ringWidth * 0.5)
+        let tipX = radius + CGFloat(Foundation.cos(Double(endAngle.radians))) * (radius - ringWidth * 0.5)
+        let tipY = radius + CGFloat(Foundation.sin(Double(endAngle.radians))) * (radius - ringWidth * 0.5)
 
         let ringGradientColors: [Color] = isCritical
             ? [

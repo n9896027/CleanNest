@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import SwiftUI
 
 /// 44pt L2 glass hold-to-confirm capsule with living sinusoidal liquid wave fill.
@@ -309,9 +310,9 @@ struct HoldToConfirmButton: View {
                     let primaryAmp: CGFloat = 3.2
                     let harmonicAmp: CGFloat = 0.65
                     let waveX: (CGFloat) -> CGFloat = { frac in
-                        let primary = sin(Double(frac) * .pi * 0.92 + phase * 0.55) * Double(primaryAmp)
-                        let harmonic = sin(Double(frac) * .pi * 1.65 - phase * 0.35) * Double(harmonicAmp)
-                        let edgeTaper = 0.72 + 0.28 * sin(Double(frac) * .pi)
+                        let primary = Foundation.sin(Double(frac) * .pi * 0.92 + Double(phase) * 0.55) * Double(primaryAmp)
+                        let harmonic = Foundation.sin(Double(frac) * .pi * 1.65 - Double(phase) * 0.35) * Double(harmonicAmp)
+                        let edgeTaper = 0.72 + 0.28 * Foundation.sin(Double(frac) * .pi)
                         let offset = (primary + harmonic) * edgeTaper
                         return max(2, min(size.width - 2, fillWidth + CGFloat(offset)))
                     }

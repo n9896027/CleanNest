@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import CleanNestCore
 
@@ -500,7 +501,7 @@ struct ProModelVaultLensView: View {
     }
 
     private func handleLensTap(_ location: CGPoint, geometry: RadialLensGeometry, slices: [LensSlice]) {
-        let dist = hypot(location.x - geometry.center.x, location.y - geometry.center.y)
+        let dist = CGFloat(Foundation.hypot(Double(location.x - geometry.center.x), Double(location.y - geometry.center.y)))
         if dist <= geometry.innerCavityRadius {
             returnToParent()
             return
@@ -566,8 +567,10 @@ struct ProModelVaultLensView: View {
             let r0 = geometry.outerScaleRadius - (isMajor ? 5.0 : 2.8)
             let r1 = geometry.outerScaleRadius - 0.8
             var tick = Path()
-            tick.move(to: CGPoint(x: c.x + cos(angle) * r0, y: c.y + sin(angle) * r0))
-            tick.addLine(to: CGPoint(x: c.x + cos(angle) * r1, y: c.y + sin(angle) * r1))
+            let cosAngle = CGFloat(Foundation.cos(Double(angle)))
+            let sinAngle = CGFloat(Foundation.sin(Double(angle)))
+            tick.move(to: CGPoint(x: c.x + cosAngle * r0, y: c.y + sinAngle * r0))
+            tick.addLine(to: CGPoint(x: c.x + cosAngle * r1, y: c.y + sinAngle * r1))
             let tickColor: Color = isDark
                 ? Color.white.opacity(isMajor ? 0.14 : 0.055)
                 : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(isMajor ? 0.16 : 0.065)
@@ -687,8 +690,14 @@ struct ProModelVaultLensView: View {
             clockwise: false
         )
 
-        let pStart = CGPoint(x: c.x + cos(a0) * arcRadius, y: c.y + sin(a0) * arcRadius)
-        let pEnd = CGPoint(x: c.x + cos(a1) * arcRadius, y: c.y + sin(a1) * arcRadius)
+        let pStart = CGPoint(
+            x: c.x + CGFloat(Foundation.cos(Double(a0))) * arcRadius,
+            y: c.y + CGFloat(Foundation.sin(Double(a0))) * arcRadius
+        )
+        let pEnd = CGPoint(
+            x: c.x + CGFloat(Foundation.cos(Double(a1))) * arcRadius,
+            y: c.y + CGFloat(Foundation.sin(Double(a1))) * arcRadius
+        )
         let fillOpacity: Double
         if isDirectHit {
             fillOpacity = isDark ? 0.94 : 0.90
@@ -1349,7 +1358,7 @@ struct ProModelVaultLensView: View {
     ) -> LensSlice? {
         let dx = point.x - center.x
         let dy = point.y - center.y
-        let radius = hypot(dx, dy)
+        let radius = CGFloat(Foundation.hypot(Double(dx), Double(dy)))
         let targetDepth: Int
         if radius >= innerHoleRadius && radius <= ring1Outer {
             targetDepth = 0
@@ -1359,7 +1368,7 @@ struct ProModelVaultLensView: View {
             return nil
         }
 
-        var angle = atan2(dy, dx)
+        var angle = Foundation.atan2(Double(dy), Double(dx))
         if angle < -Double.pi / 2 {
             angle += Double.pi * 2.0
         }

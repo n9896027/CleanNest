@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Foundation
 import SwiftUI
 import CleanNestCore
 
@@ -144,7 +145,7 @@ struct ProFloatingCapsuleDragStateMachine {
         let dy = screenPoint.y - startScreen.y
 
         if !isDragging {
-            guard hypot(dx, dy) >= threshold else {
+            guard CGFloat(Foundation.hypot(Double(dx), Double(dy))) >= threshold else {
                 return .pendingClick
             }
             isDragging = true
@@ -200,8 +201,8 @@ struct ProFloatingCapsuleDragStateMachine {
             let la = li.isNull ? 0 : li.width * li.height
             let ra = ri.isNull ? 0 : ri.width * ri.height
             if la != ra { return la < ra }
-            let ld = hypot(center.x - lhs.midX, center.y - lhs.midY)
-            let rd = hypot(center.x - rhs.midX, center.y - rhs.midY)
+            let ld = Foundation.hypot(Double(center.x - lhs.midX), Double(center.y - lhs.midY))
+            let rd = Foundation.hypot(Double(center.x - rhs.midX), Double(center.y - rhs.midY))
             return ld > rd
         }) {
             targetFrame = bestOverlap

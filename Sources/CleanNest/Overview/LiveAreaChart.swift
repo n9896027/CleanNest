@@ -1,5 +1,6 @@
 import AppKit
 import Charts
+import Foundation
 import QuartzCore
 import SwiftUI
 
@@ -98,7 +99,7 @@ struct LiveAreaChart: View {
                     .symbol {
                         ZStack {
                             if let synthetic = resolvedSyntheticTime {
-                                let phase = gate.isLive ? (0.5 + 0.5 * sin(synthetic * 2.4)) : 0.5
+                                let phase = gate.isLive ? (0.5 + 0.5 * Foundation.sin(Double(synthetic) * 2.4)) : 0.5
                                 Circle()
                                     .fill(accent.opacity((0.25 + phase * 0.45) * 0.45))
                                     .frame(width: 12 + phase * 6, height: 12 + phase * 6)
