@@ -75,4 +75,8 @@ final class ReleaseScriptTests: XCTestCase {
     func testCodesignTestRequirementInlinePrefixRegression() async throws {
         try await runFixture("codesign_requirement")
     }
+
+    func testMetalShaderLibraryBuildAndPkgPayloadGates() async throws {
+        try await runFixture("metallib")
+    }
 }

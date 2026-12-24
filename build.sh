@@ -250,6 +250,37 @@ install -m 644 "$PROJECT_DIR/Resources/CleanNestScanner-Info.plist" \
     "$STAGING_PATH/Contents/XPCServices/$SCANNER_NAME.xpc/Contents/Info.plist"
 install -m 644 "$ICON_PATH" "$STAGING_PATH/Contents/Resources/AppIcon.icns"
 
+METAL_SOURCE="$PROJECT_DIR/Sources/CleanNest/Shaders/CNShaders.metal"
+if [[ ! -s "$METAL_SOURCE" ]]; then
+    echo "Metal 着色器源码缺失或为空：$METAL_SOURCE" >&2
+    exit 1
+fi
+echo "    编译 Metal 着色器 CNShaders.metal -> CNShaders.metallib (macOS 14.0+)"
+METAL_DEV_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+METAL_AIR="$PROJECT_DIR/build/CNShaders.air"
+METAL_LIB="$PROJECT_DIR/build/CNShaders.metallib"
+rm -f -- "$METAL_AIR" "$METAL_LIB"
+DEVELOPER_DIR="$METAL_DEV_DIR" xcrun -sdk macosx metal -mmacosx-version-min=14.0 -c \
+    "$METAL_SOURCE" -o "$METAL_AIR"
+# metallib inherits deployment target metadata from the macOS 14.0-compiled .air module.
+DEVELOPER_DIR="$METAL_DEV_DIR" xcrun -sdk macosx metallib \
+    "$METAL_AIR" -o "$METAL_LIB"
+if [[ ! -s "$METAL_LIB" ]]; then
+    echo "Metal 着色器库编译产物缺失或为空：$METAL_LIB" >&2
+    exit 1
+fi
+install -m 644 "$METAL_LIB" "$STAGING_PATH/Contents/Resources/CNShaders.metallib"
+if [[ ! -s "$STAGING_PATH/Contents/Resources/CNShaders.metallib" ]]; then
+    echo "App Bundle 缺少已编译的 Metal 着色器库：Contents/Resources/CNShaders.metallib" >&2
+    exit 1
+fi
+METAL_HEADER="$(DEVELOPER_DIR="$METAL_DEV_DIR" xcrun metal-readobj --file-headers "$STAGING_PATH/Contents/Resources/CNShaders.metallib")"
+if ! printf '%s\n' "$METAL_HEADER" | grep -Eq '^[[:space:]]*PlatformMajor:[[:space:]]*14$'; then
+    echo "Metal 着色器库最低部署目标校验失败（期望 PlatformMajor: 14）：" >&2
+    printf '%s\n' "$METAL_HEADER" >&2
+    exit 1
+fi
+
 STAGING_APP_ENTITLEMENTS="$ENTITLEMENTS_PATH"
 STAGING_WIDGET_ENTITLEMENTS="$WIDGETS_ENTITLEMENTS_PATH"
 if [[ "$EMBED_WIDGETS" == "1" ]]; then

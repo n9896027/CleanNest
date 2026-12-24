@@ -42,6 +42,16 @@ NOTARY_ZIP="$OUT_DIR/CleanNest-$VERSION-$BUILD_NUMBER-notarization.zip"
 fail() { echo "安装包构建中止：$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 
+verify_metallib_header() {
+    local metallib_path="$1"
+    [[ -s "$metallib_path" ]] || fail "缺少编译后的 Metal 着色器库：$metallib_path"
+    local header
+    header="$(DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun metal-readobj --file-headers "$metallib_path")" \
+        || fail "无法读取 Metal 着色器库头信息：$metallib_path"
+    printf '%s\n' "$header" | grep -Eq '^[[:space:]]*PlatformMajor:[[:space:]]*14$' \
+        || fail "Metal 着色器库最低部署目标不是 macOS 14.0 (PlatformMajor != 14)：$metallib_path"
+}
+
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[0-9]+$ ]] \
     || fail "无效的版本或构建号"
 
@@ -138,6 +148,7 @@ else
     CLEANNEST_CODESIGN_IDENTITY="$APP_IDENTITY" ./build.sh release
 fi
 APP_TEST_REQUIREMENT='anchor apple generic and certificate leaf[subject.OU] = "NC33STD88A" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+verify_metallib_header "$APP_PATH/Contents/Resources/CNShaders.metallib"
 codesign --verify --deep --strict --verbose=2 \
     --test-requirement "=${APP_TEST_REQUIREMENT#=}" "$APP_PATH"
 source "$PROJECT_DIR/scripts/check-thermal-helper-bundle.sh"
@@ -197,9 +208,17 @@ productbuild \
 LC_ALL=C pkgutil --check-signature "$PKG_PATH" | python3 -I scripts/release_checks.py leaf \
     || fail "安装包签名叶证书不符合预期"
 pkgutil --payload-files "$PKG_PATH" >/dev/null
-pkgutil --expand "$PKG_PATH" "$PKG_EXPAND"
+pkgutil --expand-full "$PKG_PATH" "$PKG_EXPAND"
 python3 -I scripts/release_checks.py installer "$PKG_EXPAND" "$VERSION" "$BUILD_NUMBER" \
     || fail "安装包组件或脚本校验失败"
+EXPANDED_APPS=("$PKG_EXPAND"/*.pkg/Payload/CleanNest.app)
+[[ "${#EXPANDED_APPS[@]}" == "1" && -d "${EXPANDED_APPS[0]}" ]] \
+    || fail "安装包 Payload 未包含唯一的 CleanNest.app"
+EXPANDED_APP="${EXPANDED_APPS[0]}"
+verify_metallib_header "$EXPANDED_APP/Contents/Resources/CNShaders.metallib"
+codesign --verify --deep --strict --verbose=2 \
+    --test-requirement "=${APP_TEST_REQUIREMENT#=}" "$EXPANDED_APP" \
+    || fail "安装包 Payload 内 CleanNest.app 签名校验失败"
 rm -rf -- "$PKG_STAGE_DIR"
 rm -f -- "$COMPONENT_PKG"
 

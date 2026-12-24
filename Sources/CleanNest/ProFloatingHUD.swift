@@ -3,7 +3,274 @@ import Combine
 import SwiftUI
 import CleanNestCore
 
-/// Lightweight borderless floating holographic capsule HUD (`NSPanel`).
+// MARK: - Drag State Machine & Multi-Screen Origin Persistence (Testable, Non-Activating)
+
+enum ProFloatingCapsuleDragStep: Equatable {
+    case pendingClick
+    case dragging(NSPoint)
+}
+
+enum ProFloatingCapsuleDragCompletion: Equatable {
+    case didClick
+    case didDrag
+}
+
+/// Deterministic dynamic sizing policy for the floating telemetry capsule `NSPanel`.
+/// Eliminates fixed-width truncation across zh-Hans / zh-Hant / en long strings while
+/// suppressing horizontal jitter on 1-second numeric refreshes via 8pt quantization and
+/// shrink hysteresis (> 16pt).
+struct ProFloatingCapsuleSizingPolicy {
+    /// Generous transparent outer margin around the visible capsule so soft drop shadows
+    /// and hover aurora halos decay completely to alpha = 0 well before the panel edge.
+    static let shadowOutset: CGFloat = 24
+    static let minimumPanelWidth: CGFloat = 420
+    static let maximumPanelWidth: CGFloat = 940
+    static let minimumPanelHeight: CGFloat = 94
+    static let horizontalSafetyAllowance: CGFloat = 8
+    static let widthQuantum: CGFloat = 8
+    static let shrinkHysteresisThreshold: CGFloat = 16
+
+    static var minimumPanelSize: NSSize {
+        NSSize(width: minimumPanelWidth, height: minimumPanelHeight)
+    }
+
+    static func measureFittingSize(of hostingView: NSView) -> NSSize {
+        hostingView.invalidateIntrinsicContentSize()
+        hostingView.layoutSubtreeIfNeeded()
+        let fitting = hostingView.fittingSize
+        let intrinsic = hostingView.intrinsicContentSize
+        let measuredWidth = max(
+            fitting.width.isFinite ? fitting.width : 0,
+            (intrinsic.width.isFinite && intrinsic.width > 0) ? intrinsic.width : 0
+        )
+        let measuredHeight = max(
+            fitting.height.isFinite ? fitting.height : 0,
+            (intrinsic.height.isFinite && intrinsic.height > 0) ? intrinsic.height : 0
+        )
+        return NSSize(width: measuredWidth, height: measuredHeight)
+    }
+
+    static func quantizedSize(fittingSize: NSSize) -> NSSize {
+        let safeWidth = fittingSize.width.isFinite ? fittingSize.width : minimumPanelWidth
+        let safeHeight = fittingSize.height.isFinite ? fittingSize.height : minimumPanelHeight
+        let rawWidth = max(minimumPanelWidth, ceil(safeWidth + horizontalSafetyAllowance))
+        let quantizedWidth = min(
+            maximumPanelWidth,
+            ceil(rawWidth / widthQuantum) * widthQuantum
+        )
+        let rawHeight = max(minimumPanelHeight, ceil(safeHeight))
+        let quantizedHeight = ceil(rawHeight / 2) * 2
+        return NSSize(width: quantizedWidth, height: quantizedHeight)
+    }
+
+    static func stabilizedSize(
+        currentSize: NSSize?,
+        fittingSize: NSSize,
+        forceShrink: Bool = false
+    ) -> NSSize {
+        let target = quantizedSize(fittingSize: fittingSize)
+        guard let currentSize else {
+            return target
+        }
+        let nextWidth: CGFloat
+        if target.width > currentSize.width {
+            nextWidth = target.width
+        } else if forceShrink || (currentSize.width - target.width) > shrinkHysteresisThreshold {
+            nextWidth = target.width
+        } else {
+            nextWidth = currentSize.width
+        }
+        let nextHeight = abs(target.height - currentSize.height) >= 2 ? target.height : currentSize.height
+        return NSSize(width: nextWidth, height: nextHeight)
+    }
+
+    static func resizedFrame(
+        currentFrame: NSRect,
+        targetSize: NSSize,
+        visibleFrames: [NSRect],
+        shadowOutset: CGFloat = shadowOutset
+    ) -> NSRect {
+        let dw = targetSize.width - currentFrame.width
+        let dh = targetSize.height - currentFrame.height
+        let proposedOrigin = NSPoint(
+            x: (currentFrame.origin.x - dw / 2).rounded(),
+            y: (currentFrame.origin.y - dh / 2).rounded()
+        )
+        let clampedOrigin = ProFloatingCapsuleDragStateMachine.clampOrigin(
+            proposedOrigin,
+            size: targetSize,
+            visibleFrames: visibleFrames,
+            shadowOutset: shadowOutset
+        )
+        return NSRect(origin: clampedOrigin, size: targetSize)
+    }
+}
+
+/// Deterministic drag-vs-click state machine for the borderless `.nonactivatingPanel` telemetry capsule.
+/// Mirrors `DesktopWidgetPanel`'s verified event model so dragging works reliably even when `canBecomeKey == false`.
+struct ProFloatingCapsuleDragStateMachine {
+    let threshold: CGFloat
+    let shadowOutset: CGFloat
+    private(set) var startScreenPoint: NSPoint?
+    private(set) var startWindowOrigin: NSPoint?
+    private(set) var isDragging: Bool = false
+
+    init(threshold: CGFloat = 3.5, shadowOutset: CGFloat = ProFloatingCapsuleSizingPolicy.shadowOutset) {
+        self.threshold = threshold
+        self.shadowOutset = shadowOutset
+    }
+
+    mutating func begin(screenPoint: NSPoint, windowOrigin: NSPoint, allowsDrag: Bool = true) {
+        if allowsDrag {
+            startScreenPoint = screenPoint
+            startWindowOrigin = windowOrigin
+            isDragging = false
+        } else {
+            reset()
+        }
+    }
+
+    mutating func update(
+        screenPoint: NSPoint,
+        panelSize: NSSize,
+        visibleFrames: [NSRect],
+        margin: CGFloat = 8
+    ) -> ProFloatingCapsuleDragStep {
+        guard let startScreen = startScreenPoint,
+              let startOrigin = startWindowOrigin else {
+            return .pendingClick
+        }
+        let dx = screenPoint.x - startScreen.x
+        let dy = screenPoint.y - startScreen.y
+
+        if !isDragging {
+            guard hypot(dx, dy) >= threshold else {
+                return .pendingClick
+            }
+            isDragging = true
+        }
+
+        let rawOrigin = NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy)
+        let clamped = Self.clampOrigin(
+            rawOrigin,
+            size: panelSize,
+            visibleFrames: visibleFrames,
+            margin: margin,
+            shadowOutset: shadowOutset
+        )
+        return .dragging(clamped)
+    }
+
+    mutating func end() -> ProFloatingCapsuleDragCompletion {
+        let wasDragging = isDragging
+        reset()
+        return wasDragging ? .didDrag : .didClick
+    }
+
+    mutating func reset() {
+        startScreenPoint = nil
+        startWindowOrigin = nil
+        isDragging = false
+    }
+
+    /// Clamps a proposed panel origin to the visible frame of the screen that owns its center
+    /// (or has the largest intersection area), enabling smooth multi-display dragging without
+    /// ever losing the capsule off-screen.
+    static func clampOrigin(
+        _ raw: NSPoint,
+        size: NSSize,
+        visibleFrames: [NSRect],
+        margin: CGFloat = 8,
+        shadowOutset: CGFloat = ProFloatingCapsuleSizingPolicy.shadowOutset
+    ) -> NSPoint {
+        let fallbackFrame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let safeRaw = NSPoint(
+            x: raw.x.isFinite ? raw.x : fallbackFrame.midX - size.width / 2,
+            y: raw.y.isFinite ? raw.y : fallbackFrame.maxY - size.height - 18
+        )
+        let candidateRect = NSRect(origin: safeRaw, size: size)
+        let center = NSPoint(x: candidateRect.midX, y: candidateRect.midY)
+
+        let targetFrame: NSRect
+        if let containing = visibleFrames.first(where: { $0.contains(center) }) {
+            targetFrame = containing
+        } else if let bestOverlap = visibleFrames.max(by: { lhs, rhs in
+            let li = lhs.intersection(candidateRect)
+            let ri = rhs.intersection(candidateRect)
+            let la = li.isNull ? 0 : li.width * li.height
+            let ra = ri.isNull ? 0 : ri.width * ri.height
+            if la != ra { return la < ra }
+            let ld = hypot(center.x - lhs.midX, center.y - lhs.midY)
+            let rd = hypot(center.x - rhs.midX, center.y - rhs.midY)
+            return ld > rd
+        }) {
+            targetFrame = bestOverlap
+        } else {
+            targetFrame = fallbackFrame
+        }
+
+        let minX = targetFrame.minX + margin - shadowOutset
+        let maxX = max(minX, targetFrame.maxX - size.width - margin + shadowOutset)
+        let minY = targetFrame.minY + margin - shadowOutset
+        let maxY = max(minY, targetFrame.maxY - size.height - margin + shadowOutset)
+
+        return NSPoint(
+            x: min(maxX, max(minX, safeRaw.x)),
+            y: min(maxY, max(minY, safeRaw.y))
+        )
+    }
+}
+
+/// Injectable `UserDefaults` persistence for the telemetry capsule position (zero mutation of `AppStore`).
+final class ProFloatingCapsuleOriginStore {
+    static let defaultOriginKey = "proFloatingHUDOrigin"
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = defaultOriginKey) {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    func save(_ origin: NSPoint) {
+        guard origin.x.isFinite, origin.y.isFinite else { return }
+        defaults.set(NSStringFromPoint(origin), forKey: key)
+    }
+
+    func loadRawOrigin() -> NSPoint? {
+        guard let saved = defaults.string(forKey: key), !saved.isEmpty else { return nil }
+        let point = NSPointFromString(saved)
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        return point
+    }
+
+    func resolvedInitialOrigin(
+        for size: NSSize,
+        visibleFrames: [NSRect],
+        primaryVisibleFrame: NSRect?,
+        shadowOutset: CGFloat = ProFloatingCapsuleSizingPolicy.shadowOutset
+    ) -> NSPoint {
+        if let saved = loadRawOrigin(),
+           visibleFrames.contains(where: { $0.insetBy(dx: -48, dy: -48).contains(saved) }) {
+            return ProFloatingCapsuleDragStateMachine.clampOrigin(
+                saved,
+                size: size,
+                visibleFrames: visibleFrames,
+                shadowOutset: shadowOutset
+            )
+        }
+        let visible = primaryVisibleFrame ?? visibleFrames.first ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return NSPoint(
+            x: visible.midX - size.width / 2,
+            y: visible.maxY - size.height - 16
+        )
+    }
+}
+
+// MARK: - Lightweight Non-Activating Borderless Telemetry Capsule Controller
+
+/// Lightweight borderless floating optical capsule HUD (`NSPanel`).
 ///
 /// Strict memory & 0-FPS invariants:
 /// - Never allocates an `NSPanel` until `store.proFloatingHUDEnabled` is explicitly true.
@@ -13,8 +280,17 @@ import CleanNestCore
 final class ProFloatingHUDController {
     private weak var store: AppStore?
     private var panel: ProFloatingCapsulePanel?
+    private var hostingView: ProFloatingCapsuleHostingView<ProFloatingCapsuleHUDView>?
     private var cancellables = Set<AnyCancellable>()
-    private var lastOriginKey = "proFloatingHUDOrigin"
+    private var readoutCancellables = Set<AnyCancellable>()
+    private var pendingResizeAfterDrag = false
+    private let originStore: ProFloatingCapsuleOriginStore
+
+    nonisolated static let shadowOutset: CGFloat = ProFloatingCapsuleSizingPolicy.shadowOutset
+
+    init(defaults: UserDefaults = .standard) {
+        self.originStore = ProFloatingCapsuleOriginStore(defaults: defaults)
+    }
 
     func connect(store: AppStore) {
         self.store = store
@@ -33,8 +309,27 @@ final class ProFloatingHUDController {
 
     func disconnect() {
         cancellables.removeAll()
+        readoutCancellables.removeAll()
         destroyPanel()
         store = nil
+    }
+
+    /// Deterministic benchmark entry point: mounts the real `ProFloatingCapsulePanel`
+    /// directly on screen without mutating protected `AppStore` license/HUD flags.
+    @discardableResult
+    func mountPanelForBenchmark(store: AppStore) -> ProFloatingCapsulePanel? {
+        disconnect()
+        self.store = store
+        syncPanel(visible: true, appearance: store.appearancePreference)
+        if let panel {
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
+        }
+        return panel
+    }
+
+    func unmountBenchmarkPanel() {
+        disconnect()
     }
 
     private func syncPanel(visible: Bool, appearance: AppAppearancePreference) {
@@ -45,35 +340,17 @@ final class ProFloatingHUDController {
 
         if let existing = panel {
             existing.appearance = appearance.nsAppearance
+            updatePanelSizeIfNeeded(forceShrink: false)
             existing.orderFrontRegardless()
             return
-        }
-
-        let size = NSSize(width: 444, height: 64)
-        let origin = resolvedInitialOrigin(for: size)
-        let created = ProFloatingCapsulePanel(
-            contentRect: NSRect(origin: origin, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: true
-        )
-        created.isOpaque = false
-        created.backgroundColor = .clear
-        created.hasShadow = false
-        created.level = .floating
-        created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        created.isMovableByWindowBackground = true
-        created.hidesOnDeactivate = false
-        created.appearance = appearance.nsAppearance
-        created.onOriginCommitted = { [weak self] newOrigin in
-            self?.persistOrigin(newOrigin)
         }
 
         let readout = CapsuleReadoutModel(store)
         let rootView = ProFloatingCapsuleHUDView(
             model: readout,
-            onVisibilityChange: { [weak self, weak created, weak store] state in
-                guard let created, self?.panel === created, let store, store.proFloatingHUDEnabled else { return }
+            outerPadding: Self.shadowOutset,
+            onVisibilityChange: { [weak self, weak store] state in
+                guard self?.panel != nil, let store, store.proFloatingHUDEnabled else { return }
                 readout.updateSleep(state)
                 store.updateTelemetrySurfaceVisibility(state.visibility, for: .proFloatingCapsule, sampling: state.allowsSampling)
             },
@@ -85,58 +362,251 @@ final class ProFloatingHUDController {
             }
         )
 
-        let hosting = NSHostingView(rootView: rootView)
+        let hosting = ProFloatingCapsuleHostingView(rootView: rootView)
+        hosting.sizingOptions = [.intrinsicContentSize]
+        hosting.hitInset = Self.shadowOutset
         hosting.wantsLayer = true
         hosting.layer?.isOpaque = false
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let initialSize = ProFloatingCapsuleSizingPolicy.stabilizedSize(
+            currentSize: nil,
+            fittingSize: ProFloatingCapsuleSizingPolicy.measureFittingSize(of: hosting)
+        )
+        let visibleFrames = NSScreen.screens.map(\.visibleFrame)
+        let origin = originStore.resolvedInitialOrigin(
+            for: initialSize,
+            visibleFrames: visibleFrames,
+            primaryVisibleFrame: NSScreen.main?.visibleFrame,
+            shadowOutset: Self.shadowOutset
+        )
+        let created = ProFloatingCapsulePanel(
+            contentRect: NSRect(origin: origin, size: initialSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        created.isOpaque = false
+        created.backgroundColor = .clear
+        created.hasShadow = false
+        created.level = .floating
+        created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        created.isMovableByWindowBackground = false
+        created.hidesOnDeactivate = false
+        created.appearance = appearance.nsAppearance
+        created.resolveVisibleFrames = {
+            NSScreen.screens.map(\.visibleFrame)
+        }
+        created.onOriginCommitted = { [weak self] newOrigin in
+            self?.originStore.save(newOrigin)
+        }
+        created.onDragStateChanged = { [weak self] isDragging in
+            guard let self else { return }
+            if !isDragging && self.pendingResizeAfterDrag {
+                self.pendingResizeAfterDrag = false
+                self.updatePanelSizeIfNeeded(forceShrink: false)
+            }
+        }
+
+        hosting.frame = NSRect(origin: .zero, size: initialSize)
+        hosting.autoresizingMask = [.width, .height]
         created.contentView = hosting
         panel = created
+        hostingView = hosting
+
+        readoutCancellables.removeAll()
+        readout.$value
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.updatePanelSizeIfNeeded(forceShrink: false)
+                }
+            }
+            .store(in: &readoutCancellables)
+
         created.orderFrontRegardless()
+        DispatchQueue.main.async { [weak self] in
+            self?.updatePanelSizeIfNeeded(forceShrink: false)
+        }
+    }
+
+    private func updatePanelSizeIfNeeded(forceShrink: Bool) {
+        guard let panel, let hostingView else { return }
+        if panel.isCurrentlyDragging {
+            pendingResizeAfterDrag = true
+            return
+        }
+        let fitting = ProFloatingCapsuleSizingPolicy.measureFittingSize(of: hostingView)
+        guard fitting.width > 0, fitting.height > 0 else { return }
+        let targetSize = ProFloatingCapsuleSizingPolicy.stabilizedSize(
+            currentSize: panel.frame.size,
+            fittingSize: fitting,
+            forceShrink: forceShrink
+        )
+        guard abs(targetSize.width - panel.frame.width) >= 1
+            || abs(targetSize.height - panel.frame.height) >= 1 else {
+            return
+        }
+        let frames = panel.resolveVisibleFrames?() ?? NSScreen.screens.map(\.visibleFrame)
+        let nextFrame = ProFloatingCapsuleSizingPolicy.resizedFrame(
+            currentFrame: panel.frame,
+            targetSize: targetSize,
+            visibleFrames: frames,
+            shadowOutset: Self.shadowOutset
+        )
+        panel.setFrame(nextFrame, display: true)
+        originStore.save(nextFrame.origin)
     }
 
     private func destroyPanel() {
+        readoutCancellables.removeAll()
+        pendingResizeAfterDrag = false
         if let existing = panel {
-            persistOrigin(existing.frame.origin)
+            originStore.save(existing.frame.origin)
             existing.orderOut(nil)
             existing.contentView = nil
             panel = nil
+            hostingView = nil
             store?.updateTelemetrySurfaceVisibility(.closedReleased, for: .proFloatingCapsule)
         }
     }
+}
 
-    private func resolvedInitialOrigin(for size: NSSize) -> NSPoint {
-        if let saved = UserDefaults.standard.string(forKey: lastOriginKey) {
-            let point = NSPointFromString(saved)
-            if point.x.isFinite, point.y.isFinite,
-               let screen = NSScreen.screens.first(where: { $0.visibleFrame.insetBy(dx: -40, dy: -40).contains(point) }) {
-                let frame = screen.visibleFrame
-                let clampedX = min(max(point.x, frame.minX + 8), frame.maxX - size.width - 8)
-                let clampedY = min(max(point.y, frame.minY + 8), frame.maxY - size.height - 8)
-                return NSPoint(x: clampedX, y: clampedY)
-            }
-        }
-        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        return NSPoint(
-            x: visible.midX - size.width / 2,
-            y: visible.maxY - size.height - 18
-        )
+final class ProFloatingCapsuleHostingView<Content: View>: NSHostingView<Content> {
+    var hitInset: CGFloat = ProFloatingHUDController.shadowOutset
+
+    override var isOpaque: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
-    private func persistOrigin(_ origin: NSPoint) {
-        guard origin.x.isFinite, origin.y.isFinite else { return }
-        UserDefaults.standard.set(NSStringFromPoint(origin), forKey: lastOriginKey)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        wantsLayer = true
+        layer?.isOpaque = false
+        layer?.backgroundColor = NSColor.clear.cgColor
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let capsuleRect = bounds.insetBy(dx: hitInset, dy: hitInset)
+        guard capsuleRect.contains(point) else {
+            return nil
+        }
+        return super.hitTest(point)
     }
 }
 
-private final class ProFloatingCapsulePanel: NSPanel {
+/// Custom non-activating borderless `NSPanel` supporting thresholded drag-vs-click separation,
+/// multi-display clamping, cursor feedback, and trailing click cancellation without stealing focus.
+final class ProFloatingCapsulePanel: NSPanel {
+    var allowsCapsuleDrag: Bool = true
+    var resolveVisibleFrames: (() -> [NSRect])?
     var onOriginCommitted: ((NSPoint) -> Void)?
+    var onDragStateChanged: ((Bool) -> Void)?
 
+    private var dragStateMachine = ProFloatingCapsuleDragStateMachine(
+        threshold: 3.5,
+        shadowOutset: ProFloatingHUDController.shadowOutset
+    )
+
+    var isCurrentlyDragging: Bool { dragStateMachine.isDragging }
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    override func mouseUp(with event: NSEvent) {
-        super.mouseUp(with: event)
-        onOriginCommitted?(frame.origin)
+    /// Programmatic / test entry point driving the exact drag pipeline without hijacking hardware pointer.
+    @discardableResult
+    func handleSyntheticDragSequence(
+        startScreenPoint: NSPoint,
+        dragScreenPoints: [NSPoint],
+        visibleFrames: [NSRect]
+    ) -> (finalOrigin: NSPoint, didDrag: Bool) {
+        dragStateMachine.begin(screenPoint: startScreenPoint, windowOrigin: frame.origin, allowsDrag: allowsCapsuleDrag)
+        var engaged = false
+        for pt in dragScreenPoints {
+            if case .dragging(let nextOrigin) = dragStateMachine.update(
+                screenPoint: pt,
+                panelSize: frame.size,
+                visibleFrames: visibleFrames
+            ) {
+                if !engaged {
+                    engaged = true
+                    onDragStateChanged?(true)
+                }
+                setFrameOrigin(nextOrigin)
+            }
+        }
+        let completion = dragStateMachine.end()
+        if completion == .didDrag {
+            onDragStateChanged?(false)
+            onOriginCommitted?(frame.origin)
+            return (frame.origin, true)
+        }
+        return (frame.origin, false)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            let allow = allowsCapsuleDrag && !event.modifierFlags.contains(.control)
+            dragStateMachine.begin(
+                screenPoint: NSEvent.mouseLocation,
+                windowOrigin: frame.origin,
+                allowsDrag: allow
+            )
+            super.sendEvent(event)
+
+        case .leftMouseDragged:
+            guard allowsCapsuleDrag else {
+                super.sendEvent(event)
+                return
+            }
+            let wasDragging = dragStateMachine.isDragging
+            let frames = resolveVisibleFrames?() ?? NSScreen.screens.map(\.visibleFrame)
+            let step = dragStateMachine.update(
+                screenPoint: NSEvent.mouseLocation,
+                panelSize: frame.size,
+                visibleFrames: frames
+            )
+            switch step {
+            case .pendingClick:
+                super.sendEvent(event)
+            case .dragging(let nextOrigin):
+                if !wasDragging {
+                    NSCursor.closedHand.push()
+                    onDragStateChanged?(true)
+                }
+                setFrameOrigin(nextOrigin)
+            }
+
+        case .leftMouseUp:
+            let completion = dragStateMachine.end()
+            if completion == .didDrag {
+                NSCursor.pop()
+                onDragStateChanged?(false)
+                onOriginCommitted?(frame.origin)
+                // Cancel any pressed SwiftUI button cleanly so drag release never triggers click actions.
+                if let cancelEvent = NSEvent.mouseEvent(
+                    with: .leftMouseUp,
+                    location: NSPoint(x: -10_000, y: -10_000),
+                    modifierFlags: event.modifierFlags,
+                    timestamp: event.timestamp,
+                    windowNumber: windowNumber,
+                    context: nil,
+                    eventNumber: event.eventNumber,
+                    clickCount: 0,
+                    pressure: 0
+                ) {
+                    super.sendEvent(cancelEvent)
+                }
+            } else {
+                super.sendEvent(event)
+            }
+
+        default:
+            super.sendEvent(event)
+        }
     }
 }
 
@@ -150,127 +620,305 @@ extension SurfaceVisibilityState {
 private struct ProFloatingCapsuleHUDView: View {
     @ObservedObject var model: CapsuleReadoutModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var isHovered = false
+    @State private var isCloseHovered = false
+    var forceHoverPreview: Bool = false
+    var outerPadding: CGFloat = 8
+    var overrideSnapshot: CapsuleReadout? = nil
     let onVisibilityChange: (MotionEnvironment) -> Void
     let onOpenCockpit: () -> Void
     let onClose: () -> Void
 
     var body: some View {
-        let snapshot = model.value
+        let snapshot = overrideSnapshot ?? model.value
         let alarm = snapshot.mode.alarm
         let isDark = colorScheme == .dark
-        HStack(spacing: 12) {
+        let hovered = isHovered || forceHoverPreview
+        let statusAccent: Color = alarm
+            ? CNTheme.warning
+            : CNSurfaceTokens.auroraEmerald(for: colorScheme)
+        let primaryInk = CNSurfaceTokens.primaryInk(for: colorScheme)
+        let secondaryInk = CNSurfaceTokens.secondaryInk(for: colorScheme)
+        let microInk = CNSurfaceTokens.microLabelColor(for: colorScheme)
+
+        HStack(spacing: 10) {
+            // Subtle tactile drag handle glyph + aurora spectral live beacon
+            HStack(spacing: 6) {
+                VStack(spacing: 2.0) {
+                    HStack(spacing: 2.0) {
+                        Circle().frame(width: 1.9, height: 1.9)
+                        Circle().frame(width: 1.9, height: 1.9)
+                    }
+                    HStack(spacing: 2.0) {
+                        Circle().frame(width: 1.9, height: 1.9)
+                        Circle().frame(width: 1.9, height: 1.9)
+                    }
+                    HStack(spacing: 2.0) {
+                        Circle().frame(width: 1.9, height: 1.9)
+                        Circle().frame(width: 1.9, height: 1.9)
+                    }
+                }
+                .foregroundStyle(isDark ? Color.white.opacity(hovered ? 0.44 : 0.24) : Color.black.opacity(hovered ? 0.36 : 0.20))
+                .accessibilityHidden(true)
+
+                ZStack {
+                    Circle()
+                        .fill(statusAccent.opacity(isDark ? 0.36 : 0.24))
+                        .frame(width: 14, height: 14)
+                        .blur(radius: 2.6)
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    isDark ? Color.white.opacity(0.95) : Color.white,
+                                    statusAccent
+                                ],
+                                center: UnitPoint(x: 0.35, y: 0.30),
+                                startRadius: 0.5,
+                                endRadius: 4.5
+                            )
+                        )
+                        .frame(width: 7, height: 7)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(statusAccent.opacity(isDark ? 0.72 : 0.55), lineWidth: 0.7)
+                        )
+                }
+                .accessibilityHidden(true)
+            }
+            .fixedSize()
+
             Button(action: onOpenCockpit) {
                 HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                (alarm ? CNTheme.warning : CNTheme.accent)
-                                    .opacity(isDark ? 0.22 : 0.14)
-                            )
-                            .frame(width: 28, height: 28)
-                        Image(systemName: alarm ? "exclamationmark.triangle.fill" : (snapshot.mode == .escort ? "bolt.shield.fill" : "shield"))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(alarm ? CNTheme.warning : CNTheme.accent)
-                    }
-
-                    metricChip(labelKey: "功耗", value: snapshot.watts, tint: isDark ? CNTheme.haloCoral : CNTheme.accent)
-                    dividerBar
+                    metricChip(
+                        labelKey: "功耗",
+                        value: snapshot.watts,
+                        tint: alarm
+                            ? CNTheme.warning
+                            : CNSurfaceTokens.auroraEmerald(for: colorScheme),
+                        microInk: microInk
+                    )
+                    dividerBar(isDark: isDark)
                     metricChip(
                         labelKey: snapshot.label,
                         value: snapshot.secondary,
-                        tint: isDark ? CNTheme.haloCyan : CNTheme.cyan
+                        tint: CNSurfaceTokens.auroraIce(for: colorScheme),
+                        microInk: microInk
                     )
-                    dividerBar
+                    dividerBar(isDark: isDark)
                     metricChip(
                         labelKey: "模型",
                         value: "\(snapshot.count)",
-                        tint: CNTheme.cyan
+                        tint: CNSurfaceTokens.auroraIndigo(for: colorScheme),
+                        microInk: microInk
                     )
-                    dividerBar
+                    dividerBar(isDark: isDark)
 
                     HStack(spacing: 5) {
-                        Circle()
-                            .fill(alarm ? CNTheme.warning : CNTheme.success)
-                            .frame(width: 6.5, height: 6.5)
-                        VStack(alignment: .trailing, spacing: 0) {
+                        Image(systemName: alarm ? "exclamationmark.triangle.fill" : (snapshot.mode == .escort ? "bolt.shield.fill" : "shield"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(alarm ? CNTheme.warning : CNSurfaceTokens.auroraIce(for: colorScheme))
+                            .fixedSize()
+                        VStack(alignment: .leading, spacing: 0.5) {
                             Text(snapshot.title)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(primaryInk)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                             if let time = snapshot.alarmTime {
-                                Text(time.formatted(date: .omitted, time: .standard)).monospacedDigit()
+                                Text(time.formatted(date: .omitted, time: .standard))
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(secondaryInk)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                         }
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityElement(children: .combine)
-
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("点击返回 Pro 工作台"))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(isCloseHovered ? primaryInk : secondaryInk)
                     .frame(width: 22, height: 22)
-                    .background(CNTheme.surfaceSubtle.opacity(0.75), in: Circle())
+                    .background(
+                        Circle().fill(
+                            isDark
+                                ? Color.white.opacity(isCloseHovered ? 0.14 : 0.06)
+                                : Color.black.opacity(isCloseHovered ? 0.10 : 0.045)
+                        )
+                    )
+                    .overlay(
+                        Circle().strokeBorder(
+                            isDark ? Color.white.opacity(isCloseHovered ? 0.24 : 0.08) : Color.black.opacity(isCloseHovered ? 0.14 : 0.05),
+                            lineWidth: 0.7
+                        )
+                    )
             }
             .buttonStyle(.plain)
+            .fixedSize()
+            .onHover { isCloseHovered = $0 }
             .help(CNL10n.string("关闭桌面遥测胶囊"))
             .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
         }
-        .padding(.leading, 10)
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.leading, 12)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
         .background {
-            Capsule()
-                .fill(
-                    isDark
-                        ? Color(red: 0.055, green: 0.067, blue: 0.098).opacity(0.94)
-                        : Color(red: 0.992, green: 0.988, blue: 0.980).opacity(0.96)
-                )
+            // Pure SwiftUI optical frosted capsule surface: physically eliminates
+            // WindowServer `.behindWindow` rectangular CABackdropLayer bleed on borderless NSPanel.
+            ZStack {
+                if isDark {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: reduceTransparency
+                                    ? [Color(red: 0.042, green: 0.048, blue: 0.070), Color(red: 0.025, green: 0.029, blue: 0.046)]
+                                    : [
+                                        Color(red: 0.048, green: 0.055, blue: 0.082).opacity(0.93),
+                                        Color(red: 0.027, green: 0.032, blue: 0.051).opacity(0.96)
+                                    ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    if !reduceTransparency {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(hovered ? 0.14 : 0.065),
+                                        CNSurfaceTokens.auroraIce(for: .dark).opacity(hovered ? 0.11 : 0.055),
+                                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(hovered ? 0.09 : 0.040)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        // Subtle top optical skylight reflection inside the capsule curvature
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.085), Color.white.opacity(0.015), Color.clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                    }
+                } else {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: reduceTransparency
+                                    ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
+                                    : [
+                                        Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
+                                        Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.95)
+                                    ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    if !reduceTransparency {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(hovered ? 0.10 : 0.050),
+                                        CNSurfaceTokens.auroraIce(for: .light).opacity(hovered ? 0.10 : 0.050),
+                                        CNSurfaceTokens.auroraIndigo(for: .light).opacity(hovered ? 0.07 : 0.035)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.55), Color.clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                    }
+                }
+            }
+            .shadow(
+                color: isDark
+                    ? (hovered ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.24) : Color.black.opacity(0.44))
+                    : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(hovered ? 0.17 : 0.12),
+                radius: hovered ? 7.2 : 6.5,
+                y: 2.5
+            )
         }
         .overlay {
-            Capsule()
-                .strokeBorder(
-                    CNTheme.thinFilmRimGradient(isDark: isDark, angleOffset: 0),
-                    lineWidth: isDark ? 1.15 : 1.25
-                )
+            if hovered && !reduceTransparency {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(isDark ? 0.84 : 0.74),
+                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(isDark ? 0.90 : 0.80),
+                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(isDark ? 0.78 : 0.70)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.15
+                    )
+            } else {
+                Capsule()
+                    .strokeBorder(
+                        CNSurfaceTokens.glassStroke(level: .l2Floating, scheme: colorScheme),
+                        lineWidth: 1.0
+                    )
+            }
         }
-        .shadow(
-            color: isDark ? Color.black.opacity(0.55) : Color(red: 0.30, green: 0.27, blue: 0.23).opacity(0.16),
-            radius: 12,
-            y: 4
-        )
-        .padding(8)
+        .padding(outerPadding)
+        .fixedSize(horizontal: true, vertical: false)
+        .onHover { isHovered = $0 }
         .background {
             MotionSurface { state in
                 onVisibilityChange(state)
             }
         }
-
     }
 
-    private var dividerBar: some View {
+    private func dividerBar(isDark: Bool) -> some View {
         Rectangle()
-            .fill(CNTheme.divider)
-            .frame(width: 0.75, height: 20)
+            .fill(isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09))
+            .frame(width: 0.75, height: 22)
+            .fixedSize()
     }
 
-    private func metricChip(labelKey: String, value: String, tint: Color) -> some View {
+    private func metricChip(labelKey: String, value: String, tint: Color, microInk: Color) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(CNL10n.string(labelKey))
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(microInk)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text(verbatim: value)
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
     }
 }
 
@@ -298,41 +946,42 @@ struct ProMenuBarTacticalStrip: View {
             onClosePopover()
             store.openProCockpit(section: .turboAndTelemetry)
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "bolt.shield")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(CNTheme.accent)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.16 : 0.11))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: "bolt.shield")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+                }
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text(CNL10n.string("Pro 工作台 · 先预演再执行"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                     Text(
                         reclaimable > 0
                             ? CNL10n.format("本机预估可腾退 %@ · 查看性能与温控预演", CleanNestFormatting.memoryBytes(reclaimable))
                             : CNL10n.string("查看可用功能 · 性能与温控 · 模型空间")
                     )
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Text("PRO")
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(CNTheme.accent)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(CNTheme.accent.opacity(0.14), in: Capsule())
+                    .foregroundStyle(CNSurfaceTokens.auroraEmerald(for: colorScheme))
+                    .padding(.horizontal, 6.5)
+                    .padding(.vertical, 2.5)
+                    .background(
+                        CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.16 : 0.12),
+                        in: Capsule()
+                    )
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7.5)
-            .background(
-                CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.65 : 0.72),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(CNTheme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 0.7)
-            )
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
         }
         .buttonStyle(.plain)
     }
@@ -346,16 +995,13 @@ struct ProMenuBarTacticalStrip: View {
                 HStack(spacing: 5) {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(CNTheme.accent)
+                        .foregroundStyle(CNSurfaceTokens.auroraEmerald(for: colorScheme))
                     Text("LLM Turbo")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(CNTheme.accent.opacity(colorScheme == .dark ? 0.18 : 0.11), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .cnGhostPillButton(isActive: true, size: .mini)
 
             Button {
                 store.setProFloatingHUDEnabled(!store.proFloatingHUDEnabled)
@@ -363,19 +1009,12 @@ struct ProMenuBarTacticalStrip: View {
                 HStack(spacing: 4) {
                     Image(systemName: store.proFloatingHUDEnabled ? "capsule.fill" : "capsule")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(store.proFloatingHUDEnabled ? CNTheme.success : .secondary)
                     Text(CNL10n.string("遥测胶囊"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(store.proFloatingHUDEnabled ? .primary : .secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(
-                    (store.proFloatingHUDEnabled ? CNTheme.success.opacity(0.15) : CNTheme.surfaceSubtle.opacity(0.7)),
-                    in: Capsule()
-                )
             }
-            .buttonStyle(.plain)
+            .cnGhostPillButton(isActive: store.proFloatingHUDEnabled, size: .mini)
 
             Spacer(minLength: 4)
 
@@ -385,24 +1024,49 @@ struct ProMenuBarTacticalStrip: View {
             } label: {
                 HStack(spacing: 3) {
                     Text(CNL10n.string("Pro 工作台"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(CNTheme.accent)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "arrow.up.forward")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(CNTheme.accent)
                 }
             }
-            .buttonStyle(.plain)
+            .cnGhostPillButton(size: .mini)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            CNTheme.surfaceSubtle.opacity(colorScheme == .dark ? 0.58 : 0.68),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(CNTheme.hairline, lineWidth: 0.7)
+        .padding(.vertical, 6.5)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.innerBlockRadius, showsShadow: false)
+    }
+}
+
+/// Offscreen preview host exposing `ProFloatingCapsuleHUDView` without altering its private signature.
+struct ProFloatingCapsulePreviewHost: View {
+    @StateObject private var model: CapsuleReadoutModel
+    var forceHoverPreview: Bool = false
+    var outerPadding: CGFloat = ProFloatingHUDController.shadowOutset
+    var overrideSnapshot: CapsuleReadout? = nil
+
+    @MainActor
+    init(
+        store: AppStore,
+        forceHoverPreview: Bool = false,
+        outerPadding: CGFloat = ProFloatingHUDController.shadowOutset,
+        overrideSnapshot: CapsuleReadout? = nil
+    ) {
+        _model = StateObject(wrappedValue: CapsuleReadoutModel(store))
+        self.forceHoverPreview = forceHoverPreview
+        self.outerPadding = outerPadding
+        self.overrideSnapshot = overrideSnapshot
+    }
+
+    var body: some View {
+        ProFloatingCapsuleHUDView(
+            model: model,
+            forceHoverPreview: forceHoverPreview,
+            outerPadding: outerPadding,
+            overrideSnapshot: overrideSnapshot,
+            onVisibilityChange: { _ in },
+            onOpenCockpit: {},
+            onClose: {}
         )
     }
 }
