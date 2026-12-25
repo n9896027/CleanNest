@@ -297,7 +297,7 @@ struct RootView: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
-            Text(CNL10n.string("已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"))
+            Text(CNL10n.string("已默认切换为更低功耗的经典清晰皮肤（零动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"))
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                 .lineLimit(1)

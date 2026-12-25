@@ -70017,25 +70017,25 @@
         }
       }
     },
-    "已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。": {
+    "已默认切换为更低功耗的经典清晰皮肤（零动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switched by default to the lower-power Classic skin (0 animation / zero Metal); Aurora Optical Glass is now a Pro perk while all free features remain unchanged."
+            "value": "Switched by default to the lower-power Classic skin (zero animation / zero Metal); Aurora Optical Glass is now a Pro perk while all free features remain unchanged."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"
+            "value": "已默认切换为更低功耗的经典清晰皮肤（零动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已預設切換為更低功耗的經典清晰風格（0 動畫 / 零 Metal）；原極光玻璃風格已歸入 Pro 權益，免費功能維持不變。"
+            "value": "已預設切換為更低功耗的經典清晰風格（零動畫 / 零 Metal）；原極光玻璃風格已歸入 Pro 權益，免費功能維持不變。"
           }
         }
       }

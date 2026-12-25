@@ -241,12 +241,13 @@ struct HealthCore: View {
                 .padding(.horizontal, 18)
 
                 Text(subtitle)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11.0, weight: .medium))
                     .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.78)
                     .allowsTightening(true)
-                    .frame(maxWidth: coreDiameter - 36)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: coreDiameter - 56)
                     .padding(.top, 2)
             }
             .multilineTextAlignment(.center)

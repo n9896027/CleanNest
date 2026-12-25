@@ -956,6 +956,7 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
     @Binding var selection: ID
     var compact: Bool = false
     var fillWidth: Bool = false
+    var scrollsHorizontally: Bool = true
 
     @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.isEnabled) private var isEnabled
@@ -971,12 +972,14 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         items: [CNAuroraSegmentItem<ID>],
         selection: Binding<ID>,
         compact: Bool = false,
-        fillWidth: Bool = false
+        fillWidth: Bool = false,
+        scrollsHorizontally: Bool = true
     ) {
         self.items = items
         self._selection = selection
         self.compact = compact
         self.fillWidth = fillWidth
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
     init(
@@ -984,12 +987,14 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         selection: Binding<ID>,
         compact: Bool = false,
         fillWidth: Bool = false,
+        scrollsHorizontally: Bool = true,
         title: (ID) -> String
     ) {
         self.items = options.map { CNAuroraSegmentItem(id: $0, title: title($0), isVerbatim: true) }
         self._selection = selection
         self.compact = compact
         self.fillWidth = fillWidth
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
     var body: some View {
@@ -1201,7 +1206,7 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         }
 
         Group {
-            if fillWidth {
+            if fillWidth || !scrollsHorizontally {
                 stack
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
