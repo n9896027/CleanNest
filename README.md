@@ -45,12 +45,12 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 浅色总览界面：待确认清理证据链、磁盘候选与可恢复废纸篓记录">
-      <p align="center"><sub><strong>证据链核对与可恢复清理（浅色模式）</strong> · 逐项列明待确认候选项与磁盘占用，文件清理默认移入 macOS 废纸篓并记录找回账本</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest v0.21.0 暖白瓷极光浅色总览：可清理候选仪表核心、磁盘/内存/热功耗三卡片与只读扫描快捷入口">
+      <p align="center"><sub><strong>暖瓷极光总览与只读扫描入口（浅色模式）</strong> · 首屏集中展示可清理候选仪表、核心系统遥测卡与按需展开的执行台账</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 深色总览界面：孤儿 MCP 进程提醒、监听端口与 Apple Silicon 统一内存余量">
-      <p align="center"><sub><strong>孤儿 MCP、端口与统一内存诊断（深色模式）</strong> · 同屏定位未退出后台进程、局域网暴露端口与 <code>3B–120B</code> Apple Silicon 本地模型内存余量</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest v0.21.0 黑曜极光深色总览：原生 Metal 极光核心仪表、实时磁盘/内存/热功耗遥测与悬浮导航栏">
+      <p align="center"><sub><strong>黑曜极光总览与实时系统遥测（深色模式）</strong> · 原生 Metal 极光核心同屏呈现可清理候选、磁盘/内存/热功耗状态与低噪音底部悬浮导航</sub></p>
     </td>
   </tr>
 </table>
@@ -63,7 +63,7 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
 
 ## v0.21.0（Build 87）更新重点
 
-**`v0.21.0`（Build 87）** 推出**单骨架双皮肤架构（默认免费零 Metal `Classic` 经典清晰高对比界面 + 离线 `CN1` Pro 买断永久解锁 `Aurora` 极光光学玻璃界面）**，两套皮肤均完整正交支持系统 / 亮色 / 暗色模式与 5 大宿主（主窗、双菜单栏弹窗、桌面三轻卡片、可拖拽遥测胶囊）实时联动切换；未激活用户保持全部免费清理、卸载、Worktree/模型瘦身与只读遥测功能 100% 无阉割开放，同时支持纯内存零落盘全站实时试穿 `Aurora` 皮肤，老版本无许可升级提供仅展示 1 次的温和说明横条，并完整零修改保留 `v0.19.1` `.pkg` 安装器与独立更新弹窗。本机 **1,146 项 XCTest**（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、双目录三语 **7,028 键**严格源码审计（0 缺失，0 待复审，英文 0 汉字泄漏）、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 最小标题对比度 15.99 / 0 紫偏 / 0 渲染错误）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，实测与未测边界见 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md)：
+**`v0.21.0`（Build 87）** 推出**单骨架双皮肤架构（默认免费零 Metal `Classic` 经典清晰高对比界面 + 离线 `CN1` Pro 买断永久解锁 `Aurora` 极光光学玻璃界面）**，两套皮肤均完整正交支持系统 / 亮色 / 暗色模式与 5 大宿主（主窗、双菜单栏弹窗、桌面三轻卡片、可拖拽遥测胶囊）实时联动切换；未激活用户保持全部免费清理、卸载、Worktree/模型瘦身与只读遥测功能 100% 无阉割开放，同时支持纯内存零落盘全站实时试穿 `Aurora` 皮肤，老版本无许可升级提供仅展示 1 次的温和说明横条，并完整零修改保留 `v0.19.1` `.pkg` 安装器与独立更新弹窗。本机 **1,148 项 XCTest**（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、双目录三语 **7,028 键**严格源码审计（0 缺失，0 待复审，英文 0 汉字泄漏）、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 最小标题对比度 15.99 / 0 紫偏 / 0 渲染错误）全部通过。完整变更见 [CHANGELOG.md](CHANGELOG.md)，实测与未测边界见 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md)：
 
 - **免费默认 `Classic` 严格零 Metal 硬门禁**：`CNMetalShaderCatalog` 改为严格惰性初始化，`Classic` 模式下永不调用 `MTLCreateSystemDefaultDevice()`、不加载 `CNShaders.metallib`、`LiveSurfaceGate` 锁定 `.frozen`（`0.00 FPS`），总览仪表改为高对比 2D 静态精密 60 刻度双环；`Aurora` 极光光学玻璃皮肤归入离线 `CN1` Pro 权益（首次激活自动切换），未激活用户可在「设置 → 界面外观」或 Pro 工作台免费纯内存全站试穿，退出试穿即时释放 `MTKView` 回归 `0.00 FPS`。
 - **细节与视觉精修闭环**：补齐英文总览 `THERMAL POWER` 本地化副文案（`"Built-in engine ready"`，英文界面 0 汉字泄漏）与圆环副文案呼吸边距（三语 0 省略号），消除中文底部 `FloatingPillNav` Tab 截断，将菜单栏实时监测弹窗高度对齐至 `736pt` 完整呈现全部 6 张默认指标卡，并为快照与基准模式引入纯内存 `EphemeralSnapshotDefaults` 实现宿主 `com.zone.cleannest` 偏好 0 字节写穿。
@@ -79,7 +79,7 @@ Doctor 的常规 7 维巡检由本地 Python 完成，不调用大模型；SQLit
       <sub>直接调用 Darwin <code>proc_pidinfo</code> 枚举监听套接字，把 <code>3000 / 5173 / 8080 / 11434</code> 等端口反向映射到对应进程、工作目录与 Git Worktree 分支，并高亮标记 <code>0.0.0.0</code> 局域网暴露风险。</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/local-model-runtime.png" alt="Apple Silicon 统一内存沙盘与本地模型运行中心">
+      <img src="docs/images/readme/local-model-runtime.png" alt="本地模型运行中心：本机推理服务拓扑、模型目录占用与活跃权重保护">
       <br><strong>2. 5 路统一内存沙盘与本地模型运行中心</strong><br>
       <sub>实时拆解 Wired / Active / Compressed / 模型常驻 / 空闲五路统一内存，通过纵向游标尺评估 <code>3B–120B</code> 量化模型余量；汇总 oMLX、MLX-LM、Ollama 与 LM Studio 的守护拓扑，并跨目录去重硬链接和 APFS 克隆权重。</sub>
     </td>
@@ -188,7 +188,7 @@ open build/CleanNest.app
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) | 单骨架双皮肤架构（默认免费零 Metal `Classic` + Pro 离线 `CN1` 永久解锁 `Aurora` 极光玻璃 + 纯内存实时试穿 + 存量升级单次说明）、5 大宿主同步换肤、`EphemeralSnapshotDefaults` 宿主偏好零写穿、736pt 完整 6 指标菜单栏弹窗与 `FloatingPillNav` 零截断；1,146 项测试（`0` 域泄漏）、7,028 三语键、216 渲染/1,854 关键帧严格 UI 门禁；双模式 60s 七工况实测 `Classic` 全项 `0.00 FPS` & 零 Metal（`--menubar-only` 0.000% CPU / 20.00 MiB、三轻卡 0.036% / 22.50 MiB、胶囊 0.072% / 18.83 MiB、总览静置 0.062% / 36.97 MiB），`Aurora` 活态 2.116% CPU / 20.68 FPS，退后台 2s 冻结 0.075% CPU / 0.00 FPS，退出试穿切回 Classic 0.061% CPU / 0.00 FPS |
+| [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) | 单骨架双皮肤架构（默认免费零 Metal `Classic` + Pro 离线 `CN1` 永久解锁 `Aurora` 极光玻璃 + 纯内存实时试穿 + 存量升级单次说明）、5 大宿主同步换肤、`EphemeralSnapshotDefaults` 宿主偏好零写穿、736pt 完整 6 指标菜单栏弹窗与 `FloatingPillNav` 零截断；1,148 项测试（`0` 域泄漏）、7,028 三语键、216 渲染/1,854 关键帧严格 UI 门禁；双模式 60s 七工况实测 `Classic` 全项 `0.00 FPS` & 零 Metal（`--menubar-only` 0.000% CPU / 20.00 MiB、三轻卡 0.036% / 22.50 MiB、胶囊 0.072% / 18.83 MiB、总览静置 0.062% / 36.97 MiB），`Aurora` 活态 2.116% CPU / 20.68 FPS，退后台 2s 冻结 0.075% CPU / 0.00 FPS，退出试穿切回 Classic 0.061% CPU / 0.00 FPS |
 | [0.20.0 验证记录](docs/VERIFICATION-0.20.0.md) | 纯曜黑深空/暖瓷双主题多层光学玻璃界面、原生 Metal `MTKView` Compute 极光核心与 `LiveSurfaceGate` 冻结门控、5 类光学交互控件与 APFS 光学径向透镜、无框溢常驻 HUD 与自适应宽度可拖拽遥测胶囊；1,139 项测试（`0` 域泄漏）、7,005 三语键、216 渲染/3,246 关键帧严格 UI 门禁、macOS 14.0+ `CNShaders.metallib` 验签；60s 独立实测 `--menubar-only` 20.13 MiB / 0.1336% CPU、桌面三轻卡片（3 面板实证）27.45 MiB / 0.058% CPU、遥测胶囊（1 面板实证）19.03 MiB / 0.067% CPU、`MTKView` 活态 2.274% CPU / 20.68 FPS，退后台 2s 后冻结 0.074% CPU / 0.00 FPS |
 | [0.19.2 验证记录](docs/VERIFICATION-0.19.2.md) | 回归 `v0.18.1` 轻量扁平白瓷/黑曜视觉并修复深色按钮对比度，完整保留 `v0.19.0` 模型/Worktree 智能瘦身与安全加固及 `v0.19.1` `.pkg` 退旧启新/独立更新弹窗；1,120 项测试、6,955 三语键、216 渲染/2,346 关键帧严格 UI 门禁；`--menubar-only` 稳态物理足迹 30.75 MiB（全周期峰值 33.86 MiB），桌面三卡片 30.95 MiB（峰值 33.39 MiB），悬浮胶囊 30.72 MiB（峰值 32.72 MiB） |
 | [0.19.0 验证记录](docs/VERIFICATION-0.19.0.md) | 只读存储分层、模型保护复核、Worktree 构建缓存与安全事务加固、1,155 项测试与 6,955 三语键 |
@@ -229,4 +229,4 @@ swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/Clea
 CLEANNEST_DEMO=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNest
 ```
 
-当前正式版本为 **`v0.21.0`（Build 87）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 工作台` 高级自动化执行、有风扇 Mac 的按需温控助手与风扇曲线写入，以及永久持久化 `Aurora` 极光光学玻璃皮肤（全部既有免费清理、卸载、Worktree/模型瘦身与只读遥测在免费默认零 Metal `Classic` 皮肤下 100% 开放，且支持纯内存免费试穿 `Aurora`）。English、简体中文与繁體中文的 **7,028 键** String Catalog 已通过格式化占位符与双目录严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏），**1,146 项**本机自动化单测（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 0 错误）全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机隔离 60 秒双模式七工况实测 `Classic` 四项全零 Metal / `0.00 FPS`（`--menubar-only` 稳态 20.00 MiB / 均 CPU 0.000%，桌面三轻卡片 3 面板实证 22.50 MiB / 0.036% CPU，遥测胶囊 1 面板实证 18.83 MiB / 0.072% CPU，主窗总览静置 36.97 MiB / 0.062% CPU），`Aurora` 主窗前台活态 2.116% CPU / 20.68 FPS / 226.28 MiB，退后台 2s 宽限期后冻结 0.075% CPU / 0.00 FPS / 65.94 MiB，退出试穿切回 Classic 即刻回落 0.061% CPU / 0.00 FPS / 44.52 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) 中如实披露。
+当前正式版本为 **`v0.21.0`（Build 87）**，采用双许可模式：主仓开源代码采用 [GPL-3.0 License](LICENSE)（贡献者许可协议见 [CLA.md](CLA.md)，第三方参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），可选离线 `CN1` 商业许可（本地 Ed25519 验签，零联网零遥测）用于解锁 `Pro 工作台` 高级自动化执行、有风扇 Mac 的按需温控助手与风扇曲线写入，以及永久持久化 `Aurora` 极光光学玻璃皮肤（全部既有免费清理、卸载、Worktree/模型瘦身与只读遥测在免费默认零 Metal `Classic` 皮肤下 100% 开放，且支持纯内存免费试穿 `Aurora`）。English、简体中文与繁體中文的 **7,028 键** String Catalog 已通过格式化占位符与双目录严格源码审计（0 缺失 / 0 待复审 / 英文 0 汉字泄漏），**1,148 项**本机自动化单测（0 失败，2 项按条件跳过，新增 `defaults domains` 为 0）、`CleanNestSelfTest`、无障碍静态审计（0 告警）与 `Tools/check-ui.py --strict`（216 渲染 / 1,854 关键帧 / 0 错误）全部通过；日本語、Español 与 한국어 README 仅说明项目范围，不代表应用内完整界面已翻译为对应语种。静态代码检查、自动化单元测试、本机构建与产物实测不等同于全按钮人工 GUI 状态矩阵穷举、真机键盘/VoiceOver 走查、真机特权助手实装调速或长期真机浸泡（如 48 小时墙钟连续常驻），也不替代物理 Intel 真机、无电池/无风扇 Mac、macOS 14 干净首装或第三方客户端真实卸载验收。本机隔离 60 秒双模式七工况实测 `Classic` 四项全零 Metal / `0.00 FPS`（`--menubar-only` 稳态 20.00 MiB / 均 CPU 0.000%，桌面三轻卡片 3 面板实证 22.50 MiB / 0.036% CPU，遥测胶囊 1 面板实证 18.83 MiB / 0.072% CPU，主窗总览静置 36.97 MiB / 0.062% CPU），`Aurora` 主窗前台活态 2.116% CPU / 20.68 FPS / 226.28 MiB，退后台 2s 宽限期后冻结 0.075% CPU / 0.00 FPS / 65.94 MiB，退出试穿切回 Classic 即刻回落 0.061% CPU / 0.00 FPS / 44.52 MiB。相关边界均在 [CHANGELOG.md](CHANGELOG.md) 与 [0.21.0 验证记录](docs/VERIFICATION-0.21.0.md) 中如实披露。

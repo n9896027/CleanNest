@@ -33,12 +33,12 @@ brew install --cask n9896027/tap/cleannest
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest ライト画面：根拠チェーン付きクリーンアップ候補とゴミ箱復元履歴">
-      <p align="center"><sub><strong>根拠チェーン確認と復元可能な整理（ライト）</strong> · 候補ごとの根拠とディスク消費を確認し、すべての整理を macOS のゴミ箱と復元台帳経由で実行</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest v0.21.0 Warm Porcelain ライト概要：整理候補ゲージ、ディスク・メモリ・熱電力カード、読み取り専用スキャン入口">
+      <p align="center"><sub><strong>Warm Porcelain 概要と読み取り専用スキャン（ライト）</strong> · 整理候補ゲージ、主要テレメトリ 3 カード、折りたたみ詳細台帳を 1 画面に集約</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest ダーク画面：孤児 MCP プロセス、待受ポート、Apple Silicon 統合メモリ余裕">
-      <p align="center"><sub><strong>孤児 MCP・ポート・統合メモリ診断（ダーク）</strong> · 未終了 MCP プロセス、LAN 露出ポート、<code>3B–120B</code> ローカルモデルのメモリ余裕を 1 画面で確認</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest v0.21.0 Obsidian Night Aurora ダーク概要：ネイティブ Metal オーロラコア、リアルタイム計測カード、フローティングドック">
+      <p align="center"><sub><strong>Obsidian Night Aurora 概要とリアルタイム計測（ダーク）</strong> · ネイティブ Metal オーロラコアとディスク・メモリ・熱電力カードをフローティングナビ上に表示</sub></p>
     </td>
   </tr>
 </table>
@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.21.0（Build 87）の主な更新
 
-**v0.21.0（Build 87）** では、**単一スケルトン・デュアルスキン設計（無料・ゼロ Metal の既定 `Classic` 高コントラスト UI ＋ オフライン `CN1` Pro ライセンスで永続解放される `Aurora` 光学ガラス UI）** を導入しました。システム／ライト／ダークの各外観と直交し、メインウィンドウ・2 種のメニューバーポップオーバー・デスクトップ 3 カード・適応幅フローティングカプセルの全 5 ホストへリアルタイム反映されます。すべての無料機能は `Classic` で 100% 開放されたまま、未認証でもメモリ内限定で `Aurora` をリアルタイム試着でき、`v0.19.1` のインストーラ／自動更新保護も `0 diff` で維持しています。ローカルで **1,146 件の自動テスト**（失敗 0・条件付きスキップ 2・新規 `defaults domains` 0）、`CleanNestSelfTest`、3 言語 **7,028 キー**の厳格ソース監査（欠落 0・要確認 0・英語 CJK 混入 0）、静的アクセシビリティ監査（0 件）、`Tools/check-ui.py --strict`（216 レンダリング／1,854 キーフレーム／最小コントラスト 15.99／エラー 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.21.0 検証記録](docs/VERIFICATION-0.21.0.md)）：
+**v0.21.0（Build 87）** では、**単一スケルトン・デュアルスキン設計（無料・ゼロ Metal の既定 `Classic` 高コントラスト UI ＋ オフライン `CN1` Pro ライセンスで永続解放される `Aurora` 光学ガラス UI）** を導入しました。システム／ライト／ダークの各外観と直交し、メインウィンドウ・2 種のメニューバーポップオーバー・デスクトップ 3 カード・適応幅フローティングカプセルの全 5 ホストへリアルタイム反映されます。すべての無料機能は `Classic` で 100% 開放されたまま、未認証でもメモリ内限定で `Aurora` をリアルタイム試着でき、`v0.19.1` のインストーラ／自動更新保護も `0 diff` で維持しています。ローカルで **1,148 件の自動テスト**（失敗 0・条件付きスキップ 2・新規 `defaults domains` 0）、`CleanNestSelfTest`、3 言語 **7,028 キー**の厳格ソース監査（欠落 0・要確認 0・英語 CJK 混入 0）、静的アクセシビリティ監査（0 件）、`Tools/check-ui.py --strict`（216 レンダリング／1,854 キーフレーム／最小コントラスト 15.99／エラー 0）に合格しています（詳細は [CHANGELOG.md](CHANGELOG.md) および [0.21.0 検証記録](docs/VERIFICATION-0.21.0.md)）：
 
 - **`Classic` ゼロ Metal ハードゲート＆`Aurora` ライブ試着**：`CNMetalShaderCatalog` を厳格な遅延初期化へ刷新し、`Classic` では Metal デバイス未初期化・`0.00 FPS` 固定（2D 静的 60 目盛リング）；`Aurora` 試着終了時は即座に `MTKView` を解放して `0.00 FPS` へ復帰。
 - **UI 精密調整と設定非汚染**：英語概要の CJK 混入解消、リング副テキスト余白調整、`FloatingPillNav` 省略防止、6 項目すべてを収める `736pt` メニューバーポップオーバー、およびホスト設定へ 0 バイト書き込みの `EphemeralSnapshotDefaults` を実装。
@@ -63,7 +63,7 @@ brew install --cask n9896027/tap/cleannest
       <sub><code>proc_pidinfo</code> でソケットを直接走査し、待受ポートをプロセス・作業ディレクトリ・Git Worktree ブランチへ逆引き。<code>0.0.0.0</code> LAN 露出も警告します。</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/local-model-runtime.png" alt="統合メモリサンドボックスとローカルモデルセンター">
+      <img src="docs/images/readme/local-model-runtime.png" alt="ローカルモデルランタイムセンター：推論サービス監視構造、モデル容量、アクティブ重み保護">
       <br><strong>2. 5 区分統合メモリサンドボックス＆モデルセンター</strong><br>
       <sub>Wired / Active / Compressed / モデル常駐 / 空きメモリを分解し、<code>3B–120B</code> 量子化モデルの余裕を判定。oMLX、Ollama、LM Studio などの監視構造と重複ウェイトを可視化します。</sub>
     </td>
@@ -108,4 +108,4 @@ brew install --cask n9896027/tap/cleannest
 
 クラウドテレメトリやアカウント登録は一切ありません。`/System`、`/Library`、ホーム直下、`/Volumes`、シンボリックリンクは整理対象外であり、`rm -rf` は使用しません。任意のローカル AI 連携は `http://127.0.0.1:<port>/v1` のみを受け付け、削除やプロセス終了の権限を持ちません（詳細は [SECURITY.md](SECURITY.md) / [PRIVACY.md](PRIVACY.md)）。
 
-アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（7,028 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（1,146 件、失敗 0・条件付きスキップ 2・新規 `defaults domains` 0）、`CleanNestSelfTest`、ローカルビルド、厳格 UI 検証（216 レンダリング／1,854 キーフレーム）および静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません。60 秒 7 モード独立実測は `Classic` 全 4 モードでゼロ Metal・`0.00 FPS`（`--menubar-only` 20.00 MiB・0.000% CPU、デスクトップ 3 カード 22.50 MiB・0.036% CPU、カプセル 18.83 MiB・0.072% CPU、概要アイドル 36.97 MiB・0.062% CPU）、`Aurora` 活態 2.116% CPU／20.68 FPS／226.28 MiB、2 秒猶予後凍結 0.075% CPU／0.00 FPS／65.94 MiB、試着終了復帰 0.061% CPU／0.00 FPS／44.52 MiB を達成しました（詳細は [0.21.0 検証記録](docs/VERIFICATION-0.21.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（ローカル Ed25519 検証・通信なし）とのデュアルライセンス方式を採用しています。
+アプリ内 UI は English・簡体字中国語・繁体字中国語の 3 言語 String Catalog（7,028 キー）を提供しています。この日本語 README はプロジェクト範囲を正確に案内するものであり、日本語 UI の完全翻訳を意味しません。また、ローカル単体テスト（1,148 件、失敗 0・条件付きスキップ 2・新規 `defaults domains` 0）、`CleanNestSelfTest`、ローカルビルド、厳格 UI 検証（216 レンダリング／1,854 キーフレーム）および静的チェックは、全ボタンの手動 GUI 状態マトリクス検証、実機キーボード／VoiceOver 操作確認、実機特権ヘルパーの SMC 書き込み、48 時間連続常駐テスト、物理 Intel 実機、バッテリー／ファン非搭載 Mac、macOS 14 クリーン環境での初回導入検証の代替にはなりません。60 秒 7 モード独立実測は `Classic` 全 4 モードでゼロ Metal・`0.00 FPS`（`--menubar-only` 20.00 MiB・0.000% CPU、デスクトップ 3 カード 22.50 MiB・0.036% CPU、カプセル 18.83 MiB・0.072% CPU、概要アイドル 36.97 MiB・0.062% CPU）、`Aurora` 活態 2.116% CPU／20.68 FPS／226.28 MiB、2 秒猶予後凍結 0.075% CPU／0.00 FPS／65.94 MiB、試着終了復帰 0.061% CPU／0.00 FPS／44.52 MiB を達成しました（詳細は [0.21.0 検証記録](docs/VERIFICATION-0.21.0.md)）。本リポジトリのソースコードは [GPL-3.0 License](LICENSE)（コントリビューター規約は [CLA.md](CLA.md)）で公開されており、任意のオフライン `CN1` 商用ライセンス（ローカル Ed25519 検証・通信なし）とのデュアルライセンス方式を採用しています。

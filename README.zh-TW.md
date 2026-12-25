@@ -33,12 +33,12 @@ brew install --cask n9896027/tap/cleannest
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/readme/overview.png" alt="CleanNest 淺色總覽介面：待確認清理證據鏈與垃圾桶復原記錄">
-      <p align="center"><sub><strong>證據鏈核對與可復原清理（淺色模式）</strong> · 逐項列出待確認候選項目與磁碟佔用，所有檔案清理預設移入 macOS 垃圾桶並寫入復原帳本</sub></p>
+      <img src="docs/images/readme/overview.png" alt="CleanNest v0.21.0 暖白瓷極光淺色總覽：可清理候選儀表核心、磁碟/記憶體/熱功耗三卡片與唯讀掃描入口">
+      <p align="center"><sub><strong>暖瓷極光總覽與唯讀掃描入口（淺色模式）</strong> · 首屏集中呈現可清理候選儀表、即時系統遙測卡與按需展開的執行台賬</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest 深色總覽介面：孤兒 MCP 程序提醒、監聽連接埠與 Apple Silicon 統一記憶體餘裕">
-      <p align="center"><sub><strong>孤兒 MCP、連接埠與統一記憶體診斷（深色模式）</strong> · 同畫面定位未退出背景程序、區網暴露連接埠與 <code>3B–120B</code> Apple Silicon 本機模型記憶體餘裕</sub></p>
+      <img src="docs/images/readme/cockpit-dark.png" alt="CleanNest v0.21.0 黑曜極光深色總覽：原生 Metal 極光核心儀表、即時磁碟/記憶體/熱功耗遙測與懸浮導覽列">
+      <p align="center"><sub><strong>黑曜極光總覽與即時系統遙測（深色模式）</strong> · 原生 Metal 極光核心同畫面呈現可清理候選、磁碟/記憶體/熱功耗狀態與底部懸浮導覽</sub></p>
     </td>
   </tr>
 </table>
@@ -47,7 +47,7 @@ brew install --cask n9896027/tap/cleannest
 
 ## v0.21.0（Build 87）更新重點
 
-**`v0.21.0`（Build 87）** 推出**單骨架雙風格架構（預設免費零 Metal `Classic` 經典清晰高對比介面 + 離線 `CN1` Pro 買斷永久解鎖 `Aurora` 極光光學玻璃介面）**，兩套風格均完整正交支援系統 / 亮色 / 暗色模式與 5 大宿主（主視窗、雙選單列彈窗、桌面三輕卡片、可拖曳遙測膠囊）即時同步切換；未啟用授權使用者保有全部免費掃描、清理、移除、Worktree/模型瘦身與唯讀遙測功能，並支援純記憶體零寫盤全站即時試穿 `Aurora` 風格，同時零修改保留 `v0.19.1` `.pkg` 安裝器與獨立更新視窗。本機 **1,146 項 XCTest**（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、`CleanNestSelfTest`、雙目錄三語 **7,028 鍵**嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 1,854 關鍵幀 / 最小標題對比 15.99 / 0 紫偏 / 0 錯誤）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md)：
+**`v0.21.0`（Build 87）** 推出**單骨架雙風格架構（預設免費零 Metal `Classic` 經典清晰高對比介面 + 離線 `CN1` Pro 買斷永久解鎖 `Aurora` 極光光學玻璃介面）**，兩套風格均完整正交支援系統 / 亮色 / 暗色模式與 5 大宿主（主視窗、雙選單列彈窗、桌面三輕卡片、可拖曳遙測膠囊）即時同步切換；未啟用授權使用者保有全部免費掃描、清理、移除、Worktree/模型瘦身與唯讀遙測功能，並支援純記憶體零寫盤全站即時試穿 `Aurora` 風格，同時零修改保留 `v0.19.1` `.pkg` 安裝器與獨立更新視窗。本機 **1,148 項 XCTest**（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、`CleanNestSelfTest`、雙目錄三語 **7,028 鍵**嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 1,854 關鍵幀 / 最小標題對比 15.99 / 0 紫偏 / 0 錯誤）全數通過。完整變更見 [CHANGELOG.md](CHANGELOG.md)，發佈前驗證與未測邊界見 [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md)：
 
 - **免費預設 `Classic` 嚴格零 Metal 硬門禁**：`CNMetalShaderCatalog` 採嚴格惰性初始化，`Classic` 模式下絕不初始化 Metal 裝置或載入 `CNShaders.metallib`，`LiveSurfaceGate` 鎖定 `.frozen`（`0.00 FPS`）並以靜態 2D 60 刻度雙環呈現總覽核心；未啟用授權可於「設定 → 介面外觀」或 Pro 工作台純記憶體試穿 `Aurora`，退出試穿即刻釋放 `MTKView` 回復 `0.00 FPS`。
 - **三語與介面精修及偏好零寫穿**：補齊英文總覽 `THERMAL POWER` 本地化副文案（`"Built-in engine ready"`，英文 0 漢字洩漏）與圓環副文案呼吸邊距、消除中文底部 `FloatingPillNav` 分頁截斷、對齊 `736pt` 完整 6 指標選單列監測彈窗，並透過純記憶體 `EphemeralSnapshotDefaults` 確保快照與基準測試對宿主偏好 `0` 位元組寫穿。
@@ -63,7 +63,7 @@ brew install --cask n9896027/tap/cleannest
       <sub>直接透過 Darwin <code>proc_pidinfo</code> 讀取核心通訊端，將 <code>3000 / 5173 / 8080 / 11434</code> 等連接埠反向對應至程序、工作目錄與 Git Worktree 分支，並標示 <code>0.0.0.0</code> 區網暴露風險。</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/readme/local-model-runtime.png" alt="5 路統一記憶體沙箱與本機模型執行中心">
+      <img src="docs/images/readme/local-model-runtime.png" alt="本機模型執行中心：本機推理服務拓撲、模型目錄佔用與活躍權重保護">
       <br><strong>2. 5 路統一記憶體沙箱與本機模型中心</strong><br>
       <sub>即時拆解 Wired / Active / Compressed / 模型常駐 / 可用五路統一記憶體，以縱向游標尺評估 <code>3B–120B</code> 量化模型餘裕；串聯 oMLX、MLX-LM、Ollama、LM Studio 守護拓撲並去重硬連結模型權重。</sub>
     </td>
@@ -130,7 +130,7 @@ cleannest ade --json
 
 | 文件 | 內容 |
 | --- | --- |
-| [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md) | 單骨架雙風格架構（預設免費零 Metal `Classic` + Pro 離線 `CN1` 永久解鎖 `Aurora` 極光玻璃 + 純記憶體試穿 + 存量升級單次說明）、5 大宿主同步換裝、`EphemeralSnapshotDefaults` 宿主偏好零寫穿、`736pt` 完整 6 指標選單列彈窗與 `FloatingPillNav` 零截斷；1,146 項測試、7,028 三語鍵、216 算圖/1,854 關鍵幀；雙模式 60s 七工況實測 `Classic` 四項皆 `0.00 FPS` & 零 Metal（`--menubar-only` 20.00 MiB / 0.000% CPU、三輕卡 22.50 MiB / 0.036%、膠囊 18.83 MiB / 0.072%、總覽靜置 36.97 MiB / 0.062%），`Aurora` 活態 2.116% / 20.68 FPS、退背景凍結 0.075% / 0.00 FPS、退出試穿切回 Classic 0.061% / 0.00 FPS |
+| [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md) | 單骨架雙風格架構（預設免費零 Metal `Classic` + Pro 離線 `CN1` 永久解鎖 `Aurora` 極光玻璃 + 純記憶體試穿 + 存量升級單次說明）、5 大宿主同步換裝、`EphemeralSnapshotDefaults` 宿主偏好零寫穿、`736pt` 完整 6 指標選單列彈窗與 `FloatingPillNav` 零截斷；1,148 項測試、7,028 三語鍵、216 算圖/1,854 關鍵幀；雙模式 60s 七工況實測 `Classic` 四項皆 `0.00 FPS` & 零 Metal（`--menubar-only` 20.00 MiB / 0.000% CPU、三輕卡 22.50 MiB / 0.036%、膠囊 18.83 MiB / 0.072%、總覽靜置 36.97 MiB / 0.062%），`Aurora` 活態 2.116% / 20.68 FPS、退背景凍結 0.075% / 0.00 FPS、退出試穿切回 Classic 0.061% / 0.00 FPS |
 | [0.20.0 驗證記錄](docs/VERIFICATION-0.20.0.md) | 純曜黑深空/暖瓷雙主題多層光學玻璃介面、原生 Metal `MTKView` Compute 極光核心與 `LiveSurfaceGate` 凍結門控、5 類光學控制項與 APFS 徑向透鏡、無框溢常駐 HUD 與自適應寬度可拖曳膠囊；1,139 項測試、7,005 三語鍵、216 算圖/3,246 關鍵幀、macOS 14.0+ `CNShaders.metallib` 驗簽；60s `--menubar-only` 20.13 MiB / 0.1336% CPU、三卡片（3 面板）27.45 MiB / 0.058% CPU、膠囊（1 面板）19.03 MiB / 0.067% CPU、`MTKView` 活態 2.274% CPU / 20.68 FPS，退背景凍結 0.074% CPU / 0.00 FPS |
 | [0.19.2 驗證記錄](docs/VERIFICATION-0.19.2.md) | 回歸 `v0.18.1` 輕量扁平白瓷/黑曜視覺並修復深色按鈕對比，保留 `v0.19.0` 模型/Worktree 智慧瘦身與安全加固及 `v0.19.1` `.pkg` 退舊啟新/獨立更新視窗；1,120 項測試、6,955 三語鍵、216 算圖/2,346 關鍵幀；`--menubar-only` 穩態 30.75 MiB（峰值 33.86 MiB），桌面三卡片 30.95 MiB（峰值 33.39 MiB），懸浮膠囊 30.72 MiB（峰值 32.72 MiB） |
 | [0.19.0 驗證記錄](docs/VERIFICATION-0.19.0.md) | 唯讀儲存分層、模型保護複核、Worktree 建置快取證據與交易安全加固、1,155 項測試與 6,955 三語鍵 |
@@ -160,4 +160,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift run CleanNestSelf
 swift Tools/LocalizationAudit.swift Resources/Localizable.xcstrings Sources/CleanNest --strict-source
 ```
 
-目前版本為 **v0.21.0（Build 87）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 工作台` 進階自動化執行、有風扇 Mac 的按需溫控助手及風扇曲線寫入，以及永久持久化 `Aurora` 極光光學玻璃風格（所有免費清理、移除、Worktree/模型瘦身與唯讀遙測於免費預設零 Metal `Classic` 風格下 100% 開放，且支援純記憶體即時試穿 `Aurora`）。English、简体中文與繁體中文共 **7,028 鍵** String Catalog 與雙目錄嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、`CleanNestSelfTest`、**1,146 項**本機自動化單元測試（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 1,854 關鍵幀 / 0 錯誤）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機隔離 60 秒雙模式七工況實測 `Classic` 四項皆零 Metal / `0.00 FPS`（`--menubar-only` 20.00 MiB / 0.000% CPU、桌面三輕卡片 3 面板 22.50 MiB / 0.036% CPU、遙測膠囊 1 面板 18.83 MiB / 0.072% CPU、主視窗總覽靜置 36.97 MiB / 0.062% CPU），`Aurora` 前景活態 2.116% CPU / 20.68 FPS / 226.28 MiB，退背景 2 秒寬限期後凍結 0.075% CPU / 0.00 FPS / 65.94 MiB，退出試穿切回 `Classic` 即刻回落 0.061% CPU / 0.00 FPS / 44.52 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md) 中據實揭露。
+目前版本為 **v0.21.0（Build 87）**，採雙授權模式：主倉原始碼採用 [GPL-3.0 License](LICENSE)（貢獻者授權條款見 [CLA.md](CLA.md)），可選離線 `CN1` 商業授權（本機 Ed25519 驗簽、零連網）用於解鎖 `Pro 工作台` 進階自動化執行、有風扇 Mac 的按需溫控助手及風扇曲線寫入，以及永久持久化 `Aurora` 極光光學玻璃風格（所有免費清理、移除、Worktree/模型瘦身與唯讀遙測於免費預設零 Metal `Classic` 風格下 100% 開放，且支援純記憶體即時試穿 `Aurora`）。English、简体中文與繁體中文共 **7,028 鍵** String Catalog 與雙目錄嚴格原始碼審計（0 缺失 / 0 待複審 / 英文 0 漢字洩漏）、`CleanNestSelfTest`、**1,148 項**本機自動化單元測試（0 失敗，2 項條件跳過，新增 `defaults domains` 為 0）、無障礙靜態審計（0 告警）與 `Tools/check-ui.py --strict`（216 算圖 / 1,854 關鍵幀 / 0 錯誤）皆已通過；靜態檢查、單元測試、本機建置與產物實測不等同於全按鈕人工 GUI 狀態矩陣走查、實機鍵盤/VoiceOver 測試、實機特權助手調速、48 小時連續常駐浸泡、實體 Intel 硬體、無電池/無風扇 Mac、macOS 14 乾淨首裝或第三方用戶端真實解除安裝驗收，本機隔離 60 秒雙模式七工況實測 `Classic` 四項皆零 Metal / `0.00 FPS`（`--menubar-only` 20.00 MiB / 0.000% CPU、桌面三輕卡片 3 面板 22.50 MiB / 0.036% CPU、遙測膠囊 1 面板 18.83 MiB / 0.072% CPU、主視窗總覽靜置 36.97 MiB / 0.062% CPU），`Aurora` 前景活態 2.116% CPU / 20.68 FPS / 226.28 MiB，退背景 2 秒寬限期後凍結 0.075% CPU / 0.00 FPS / 65.94 MiB，退出試穿切回 `Classic` 即刻回落 0.061% CPU / 0.00 FPS / 44.52 MiB。相關限制均於 [CHANGELOG.md](CHANGELOG.md) 與 [0.21.0 驗證記錄](docs/VERIFICATION-0.21.0.md) 中據實揭露。
