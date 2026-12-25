@@ -4,6 +4,38 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
+### Added
+
+- **Single-skeleton dual-skin architecture (`CNVisualSkin` × `AppAppearancePreference`) & fail-closed offline `CN1` gate**:
+  - Introduced orthogonal `CNVisualSkin` (`.classic` high-contrast flat solid surfaces vs `.aurora` Obsidian Night Aurora / Warm Porcelain optical glass) across System, Light, and Dark appearances, with reactive live propagation across all five hosts (`RootView`, `MenuBarMonitorPopover`, `LocalModelMenuBarPopover`, `DesktopWidgetHUD`, `ProFloatingHUD`).
+  - Made `Classic` the free, zero-compromise default with 100% of existing scanning, cleanup, uninstall, Agent worktree/model slimming, read-only thermal telemetry, menu bar, and desktop card features unlocked; gated persistent `Aurora` selection behind the offline Ed25519 `CN1` license (`Founding Pro` / `Team Pack`, auto-switching on first activation) while allowing unlicensed users to preview `Aurora` live strictly in memory (`isAuroraPreviewActive`, zero `UserDefaults` persistence) with a 32pt non-modal try-on bar.
+  - Added a one-time non-modal notice for legacy pre-`0.21.0` unlicensed upgrades distinguishing existing users from fresh installs and licensed Pro users.
+- **Strict zero-Metal hard gate on `Classic`**:
+  - Refactored `CNMetalShaderCatalog` to strict lazy initialization with read-only diagnostic flag `hasInitializedMetalDevice`; under `Classic`, `MTLCreateSystemDefaultDevice()` is never called, `CNShaders.metallib` is never loaded, `LiveSurfaceGate` locks to `.frozen` (`0.00 FPS`), and `HealthCore` renders a crisp static 2D 60-tick dual-ring gauge. Exiting `Aurora` try-on tears down `MTKView` and returns immediately to `0.00 FPS`.
+- **In-memory `EphemeralSnapshotDefaults` preference isolation**:
+  - Added strictly in-memory `EphemeralSnapshotDefaults` plus `setFrameAutosaveName("")` / `isRestorable = false` guards so snapshot, demo, and benchmark sessions produce `0` bytes of write-through to host `com.zone.cleannest` preferences.
+
+### Fixed
+
+- **English Overview `THERMAL POWER` CJK leak & ring subtitle breathing room**:
+  - Localized `AppStore.builtInEngineStatusText` (`"Built-in engine ready"` in English, `0` CJK characters) and refined the Overview ring subtitle (`"%d candidates · read-only, confirm first"`) with `-0.5pt` optical sizing, horizontal inner breathing margin, and `.allowsTightening(true)` (`0` ellipsis across all three locales).
+- **Bottom navigation truncation, menu bar monitor popover alignment & Settings right-alignment**:
+  - Fixed CJK `FloatingPillNav` tab truncation via `Text(verbatim:)` + `.fixedSize(horizontal: true, vertical: false)` with trilingual width unit tests and UI snapshot assertions.
+  - Expanded `MenuBarMonitorPopover` default height to `736pt` (`792pt` with update banner) with clean post-metrics divider padding so all 6 default metric cards through Fan render with complete bottom borders and zero peeking artifacts.
+  - Right-aligned both skin and appearance segmented controls in `SettingsView`'s Appearance card using non-scrolling `CNSegmentedFilterBar` inside `ViewThatFits`, localized the Overview details disclosure bar across all three locales, and refreshed `docs/images/readme/` gallery screenshots.
+
+### Retained
+
+- **All protected updater & installer safeguards unchanged (`0 diff`)**:
+  - Preserved `Sources/CleanNest/AppUpdate*.swift`, `Sources/CleanNest/UpdateCheckView.swift`, and `scripts/installer/` byte-identical to `v0.20.0`.
+
+### Verification
+
+- Local Build 87 verification executed **1,146 XCTest tests** (`0` failures, `2` conditionally skipped, including 7 new `DualSkinArchitectureTests`) with **0 newly added `defaults domains`**, `CleanNestSelfTest` passed, dual-path strict localization audits (`Sources/CleanNest` and `Sources/CleanNestCore`) reported **7,028 catalog entries per language** (`source_static_missing=0`, `source_dynamic_requires_review=0`, `en_cjk_leaks=0`), static accessibility audit reported **0 findings** across 90 files, `Tools/check-ui.py --strict` passed **216 renders / 1,854 key frames** (`168` title contrast checks, min `15.99`, `0` HSV-positive renders, `0` render errors, `0` text risks, `0` static findings), and `Tests/ReleaseFixtures/offline.py` passed (`0.21.0, 87`).
+- Independent 60-second seven-mode dual-skin benchmarks on the isolated Build 87 bundle recorded: `Classic` `--menubar-only` **0.000% CPU / 20.00 MiB steady / 0.00 FPS / zero Metal**; `Classic` desktop three cards (`3` on-screen panels) **0.036% CPU / 22.50 MiB / 0.00 FPS / zero Metal**; `Classic` telemetry capsule (`1` on-screen panel) **0.072% CPU / 18.83 MiB / 0.00 FPS / zero Metal**; `Classic` Overview foreground idle **0.062% CPU / 36.97 MiB / 0.00 FPS / zero Metal**; `Aurora` foreground live **2.116% CPU / 20.68 FPS / 226.28 MiB**; `Aurora` resigned frozen post-2s grace **0.075% CPU / 0.00 FPS / 65.94 MiB**; and try-on exit back to `Classic` **0.061% CPU / 0.00 FPS / 44.52 MiB**, with `0`-byte write-through to host `com.zone.cleannest` preferences. See `docs/VERIFICATION-0.21.0.md`.
+
 ## [0.20.0] - 2026-12-24
 
 ### Added
