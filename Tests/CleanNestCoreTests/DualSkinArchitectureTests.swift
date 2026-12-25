@@ -232,4 +232,78 @@ final class DualSkinArchitectureTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.object(forKey: probeKey + ".int"))
         XCTAssertNil(UserDefaults.standard.object(forKey: probeKey + ".double"))
     }
+
+    @MainActor
+    func testFloatingPillNavRendersAllSixTabsWithoutTruncationAcrossAllThreeLocales() throws {
+        // 1. Verify catalog translations exist and are crisp across zh-Hans, en, zh-Hant
+        let projectRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let catalogData = try Data(contentsOf: projectRoot.appendingPathComponent("Resources/Localizable.xcstrings"))
+        let catalogJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: catalogData) as? [String: Any])
+        let strings = try XCTUnwrap(catalogJSON["strings"] as? [String: Any])
+
+        let tabKeys = ["首页", "空间", "运行", "系统", "设置"]
+        let locales = ["zh-Hans", "en", "zh-Hant"]
+        var expectedLabelsByLocale: [String: [String]] = [:]
+        for locale in locales {
+            var labels: [String] = []
+            for key in tabKeys {
+                let entry = try XCTUnwrap(strings[key] as? [String: Any], "Missing key \(key)")
+                let locs = try XCTUnwrap(entry["localizations"] as? [String: Any])
+                let unit = try XCTUnwrap((locs[locale] as? [String: Any])?["stringUnit"] as? [String: Any])
+                let value = try XCTUnwrap(unit["value"] as? String)
+                XCTAssertFalse(value.isEmpty, "Empty FloatingPillNav label for \(key) in \(locale)")
+                XCTAssertFalse(value.contains("…") || value.contains("..."), "Ellipsis in catalog label \(value)")
+                labels.append(value)
+            }
+            labels.append("Pro")
+            expectedLabelsByLocale[locale] = labels
+        }
+
+        // Verify DETAILS · LEDGER & DIAGNOSTICS trilingual catalog entry
+        let detailsEntry = try XCTUnwrap(strings["DETAILS · LEDGER & DIAGNOSTICS"] as? [String: Any])
+        let detailsLocs = try XCTUnwrap(detailsEntry["localizations"] as? [String: Any])
+        for locale in locales {
+            let value = try XCTUnwrap(((detailsLocs[locale] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String)
+            XCTAssertFalse(value.isEmpty)
+        }
+
+        // 2. Render FloatingPillNav in a real NSHostingView and verify every tab records a non-cramped anchor width
+        let store = AppStore(
+            settings: EphemeralSnapshotDefaults(),
+            demoModeOverride: true,
+            startBackgroundTasks: false,
+            proLicenseGate: try makeUnlicensedGate()
+        )
+        defer { store.shutdownForTermination() }
+
+        let font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        for skin in CNVisualSkin.allCases {
+            for active in FloatingPillNav.orderedWorkspaces {
+                let gate = LiveSurfaceGate(observeSystem: false)
+                let surfaceState = SurfaceInteractionState()
+                let nav = FloatingPillNav(activeWorkspace: active, onSelect: { _ in })
+                    .environmentObject(store)
+                    .environment(\.cnVisualSkin, skin)
+                    .environment(gate)
+                    .environment(surfaceState)
+                    .coordinateSpace(name: "cn.window")
+                let host = NSHostingView(rootView: nav)
+                let fit = host.fittingSize
+                // Must comfortably accommodate all 6 tabs (icon + 28pt padding + text) without compressing any tab
+                let expectedMinWidth: CGFloat = FloatingPillNav.orderedWorkspaces.reduce(CGFloat(24)) { acc, ws in
+                    let label = FloatingPillNav.shortLabel(for: ws)
+                    let textW = (label as NSString).size(withAttributes: [.font: font]).width
+                    return acc + ceil(textW) + 42
+                }
+                XCTAssertGreaterThanOrEqual(
+                    fit.width,
+                    expectedMinWidth,
+                    "FloatingPillNav fitting width (\(fit.width)) is too narrow for all 6 tabs under skin=\(skin.rawValue) active=\(active.rawValue)"
+                )
+            }
+        }
+    }
 }

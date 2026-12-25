@@ -170,7 +170,7 @@ struct FloatingPillNav: View {
                         value: magneticOffset
                     )
 
-                Text(shortLabel(for: workspace))
+                Text(verbatim: Self.shortLabel(for: workspace))
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(
                         isSelected
@@ -180,7 +180,9 @@ struct FloatingPillNav: View {
                             : (isHovered ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                     )
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 14)
             .frame(height: 38)
             .background {
@@ -317,7 +319,7 @@ struct FloatingPillNav: View {
         return CGSize(width: clampedX, height: clampedY)
     }
 
-    private func shortLabel(for workspace: PrimaryWorkspace) -> String {
+    static func shortLabel(for workspace: PrimaryWorkspace) -> String {
         switch workspace {
         case .home: return CNL10n.string("首页")
         case .storage: return CNL10n.string("空间")

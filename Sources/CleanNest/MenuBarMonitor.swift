@@ -562,7 +562,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 400, height: 648)
+        popover.contentSize = NSSize(width: 400, height: 678)
         popover.appearance = store.appearancePreference.nsAppearance
 
         store.$appearancePreference
@@ -2016,11 +2016,11 @@ struct MenuBarMonitorPopover: View {
 
                     ScrollViewReader { scrollProxy in
                         ScrollView {
-                            VStack(spacing: 7) {
+                            VStack(spacing: 5) {
                                 if store.localModelMenuBarEnabled {
                                     localModelQuickCard
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 3) {
                                     ForEach(enabledMetrics, id: \.self) { metric in
                                         metricRow(metric, sample: sample)
                                             .id(MenuBarPopoverFocusTarget.metric(metric))
@@ -2053,7 +2053,7 @@ struct MenuBarMonitorPopover: View {
                                     }
                                     .buttonStyle(.plain)
                                     if showingOtherMetrics {
-                                        VStack(spacing: 4) {
+                                        VStack(spacing: 3) {
                                             ForEach(hiddenMetrics, id: \.self) { metric in
                                                 metricRow(metric, sample: sample)
                                                     .id(MenuBarPopoverFocusTarget.metric(metric))
@@ -2063,20 +2063,21 @@ struct MenuBarMonitorPopover: View {
                                 }
                             }
                             .padding(.horizontal, 12)
-                            .padding(.top, 9)
+                            .padding(.top, 7)
                             .padding(.bottom, 16)
                         }
                         .overlay(alignment: .bottom) {
+                            let fadeBase = CNSurfaceTokens.resolvedSceneBase(for: popoverColorScheme, skin: visualSkin)
                             LinearGradient(
                                 stops: [
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.0), location: 0.0),
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.72), location: 0.58),
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.98), location: 1.0)
+                                    .init(color: fadeBase.opacity(0.0), location: 0.0),
+                                    .init(color: fadeBase.opacity(0.68), location: 0.62),
+                                    .init(color: fadeBase.opacity(0.96), location: 1.0)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .frame(height: 28)
+                            .frame(height: 14)
                             .allowsHitTesting(false)
                         }
                         .onAppear {
@@ -2130,7 +2131,7 @@ struct MenuBarMonitorPopover: View {
             }
         }
         .monospacedDigit()
-        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 704 : 648)
+        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 734 : 678)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 

@@ -68,9 +68,15 @@ struct OverviewView: View {
         let action: FocusAction
     }
 
+    private var hasTopNoticeBanner: Bool {
+        store.isShowingAuroraTryOnBanner
+            || (store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked)
+    }
+
     var body: some View {
+        let compactForBanner = hasTopNoticeBanner
         ScrollView {
-            VStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .center, spacing: compactForBanner ? 6 : 12) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
@@ -78,22 +84,26 @@ struct OverviewView: View {
                 }
 
                 // Sole living hero centered in expansive breathing space (>65% open negative space).
-                heroStage
+                heroStage(compactForBanner: compactForBanner)
 
                 // Single L1 glass telemetry card (never nested L1 inside L1) with SpotlightBorder.
-                telemetryGlassCard
+                telemetryGlassCard(compactForBanner: compactForBanner)
 
                 // All secondary KPIs, unified memory, events, and execution ledger fold cleanly above FloatingPillNav (>= 24pt clearance).
                 detailsDisclosureSection
-                    .padding(.top, 2)
+                    .padding(.top, compactForBanner ? 0 : 2)
             }
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 40)
-            .padding(.top, 14)
+            .padding(.top, compactForBanner ? 6 : 14)
             .padding(.bottom, 136)
         }
-        .cnFloatingNavScrollMask()
+        .cnFloatingNavScrollMask(
+            topFadeHeight: 14,
+            clearZoneHeight: compactForBanner ? 66 : 78,
+            fadeHeight: compactForBanner ? 22 : 54
+        )
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)
             if next != realtimeHardware {
@@ -175,9 +185,9 @@ struct OverviewView: View {
 
     // MARK: - Sole Hero Stage (HealthCore)
 
-    private var heroStage: some View {
+    private func heroStage(compactForBanner: Bool) -> some View {
         let hero = computedHeroMetric
-        return VStack(spacing: 8) {
+        return VStack(spacing: compactForBanner ? 4 : 8) {
             HealthCore(
                 primaryNumber: hero.number,
                 primaryUnit: hero.unit,
@@ -243,7 +253,7 @@ struct OverviewView: View {
 
     // MARK: - Single L1 Telemetry Glass Card (LiveAreaChart + 2 Micro Readouts)
 
-    private var telemetryGlassCard: some View {
+    private func telemetryGlassCard(compactForBanner: Bool) -> some View {
         HStack(alignment: .center, spacing: 28) {
             LiveAreaChart(
                 title: "PRESSURE · LAST 60 MIN",
@@ -259,10 +269,10 @@ struct OverviewView: View {
                         ? Color.white.opacity(0.07)
                         : Color.black.opacity(0.06)
                 )
-                .frame(width: 1, height: 78)
+                .frame(width: 1, height: compactForBanner ? 72 : 78)
 
             // Strictly 2 secondary micro-readouts (Memory Pressure + Thermal Power) separated by whitespace only.
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: compactForBanner ? 8 : 10) {
                 secondaryReadoutBlock(
                     label: "MEMORY PRESSURE",
                     value: memoryPressureCompactValue,
@@ -280,7 +290,7 @@ struct OverviewView: View {
             .frame(width: 210, alignment: .leading)
         }
         .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .padding(.vertical, compactForBanner ? 9 : 12)
         .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
         .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
         .background {
@@ -332,7 +342,7 @@ struct OverviewView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Text("DETAILS · LEDGER & DIAGNOSTICS")
+                    Text(CNL10n.string("DETAILS · LEDGER & DIAGNOSTICS"))
                         .cnMicroLabel(colorScheme)
                     Spacer(minLength: 8)
                     Text(showingDetails ? CNL10n.string("收起详情") : CNL10n.string("展开详情"))

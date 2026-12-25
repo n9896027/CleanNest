@@ -235,7 +235,7 @@ enum SnapshotCapture {
                         )
                 )
         )
-        let monitorSize = NSSize(width: 400, height: 616)
+        let monitorSize = NSSize(width: 400, height: 678)
         let monitorWin = NSPanel(
             contentRect: NSRect(origin: NSPoint(x: 120, y: 120), size: monitorSize),
             styleMask: [.borderless, .nonactivatingPanel],

@@ -13590,6 +13590,29 @@
         }
       }
     },
+    "DETAILS · LEDGER & DIAGNOSTICS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DETAILS · LEDGER & DIAGNOSTICS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情 · 执行台账与诊断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳情 · 執行台賬與診斷"
+          }
+        }
+      }
+    },
     "DFlash2：当前 oMLX 健康接口没有返回可验证的启用状态，因此这里只展示模型短 ID，不猜测加速配置。": {
       "localizations": {
         "en": {
