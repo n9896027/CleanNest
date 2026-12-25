@@ -39,6 +39,7 @@ struct OverviewView: View {
     }
 
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(LiveSurfaceGate.self) private var gate
     @Environment(SurfaceInteractionState.self) private var surfaceState
@@ -67,9 +68,15 @@ struct OverviewView: View {
         let action: FocusAction
     }
 
+    private var hasTopNoticeBanner: Bool {
+        store.isShowingAuroraTryOnBanner
+            || (store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked)
+    }
+
     var body: some View {
+        let compactForBanner = hasTopNoticeBanner
         ScrollView {
-            VStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .center, spacing: compactForBanner ? 6 : 12) {
                 stageTopHeader
 
                 if let urgentEvent = activeUrgentPriorityEvent {
@@ -77,22 +84,26 @@ struct OverviewView: View {
                 }
 
                 // Sole living hero centered in expansive breathing space (>65% open negative space).
-                heroStage
+                heroStage(compactForBanner: compactForBanner)
 
                 // Single L1 glass telemetry card (never nested L1 inside L1) with SpotlightBorder.
-                telemetryGlassCard
+                telemetryGlassCard(compactForBanner: compactForBanner)
 
                 // All secondary KPIs, unified memory, events, and execution ledger fold cleanly above FloatingPillNav (>= 24pt clearance).
                 detailsDisclosureSection
-                    .padding(.top, 2)
+                    .padding(.top, compactForBanner ? 0 : 2)
             }
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 40)
-            .padding(.top, 14)
+            .padding(.top, compactForBanner ? 6 : 14)
             .padding(.bottom, 136)
         }
-        .cnFloatingNavScrollMask()
+        .cnFloatingNavScrollMask(
+            topFadeHeight: 14,
+            clearZoneHeight: compactForBanner ? 66 : 78,
+            fadeHeight: compactForBanner ? 22 : 54
+        )
         .onReceive(store.nativeMonitorSamplePublisher) { sample in
             let next = RealtimeHardwareDigest(sample: sample)
             if next != realtimeHardware {
@@ -131,36 +142,52 @@ struct OverviewView: View {
         }
     }
 
+    @ViewBuilder
     private var auroraEngineBadge: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            CNSurfaceTokens.auroraEmerald(for: colorScheme),
-                            CNSurfaceTokens.auroraIce(for: colorScheme),
-                            CNSurfaceTokens.auroraViolet(for: colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+        if visualSkin == .classic {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+                    .frame(width: 6, height: 6)
+                Text("CLASSIC · 2D")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
+            .cnGlassCapsule(.l2Floating, showsShadow: false)
+        } else {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme),
+                                CNSurfaceTokens.auroraIce(for: colorScheme),
+                                CNSurfaceTokens.auroraViolet(for: colorScheme)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-                .frame(width: 6, height: 6)
-            Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
-                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .frame(width: 6, height: 6)
+                Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
+            .cnGlassCapsule(.l2Floating, showsShadow: false)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 5.5)
-        .cnGlassCapsule(.l2Floating, showsShadow: false)
     }
 
     // MARK: - Sole Hero Stage (HealthCore)
 
-    private var heroStage: some View {
+    private func heroStage(compactForBanner: Bool) -> some View {
         let hero = computedHeroMetric
-        return VStack(spacing: 8) {
+        return VStack(spacing: compactForBanner ? 4 : 8) {
             HealthCore(
                 primaryNumber: hero.number,
                 primaryUnit: hero.unit,
@@ -181,14 +208,27 @@ struct OverviewView: View {
                     HStack(spacing: 7) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+                            .foregroundStyle(
+                                visualSkin == .classic
+                                    ? Color.white
+                                    : CNSurfaceTokens.accent(for: colorScheme)
+                            )
                         Text(CNL10n.string(hero.actionTitle))
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                            .foregroundStyle(
+                                visualSkin == .classic
+                                    ? Color.white
+                                    : CNSurfaceTokens.primaryInk(for: colorScheme)
+                            )
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
-                    .cnGlassCapsule(.l2Floating)
+                    .background {
+                        if visualSkin == .classic {
+                            Capsule().fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+                        }
+                    }
+                    .modifier(ClassicOrGlassCapsuleModifier(isClassic: visualSkin == .classic))
                 }
                 .buttonStyle(.plain)
 
@@ -213,7 +253,7 @@ struct OverviewView: View {
 
     // MARK: - Single L1 Telemetry Glass Card (LiveAreaChart + 2 Micro Readouts)
 
-    private var telemetryGlassCard: some View {
+    private func telemetryGlassCard(compactForBanner: Bool) -> some View {
         HStack(alignment: .center, spacing: 28) {
             LiveAreaChart(
                 title: "PRESSURE · LAST 60 MIN",
@@ -229,10 +269,10 @@ struct OverviewView: View {
                         ? Color.white.opacity(0.07)
                         : Color.black.opacity(0.06)
                 )
-                .frame(width: 1, height: 78)
+                .frame(width: 1, height: compactForBanner ? 72 : 78)
 
             // Strictly 2 secondary micro-readouts (Memory Pressure + Thermal Power) separated by whitespace only.
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: compactForBanner ? 8 : 10) {
                 secondaryReadoutBlock(
                     label: "MEMORY PRESSURE",
                     value: memoryPressureCompactValue,
@@ -250,7 +290,7 @@ struct OverviewView: View {
             .frame(width: 210, alignment: .leading)
         }
         .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .padding(.vertical, compactForBanner ? 9 : 12)
         .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
         .cnSpotlightBorder(cornerRadius: CNSurfaceTokens.cardRadius)
         .background {
@@ -302,7 +342,7 @@ struct OverviewView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Text("DETAILS · LEDGER & DIAGNOSTICS")
+                    Text(CNL10n.string("DETAILS · LEDGER & DIAGNOSTICS"))
                         .cnMicroLabel(colorScheme)
                     Spacer(minLength: 8)
                     Text(showingDetails ? CNL10n.string("收起详情") : CNL10n.string("展开详情"))
@@ -754,6 +794,19 @@ struct OverviewView: View {
             store.openSettings(section)
         case .openActivity(let id):
             store.openActivityDetail(id)
+        }
+    }
+}
+
+private struct ClassicOrGlassCapsuleModifier: ViewModifier {
+    let isClassic: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isClassic {
+            content
+        } else {
+            content.cnGlassCapsule(.l2Floating)
         }
     }
 }

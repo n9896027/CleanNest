@@ -26,8 +26,8 @@ final class AppStore: ObservableObject {
     @Published var phase: OperationPhase = .idle { didSet { samplingDemandChanged() } }
 
     var builtInEngineDisplayName: String { "CleanNest Native" }
-    var builtInEngineStatusText: String { "内置引擎就绪" }
-    var builtInEngineDetailText: String { "无需额外安装" }
+    var builtInEngineStatusText: String { CNL10n.string("内置引擎就绪") }
+    var builtInEngineDetailText: String { CNL10n.string("无需额外安装") }
     @Published var systemSnapshot: SystemSnapshot?
     @Published var memoryAnalysis: MemoryAnalysis?
     @Published var memoryProcesses: [MemoryProcessSnapshot] = [] {
@@ -424,11 +424,109 @@ final class AppStore: ObservableObject {
         get { agentWorkspaceState.nativeGitRepository }
         set { agentWorkspaceState.nativeGitRepository = newValue }
     }
+    static let preferredVisualSkinKey = "preferredVisualSkin"
+    static let lastSeenAppVersionKey = "lastSeenAppVersion"
+    static let legacyPreferenceKeys: [String] = [
+        "appearancePreference",
+        "developerMode",
+        "menuBarMonitorConfiguration",
+        "metricsRetentionDays",
+        "lastAppUpdateCheckAt",
+        "lastSuccessfulAppUpdateCheckAt",
+        "lastCheckedLocalAppVersion",
+        "localAIEnabled",
+        "localModelMenuBarEnabled"
+    ]
+
     @Published var lastTechnicalDetail = ""
     @Published var showingTechnicalDetail = false
     @Published var showingUpdateChecker = false
     @Published var appearancePreference: AppAppearancePreference = .light
+    @Published var preferredVisualSkin: CNVisualSkin = .classic
+    /// Strictly in-memory Aurora preview state for unlicensed users; NEVER persisted to UserDefaults.
+    @Published var isAuroraPreviewActive: Bool = false
+    /// Shown once on first launch after upgrading from a legacy pre-0.21.0 install without a Pro license.
+    @Published var showingUpgradeClassicDefaultNotice: Bool = false
+    /// Deterministic skin override used strictly by isolated snapshot/benchmark runners.
+    @Published var forcedVisualSkinOverride: CNVisualSkin? = AppStore.snapshotVisualSkinOverride()
     @Published var isMainWindowVisible: Bool = !CleanNestLaunchContext.menuBarOnly { didSet { samplingDemandChanged() } }
+
+    static func snapshotVisualSkinOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> CNVisualSkin? {
+        guard let raw = environment["CLEANNEST_SNAPSHOT_SKIN"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !raw.isEmpty else {
+            return nil
+        }
+        return CNVisualSkin(rawValue: raw)
+    }
+
+    var effectiveVisualSkin: CNVisualSkin {
+        if let forcedVisualSkinOverride {
+            return forcedVisualSkinOverride
+        }
+        if proLicenseOverview.isProUnlocked {
+            return preferredVisualSkin
+        }
+        return isAuroraPreviewActive ? .aurora : .classic
+    }
+
+    var isShowingAuroraTryOnBanner: Bool {
+        !proLicenseOverview.isProUnlocked && isAuroraPreviewActive && effectiveVisualSkin == .aurora
+    }
+
+    func selectVisualSkin(_ skin: CNVisualSkin) {
+        if proLicenseOverview.isProUnlocked {
+            preferredVisualSkin = skin
+            isAuroraPreviewActive = false
+            showingUpgradeClassicDefaultNotice = false
+            if !demoMode {
+                settings.set(skin.rawValue, forKey: Self.preferredVisualSkinKey)
+            }
+        } else {
+            switch skin {
+            case .aurora:
+                isAuroraPreviewActive = true
+                showingUpgradeClassicDefaultNotice = false
+            case .classic:
+                isAuroraPreviewActive = false
+            }
+        }
+    }
+
+    func startAuroraPreview() {
+        if proLicenseOverview.isProUnlocked {
+            selectVisualSkin(.aurora)
+        } else {
+            isAuroraPreviewActive = true
+            showingUpgradeClassicDefaultNotice = false
+        }
+    }
+
+    func exitAuroraPreview() {
+        isAuroraPreviewActive = false
+    }
+
+    func dismissUpgradeClassicDefaultNotice() {
+        showingUpgradeClassicDefaultNotice = false
+    }
+
+    /// When a licensed Pro user has no persisted `preferredVisualSkin` yet (e.g., upgrading
+    /// from <= v0.20.0), default smoothly to `.aurora` and persist it so subsequent manual
+    /// switches back to `.classic` are preserved.
+    func adoptDefaultAuroraSkinForUnlockedProIfUnset() {
+        guard !demoMode,
+              proLicenseOverview.isProUnlocked,
+              settings.string(forKey: Self.preferredVisualSkinKey) == nil else {
+            return
+        }
+        preferredVisualSkin = .aurora
+        isAuroraPreviewActive = false
+        showingUpgradeClassicDefaultNotice = false
+        settings.set(CNVisualSkin.aurora.rawValue, forKey: Self.preferredVisualSkinKey)
+    }
     /// Menu-bar-only launch must not treat the initial key window as a request
     /// to mount the main workspace. Explicit open paths set this first.
     var acceptsImplicitMainWindowPresentation: Bool = !CleanNestLaunchContext.menuBarOnly
@@ -640,7 +738,7 @@ final class AppStore: ObservableObject {
     var thermalSuspended = false
 
     // MARK: - Pro Cockpit State & Services
-    let proLicenseGate = ProLicenseGate()
+    let proLicenseGate: ProLicenseGate
     let proValueLedgerStore = ProValueLedgerStore()
     let proTurboCoordinator = LLMTurboCoordinator()
     let proModelCoWDeduplicator = APFSModelCoWDeduplicator()
@@ -766,17 +864,65 @@ final class AppStore: ObservableObject {
     var hasLoadedAgentWorkspaceRecoveryRecords = false
 
     init(
-        settings: UserDefaults = .standard,
+        settings settingsOverride: UserDefaults? = nil,
         demoModeOverride: Bool? = nil,
-        startBackgroundTasks: Bool = true
+        startBackgroundTasks: Bool = true,
+        proLicenseGate: ProLicenseGate = ProLicenseGate()
     ) {
-        self.settings = settings
         let isDemo = demoModeOverride ?? (ProcessInfo.processInfo.environment["CLEANNEST_DEMO"] == "1")
+        let settings: UserDefaults
+        if let settingsOverride {
+            settings = settingsOverride
+        } else if isDemo || CleanNestLaunchContext.isSnapshotOrDemoRun {
+            settings = EphemeralSnapshotDefaults()
+        } else {
+            settings = .standard
+        }
+        self.settings = settings
+        self.proLicenseGate = proLicenseGate
         demoMode = isDemo
         thermalCoordinator = ThermalControlCoordinator(demoMode: isDemo)
         agentRuleCatalog = .builtIn
         agentRuleCatalogSource = .builtIn
         agentRuleCatalogDiagnostic = "正在使用随 App 发布并经过测试的内置规则。"
+
+        // Inspect legacy preference presence BEFORE writing any defaults so upgrades from <= v0.20.0
+        // are accurately distinguished from fresh installs.
+        let hasLegacyPersistedPreferences = Self.legacyPreferenceKeys.contains {
+            settings.object(forKey: $0) != nil
+        }
+        let existingLastSeenVersion = settings.string(forKey: Self.lastSeenAppVersionKey)
+        if !isDemo {
+            proLicenseOverview = proLicenseGate.currentOverview()
+        }
+        if let savedSkin = settings.string(forKey: Self.preferredVisualSkinKey),
+           let parsedSkin = CNVisualSkin(rawValue: savedSkin) {
+            preferredVisualSkin = parsedSkin
+        } else {
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
+        }
+        if !isDemo {
+            if hasLegacyPersistedPreferences && existingLastSeenVersion == nil && !proLicenseOverview.isProUnlocked {
+                showingUpgradeClassicDefaultNotice = true
+                settings.set(CleanNestVersion.current, forKey: Self.lastSeenAppVersionKey)
+            } else if existingLastSeenVersion != CleanNestVersion.current {
+                settings.set(CleanNestVersion.current, forKey: Self.lastSeenAppVersionKey)
+            }
+        }
+        if let snapshotBanner = ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT_BANNER"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+            switch snapshotBanner {
+            case "upgrade":
+                showingUpgradeClassicDefaultNotice = true
+                isAuroraPreviewActive = false
+            case "tryon":
+                isAuroraPreviewActive = true
+                showingUpgradeClassicDefaultNotice = false
+            default:
+                break
+            }
+        }
         if settings.object(forKey: "developerMode") != nil {
             developerMode = settings.bool(forKey: "developerMode")
         }

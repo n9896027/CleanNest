@@ -631,15 +631,27 @@ struct CNSegmentedFilterItem<ID: Hashable>: Identifiable {
 struct CNSegmentedFilterBar<ID: Hashable>: View {
     let items: [CNSegmentedFilterItem<ID>]
     @Binding var selection: ID
+    var scrollsHorizontally: Bool = true
 
-    init(items: [CNSegmentedFilterItem<ID>], selection: Binding<ID>) {
+    init(
+        items: [CNSegmentedFilterItem<ID>],
+        selection: Binding<ID>,
+        scrollsHorizontally: Bool = true
+    ) {
         self.items = items
         self._selection = selection
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
-    init(items: [ID], selection: Binding<ID>, label: (ID) -> String) {
+    init(
+        items: [ID],
+        selection: Binding<ID>,
+        scrollsHorizontally: Bool = true,
+        label: (ID) -> String
+    ) {
         self.items = items.map { CNSegmentedFilterItem(id: $0, title: label($0)) }
         self._selection = selection
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
     var body: some View {
@@ -653,7 +665,8 @@ struct CNSegmentedFilterBar<ID: Hashable>: View {
                     isVerbatim: true
                 )
             },
-            selection: $selection
+            selection: $selection,
+            scrollsHorizontally: scrollsHorizontally
         )
     }
 }

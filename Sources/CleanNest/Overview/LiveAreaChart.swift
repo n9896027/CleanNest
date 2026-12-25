@@ -17,6 +17,7 @@ struct LiveAreaPoint: Identifiable, Equatable {
 ///   strictly gated by `LiveSurfaceGate` (`layer.speed = 0` when frozen).
 /// - Smoothly shifts left via `spring(duration: 0.5, bounce: 0)` when new points append.
 struct LiveAreaChart: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
@@ -32,7 +33,9 @@ struct LiveAreaChart: View {
     }
 
     private var accent: Color {
-        CNSurfaceTokens.accent(for: colorScheme)
+        visualSkin == .classic
+            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            : CNSurfaceTokens.accent(for: colorScheme)
     }
 
     private var highlight: Color {
@@ -48,7 +51,8 @@ struct LiveAreaChart: View {
 
     var body: some View {
         let lastPoint = points.last
-        let isPulsing = gate.isLive && !reduceMotion && !gate.reduceMotionActive
+        let isClassic = (visualSkin == .classic)
+        let isPulsing = !isClassic && gate.isLive && !reduceMotion && !gate.reduceMotionActive
 
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -70,16 +74,25 @@ struct LiveAreaChart: View {
                     )
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.30 : 0.22),
-                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.22 : 0.15),
-                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.10 : 0.06),
-                                Color.clear
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        isClassic
+                            ? LinearGradient(
+                                colors: [
+                                    accent.opacity(colorScheme == .dark ? 0.16 : 0.11),
+                                    Color.clear
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            : LinearGradient(
+                                colors: [
+                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.30 : 0.22),
+                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.22 : 0.15),
+                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.10 : 0.06),
+                                    Color.clear
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                     )
 
                     LineMark(
@@ -88,7 +101,11 @@ struct LiveAreaChart: View {
                     )
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
-                    .foregroundStyle(CNSurfaceTokens.auroraChartLineGradient(for: colorScheme))
+                    .foregroundStyle(
+                        isClassic
+                            ? LinearGradient(colors: [accent, accent], startPoint: .leading, endPoint: .trailing)
+                            : CNSurfaceTokens.auroraChartLineGradient(for: colorScheme)
+                    )
                 }
 
                 if let lastPoint {
@@ -98,23 +115,25 @@ struct LiveAreaChart: View {
                     )
                     .symbol {
                         ZStack {
-                            if let synthetic = resolvedSyntheticTime {
-                                let phase = gate.isLive ? (0.5 + 0.5 * Foundation.sin(Double(synthetic) * 2.4)) : 0.5
-                                Circle()
-                                    .fill(accent.opacity((0.25 + phase * 0.45) * 0.45))
-                                    .frame(width: 12 + phase * 6, height: 12 + phase * 6)
-                                    .blur(radius: 3)
-                            } else {
-                                CoreAnimationPulseRing(
-                                    color: accent,
-                                    isActive: isPulsing
-                                )
-                                .frame(width: 20, height: 20)
+                            if !isClassic {
+                                if let synthetic = resolvedSyntheticTime {
+                                    let phase = gate.isLive ? (0.5 + 0.5 * Foundation.sin(Double(synthetic) * 2.4)) : 0.5
+                                    Circle()
+                                        .fill(accent.opacity((0.25 + phase * 0.45) * 0.45))
+                                        .frame(width: 12 + phase * 6, height: 12 + phase * 6)
+                                        .blur(radius: 3)
+                                } else {
+                                    CoreAnimationPulseRing(
+                                        color: accent,
+                                        isActive: isPulsing
+                                    )
+                                    .frame(width: 20, height: 20)
+                                }
                             }
                             Circle()
-                                .fill(colorScheme == .dark ? Color.white : accent)
+                                .fill(isClassic ? accent : (colorScheme == .dark ? Color.white : accent))
                                 .frame(width: 6, height: 6)
-                                .shadow(color: accent.opacity(0.75), radius: 6)
+                                .shadow(color: isClassic ? .clear : accent.opacity(0.75), radius: 6)
                         }
                     }
                 }

@@ -285,23 +285,28 @@ final class DesktopWidgetHUDViewModel: ObservableObject {
     private(set) var diskTotalBytes: Int64
     private(set) var isLocked: Bool
     private(set) var appearancePreference: AppAppearancePreference
+    private(set) var visualSkin: CNVisualSkin
 
     init(kind: DesktopWidgetCardKind, snapshot: CleanNestWidgetSnapshot, diskTotalBytes: Int64,
-         isLocked: Bool, appearancePreference: AppAppearancePreference) {
+         isLocked: Bool, appearancePreference: AppAppearancePreference, visualSkin: CNVisualSkin = .classic) {
         self.kind = kind
         self.snapshot = snapshot
         self.diskTotalBytes = diskTotalBytes
         self.isLocked = isLocked
         self.appearancePreference = appearancePreference
+        self.visualSkin = visualSkin
     }
 
     func update(snapshot next: CleanNestWidgetSnapshot, diskTotalBytes total: Int64,
-                isLocked locked: Bool, appearancePreference appearance: AppAppearancePreference) {
-        guard locked != isLocked || appearance != appearancePreference ||
+                isLocked locked: Bool, appearancePreference appearance: AppAppearancePreference,
+                visualSkin skin: CNVisualSkin? = nil) {
+        let resolvedSkin = skin ?? visualSkin
+        guard locked != isLocked || appearance != appearancePreference || resolvedSkin != visualSkin ||
                 !matchesDisplay(next, total: total) else { return }
         diskTotalBytes = total
         isLocked = locked
         appearancePreference = appearance
+        visualSkin = resolvedSkin
         // One publication per changed card, after its other drawing inputs agree.
         snapshot = next
     }
@@ -426,6 +431,19 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
                 self?.resetCardPositions()
             }
             .store(in: &cancellables)
+
+        Publishers.CombineLatest4(
+            store.$preferredVisualSkin,
+            store.$isAuroraPreviewActive,
+            store.$proLicenseOverview,
+            store.$forcedVisualSkinOverride
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self, weak store] _, _, _, _ in
+            guard let self, let store, !self.panels.isEmpty else { return }
+            self.updateViewModels(from: store)
+        }
+        .store(in: &cancellables)
 
         registerEnvironmentObservers()
     }
@@ -676,7 +694,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 
         let viewModel = DesktopWidgetHUDViewModel(
             kind: kind, snapshot: store.currentWidgetPreviewSnapshot(), diskTotalBytes: store.diskTotalBytes,
-            isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference
+            isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference,
+            visualSkin: store.effectiveVisualSkin
         )
         hudViewModels[kind] = viewModel
 
@@ -723,7 +742,8 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         let snapshot = store.currentWidgetPreviewSnapshot()
         for model in hudViewModels.values {
             model.update(snapshot: snapshot, diskTotalBytes: store.diskTotalBytes,
-                         isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference)
+                         isLocked: store.desktopWidgetLockPosition, appearancePreference: store.appearancePreference,
+                         visualSkin: store.effectiveVisualSkin)
         }
     }
 
@@ -819,7 +839,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
         guard let store else { return }
         if !store.demoMode {
             for kind in DesktopWidgetCardKind.allCases {
-                UserDefaults.standard.removeObject(forKey: kind.defaultsOriginKey)
+                store.settings.removeObject(forKey: kind.defaultsOriginKey)
             }
         }
         isRestoringFrames = true
@@ -862,7 +882,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
             return
         }
         let encoded: [Double] = [Double(origin.x), Double(origin.y)]
-        UserDefaults.standard.set(encoded, forKey: kind.defaultsOriginKey)
+        store.settings.set(encoded, forKey: kind.defaultsOriginKey)
     }
 
     private func resolvedOrigin(
@@ -872,7 +892,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
     ) -> NSPoint {
         if let store,
            !store.demoMode,
-           let saved = UserDefaults.standard.array(forKey: kind.defaultsOriginKey) as? [Double],
+           let saved = store.settings.array(forKey: kind.defaultsOriginKey) as? [Double],
            saved.count == 2,
            saved[0].isFinite,
            saved[1].isFinite {
@@ -962,6 +982,7 @@ final class DesktopWidgetHUDController: NSObject, NSWindowDelegate {
 // MARK: - Dual-Material Desktop HUD Card View (Obsidian Halo & Dehua Nacre Porcelain)
 
 struct DesktopWidgetHUDCardSurface: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
@@ -1052,9 +1073,16 @@ struct DesktopWidgetHUDCardSurface: View {
 
     @ViewBuilder
     private func cardOuterShadowLayer(shape: RoundedRectangle) -> some View {
-        let shadowFill = isDark
-            ? Color(red: 0.0235, green: 0.0275, blue: 0.0431).opacity(0.72)
-            : Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.88)
+        let shadowFill: Color = {
+            if visualSkin == .classic {
+                return isDark
+                    ? Color(red: 0.082, green: 0.094, blue: 0.130).opacity(0.96)
+                    : Color.white.opacity(0.97)
+            }
+            return isDark
+                ? Color(red: 0.0235, green: 0.0275, blue: 0.0431).opacity(0.72)
+                : Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.88)
+        }()
         shape.fill(shadowFill)
             .shadow(
                 color: isDark
@@ -1067,87 +1095,95 @@ struct DesktopWidgetHUDCardSurface: View {
 
     @ViewBuilder
     private func cardBackdrop(shape: RoundedRectangle, radius: CGFloat) -> some View {
-        // Pure SwiftUI continuous-squircle optical frosted glass: physically eliminates
+        // Pure SwiftUI continuous-squircle backdrop: physically eliminates
         // macOS WindowServer `.behindWindow` CABackdropLayer rectangular leakage outside the card contour.
-        ZStack {
-            if isDark {
-                // Pure Obsidian Night Aurora L1/L2 glass surface (#06070B / #08090D base)
-                shape.fill(
-                    LinearGradient(
-                        colors: reduceTransparency
-                            ? [Color(red: 0.036, green: 0.041, blue: 0.060), Color(red: 0.0235, green: 0.0275, blue: 0.0431)]
-                            : [
-                                Color(red: 0.047, green: 0.054, blue: 0.080).opacity(0.93),
-                                Color(red: 0.026, green: 0.031, blue: 0.049).opacity(0.96)
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                if !reduceTransparency {
-                    shape.fill(
-                        RadialGradient(
-                            colors: [kindAuroraAccent.opacity(isHovering ? 0.16 : 0.085), .clear],
-                            center: .topLeading,
-                            startRadius: 4,
-                            endRadius: 195
-                        )
-                    )
-                    shape.fill(
-                        RadialGradient(
-                            colors: [CNSurfaceTokens.auroraIndigo(for: .dark).opacity(isHovering ? 0.11 : 0.05), .clear],
-                            center: .bottomTrailing,
-                            startRadius: 4,
-                            endRadius: 175
-                        )
-                    )
+        if visualSkin == .classic {
+            shape.fill(
+                isDark
+                    ? Color(red: 0.082, green: 0.094, blue: 0.130).opacity(0.965)
+                    : Color.white.opacity(0.97)
+            )
+        } else {
+            ZStack {
+                if isDark {
+                    // Pure Obsidian Night Aurora L1/L2 glass surface (#06070B / #08090D base)
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.06), Color.white.opacity(0.01), Color.clear],
-                            startPoint: .top,
-                            endPoint: .center
+                            colors: reduceTransparency
+                                ? [Color(red: 0.036, green: 0.041, blue: 0.060), Color(red: 0.0235, green: 0.0275, blue: 0.0431)]
+                                : [
+                                    Color(red: 0.047, green: 0.054, blue: 0.080).opacity(0.93),
+                                    Color(red: 0.026, green: 0.031, blue: 0.049).opacity(0.96)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
                     )
-                }
-            } else {
-                // Warm Porcelain (#F8F6F1) Mother-of-Pearl Glaze
-                shape.fill(
-                    LinearGradient(
-                        colors: reduceTransparency
-                            ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
-                            : [
-                                Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
-                                Color(red: 0.986, green: 0.982, blue: 0.972).opacity(0.95),
-                                Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.96)
-                            ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                if !reduceTransparency {
-                    shape.fill(
-                        RadialGradient(
-                            colors: [CNSurfaceTokens.auroraEmerald(for: .light).opacity(isHovering ? 0.11 : 0.065), .clear],
-                            center: UnitPoint(x: 0.10, y: 0.10),
-                            startRadius: 4,
-                            endRadius: 180
+                    if !reduceTransparency {
+                        shape.fill(
+                            RadialGradient(
+                                colors: [kindAuroraAccent.opacity(isHovering ? 0.16 : 0.085), .clear],
+                                center: .topLeading,
+                                startRadius: 4,
+                                endRadius: 195
+                            )
                         )
-                    )
-                    shape.fill(
-                        RadialGradient(
-                            colors: [CNSurfaceTokens.auroraIce(for: .light).opacity(isHovering ? 0.12 : 0.075), .clear],
-                            center: UnitPoint(x: 0.90, y: 0.88),
-                            startRadius: 4,
-                            endRadius: 185
+                        shape.fill(
+                            RadialGradient(
+                                colors: [CNSurfaceTokens.auroraIndigo(for: .dark).opacity(isHovering ? 0.11 : 0.05), .clear],
+                                center: .bottomTrailing,
+                                startRadius: 4,
+                                endRadius: 175
+                            )
                         )
-                    )
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.06), Color.white.opacity(0.01), Color.clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                    }
+                } else {
+                    // Warm Porcelain (#F8F6F1) Mother-of-Pearl Glaze
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.50), Color.clear],
+                            colors: reduceTransparency
+                                ? [Color.white, Color(red: 0.9725, green: 0.9647, blue: 0.9451)]
+                                : [
+                                    Color(red: 0.996, green: 0.992, blue: 0.984).opacity(0.96),
+                                    Color(red: 0.986, green: 0.982, blue: 0.972).opacity(0.95),
+                                    Color(red: 0.9725, green: 0.9647, blue: 0.9451).opacity(0.96)
+                                ],
                             startPoint: .top,
-                            endPoint: .center
+                            endPoint: .bottom
                         )
                     )
+                    if !reduceTransparency {
+                        shape.fill(
+                            RadialGradient(
+                                colors: [CNSurfaceTokens.auroraEmerald(for: .light).opacity(isHovering ? 0.11 : 0.065), .clear],
+                                center: UnitPoint(x: 0.10, y: 0.10),
+                                startRadius: 4,
+                                endRadius: 180
+                            )
+                        )
+                        shape.fill(
+                            RadialGradient(
+                                colors: [CNSurfaceTokens.auroraIce(for: .light).opacity(isHovering ? 0.12 : 0.075), .clear],
+                                center: UnitPoint(x: 0.90, y: 0.88),
+                                startRadius: 4,
+                                endRadius: 185
+                            )
+                        )
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.50), Color.clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1155,7 +1191,14 @@ struct DesktopWidgetHUDCardSurface: View {
 
     @ViewBuilder
     private func cardRimOverlay(shape: RoundedRectangle) -> some View {
-        if isHovering && !reduceTransparency {
+        if visualSkin == .classic {
+            shape.strokeBorder(
+                isHovering
+                    ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme).opacity(0.75)
+                    : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme),
+                lineWidth: 1.0
+            )
+        } else if isHovering && !reduceTransparency {
             shape.strokeBorder(
                 LinearGradient(
                     colors: [
@@ -1524,6 +1567,7 @@ private struct DesktopWidgetHUDCardView: View {
         )
         .padding(DesktopWidgetCardKind.shadowOutset)
         .frame(width: kind.panelSize.width, height: kind.panelSize.height)
+        .environment(\.cnVisualSkin, viewModel.visualSkin)
         .preferredColorScheme(viewModel.appearancePreference.preferredColorScheme)
         .contextMenu {
             Button(CNL10n.string("打开对应工作台")) {

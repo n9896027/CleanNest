@@ -4,6 +4,7 @@ import CleanNestCore
 
 struct ProModelVaultLensView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
@@ -89,6 +90,27 @@ struct ProModelVaultLensView: View {
     /// Every stop stays strictly outside the HSV purple zone H in [260, 310] with S > 0.25.
     private func lensArcPalette(at index: Int) -> AuroraArcPalette {
         let isDark = colorScheme == .dark
+        if visualSkin == .classic {
+            // Classic matte high-distinction qualitative utility palette (strictly zero purple H ∈ [260°, 310°]).
+            let classicDark: [AuroraArcPalette] = [
+                AuroraArcPalette(start: Color(red: 0.055, green: 0.647, blue: 0.914), end: Color(red: 0.055, green: 0.647, blue: 0.914), rim: Color(red: 0.220, green: 0.741, blue: 0.973), swatch: Color(red: 0.055, green: 0.647, blue: 0.914)), // Sky Blue
+                AuroraArcPalette(start: Color(red: 0.078, green: 0.722, blue: 0.569), end: Color(red: 0.078, green: 0.722, blue: 0.569), rim: Color(red: 0.204, green: 0.827, blue: 0.600), swatch: Color(red: 0.078, green: 0.722, blue: 0.569)), // Utility Emerald
+                AuroraArcPalette(start: Color(red: 0.922, green: 0.620, blue: 0.165), end: Color(red: 0.922, green: 0.620, blue: 0.165), rim: Color(red: 0.984, green: 0.749, blue: 0.286), swatch: Color(red: 0.922, green: 0.620, blue: 0.165)), // Matte Amber
+                AuroraArcPalette(start: Color(red: 0.231, green: 0.510, blue: 0.867), end: Color(red: 0.231, green: 0.510, blue: 0.867), rim: Color(red: 0.420, green: 0.651, blue: 0.941), swatch: Color(red: 0.231, green: 0.510, blue: 0.867)), // Steel Blue
+                AuroraArcPalette(start: Color(red: 0.863, green: 0.420, blue: 0.369), end: Color(red: 0.863, green: 0.420, blue: 0.369), rim: Color(red: 0.941, green: 0.541, blue: 0.490), swatch: Color(red: 0.863, green: 0.420, blue: 0.369)), // Terracotta Coral
+                AuroraArcPalette(start: Color(red: 0.180, green: 0.690, blue: 0.745), end: Color(red: 0.180, green: 0.690, blue: 0.745), rim: Color(red: 0.353, green: 0.804, blue: 0.855), swatch: Color(red: 0.180, green: 0.690, blue: 0.745))  // Slate Teal
+            ]
+            let classicLight: [AuroraArcPalette] = [
+                AuroraArcPalette(start: Color(red: 0.008, green: 0.518, blue: 0.780), end: Color(red: 0.008, green: 0.518, blue: 0.780), rim: Color(red: 0.055, green: 0.647, blue: 0.914), swatch: Color(red: 0.008, green: 0.518, blue: 0.780)),
+                AuroraArcPalette(start: Color(red: 0.059, green: 0.533, blue: 0.420), end: Color(red: 0.059, green: 0.533, blue: 0.420), rim: Color(red: 0.078, green: 0.722, blue: 0.569), swatch: Color(red: 0.059, green: 0.533, blue: 0.420)),
+                AuroraArcPalette(start: Color(red: 0.749, green: 0.451, blue: 0.055), end: Color(red: 0.749, green: 0.451, blue: 0.055), rim: Color(red: 0.878, green: 0.569, blue: 0.125), swatch: Color(red: 0.749, green: 0.451, blue: 0.055)),
+                AuroraArcPalette(start: Color(red: 0.157, green: 0.388, blue: 0.690), end: Color(red: 0.157, green: 0.388, blue: 0.690), rim: Color(red: 0.251, green: 0.510, blue: 0.820), swatch: Color(red: 0.157, green: 0.388, blue: 0.690)),
+                AuroraArcPalette(start: Color(red: 0.733, green: 0.298, blue: 0.251), end: Color(red: 0.733, green: 0.298, blue: 0.251), rim: Color(red: 0.839, green: 0.412, blue: 0.365), swatch: Color(red: 0.733, green: 0.298, blue: 0.251)),
+                AuroraArcPalette(start: Color(red: 0.098, green: 0.510, blue: 0.561), end: Color(red: 0.098, green: 0.510, blue: 0.561), rim: Color(red: 0.176, green: 0.631, blue: 0.686), swatch: Color(red: 0.098, green: 0.510, blue: 0.561))
+            ]
+            let palettes = isDark ? classicDark : classicLight
+            return palettes[index % palettes.count]
+        }
         let darkPalettes: [AuroraArcPalette] = [
             // 0: Emerald Aurora Teal (#2DD4BF -> #34D399)
             AuroraArcPalette(
@@ -193,6 +215,7 @@ struct ProModelVaultLensView: View {
                 ProSameVolumeSpacePlanCard()
             }
             lensAndInspectorCard
+                .id("pro-model-vault-lens")
             if !lensFocusOnly, let partials = report?.stalePartialArtifacts, !partials.isEmpty {
                 stalePartialsCard(partials)
             }
@@ -673,9 +696,12 @@ struct ProModelVaultLensView: View {
 
         // Compensate for round stroke endcaps (half line width on each end) plus crisp dark/porcelain gap
         // so translucent neighboring optical arcs never overlap at sector junctions.
+        let isClassic = (visualSkin == .classic)
         let span = slice.endAngle - slice.startAngle
-        let capPad = Double(arcThickness * 0.52) / Double(max(1, arcRadius))
-        let visualGap = isDepth0 ? 0.044 : 0.024
+        let capPad = isClassic ? 0.0 : Double(arcThickness * 0.52) / Double(max(1, arcRadius))
+        let visualGap = isClassic
+            ? (2.0 / Double(max(1, arcRadius)))
+            : (isDepth0 ? 0.044 : 0.024)
         let halfTrim = min(span * 0.42, capPad + visualGap * 0.5)
         let a0 = slice.startAngle + halfTrim
         let a1 = slice.endAngle - halfTrim
@@ -699,7 +725,17 @@ struct ProModelVaultLensView: View {
             y: c.y + CGFloat(Foundation.sin(Double(a1))) * arcRadius
         )
         let fillOpacity: Double
-        if isDirectHit {
+        if isClassic {
+            if isDirectHit {
+                fillOpacity = 1.0
+            } else if isChildOfHit {
+                fillOpacity = 0.85
+            } else if isDepth0 {
+                fillOpacity = 0.88
+            } else {
+                fillOpacity = 0.55
+            }
+        } else if isDirectHit {
             fillOpacity = isDark ? 0.94 : 0.90
         } else if isChildOfHit {
             fillOpacity = isDark ? 0.74 : 0.68
@@ -714,8 +750,8 @@ struct ProModelVaultLensView: View {
             slice.palette.end.opacity(fillOpacity)
         ])
 
-        // Subtle multi-pass optical aurora bloom behind highlighted arc
-        if isDirectHit || isChildOfHit {
+        // Subtle multi-pass optical aurora bloom behind highlighted arc (Aurora only; disabled in Classic)
+        if !isClassic && (isDirectHit || isChildOfHit) {
             let bloomAlpha: Double = isDark ? (isDirectHit ? 0.24 : 0.14) : (isDirectHit ? 0.16 : 0.09)
             let bloomGradient = Gradient(colors: [
                 slice.palette.start.opacity(bloomAlpha),
@@ -733,15 +769,15 @@ struct ProModelVaultLensView: View {
             }
         }
 
-        // Primary optical glass stroke (slender rounded aurora ribbon, zero solid white seams)
+        // Primary arc stroke (flat butt cap with 2pt separation in Classic; rounded aurora ribbon in Aurora)
         context.stroke(
             arcPath,
             with: .linearGradient(arcGradient, startPoint: pStart, endPoint: pEnd),
-            style: StrokeStyle(lineWidth: arcThickness, lineCap: .round)
+            style: StrokeStyle(lineWidth: arcThickness, lineCap: isClassic ? .butt : .round)
         )
 
-        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs
-        if isDepth0 || isDirectHit {
+        // Fine 1px outer specular glass filament along the outer rim of primary/highlighted arcs (Aurora only)
+        if !isClassic && (isDepth0 || isDirectHit) {
             let rimRadius = arcRadius + arcThickness * 0.42
             var rimPath = Path()
             rimPath.addArc(
@@ -818,7 +854,7 @@ struct ProModelVaultLensView: View {
         geometry: RadialLensGeometry,
         readout: RadialLensReadout
     ) -> some View {
-        // Center transparent obsidian / warm-porcelain hub readout
+        // Center hub readout (adaptive scale factor prevents truncation across zh-Hans/zh-Hant/en)
         VStack(spacing: 4) {
             HStack(spacing: 5) {
                 Circle()
@@ -828,8 +864,10 @@ struct ProModelVaultLensView: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .allowsTightening(true)
             }
-            .frame(maxWidth: geometry.innerCavityRadius * 1.56)
+            .frame(maxWidth: geometry.innerCavityRadius * 1.66)
 
             Text(verbatim: readout.centerPrimary)
                 .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -838,19 +876,23 @@ struct ProModelVaultLensView: View {
                 .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(maxWidth: geometry.innerCavityRadius * 1.68)
+                .allowsTightening(true)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.72)
 
             Text(verbatim: readout.centerSecondary)
                 .font(.system(size: 10, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(
                     drillStack.isEmpty
-                        ? CNSurfaceTokens.auroraEmerald(for: colorScheme)
+                        ? (visualSkin == .classic
+                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+                            : CNSurfaceTokens.auroraEmerald(for: colorScheme))
                         : CNSurfaceTokens.secondaryInk(for: colorScheme)
                 )
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: geometry.innerCavityRadius * 1.66)
+                .minimumScaleFactor(0.82)
+                .allowsTightening(true)
+                .frame(maxWidth: geometry.innerCavityRadius * 1.72)
         }
         .allowsHitTesting(false)
     }

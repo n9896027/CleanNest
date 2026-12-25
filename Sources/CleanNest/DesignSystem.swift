@@ -376,6 +376,11 @@ struct CNWindowChromeConfigurator: NSViewRepresentable {
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         window.styleMask.insert(.fullSizeContentView)
+        if CleanNestLaunchContext.isSnapshotOrDemoRun {
+            // Prevent AppKit from writing `NSWindow Frame main` into host `com.zone.cleannest`.
+            window.setFrameAutosaveName("")
+            window.isRestorable = false
+        }
         if ProcessInfo.processInfo.environment["CLEANNEST_SNAPSHOT"] == nil {
             window.appearance = appearanceOverride
         }
@@ -487,6 +492,7 @@ enum CNSurfaceProminence {
 ///   - Dark: Recessed Obsidian Well (`#0B0D13`)
 ///   - Light: Carved Concave Bisque Porcelain Groove (`.shadow(.inner(...))`)
 private struct CNCeramicSurfaceModifier: ViewModifier {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let prominence: CNSurfaceProminence
@@ -542,90 +548,135 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
 
     @ViewBuilder
     private func surfaceBackground(shape: RoundedRectangle, isDark: Bool) -> some View {
-        let shadow = CNSurfaceTokens.liftShadow(level: .l1Stage, scheme: colorScheme)
-        switch prominence {
-        case .prominent, .standard:
-            ZStack {
-                if !effectiveReduceTransparency {
-                    CNVisualEffectBackground(
-                        material: isDark ? .hudWindow : .underWindowBackground,
-                        blendingMode: .withinWindow
+        if visualSkin == .classic {
+            switch prominence {
+            case .prominent, .standard:
+                let shadow = CNSurfaceTokens.classicSoftShadow(level: .l1Stage, scheme: colorScheme)
+                shape
+                    .fill(CNSurfaceTokens.classicSurfaceFill(level: .l1Stage, scheme: colorScheme))
+                    .shadow(
+                        color: effectiveReduceTransparency ? .clear : shadow.color,
+                        radius: prominence == .prominent ? shadow.radius : shadow.radius * 0.8,
+                        y: shadow.y
                     )
-                    .opacity(isDark ? 0.40 : 0.62)
-                    .clipShape(shape)
-                }
-                if effectiveReduceTransparency {
-                    shape.fill(
-                        isDark
-                            ? Color(red: 0.048, green: 0.054, blue: 0.074)
-                            : Color(red: 0.992, green: 0.988, blue: 0.980)
-                    )
-                } else if isDark {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.052, green: 0.058, blue: 0.082).opacity(effectiveIncreasedContrast ? 0.92 : 0.80),
-                                Color(red: 0.034, green: 0.039, blue: 0.056).opacity(effectiveIncreasedContrast ? 0.95 : 0.85)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay(shape.fill(Color.white.opacity(prominence == .prominent ? 0.035 : 0.025)))
-                } else {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(effectiveIncreasedContrast ? 0.94 : 0.80),
-                                Color(red: 0.988, green: 0.984, blue: 0.974).opacity(effectiveIncreasedContrast ? 0.90 : 0.72)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
+            case .quiet:
+                shape.fill(CNSurfaceTokens.classicInnerBlockFill(for: colorScheme))
             }
-            .shadow(
-                color: effectiveReduceTransparency ? .clear : shadow.color.opacity(prominence == .prominent ? 1.0 : 0.75),
-                radius: prominence == .prominent ? shadow.radius : shadow.radius * 0.75,
-                y: prominence == .prominent ? shadow.y : shadow.y * 0.7
-            )
+        } else {
+            let shadow = CNSurfaceTokens.liftShadow(level: .l1Stage, scheme: colorScheme)
+            switch prominence {
+            case .prominent, .standard:
+                ZStack {
+                    if !effectiveReduceTransparency {
+                        CNVisualEffectBackground(
+                            material: isDark ? .hudWindow : .underWindowBackground,
+                            blendingMode: .withinWindow
+                        )
+                        .opacity(isDark ? 0.40 : 0.62)
+                        .clipShape(shape)
+                    }
+                    if effectiveReduceTransparency {
+                        shape.fill(
+                            isDark
+                                ? Color(red: 0.048, green: 0.054, blue: 0.074)
+                                : Color(red: 0.992, green: 0.988, blue: 0.980)
+                        )
+                    } else if isDark {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.052, green: 0.058, blue: 0.082).opacity(effectiveIncreasedContrast ? 0.92 : 0.80),
+                                    Color(red: 0.034, green: 0.039, blue: 0.056).opacity(effectiveIncreasedContrast ? 0.95 : 0.85)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(shape.fill(Color.white.opacity(prominence == .prominent ? 0.035 : 0.025)))
+                    } else {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(effectiveIncreasedContrast ? 0.94 : 0.80),
+                                    Color(red: 0.988, green: 0.984, blue: 0.974).opacity(effectiveIncreasedContrast ? 0.90 : 0.72)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
+                }
+                .shadow(
+                    color: effectiveReduceTransparency ? .clear : shadow.color.opacity(prominence == .prominent ? 1.0 : 0.75),
+                    radius: prominence == .prominent ? shadow.radius : shadow.radius * 0.75,
+                    y: prominence == .prominent ? shadow.y : shadow.y * 0.7
+                )
 
-        case .quiet:
-            // Flat whisper separation inside L1 stages (never nests L1 inside L1 or carved 3D grooves).
-            shape.fill(
-                isDark
-                    ? Color.white.opacity(effectiveIncreasedContrast ? 0.055 : 0.028)
-                    : Color(red: 0.25, green: 0.23, blue: 0.20).opacity(effectiveIncreasedContrast ? 0.06 : 0.032)
-            )
+            case .quiet:
+                // Flat whisper separation inside L1 stages (never nests L1 inside L1 or carved 3D grooves).
+                shape.fill(
+                    isDark
+                        ? Color.white.opacity(effectiveIncreasedContrast ? 0.055 : 0.028)
+                        : Color(red: 0.25, green: 0.23, blue: 0.20).opacity(effectiveIncreasedContrast ? 0.06 : 0.032)
+                )
+            }
         }
     }
 
     @ViewBuilder
     private func surfaceBorderOverlay(shape: RoundedRectangle, isDark: Bool) -> some View {
-        switch prominence {
-        case .prominent, .standard:
-            if isAlertTint {
+        if visualSkin == .classic {
+            switch prominence {
+            case .prominent, .standard:
+                if isAlertTint {
+                    shape.strokeBorder(
+                        tint.opacity(effectiveIncreasedContrast ? 0.65 : 0.42),
+                        lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
+                    )
+                } else {
+                    shape.strokeBorder(
+                        CNSurfaceTokens.classicBorder(
+                            level: .l1Stage,
+                            scheme: colorScheme,
+                            increasedContrast: effectiveIncreasedContrast
+                        ),
+                        lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
+                    )
+                }
+            case .quiet:
                 shape.strokeBorder(
-                    tint.opacity(effectiveIncreasedContrast ? 0.55 : 0.32),
-                    lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
-                )
-            } else {
-                shape.strokeBorder(
-                    CNSurfaceTokens.glassStroke(
-                        level: .l1Stage,
-                        scheme: colorScheme,
+                    CNSurfaceTokens.classicInnerBlockBorder(
+                        for: colorScheme,
                         increasedContrast: effectiveIncreasedContrast
                     ),
-                    lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
-                )
-            }
-        case .quiet:
-            if effectiveIncreasedContrast {
-                shape.strokeBorder(
-                    isDark ? Color.white.opacity(0.26) : Color.black.opacity(0.22),
                     lineWidth: 1.0
                 )
+            }
+        } else {
+            switch prominence {
+            case .prominent, .standard:
+                if isAlertTint {
+                    shape.strokeBorder(
+                        tint.opacity(effectiveIncreasedContrast ? 0.55 : 0.32),
+                        lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
+                    )
+                } else {
+                    shape.strokeBorder(
+                        CNSurfaceTokens.glassStroke(
+                            level: .l1Stage,
+                            scheme: colorScheme,
+                            increasedContrast: effectiveIncreasedContrast
+                        ),
+                        lineWidth: effectiveIncreasedContrast ? 1.35 : 1.0
+                    )
+                }
+            case .quiet:
+                if effectiveIncreasedContrast {
+                    shape.strokeBorder(
+                        isDark ? Color.white.opacity(0.26) : Color.black.opacity(0.22),
+                        lineWidth: 1.0
+                    )
+                }
             }
         }
     }
@@ -634,6 +685,7 @@ private struct CNCeramicSurfaceModifier: ViewModifier {
 /// Interactive Subordinate Card Modifier: Quiet L1 obsidian/porcelain glass at rest,
 /// illuminates a restrained Emerald -> Ice -> Indigo optical aurora rim on hover.
 private struct CNHoverHaloTileModifier: ViewModifier {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
     @Environment(\.colorSchemeContrast) private var envContrast
@@ -647,22 +699,30 @@ private struct CNHoverHaloTileModifier: ViewModifier {
         let increasedContrast = (surfaceState?.syntheticIncreaseContrast ?? (envContrast == .increased))
 
         content
-            .cnGlassSurface(.l1Stage, cornerRadius: cornerRadius, showsStroke: !isHovered || reduceTransparency, showsShadow: true)
+            .cnGlassSurface(.l1Stage, cornerRadius: cornerRadius, showsStroke: !isHovered || reduceTransparency || visualSkin == .classic, showsShadow: true)
             .overlay {
                 if isHovered && !reduceTransparency {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
-                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.85),
-                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: increasedContrast ? 1.45 : 1.15
-                    )
-                    .allowsHitTesting(false)
+                    if visualSkin == .classic {
+                        shape.strokeBorder(
+                            CNSurfaceTokens.classicPrimaryAccent(for: colorScheme).opacity(0.75),
+                            lineWidth: increasedContrast ? 1.45 : 1.15
+                        )
+                        .allowsHitTesting(false)
+                    } else {
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
+                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.85),
+                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: increasedContrast ? 1.45 : 1.15
+                        )
+                        .allowsHitTesting(false)
+                    }
                 }
             }
             .onHover { isHovered = $0 }

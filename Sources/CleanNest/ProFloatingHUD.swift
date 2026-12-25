@@ -281,7 +281,7 @@ final class ProFloatingCapsuleOriginStore {
 final class ProFloatingHUDController {
     private weak var store: AppStore?
     private var panel: ProFloatingCapsulePanel?
-    private var hostingView: ProFloatingCapsuleHostingView<ProFloatingCapsuleHUDView>?
+    private var hostingView: ProFloatingCapsuleHostingView<ProFloatingCapsuleSkinHost>?
     private var cancellables = Set<AnyCancellable>()
     private var readoutCancellables = Set<AnyCancellable>()
     private var pendingResizeAfterDrag = false
@@ -347,7 +347,8 @@ final class ProFloatingHUDController {
         }
 
         let readout = CapsuleReadoutModel(store)
-        let rootView = ProFloatingCapsuleHUDView(
+        let rootView = ProFloatingCapsuleSkinHost(
+            store: store,
             model: readout,
             outerPadding: Self.shadowOutset,
             onVisibilityChange: { [weak self, weak store] state in
@@ -618,8 +619,30 @@ extension SurfaceVisibilityState {
     }
 }
 
+private struct ProFloatingCapsuleSkinHost: View {
+    @ObservedObject var store: AppStore
+    let model: CapsuleReadoutModel
+    let outerPadding: CGFloat
+    let onVisibilityChange: (MotionEnvironment) -> Void
+    let onOpenCockpit: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ProFloatingCapsuleHUDView(
+            model: model,
+            outerPadding: outerPadding,
+            onVisibilityChange: onVisibilityChange,
+            onOpenCockpit: onOpenCockpit,
+            onClose: onClose
+        )
+        .environment(\.cnVisualSkin, store.effectiveVisualSkin)
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+    }
+}
+
 private struct ProFloatingCapsuleHUDView: View {
     @ObservedObject var model: CapsuleReadoutModel
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isHovered = false
@@ -748,40 +771,24 @@ private struct ProFloatingCapsuleHUDView: View {
             .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("点击返回 Pro 工作台"))
 
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(isCloseHovered ? primaryInk : secondaryInk)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        Circle().fill(
-                            isDark
-                                ? Color.white.opacity(isCloseHovered ? 0.14 : 0.06)
-                                : Color.black.opacity(isCloseHovered ? 0.10 : 0.045)
-                        )
-                    )
-                    .overlay(
-                        Circle().strokeBorder(
-                            isDark ? Color.white.opacity(isCloseHovered ? 0.24 : 0.08) : Color.black.opacity(isCloseHovered ? 0.14 : 0.05),
-                            lineWidth: 0.7
-                        )
-                    )
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .onHover { isCloseHovered = $0 }
-            .help(CNL10n.string("关闭桌面遥测胶囊"))
-            .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
+            closeCapsuleButton(isDark: isDark, primaryInk: primaryInk, secondaryInk: secondaryInk)
         }
         .fixedSize(horizontal: true, vertical: false)
         .padding(.leading, 12)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
         .background {
-            // Pure SwiftUI optical frosted capsule surface: physically eliminates
+            // Pure SwiftUI capsule surface: physically eliminates
             // WindowServer `.behindWindow` rectangular CABackdropLayer bleed on borderless NSPanel.
             ZStack {
-                if isDark {
+                if visualSkin == .classic {
+                    Capsule()
+                        .fill(
+                            isDark
+                                ? Color(red: 0.090, green: 0.102, blue: 0.140).opacity(0.965)
+                                : Color.white.opacity(0.97)
+                        )
+                } else if isDark {
                     Capsule()
                         .fill(
                             LinearGradient(
@@ -857,15 +864,25 @@ private struct ProFloatingCapsuleHUDView: View {
                 }
             }
             .shadow(
-                color: isDark
-                    ? (hovered ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.24) : Color.black.opacity(0.44))
-                    : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(hovered ? 0.17 : 0.12),
+                color: visualSkin == .classic
+                    ? (isDark ? Color.black.opacity(0.42) : Color.black.opacity(0.11))
+                    : (isDark
+                        ? (hovered ? CNSurfaceTokens.auroraIce(for: .dark).opacity(0.24) : Color.black.opacity(0.44))
+                        : Color(red: 0.353, green: 0.290, blue: 0.188).opacity(hovered ? 0.17 : 0.12)),
                 radius: hovered ? 7.2 : 6.5,
                 y: 2.5
             )
         }
         .overlay {
-            if hovered && !reduceTransparency {
+            if visualSkin == .classic {
+                Capsule()
+                    .strokeBorder(
+                        hovered
+                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme).opacity(0.78)
+                            : CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme),
+                        lineWidth: 1.0
+                    )
+            } else if hovered && !reduceTransparency {
                 Capsule()
                     .strokeBorder(
                         LinearGradient(
@@ -895,6 +912,30 @@ private struct ProFloatingCapsuleHUDView: View {
                 onVisibilityChange(state)
             }
         }
+    }
+
+    private func closeCapsuleButton(isDark: Bool, primaryInk: Color, secondaryInk: Color) -> some View {
+        let iconColor = isCloseHovered ? primaryInk : secondaryInk
+        let fillColor: Color = isDark
+            ? Color.white.opacity(isCloseHovered ? 0.14 : 0.06)
+            : Color.black.opacity(isCloseHovered ? 0.10 : 0.045)
+        let strokeColor: Color = isDark
+            ? Color.white.opacity(isCloseHovered ? 0.24 : 0.08)
+            : Color.black.opacity(isCloseHovered ? 0.14 : 0.05)
+
+        return Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(iconColor)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(fillColor))
+                .overlay(Circle().strokeBorder(strokeColor, lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { isCloseHovered = $0 }
+        .help(CNL10n.string("关闭桌面遥测胶囊"))
+        .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
     }
 
     private func dividerBar(isDark: Bool) -> some View {

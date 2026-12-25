@@ -167,9 +167,19 @@ struct Suite {
                 row.check(row.contrast! >= 4.5, "low title contrast")
             }
             // The optical glass navigation system replaces the fixed 232pt left sidebar with the bottom-center FloatingPillNav (6 workspaces).
-            let floatingNav = controls.filter { $0.frame.midY < 96 && $0.frame.width > 40 }
-            row.check(floatingNav.count >= 6, "floating pill nav collapsed (\(floatingNav.count))")
-            for button in floatingNav { row.geometry(button.frame, "floating-nav", in: box) }
+            let navFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+            let bottomControls = controls.filter { $0.frame.midY < 96 && $0.frame.width > 40 }
+            let floatingNav = FloatingPillNav.orderedWorkspaces.compactMap { ws -> (PrimaryWorkspace, Node)? in
+                guard let btn = bottomControls.first(where: { $0.name == ws.displayName }) else { return nil }
+                return (ws, btn)
+            }
+            row.check(floatingNav.count == 6, "floating pill nav collapsed (\(floatingNav.count))")
+            for (ws, button) in floatingNav {
+                row.geometry(button.frame, "floating-nav", in: box)
+                let label = FloatingPillNav.shortLabel(for: ws)
+                let textW = (label as NSString).size(withAttributes: [.font: navFont]).width
+                row.check(button.frame.width >= ceil(textW) + 32, "floating-nav tab \(ws.rawValue) cramped (\(button.frame.width) < \(ceil(textW) + 32))")
+            }
             for scroll in tree where scroll.role == "AXScrollArea" &&
                 (scroll.frame.intersects(box) || scroll.frame.isEmpty || !scroll.frame.origin.x.isFinite ||
                  !scroll.frame.origin.y.isFinite) {

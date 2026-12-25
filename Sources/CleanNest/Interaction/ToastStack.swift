@@ -114,6 +114,7 @@ final class CNToastCenter {
 /// - New toasts slide up from `y + 16, scale 0.96`.
 /// - Reduce Motion uses pure cross-fade without stack translation.
 struct ToastStack: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
@@ -250,12 +251,14 @@ struct ToastStack: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            // High-opacity frosted glass backing prevents ghosting from rear stacked cards.
+            // High-opacity backing prevents ghosting from rear stacked cards.
             shape
                 .fill(
-                    colorScheme == .dark
-                        ? Color(red: 0.059, green: 0.071, blue: 0.102).opacity(0.95)
-                        : Color.white.opacity(0.95)
+                    visualSkin == .classic
+                        ? CNSurfaceTokens.classicSurfaceFill(level: .l2Floating, scheme: colorScheme)
+                        : (colorScheme == .dark
+                            ? Color(red: 0.059, green: 0.071, blue: 0.102).opacity(0.95)
+                            : Color.white.opacity(0.95))
                 )
         }
         .cnGlassSurface(.l2Floating, cornerRadius: CNSurfaceTokens.cardRadius)

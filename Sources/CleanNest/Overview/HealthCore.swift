@@ -15,24 +15,80 @@ import simd
 /// seamlessly fall back to the Core Animation multi-spectral aurora layer.
 @MainActor
 enum CNMetalShaderCatalog {
-    static let metallibURL: URL? = resolveURL()
-    static let device: MTLDevice? = MTLCreateSystemDefaultDevice()
-    static let commandQueue: MTLCommandQueue? = device?.makeCommandQueue(maxCommandBufferCount: 2)
-    static let metalLibrary: MTLLibrary? = {
-        guard let device, let url = metallibURL else { return nil }
-        return try? device.makeLibrary(URL: url)
-    }()
-    static let computePipelineState: MTLComputePipelineState? = buildComputePipelineState()
-    static let pipelineState: MTLRenderPipelineState? = buildPipelineState()
+    private static var hasAttemptedInitialization = false
+    private static var _metallibURL: URL?
+    private static var _device: MTLDevice?
+    private static var _commandQueue: MTLCommandQueue?
+    private static var _metalLibrary: MTLLibrary?
+    private static var _computePipelineState: MTLComputePipelineState?
+    private static var _pipelineState: MTLRenderPipelineState?
     static var renderedFrameCount: Int = 0
 
+    /// Strictly read-only diagnostic flag for zero-Metal Classic verification.
+    /// NEVER calls `MTLCreateSystemDefaultDevice()` or loads `CNShaders.metallib`.
+    static var hasInitializedMetalDevice: Bool {
+        hasAttemptedInitialization && _device != nil
+    }
+
+    /// Read-only check reflecting whether Metal pipelines have already been initialized.
+    static var isLoadedWithoutInitializing: Bool {
+        hasAttemptedInitialization
+            && _device != nil
+            && _commandQueue != nil
+            && (_computePipelineState != nil || _pipelineState != nil)
+    }
+
+    private static func initializeIfNeeded() {
+        guard !hasAttemptedInitialization else { return }
+        hasAttemptedInitialization = true
+        _metallibURL = resolveURL()
+        _device = MTLCreateSystemDefaultDevice()
+        _commandQueue = _device?.makeCommandQueue(maxCommandBufferCount: 2)
+        if let device = _device, let url = _metallibURL {
+            _metalLibrary = try? device.makeLibrary(URL: url)
+        }
+        _computePipelineState = buildComputePipelineState()
+        _pipelineState = buildPipelineState()
+    }
+
+    static var metallibURL: URL? {
+        initializeIfNeeded()
+        return _metallibURL
+    }
+
+    static var device: MTLDevice? {
+        initializeIfNeeded()
+        return _device
+    }
+
+    static var commandQueue: MTLCommandQueue? {
+        initializeIfNeeded()
+        return _commandQueue
+    }
+
+    static var metalLibrary: MTLLibrary? {
+        initializeIfNeeded()
+        return _metalLibrary
+    }
+
+    static var computePipelineState: MTLComputePipelineState? {
+        initializeIfNeeded()
+        return _computePipelineState
+    }
+
+    static var pipelineState: MTLRenderPipelineState? {
+        initializeIfNeeded()
+        return _pipelineState
+    }
+
     static var isAvailable: Bool {
-        device != nil && commandQueue != nil && (computePipelineState != nil || pipelineState != nil)
+        initializeIfNeeded()
+        return _device != nil && _commandQueue != nil && (_computePipelineState != nil || _pipelineState != nil)
     }
 
     private static func buildComputePipelineState() -> MTLComputePipelineState? {
-        guard let device,
-              let lib = metalLibrary,
+        guard let device = _device,
+              let lib = _metalLibrary,
               let kernelFn = lib.makeFunction(name: "healthFieldCompute") else {
             return nil
         }
@@ -40,8 +96,8 @@ enum CNMetalShaderCatalog {
     }
 
     private static func buildPipelineState() -> MTLRenderPipelineState? {
-        guard let device,
-              let lib = metalLibrary,
+        guard let device = _device,
+              let lib = _metalLibrary,
               let vertexFn = lib.makeFunction(name: "healthFieldVertex"),
               let fragmentFn = lib.makeFunction(name: "healthFieldFragment") else {
             return nil
@@ -86,6 +142,7 @@ enum CNMetalShaderCatalog {
 /// - Freeze contract: `LiveSurfaceGate == .frozen` immediately halts timer & submissions
 ///   (`0 fps / < 0.2% CPU`) while preserving the exact last rendered `CAMetalLayer` frame.
 struct HealthCore: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var envReduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
@@ -127,34 +184,38 @@ struct HealthCore: View {
 
     var body: some View {
         ZStack {
-            // Subtle outer precision orbital hairline.
-            Circle()
-                .strokeBorder(
-                    colorScheme == .dark
-                        ? Color.white.opacity(0.075)
-                        : Color(red: 0.25, green: 0.23, blue: 0.20).opacity(0.10),
-                    lineWidth: 1
-                )
-                .frame(width: coreDiameter + 18, height: coreDiameter + 18)
+            if visualSkin == .classic {
+                classicPrecisionDial
+            } else {
+                // Subtle outer precision orbital hairline.
+                Circle()
+                    .strokeBorder(
+                        colorScheme == .dark
+                            ? Color.white.opacity(0.075)
+                            : Color(red: 0.25, green: 0.23, blue: 0.20).opacity(0.10),
+                        lineWidth: 1
+                    )
+                    .frame(width: coreDiameter + 18, height: coreDiameter + 18)
 
-            // Interior living Obsidian Night Aurora field (native MTKView Metal primary, silent CA fallback).
-            // Circular masking is handled natively by CAMetalLayer cornerRadius (zero SwiftUI offscreen clipShape).
-            fieldLayer(isReduced: isReduced)
-                .frame(width: coreDiameter - 20, height: coreDiameter - 20)
-                .overlay {
-                    Circle()
-                        .strokeBorder(
-                            CNSurfaceTokens.glassStroke(
-                                top: colorScheme == .dark ? Color.white.opacity(0.15) : Color.white.opacity(0.92),
-                                bottom: colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.06)
-                            ),
-                            lineWidth: 1
-                        )
-                }
+                // Interior living Obsidian Night Aurora field (native MTKView Metal primary, silent CA fallback).
+                // Circular masking is handled natively by CAMetalLayer cornerRadius (zero SwiftUI offscreen clipShape).
+                fieldLayer(isReduced: isReduced)
+                    .frame(width: coreDiameter - 20, height: coreDiameter - 20)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                CNSurfaceTokens.glassStroke(
+                                    top: colorScheme == .dark ? Color.white.opacity(0.15) : Color.white.opacity(0.92),
+                                    bottom: colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.06)
+                                ),
+                                lineWidth: 1
+                            )
+                    }
 
-            // Multi-spectral aurora ratio ring + luminous leading tip.
-            ringLayer(isReduced: isReduced)
-                .frame(width: coreDiameter, height: coreDiameter)
+                // Multi-spectral aurora ratio ring + luminous leading tip.
+                ringLayer(isReduced: isReduced)
+                    .frame(width: coreDiameter, height: coreDiameter)
+            }
 
             // Central 5:1 typographic anchor (64pt hero readout vs 10pt uppercase tracked micro-label).
             VStack(spacing: 4) {
@@ -180,16 +241,127 @@ struct HealthCore: View {
                 .padding(.horizontal, 18)
 
                 Text(subtitle)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11.0, weight: .medium))
                     .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .allowsTightening(true)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: coreDiameter - 56)
                     .padding(.top, 2)
             }
             .multilineTextAlignment(.center)
         }
         .frame(width: coreDiameter + 18, height: coreDiameter + 18)
         .onAppear {
-            surfaceState.metalShaderLoaded = CNMetalShaderCatalog.isAvailable
+            if visualSkin == .aurora {
+                surfaceState.metalShaderLoaded = CNMetalShaderCatalog.isAvailable
+            } else {
+                surfaceState.metalShaderLoaded = CNMetalShaderCatalog.isLoadedWithoutInitializing
+            }
+        }
+        .onChange(of: visualSkin) { _, nextSkin in
+            if nextSkin == .aurora {
+                surfaceState.metalShaderLoaded = CNMetalShaderCatalog.isAvailable
+            } else {
+                surfaceState.metalShaderLoaded = CNMetalShaderCatalog.isLoadedWithoutInitializing
+            }
+        }
+    }
+
+    /// Classic skin strictly static 2D precision dual-ring gauge (0 Metal device calls, 0.00 FPS).
+    private var classicPrecisionDial: some View {
+        let isDark = colorScheme == .dark
+        let ringColor = isCritical
+            ? CNSurfaceTokens.danger(for: colorScheme)
+            : CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+        let trackColor = isDark
+            ? Color(red: 0.145, green: 0.165, blue: 0.220)
+            : Color(red: 0.895, green: 0.882, blue: 0.851)
+        let innerDiameter = coreDiameter - 24
+        let radius = coreDiameter * 0.5
+        let endAngle = Angle.degrees(-90 + clampedRingFraction * 360)
+        let tipX = radius + CGFloat(Foundation.cos(Double(endAngle.radians))) * (radius - ringWidth * 0.5)
+        let tipY = radius + CGFloat(Foundation.sin(Double(endAngle.radians))) * (radius - ringWidth * 0.5)
+
+        return ZStack {
+            // Outer precision 60-tick dial ring (pure static 2D vector Canvas, 0.00 FPS).
+            Canvas(opaque: false, rendersAsynchronously: false) { context, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                let outerR = min(size.width, size.height) * 0.5 - 1
+                let majorColor = isDark
+                    ? Color(red: 0.255, green: 0.290, blue: 0.376)
+                    : Color(red: 0.725, green: 0.706, blue: 0.659)
+                let minorColor = isDark
+                    ? Color(red: 0.165, green: 0.188, blue: 0.247)
+                    : Color(red: 0.847, green: 0.835, blue: 0.804)
+                var majorPath = Path()
+                var minorPath = Path()
+                for idx in 0..<60 {
+                    let angle = (Double(idx) / 60.0) * Double.pi * 2.0 - Double.pi * 0.5
+                    let isMajor = (idx % 5 == 0)
+                    let tickLen: CGFloat = isMajor ? 5.5 : 3.0
+                    let r1 = outerR
+                    let r0 = outerR - tickLen
+                    let cosA = CGFloat(Foundation.cos(angle))
+                    let sinA = CGFloat(Foundation.sin(angle))
+                    let p0 = CGPoint(x: center.x + cosA * r0, y: center.y + sinA * r0)
+                    let p1 = CGPoint(x: center.x + cosA * r1, y: center.y + sinA * r1)
+                    if isMajor {
+                        majorPath.move(to: p0)
+                        majorPath.addLine(to: p1)
+                    } else {
+                        minorPath.move(to: p0)
+                        minorPath.addLine(to: p1)
+                    }
+                }
+                context.stroke(minorPath, with: .color(minorColor), style: StrokeStyle(lineWidth: 1.0, lineCap: .round))
+                context.stroke(majorPath, with: .color(majorColor), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
+            }
+            .frame(width: coreDiameter + 18, height: coreDiameter + 18)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            // Inner solid matte dial face with crisp 1pt border.
+            Circle()
+                .fill(CNSurfaceTokens.classicSurfaceFill(level: .l1Stage, scheme: colorScheme))
+                .frame(width: innerDiameter, height: innerDiameter)
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            CNSurfaceTokens.classicBorder(level: .l1Stage, scheme: colorScheme),
+                            lineWidth: 1
+                        )
+                }
+
+            // Secondary inner hairline ring.
+            Circle()
+                .strokeBorder(
+                    CNSurfaceTokens.classicBorder(level: .l1Stage, scheme: colorScheme).opacity(0.65),
+                    lineWidth: 0.85
+                )
+                .frame(width: innerDiameter - 14, height: innerDiameter - 14)
+
+            // Crisp single-color ratio track & progress arc.
+            ZStack {
+                Circle()
+                    .stroke(trackColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+
+                Circle()
+                    .trim(from: 0, to: clampedRingFraction)
+                    .stroke(ringColor, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+
+                Circle()
+                    .fill(isDark ? Color.white : ringColor)
+                    .frame(width: 6.5, height: 6.5)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(ringColor, lineWidth: 1.5)
+                    )
+                    .position(x: tipX, y: tipY)
+            }
+            .frame(width: coreDiameter, height: coreDiameter)
         }
     }
 

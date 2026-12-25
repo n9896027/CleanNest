@@ -562,7 +562,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 400, height: 648)
+        popover.contentSize = NSSize(width: 400, height: 736)
         popover.appearance = store.appearancePreference.nsAppearance
 
         store.$appearancePreference
@@ -1640,14 +1640,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         store.setMenuBarPopoverVisible(true)
         popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
-            rootView: MenuBarMonitorPopover(
+            rootView: MenuBarMonitorPopoverHost(
+                store: store,
                 viewModel: popoverViewModel,
                 onClosePopover: { [weak self] in
                     self?.popover.performClose(nil)
                 }
             )
-            .environmentObject(store)
-            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -1872,8 +1871,25 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 }
 
+private struct MenuBarMonitorPopoverHost: View {
+    @ObservedObject var store: AppStore
+    let viewModel: MenuBarPopoverViewModel
+    let onClosePopover: () -> Void
+
+    var body: some View {
+        MenuBarMonitorPopover(
+            viewModel: viewModel,
+            onClosePopover: onClosePopover
+        )
+        .environmentObject(store)
+        .environment(\.cnVisualSkin, store.effectiveVisualSkin)
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+    }
+}
+
 struct MenuBarMonitorPopover: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @ObservedObject var viewModel: MenuBarPopoverViewModel
     @State private var liveSample: NativeMonitorSample? = nil
     @State private var showingOtherMetrics = false
@@ -1894,48 +1910,51 @@ struct MenuBarMonitorPopover: View {
 
     var body: some View {
         let isDark = (popoverColorScheme == .dark)
+        let isClassic = (visualSkin == .classic)
         ZStack {
-            // Pure Obsidian (#06070B/#08090D) or Warm Porcelain (#F8F6F1) base
-            CNSurfaceTokens.sceneBase(for: popoverColorScheme)
-            if isDark {
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
-                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.16, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 260
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.08),
-                    startRadius: 6,
-                    endRadius: 210
-                )
-            } else {
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.14, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 250
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.06),
-                    startRadius: 8,
-                    endRadius: 240
-                )
+            // Classic high-contrast solid canvas vs Aurora Obsidian/Porcelain radial glow
+            CNSurfaceTokens.resolvedSceneBase(for: popoverColorScheme, skin: visualSkin)
+            if !isClassic {
+                if isDark {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
+                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.16, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 260
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.08),
+                        startRadius: 6,
+                        endRadius: 210
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.14, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 250
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.06),
+                        startRadius: 8,
+                        endRadius: 240
+                    )
+                }
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -1997,17 +2016,19 @@ struct MenuBarMonitorPopover: View {
 
                     ScrollViewReader { scrollProxy in
                         ScrollView {
-                            VStack(spacing: 7) {
+                            VStack(spacing: 5) {
                                 if store.localModelMenuBarEnabled {
                                     localModelQuickCard
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 3) {
                                     ForEach(enabledMetrics, id: \.self) { metric in
                                         metricRow(metric, sample: sample)
                                             .id(MenuBarPopoverFocusTarget.metric(metric))
                                     }
                                 }
-                                CNOpticalDivider().padding(.vertical, 2)
+                                CNOpticalDivider()
+                                    .padding(.top, 10)
+                                    .padding(.bottom, 2)
                                 runtimeGuardAndPortsSection
                                     .id(MenuBarPopoverFocusTarget.runtimeGuard)
                                 CNOpticalDivider().padding(.vertical, 2)
@@ -2034,7 +2055,7 @@ struct MenuBarMonitorPopover: View {
                                     }
                                     .buttonStyle(.plain)
                                     if showingOtherMetrics {
-                                        VStack(spacing: 4) {
+                                        VStack(spacing: 3) {
                                             ForEach(hiddenMetrics, id: \.self) { metric in
                                                 metricRow(metric, sample: sample)
                                                     .id(MenuBarPopoverFocusTarget.metric(metric))
@@ -2044,20 +2065,21 @@ struct MenuBarMonitorPopover: View {
                                 }
                             }
                             .padding(.horizontal, 12)
-                            .padding(.top, 9)
+                            .padding(.top, 7)
                             .padding(.bottom, 16)
                         }
                         .overlay(alignment: .bottom) {
+                            let fadeBase = CNSurfaceTokens.resolvedSceneBase(for: popoverColorScheme, skin: visualSkin)
                             LinearGradient(
                                 stops: [
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.0), location: 0.0),
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.72), location: 0.58),
-                                    .init(color: CNSurfaceTokens.sceneBase(for: popoverColorScheme).opacity(0.98), location: 1.0)
+                                    .init(color: fadeBase.opacity(0.0), location: 0.0),
+                                    .init(color: fadeBase.opacity(0.68), location: 0.62),
+                                    .init(color: fadeBase.opacity(0.96), location: 1.0)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .frame(height: 28)
+                            .frame(height: 8)
                             .allowsHitTesting(false)
                         }
                         .onAppear {
@@ -2111,7 +2133,7 @@ struct MenuBarMonitorPopover: View {
             }
         }
         .monospacedDigit()
-        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 704 : 648)
+        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 792 : 736)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 

@@ -1,10 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// CleanNest v0.20.0 optical glass surface system three-layer Z-axis token catalog (L0 / L1 / L2).
-/// Aesthetic: "Obsidian Night Aurora" — pure obsidian night canvas (#06070B / #08090D)
-/// with refined multi-spectral optical aurora accents (Emerald Teal -> Ice Blue -> Nebula Indigo/Violet -> Twilight Rose)
-/// in dark mode, and warm porcelain (#F8F6F1) with mother-of-pearl iridescent glaze in light mode.
+/// Orthogonal visual skin architecture (`CNVisualSkin` × `AppAppearancePreference`).
+/// - `.classic`: Crisp flat high-contrast solid surfaces, zero Metal / 0.00 FPS, default for all free users.
+/// - `.aurora`: Obsidian Night Aurora / Warm Porcelain optical glass + lazy native Metal `HealthCore` (Pro / try-on).
+public enum CNVisualSkin: String, Codable, CaseIterable, Sendable, Identifiable {
+    case classic
+    case aurora
+
+    public var id: String { rawValue }
+}
+
+private struct CNVisualSkinEnvironmentKey: EnvironmentKey {
+    static let defaultValue: CNVisualSkin = .classic
+}
+
+extension EnvironmentValues {
+    var cnVisualSkin: CNVisualSkin {
+        get { self[CNVisualSkinEnvironmentKey.self] }
+        set { self[CNVisualSkinEnvironmentKey.self] = newValue }
+    }
+}
+
+/// CleanNest v0.21.0 dual-skin surface system three-layer Z-axis token catalog (L0 / L1 / L2).
+/// Supports orthogonal `CNVisualSkin` (`.classic` high-contrast flat vs `.aurora` optical glass)
+/// across Light, Dark, and System appearance modes.
 enum CNSurfaceLevel {
     case l0Scene
     case l1Stage
@@ -112,6 +132,108 @@ enum CNSurfaceTokens {
         scheme == .dark
             ? Color(red: 0.973, green: 0.443, blue: 0.443) // #F87171
             : Color(red: 0.780, green: 0.220, blue: 0.196) // #C73832
+    }
+
+    // MARK: - Classic Skin High-Contrast Flat Tokens (Zero Purple H ∈ [260°, 310°])
+    static func classicCanvas(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.0431, green: 0.0510, blue: 0.0706) // #0B0D12 Graphite Black
+            : Color(red: 0.9725, green: 0.9647, blue: 0.9451) // #F8F6F1 Warm Paper White
+    }
+
+    static func classicSurfaceFill(level: CNSurfaceLevel, scheme: ColorScheme) -> Color {
+        switch (level, scheme) {
+        case (.l2Floating, .dark):
+            return Color(red: 0.1020, green: 0.1176, blue: 0.1647) // #1A1E2A
+        case (.l2Floating, .light):
+            return Color.white // #FFFFFF
+        case (.l1Stage, .dark):
+            return Color(red: 0.0784, green: 0.0902, blue: 0.1255) // #141720
+        case (.l1Stage, .light):
+            return Color.white // #FFFFFF
+        case (.l0Scene, _):
+            return classicCanvas(for: scheme)
+        @unknown default:
+            return Color(red: 0.0784, green: 0.0902, blue: 0.1255)
+        }
+    }
+
+    static func classicBorder(
+        level: CNSurfaceLevel,
+        scheme: ColorScheme,
+        increasedContrast: Bool = false
+    ) -> Color {
+        if increasedContrast {
+            return scheme == .dark
+                ? Color.white.opacity(level == .l2Floating ? 0.42 : 0.34)
+                : Color.black.opacity(level == .l2Floating ? 0.34 : 0.28)
+        }
+        switch (level, scheme) {
+        case (.l2Floating, .dark):
+            return Color(red: 0.1804, green: 0.2039, blue: 0.2745) // #2E3446
+        case (.l2Floating, .light):
+            return Color(red: 0.8471, green: 0.8314, blue: 0.7922) // #D8D4CA
+        case (_, .dark):
+            return Color(red: 0.1451, green: 0.1647, blue: 0.2196) // #252A38
+        case (_, .light):
+            return Color(red: 0.8863, green: 0.8745, blue: 0.8431) // #E2DFD7
+        @unknown default:
+            return Color(red: 0.1451, green: 0.1647, blue: 0.2196)
+        }
+    }
+
+    static func classicInnerBlockFill(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.0588, green: 0.0667, blue: 0.0941) // #0F1118
+            : Color(red: 0.9569, green: 0.9490, blue: 0.9294) // #F4F2ED
+    }
+
+    static func classicInnerBlockBorder(for scheme: ColorScheme, increasedContrast: Bool = false) -> Color {
+        if increasedContrast {
+            return scheme == .dark ? Color.white.opacity(0.30) : Color.black.opacity(0.26)
+        }
+        return scheme == .dark
+            ? Color(red: 0.1255, green: 0.1412, blue: 0.1961) // #202432
+            : Color(red: 0.9020, green: 0.8902, blue: 0.8627) // #E6E3DC
+    }
+
+    static func classicPrimaryAccent(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.0549, green: 0.6471, blue: 0.9137) // #0EA5E9 Crisp Cyan-Blue
+            : Color(red: 0.0078, green: 0.5176, blue: 0.7804) // #0284C7 Deep Professional Blue
+    }
+
+    static func classicPrimaryAccentHover(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.2196, green: 0.7412, blue: 0.9725) // #38BDF8
+            : Color(red: 0.0118, green: 0.4118, blue: 0.6314) // #0369A1
+    }
+
+    static func classicPrimaryAccentPressed(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.0078, green: 0.5176, blue: 0.7804) // #0284C7
+            : Color(red: 0.0275, green: 0.3490, blue: 0.5216) // #075985
+    }
+
+    static func classicSoftShadow(level: CNSurfaceLevel, scheme: ColorScheme) -> ShadowSpec {
+        switch (level, scheme) {
+        case (.l2Floating, .dark):
+            return ShadowSpec(color: Color.black.opacity(0.42), radius: 12, y: 6)
+        case (.l2Floating, .light):
+            return ShadowSpec(color: Color.black.opacity(0.08), radius: 10, y: 4)
+        case (.l1Stage, .dark):
+            return ShadowSpec(color: Color.black.opacity(0.26), radius: 6, y: 2)
+        case (.l1Stage, .light):
+            return ShadowSpec(color: Color(red: 0.25, green: 0.22, blue: 0.18).opacity(0.05), radius: 5, y: 2)
+        case (.l0Scene, _):
+            return ShadowSpec(color: .clear, radius: 0, y: 0)
+        @unknown default:
+            return ShadowSpec(color: .clear, radius: 0, y: 0)
+        }
+    }
+
+    static func resolvedSceneBase(for scheme: ColorScheme, skin: CNVisualSkin) -> Color {
+        skin == .classic ? classicCanvas(for: scheme) : sceneBase(for: scheme)
     }
 
     // MARK: - L0 Scene Backdrop Colors (Pure Obsidian #06070B/#08090D & Warm Porcelain #F8F6F1)
@@ -244,6 +366,7 @@ enum CNSurfaceTokens {
 /// Reusable L1/L2 obsidian/porcelain glass surface container with overhead 1px optical stroke,
 /// elevation shadow, and full Reduce Transparency + Increase Contrast accessibility support.
 struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
     @Environment(\.colorSchemeContrast) private var envColorSchemeContrast
@@ -266,36 +389,64 @@ struct CNGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let shadow = CNSurfaceTokens.liftShadow(level: level, scheme: colorScheme)
-        content
-            .background {
-                ZStack {
-                    if !reduceTransparency {
-                        materialLayer
-                            .clipShape(shape)
-                    }
-                    fillLayer
-                }
-                .shadow(
-                    color: showsShadow && !reduceTransparency ? shadow.color : .clear,
-                    radius: shadow.radius,
-                    x: 0,
-                    y: shadow.y
-                )
-            }
-            .overlay {
-                if showsStroke {
+        if visualSkin == .classic {
+            let shadow = CNSurfaceTokens.classicSoftShadow(level: level, scheme: colorScheme)
+            content
+                .background {
                     shape
-                        .strokeBorder(
-                            CNSurfaceTokens.glassStroke(
-                                level: level,
-                                scheme: colorScheme,
-                                increasedContrast: increasedContrast
-                            ),
-                            lineWidth: increasedContrast ? 1.4 : 1.0
+                        .fill(CNSurfaceTokens.classicSurfaceFill(level: level, scheme: colorScheme))
+                        .shadow(
+                            color: showsShadow && !reduceTransparency ? shadow.color : .clear,
+                            radius: shadow.radius,
+                            x: 0,
+                            y: shadow.y
                         )
                 }
-            }
+                .overlay {
+                    if showsStroke {
+                        shape
+                            .strokeBorder(
+                                CNSurfaceTokens.classicBorder(
+                                    level: level,
+                                    scheme: colorScheme,
+                                    increasedContrast: increasedContrast
+                                ),
+                                lineWidth: increasedContrast ? 1.4 : 1.0
+                            )
+                    }
+                }
+        } else {
+            let shadow = CNSurfaceTokens.liftShadow(level: level, scheme: colorScheme)
+            content
+                .background {
+                    ZStack {
+                        if !reduceTransparency {
+                            materialLayer
+                                .clipShape(shape)
+                        }
+                        fillLayer
+                    }
+                    .shadow(
+                        color: showsShadow && !reduceTransparency ? shadow.color : .clear,
+                        radius: shadow.radius,
+                        x: 0,
+                        y: shadow.y
+                    )
+                }
+                .overlay {
+                    if showsStroke {
+                        shape
+                            .strokeBorder(
+                                CNSurfaceTokens.glassStroke(
+                                    level: level,
+                                    scheme: colorScheme,
+                                    increasedContrast: increasedContrast
+                                ),
+                                lineWidth: increasedContrast ? 1.4 : 1.0
+                            )
+                    }
+                }
+        }
     }
 
     @ViewBuilder

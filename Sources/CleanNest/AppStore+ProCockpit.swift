@@ -46,6 +46,11 @@ extension AppStore {
         }.value
         guard !hasShutdownForTermination, !Task.isCancelled else { return }
         proLicenseOverview = overview
+        if overview.isProUnlocked {
+            isAuroraPreviewActive = false
+            showingUpgradeClassicDefaultNotice = false
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
+        }
         applyProOverviewToThermalLabelsIfNeeded(overview)
         proLedgerTask?.cancel()
         proLedgerTask = Task { [weak self] in
@@ -101,7 +106,11 @@ extension AppStore {
             isProUnlocked: proLicenseOverview.isProUnlocked,
             tier: proLicenseOverview.tier
         )
-        if !proLicenseOverview.isProUnlocked {
+        if proLicenseOverview.isProUnlocked {
+            isAuroraPreviewActive = false
+            showingUpgradeClassicDefaultNotice = false
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
+        } else {
             proAutopilotOrphanExitConfirmed = false
             if proAutopilotEnabled {
                 proAutopilotEnabled = false

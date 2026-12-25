@@ -148,6 +148,7 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
         let size: CNOpticalButtonSize
         let visualOverride: CNOpticalVisualOverride
 
+        @Environment(\.cnVisualSkin) private var visualSkin
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -172,6 +173,7 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
 
         var body: some View {
             let isDark = (colorScheme == .dark)
+            let isClassic = (visualSkin == .classic)
             let reduceTransparency = cnOpticalEffectiveReduceTransparency(
                 env: envReduceTransparency,
                 surfaceState: surfaceState
@@ -189,11 +191,13 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                 .font(.system(size: size.fontSize, weight: .semibold))
                 .foregroundStyle(
                     isEnabled
-                        ? (isDark
-                            ? (effectivePressed
-                                ? (reduceTransparency ? Color(red: 0.03, green: 0.04, blue: 0.06) : Color(red: 0.76, green: 0.94, blue: 1.0))
-                                : Color(red: 0.97, green: 0.98, blue: 1.0))
-                            : (effectivePressed ? Color(red: 0.04, green: 0.24, blue: 0.34) : Color(red: 0.08, green: 0.10, blue: 0.14)))
+                        ? (isClassic
+                            ? Color.white
+                            : (isDark
+                                ? (effectivePressed
+                                    ? (reduceTransparency ? Color(red: 0.03, green: 0.04, blue: 0.06) : Color(red: 0.76, green: 0.94, blue: 1.0))
+                                    : Color(red: 0.97, green: 0.98, blue: 1.0))
+                                : (effectivePressed ? Color(red: 0.04, green: 0.24, blue: 0.34) : Color(red: 0.08, green: 0.10, blue: 0.14))))
                         : disabledSpec.ink
                 )
                 .lineLimit(1)
@@ -203,6 +207,14 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                 .background {
                     if !isEnabled {
                         Capsule().fill(disabledSpec.fill)
+                    } else if isClassic {
+                        Capsule().fill(
+                            effectivePressed
+                                ? CNSurfaceTokens.classicPrimaryAccentPressed(for: colorScheme)
+                                : (effectiveHover
+                                    ? CNSurfaceTokens.classicPrimaryAccentHover(for: colorScheme)
+                                    : CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+                        )
                     } else if reduceTransparency {
                         Capsule().fill(
                             isDark
@@ -278,6 +290,14 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                     if !isEnabled {
                         Capsule()
                             .strokeBorder(disabledSpec.stroke, lineWidth: increasedContrast ? 1.25 : 1.0)
+                    } else if isClassic {
+                        if increasedContrast {
+                            Capsule()
+                                .strokeBorder(
+                                    isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.32),
+                                    lineWidth: 1.4
+                                )
+                        }
                     } else {
                         let rimWidth: CGFloat = {
                             if increasedContrast {
@@ -296,7 +316,7 @@ struct CNPrimaryAuroraButtonStyle: ButtonStyle {
                     }
                 }
                 .shadow(
-                    color: (!isEnabled || reduceTransparency || effectivePressed)
+                    color: (!isEnabled || reduceTransparency || effectivePressed || isClassic)
                         ? .clear
                         : (isDark
                             ? CNSurfaceTokens.auroraIce(for: .dark).opacity(effectiveHover ? 0.36 : 0.14)
@@ -340,6 +360,7 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
         let size: CNOpticalButtonSize
         let visualOverride: CNOpticalVisualOverride
 
+        @Environment(\.cnVisualSkin) private var visualSkin
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -430,6 +451,16 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
         ) -> some View {
             if !isEnabled {
                 Capsule().fill(disabledSpec.fill)
+            } else if visualSkin == .classic {
+                Capsule().fill(
+                    isDark
+                        ? (effectivePressed
+                            ? Color(red: 0.082, green: 0.094, blue: 0.130)
+                            : (effectiveHover ? Color(red: 0.145, green: 0.165, blue: 0.220) : Color(red: 0.102, green: 0.118, blue: 0.165)))
+                        : (effectivePressed
+                            ? Color(red: 0.910, green: 0.902, blue: 0.882)
+                            : (effectiveHover ? Color(red: 0.968, green: 0.962, blue: 0.948) : Color.white))
+                )
             } else if reduceTransparency {
                 Capsule().fill(solidBackgroundColor(isDark: isDark))
             } else {
@@ -489,6 +520,16 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
             if !isEnabled {
                 Capsule()
                     .strokeBorder(disabledSpec.stroke, lineWidth: increasedContrast ? 1.25 : 1.0)
+            } else if visualSkin == .classic {
+                Capsule()
+                    .strokeBorder(
+                        CNSurfaceTokens.classicBorder(
+                            level: .l2Floating,
+                            scheme: colorScheme,
+                            increasedContrast: increasedContrast
+                        ),
+                        lineWidth: increasedContrast ? 1.35 : 1.0
+                    )
             } else {
                 Capsule()
                     .strokeBorder(
@@ -503,7 +544,7 @@ struct CNSecondaryGlassButtonStyle: ButtonStyle {
         }
 
         private func resolvedShadowColor(isDark: Bool, reduceTransparency: Bool) -> Color {
-            guard isEnabled, !reduceTransparency, !effectivePressed else { return .clear }
+            guard isEnabled, !reduceTransparency, !effectivePressed, visualSkin != .classic else { return .clear }
             if isDark {
                 return Color.black.opacity(effectiveHover ? 0.46 : 0.26)
             }
@@ -587,74 +628,76 @@ struct CNDestructiveGlassButtonStyle: ButtonStyle {
         let size: CNOpticalButtonSize
         let visualOverride: CNOpticalVisualOverride
 
+        @Environment(\.cnVisualSkin) private var visualSkin
         @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
-        @Environment(\.colorSchemeContrast) private var envContrast
-        @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
-        @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
-        @State private var isHovering = false
+            @Environment(\.colorScheme) private var colorScheme
+            @Environment(\.accessibilityReduceMotion) private var reduceMotion
+            @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
+            @Environment(\.colorSchemeContrast) private var envContrast
+            @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
+            @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
+            @State private var isHovering = false
 
-        private var effectiveHover: Bool {
-            guard isEnabled else { return false }
-            if visualOverride == .hover { return true }
-            if visualOverride == .pressed { return false }
-            return isHovering
-        }
+            private var effectiveHover: Bool {
+                guard isEnabled else { return false }
+                if visualOverride == .hover { return true }
+                if visualOverride == .pressed { return false }
+                return isHovering
+            }
 
-        private var effectivePressed: Bool {
-            guard isEnabled else { return false }
-            if visualOverride == .pressed { return true }
-            return configuration.isPressed
-        }
+            private var effectivePressed: Bool {
+                guard isEnabled else { return false }
+                if visualOverride == .pressed { return true }
+                return configuration.isPressed
+            }
 
-        var body: some View {
-            let isDark = (colorScheme == .dark)
-            let coral = CNSurfaceTokens.danger(for: colorScheme)
-            let reduceTransparency = cnOpticalEffectiveReduceTransparency(
-                env: envReduceTransparency,
-                surfaceState: surfaceState
-            )
-            let increasedContrast = cnOpticalEffectiveIncreasedContrast(
-                env: envContrast,
-                surfaceState: surfaceState
-            )
-            let disabledSpec = CNOpticalDisabledSpec.resolve(
-                scheme: colorScheme,
-                increasedContrast: increasedContrast,
-                destructiveHint: true
-            )
-
-            configuration.label
-                .font(.system(size: size.fontSize, weight: .semibold))
-                .foregroundStyle(
-                    isEnabled
-                        ? (isDark
-                            ? (effectivePressed
-                                ? (reduceTransparency ? Color.white : Color(red: 1.0, green: 0.92, blue: 0.92))
-                                : Color(red: 1.0, green: 0.86, blue: 0.86))
-                            : (effectivePressed ? Color(red: 0.56, green: 0.10, blue: 0.09) : Color(red: 0.72, green: 0.16, blue: 0.14)))
-                        : disabledSpec.ink
+            var body: some View {
+                let isDark = (colorScheme == .dark)
+                let isClassic = (visualSkin == .classic)
+                let coral = CNSurfaceTokens.danger(for: colorScheme)
+                let reduceTransparency = cnOpticalEffectiveReduceTransparency(
+                    env: envReduceTransparency,
+                    surfaceState: surfaceState
                 )
-                .lineLimit(1)
-                .padding(.horizontal, size.horizontalPadding)
-                .padding(.vertical, size.verticalPadding)
-                .frame(minHeight: size.minHeight)
-                .background {
-                    if !isEnabled {
-                        Capsule().fill(disabledSpec.fill)
-                    } else if reduceTransparency {
-                        Capsule().fill(
-                            isDark
+                let increasedContrast = cnOpticalEffectiveIncreasedContrast(
+                    env: envContrast,
+                    surfaceState: surfaceState
+                )
+                let disabledSpec = CNOpticalDisabledSpec.resolve(
+                    scheme: colorScheme,
+                    increasedContrast: increasedContrast,
+                    destructiveHint: true
+                )
+
+                configuration.label
+                    .font(.system(size: size.fontSize, weight: .semibold))
+                    .foregroundStyle(
+                        isEnabled
+                            ? (isDark
                                 ? (effectivePressed
-                                    ? Color(red: 0.82, green: 0.22, blue: 0.22)
-                                    : (effectiveHover ? Color(red: 0.33, green: 0.115, blue: 0.130) : Color(red: 0.175, green: 0.065, blue: 0.078)))
-                                : (effectivePressed
-                                    ? Color(red: 0.968, green: 0.858, blue: 0.854)
-                                    : (effectiveHover ? Color(red: 0.996, green: 0.914, blue: 0.910) : Color(red: 0.988, green: 0.945, blue: 0.941)))
-                        )
-                    } else if isDark {
+                                    ? (reduceTransparency || isClassic ? Color.white : Color(red: 1.0, green: 0.92, blue: 0.92))
+                                    : Color(red: 1.0, green: 0.86, blue: 0.86))
+                                : (effectivePressed ? Color(red: 0.56, green: 0.10, blue: 0.09) : Color(red: 0.72, green: 0.16, blue: 0.14)))
+                            : disabledSpec.ink
+                    )
+                    .lineLimit(1)
+                    .padding(.horizontal, size.horizontalPadding)
+                    .padding(.vertical, size.verticalPadding)
+                    .frame(minHeight: size.minHeight)
+                    .background {
+                        if !isEnabled {
+                            Capsule().fill(disabledSpec.fill)
+                        } else if reduceTransparency || isClassic {
+                            Capsule().fill(
+                                isDark
+                                    ? (effectivePressed
+                                        ? Color(red: 0.78, green: 0.20, blue: 0.20)
+                                        : (effectiveHover ? Color(red: 0.30, green: 0.11, blue: 0.125) : Color(red: 0.18, green: 0.075, blue: 0.088)))
+                                    : (effectivePressed
+                                        ? Color(red: 0.968, green: 0.858, blue: 0.854)
+                                        : (effectiveHover ? Color(red: 0.996, green: 0.914, blue: 0.910) : Color(red: 0.988, green: 0.945, blue: 0.941)))
+                            )
+                        } else if isDark {
                         ZStack {
                             Capsule()
                                 .fill(
@@ -709,7 +752,7 @@ struct CNDestructiveGlassButtonStyle: ButtonStyle {
                     }
                 }
                 .shadow(
-                    color: (!isEnabled || reduceTransparency || effectivePressed)
+                    color: (!isEnabled || reduceTransparency || effectivePressed || isClassic)
                         ? .clear
                         : coral.opacity(isDark ? (effectiveHover ? 0.34 : 0.12) : (effectiveHover ? 0.18 : 0.07)),
                     radius: effectiveHover ? 12 : 6,
@@ -762,6 +805,7 @@ struct CNGhostPillButtonStyle: ButtonStyle {
         let size: CNOpticalButtonSize
         let visualOverride: CNOpticalVisualOverride
 
+        @Environment(\.cnVisualSkin) private var visualSkin
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -857,7 +901,13 @@ struct CNGhostPillButtonStyle: ButtonStyle {
                         }
                     } else if isActive {
                         Capsule().strokeBorder(
-                            cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.78),
+                            visualSkin == .classic
+                                ? LinearGradient(
+                                    colors: [CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.78),
                             lineWidth: increasedContrast ? 1.5 : 1.0
                         )
                     } else if effectiveHover || increasedContrast {
@@ -906,7 +956,9 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
     @Binding var selection: ID
     var compact: Bool = false
     var fillWidth: Bool = false
+    var scrollsHorizontally: Bool = true
 
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -920,12 +972,14 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         items: [CNAuroraSegmentItem<ID>],
         selection: Binding<ID>,
         compact: Bool = false,
-        fillWidth: Bool = false
+        fillWidth: Bool = false,
+        scrollsHorizontally: Bool = true
     ) {
         self.items = items
         self._selection = selection
         self.compact = compact
         self.fillWidth = fillWidth
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
     init(
@@ -933,12 +987,14 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         selection: Binding<ID>,
         compact: Bool = false,
         fillWidth: Bool = false,
+        scrollsHorizontally: Bool = true,
         title: (ID) -> String
     ) {
         self.items = options.map { CNAuroraSegmentItem(id: $0, title: title($0), isVerbatim: true) }
         self._selection = selection
         self.compact = compact
         self.fillWidth = fillWidth
+        self.scrollsHorizontally = scrollsHorizontally
     }
 
     var body: some View {
@@ -1016,7 +1072,18 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                     .frame(maxWidth: fillWidth ? .infinity : nil)
                     .background {
                         if isSelected {
-                            if reduceTransparency {
+                            if visualSkin == .classic {
+                                Capsule().fill(
+                                    isDark
+                                        ? Color(red: 0.133, green: 0.153, blue: 0.212)
+                                        : Color.white
+                                )
+                                .shadow(
+                                    color: isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.06),
+                                    radius: 3,
+                                    y: 1
+                                )
+                            } else if reduceTransparency {
                                 Capsule().fill(
                                     isDark
                                         ? Color(red: 0.135, green: 0.155, blue: 0.215)
@@ -1082,17 +1149,27 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
                     }
                     .overlay {
                         if isSelected {
-                            Capsule()
-                                .strokeBorder(
-                                    isEnabled
-                                        ? cnOpticalAuroraRimGradient(for: colorScheme, intensity: increasedContrast ? 1.05 : 0.78)
-                                        : LinearGradient(
-                                            colors: [CNOpticalDisabledSpec.resolve(scheme: colorScheme, increasedContrast: increasedContrast).stroke],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        ),
-                                    lineWidth: increasedContrast ? 1.35 : 1.0
-                                )
+                            if visualSkin == .classic {
+                                Capsule()
+                                    .strokeBorder(
+                                        isEnabled
+                                            ? CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme, increasedContrast: increasedContrast)
+                                            : CNOpticalDisabledSpec.resolve(scheme: colorScheme, increasedContrast: increasedContrast).stroke,
+                                        lineWidth: increasedContrast ? 1.35 : 1.0
+                                    )
+                            } else {
+                                Capsule()
+                                    .strokeBorder(
+                                        isEnabled
+                                            ? cnOpticalAuroraRimGradient(for: colorScheme, intensity: increasedContrast ? 1.05 : 0.78)
+                                            : LinearGradient(
+                                                colors: [CNOpticalDisabledSpec.resolve(scheme: colorScheme, increasedContrast: increasedContrast).stroke],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            ),
+                                        lineWidth: increasedContrast ? 1.35 : 1.0
+                                    )
+                            }
                         }
                     }
                     .contentShape(Capsule())
@@ -1109,23 +1186,27 @@ struct CNAuroraSegmentedControl<ID: Hashable>: View {
         .background {
             Capsule()
                 .fill(
-                    isDark
-                        ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(reduceTransparency ? 1.0 : 0.90)
-                        : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(reduceTransparency ? 1.0 : 0.86)
+                    visualSkin == .classic
+                        ? CNSurfaceTokens.classicInnerBlockFill(for: colorScheme)
+                        : (isDark
+                            ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(reduceTransparency ? 1.0 : 0.90)
+                            : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(reduceTransparency ? 1.0 : 0.86))
                 )
         }
         .overlay {
             Capsule()
                 .strokeBorder(
-                    isDark
-                        ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
-                        : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11),
+                    visualSkin == .classic
+                        ? CNSurfaceTokens.classicInnerBlockBorder(for: colorScheme, increasedContrast: increasedContrast)
+                        : (isDark
+                            ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
+                            : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11)),
                     lineWidth: increasedContrast ? 1.2 : 0.85
                 )
         }
 
         Group {
-            if fillWidth {
+            if fillWidth || !scrollsHorizontally {
                 stack
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1168,6 +1249,7 @@ struct CNFilterTagPill: View {
     var isVerbatim: Bool = false
     let action: () -> Void
 
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
@@ -1240,7 +1322,13 @@ struct CNFilterTagPill: View {
                     Capsule().strokeBorder(disabledSpec.stroke, lineWidth: 1.0)
                 } else if isSelected {
                     Capsule().strokeBorder(
-                        cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.85),
+                        visualSkin == .classic
+                            ? LinearGradient(
+                                colors: [CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            : cnOpticalAuroraRimGradient(for: colorScheme, intensity: 0.85),
                         lineWidth: increasedContrast ? 1.35 : 1.0
                     )
                 } else {
@@ -1268,12 +1356,14 @@ struct CNOpticalInnerBlockModifier: ViewModifier {
     var padding: CGFloat? = nil
     var tint: Color? = nil
 
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var envContrast
     @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
 
     func body(content: Content) -> some View {
         let isDark = (colorScheme == .dark)
+        let isClassic = (visualSkin == .classic)
         let increasedContrast = cnOpticalEffectiveIncreasedContrast(env: envContrast, surfaceState: surfaceState)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
@@ -1289,6 +1379,8 @@ struct CNOpticalInnerBlockModifier: ViewModifier {
             .background {
                 if let tint {
                     shape.fill(tint.opacity(isDark ? (increasedContrast ? 0.18 : 0.10) : (increasedContrast ? 0.14 : 0.08)))
+                } else if isClassic {
+                    shape.fill(CNSurfaceTokens.classicInnerBlockFill(for: colorScheme))
                 } else {
                     shape.fill(
                         isDark
@@ -1298,7 +1390,13 @@ struct CNOpticalInnerBlockModifier: ViewModifier {
                 }
             }
             .overlay {
-                if increasedContrast {
+                if isClassic {
+                    shape.strokeBorder(
+                        tint?.opacity(increasedContrast ? 0.45 : 0.28)
+                            ?? CNSurfaceTokens.classicInnerBlockBorder(for: colorScheme, increasedContrast: increasedContrast),
+                        lineWidth: 1.0
+                    )
+                } else if increasedContrast {
                     shape.strokeBorder(
                         (tint ?? (isDark ? Color.white : Color.black)).opacity(0.28),
                         lineWidth: 1.0

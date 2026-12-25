@@ -18,15 +18,20 @@ enum LiveSurfaceBenchmarkRunner {
         case mtkviewLive = "mtkview-live"
         case mtkviewFrozen = "mtkview-frozen"
         case capsuleHidden = "capsule-hidden"
+        case classicOverviewIdle = "classic-overview-idle"
+        case auroraTryOnExitToClassic = "aurora-tryon-exit-to-classic"
     }
 
     struct Report: Codable {
         let mode: String
+        let visualSkin: String
         let durationSeconds: Double
+        let metalDeviceInitialized: Bool
         let metalShaderLoaded: Bool
         let startRenderedFrames: Int
         let endRenderedFrames: Int
         let renderedFrameDelta: Int
+        let preExitRenderedFrames: Int?
         let measuredFPS: Double
         let averageCPUPercent: Double
         let peakCPUPercent: Double
@@ -47,6 +52,14 @@ enum LiveSurfaceBenchmarkRunner {
     nonisolated static func requestedMode() -> Mode? {
         guard let raw = argumentValue(flag: "--run-surface-benchmark") else { return nil }
         return Mode(rawValue: raw)
+    }
+
+    nonisolated static func requestedSkin(default defaultSkin: CNVisualSkin) -> CNVisualSkin {
+        guard let raw = argumentValue(flag: "--benchmark-skin")?.lowercased(),
+              let parsed = CNVisualSkin(rawValue: raw) else {
+            return defaultSkin
+        }
+        return parsed
     }
 
     nonisolated static func requestedOutputPath() -> URL? {
@@ -85,13 +98,23 @@ enum LiveSurfaceBenchmarkRunner {
     }
 
     private static func execute(mode: Mode, durationSeconds: Int) async -> Report {
+        let defaultSkin: CNVisualSkin
+        switch mode {
+        case .desktopWidgetsVisible, .capsuleVisible, .capsuleHidden, .classicOverviewIdle:
+            defaultSkin = .classic
+        case .mtkviewLive, .mtkviewFrozen, .auroraTryOnExitToClassic:
+            defaultSkin = .aurora
+        }
+        let targetSkin = requestedSkin(default: defaultSkin)
+
         let demoStore = AppStore(
-            settings: BenchmarkMemoryDefaults(),
+            settings: EphemeralSnapshotDefaults(),
             demoModeOverride: true,
             startBackgroundTasks: false
         )
         demoStore.appearancePreference = .dark
         demoStore.selection = .overview
+        demoStore.forcedVisualSkinOverride = (mode == .auroraTryOnExitToClassic) ? nil : targetSkin
 
         let gate = LiveSurfaceGate(resignGraceDuration: 2.0, observeSystem: false)
         let surfaceState = SurfaceInteractionState()
@@ -111,9 +134,6 @@ enum LiveSurfaceBenchmarkRunner {
             CATransaction.flush()
 
             let expectedNumbers = Set(mountedPanels.map(\.windowNumber))
-            // DesktopWidgetPanel sits at kCGDesktopIconWindowLevel + 1 (desktop-attached HUD layer),
-            // so WindowServer on-screen presence is queried with `.optionOnScreenOnly` filtered strictly
-            // by owner PID and the exact mounted panel windowNumbers.
             let onscreen = countOnscreenOwnedPanels(
                 expectedWindowNumbers: expectedNumbers,
                 includeDesktopLevel: true
@@ -149,8 +169,10 @@ enum LiveSurfaceBenchmarkRunner {
             }
             return makeReport(
                 mode: mode,
+                visualSkin: targetSkin,
                 durationSeconds: durationSeconds,
                 sample: sample,
+                preExitRenderedFrames: nil,
                 onscreenPanelCount: verifiedCount,
                 onscreenPanelWindowNumbers: onscreen.windowNumbers,
                 resignGraceVerified: nil,
@@ -158,7 +180,7 @@ enum LiveSurfaceBenchmarkRunner {
             )
 
         case .capsuleVisible:
-            let controller = ProFloatingHUDController(defaults: BenchmarkMemoryDefaults())
+            let controller = ProFloatingHUDController(defaults: EphemeralSnapshotDefaults())
             guard let panel = controller.mountPanelForBenchmark(store: demoStore) else {
                 fputs("SURFACE_BENCHMARK_ERROR mode=\(mode.rawValue) failed_to_mount_capsule_panel\n", stderr)
                 fflush(stderr)
@@ -207,17 +229,54 @@ enum LiveSurfaceBenchmarkRunner {
             }
             return makeReport(
                 mode: mode,
+                visualSkin: targetSkin,
                 durationSeconds: durationSeconds,
                 sample: sample,
+                preExitRenderedFrames: nil,
                 onscreenPanelCount: verifiedCount,
                 onscreenPanelWindowNumbers: onscreen.windowNumbers,
                 resignGraceVerified: nil,
                 frameAudit: nil
             )
 
-        case .mtkviewLive:
+        case .classicOverviewIdle:
+            demoStore.forcedVisualSkinOverride = .classic
             let rootView = RootView()
                 .environmentObject(demoStore)
+                .environment(\.cnVisualSkin, .classic)
+                .environment(gate)
+                .environment(surfaceState)
+                .frame(width: canvasSize.width, height: canvasSize.height)
+            let (win, host) = makeOffscreenWindow(rootView: rootView, dark: true, size: canvasSize)
+            var inputs = activeLiveInputs(appActive: true)
+            inputs.classicSkinStatic = true
+            gate.apply(inputs: inputs)
+            await settle(host: host, milliseconds: 1500)
+
+            emitWindowStart(mode: mode)
+            let sample = await sampleLoop(durationSeconds: durationSeconds)
+            let frameAudit = inspectRenderedFrame(window: win, host: host)
+
+            win.orderOut(nil)
+            win.contentView = nil
+            demoStore.shutdownForTermination()
+            return makeReport(
+                mode: mode,
+                visualSkin: .classic,
+                durationSeconds: durationSeconds,
+                sample: sample,
+                preExitRenderedFrames: nil,
+                onscreenPanelCount: nil,
+                onscreenPanelWindowNumbers: nil,
+                resignGraceVerified: nil,
+                frameAudit: frameAudit
+            )
+
+        case .mtkviewLive:
+            demoStore.forcedVisualSkinOverride = .aurora
+            let rootView = RootView()
+                .environmentObject(demoStore)
+                .environment(\.cnVisualSkin, .aurora)
                 .environment(gate)
                 .environment(surfaceState)
                 .frame(width: canvasSize.width, height: canvasSize.height)
@@ -234,8 +293,10 @@ enum LiveSurfaceBenchmarkRunner {
             demoStore.shutdownForTermination()
             return makeReport(
                 mode: mode,
+                visualSkin: .aurora,
                 durationSeconds: durationSeconds,
                 sample: sample,
+                preExitRenderedFrames: nil,
                 onscreenPanelCount: nil,
                 onscreenPanelWindowNumbers: nil,
                 resignGraceVerified: nil,
@@ -243,8 +304,10 @@ enum LiveSurfaceBenchmarkRunner {
             )
 
         case .mtkviewFrozen:
+            demoStore.forcedVisualSkinOverride = .aurora
             let rootView = RootView()
                 .environmentObject(demoStore)
+                .environment(\.cnVisualSkin, .aurora)
                 .environment(gate)
                 .environment(surfaceState)
                 .frame(width: canvasSize.width, height: canvasSize.height)
@@ -274,16 +337,59 @@ enum LiveSurfaceBenchmarkRunner {
             demoStore.shutdownForTermination()
             return makeReport(
                 mode: mode,
+                visualSkin: .aurora,
                 durationSeconds: durationSeconds,
                 sample: sample,
+                preExitRenderedFrames: nil,
                 onscreenPanelCount: nil,
                 onscreenPanelWindowNumbers: nil,
                 resignGraceVerified: resignGraceVerified,
                 frameAudit: frameAudit
             )
 
+        case .auroraTryOnExitToClassic:
+            demoStore.proLicenseOverview = .unlicensed
+            demoStore.forcedVisualSkinOverride = nil
+            demoStore.startAuroraPreview()
+            let rootView = RootView()
+                .environmentObject(demoStore)
+                .environment(gate)
+                .environment(surfaceState)
+                .frame(width: canvasSize.width, height: canvasSize.height)
+            let (win, host) = makeOffscreenWindow(rootView: rootView, dark: true, size: canvasSize)
+
+            // Phase 1: Live Aurora try-on warm-up, verify Metal actually rendered frames.
+            gate.apply(inputs: activeLiveInputs(appActive: true))
+            await settle(host: host, milliseconds: 1500)
+            let preExitFrames = CNMetalShaderCatalog.renderedFrameCount
+
+            // Phase 2: Exit Aurora preview back to Classic while staying foreground-active.
+            demoStore.exitAuroraPreview()
+            gate.setClassicSkinStatic(true)
+            await settle(host: host, milliseconds: 600)
+
+            emitWindowStart(mode: mode)
+            let sample = await sampleLoop(durationSeconds: durationSeconds)
+            let frameAudit = inspectRenderedFrame(window: win, host: host)
+
+            win.orderOut(nil)
+            win.contentView = nil
+            demoStore.shutdownForTermination()
+            return makeReport(
+                mode: mode,
+                visualSkin: .classic,
+                durationSeconds: durationSeconds,
+                sample: sample,
+                preExitRenderedFrames: preExitFrames,
+                onscreenPanelCount: nil,
+                onscreenPanelWindowNumbers: nil,
+                resignGraceVerified: preExitFrames > 0 && gate.mode == .frozen,
+                frameAudit: frameAudit
+            )
+
         case .capsuleHidden:
             let capsuleRoot = ProFloatingCapsulePreviewHost(store: demoStore)
+                .environment(\.cnVisualSkin, targetSkin)
                 .preferredColorScheme(.dark)
             let sizingHost = NSHostingView(rootView: capsuleRoot)
             sizingHost.layoutSubtreeIfNeeded()
@@ -304,8 +410,10 @@ enum LiveSurfaceBenchmarkRunner {
             demoStore.shutdownForTermination()
             return makeReport(
                 mode: mode,
+                visualSkin: targetSkin,
                 durationSeconds: durationSeconds,
                 sample: sample,
+                preExitRenderedFrames: nil,
                 onscreenPanelCount: 0,
                 onscreenPanelWindowNumbers: [],
                 resignGraceVerified: nil,
@@ -407,8 +515,10 @@ enum LiveSurfaceBenchmarkRunner {
 
     private static func makeReport(
         mode: Mode,
+        visualSkin: CNVisualSkin,
         durationSeconds: Int,
         sample: SampleSummary,
+        preExitRenderedFrames: Int?,
         onscreenPanelCount: Int?,
         onscreenPanelWindowNumbers: [Int]?,
         resignGraceVerified: Bool?,
@@ -418,11 +528,14 @@ enum LiveSurfaceBenchmarkRunner {
         let fps = Double(delta) / Double(max(1, durationSeconds))
         return Report(
             mode: mode.rawValue,
+            visualSkin: visualSkin.rawValue,
             durationSeconds: Double(durationSeconds),
-            metalShaderLoaded: CNMetalShaderCatalog.isAvailable,
+            metalDeviceInitialized: CNMetalShaderCatalog.hasInitializedMetalDevice,
+            metalShaderLoaded: CNMetalShaderCatalog.isLoadedWithoutInitializing,
             startRenderedFrames: sample.startFrames,
             endRenderedFrames: sample.endFrames,
             renderedFrameDelta: delta,
+            preExitRenderedFrames: preExitRenderedFrames,
             measuredFPS: (fps * 100).rounded() / 100,
             averageCPUPercent: (sample.avgCPU * 1000).rounded() / 1000,
             peakCPUPercent: (sample.peakCPU * 1000).rounded() / 1000,
@@ -471,6 +584,8 @@ enum LiveSurfaceBenchmarkRunner {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.setFrameAutosaveName("")
+        window.isRestorable = false
         window.isOpaque = true
         window.backgroundColor = dark
             ? NSColor(srgbRed: 0.0235, green: 0.0275, blue: 0.0431, alpha: 1.0)
@@ -586,27 +701,4 @@ enum LiveSurfaceBenchmarkRunner {
         }
         return nil
     }
-}
-
-private final class BenchmarkMemoryDefaults: UserDefaults {
-    private var storage: [String: Any] = [:]
-
-    override init?(suiteName suitename: String?) {
-        super.init(suiteName: suitename)
-    }
-
-    override func object(forKey defaultName: String) -> Any? { storage[defaultName] }
-    override func set(_ value: Any?, forKey defaultName: String) { storage[defaultName] = value }
-    override func removeObject(forKey defaultName: String) { storage.removeValue(forKey: defaultName) }
-    override func bool(forKey defaultName: String) -> Bool { storage[defaultName] as? Bool ?? false }
-    override func set(_ value: Bool, forKey defaultName: String) { storage[defaultName] = value }
-    override func integer(forKey defaultName: String) -> Int { storage[defaultName] as? Int ?? 0 }
-    override func set(_ value: Int, forKey defaultName: String) { storage[defaultName] = value }
-    override func double(forKey defaultName: String) -> Double { storage[defaultName] as? Double ?? 0 }
-    override func set(_ value: Double, forKey defaultName: String) { storage[defaultName] = value }
-    override func string(forKey defaultName: String) -> String? { storage[defaultName] as? String }
-    override func data(forKey defaultName: String) -> Data? { storage[defaultName] as? Data }
-    override func array(forKey defaultName: String) -> [Any]? { storage[defaultName] as? [Any] }
-    override func stringArray(forKey defaultName: String) -> [String]? { storage[defaultName] as? [String] }
-    override func dictionaryRepresentation() -> [String: Any] { storage }
 }

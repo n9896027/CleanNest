@@ -799,6 +799,7 @@ extension AppStore {
             "desktopWidgetAutoDimWhenCovered",
             "desktopWidgetLockPosition",
             "appearancePreference",
+            "preferredVisualSkin",
             "proAutopilotEnabled",
             "proAutopilotMode",
             "proAutopilotDiskThresholdPercent",
@@ -814,6 +815,8 @@ extension AppStore {
         }
 
         appearancePreference = .light
+        preferredVisualSkin = .classic
+        isAuroraPreviewActive = false
         desktopWidgetsEnabled = false
         proAutopilotBackgroundTask?.cancel()
         proAutopilotBackgroundTask = nil
