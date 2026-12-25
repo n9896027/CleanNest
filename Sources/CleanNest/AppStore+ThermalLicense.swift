@@ -65,6 +65,7 @@ extension AppStore {
 
     @discardableResult
     func activateOfflineLicense(_ credential: String) -> Bool {
+        let wasUnlocked = proLicenseOverview.isProUnlocked
         let activated = thermalCoordinator.activateOfflineLicense(credential)
         if !activated && !demoMode {
             do {
@@ -77,12 +78,23 @@ extension AppStore {
             }
         }
         syncThermalStateFromCoordinator()
+        if activated && proLicenseOverview.isProUnlocked {
+            if !wasUnlocked {
+                preferredVisualSkin = .aurora
+                if !demoMode {
+                    settings.set(CNVisualSkin.aurora.rawValue, forKey: Self.preferredVisualSkinKey)
+                }
+            }
+            isAuroraPreviewActive = false
+            showingUpgradeClassicDefaultNotice = false
+        }
         return activated
     }
 
     func removeOfflineLicense() {
         thermalCoordinator.removeOfflineLicense()
         thermalEscortActive = false
+        isAuroraPreviewActive = false
         if !thermalCoordinator.hasActiveControl {
             thermalLeaseDeadline = nil
         }

@@ -7,6 +7,7 @@ import SwiftUI
 /// - Light: Warm porcelain matte `#F4F2ED`, radial lift `#FBFAF7`, warm gray 18pt dot matrix (`α0.035`), zero vignette.
 /// - Live interactive response: subtly brightens dots within 200pt of cursor (disabled when frozen or Reduce Motion).
 struct SceneBackdrop: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
@@ -18,11 +19,20 @@ struct SceneBackdrop: View {
     private static let cursorRadius: CGFloat = 200
 
     private var effectiveCursor: CGPoint? {
-        guard gate.isLive, !reduceMotion, !gate.reduceMotionActive else { return nil }
+        guard visualSkin == .aurora, gate.isLive, !reduceMotion, !gate.reduceMotionActive else { return nil }
         return surfaceState.syntheticCursorPoint ?? cursorPoint
     }
 
     var body: some View {
+        if visualSkin == .classic {
+            CNSurfaceTokens.classicCanvas(for: colorScheme)
+                .ignoresSafeArea()
+        } else {
+            auroraBackdrop
+        }
+    }
+
+    private var auroraBackdrop: some View {
         GeometryReader { geo in
             let size = geo.size
             let liftRadius = max(size.width * 0.60, 320)

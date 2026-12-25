@@ -30,6 +30,7 @@ final class LiveSurfaceGate {
         var reduceMotion: Bool = false
         var systemAsleep: Bool = false
         var screenAsleep: Bool = false
+        var classicSkinStatic: Bool = false
         var onACPower: Bool = true
         var screenMaxFPS: Int = 60
 
@@ -45,6 +46,7 @@ final class LiveSurfaceGate {
                 && !reduceMotion
                 && !systemAsleep
                 && !screenAsleep
+                && !classicSkinStatic
         }
 
         var targetLiveMode: Mode {
@@ -115,6 +117,7 @@ final class LiveSurfaceGate {
     func update(
         from environment: MotionEnvironment,
         menuBarOnly: Bool = CleanNestLaunchContext.menuBarOnly,
+        classicSkinStatic: Bool? = nil,
         screenMaxFPS: Int? = nil,
         onACPower: Bool? = nil
     ) {
@@ -130,8 +133,18 @@ final class LiveSurfaceGate {
         next.reduceMotion = environment.reduceMotion || environment.swiftReduceMotion
         next.systemAsleep = environment.systemAsleep
         next.screenAsleep = environment.screenAsleep
+        if let classicSkinStatic {
+            next.classicSkinStatic = classicSkinStatic
+        }
         next.onACPower = onACPower ?? Self.isConnectedToACPower()
         next.screenMaxFPS = screenMaxFPS ?? Self.currentMaxDisplayFPS()
+        apply(inputs: next)
+    }
+
+    func setClassicSkinStatic(_ isClassic: Bool) {
+        guard inputs.classicSkinStatic != isClassic else { return }
+        var next = inputs
+        next.classicSkinStatic = isClassic
         apply(inputs: next)
     }
 
@@ -289,17 +302,20 @@ final class LiveSurfaceGate {
 struct LiveSurfaceGateBridge: NSViewRepresentable {
     let gate: LiveSurfaceGate
     var menuBarOnly: Bool = CleanNestLaunchContext.menuBarOnly
+    var classicSkinStatic: Bool = false
     @Environment(\.accessibilityReduceMotion) private var swiftReduceMotion
 
     func makeNSView(context: Context) -> MotionHost {
         let host = MotionHost()
+        gate.setClassicSkinStatic(classicSkinStatic)
         attachCallbacks(to: host)
         return host
     }
 
     func updateNSView(_ host: MotionHost, context: Context) {
         host.reduce = swiftReduceMotion
-        host.enabled = !menuBarOnly
+        host.enabled = !menuBarOnly && !classicSkinStatic
+        gate.setClassicSkinStatic(classicSkinStatic)
         attachCallbacks(to: host)
         host.recheck()
     }
@@ -311,6 +327,7 @@ struct LiveSurfaceGateBridge: NSViewRepresentable {
             gate.update(
                 from: env,
                 menuBarOnly: menuBarOnly,
+                classicSkinStatic: classicSkinStatic,
                 screenMaxFPS: fps
             )
         }

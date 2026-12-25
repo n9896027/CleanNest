@@ -14,6 +14,7 @@ enum CleanNestLaunchContext {
         let env = ProcessInfo.processInfo.environment
         return env["CLEANNEST_SNAPSHOT"]?.isEmpty == false
             || env["CLEANNEST_DEMO"] == "1"
+            || env["CLEANNEST_MEMORY_BUDGET"]?.isEmpty == false
             || isSurfaceBenchmarkRun
     }
 }
@@ -25,6 +26,10 @@ private struct MainWindowVisibilityObserver: NSViewRepresentable {
     func makeNSView(context: Context) -> MotionHost { MotionHost() }
 
     func updateNSView(_ view: MotionHost, context: Context) {
+        if CleanNestLaunchContext.isSnapshotOrDemoRun, let window = view.window {
+            window.setFrameAutosaveName("")
+            window.isRestorable = false
+        }
         view.lifecycle = { [weak store] name in
             let show: Bool
             switch name {
@@ -87,11 +92,22 @@ final class CleanNestSceneState: ObservableObject {
     @MainActor
     init(store: AppStore) {
         self.store = store
+        let skinChange = Publishers.CombineLatest4(
+            store.$preferredVisualSkin.removeDuplicates(),
+            store.$isAuroraPreviewActive.removeDuplicates(),
+            store.$proLicenseOverview.map(\.isProUnlocked).removeDuplicates(),
+            store.$forcedVisualSkinOverride.removeDuplicates()
+        )
+        .map { _ in () }
+
         subscription = Publishers.CombineLatest4(
             store.$isMainWindowVisible.removeDuplicates(),
             store.$appearancePreference.removeDuplicates(),
             store.$appUpdateState.map(\.isChecking).removeDuplicates(),
-            store.$phase.map(\.isBusy).removeDuplicates()
+            Publishers.CombineLatest(
+                store.$phase.map(\.isBusy).removeDuplicates(),
+                skinChange
+            )
         )
         .dropFirst()
         .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -112,6 +128,7 @@ struct CleanNestApp: App {
                 if store.isMainWindowVisible && !CleanNestLaunchContext.isSurfaceBenchmarkRun {
                     RootView()
                         .environmentObject(store)
+                        .environment(\.cnVisualSkin, store.effectiveVisualSkin)
                         .environment(liveSurfaceGate)
                         .environment(surfaceState)
                 } else {
@@ -120,7 +137,13 @@ struct CleanNestApp: App {
                 }
             }
             .background(MainWindowVisibilityObserver(store: store))
-            .background(LiveSurfaceGateBridge(gate: liveSurfaceGate, menuBarOnly: CleanNestLaunchContext.menuBarOnly || !store.isMainWindowVisible))
+            .background(
+                LiveSurfaceGateBridge(
+                    gate: liveSurfaceGate,
+                    menuBarOnly: CleanNestLaunchContext.menuBarOnly || !store.isMainWindowVisible,
+                    classicSkinStatic: store.effectiveVisualSkin == .classic
+                )
+            )
             .frame(
                 minWidth: store.isMainWindowVisible ? 900 : 1,
                 idealWidth: store.isMainWindowVisible ? 1160 : 1,
@@ -132,6 +155,12 @@ struct CleanNestApp: App {
             .tint(CNTheme.accentStrong)
             .preferredColorScheme(store.appearancePreference.preferredColorScheme)
             .onAppear {
+                if CleanNestLaunchContext.isSnapshotOrDemoRun {
+                    for window in NSApp.windows {
+                        window.setFrameAutosaveName("")
+                        window.isRestorable = false
+                    }
+                }
                 store.openMainWindowHandler = { [openWindow] in
                     openWindow(id: "main")
                 }
@@ -266,7 +295,7 @@ final class CleanNestAppDelegate: NSObject, NSApplicationDelegate {
                 desktopWidgetHUDController = DesktopWidgetHUDController()
             }
             if proFloatingHUDController == nil {
-                proFloatingHUDController = ProFloatingHUDController()
+                proFloatingHUDController = ProFloatingHUDController(defaults: store.settings)
             }
             if appUpdateWindowController == nil {
                 appUpdateWindowController = AppUpdateWindowController()

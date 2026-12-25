@@ -7,6 +7,7 @@ import SwiftUI
 /// - Fades back to the default overhead-skylight border over 250ms on exit.
 /// - Inactive when `gate.mode == .frozen`; under Reduce Motion softly lifts uniform border without pointer tracking.
 struct SpotlightBorderModifier: ViewModifier {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate: LiveSurfaceGate?
@@ -48,7 +49,17 @@ struct SpotlightBorderModifier: ViewModifier {
         return isHovering ? localHoverPoint : nil
     }
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if visualSkin == .classic {
+            content
+        } else {
+            auroraSpotlightBody(content: content)
+        }
+    }
+
+    @ViewBuilder
+    private func auroraSpotlightBody(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isReduced = isReduceMotionActive
 
