@@ -771,30 +771,7 @@ private struct ProFloatingCapsuleHUDView: View {
             .fixedSize(horizontal: true, vertical: false)
             .help(CNL10n.string("点击返回 Pro 工作台"))
 
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(isCloseHovered ? primaryInk : secondaryInk)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        Circle().fill(
-                            isDark
-                                ? Color.white.opacity(isCloseHovered ? 0.14 : 0.06)
-                                : Color.black.opacity(isCloseHovered ? 0.10 : 0.045)
-                        )
-                    )
-                    .overlay(
-                        Circle().strokeBorder(
-                            isDark ? Color.white.opacity(isCloseHovered ? 0.24 : 0.08) : Color.black.opacity(isCloseHovered ? 0.14 : 0.05),
-                            lineWidth: 0.7
-                        )
-                    )
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .onHover { isCloseHovered = $0 }
-            .help(CNL10n.string("关闭桌面遥测胶囊"))
-            .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
+            closeCapsuleButton(isDark: isDark, primaryInk: primaryInk, secondaryInk: secondaryInk)
         }
         .fixedSize(horizontal: true, vertical: false)
         .padding(.leading, 12)
@@ -935,6 +912,30 @@ private struct ProFloatingCapsuleHUDView: View {
                 onVisibilityChange(state)
             }
         }
+    }
+
+    private func closeCapsuleButton(isDark: Bool, primaryInk: Color, secondaryInk: Color) -> some View {
+        let iconColor = isCloseHovered ? primaryInk : secondaryInk
+        let fillColor: Color = isDark
+            ? Color.white.opacity(isCloseHovered ? 0.14 : 0.06)
+            : Color.black.opacity(isCloseHovered ? 0.10 : 0.045)
+        let strokeColor: Color = isDark
+            ? Color.white.opacity(isCloseHovered ? 0.24 : 0.08)
+            : Color.black.opacity(isCloseHovered ? 0.14 : 0.05)
+
+        return Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(iconColor)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(fillColor))
+                .overlay(Circle().strokeBorder(strokeColor, lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { isCloseHovered = $0 }
+        .help(CNL10n.string("关闭桌面遥测胶囊"))
+        .accessibilityLabel(CNL10n.string("关闭桌面遥测胶囊"))
     }
 
     private func dividerBar(isDark: Bool) -> some View {

@@ -40,6 +40,31 @@ struct RootView: View {
         let prototype = activeSurfaceState
         let activeSkin = store.effectiveVisualSkin
 
+        let stage = rootStageContent(activeSkin: activeSkin, prototype: prototype)
+        let configured = applyEnvironmentModifiers(
+            to: stage,
+            activeSkin: activeSkin,
+            gate: gate,
+            prototype: prototype
+        )
+        let observed = applyStateObservationModifiers(
+            to: configured,
+            activeSkin: activeSkin,
+            gate: gate,
+            prototype: prototype
+        )
+        return applyPresentationModifiers(
+            to: observed,
+            activeSkin: activeSkin,
+            gate: gate,
+            prototype: prototype
+        )
+    }
+
+    private func rootStageContent(
+        activeSkin: CNVisualSkin,
+        prototype: SurfaceInteractionState
+    ) -> some View {
         ZStack {
             // L0 Scene Backdrop (classic flat high-contrast canvas vs aurora obsidian/porcelain)
             SceneBackdrop(cursorPoint: windowCursorPoint)
@@ -48,156 +73,217 @@ struct RootView: View {
                 MenuBarPopoverSnapshotHost()
                     .frame(width: 400, height: 736)
             } else {
-                // Full-bleed spacious stage: physical top chrome bar (54pt) strictly above content stage
-                // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
-                VStack(spacing: 0) {
-                    topChromeBar(skin: activeSkin)
-                    if store.isShowingAuroraTryOnBanner {
-                        auroraTryOnBanner
-                    } else if store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked {
-                        upgradeClassicDefaultNoticeBanner
-                    }
-                    WorkspaceDetailContainerView(activeItem: activeSelection)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                }
-                .ignoresSafeArea(.container, edges: .top)
+                mainStage(activeSkin: activeSkin, prototype: prototype)
+            }
+        }
+    }
+
+    private func mainStage(
+        activeSkin: CNVisualSkin,
+        prototype: SurfaceInteractionState
+    ) -> some View {
+        // Full-bleed spacious stage: physical top chrome bar (54pt) strictly above content stage
+        // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
+        VStack(spacing: 0) {
+            topChromeBar(skin: activeSkin)
+            if store.isShowingAuroraTryOnBanner {
+                auroraTryOnBanner
+            } else if store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked {
+                upgradeClassicDefaultNoticeBanner
+            }
+            WorkspaceDetailContainerView(activeItem: activeSelection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .bottom) {
-                        // Subtle bottom anchor behind FloatingPillNav only; never dims content above the pill.
-                        let base = CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: activeSkin)
-                        LinearGradient(
-                            colors: [
-                                base.opacity(0.0),
-                                base.opacity(activeSkin == .classic ? 0.78 : 0.55),
-                                base.opacity(activeSkin == .classic ? 0.96 : 0.88)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 68)
-                        .allowsHitTesting(false)
-                    }
-                    .overlay(alignment: .bottom) {
-                        FloatingPillNav(
-                            activeWorkspace: activeWorkspace,
-                            onSelect: { workspace in
-                                store.selectWorkspace(workspace)
-                            }
-                        )
-                        .padding(.bottom, 16)
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        ToastStack()
-                            .padding(.trailing, 20)
-                            .padding(.bottom, 102) // >= 34pt vertical & >= 59pt horizontal clearance from FloatingPillNav
-                    }
-                    .overlay {
-                        // Synthetic pointer overlay during offscreen 60fps demo recording only.
-                        if let cursor = prototype.syntheticCursorPoint {
-                            SyntheticPointerIndicator(pressed: prototype.syntheticCursorPressed)
-                                .position(cursor)
-                                .allowsHitTesting(false)
-                        }
-                    }
+                .clipped()
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            bottomNavigationBackdrop(skin: activeSkin)
+        }
+        .overlay(alignment: .bottom) {
+            FloatingPillNav(
+                activeWorkspace: activeWorkspace,
+                onSelect: { workspace in
+                    store.selectWorkspace(workspace)
+                }
+            )
+            .padding(.bottom, 16)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            ToastStack()
+                .padding(.trailing, 20)
+                .padding(.bottom, 102) // >= 34pt vertical & >= 59pt horizontal clearance from FloatingPillNav
+        }
+        .overlay {
+            // Synthetic pointer overlay during offscreen 60fps demo recording only.
+            if let cursor = prototype.syntheticCursorPoint {
+                SyntheticPointerIndicator(pressed: prototype.syntheticCursorPressed)
+                    .position(cursor)
+                    .allowsHitTesting(false)
             }
         }
-        .coordinateSpace(name: "cn.window")
-        .environment(\.cnVisualSkin, activeSkin)
-        .environment(gate)
-        .environment(prototype)
-        .onContinuousHover(coordinateSpace: .named("cn.window")) { phase in
-            guard activeSkin == .aurora, gate.isLive, prototype.syntheticCursorPoint == nil else {
-                if windowCursorPoint != nil { windowCursorPoint = nil }
-                return
-            }
-            switch phase {
-            case .active(let pt):
-                windowCursorPoint = pt
-            case .ended:
-                windowCursorPoint = nil
-            }
-        }
-        .monospacedDigit()
-        .tint(
-            activeSkin == .classic
-                ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
-                : CNSurfaceTokens.accent(for: colorScheme)
+    }
+
+    private func bottomNavigationBackdrop(skin: CNVisualSkin) -> some View {
+        // Subtle bottom anchor behind FloatingPillNav only; never dims content above the pill.
+        let base = CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: skin)
+        return LinearGradient(
+            colors: [
+                base.opacity(0.0),
+                base.opacity(skin == .classic ? 0.78 : 0.55),
+                base.opacity(skin == .classic ? 0.96 : 0.88)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
         )
-        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
-        .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
-        .background { workspaceKeyboardShortcuts }
-        .onAppear {
-            gate.setClassicSkinStatic(activeSkin == .classic)
-            let initial = activeSelection
-            store.recordWorkspaceSubItem(initial)
-            routeHistory.visit(currentRoute(for: initial))
-        }
-        .onChange(of: activeSkin) { _, nextSkin in
-            gate.setClassicSkinStatic(nextSkin == .classic)
-        }
-        .onChange(of: store.selection) { _, value in
-            let next = value ?? .overview
-            store.recordWorkspaceSubItem(next)
-            guard !isApplyingHistoryRoute else { return }
-            routeHistory.visit(currentRoute(for: next))
-        }
-        .onChange(of: store.selectedSettingsSection) { _, _ in
-            guard !isApplyingHistoryRoute, activeSelection == .settings else { return }
-            routeHistory.visit(currentRoute(for: .settings))
-        }
-        .onChange(of: store.selectedProSection) { _, _ in
-            guard !isApplyingHistoryRoute, activeSelection == .proCockpit else { return }
-            routeHistory.visit(currentRoute(for: .proCockpit))
-        }
-        .onChange(of: store.agentWorkspaceState.selectedProvider) { _, _ in
-            guard !isApplyingHistoryRoute, activeSelection == .agentWorkspace else { return }
-            routeHistory.visit(currentRoute(for: .agentWorkspace))
-        }
-        .onChange(of: historySyncSignature) { _, _ in
-            syncCurrentHistoryFrame()
-        }
-        .onChange(of: store.phase) { _, newPhase in
-            switch newPhase {
-            case .success(let message):
-                prototype.toastCenter.push(
-                    title: CNL10n.string("操作已完成"),
-                    detail: message,
-                    tone: .success
-                )
-            case .warning(let message):
-                prototype.toastCenter.push(
-                    title: CNL10n.string("需要注意"),
-                    detail: message,
-                    tone: .warning
-                )
-            case .failed(let message):
-                prototype.toastCenter.push(
-                    title: CNL10n.string("未能完成"),
-                    detail: message,
-                    tone: .danger
-                )
-            default:
-                break
+        .frame(height: 68)
+        .allowsHitTesting(false)
+    }
+
+    private func applyEnvironmentModifiers<Content: View>(
+        to content: Content,
+        activeSkin: CNVisualSkin,
+        gate: LiveSurfaceGate,
+        prototype: SurfaceInteractionState
+    ) -> some View {
+        let tintColor = activeSkin == .classic
+            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            : CNSurfaceTokens.accent(for: colorScheme)
+        return content
+            .coordinateSpace(name: "cn.window")
+            .environment(\.cnVisualSkin, activeSkin)
+            .environment(gate)
+            .environment(prototype)
+            .onContinuousHover(coordinateSpace: .named("cn.window")) { phase in
+                handleWindowHover(phase, activeSkin: activeSkin, gate: gate, prototype: prototype)
             }
+            .monospacedDigit()
+            .tint(tintColor)
+            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+            .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
+            .background { workspaceKeyboardShortcuts }
+    }
+
+    private func applyStateObservationModifiers<Content: View>(
+        to content: Content,
+        activeSkin: CNVisualSkin,
+        gate: LiveSurfaceGate,
+        prototype: SurfaceInteractionState
+    ) -> some View {
+        let withPrimary = content
+            .onAppear {
+                handleOnAppear(activeSkin: activeSkin, gate: gate)
+            }
+            .onChange(of: activeSkin) { _, nextSkin in
+                gate.setClassicSkinStatic(nextSkin == .classic)
+            }
+            .onChange(of: store.selection) { _, value in
+                handleSelectionChange(value)
+            }
+            .onChange(of: store.selectedSettingsSection) { _, _ in
+                handleSectionRouteChange(expected: .settings)
+            }
+        return withPrimary
+            .onChange(of: store.selectedProSection) { _, _ in
+                handleSectionRouteChange(expected: .proCockpit)
+            }
+            .onChange(of: store.agentWorkspaceState.selectedProvider) { _, _ in
+                handleSectionRouteChange(expected: .agentWorkspace)
+            }
+            .onChange(of: historySyncSignature) { _, _ in
+                syncCurrentHistoryFrame()
+            }
+            .onChange(of: store.phase) { _, newPhase in
+                handlePhaseChange(newPhase, prototype: prototype)
+            }
+    }
+
+    private func handleOnAppear(activeSkin: CNVisualSkin, gate: LiveSurfaceGate) {
+        gate.setClassicSkinStatic(activeSkin == .classic)
+        let initial = activeSelection
+        store.recordWorkspaceSubItem(initial)
+        routeHistory.visit(currentRoute(for: initial))
+    }
+
+    private func handleSelectionChange(_ value: SidebarItem?) {
+        let next = value ?? .overview
+        store.recordWorkspaceSubItem(next)
+        guard !isApplyingHistoryRoute else { return }
+        routeHistory.visit(currentRoute(for: next))
+    }
+
+    private func handleSectionRouteChange(expected: SidebarItem) {
+        guard !isApplyingHistoryRoute, activeSelection == expected else { return }
+        routeHistory.visit(currentRoute(for: expected))
+    }
+
+    private func applyPresentationModifiers<Content: View>(
+        to content: Content,
+        activeSkin: CNVisualSkin,
+        gate: LiveSurfaceGate,
+        prototype: SurfaceInteractionState
+    ) -> some View {
+        content
+            .sheet(isPresented: $showingFeatureSearch) {
+                FeatureSearchView()
+                    .environmentObject(store)
+                    .environment(\.cnVisualSkin, activeSkin)
+                    .environment(gate)
+                    .environment(prototype)
+                    .cnModalAppearance(store.appearancePreference)
+            }
+            .sheet(isPresented: $store.showingTechnicalDetail) {
+                TechnicalDetailSheet(detail: store.lastTechnicalDetail)
+                    .environment(\.cnVisualSkin, activeSkin)
+                    .environment(gate)
+                    .environment(prototype)
+                    .cnModalAppearance(store.appearancePreference)
+            }
+            .task(id: activeSelection) {
+                await store.activatePage(activeSelection)
+            }
+    }
+
+    private func handleWindowHover(
+        _ phase: HoverPhase,
+        activeSkin: CNVisualSkin,
+        gate: LiveSurfaceGate,
+        prototype: SurfaceInteractionState
+    ) {
+        guard activeSkin == .aurora, gate.isLive, prototype.syntheticCursorPoint == nil else {
+            if windowCursorPoint != nil { windowCursorPoint = nil }
+            return
         }
-        .sheet(isPresented: $showingFeatureSearch) {
-            FeatureSearchView()
-                .environmentObject(store)
-                .environment(\.cnVisualSkin, activeSkin)
-                .environment(gate)
-                .environment(prototype)
-                .cnModalAppearance(store.appearancePreference)
+        switch phase {
+        case .active(let pt):
+            windowCursorPoint = pt
+        case .ended:
+            windowCursorPoint = nil
         }
-        .sheet(isPresented: $store.showingTechnicalDetail) {
-            TechnicalDetailSheet(detail: store.lastTechnicalDetail)
-                .environment(\.cnVisualSkin, activeSkin)
-                .environment(gate)
-                .environment(prototype)
-                .cnModalAppearance(store.appearancePreference)
-        }
-        .task(id: activeSelection) {
-            await store.activatePage(activeSelection)
+    }
+
+    private func handlePhaseChange(_ newPhase: OperationPhase, prototype: SurfaceInteractionState) {
+        switch newPhase {
+        case .success(let message):
+            prototype.toastCenter.push(
+                title: CNL10n.string("操作已完成"),
+                detail: message,
+                tone: .success
+            )
+        case .warning(let message):
+            prototype.toastCenter.push(
+                title: CNL10n.string("需要注意"),
+                detail: message,
+                tone: .warning
+            )
+        case .failed(let message):
+            prototype.toastCenter.push(
+                title: CNL10n.string("未能完成"),
+                detail: message,
+                tone: .danger
+            )
+        default:
+            break
         }
     }
 
