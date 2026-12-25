@@ -562,7 +562,7 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 400, height: 678)
+        popover.contentSize = NSSize(width: 400, height: 736)
         popover.appearance = store.appearancePreference.nsAppearance
 
         store.$appearancePreference
@@ -2026,7 +2026,9 @@ struct MenuBarMonitorPopover: View {
                                             .id(MenuBarPopoverFocusTarget.metric(metric))
                                     }
                                 }
-                                CNOpticalDivider().padding(.vertical, 2)
+                                CNOpticalDivider()
+                                    .padding(.top, 10)
+                                    .padding(.bottom, 2)
                                 runtimeGuardAndPortsSection
                                     .id(MenuBarPopoverFocusTarget.runtimeGuard)
                                 CNOpticalDivider().padding(.vertical, 2)
@@ -2077,7 +2079,7 @@ struct MenuBarMonitorPopover: View {
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .frame(height: 14)
+                            .frame(height: 8)
                             .allowsHitTesting(false)
                         }
                         .onAppear {
@@ -2131,7 +2133,7 @@ struct MenuBarMonitorPopover: View {
             }
         }
         .monospacedDigit()
-        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 734 : 678)
+        .frame(width: 400, height: store.menuBarAvailableUpdateRelease != nil ? 792 : 736)
         .onReceive(store.nativeMonitorSamplePublisher) { liveSample = $0 }
     }
 

@@ -46,7 +46,7 @@ struct RootView: View {
 
             if store.snapshotHostsMenuBarPopover {
                 MenuBarPopoverSnapshotHost()
-                    .frame(width: 400, height: 678)
+                    .frame(width: 400, height: 736)
             } else {
                 // Full-bleed spacious stage: physical top chrome bar (54pt) strictly above content stage
                 // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
