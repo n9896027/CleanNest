@@ -1,6 +1,7 @@
 import CleanNestCore
 import CleanNestMutation
 import CleanNestThermalContract
+import CryptoKit
 import Foundation
 import SwiftUI
 import XCTest
@@ -305,5 +306,109 @@ final class DualSkinArchitectureTests: XCTestCase {
                 )
             }
         }
+    }
+
+    @MainActor
+    func testLegacyUnlockedProUpgradeDefaultsSmoothlyToAuroraAndRespectsManualClassic() async throws {
+        let privateKey = Curve25519.Signing.PrivateKey()
+        let verifier = try CN1LicenseVerifier(publicKeyRawBytes: privateKey.publicKey.rawRepresentation)
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cleannest-pro-upgrade-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let payloadJSON = """
+        {"v":1,"product":"cleannest","tier":"founding_pro","seats":3,"lic_id":"lic_legacy_pro_0210","issued_at":"2026-01-15T00:00:00Z"}
+        """
+        let segment = CN1LicenseVerifier.encodeBase64URL(Data(payloadJSON.utf8))
+        let signature = try privateKey.signature(for: Data(segment.utf8))
+        let token = "CN1.\(segment).\(CN1LicenseVerifier.encodeBase64URL(signature))"
+        let licenseStore = CN1LicenseStore(directory: dir, verifier: verifier)
+        _ = try licenseStore.activate(token)
+        let unlockedGate = ProLicenseGate(licenseStore: licenseStore)
+
+        // 1. Legacy <= v0.20.0 Pro user has appearancePreference but no preferredVisualSkin yet ->
+        // must smoothly adopt & persist .aurora without showing the unlicensed Classic upgrade notice.
+        let legacyProDefaults = EphemeralSnapshotDefaults(initialValues: [
+            "appearancePreference": AppAppearancePreference.dark.rawValue
+        ])
+        let store = AppStore(
+            settings: legacyProDefaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: unlockedGate
+        )
+        defer { store.shutdownForTermination() }
+
+        XCTAssertTrue(store.proLicenseOverview.isProUnlocked)
+        XCTAssertEqual(store.preferredVisualSkin, .aurora)
+        XCTAssertEqual(store.effectiveVisualSkin, .aurora)
+        XCTAssertFalse(store.showingUpgradeClassicDefaultNotice)
+        XCTAssertFalse(store.isAuroraPreviewActive)
+        XCTAssertEqual(
+            legacyProDefaults.string(forKey: AppStore.preferredVisualSkinKey),
+            CNVisualSkin.aurora.rawValue
+        )
+
+        // 2. Manual switch back to Classic persists "classic" and survives app restart.
+        store.selectVisualSkin(.classic)
+        XCTAssertEqual(store.effectiveVisualSkin, .classic)
+        XCTAssertEqual(
+            legacyProDefaults.string(forKey: AppStore.preferredVisualSkinKey),
+            CNVisualSkin.classic.rawValue
+        )
+
+        let restartedProStore = AppStore(
+            settings: legacyProDefaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: unlockedGate
+        )
+        defer { restartedProStore.shutdownForTermination() }
+        await restartedProStore.bootstrapProStateLightweight()
+        XCTAssertTrue(restartedProStore.proLicenseOverview.isProUnlocked)
+        XCTAssertEqual(restartedProStore.preferredVisualSkin, .classic)
+        XCTAssertEqual(restartedProStore.effectiveVisualSkin, .classic)
+
+        // 3. Unlicensed user with persisted "aurora" still fails closed to .classic.
+        let tamperedUnlicensedDefaults = EphemeralSnapshotDefaults(initialValues: [
+            AppStore.preferredVisualSkinKey: CNVisualSkin.aurora.rawValue
+        ])
+        let unlicensedStore = AppStore(
+            settings: tamperedUnlicensedDefaults,
+            demoModeOverride: false,
+            startBackgroundTasks: false,
+            proLicenseGate: try makeUnlicensedGate()
+        )
+        defer { unlicensedStore.shutdownForTermination() }
+        XCTAssertFalse(unlicensedStore.proLicenseOverview.isProUnlocked)
+        XCTAssertEqual(unlicensedStore.effectiveVisualSkin, .classic)
+    }
+
+    func testSnapshotExplicitPageResolverSupportsHyphenAliasesAndFailsClosedOnUnknown() {
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("agent-workspace"), .agentWorkspace)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("agent_workspace"), .agentWorkspace)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("space-advisor"), .spaceAdvisor)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("space_advisor"), .spaceAdvisor)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("system-alerts"), .devDoctor)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("system_alerts"), .devDoctor)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("health"), .devDoctor)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("runtime-ports"), .portRadar)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("containers-simulators"), .containersAndSimulators)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("local-model-runtime"), .localModels)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("overview"), .overview)
+        XCTAssertEqual(NavigationRouteResolver.resolveExplicitSnapshotPage("menubar"), .overview)
+
+        // Unknown non-empty pages must return nil so SnapshotCapture fails closed with exit(64).
+        XCTAssertNil(NavigationRouteResolver.resolveExplicitSnapshotPage("unknown-page-xyz"))
+        XCTAssertNil(NavigationRouteResolver.resolveExplicitSnapshotPage("nonexistent"))
+        XCTAssertNil(NavigationRouteResolver.resolveExplicitSnapshotPage("   "))
+        XCTAssertNil(NavigationRouteResolver.resolveExplicitSnapshotPage(nil))
+
+        // Verify resolveSnapshotParameters routes hyphen aliases to distinct legacy surfaces.
+        XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "agent-workspace").legacySurface, .agentWorkspace)
+        XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "space-advisor").legacySurface, .spaceAdvisor)
+        XCTAssertEqual(NavigationRouteResolver.resolveSnapshotParameters(page: "system-alerts").legacySurface, .devDoctor)
     }
 }

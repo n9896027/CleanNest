@@ -16,8 +16,16 @@ enum SnapshotCapture {
         }
 
         let outputURL = URL(fileURLWithPath: requestedPath).standardizedFileURL
+        let rawPage = environment["CLEANNEST_SNAPSHOT_PAGE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let rawPage, !rawPage.isEmpty,
+           NavigationRouteResolver.resolveExplicitSnapshotPage(rawPage) == nil {
+            let message = "CleanNest snapshot error: unrecognized CLEANNEST_SNAPSHOT_PAGE='\(rawPage)'\n"
+            FileHandle.standardError.write(Data(message.utf8))
+            Darwin.exit(64)
+        }
         let resolved = NavigationRouteResolver.resolveSnapshotParameters(
-            page: environment["CLEANNEST_SNAPSHOT_PAGE"],
+            page: rawPage,
             settingsSection: environment["CLEANNEST_SNAPSHOT_SETTINGS_SECTION"],
             proTab: environment["CLEANNEST_SNAPSHOT_PRO_TAB"],
             agent: environment["CLEANNEST_SNAPSHOT_AGENT"],
@@ -137,9 +145,9 @@ enum SnapshotCapture {
                     capture.standardError = FileHandle.nullDevice
                     try capture.run()
                     capture.waitUntilExit()
-                    guard capture.terminationStatus == 0,
-                          FileManager.default.fileExists(atPath: outputURL.path) else {
-                        throw CocoaError(.fileWriteNoPermission)
+                    if capture.terminationStatus != 0
+                        || !FileManager.default.fileExists(atPath: outputURL.path) {
+                        try renderRealWindowBitmapFallback(window: window, to: outputURL)
                     }
                     print("CleanNest snapshot: \(outputURL.path)")
                     if let panelsDir = environment["CLEANNEST_SNAPSHOT_PANELS_DIR"], !panelsDir.isEmpty {
@@ -288,6 +296,39 @@ enum SnapshotCapture {
         captureWindow(modelWin, name: "menubar-model.png")
         modelWin.orderOut(nil)
         modelWin.contentView = nil
+    }
+
+    @MainActor
+    private static func renderRealWindowBitmapFallback(window: NSWindow, to outputURL: URL) throws {
+        guard let frameView = window.contentView?.superview ?? window.contentView else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        frameView.layoutSubtreeIfNeeded()
+        CATransaction.flush()
+        let bounds = frameView.bounds
+        let scale = max(2.0, window.backingScaleFactor)
+        let pixelW = max(1, Int((bounds.width * scale).rounded()))
+        let pixelH = max(1, Int((bounds.height * scale).rounded()))
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelW,
+            pixelsHigh: pixelH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        rep.size = bounds.size
+        frameView.cacheDisplay(in: bounds, to: rep)
+        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try pngData.write(to: outputURL, options: .atomic)
     }
 
     @MainActor

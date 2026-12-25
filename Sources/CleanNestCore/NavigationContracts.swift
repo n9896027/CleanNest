@@ -970,27 +970,38 @@ public enum NavigationRouteResolver {
         }
     }
 
-    private static func snapshotLegacySurface(_ normalizedPage: String?) -> CleanNestSurface {
-        switch normalizedPage {
+    public static func resolveExplicitSnapshotPage(_ rawPage: String?) -> CleanNestSurface? {
+        guard let normalized = rawPage?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !normalized.isEmpty else {
+            return nil
+        }
+        switch normalized {
+        case "overview", "menubar": return .overview
         case "runtime", "processes", "orphans": return .runtimeProcesses
-        case "ports", "radar", "worktrees": return .portRadar
-        case "cleanup", "cleanup_tiers": return .cleanup
-        case "space", "advisor", "spaceadvisor": return .spaceAdvisor
-        case "containers", "simulators", "docker", "devtools": return .containersAndSimulators
+        case "ports", "radar", "worktrees", "runtime-ports", "runtime_ports": return .portRadar
+        case "cleanup", "cleanup_tiers", "cleanup-tiers", "cleanup-review", "cleanup_review": return .cleanup
+        case "space", "advisor", "spaceadvisor", "space-advisor", "space_advisor": return .spaceAdvisor
+        case "containers", "simulators", "docker", "devtools", "containers-simulators", "containers_simulators": return .containersAndSimulators
         case "applications": return .applications
         case "disk", "analyze": return .disk
-        case "doctor", "devdoctor": return .devDoctor
+        case "doctor", "devdoctor", "system-alerts", "system_alerts", "health": return .devDoctor
         case "status": return .systemStatus
         case "maintenance", "repair": return .maintenance
-        case "models", "model": return .localModels
-        case "agents", "agent", "workspace": return .agentWorkspace
+        case "models", "model", "local-model-runtime", "local_model_runtime": return .localModels
+        case "agents", "agent", "workspace", "agent-workspace", "agent_workspace": return .agentWorkspace
         case "evolution", "learning": return .learning
         case "activity", "history", "recovery": return .activity
-        case "widgets", "desktopwidgets": return .desktopWidgets
-        case "pro", "procockpit", "pro_cockpit": return .proCockpit
+        case "widgets", "desktopwidgets", "desktop-widgets", "desktop_widgets": return .desktopWidgets
+        case "pro", "procockpit", "pro_cockpit", "pro-cockpit": return .proCockpit
         case "settings": return .settings
-        default: return .overview
+        default: return nil
         }
+    }
+
+    private static func snapshotLegacySurface(_ normalizedPage: String?) -> CleanNestSurface {
+        resolveExplicitSnapshotPage(normalizedPage) ?? .overview
     }
 }
 

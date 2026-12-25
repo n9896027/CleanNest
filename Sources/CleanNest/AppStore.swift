@@ -512,6 +512,21 @@ final class AppStore: ObservableObject {
     func dismissUpgradeClassicDefaultNotice() {
         showingUpgradeClassicDefaultNotice = false
     }
+
+    /// When a licensed Pro user has no persisted `preferredVisualSkin` yet (e.g., upgrading
+    /// from <= v0.20.0), default smoothly to `.aurora` and persist it so subsequent manual
+    /// switches back to `.classic` are preserved.
+    func adoptDefaultAuroraSkinForUnlockedProIfUnset() {
+        guard !demoMode,
+              proLicenseOverview.isProUnlocked,
+              settings.string(forKey: Self.preferredVisualSkinKey) == nil else {
+            return
+        }
+        preferredVisualSkin = .aurora
+        isAuroraPreviewActive = false
+        showingUpgradeClassicDefaultNotice = false
+        settings.set(CNVisualSkin.aurora.rawValue, forKey: Self.preferredVisualSkinKey)
+    }
     /// Menu-bar-only launch must not treat the initial key window as a request
     /// to mount the main workspace. Explicit open paths set this first.
     var acceptsImplicitMainWindowPresentation: Bool = !CleanNestLaunchContext.menuBarOnly
@@ -883,6 +898,8 @@ final class AppStore: ObservableObject {
         if let savedSkin = settings.string(forKey: Self.preferredVisualSkinKey),
            let parsedSkin = CNVisualSkin(rawValue: savedSkin) {
             preferredVisualSkin = parsedSkin
+        } else {
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
         }
         if !isDemo {
             if hasLegacyPersistedPreferences && existingLastSeenVersion == nil && !proLicenseOverview.isProUnlocked {

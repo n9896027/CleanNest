@@ -49,6 +49,7 @@ extension AppStore {
         if overview.isProUnlocked {
             isAuroraPreviewActive = false
             showingUpgradeClassicDefaultNotice = false
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
         }
         applyProOverviewToThermalLabelsIfNeeded(overview)
         proLedgerTask?.cancel()
@@ -108,6 +109,7 @@ extension AppStore {
         if proLicenseOverview.isProUnlocked {
             isAuroraPreviewActive = false
             showingUpgradeClassicDefaultNotice = false
+            adoptDefaultAuroraSkinForUnlockedProIfUnset()
         } else {
             proAutopilotOrphanExitConfirmed = false
             if proAutopilotEnabled {
