@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import CleanNestCore
 
 enum SnapshotCapture {
@@ -55,6 +56,33 @@ enum SnapshotCapture {
         if let scrollTarget = resolved.scrollTarget, !scrollTarget.isEmpty {
             store.requestedSnapshotScrollTarget = scrollTarget
         }
+        if let skinRaw = environment["CLEANNEST_SNAPSHOT_SKIN"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+           let skin = CNVisualSkin(rawValue: skinRaw) {
+            store.forcedVisualSkinOverride = skin
+        }
+        if let bannerRaw = environment["CLEANNEST_SNAPSHOT_BANNER"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+            switch bannerRaw {
+            case "tryon":
+                store.proLicenseOverview = .unlicensed
+                store.forcedVisualSkinOverride = nil
+                store.showingUpgradeClassicDefaultNotice = false
+                store.isAuroraPreviewActive = true
+            case "upgrade":
+                store.proLicenseOverview = .unlicensed
+                store.forcedVisualSkinOverride = nil
+                store.isAuroraPreviewActive = false
+                store.showingUpgradeClassicDefaultNotice = true
+            default:
+                break
+            }
+        }
+        if environment["CLEANNEST_SNAPSHOT_PRO_TAB"] == "model_vault" {
+            store.selectedProSection = .modelVaultLens
+        }
 
         let size = snapshotSize(environment: environment)
         let appearanceName: NSAppearance.Name =
@@ -66,6 +94,8 @@ enum SnapshotCapture {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             if let window = mainSnapshotWindow() {
+                window.setFrameAutosaveName("")
+                window.isRestorable = false
                 window.appearance = NSAppearance(named: appearanceName)
                 window.setContentSize(size)
                 window.makeKeyAndOrderFront(nil)
@@ -82,6 +112,8 @@ enum SnapshotCapture {
 
             NSApp.activate(ignoringOtherApps: true)
             let appearance = NSAppearance(named: appearanceName)
+            window.setFrameAutosaveName("")
+            window.isRestorable = false
             window.appearance = appearance
             window.attachedSheet?.appearance = appearance
             window.setContentSize(size)
@@ -110,6 +142,13 @@ enum SnapshotCapture {
                         throw CocoaError(.fileWriteNoPermission)
                     }
                     print("CleanNest snapshot: \(outputURL.path)")
+                    if let panelsDir = environment["CLEANNEST_SNAPSHOT_PANELS_DIR"], !panelsDir.isEmpty {
+                        captureTransparentPanels(
+                            store: store,
+                            appearanceName: appearanceName,
+                            outputDirectory: URL(fileURLWithPath: panelsDir, isDirectory: true)
+                        )
+                    }
                 } catch {
                     fputs("CleanNest snapshot failed: \(error.localizedDescription)\n", stderr)
                 }
@@ -124,6 +163,131 @@ enum SnapshotCapture {
                 }
             }
         }
+    }
+
+    @MainActor
+    private static func captureTransparentPanels(
+        store: AppStore,
+        appearanceName: NSAppearance.Name,
+        outputDirectory: URL
+    ) {
+        do {
+            try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        } catch {
+            return
+        }
+
+        let skin = store.effectiveVisualSkin
+        let colorScheme: ColorScheme = (appearanceName == .darkAqua) ? .dark : .light
+        let appearance = NSAppearance(named: appearanceName)
+
+        func captureWindow(_ win: NSWindow, name: String) {
+            win.setFrameAutosaveName("")
+            win.isRestorable = false
+            win.appearance = appearance
+            win.layoutIfNeeded()
+            win.contentView?.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.30))
+            let target = outputDirectory.appendingPathComponent(name)
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            proc.arguments = ["-l", String(win.windowNumber), "-o", target.path]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            try? proc.run()
+            proc.waitUntilExit()
+        }
+
+        // 1. Real DesktopWidgetPanel ×3 (transparent borderless NSPanel)
+        let widgetController = DesktopWidgetHUDController()
+        let widgetPanels = widgetController.mountAllPanelsForBenchmark(store: store)
+        for (idx, panel) in widgetPanels.enumerated() {
+            panel.level = .floating
+            panel.orderFrontRegardless()
+            captureWindow(panel, name: "widget-\(idx + 1).png")
+        }
+        widgetController.unmountBenchmarkPanels()
+
+        // 2. Real ProFloatingCapsulePanel ×1 (transparent borderless NSPanel with adaptive 420–940pt sizing)
+        let capsuleController = ProFloatingHUDController(defaults: EphemeralSnapshotDefaults())
+        if let capsulePanel = capsuleController.mountPanelForBenchmark(store: store) {
+            capsulePanel.orderFrontRegardless()
+            captureWindow(capsulePanel, name: "capsule.png")
+        }
+        capsuleController.unmountBenchmarkPanel()
+
+        // 3. Real MenuBarMonitorPopover in rounded window
+        let monitorVM = MenuBarPopoverViewModel()
+        let monitorHost = NSHostingView(
+            rootView: MenuBarMonitorPopover(viewModel: monitorVM, onClosePopover: {})
+                .environmentObject(store)
+                .environment(\.cnVisualSkin, skin)
+                .environment(\.colorScheme, colorScheme)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            skin == .classic
+                                ? CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme)
+                                : Color.white.opacity(colorScheme == .dark ? 0.16 : 0.72),
+                            lineWidth: 1.0
+                        )
+                )
+        )
+        let monitorSize = NSSize(width: 400, height: 616)
+        let monitorWin = NSPanel(
+            contentRect: NSRect(origin: NSPoint(x: 120, y: 120), size: monitorSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        monitorWin.isOpaque = false
+        monitorWin.backgroundColor = .clear
+        monitorWin.hasShadow = false
+        monitorWin.level = .floating
+        monitorHost.frame = NSRect(origin: .zero, size: monitorSize)
+        monitorWin.contentView = monitorHost
+        monitorWin.orderFrontRegardless()
+        captureWindow(monitorWin, name: "menubar-monitor.png")
+        monitorWin.orderOut(nil)
+        monitorWin.contentView = nil
+
+        // 4. Real LocalModelMenuBarPopover in rounded window
+        let modelHeight: CGFloat = store.localModelRuntimeSnapshot.primaryInstance == nil ? 216 : 306
+        let modelSize = NSSize(width: 380, height: modelHeight)
+        let modelHost = NSHostingView(
+            rootView: LocalModelMenuBarPopover()
+                .environmentObject(store)
+                .environment(\.cnVisualSkin, skin)
+                .environment(\.colorScheme, colorScheme)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            skin == .classic
+                                ? CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme)
+                                : Color.white.opacity(colorScheme == .dark ? 0.16 : 0.72),
+                            lineWidth: 1.0
+                        )
+                )
+        )
+        let modelWin = NSPanel(
+            contentRect: NSRect(origin: NSPoint(x: 140, y: 140), size: modelSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        modelWin.isOpaque = false
+        modelWin.backgroundColor = .clear
+        modelWin.hasShadow = false
+        modelWin.level = .floating
+        modelHost.frame = NSRect(origin: .zero, size: modelSize)
+        modelWin.contentView = modelHost
+        modelWin.orderFrontRegardless()
+        captureWindow(modelWin, name: "menubar-model.png")
+        modelWin.orderOut(nil)
+        modelWin.contentView = nil
     }
 
     @MainActor
