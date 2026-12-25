@@ -1640,14 +1640,13 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
         store.setMenuBarPopoverVisible(true)
         popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
-            rootView: MenuBarMonitorPopover(
+            rootView: MenuBarMonitorPopoverHost(
+                store: store,
                 viewModel: popoverViewModel,
                 onClosePopover: { [weak self] in
                     self?.popover.performClose(nil)
                 }
             )
-            .environmentObject(store)
-            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         )
         popover.show(relativeTo: anchorRect, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -1872,8 +1871,25 @@ final class MenuBarMonitorController: NSObject, NSPopoverDelegate {
     }
 }
 
+private struct MenuBarMonitorPopoverHost: View {
+    @ObservedObject var store: AppStore
+    let viewModel: MenuBarPopoverViewModel
+    let onClosePopover: () -> Void
+
+    var body: some View {
+        MenuBarMonitorPopover(
+            viewModel: viewModel,
+            onClosePopover: onClosePopover
+        )
+        .environmentObject(store)
+        .environment(\.cnVisualSkin, store.effectiveVisualSkin)
+        .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+    }
+}
+
 struct MenuBarMonitorPopover: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @ObservedObject var viewModel: MenuBarPopoverViewModel
     @State private var liveSample: NativeMonitorSample? = nil
     @State private var showingOtherMetrics = false
@@ -1894,48 +1910,51 @@ struct MenuBarMonitorPopover: View {
 
     var body: some View {
         let isDark = (popoverColorScheme == .dark)
+        let isClassic = (visualSkin == .classic)
         ZStack {
-            // Pure Obsidian (#06070B/#08090D) or Warm Porcelain (#F8F6F1) base
-            CNSurfaceTokens.sceneBase(for: popoverColorScheme)
-            if isDark {
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
-                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.16, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 260
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.08),
-                    startRadius: 6,
-                    endRadius: 210
-                )
-            } else {
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.14, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 250
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.06),
-                    startRadius: 8,
-                    endRadius: 240
-                )
+            // Classic high-contrast solid canvas vs Aurora Obsidian/Porcelain radial glow
+            CNSurfaceTokens.resolvedSceneBase(for: popoverColorScheme, skin: visualSkin)
+            if !isClassic {
+                if isDark {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.11),
+                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.16, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 260
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.08),
+                        startRadius: 6,
+                        endRadius: 210
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.14, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 250
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.06),
+                        startRadius: 8,
+                        endRadius: 240
+                    )
+                }
             }
 
             VStack(alignment: .leading, spacing: 0) {

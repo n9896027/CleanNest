@@ -38,9 +38,10 @@ struct RootView: View {
     var body: some View {
         let gate = activeGate
         let prototype = activeSurfaceState
+        let activeSkin = store.effectiveVisualSkin
 
         ZStack {
-            // L0 Scene Backdrop (dark #07080C / light porcelain #F4F2ED + 18pt dot matrix + cursor lift)
+            // L0 Scene Backdrop (classic flat high-contrast canvas vs aurora obsidian/porcelain)
             SceneBackdrop(cursorPoint: windowCursorPoint)
 
             if store.snapshotHostsMenuBarPopover {
@@ -50,7 +51,12 @@ struct RootView: View {
                 // Full-bleed spacious stage: physical top chrome bar (54pt) strictly above content stage
                 // so real macOS .titled + .fullSizeContentView windows never clip sub-tabs or headers.
                 VStack(spacing: 0) {
-                    topChromeBar
+                    topChromeBar(skin: activeSkin)
+                    if store.isShowingAuroraTryOnBanner {
+                        auroraTryOnBanner
+                    } else if store.showingUpgradeClassicDefaultNotice && !store.proLicenseOverview.isProUnlocked {
+                        upgradeClassicDefaultNoticeBanner
+                    }
                     WorkspaceDetailContainerView(activeItem: activeSelection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
@@ -59,11 +65,12 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .bottom) {
                         // Subtle bottom anchor behind FloatingPillNav only; never dims content above the pill.
+                        let base = CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: activeSkin)
                         LinearGradient(
                             colors: [
-                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.0),
-                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.55),
-                                CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.88)
+                                base.opacity(0.0),
+                                base.opacity(activeSkin == .classic ? 0.78 : 0.55),
+                                base.opacity(activeSkin == .classic ? 0.96 : 0.88)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -96,10 +103,11 @@ struct RootView: View {
             }
         }
         .coordinateSpace(name: "cn.window")
+        .environment(\.cnVisualSkin, activeSkin)
         .environment(gate)
         .environment(prototype)
         .onContinuousHover(coordinateSpace: .named("cn.window")) { phase in
-            guard gate.isLive, prototype.syntheticCursorPoint == nil else {
+            guard activeSkin == .aurora, gate.isLive, prototype.syntheticCursorPoint == nil else {
                 if windowCursorPoint != nil { windowCursorPoint = nil }
                 return
             }
@@ -111,14 +119,22 @@ struct RootView: View {
             }
         }
         .monospacedDigit()
-        .tint(CNSurfaceTokens.accent(for: colorScheme))
+        .tint(
+            activeSkin == .classic
+                ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+                : CNSurfaceTokens.accent(for: colorScheme)
+        )
         .preferredColorScheme(store.appearancePreference.preferredColorScheme)
         .background(CNWindowChromeConfigurator(appearanceOverride: store.appearancePreference.nsAppearance))
         .background { workspaceKeyboardShortcuts }
         .onAppear {
+            gate.setClassicSkinStatic(activeSkin == .classic)
             let initial = activeSelection
             store.recordWorkspaceSubItem(initial)
             routeHistory.visit(currentRoute(for: initial))
+        }
+        .onChange(of: activeSkin) { _, nextSkin in
+            gate.setClassicSkinStatic(nextSkin == .classic)
         }
         .onChange(of: store.selection) { _, value in
             let next = value ?? .overview
@@ -168,12 +184,14 @@ struct RootView: View {
         .sheet(isPresented: $showingFeatureSearch) {
             FeatureSearchView()
                 .environmentObject(store)
+                .environment(\.cnVisualSkin, activeSkin)
                 .environment(gate)
                 .environment(prototype)
                 .cnModalAppearance(store.appearancePreference)
         }
         .sheet(isPresented: $store.showingTechnicalDetail) {
             TechnicalDetailSheet(detail: store.lastTechnicalDetail)
+                .environment(\.cnVisualSkin, activeSkin)
                 .environment(gate)
                 .environment(prototype)
                 .cnModalAppearance(store.appearancePreference)
@@ -185,7 +203,7 @@ struct RootView: View {
 
     // MARK: - Unified Physical Top Chrome Bar (Zero Overlap Contract)
 
-    private var topChromeBar: some View {
+    private func topChromeBar(skin: CNVisualSkin) -> some View {
         ZStack {
             HStack(spacing: 12) {
                 topLeftChromeBar
@@ -198,18 +216,116 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 54)
+        .background {
+            if skin == .classic {
+                CNSurfaceTokens.classicSurfaceFill(level: .l1Stage, scheme: colorScheme)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(CNSurfaceTokens.classicBorder(level: .l1Stage, scheme: colorScheme))
+                            .frame(height: 1)
+                    }
+                    .allowsHitTesting(false)
+            } else {
+                LinearGradient(
+                    colors: [
+                        CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.92),
+                        CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.68),
+                        CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Single-line 32pt non-modal preview banner directly below `topChromeBar` when unlicensed users try Aurora.
+    private var auroraTryOnBanner: some View {
+        let isDark = (colorScheme == .dark)
+        return HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(CNSurfaceTokens.auroraIce(for: colorScheme))
+            Text(CNL10n.string("正在试穿 Pro 极光光学玻璃皮肤 · 离线许可买断永久解锁"))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.86)
+            Spacer(minLength: 8)
+            Button(CNL10n.string("解锁 Pro")) {
+                store.proActivationPromptHint = CNL10n.string("激活离线 CN1 许可即可永久启用 Aurora 极光光学玻璃皮肤与全部 Pro 能力。")
+                store.proActivationFocusRequestID = UUID()
+                store.openProCockpit(section: .turboAndTelemetry)
+            }
+            .cnPrimaryAuroraButton(size: .mini)
+
+            Button(CNL10n.string("退出试穿")) {
+                store.exitAuroraPreview()
+            }
+            .cnSecondaryGlassButton(size: .mini)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
         .background(
-            LinearGradient(
-                colors: [
-                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.92),
-                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.68),
-                    CNSurfaceTokens.sceneBase(for: colorScheme).opacity(0.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
+            isDark
+                ? Color(red: 0.055, green: 0.072, blue: 0.112).opacity(0.92)
+                : Color(red: 0.945, green: 0.968, blue: 0.985).opacity(0.94)
         )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.45),
+                            CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.55),
+                            CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.45)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(height: 1)
+        }
+    }
+
+    /// One-time non-modal notice for legacy pre-0.21.0 unlicensed users upgrading to the Classic default.
+    private var upgradeClassicDefaultNoticeBanner: some View {
+        let isDark = (colorScheme == .dark)
+        return HStack(spacing: 10) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+            Text(CNL10n.string("已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.84)
+            Spacer(minLength: 8)
+            Button(CNL10n.string("试穿极光皮肤")) {
+                store.startAuroraPreview()
+            }
+            .cnPrimaryAuroraButton(size: .mini)
+
+            Button(CNL10n.string("知道了")) {
+                store.dismissUpgradeClassicDefaultNotice()
+            }
+            .cnSecondaryGlassButton(size: .mini)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
+        .frame(height: 34)
+        .background(
+            isDark
+                ? Color(red: 0.090, green: 0.106, blue: 0.145)
+                : Color(red: 0.953, green: 0.949, blue: 0.933)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(CNSurfaceTokens.classicBorder(level: .l1Stage, scheme: colorScheme))
+                .frame(height: 1)
+        }
     }
 
     private var topLeftChromeBar: some View {

@@ -39,6 +39,7 @@ struct OverviewView: View {
     }
 
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(LiveSurfaceGate.self) private var gate
     @Environment(SurfaceInteractionState.self) private var surfaceState
@@ -131,29 +132,45 @@ struct OverviewView: View {
         }
     }
 
+    @ViewBuilder
     private var auroraEngineBadge: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            CNSurfaceTokens.auroraEmerald(for: colorScheme),
-                            CNSurfaceTokens.auroraIce(for: colorScheme),
-                            CNSurfaceTokens.auroraViolet(for: colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+        if visualSkin == .classic {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+                    .frame(width: 6, height: 6)
+                Text("CLASSIC · 2D")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
+            .cnGlassCapsule(.l2Floating, showsShadow: false)
+        } else {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme),
+                                CNSurfaceTokens.auroraIce(for: colorScheme),
+                                CNSurfaceTokens.auroraViolet(for: colorScheme)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-                .frame(width: 6, height: 6)
-            Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
-                .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+                    .frame(width: 6, height: 6)
+                Text(CNMetalShaderCatalog.isAvailable ? "METAL AURORA" : "OPTICAL CA")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(CNSurfaceTokens.secondaryInk(for: colorScheme))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
+            .cnGlassCapsule(.l2Floating, showsShadow: false)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 5.5)
-        .cnGlassCapsule(.l2Floating, showsShadow: false)
     }
 
     // MARK: - Sole Hero Stage (HealthCore)
@@ -181,14 +198,27 @@ struct OverviewView: View {
                     HStack(spacing: 7) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(CNSurfaceTokens.accent(for: colorScheme))
+                            .foregroundStyle(
+                                visualSkin == .classic
+                                    ? Color.white
+                                    : CNSurfaceTokens.accent(for: colorScheme)
+                            )
                         Text(CNL10n.string(hero.actionTitle))
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                            .foregroundStyle(
+                                visualSkin == .classic
+                                    ? Color.white
+                                    : CNSurfaceTokens.primaryInk(for: colorScheme)
+                            )
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
-                    .cnGlassCapsule(.l2Floating)
+                    .background {
+                        if visualSkin == .classic {
+                            Capsule().fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+                        }
+                    }
+                    .modifier(ClassicOrGlassCapsuleModifier(isClassic: visualSkin == .classic))
                 }
                 .buttonStyle(.plain)
 
@@ -754,6 +784,19 @@ struct OverviewView: View {
             store.openSettings(section)
         case .openActivity(let id):
             store.openActivityDetail(id)
+        }
+    }
+}
+
+private struct ClassicOrGlassCapsuleModifier: ViewModifier {
+    let isClassic: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isClassic {
+            content
+        } else {
+            content.cnGlassCapsule(.l2Floating)
         }
     }
 }

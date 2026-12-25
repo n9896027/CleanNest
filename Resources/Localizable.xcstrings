@@ -6654,7 +6654,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d candidates · read-only scan, safe confirmation"
+            "value": "%d candidates · read-only, confirm first"
           }
         },
         "zh-Hans": {
@@ -11581,6 +11581,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arc 瀏覽器"
+          }
+        }
+      }
+    },
+    "Aurora 极光光学玻璃皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora Optical Glass Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora 极光光学玻璃皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora 極光光學玻璃風格"
           }
         }
       }
@@ -17286,6 +17309,29 @@
         }
       }
     },
+    "Pro 已解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Unlocked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 已解锁"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 已解鎖"
+          }
+        }
+      }
+    },
     "Pro 操作": {
       "localizations": {
         "en": {
@@ -17304,6 +17350,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pro 操作"
+          }
+        }
+      }
+    },
+    "Pro 权益": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Perk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 权益"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro 權益"
           }
         }
       }
@@ -38721,6 +38790,29 @@
         }
       }
     },
+    "切换经典皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to Classic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换经典皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換經典風格"
+          }
+        }
+      }
+    },
     "切换零权限桌面轻卡片 HUD（点击卡片可直达对应工作台）": {
       "localizations": {
         "en": {
@@ -40507,6 +40599,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "包含靜置編譯快取、過期快取與舊日誌，預設移入垃圾桶並支持原位恢復。"
+          }
+        }
+      }
+    },
+    "包含黑曜夜光谱 / 暖白瓷光学玻璃与原生 Metal 极光核心；未激活许可也可先全站试穿，满意后再离线买断解锁。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes Obsidian Night / Warm Porcelain optical glass and the native Metal core; try it live across the app before unlocking offline."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含黑曜夜光谱 / 暖白瓷光学玻璃与原生 Metal 极光核心；未激活许可也可先全站试穿，满意后再离线买断解锁。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含黑曜夜光譜 / 暖白瓷光學玻璃與原生 Metal 極光核心；未啟用授權也可先全站試穿，滿意後再離線買斷解鎖。"
           }
         }
       }
@@ -51144,6 +51259,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "啟用本機 AI 分析"
+          }
+        }
+      }
+    },
+    "启用极光皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Aurora Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用极光皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用極光風格"
           }
         }
       }
@@ -67610,6 +67748,29 @@
         }
       }
     },
+    "已永久解锁黑曜夜光谱与暖白瓷光学玻璃皮肤，可随时在经典清晰与极光玻璃间切换。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently unlocked Obsidian Night Aurora & Warm Porcelain optical glass; switch between Classic and Aurora anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解锁黑曜夜光谱与暖白瓷光学玻璃皮肤，可随时在经典清晰与极光玻璃间切换。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已永久解鎖黑曜夜光譜與暖白瓷光學玻璃風格，可隨時在經典清晰與極光玻璃之間切換。"
+          }
+        }
+      }
+    },
     "已注册，但 macOS 需要你在“登录项”中允许 CleanNest。": {
       "localizations": {
         "en": {
@@ -69829,6 +69990,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已驗證並安裝線上規則 %@；識別目錄與圖示已重新整理。"
+          }
+        }
+      }
+    },
+    "已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched by default to the lower-power Classic skin (0 animation / zero Metal); Aurora Optical Glass is now a Pro perk while all free features remain unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已默认切换为更低功耗的经典清晰皮肤（0 动画 / 零 Metal）；原极光玻璃皮肤已归入 Pro 权益，免费功能保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已預設切換為更低功耗的經典清晰風格（0 動畫 / 零 Metal）；原極光玻璃風格已歸入 Pro 權益，免費功能維持不變。"
           }
         }
       }
@@ -89991,6 +90175,29 @@
         }
       }
     },
+    "明暗外观": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明暗外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明暗外觀"
+          }
+        }
+      }
+    },
     "明确扫描范围、完全磁盘访问实测与不可关闭的安全保护。": {
       "localizations": {
         "en": {
@@ -99702,6 +99909,52 @@
         }
       }
     },
+    "极光玻璃 Aurora": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光玻璃 Aurora"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光玻璃 Aurora"
+          }
+        }
+      }
+    },
+    "极光玻璃 Aurora · Pro": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora · Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光玻璃 Aurora · Pro"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極光玻璃 Aurora · Pro"
+          }
+        }
+      }
+    },
     "极限推理": {
       "localizations": {
         "en": {
@@ -107305,6 +107558,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在計算目前層級 · 已出現的結果可先查看"
+          }
+        }
+      }
+    },
+    "正在试穿 Pro 极光光学玻璃皮肤 · 离线许可买断永久解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing Pro Aurora Optical Glass skin · Unlock permanently with an offline license"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在试穿 Pro 极光光学玻璃皮肤 · 离线许可买断永久解锁"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在試穿 Pro 極光光學玻璃風格 · 離線授權買斷永久解鎖"
           }
         }
       }
@@ -115660,6 +115936,29 @@
         }
       }
     },
+    "激活离线 CN1 许可即可永久启用 Aurora 极光光学玻璃皮肤与全部 Pro 能力。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate an offline CN1 license to permanently unlock the Aurora Optical Glass skin and all Pro features."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "激活离线 CN1 许可即可永久启用 Aurora 极光光学玻璃皮肤与全部 Pro 能力。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用離線 CN1 授權即可永久啟用 Aurora 極光光學玻璃風格與全部 Pro 能力。"
+          }
+        }
+      }
+    },
     "激活离线凭证之后，才能安装温控助手并写入转速。": {
       "localizations": {
         "en": {
@@ -120150,6 +120449,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "界面服務"
+          }
+        }
+      }
+    },
+    "界面皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visual Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "界面皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介面外觀風格"
           }
         }
       }
@@ -131143,6 +131465,75 @@
         }
       }
     },
+    "经典清晰 Classic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰 Classic"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰 Classic"
+          }
+        }
+      }
+    },
+    "经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both Classic and Aurora skins fully support System, Light, and Dark appearance modes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰與極光玻璃兩套風格皆完整支援跟隨系統、淺色與深色模式。"
+          }
+        }
+      }
+    },
+    "经典清晰皮肤采用高对比实色与零 Metal 静态渲染；极光玻璃皮肤启用多层光学材质与 Metal 极光核心。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic uses high-contrast solid surfaces with zero-Metal static rendering; Aurora enables layered optical glass and the native Metal core."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典清晰皮肤采用高对比实色与零 Metal 静态渲染；极光玻璃皮肤启用多层光学材质与 Metal 极光核心。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典清晰風格採用高對比實色與零 Metal 靜態繪製；極光玻璃風格啟用多層光學材質與 Metal 極光核心。"
+          }
+        }
+      }
+    },
     "绑定 0.0.0.0 / :: 或网卡": {
       "localizations": {
         "en": {
@@ -135558,6 +135949,29 @@
         }
       }
     },
+    "解锁 Pro": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Pro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 Pro"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解鎖 Pro"
+          }
+        }
+      }
+    },
     "解锁 Pro 驾驶舱": {
       "localizations": {
         "en": {
@@ -137402,6 +137816,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "試用規則已到期並暫停"
+          }
+        }
+      }
+    },
+    "试穿中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試穿中"
+          }
+        }
+      }
+    },
+    "试穿极光皮肤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Aurora Skin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试穿极光皮肤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試穿極光風格"
           }
         }
       }
@@ -145417,6 +145877,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "退出碼 127"
+          }
+        }
+      }
+    },
+    "退出试穿": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit Preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出试穿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束試穿"
           }
         }
       }
@@ -153457,6 +153940,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "預設保留"
+          }
+        }
+      }
+    },
+    "默认免费启用高对比零 Metal 经典清晰皮肤；未激活许可也可直接切换至极光玻璃全站实时试穿。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High-contrast zero-Metal Classic is free by default; unlicensed users can switch to Aurora anytime for a live full-app preview."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认免费启用高对比零 Metal 经典清晰皮肤；未激活许可也可直接切换至极光玻璃全站实时试穿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設免費啟用高對比零 Metal 經典清晰風格；未啟用授權也可直接切換至極光玻璃全站即時試穿。"
           }
         }
       }

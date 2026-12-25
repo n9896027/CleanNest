@@ -11,6 +11,7 @@ import SwiftUI
 /// - Frozen halts Beam & Scramble cleanly retaining last frame; Reduce Motion cross-fades without morph.
 struct ActivityIsland: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LiveSurfaceGate.self) private var gate
@@ -72,7 +73,9 @@ struct ActivityIsland: View {
     }
 
     private var accent: Color {
-        CNSurfaceTokens.accent(for: colorScheme)
+        visualSkin == .classic
+            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            : CNSurfaceTokens.accent(for: colorScheme)
     }
 
     private var highlight: Color {
@@ -250,8 +253,8 @@ struct ActivityIsland: View {
         .frame(width: 360, height: 44)
         .cnGlassCapsule(.l2Floating)
         .overlay {
-            // 2.4s AngularGradient Aurora Comet Border Beam (~15% luminous multi-spectral arc)
-            if gate.isLive && !isReduced {
+            // 2.4s AngularGradient Aurora Comet Border Beam (~15% luminous multi-spectral arc; Aurora only)
+            if visualSkin == .aurora && gate.isLive && !isReduced {
                 Capsule()
                     .strokeBorder(
                         AngularGradient(

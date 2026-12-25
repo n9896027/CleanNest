@@ -410,18 +410,53 @@ struct SettingsView: View {
     }
 
     private var appearanceCard: some View {
-        SurfaceCard(
+        let isPro = store.proLicenseOverview.isProUnlocked
+        return SurfaceCard(
             title: "界面外观",
             symbol: "sun.max",
             prominence: .prominent,
             tint: CNTheme.accent
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("珠光白瓷与黑曜薄膜双材质")
+                        Text("界面皮肤")
                             .font(.system(size: 13.5, weight: .semibold))
-                        Text("支持德化白瓷与天然母贝珠光浅色、黑曜石干涉薄膜暗色，或跟随 macOS 系统外观自动切换。")
+                        Text(
+                            isPro
+                                ? CNL10n.string("经典清晰皮肤采用高对比实色与零 Metal 静态渲染；极光玻璃皮肤启用多层光学材质与 Metal 极光核心。")
+                                : CNL10n.string("默认免费启用高对比零 Metal 经典清晰皮肤；未激活许可也可直接切换至极光玻璃全站实时试穿。")
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    CNSegmentedFilterBar(
+                        items: [
+                            CNSegmentedFilterItem(
+                                id: CNVisualSkin.classic,
+                                title: CNL10n.string("经典清晰 Classic")
+                            ),
+                            CNSegmentedFilterItem(
+                                id: CNVisualSkin.aurora,
+                                title: CNL10n.string(isPro ? "极光玻璃 Aurora" : "极光玻璃 Aurora · Pro")
+                            )
+                        ],
+                        selection: Binding(
+                            get: { store.effectiveVisualSkin },
+                            set: { store.selectVisualSkin($0) }
+                        )
+                    )
+                }
+
+                CNOpticalDivider()
+
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("明暗外观")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text("经典清晰与极光玻璃两套皮肤均完整支持跟随系统、亮色与暗色模式。")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

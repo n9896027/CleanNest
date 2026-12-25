@@ -7,6 +7,7 @@ import SwiftUI
 /// - Keyboard `⌘1–6` & `⌘,` switches strictly execute with zero animation (direct jump).
 struct FloatingPillNav: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var envReduceTransparency
@@ -40,6 +41,7 @@ struct FloatingPillNav: View {
     }
 
     private var suppressesAmbientGlow: Bool {
+        if visualSkin == .classic { return true }
         let reducedTransparency = surfaceState.syntheticReduceTransparency ?? envReduceTransparency
         let increasedContrast = surfaceState.syntheticIncreaseContrast ?? (envColorSchemeContrast == .increased)
         return reducedTransparency || increasedContrast
@@ -73,23 +75,25 @@ struct FloatingPillNav: View {
         }
         .cnGlassCapsule(.l2Floating)
         .overlay {
-            // Optical bottom-rim multi-spectral aurora refraction aligned under the active jelly pill.
-            Capsule()
-                .strokeBorder(
-                    RadialGradient(
-                        colors: [
-                            CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.82 : 0.56),
-                            CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.72 : 0.48),
-                            CNSurfaceTokens.auroraViolet(for: colorScheme).opacity(colorScheme == .dark ? 0.46 : 0.28),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: selectedItemCenterXNormalized, y: 1.0),
-                        startRadius: 4,
-                        endRadius: 120
-                    ),
-                    lineWidth: 1.35
-                )
-                .allowsHitTesting(false)
+            // Optical bottom-rim multi-spectral aurora refraction aligned under the active jelly pill (Aurora only).
+            if visualSkin == .aurora {
+                Capsule()
+                    .strokeBorder(
+                        RadialGradient(
+                            colors: [
+                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.82 : 0.56),
+                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.72 : 0.48),
+                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.46 : 0.28),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: selectedItemCenterXNormalized, y: 1.0),
+                            startRadius: 4,
+                            endRadius: 120
+                        ),
+                        lineWidth: 1.35
+                    )
+                    .allowsHitTesting(false)
+            }
         }
         .background(alignment: .bottom) {
             // 1.5x pill-area underside soft multi-spectral night aurora glow beneath the floating track.
@@ -103,8 +107,7 @@ struct FloatingPillNav: View {
                                 colors: [
                                     CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(colorScheme == .dark ? 0.52 : 0.30),
                                     CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.54 : 0.32),
-                                    CNSurfaceTokens.auroraViolet(for: colorScheme).opacity(colorScheme == .dark ? 0.46 : 0.24),
-                                    CNSurfaceTokens.auroraRose(for: colorScheme).opacity(colorScheme == .dark ? 0.24 : 0.14)
+                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(colorScheme == .dark ? 0.42 : 0.22)
                                 ],
                                 startPoint: .leading,
                                 endPoint: .trailing
@@ -156,7 +159,9 @@ struct FloatingPillNav: View {
                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(
                         isSelected
-                            ? (colorScheme == .dark ? Color.white : CNSurfaceTokens.primaryInk(for: colorScheme))
+                            ? (visualSkin == .classic
+                                ? Color.white
+                                : (colorScheme == .dark ? Color.white : CNSurfaceTokens.primaryInk(for: colorScheme)))
                             : (isHovered ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                     )
                     .offset(magneticOffset)
@@ -169,7 +174,9 @@ struct FloatingPillNav: View {
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(
                         isSelected
-                            ? (colorScheme == .dark ? Color.white : CNSurfaceTokens.primaryInk(for: colorScheme))
+                            ? (visualSkin == .classic
+                                ? Color.white
+                                : (colorScheme == .dark ? Color.white : CNSurfaceTokens.primaryInk(for: colorScheme)))
                             : (isHovered ? CNSurfaceTokens.primaryInk(for: colorScheme) : CNSurfaceTokens.secondaryInk(for: colorScheme))
                     )
                     .lineLimit(1)
@@ -224,50 +231,56 @@ struct FloatingPillNav: View {
         .accessibilityValue(isSelected ? CNL10n.string("已选中") : "")
     }
 
+    @ViewBuilder
     private var selectedJellyPill: some View {
-        ZStack {
-            // Jelly pill interior aurora optics (emerald -> ice blue -> nebula indigo glaze).
+        if visualSkin == .classic {
             Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: colorScheme == .dark
-                            ? [
-                                CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.26),
-                                CNSurfaceTokens.auroraIce(for: .dark).opacity(0.28),
-                                CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.32)
-                            ]
-                            : [
-                                Color.white.opacity(0.96),
-                                CNSurfaceTokens.auroraIce(for: .light).opacity(0.14),
-                                CNSurfaceTokens.auroraIndigo(for: .light).opacity(0.10)
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                .fill(CNSurfaceTokens.classicPrimaryAccent(for: colorScheme))
+        } else {
+            ZStack {
+                // Jelly pill interior aurora optics (emerald -> ice blue -> nebula indigo glaze).
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [
+                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.26),
+                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.28),
+                                    CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.32)
+                                ]
+                                : [
+                                    Color.white.opacity(0.96),
+                                    CNSurfaceTokens.auroraIce(for: .light).opacity(0.14),
+                                    CNSurfaceTokens.auroraIndigo(for: .light).opacity(0.10)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-            // Top inner specular aurora glass rim
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: colorScheme == .dark
-                            ? [
-                                CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.55),
-                                CNSurfaceTokens.auroraIce(for: .dark).opacity(0.40),
-                                CNSurfaceTokens.auroraViolet(for: .dark).opacity(0.35)
-                            ]
-                            : [Color.white, CNSurfaceTokens.auroraIce(for: .light).opacity(0.32)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+                // Top inner specular aurora glass rim
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [
+                                    CNSurfaceTokens.auroraEmerald(for: .dark).opacity(0.55),
+                                    CNSurfaceTokens.auroraIce(for: .dark).opacity(0.40),
+                                    CNSurfaceTokens.auroraViolet(for: .dark).opacity(0.35)
+                                ]
+                                : [Color.white, CNSurfaceTokens.auroraIce(for: .light).opacity(0.32)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(
+                color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.34 : 0.16),
+                radius: 10,
+                y: 4
+            )
+            .modifier(NavPillMatchedGeometry(id: "cn.floatingNav.pill", namespace: pillNamespace, enabled: !isReduced))
         }
-        .shadow(
-            color: CNSurfaceTokens.auroraIce(for: colorScheme).opacity(colorScheme == .dark ? 0.34 : 0.16),
-            radius: 10,
-            y: 4
-        )
-        .modifier(NavPillMatchedGeometry(id: "cn.floatingNav.pill", namespace: pillNamespace, enabled: !isReduced))
     }
 
     private func isItemHovered(_ workspace: PrimaryWorkspace) -> Bool {

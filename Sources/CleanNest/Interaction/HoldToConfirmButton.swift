@@ -11,6 +11,7 @@ import SwiftUI
 /// - Accessibility: Reduce Motion uses linear flat fill; keyboard Return triggers `onKeyboardConfirm`;
 ///   VoiceOver action executes directly.
 struct HoldToConfirmButton: View {
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var envContrast
@@ -75,7 +76,9 @@ struct HoldToConfirmButton: View {
     }
 
     private var accent: Color {
-        CNSurfaceTokens.accent(for: colorScheme)
+        visualSkin == .classic
+            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+            : CNSurfaceTokens.accent(for: colorScheme)
     }
 
     private var danger: Color {
@@ -288,12 +291,12 @@ struct HoldToConfirmButton: View {
                 let baseOpacity: Double = colorScheme == .dark ? 0.42 : 0.30
                 let fillOpacity: Double = baseOpacity + dangerK * (colorScheme == .dark ? 0.16 : 0.12)
 
-                if isReduced || p >= 0.995 {
+                if isReduced || p >= 0.995 || visualSkin == .classic {
                     let rect = CGRect(x: 0, y: 0, width: fillWidth, height: size.height)
                     context.fill(
                         Path(rect),
                         with: .linearGradient(
-                            Gradient(colors: dangerK > 0.15
+                            Gradient(colors: (dangerK > 0.15 || visualSkin == .classic)
                                 ? [color.opacity(fillOpacity * 0.78), color.opacity(fillOpacity)]
                                 : [
                                     CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(fillOpacity * 0.82),

@@ -59,6 +59,7 @@ struct CNProSegmentedControl<Option: Hashable>: View {
 
 struct ProCockpitView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @State private var credentialDraft = ""
     @State private var showingLicenseDrawer = false
@@ -199,6 +200,8 @@ struct ProCockpitView: View {
                             licenseAndLedgerBanner
                                 .id("pro-license-banner")
                         }
+
+                        auroraSkinShowcaseStrip
 
                         if let message = store.proActionMessage, !message.isEmpty {
                             proFeedbackStrip(message: message, isWarning: store.proActionMessageIsWarning)
@@ -600,10 +603,81 @@ struct ProCockpitView: View {
         }
     }
 
+    // MARK: - Aurora Optical Glass Skin Perk & Try-On Strip
+
+    private var auroraSkinShowcaseStrip: some View {
+        let isPreviewing = store.isShowingAuroraTryOnBanner
+        let isAuroraActive = (store.effectiveVisualSkin == .aurora)
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(
+                        (visualSkin == .classic
+                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+                            : CNSurfaceTokens.auroraIce(for: colorScheme))
+                        .opacity(colorScheme == .dark ? 0.18 : 0.12)
+                    )
+                    .frame(width: 34, height: 34)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(
+                        visualSkin == .classic
+                            ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme)
+                            : CNSurfaceTokens.auroraIce(for: colorScheme)
+                    )
+            }
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 7) {
+                    Text(CNL10n.string("Aurora 极光光学玻璃皮肤"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(CNSurfaceTokens.primaryInk(for: colorScheme))
+                    StatusPill(
+                        text: isUnlocked ? "Pro 已解锁" : (isPreviewing ? "试穿中" : "Pro 权益"),
+                        symbol: nil,
+                        style: isUnlocked || isPreviewing ? .success : .neutral,
+                        showDot: false
+                    )
+                }
+                Text(
+                    isUnlocked
+                        ? CNL10n.string("已永久解锁黑曜夜光谱与暖白瓷光学玻璃皮肤，可随时在经典清晰与极光玻璃间切换。")
+                        : CNL10n.string("包含黑曜夜光谱 / 暖白瓷光学玻璃与原生 Metal 极光核心；未激活许可也可先全站试穿，满意后再离线买断解锁。")
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(mutedCaptionColor)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if isUnlocked {
+                Button(CNL10n.string(isAuroraActive ? "切换经典皮肤" : "启用极光皮肤")) {
+                    store.selectVisualSkin(isAuroraActive ? .classic : .aurora)
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .fixedSize(horizontal: true, vertical: false)
+            } else if isPreviewing {
+                Button(CNL10n.string("退出试穿")) {
+                    store.exitAuroraPreview()
+                }
+                .cnSecondaryGlassButton(size: .small)
+                .fixedSize(horizontal: true, vertical: false)
+            } else {
+                Button(CNL10n.string("试穿极光皮肤")) {
+                    store.startAuroraPreview()
+                }
+                .cnPrimaryAuroraButton(size: .small)
+                .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .cnGlassSurface(.l1Stage, cornerRadius: CNSurfaceTokens.cardRadius)
+    }
+
     // MARK: - Section Capsule Switcher
 
     private var sectionCapsuleBar: some View {
         let isDark = (colorScheme == .dark)
+        let isClassic = (visualSkin == .classic)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 3) {
                 ForEach(ProCockpitSection.allCases) { section in
@@ -630,7 +704,15 @@ struct ProCockpitView: View {
                         .frame(minHeight: 28)
                         .background {
                             if isSelected {
-                                if isDark {
+                                if isClassic {
+                                    Capsule()
+                                        .fill(isDark ? Color(red: 0.133, green: 0.153, blue: 0.212) : Color.white)
+                                        .shadow(
+                                            color: isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.06),
+                                            radius: 3,
+                                            y: 1
+                                        )
+                                } else if isDark {
                                     ZStack {
                                         Capsule()
                                             .fill(
@@ -686,19 +768,27 @@ struct ProCockpitView: View {
                         }
                         .overlay {
                             if isSelected {
-                                Capsule()
-                                    .strokeBorder(
-                                        LinearGradient(
-                                            colors: [
-                                                CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
-                                                CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
-                                                CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ),
-                                        lineWidth: 1.0
-                                    )
+                                if isClassic {
+                                    Capsule()
+                                        .strokeBorder(
+                                            CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme),
+                                            lineWidth: 1.0
+                                        )
+                                } else {
+                                    Capsule()
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [
+                                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
+                                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
+                                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 1.0
+                                        )
+                                }
                             }
                         }
                         .contentShape(Capsule())
@@ -712,15 +802,19 @@ struct ProCockpitView: View {
             .background {
                 Capsule()
                     .fill(
-                        isDark
-                            ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
-                            : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86)
+                        isClassic
+                            ? CNSurfaceTokens.classicInnerBlockFill(for: colorScheme)
+                            : (isDark
+                                ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
+                                : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86))
                     )
                     .overlay(
                         Capsule().strokeBorder(
-                            isDark
-                                ? Color.white.opacity(0.09)
-                                : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(0.11),
+                            isClassic
+                                ? CNSurfaceTokens.classicInnerBlockBorder(for: colorScheme)
+                                : (isDark
+                                    ? Color.white.opacity(0.09)
+                                    : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(0.11)),
                             lineWidth: 0.85
                         )
                     )
@@ -765,6 +859,7 @@ struct ProCockpitView: View {
 
 private struct ProTurboAndTelemetryView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @State private var showAllOrphanCandidates = false
     @State private var showAllBackgroundApps = false

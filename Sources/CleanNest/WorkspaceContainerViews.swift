@@ -95,6 +95,7 @@ struct WorkspaceDetailContainerView: View {
 
 private struct WorkspaceSubTabBar: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var envContrast
     @Environment(SurfaceInteractionState.self) private var surfaceState: SurfaceInteractionState?
@@ -118,15 +119,19 @@ private struct WorkspaceSubTabBar: View {
                 .background {
                     Capsule()
                         .fill(
-                            isDark
-                                ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
-                                : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86)
+                            visualSkin == .classic
+                                ? CNSurfaceTokens.classicInnerBlockFill(for: colorScheme)
+                                : (isDark
+                                    ? Color(red: 0.045, green: 0.052, blue: 0.076).opacity(0.90)
+                                    : Color(red: 0.916, green: 0.906, blue: 0.886).opacity(0.86))
                         )
                         .overlay(
                             Capsule().strokeBorder(
-                                isDark
-                                    ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
-                                    : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11),
+                                visualSkin == .classic
+                                    ? CNSurfaceTokens.classicInnerBlockBorder(for: colorScheme, increasedContrast: increasedContrast)
+                                    : (isDark
+                                        ? Color.white.opacity(increasedContrast ? 0.26 : 0.09)
+                                        : Color(red: 0.30, green: 0.27, blue: 0.22).opacity(increasedContrast ? 0.28 : 0.11)),
                                 lineWidth: increasedContrast ? 1.2 : 0.85
                             )
                         )
@@ -208,7 +213,15 @@ private struct WorkspaceSubTabBar: View {
             .frame(minHeight: 28)
             .background {
                 if isSelected {
-                    if colorScheme == .dark {
+                    if visualSkin == .classic {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color(red: 0.133, green: 0.153, blue: 0.212) : Color.white)
+                            .shadow(
+                                color: colorScheme == .dark ? Color.black.opacity(0.24) : Color.black.opacity(0.06),
+                                radius: 3,
+                                y: 1
+                            )
+                    } else if colorScheme == .dark {
                         ZStack {
                             Capsule()
                                 .fill(
@@ -264,19 +277,27 @@ private struct WorkspaceSubTabBar: View {
             }
             .overlay {
                 if isSelected {
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
-                                    CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
-                                    CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: increasedContrast ? 1.35 : 1.0
-                        )
+                    if visualSkin == .classic {
+                        Capsule()
+                            .strokeBorder(
+                                CNSurfaceTokens.classicBorder(level: .l2Floating, scheme: colorScheme, increasedContrast: increasedContrast),
+                                lineWidth: increasedContrast ? 1.35 : 1.0
+                            )
+                    } else {
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        CNSurfaceTokens.auroraEmerald(for: colorScheme).opacity(0.75),
+                                        CNSurfaceTokens.auroraIce(for: colorScheme).opacity(0.82),
+                                        CNSurfaceTokens.auroraIndigo(for: colorScheme).opacity(0.72)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: increasedContrast ? 1.35 : 1.0
+                            )
+                    }
                 }
             }
             .contentShape(Capsule())

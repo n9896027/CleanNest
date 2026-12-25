@@ -152,9 +152,7 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
         popover.contentSize = NSSize(width: 380, height: hasRuntime ? 306 : 216)
         popover.appearance = store.appearancePreference.nsAppearance
         popover.contentViewController = NSHostingController(
-            rootView: LocalModelMenuBarPopover()
-                .environmentObject(store)
-                .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+            rootView: LocalModelMenuBarPopoverHost(store: store)
         )
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         store.modelPopoverVisible = popover.isShown
@@ -275,8 +273,20 @@ final class LocalModelMenuBarController: NSObject, NSPopoverDelegate {
     }
 }
 
+private struct LocalModelMenuBarPopoverHost: View {
+    @ObservedObject var store: AppStore
+
+    var body: some View {
+        LocalModelMenuBarPopover()
+            .environmentObject(store)
+            .environment(\.cnVisualSkin, store.effectiveVisualSkin)
+            .preferredColorScheme(store.appearancePreference.preferredColorScheme)
+    }
+}
+
 struct LocalModelMenuBarPopover: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.cnVisualSkin) private var visualSkin
     @Environment(\.colorScheme) private var colorScheme
 
     private var runtime: LocalModelRuntimeInstance? {
@@ -295,49 +305,52 @@ struct LocalModelMenuBarPopover: View {
 
     var body: some View {
         let isDark = (colorScheme == .dark)
+        let isClassic = (visualSkin == .classic)
         let isHealthy = store.localModelDiscoveryPhase == .runningHealthy
 
         ZStack {
-            CNSurfaceTokens.sceneBase(for: colorScheme)
-            if isDark {
-                RadialGradient(
-                    colors: [
-                        tint.opacity(0.14),
-                        CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.15, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 240
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.12),
-                    startRadius: 6,
-                    endRadius: 180
-                )
-            } else {
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.14, y: 0.0),
-                    startRadius: 8,
-                    endRadius: 220
-                )
-                RadialGradient(
-                    colors: [
-                        CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: 0.86, y: 0.10),
-                    startRadius: 8,
-                    endRadius: 200
-                )
+            CNSurfaceTokens.resolvedSceneBase(for: colorScheme, skin: visualSkin)
+            if !isClassic {
+                if isDark {
+                    RadialGradient(
+                        colors: [
+                            tint.opacity(0.14),
+                            CNSurfaceTokens.auroraIce(for: .dark).opacity(0.06),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.15, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 240
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIndigo(for: .dark).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.88, y: 0.12),
+                        startRadius: 6,
+                        endRadius: 180
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraEmerald(for: .light).opacity(0.08),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.14, y: 0.0),
+                        startRadius: 8,
+                        endRadius: 220
+                    )
+                    RadialGradient(
+                        colors: [
+                            CNSurfaceTokens.auroraIce(for: .light).opacity(0.09),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.86, y: 0.10),
+                        startRadius: 8,
+                        endRadius: 200
+                    )
+                }
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -402,9 +415,15 @@ struct LocalModelMenuBarPopover: View {
                                         .frame(height: 3.5)
                                     Capsule()
                                         .fill(
-                                            isHealthy
-                                                ? CNSurfaceTokens.scanGradient(for: colorScheme)
-                                                : LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing)
+                                            isClassic
+                                                ? LinearGradient(
+                                                    colors: [isHealthy ? CNSurfaceTokens.classicPrimaryAccent(for: colorScheme) : tint],
+                                                    startPoint: .leading,
+                                                    endPoint: .trailing
+                                                )
+                                                : (isHealthy
+                                                    ? CNSurfaceTokens.scanGradient(for: colorScheme)
+                                                    : LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
                                         )
                                         .frame(width: fillW, height: 3.5)
                                 }
